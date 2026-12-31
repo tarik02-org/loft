@@ -1,12 +1,15 @@
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 
 /**
  * So long a server goes on with answers that another one has taken the place of. Nobody waits for it then, and an answer
  * that is cut off is paid for twice.
  */
-const BESIDE_ANOTHER = Duration.minutes(30);
+export const BESIDE_ANOTHER = Duration.minutes(30);
+/** Includes the last twenty seconds for HTTP answers. */
+export const TO_CLOSE = Duration.seconds(30);
 const LOOKS = Duration.seconds(1);
 
 /**
@@ -30,3 +33,32 @@ export const waitedEnough = Effect.fnUntraced(function* <R>(
     yield* Effect.sleep(Duration.min(LOOKS, Duration.millis(until - now)));
   }
 });
+
+export const waitForRest = Effect.fnUntraced(function* <R>({
+  alone,
+  look,
+  pause,
+  sentAgain,
+  exit,
+}: {
+  readonly alone: Duration.Duration;
+  readonly look: Effect.Effect<boolean, never, R>;
+  readonly pause: Effect.Effect<void>;
+  readonly sentAgain: Effect.Effect<void>;
+  readonly exit: Effect.Effect<void>;
+}) {
+  // Race the joins: even interrupting a session can wait for a stuck finalizer.
+  const pausing = yield* Effect.forkScoped(pause);
+  const waiting = yield* Effect.forkScoped(waitedEnough(alone, look));
+  const hasRested = yield* Effect.raceAllFirst([
+    Effect.as(Fiber.join(pausing), true),
+    Effect.as(Fiber.join(waiting), false),
+    Effect.as(sentAgain, false),
+    Effect.as(Effect.sleep(Duration.max(alone, BESIDE_ANOTHER)), false),
+  ]);
+  // Outlive this scope and the layers that still have to close.
+  yield* Effect.forkDetach(Effect.delay(exit, TO_CLOSE));
+  if (!hasRested) {
+    yield* Effect.logWarning("Loft waits no longer, and some agents are cut off in the middle of a step");
+  }
+}, Effect.scoped);

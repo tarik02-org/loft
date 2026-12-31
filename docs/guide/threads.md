@@ -114,4 +114,4 @@ It never does while its agent works, waits or asks something, while there's an a
 
 **The last open thread stays,** and goes with its project. If a project has only one thread, **Settle** settles the project. Once you've settled each of several, the project's work counts as done.
 
-Settled threads are behind a line such as "3 settled" in the list of threads, on the project's page, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.
+Settled threads are behind a line such as "3 settled" in the list of threads, in **Project settings → Work**, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.

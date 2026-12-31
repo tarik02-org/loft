@@ -63,7 +63,9 @@ export const SHARED_IN_APP: ReadonlyArray<string> = [
   ...[...EFFECT.everywhere, ...FOR_LIBRARIES_IN_APP].map((name) => `effect/${name}`),
   ...(["domain", "ui", "utils"] as const).flatMap((name) =>
     // What is over Node is only for the server. In a page it breaks as it loads, and all of the app with it.
-    CONTRACT[name].filter((module) => !module.startsWith("adapters/")).map((module) => `@loft/${name}/${module}`),
+    CONTRACT[name]
+      .filter((module) => !module.startsWith("adapters/") && module !== "ChildProcessUtils")
+      .map((module) => `@loft/${name}/${module}`),
   ),
   ...exported(plugin, /^\.\/(?:[A-Z]\w*|statuses|(?:client|web|kit)\/.+)$/),
 ];

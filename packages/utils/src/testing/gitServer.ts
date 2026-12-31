@@ -6,6 +6,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as ChildProcessUtils from "../ChildProcessUtils.ts";
 import { serveHere } from "./serveHere.ts";
 
 const ENV = {
@@ -20,18 +21,14 @@ const ENV = {
 /** Runs git in a folder, with none of the settings of who runs the tests. */
 export const gitIn = Effect.fnUntraced(function* (cwd: string, args: ReadonlyArray<string>, input?: Uint8Array) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const process = yield* spawner.spawn(
-    ChildProcess.make("git", args, { cwd, env: ENV, extendEnv: true, stdin: Stream.make(input ?? new Uint8Array()) }),
-  );
-  const [out, code, said] = yield* Effect.all(
-    [
-      Stream.mkString(Stream.decodeText(process.stdout)),
-      process.exitCode,
-      Stream.mkString(Stream.decodeText(process.stderr)),
-    ],
-    { concurrency: "unbounded" },
-  );
-  return code === 0 ? out.trim() : yield* Effect.die(new Error(`git ${args.join(" ")}: ${said}`));
+  const command = ChildProcess.make("git", args, {
+    cwd,
+    env: ENV,
+    extendEnv: true,
+    stdin: Stream.make(input ?? new Uint8Array()),
+  });
+  const { stdout, stderr, exitCode } = yield* spawner.spawn(command).pipe(ChildProcessUtils.collectOutputs);
+  return exitCode === 0 ? stdout.trim() : yield* Effect.die(new Error(`git ${args.join(" ")}: ${stderr}`));
 }, Effect.scoped);
 
 type Content = string | Uint8Array | { readonly link: string } | { readonly program: string } | null;

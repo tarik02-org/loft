@@ -95,6 +95,7 @@ it("begins with what is kept, and tells of that once", async () => {
   await goesAway();
   meta.content = "";
   const next = await begin();
+  expect(getComputedStyle(document.documentElement).getPropertyValue("color-scheme")).toBe("dark");
   expect(meta.content).toBe(DARK_BAR);
   next.wear(of("dark"));
   expect(strips()).toEqual([DARK]);
@@ -117,6 +118,7 @@ it("tells of each change of the mode, by a person or by the system, and has one 
   expect(meta.content).toBe(DARK_BAR);
   await goesAway();
   turn(false);
+  expect(getComputedStyle(document.documentElement).getPropertyValue("color-scheme")).toBe("light");
   expect(strips()).toEqual([LIGHT]);
   expect(meta.content).toBe(LIGHT_BAR);
 });

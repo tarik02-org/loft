@@ -131,13 +131,17 @@ Effect.gen(function* () {
     Effect.forkScoped,
   );
   yield* tellLauncher({ _tag: "Well" });
+  const exit = Effect.andThen(
+    Effect.logWarning("Loft did not finish closing in time and exits now"),
+    Effect.sync(() => process.exit(0)),
+  );
   // In a fiber of its own: this one is interrupted by then, and could not end a wait that takes too long.
-  const stop = Effect.flatMap(Effect.forkDetach(patientStop), Fiber.join).pipe(Effect.provideContext(services));
+  const stop = Effect.flatMap(Effect.forkDetach(patientStop(exit)), Fiber.join).pipe(Effect.provideContext(services));
   const givenOver = Effect.gen(function* () {
     yield* toGiveOver;
     http.giveOver();
     yield* Effect.logInfo("Loft gives over to another version, and ends once no agent is in the middle of a step");
-    yield* atRest;
+    yield* atRest(exit);
     yield* Effect.timeoutOption(answered, LAST_ANSWERS);
   }).pipe(Effect.provideContext(services));
   return yield* Effect.onInterrupt(givenOver, () => Effect.orDie(stop));

@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { programHere } from "@loft/domain/testing/programHere";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -16,12 +17,9 @@ export const hasSshd =
 /** Runs a script to its end in a folder, and has what it printed. */
 const sh = Effect.fnUntraced(function* (cwd: string, script: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const text = yield* spawner.string(
-    ChildProcess.make("bash", ["-c", `(${script}\n) 2>&1; echo "ended $?"`], { cwd, extendEnv: true }),
-  );
-  return text.trimEnd().endsWith("ended 0")
-    ? text.trimEnd().slice(0, -"ended 0".length).trim()
-    : yield* Effect.die(new Error(`It did not run: ${text}`));
+  const command = ChildProcess.make("bash", ["-c", script], { cwd, extendEnv: true });
+  const { all, exitCode } = yield* spawner.spawn(command).pipe(ChildProcessUtils.collectAll, Effect.scoped);
+  return exitCode === 0 ? all.trim() : yield* Effect.die(new Error(`It did not run: ${all}`));
 });
 
 /**

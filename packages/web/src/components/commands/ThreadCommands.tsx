@@ -1,3 +1,4 @@
+import { useOpenProjectSettings, ALL_SETTINGS, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { unheard } from "@loft/utils/answering";
 import { copyText } from "@loft/ui/copying";
 import { useNow } from "@loft/ui/useNow";
@@ -10,7 +11,6 @@ import { useCommands } from "@loft/client/commands/offers";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
-import { ALL_SETTINGS, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { leadOfRow } from "@loft/client/projects/listed";
 import { membersOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
@@ -62,7 +62,7 @@ export function ThreadCommands() {
 
 function CurrentProject({ branch }: { readonly branch: Branch }) {
   const { project } = branch;
-  const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const ask = useAsk();
   const { threadId } = useParams({ strict: false });
   const thread = membersOf(branch).find(({ id }) => id === threadId);
@@ -80,7 +80,7 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
       copyText(link);
     },
     "project.open": () => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: project.id }, search: {} });
+      unheard(openProject(project.id));
     },
     "project.newInside": () => {
       ask({ kind: "new", parentId: project.id });

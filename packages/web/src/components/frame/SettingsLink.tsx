@@ -1,3 +1,4 @@
+import type { ProjectId } from "@loft/domain/Project";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { Tip } from "@loft/ui/Tip";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -13,6 +14,7 @@ type Section = SettingsPageId | typeof ALL_SETTINGS;
 
 interface SettingsLinkProps {
   readonly section: Section;
+  readonly projectId?: ProjectId | undefined;
   /** The key of what to show on that page. */
   readonly row?: string | undefined;
   /** The zone whose settings to show, by its ID. */
@@ -35,6 +37,8 @@ export const EVERYWHERE = "everywhere";
  */
 export const toSettings = (settings: Section | undefined, row?: string, place?: string) => ({
   settings,
+  projectSettings: undefined,
+  projectPage: undefined,
   row,
   ...(place === undefined && settings !== undefined && row === undefined
     ? {}
@@ -44,6 +48,19 @@ export const toSettings = (settings: Section | undefined, row?: string, place?: 
   signedIn: undefined,
   connection: undefined,
 });
+
+export const toProjectSettings = (projectSettings: ProjectId, projectPage?: Section, row?: string) => ({
+  ...toSettings(undefined),
+  projectSettings,
+  projectPage,
+  row,
+});
+
+export function useOpenProjectSettings() {
+  const navigate = useNavigate();
+  return (id: ProjectId, section?: Section, row?: string) =>
+    navigate({ to: ".", search: (search) => ({ ...search, ...toProjectSettings(id, section, row) }) });
+}
 
 /** Who opens the settings sees those of the zone that the window shows, unless they come for something else. */
 function usePlaceAtFirst() {
@@ -70,7 +87,17 @@ export function useOpenSettings() {
 }
 
 /** Opens settings over the page there is. What is a page of the app by now is found by `movedTo.ts`. */
-export function SettingsLink({ section, row, place, current, title, onClick, children, ...props }: SettingsLinkProps) {
+export function SettingsLink({
+  section,
+  projectId,
+  row,
+  place,
+  current,
+  title,
+  onClick,
+  children,
+  ...props
+}: SettingsLinkProps) {
   const leave = useContext(LeavingContext);
   const isPhone = useIsPhone();
   const placeAtFirst = usePlaceAtFirst();
@@ -78,7 +105,12 @@ export function SettingsLink({ section, row, place, current, title, onClick, chi
     <Tip says={title} side="right">
       <Link
         to="."
-        search={(search) => ({ ...search, ...toSettings(section, row, placeAtFirst(search, row, place)) })}
+        search={(search) => ({
+          ...search,
+          ...(projectId === undefined
+            ? toSettings(section, row, placeAtFirst(search, row, place))
+            : toProjectSettings(projectId, section, row)),
+        })}
         // Going through sections is not going through pages, but for a phone, where each is a screen.
         replace={current !== undefined && !isPhone}
         activeOptions={{ exact: true, includeSearch: true }}

@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
@@ -151,6 +152,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     });
   });
 
+  const giving = yield* FiberMap.make<Thread.ThreadId>();
   return AgentSessions.of({
     isElsewhere: leases.isElsewhere,
     free: leases.free,
@@ -166,9 +168,11 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
       for (const id of openBenches.threads()) {
         if (open.has(id)) {
           // Its bench is for the next time: an engine lets go of its calls first.
-          yield* paused.has(id) ? close(id) : Effect.void;
+          if (paused.has(id)) {
+            yield* FiberMap.run(giving, id, close(id), { onlyIfMissing: true });
+          }
         } else if (!hasToEndHere(id)) {
-          yield* giveCallsOf(id);
+          yield* FiberMap.run(giving, id, giveCallsOf(id), { onlyIfMissing: true });
         }
       }
     }),

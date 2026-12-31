@@ -25,6 +25,7 @@ interface Stop {
   readonly path: string;
   /** The page of the settings that lies over it. */
   readonly section: string | null;
+  readonly projectSettings: string | null;
   /** What covers the conversation there. */
   readonly tab: string | undefined;
   readonly isAgain: boolean;
@@ -35,13 +36,17 @@ let stops: ReadonlyArray<Stop> = [];
 let at = 0;
 const isOfSettings = ({ section }: Stop) => section !== null;
 
-const stopOf = ({ pathname, search, state }: RouterHistory["location"]): Stop => ({
-  number: numberOf(state),
-  path: pathname,
-  section: new URLSearchParams(search).get("settings"),
-  tab: state.tab,
-  isAgain: state.isAgain === true,
-});
+const stopOf = ({ pathname, search, state }: RouterHistory["location"]): Stop => {
+  const query = new URLSearchParams(search);
+  return {
+    number: numberOf(state),
+    path: pathname,
+    section: query.get("settings") ?? query.get("projectPage") ?? query.get("projectSettings"),
+    projectSettings: query.get("projectSettings"),
+    tab: state.tab,
+    isAgain: state.isAgain === true,
+  };
+};
 
 let isSlidByBrowser = false;
 
@@ -209,6 +214,8 @@ export function followWayBack(history: RouterHistory): () => void {
     unfollow();
   };
 }
+
+export const wasInProjectSettings = (id: string): boolean => stops[at - 1]?.projectSettings === id;
 
 /** Whether the settings were opened over the page that is behind them. */
 export const isOpenedOver = (): boolean => {

@@ -4,7 +4,6 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -19,25 +18,18 @@ export class KeyUnavailable extends Schema.TaggedError<KeyUnavailable>()("KeyUna
 
 // Neither the command line nor an error may contain the key. Even stderr may repeat the input.
 const options = { stderr: "ignore", forceKillAfter: "2 seconds" } as const;
-const checked = Effect.fnUntraced(
-  function* (spawned: ChildProcessUtils.Spawn) {
-    const process = yield* spawned;
-    const text = yield* Stream.mkString(Stream.decodeText(process.stdout));
-    const code = yield* process.exitCode;
-    if (code !== 0) {
-      return yield* new KeyUnavailable({
-        reason: `${ChildProcessUtils.broken("The keychain command", code).message}.`,
-      });
-    }
-    return text.trim();
-  },
-  Effect.scoped,
-  Effect.timeout("15 seconds"),
-  Effect.catchTags({
-    PlatformError: ({ reason }) => new KeyUnavailable({ reason: `The keychain command failed: ${reason._tag}.` }),
-    TimeoutError: () => new KeyUnavailable({ reason: "The keychain command timed out." }),
-  }),
-);
+const checked = (spawned: ChildProcessUtils.Spawn) =>
+  spawned.pipe(
+    ChildProcessUtils.checkedText("The keychain command"),
+    Effect.map((text) => text.trim()),
+    Effect.scoped,
+    Effect.timeout("15 seconds"),
+    Effect.catchTags({
+      ProgramFailed: ({ message }) => new KeyUnavailable({ reason: `${message}.` }),
+      PlatformError: ({ reason }) => new KeyUnavailable({ reason: `The keychain command failed: ${reason._tag}.` }),
+      TimeoutError: () => new KeyUnavailable({ reason: "The keychain command timed out." }),
+    }),
+  );
 
 const SECURITY = "/usr/bin/security";
 const SERVICE = "Loft Server";

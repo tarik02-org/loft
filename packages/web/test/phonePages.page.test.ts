@@ -29,7 +29,7 @@ beforeAll(async () => {
 const at = () => window.location.pathname;
 const heading = () => document.querySelector("h1")?.textContent;
 /** The headings of what a page is made of. */
-const parts = () => [...document.querySelectorAll("section h2")].map(({ textContent }) => textContent);
+const parts = () => [...document.querySelectorAll("[role=dialog] section h2")].map(({ textContent }) => textContent);
 
 it("has the page of a plugin beside the threads, and goes from one to the other and back", async () => {
   await app.touch("Pull requests");
@@ -133,14 +133,28 @@ it("has the menu of a page that is held arrange them, also those that are hidden
   window.history.back();
 });
 
-it("has the threads of a project first, and its menu in a sheet", async () => {
+it("goes from a project’s Work link to its sections and shows its menu in a sheet", async () => {
   app.fork("tides");
   window.history.pushState(null, "", "/projects/project%20of%20tides/about");
-  await app.until("the project", () => heading() === "tides");
+  await app.until(
+    "the project",
+    () => document.querySelector("[role=dialog]")?.getAttribute("aria-label") === "Project settings: tides",
+  );
   // Nothing is inside of it, and its menu has what would put something there.
   await app.until("its parts", () => parts()[0] === "Threads");
   expect(parts()).not.toContain("Inside");
+  await app.touch("Back");
+  await app.until(
+    "the project's sections",
+    () =>
+      list()?.classList.contains("max-md:hidden") === false && list()?.textContent.includes("Where it works") === true,
+  );
+  await app.touch("General");
+  await app.until("the project's settings", () => parts().includes("Inside"));
   await app.touch("More for tides");
-  await app.until("the menu", () => document.querySelector("[role=dialog]")?.textContent.includes("Rename") === true);
-  expect(document.querySelector("[role=dialog]")?.textContent).toContain("New project in it");
+  await app.until(
+    "the menu",
+    () => [...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent.includes("Rename") === true,
+  );
+  expect([...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent).toContain("New project in it");
 });
