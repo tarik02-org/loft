@@ -175,6 +175,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     }),
     Layer.mock(Catalog, { toolWords: Effect.succeed([]), levels: Effect.sync(() => made) }),
     Layer.mock(Approving, {
+      goesBy: () => Effect.succeed([]),
       decide: (one) =>
         Effect.andThen(
           Effect.suspend(() => whileJudging),

@@ -258,6 +258,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   add_plugin: other(did(words("Asking to add", "Added", "Didn't add", "asking to add"), () => "its plugin to Loft")),
   run_build: other(did(words("Asking to run", "Runs", "Didn't run", "asking to run"), () => "its build of Loft")),
   read_docs: other(always("Looked into the documentation of Loft")),
+  goes_by: other(always("Said what its requests go by")),
   start_options: other(always("Looked at what it can start")),
   start_project: {
     ...other(

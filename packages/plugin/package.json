@@ -177,6 +177,7 @@
     "./server/SignInService": "./src/server/SignInService.ts",
     "./server/Standing": "./src/server/Standing.ts",
     "./web/About": "./src/web/About.ts",
+    "./server/WhoIs": "./src/server/WhoIs.ts",
     "./server/Work": "./src/server/Work.ts",
     "./web/Blocks": "./src/web/Blocks.ts",
     "./web/Choice": "./src/web/Choice.ts",

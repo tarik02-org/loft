@@ -436,10 +436,12 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       const isTheirs = asked.some(isForPerson);
       const asking = asked.flatMap((one) => one.asking);
       const repeated = seen.isPersonsAlone ? asked.flatMap((one) => repeatedIn(one, one.asking)) : [];
+      const goesBy = yield* approving.goesBy(threadId);
       const by = {
         ...(isTheirs ? ofPerson(askedBy(asking)) : askedBy(asking)),
         ...(asked.some(({ isFurther }) => isFurther === true) ? { steps: [] } : {}),
         ...(repeated.length === 0 ? {} : { repeated }),
+        ...(goesBy.length === 0 ? {} : { goesBy }),
       };
       const installs = asked.find((one) => one.installs !== undefined)?.installs;
       const approval: ApprovalAsk = {
@@ -481,7 +483,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
         }
         const { came } = looked;
         if (came?._tag !== "Answered") {
-          return yield* refused(stillOpen(what, open));
+          return yield* refused(stillOpen(what, open, goesBy.length > 0));
         }
         answer = (yield* requests.answerAgain(id, came.answer, callId)) ? came.answer : undefined;
       } else if (mark !== undefined) {

@@ -20,11 +20,13 @@ import type { Asker } from "../threads/readable.ts";
 import { baseName } from "./copyTools.ts";
 import { Places } from "./Places.ts";
 
+/** How an agent names what was said. */
+export const NAMED =
+  "`loft:message/…` links, `loft:message/<thread>/<position>`, or words from this conversation, where the beginning of a message and … is all of it";
 /** What tools that write to others take, beside what the agent says itself. */
 export const Forward = Schema.optionalKey(
   Schema.Array(Schema.NonEmptyString).annotate({
-    description:
-      "What was said, as it is with its files: `loft:message/…` links, `loft:message/<thread>/<position>`, or words from this conversation, where the beginning of a message and … is all of it",
+    description: `What was said, as it is with its files: ${NAMED}`,
   }),
 );
 /** The same for files of its own. That they may be read is looked at in `holding.ts`, by the arguments. */

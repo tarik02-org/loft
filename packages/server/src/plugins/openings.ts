@@ -41,6 +41,7 @@ import { Updatables } from "@loft/plugin/server/Updatables";
 import { Versions } from "@loft/plugin/server/Versions";
 import { Waits } from "@loft/plugin/server/Waits";
 import { Wants } from "@loft/plugin/server/Wants";
+import { WhoIs } from "@loft/plugin/server/WhoIs";
 import { Rpcs } from "@loft/plugin/server/Rpcs";
 import { SignIns } from "@loft/plugin/server/SignIns";
 import { Skills } from "@loft/plugin/server/Skills";
@@ -280,6 +281,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       Context.add(ProjectSplits, { add: (follow) => splits.register(follow) }),
       Context.add(SignIns, { add: describe }),
       Context.add(People, { ...people.service, add: (source, { id }) => people.register(id, source) }),
+      Context.add(WhoIs, { add: (whoIs, { id }) => approving.registerWhoIs(id, whoIs) }),
       Context.add(Engines, {
         // By that its sessions are found when the plugin's data is deleted.
         add: (engine, { id }) =>

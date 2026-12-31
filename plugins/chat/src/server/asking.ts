@@ -82,6 +82,7 @@ export const makeAsking = Effect.fn("makeAsking")(function* ({ connections }: As
         about: words,
         askedBy: programs,
         titles: yield* titlesFor(connectionId, asked, place),
+        isForPerson: (yield* ask(store.owners.of(connectionId)))?.direct === place,
         left: leftWords(request),
       },
       adapter.descriptor,

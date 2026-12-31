@@ -14,7 +14,7 @@ const tagsOf = (version: PackageVersion) => version.metadata.container.tags;
 const allTags = (version: PackageVersion, predicate: (tag: string) => boolean) =>
   tagsOf(version).length > 0 && tagsOf(version).every(predicate);
 
-const previewTag = /^pr-(\d+)(?:-[\da-f]{12})?$/;
+const previewTag = /^pr-(\d+)(?:-[\da-f]{12,40})?$/;
 const nightlyTag = /^(?:nightly|\d+\.\d+\.\d+-nightly\.\d{8}\.[\da-f]{7})$/;
 /** Of an image that waits for the tests. Once they pass, it has the tags of a nightly beside this one. */
 const candidateTag = /^candidate-\d+\.\d+\.\d+-nightly\.\d{8}\.[\da-f]{7}$/;

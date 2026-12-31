@@ -28,12 +28,18 @@ import { configure } from "./support/saidSettings.ts";
 const ANNA = { service: "quay", place: "harbour", id: "7", name: "Anna Kovalenko" };
 let next: Effect.Effect<Approval> = Effect.succeed({ _tag: "Ask" });
 const seen: Array<ToApprove> = [];
-const textOf = (step: Step): string =>
-  "text" in step
-    ? step.text
-    : "passedOn" in step
-      ? `passed on: ${step.passedOn}`
-      : `set for ${step.holds}: ${step.standing}`;
+const textOf = (step: Step): string => {
+  switch (step._tag) {
+    case "Said":
+      return step.text;
+    case "PassedOn":
+      return `passed on: ${step.passedOn}`;
+    case "Heard":
+      return `${step.by} said: ${step.heard}`;
+    case "Standing":
+      return `set for ${step.holds}: ${step.standing}`;
+  }
+};
 /** What the messages of the plugin go back to, by their keys. */
 const origins = new Map<string | undefined, Origin>();
 const judge = ServerPlugin.make({
@@ -134,13 +140,13 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
     Effect.gen(function* () {
       const [bot, works] = [yield* thread(), yield* thread()];
       yield* say(works.id, "Check the kettle, and boil it if it is good");
-      const byAgent = () => seen.at(-1)?.steps.findIndex((step) => "passedOn" in step) ?? -1;
+      const byAgent = () => seen.at(-1)?.steps.findIndex(({ _tag }) => _tag === "PassedOn") ?? -1;
       yield* decides(Effect.sync(() => ({ _tag: "Refuse", reason: "you wrote not to boil it", by: byAgent() })));
       yield* say(bot.id, call("tell_thread", { thread: works.id, message: "Don't boil it. Report to me." }));
       yield* quiet(works.id, 0);
       yield* start(works.id, BOIL);
       const request = yield* Effect.fromNullishOr((yield* askedBy(works.id))[0]);
-      expect(textOf(seen[0]?.steps[byAgent()] ?? { text: "" })).toContain("passed on: Don't boil it");
+      expect(textOf(seen[0]?.steps[byAgent()] ?? { _tag: "Said", text: "" })).toContain("passed on: Don't boil it");
       yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
       yield* quiet(works.id, 0);
     }),
@@ -170,6 +176,36 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
       yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
       yield* quiet(works.id, 0);
       expect(seen).toHaveLength(1);
+    }),
+  );
+
+  it.effect("sees what the agent says that it goes by, and so does the person who is asked", () =>
+    Effect.gen(function* () {
+      const [plans, works] = [yield* thread(), yield* thread()];
+      yield* say(plans.id, "Boil it once the kettle is clean");
+      const asks = (yield* (yield* Threads).itemsAfter(plans.id, 0)).findLast(({ content }) => content._tag === "User");
+      yield* say(plans.id, "But not on Sunday");
+      yield* decides(Effect.succeed({ _tag: "Ask", reason: "it may be Sunday", risk: "great" }));
+      const code = [
+        `await tools.goes_by({ messages: ["loft:message/${plans.id}/${asks?.position}"] });`,
+        `return await tools.boil({ for: "Tea" });`,
+      ].join("\n");
+      yield* start(works.id, call("codemode", { code }));
+      const request = yield* Effect.fromNullishOr((yield* askedBy(works.id))[0]);
+      const words = seen[0]?.steps.map(textOf);
+      expect(words).toContain("Boil it once the kettle is clean");
+      expect(words).toContain("But not on Sunday");
+      expect(request.ask).toMatchObject({
+        asked: { goesBy: [{ words: "Boil it once the kettle is clean", who: "person" }], unsure: "it may be Sunday" },
+      });
+      yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
+      yield* quiet(works.id, 0);
+      // It counts for that turn alone.
+      yield* start(works.id, BOIL);
+      const later = yield* Effect.fromNullishOr((yield* askedBy(works.id))[0]);
+      expect(later.ask).not.toHaveProperty("asked.goesBy");
+      yield* (yield* Requests).answer(later.id, { _tag: "Declined" });
+      yield* quiet(works.id, 0);
     }),
   );
 
@@ -227,11 +263,12 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
       const words = seen[0]?.steps ?? [];
       expect(words).toHaveLength(5);
       expect(words[2]).toEqual({
+        _tag: "Said",
         text: call("ask_person", { questions: [question] }),
         answering: "Shall I boil water?",
       });
-      expect(words[3]).toEqual({ text: "Black\nbut weak", answering: "Which tea?\nBlack: Of the keg" });
-      expect(words[4]).toEqual({ text: BOIL, answering: "Done. The output is above." });
+      expect(words[3]).toEqual({ _tag: "Said", text: "Black\nbut weak", answering: "Which tea?\nBlack: Of the keg" });
+      expect(words[4]).toEqual({ _tag: "Said", text: BOIL, answering: "Done. The output is above." });
     }),
   );
 
