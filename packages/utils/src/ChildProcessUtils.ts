@@ -1,10 +1,13 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 export type Spawn = ReturnType<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>;
 
 export const inheritStdio = { stdout: "inherit", stderr: "inherit" } as const;
+
+export const stdin = (text: string) => Stream.succeed(new TextEncoder().encode(text));
 
 export class ProgramFailed extends Schema.TaggedError<ProgramFailed>()("ProgramFailed", {
   program: Schema.String,
