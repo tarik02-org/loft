@@ -1,4 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
+import { withoutNothing } from "@loft/domain/quietEnd";
 import type { ItemPlace } from "@loft/domain/Search";
 import { RequestId } from "@loft/domain/Request";
 import * as Thread from "@loft/domain/Thread";
@@ -180,4 +181,34 @@ it("opens a turn that somebody folded where each call has a line", () => {
     ...again.filter((name) => !expanded.has(name)),
   ]);
   expect(idsOn(timelineRows({ ...folded, expanded: without }))).not.toContain("a");
+});
+
+it("opens a quiet turn hidden by Calm when a match is in its work", () => {
+  const look = lookWith({ hasEvents: false });
+  const quiet = [
+    turnOf([
+      itemAt(1, {
+        _tag: "Wake",
+        happenings: [
+          {
+            _tag: "Event",
+            server: "gh",
+            event: "checks",
+            notes: [],
+            at: "2026-12-31T12:00:00Z",
+            data: "{}",
+            cut: false,
+            file: null,
+          },
+        ],
+      }),
+      itemAt(2, says("", [bash("q")])),
+      resultAt(3, "q"),
+      itemAt(4, withoutNothing(says("<nothing />"))),
+    ]),
+  ];
+  const input = { ...inputOf(), turns: quiet, look };
+  expect(idsOn(timelineRows(input))).toEqual([]);
+  const expanded = openingsFor(input, "q", 2);
+  expect(idsOn(timelineRows({ ...input, expanded }))).toContain("q");
 });

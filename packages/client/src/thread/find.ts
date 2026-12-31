@@ -67,12 +67,21 @@ export function openingsFor(input: TimelineInput, id: string, position: number):
     ("holds" in row && row.holds.includes(id)) ||
     (row.kind === "subagents" && row.subagents.some((one) => one.id === id));
   const own = turn === undefined ? [] : [turn];
-  const some = timelineRows({ ...input, expanded }, own).some(isThere) ? own : input.turns;
+  const { hasEvents } = input.look.view;
+  const withEvents = (one: TimelineInput): TimelineInput =>
+    hasEvents ? one : { ...one, look: { ...one.look, view: { ...one.look.view, hasEvents: true } } };
+  const some = timelineRows(withEvents({ ...input, expanded }), own).some(isThere) ? own : input.turns;
   // What nobody wants to see may have no row that says it is there.
   const ofTurn = turn === undefined ? [] : [RowId.fold(turn.first), RowId.whole(turn.first)];
   for (;;) {
     const rows = timelineRows({ ...input, expanded }, some);
-    const hiding = rows.find((row) => "holds" in row && !row.expanded && row.holds.includes(id));
+    const hiding =
+      rows.find((row) => "holds" in row && !row.expanded && row.holds.includes(id)) ??
+      (hasEvents || rows.some(isThere)
+        ? undefined
+        : timelineRows(withEvents({ ...input, expanded }), some).find(
+            (row) => row.kind === "news" && !row.expanded && row.holds.includes(id),
+          ));
     const rest = rows.flatMap((row) =>
       "rest" in row && row.rest?.expanded === false && row.rest.holds.includes(id) ? [row.rest.toggles] : [],
     )[0];

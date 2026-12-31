@@ -1,10 +1,12 @@
 import { isCalm } from "@loft/ui/appearance";
+import { toMiddle } from "@loft/ui/intoSight";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import type { AsksLook } from "#/components/requests/asksLook.ts";
 import { glide, GLIDES } from "#/components/view/glide.ts";
+import { PICTURED } from "#/components/view/pictured.ts";
 import type { Scene } from "#/components/view/pictured.ts";
 import { FOUND_BEFORE } from "#/components/view/useFollowedView.ts";
 
@@ -29,6 +31,16 @@ export function useStage(
       flushSync(() => {
         setStage(next);
       });
+      if (next.scene.moment === "asking" || next.scene.moment === "answered") {
+        const scroller = root.current?.querySelector("[data-anchored-scroll]");
+        const target = root.current?.querySelector(`[data-anchor="${PICTURED}"]`);
+        if (scroller !== null && scroller !== undefined && target !== null && target !== undefined) {
+          const by = toMiddle(scroller, target);
+          if (by !== 0) {
+            scroller.scrollTop += by;
+          }
+        }
+      }
     };
     if (root.current === null) {
       draw();
