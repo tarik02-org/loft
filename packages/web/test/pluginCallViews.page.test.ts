@@ -87,7 +87,11 @@ it("renders pulls__read_diff with the diff viewer, pulls__list as compact rows, 
     text: "Fixes **sidebar** folding on `360px` screens.",
     checks: [
       { name: "lint", state: "success", check: "1" },
-      { name: "test", state: "failure", check: "2" },
+      { name: "types", state: "success", check: "2" },
+      { name: "test", state: "failure", check: "3" },
+      { name: "deploy-prod", state: "waiting", check: "4" },
+      { name: "e2e", state: "cancelled", check: "5" },
+      { name: "docs", state: "neutral", check: "6" },
     ],
     conversation: [
       {
@@ -129,6 +133,12 @@ it("renders pulls__read_diff with the diff viewer, pulls__list as compact rows, 
   expect([...document.querySelectorAll("strong")].map((node) => node.textContent)).toContain("sidebar");
   expect([...document.querySelectorAll("strong")].map((node) => node.textContent)).toContain("confidence");
   expect(document.body.textContent).toContain("Approved");
+  expect(document.body.textContent).toContain("Awaiting action");
+  expect(document.body.textContent).toContain("Cancelled");
+  expect(document.body.textContent).toContain("deploy-prod");
+  expect(document.body.textContent).toContain("e2e");
+  const sidebarProse = [...document.querySelectorAll(".prose")].find((el) => el.textContent.includes("sidebar"));
+  expect(sidebarProse?.hasAttribute("data-answer")).toBe(true);
 });
 
 it("renders issues__list, issues__search, and issues__read cleanly", async () => {
@@ -241,6 +251,8 @@ it("renders memory_search, memory_get, and memory_save as structured views with 
   );
   expect(document.body.textContent).not.toContain("> Always run");
   expect(document.body.textContent).toContain("Confirmed by owner");
+  const memGetProse = [...document.querySelectorAll(".prose")].find((el) => el.textContent.includes("targeted"));
+  expect(memGetProse?.hasAttribute("data-answer")).toBe(true);
 
   await app.press("Remembered theme-rule");
   await app.until("rendered saved memory markdown", () =>
@@ -248,6 +260,8 @@ it("renders memory_search, memory_get, and memory_save as structured views with 
   );
   expect(document.body.textContent).toContain("Saved");
   expect(document.body.textContent).toContain("Owner request");
+  const memSaveProse = [...document.querySelectorAll(".prose")].find((el) => el.textContent.includes("both"));
+  expect(memSaveProse?.hasAttribute("data-answer")).toBe(false);
 });
 
 it("falls back safely to plain text on truncated or unexpected outputs without crashing", async () => {
@@ -273,11 +287,41 @@ it("falls back safely to plain text on truncated or unexpected outputs without c
       isCleaned: true,
       isError: false,
     },
+    calls("f-filtered-diff", "pulls__read_diff", { pull: "acme/app#13", files: ["missing.ts"] }),
+    { _tag: "ToolResult", callId: CallId.make("f-filtered-diff"), name: "pulls__read_diff", text: "", isError: false },
+    calls("f-pending-diff", "pulls__read_diff", { pull: "acme/app#14" }),
+    calls("f-update-by-id", "memory_save", {
+      id: "22222222-2222-4222-8222-222222222222",
+      version: 1,
+      body: "Updated **body**.",
+    }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("f-update-by-id"),
+      name: "memory_save",
+      text: "Changed: [zone] renamed-rule, id 22222222-2222-4222-8222-222222222222, version 2",
+      isError: false,
+    },
+    calls("f-unmatched-save", "memory_save", {
+      name: "extra-rule",
+      body: "Extra body.",
+    }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("f-unmatched-save"),
+      name: "memory_save",
+      text: "Waiting for approval from owner",
+      isError: false,
+    },
   ]);
   await app.open("fallbacks");
   await expandTurn();
   await app.until("the grouped calls", () => app.buttonsSaying("Used ").length > 0);
-  flushSync(() => app.buttonsSaying("Used ").at(-1)?.click());
+  for (const button of app.buttonsSaying("Used ")) {
+    flushSync(() => {
+      button.click();
+    });
+  }
 
   await app.press("Read acme/app#12");
   await app.sees(truncatedJson);
@@ -288,4 +332,17 @@ it("falls back safely to plain text on truncated or unexpected outputs without c
   await app.press("Looked for pull requests in acme/app");
   await app.sees("Output cleaned up");
   expect(app.count("Output cleaned up")).toBe(1);
+
+  await app.press("Read the changes of acme/app#13");
+  await app.sees("No matching files.");
+  expect(document.body.textContent).toContain("missing.ts");
+
+  await app.press("Stopped · reading the changes of acme/app#14");
+  expect(document.body.textContent).not.toContain("No file changes.");
+
+  await app.press("Changed the memory");
+  await app.sees("renamed-rule");
+
+  await app.press("Remembered extra-rule");
+  await app.sees("Waiting for approval from owner");
 });

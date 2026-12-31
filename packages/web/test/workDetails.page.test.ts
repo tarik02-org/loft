@@ -272,3 +272,25 @@ it("renders read_thread with stripped quote prefixes and Markdown, falling back 
   expect(shown("read_thread", { position: 8 }, { text: malformed }).all).toBe(malformed);
   expect(shown("search_threads", { words: "x" }, { text: malformed }).all).toBe(malformed);
 });
+
+it("preserves interleaved quote/marker order in read_thread and marks rendered answer Markdown with data-answer", () => {
+  const text = [
+    '# Thread: "Review"',
+    "",
+    "(5, 2026-12-31 12:00)",
+    "## Person",
+    "> Intro note",
+    "[of src/a.ts, line 4]",
+    "> Comment on a",
+    "[of src/b.ts, line 9]",
+    "> Comment on b",
+  ].join("\n");
+  const { place, all } = shown("read_thread", { position: 5 }, { text });
+  expect(all.indexOf("Intro note")).toBeLessThan(all.indexOf("[of src/a.ts, line 4]"));
+  expect(all.indexOf("[of src/a.ts, line 4]")).toBeLessThan(all.indexOf("Comment on a"));
+  expect(all.indexOf("Comment on a")).toBeLessThan(all.indexOf("[of src/b.ts, line 9]"));
+  expect(all.indexOf("[of src/b.ts, line 9]")).toBeLessThan(all.indexOf("Comment on b"));
+  const answerMarkdown = [...place.querySelectorAll(".prose")];
+  expect(answerMarkdown.length).toBeGreaterThanOrEqual(3);
+  expect(answerMarkdown.every((el) => el.hasAttribute("data-answer"))).toBe(true);
+});

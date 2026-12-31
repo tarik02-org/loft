@@ -25,6 +25,16 @@ const isBlockValue = (value: Schema.Json): boolean =>
   (typeof value === "string" && value.includes("\n")) ||
   (typeof value === "object" && value !== null && !isPrimitiveArray(value));
 
+function keyedPrimitives(items: ReadonlyArray<string | number | boolean>) {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const text = String(item);
+    const nth = seen.get(text) ?? 0;
+    seen.set(text, nth + 1);
+    return { key: nth === 0 ? text : `${text}#${nth}`, text };
+  });
+}
+
 /** Omits empty and internal fields, while keeping meaningful `false` and `0`. */
 export const visibleArguments = (
   entries: ReadonlyArray<readonly [name: string, value: Schema.Json]>,
@@ -79,14 +89,14 @@ export function CallArguments({
                 showHidden(value)
               ) : isPrimitiveArray(value) ? (
                 <span className="flex flex-wrap gap-1">
-                  {value.map((item, index) => (
+                  {keyedPrimitives(value).map(({ key: itemKey, text }) => (
                     <Badge
-                      key={`${index}:${String(item)}`}
+                      key={itemKey}
                       variant="secondary"
                       size="sm"
                       className="h-auto max-w-full py-0.5 font-mono wrap-anywhere whitespace-normal sm:h-auto"
                     >
-                      {showHidden(String(item))}
+                      {showHidden(text)}
                     </Badge>
                   ))}
                 </span>

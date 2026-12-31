@@ -171,7 +171,7 @@ interface ParsedMemory {
   readonly by?: string;
   readonly description: string;
   readonly body: string;
-  readonly origins: ReadonlyArray<string>;
+  readonly origins: ReadonlyArray<{ readonly key: string; readonly text: string }>;
 }
 
 const MEMORY_HEAD = /^## (.+?) \[([^\]]+)\]$/;
@@ -204,6 +204,14 @@ function parseOneMemory(section: string): ParsedMemory | undefined {
   }
 
   const by = meta[4];
+  const seenOrigins = new Map<string, number>();
+  const origins = originLines.map((line) => {
+    const text = line.replace(/^- /, "").trim();
+    const base = text.slice(0, 32);
+    const nth = seenOrigins.get(base) ?? 0;
+    seenOrigins.set(base, nth + 1);
+    return { key: nth === 0 ? base : `${base}#${nth}`, text };
+  });
   return {
     name: head[1] ?? "",
     scope: head[2] ?? "",
@@ -213,7 +221,7 @@ function parseOneMemory(section: string): ParsedMemory | undefined {
     ...(by === undefined ? {} : { by }),
     description: unSetOff(descLines.join("\n")).trim(),
     body: unSetOff(bodyLines.join("\n")).trim(),
-    origins: originLines.map((line) => line.replace(/^- /, "").trim()),
+    origins,
   };
 }
 
@@ -297,16 +305,16 @@ function MemoryGetView({ answer, isError, isCleaned, wraps }: CallViewProps) {
           </header>
           {memory.body !== "" && (
             <div className="border-t border-border/60 px-3 py-2">
-              <Markdown text={memory.body} lineBreaks wraps={within(wraps, memory.name)} className="text-xs" />
+              <Markdown text={memory.body} lineBreaks isAnswer wraps={within(wraps, memory.name)} className="text-xs" />
             </div>
           )}
           {memory.origins.length > 0 && (
             <div className="space-y-0.5 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
               <p className="font-medium">Origin</p>
               <ul className="space-y-0.5">
-                {memory.origins.map((origin, index) => (
-                  <li key={`${index}:${origin.slice(0, 24)}`} data-find="" data-answer="" className="wrap-anywhere">
-                    {origin}
+                {memory.origins.map(({ key: originKey, text }) => (
+                  <li key={originKey} data-find="" data-answer="" className="wrap-anywhere">
+                    {text}
                   </li>
                 ))}
               </ul>
@@ -332,7 +340,11 @@ function MemorySaveView({ call, answer, isError, isCleaned, wraps }: CallViewPro
   if (isError) {
     return <ErrorLine text={answer} />;
   }
-  const matched = answer === "" ? null : SAVED_LINE.exec(answer.trim());
+  const trimmedAnswer = answer.trim();
+  const matched = trimmedAnswer === "" ? null : SAVED_LINE.exec(trimmedAnswer);
+  const givenName = textIn(call, "name");
+  const returnedName = matched?.[3];
+  const shownName = givenName === undefined ? returnedName : undefined;
   const description = textIn(call, "description");
   const body = textIn(call, "body");
   const type = typeLabel(textIn(call, "type"));
@@ -340,58 +352,74 @@ function MemorySaveView({ call, answer, isError, isCleaned, wraps }: CallViewPro
   const action = matched?.[1];
   const version = matched?.[4];
   const origin = textIn(call, "origin");
+  const unmatchedAnswer = matched === null && trimmedAnswer !== "" ? answer : undefined;
 
   if (matched === null && description === undefined && body === undefined) {
-    return answer === "" ? null : <RawFallback text={answer} />;
+    return trimmedAnswer === "" ? null : <RawFallback text={answer} />;
   }
   return (
-    <article className="my-1 max-h-96 overflow-auto overscroll-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
-      {(action !== undefined || type !== undefined || scope !== undefined || description !== undefined) && (
-        <header className="space-y-1 px-3 py-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {action !== undefined && (
-              <Badge data-find="" data-answer="" variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
-                {action}
-              </Badge>
+    <div className="my-1 space-y-1.5">
+      <article className="max-h-96 overflow-auto overscroll-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
+        {(action !== undefined ||
+          shownName !== undefined ||
+          type !== undefined ||
+          scope !== undefined ||
+          description !== undefined) && (
+          <header className="space-y-1 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {action !== undefined && (
+                <Badge data-find="" data-answer="" variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
+                  {action}
+                </Badge>
+              )}
+              {shownName !== undefined && (
+                <span data-find="" data-answer="" className="font-mono font-medium wrap-anywhere text-foreground">
+                  {shownName}
+                </span>
+              )}
+              {type !== undefined && (
+                <Badge data-find="" variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
+                  {type}
+                </Badge>
+              )}
+              {scope !== undefined && (
+                <Badge
+                  data-find=""
+                  data-answer=""
+                  variant="outline"
+                  size="sm"
+                  className="h-auto max-w-full py-0 wrap-anywhere whitespace-normal sm:h-auto"
+                >
+                  {scope}
+                </Badge>
+              )}
+              {version !== undefined && (
+                <span className="font-mono text-2xs text-faint-foreground tabular-nums">v{version}</span>
+              )}
+            </div>
+            {description !== undefined && (
+              <p data-find="" className="wrap-anywhere text-muted-foreground">
+                {showHidden(description)}
+              </p>
             )}
-            {type !== undefined && (
-              <Badge data-find="" variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
-                {type}
-              </Badge>
-            )}
-            {scope !== undefined && (
-              <Badge
-                data-find=""
-                data-answer=""
-                variant="outline"
-                size="sm"
-                className="h-auto max-w-full py-0 wrap-anywhere whitespace-normal sm:h-auto"
-              >
-                {scope}
-              </Badge>
-            )}
-            {version !== undefined && (
-              <span className="font-mono text-2xs text-faint-foreground tabular-nums">v{version}</span>
-            )}
+          </header>
+        )}
+        {body !== undefined && body.trim() !== "" && (
+          <div className="border-t border-border/60 px-3 py-2">
+            <Markdown text={body} lineBreaks wraps={wraps} className="text-xs" />
           </div>
-          {description !== undefined && (
-            <p data-find="" className="wrap-anywhere text-muted-foreground">
-              {showHidden(description)}
-            </p>
-          )}
-        </header>
-      )}
-      {body !== undefined && body.trim() !== "" && (
-        <div className="border-t border-border/60 px-3 py-2">
-          <Markdown text={body} lineBreaks wraps={wraps} className="text-xs" />
-        </div>
-      )}
-      {origin !== undefined && origin.trim() !== "" && (
-        <p data-find="" className="border-t border-border/60 px-3 py-1.5 text-2xs wrap-anywhere text-muted-foreground">
-          Origin: {showHidden(origin)}
-        </p>
-      )}
-    </article>
+        )}
+        {origin !== undefined && origin.trim() !== "" && (
+          <p
+            data-find=""
+            className="border-t border-border/60 px-3 py-1.5 text-2xs wrap-anywhere text-muted-foreground"
+          >
+            Origin: {showHidden(origin)}
+          </p>
+        )}
+      </article>
+      {unmatchedAnswer !== undefined && <RawFallback text={unmatchedAnswer} />}
+    </div>
   );
 }
 

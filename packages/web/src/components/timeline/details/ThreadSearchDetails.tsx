@@ -151,14 +151,17 @@ function parseSearchThreads(output: string): ParsedSearch | undefined {
   return { _tag: "Found", groups, ...(moreNote === undefined ? {} : { moreNote }) };
 }
 
+type ReadBlock =
+  | { readonly _tag: "Quoted"; readonly key: string; readonly text: string }
+  | { readonly _tag: "Note"; readonly key: string; readonly text: string };
+
 interface ReadThreadEntry {
   readonly position: string;
   readonly at: string;
   readonly heading?: string;
   readonly isToolResult: boolean;
-  readonly markdown?: string;
   readonly rawBody?: string;
-  readonly notes: ReadonlyArray<string>;
+  readonly blocks: ReadonlyArray<ReadBlock>;
 }
 
 interface ParsedReadThread {
@@ -182,7 +185,7 @@ function parseReadEntry(block: string): ReadThreadEntry | undefined {
   const at = matched[2] ?? "";
   const first = rest[0];
   if (first === undefined) {
-    return { position, at, isToolResult: false, notes: [] };
+    return { position, at, isToolResult: false, blocks: [] };
   }
   if (TOOL_RESULT_HEAD.test(first)) {
     const bodyLines = rest.slice(1).map(unSetOffLine);
@@ -192,29 +195,45 @@ function parseReadEntry(block: string): ReadThreadEntry | undefined {
       heading: first.slice(1, -1),
       isToolResult: true,
       ...(bodyLines.length === 0 ? {} : { rawBody: bodyLines.join("\n") }),
-      notes: [],
+      blocks: [],
     };
   }
   const hasHeading = first.startsWith("## ");
   const heading = hasHeading ? first.slice(3) : undefined;
   const contentLines = hasHeading ? rest.slice(1) : rest;
-  const quoted: Array<string> = [];
-  const notes: Array<string> = [];
+  const blocks: Array<ReadBlock> = [];
+  const seen = new Map<string, number>();
+  const keyFor = (tag: string, text: string) => {
+    const base = `${tag}:${text.slice(0, 32)}`;
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return nth === 0 ? base : `${base}#${nth}`;
+  };
+  let quoted: Array<string> = [];
+  const flushQuoted = () => {
+    const text = quoted.join("\n").trim();
+    quoted = [];
+    if (text !== "") {
+      blocks.push({ _tag: "Quoted", key: keyFor("q", text), text });
+    }
+  };
   for (const line of contentLines) {
     if (line.startsWith("> ") || line === ">") {
       quoted.push(unSetOffLine(line));
     } else if (line.trim() !== "") {
-      notes.push(line);
+      flushQuoted();
+      blocks.push({ _tag: "Note", key: keyFor("n", line), text: line });
+    } else if (quoted.length > 0) {
+      quoted.push("");
     }
   }
-  const markdown = quoted.join("\n").trim();
+  flushQuoted();
   return {
     position,
     at,
     ...(heading === undefined ? {} : { heading }),
     isToolResult: false,
-    ...(markdown === "" ? {} : { markdown }),
-    notes,
+    blocks,
   };
 }
 
@@ -399,33 +418,27 @@ function ReadThreadView({ content, wraps }: { readonly content: Call; readonly w
                   )}
                   <span className="font-mono text-faint-foreground tabular-nums">{entry.at}</span>
                 </div>
-                {entry.markdown !== undefined && (
-                  <Markdown
-                    text={entry.markdown}
-                    lineBreaks
-                    externalOnly
-                    wraps={within(wraps, entry.position)}
-                    className="text-xs text-foreground/90"
-                  />
+                {entry.blocks.map((block) =>
+                  block._tag === "Quoted" ? (
+                    <Markdown
+                      key={block.key}
+                      text={block.text}
+                      lineBreaks
+                      externalOnly
+                      isAnswer
+                      wraps={within(wraps, `${entry.position}-${block.key}`)}
+                      className="text-xs text-foreground/90"
+                    />
+                  ) : (
+                    <p key={block.key} data-find="" data-answer="" className={cn(MONO, "text-muted-foreground")}>
+                      {block.text}
+                    </p>
+                  ),
                 )}
                 {entry.rawBody !== undefined && (
                   <pre data-find="" data-answer="" className={cn(MONO, "max-h-40 overflow-auto text-muted-foreground")}>
                     {entry.rawBody}
                   </pre>
-                )}
-                {entry.notes.length > 0 && (
-                  <div className="space-y-0.5">
-                    {entry.notes.map((note, index) => (
-                      <p
-                        key={`${index}:${note}`}
-                        data-find=""
-                        data-answer=""
-                        className={cn(MONO, "text-muted-foreground")}
-                      >
-                        {note}
-                      </p>
-                    ))}
-                  </div>
                 )}
               </li>
             ))}

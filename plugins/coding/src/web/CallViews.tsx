@@ -12,7 +12,8 @@ import * as Schema from "effect/Schema";
 import { Suspense } from "react";
 import type { ComponentType } from "react";
 
-import { readable, stateWord, VERDICT_WORDS } from "../client/words.ts";
+import type { CheckState } from "../contract/Forge.ts";
+import { CHECK_WORDS, readable, stateWord, VERDICT_WORDS } from "../client/words.ts";
 import { IssueListed, IssueRead, PullListed, PullRead } from "../ToolAnswers.ts";
 import type { Said } from "../ToolAnswers.ts";
 import { Ago, CheckIcon, PageLink, StateIcon, lookOf } from "./presentation.tsx";
@@ -23,6 +24,7 @@ const decodePullList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.A
 const decodePullRead = Schema.decodeUnknownOption(Schema.fromJsonString(PullRead));
 const decodeIssueList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(IssueListed)));
 const decodeIssueRead = Schema.decodeUnknownOption(Schema.fromJsonString(IssueRead));
+const isStringArray = Schema.is(Schema.Array(Schema.String));
 
 const MONO =
   "font-mono text-(length:--font-size-code,var(--text-2xs)) leading-relaxed wrap-anywhere whitespace-pre-wrap select-text";
@@ -64,8 +66,14 @@ const DIFF_FOOTER = /^\[(?:There was no room for|Only the first) .+\]$/;
 const OMITTED_PATCH = "(not shown: not text, or too long)";
 
 type DiffSegment =
-  | { readonly _tag: "Patch"; readonly text: string }
-  | { readonly _tag: "Omitted"; readonly path: string; readonly prevPath?: string; readonly note: string };
+  | { readonly _tag: "Patch"; readonly key: string; readonly text: string }
+  | {
+      readonly _tag: "Omitted";
+      readonly key: string;
+      readonly path: string;
+      readonly prevPath?: string;
+      readonly note: string;
+    };
 
 /** Separates trailing notes and binary/omitted file notices from unified diff sections. */
 function splitDiff(answer: string): {
@@ -96,10 +104,17 @@ function splitDiff(answer: string): {
     }
   }
   const segments: Array<DiffSegment> = [];
+  const seen = new Map<string, number>();
+  const keyFor = (base: string) => {
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return nth === 0 ? base : `${base}#${nth}`;
+  };
   const pending: Array<string> = [];
   const flush = () => {
     if (pending.length > 0) {
-      segments.push({ _tag: "Patch", text: pending.join("\n") });
+      const text = pending.join("\n");
+      segments.push({ _tag: "Patch", key: keyFor(`patch:${text.slice(0, 48)}`), text });
       pending.length = 0;
     }
   };
@@ -112,6 +127,7 @@ function splitDiff(answer: string): {
       const prevPath = oldPath !== "/dev/null" && oldPath !== path ? oldPath : undefined;
       segments.push({
         _tag: "Omitted",
+        key: keyFor(`omitted:${path}`),
         path,
         ...(prevPath === undefined ? {} : { prevPath }),
         note: OMITTED_PATCH.slice(1, -1),
@@ -124,18 +140,30 @@ function splitDiff(answer: string): {
   return { segments, notes };
 }
 
-function PullDiffView({ answer, isError, isCleaned }: CallViewProps) {
+function PullDiffView({ call, answer, isDone, isError, isCleaned }: CallViewProps) {
   if (isCleaned) {
     return null;
   }
   if (isError) {
     return <ErrorLine text={answer} />;
   }
+  const filesArg = call.arguments["files"];
+  const files = isStringArray(filesArg) ? filesArg.filter((path) => path !== "") : [];
   if (answer.trim() === "") {
+    if (!isDone) {
+      return files.length === 0 ? null : (
+        <div className="my-1">
+          <FilterChips chips={files} />
+        </div>
+      );
+    }
     return (
-      <p data-find="" data-answer="" className="text-xs text-muted-foreground">
-        No file changes.
-      </p>
+      <div className="my-1 space-y-1.5 text-xs select-text">
+        <FilterChips chips={files} />
+        <p data-find="" data-answer="" className="text-muted-foreground">
+          {files.length > 0 ? "No matching files." : "No file changes."}
+        </p>
+      </div>
     );
   }
   const { segments, notes } = splitDiff(answer);
@@ -144,10 +172,11 @@ function PullDiffView({ answer, isError, isCleaned }: CallViewProps) {
   }
   return (
     <div className={cn(MONO, "my-1 max-h-96 space-y-2 overflow-auto overscroll-contain")}>
-      {segments.map((segment, index) =>
+      <FilterChips chips={files} />
+      {segments.map((segment) =>
         segment._tag === "Omitted" ? (
           <div
-            key={`${index}:${segment.path}`}
+            key={segment.key}
             data-find=""
             data-answer=""
             className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-md border border-border/70 bg-muted/45 px-2.5 py-1.5"
@@ -158,7 +187,7 @@ function PullDiffView({ answer, isError, isCleaned }: CallViewProps) {
             <span className="text-muted-foreground">{segment.note}</span>
           </div>
         ) : (
-          <Suspense key={`${index}:${segment.text.slice(0, 40)}`}>
+          <Suspense key={segment.key}>
             <GitDiff text={segment.text} fallback={<RawFallback text={segment.text} />} />
           </Suspense>
         ),
@@ -387,6 +416,16 @@ const REVIEWED_WORDS: Readonly<Record<NonNullable<PullRead["review"]>, string>> 
   required: "Review required",
 };
 
+function keyedComments(comments: Said["comments"]) {
+  const seen = new Map<string, number>();
+  return comments.map((comment) => {
+    const base = `${comment.by}:${comment.at}:${comment.text.slice(0, 24)}`;
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return { key: nth === 0 ? base : `${base}#${nth}`, comment };
+  });
+}
+
 function ConversationList({
   conversation,
   areThereMore,
@@ -399,102 +438,128 @@ function ConversationList({
   if (conversation.length === 0 && areThereMore !== true) {
     return null;
   }
+  const seenThreads = new Map<string, number>();
+  const threads = conversation.map((thread) => {
+    const base =
+      thread.discussion ?? `${thread.file ?? ""}:${thread.comments[0]?.at ?? ""}:${thread.comments[0]?.by ?? ""}`;
+    const nth = seenThreads.get(base) ?? 0;
+    seenThreads.set(base, nth + 1);
+    return { key: nth === 0 ? base : `${base}#${nth}`, thread };
+  });
   return (
     <div className="space-y-1.5 border-t border-border/60 px-3 py-2">
       <p className="text-2xs font-medium text-muted-foreground">Conversation ({conversation.length})</p>
       <ul className="space-y-2">
-        {conversation.map((thread, index) => (
-          <li
-            key={thread.discussion ?? `${index}:${thread.file ?? ""}:${thread.comments[0]?.at ?? ""}`}
-            className="space-y-1.5 rounded-sm border border-border/60 bg-background/50 px-2.5 py-2"
-          >
-            {(thread.file !== undefined || thread.review !== undefined || thread.isResolved === true) && (
-              <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
-                {thread.file !== undefined && (
-                  <span data-find="" data-answer="" className="font-mono wrap-anywhere">
-                    {thread.file}
-                    {thread.line !== undefined && thread.line !== null ? `:${thread.line}` : ""}
-                  </span>
-                )}
-                {thread.review !== undefined && (
-                  <Badge variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
-                    {REVIEW_WORDS[thread.review]}
-                  </Badge>
-                )}
-                {thread.isResolved === true && (
-                  <Badge variant="outline" size="sm" className="h-auto py-0 sm:h-auto">
-                    Resolved
-                  </Badge>
-                )}
-              </div>
-            )}
-            {thread.comments.map((comment, cIndex) => {
-              const at = parsedTime(comment.at);
-              const body = readable(comment.text);
-              return (
-                <div
-                  key={`${cIndex}:${comment.by}:${comment.at}`}
-                  className={cn("space-y-0.5", cIndex > 0 && "border-t border-border/40 pt-1.5")}
-                >
-                  <div className="flex flex-wrap items-baseline gap-x-2 text-2xs text-muted-foreground">
-                    <span data-find="" data-answer="" className="font-medium text-foreground/80">
-                      {comment.by}
+        {threads.map(({ key: threadKey, thread }) => {
+          const comments = keyedComments(thread.comments);
+          return (
+            <li key={threadKey} className="space-y-1.5 rounded-sm border border-border/60 bg-background/50 px-2.5 py-2">
+              {(thread.file !== undefined || thread.review !== undefined || thread.isResolved === true) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
+                  {thread.file !== undefined && (
+                    <span data-find="" data-answer="" className="font-mono wrap-anywhere">
+                      {thread.file}
+                      {thread.line !== undefined && thread.line !== null ? `:${thread.line}` : ""}
                     </span>
-                    {at !== undefined && <Ago at={at} />}
-                  </div>
-                  {body !== "" && (
-                    <Markdown
-                      text={body}
-                      lineBreaks
-                      externalOnly
-                      wraps={within(wraps, `c-${index}-${cIndex}`)}
-                      className="text-xs text-foreground/90"
-                    />
+                  )}
+                  {thread.review !== undefined && (
+                    <Badge variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
+                      {REVIEW_WORDS[thread.review]}
+                    </Badge>
+                  )}
+                  {thread.isResolved === true && (
+                    <Badge variant="outline" size="sm" className="h-auto py-0 sm:h-auto">
+                      Resolved
+                    </Badge>
                   )}
                 </div>
-              );
-            })}
-          </li>
-        ))}
+              )}
+              {comments.map(({ key: commentKey, comment }) => {
+                const at = parsedTime(comment.at);
+                const body = readable(comment.text);
+                return (
+                  <div
+                    key={commentKey}
+                    className={cn("space-y-0.5", comment !== thread.comments[0] && "border-t border-border/40 pt-1.5")}
+                  >
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-2xs text-muted-foreground">
+                      <span data-find="" data-answer="" className="font-medium text-foreground/80">
+                        {comment.by}
+                      </span>
+                      {at !== undefined && <Ago at={at} />}
+                    </div>
+                    {body !== "" && (
+                      <Markdown
+                        text={body}
+                        lineBreaks
+                        externalOnly
+                        isAnswer
+                        wraps={within(wraps, `c-${threadKey}-${commentKey}`)}
+                        className="text-xs text-foreground/90"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </li>
+          );
+        })}
       </ul>
       {areThereMore === true && <p className="text-2xs text-muted-foreground">More comments on the page.</p>}
     </div>
   );
 }
 
+const CHECK_ORDER: ReadonlyArray<CheckState> = [
+  "failure",
+  "waiting",
+  "pending",
+  "cancelled",
+  "success",
+  "neutral",
+  "skipped",
+];
+const ATTENTION_STATES: ReadonlySet<CheckState> = new Set(["failure", "waiting", "pending", "cancelled"]);
+const CHECK_VARIANT: Readonly<Record<CheckState, "error" | "warning" | "secondary" | "outline">> = {
+  failure: "error",
+  waiting: "warning",
+  pending: "outline",
+  cancelled: "outline",
+  success: "secondary",
+  neutral: "outline",
+  skipped: "outline",
+};
+
 function ChecksStrip({ checks }: { readonly checks: PullRead["checks"] }) {
   if (checks.length === 0) {
     return null;
   }
-  const failing = checks.filter(({ state }) => state === "failure");
-  const active = checks.filter(({ state }) => state === "pending" || state === "waiting");
-  const passed = checks.filter(({ state }) => state === "success").length;
-  const other = checks.length - failing.length - active.length - passed;
-  const list = checks.length <= 5 ? checks : [...failing, ...active];
+  const counts = new Map<CheckState, number>();
+  for (const { state } of checks) {
+    counts.set(state, (counts.get(state) ?? 0) + 1);
+  }
+  const list = checks.length <= 5 ? checks : checks.filter(({ state }) => ATTENTION_STATES.has(state));
   return (
     <div className="space-y-1.5 border-t border-border/60 px-3 py-2">
       <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
         <span className="font-medium">Checks</span>
-        {passed > 0 && (
-          <Badge variant="secondary" size="sm" className="h-auto py-0 sm:h-auto">
-            {passed} passed
-          </Badge>
-        )}
-        {failing.length > 0 && (
-          <Badge variant="error" size="sm" className="h-auto py-0 sm:h-auto">
-            {failing.length} failed
-          </Badge>
-        )}
-        {active.length > 0 && (
-          <Badge variant="outline" size="sm" className="h-auto py-0 sm:h-auto">
-            {active.length} running
-          </Badge>
-        )}
-        {other > 0 && (
-          <Badge variant="outline" size="sm" className="h-auto py-0 sm:h-auto">
-            {other} skipped
-          </Badge>
-        )}
+        {CHECK_ORDER.flatMap((state) => {
+          const count = counts.get(state) ?? 0;
+          return count === 0
+            ? []
+            : [
+                <Badge
+                  key={state}
+                  data-find=""
+                  data-answer=""
+                  variant={CHECK_VARIANT[state]}
+                  size="sm"
+                  className="h-auto py-0 sm:h-auto"
+                >
+                  {count} {CHECK_WORDS[state]}
+                </Badge>,
+              ];
+        })}
       </div>
       {list.length > 0 && (
         <ul className="flex flex-wrap gap-x-3 gap-y-1">
@@ -589,7 +654,7 @@ function PullReadView({ answer, isError, isCleaned, wraps }: CallViewProps) {
       </header>
       {body !== "" && (
         <div className="border-t border-border/60 px-3 py-2">
-          <Markdown text={body} lineBreaks externalOnly wraps={within(wraps, "body")} className="text-xs" />
+          <Markdown text={body} lineBreaks externalOnly isAnswer wraps={within(wraps, "body")} className="text-xs" />
         </div>
       )}
       <ChecksStrip checks={pull.checks} />
@@ -679,7 +744,7 @@ function IssueReadView({ answer, isError, isCleaned, wraps }: CallViewProps) {
       </header>
       {body !== "" && (
         <div className="border-t border-border/60 px-3 py-2">
-          <Markdown text={body} lineBreaks externalOnly wraps={within(wraps, "body")} className="text-xs" />
+          <Markdown text={body} lineBreaks externalOnly isAnswer wraps={within(wraps, "body")} className="text-xs" />
         </div>
       )}
       <ConversationList conversation={issue.conversation} areThereMore={issue.areThereMoreComments} wraps={wraps} />

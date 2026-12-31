@@ -84,6 +84,7 @@ function AllOf({ work: { id, status, content, askedBy, answered } }: { readonly 
           <pluginView.View
             call={content.call}
             answer={answerOf(content)}
+            isDone={content.result !== undefined}
             isError={content.result?.isError === true}
             isCleaned={content.result?.isCleaned === true}
             wraps={wraps}

@@ -15,6 +15,8 @@ export interface CallViewProps {
   readonly call: ToolCall;
   /** What the call answered, without what its tool added for the agent; empty while it still runs or was cleaned up. */
   readonly answer: string;
+  /** Whether the call has finished and produced a result; false while it is still running. */
+  readonly isDone: boolean;
   readonly isError: boolean;
   readonly isCleaned: boolean;
   /** For the code blocks in its Markdown texts. */
