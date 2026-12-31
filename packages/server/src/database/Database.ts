@@ -4,8 +4,10 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
+import { rows } from "@loft/database/Store";
 import { postgresOptions } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
 import { isOwnBuild } from "@loft/domain/Update";
@@ -129,6 +131,8 @@ const fits = Effect.flatMap(loftVersion, (version) =>
   isOwnBuild(version) ? sameTables(TABLE, migrations) : Effect.void,
 );
 
+const asSetting = rows(Schema.Struct({ value: Schema.String }));
+
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
   Layer.provideMerge(
@@ -138,7 +142,7 @@ const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
           fits,
           sql.withTransaction(
             Effect.gen(function* () {
-              const [lockTimeout] = yield* sql<{ value: string }>`SELECT current_setting('lock_timeout') AS value`;
+              const [lockTimeout] = yield* asSetting(sql`SELECT current_setting('lock_timeout') AS value`);
               yield* migrate;
               yield* sql`SELECT set_config('lock_timeout', ${lockTimeout?.value ?? "0"}, true)`;
               yield* sameKey;
