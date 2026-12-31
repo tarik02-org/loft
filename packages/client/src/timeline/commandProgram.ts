@@ -1,4 +1,5 @@
 import { readsLikeBash } from "@loft/domain/CommandShell";
+import type { CallKind } from "@loft/domain/ThreadView";
 import { showHidden } from "@loft/domain/hiddenText";
 import { forEachChild, parse } from "unbash";
 import type { AndOr, Command, CommandNode, PipelineNode, SyntaxNode } from "unbash";
@@ -91,12 +92,58 @@ function scriptOf(words: ReadonlyArray<string>): { readonly script: string; read
   return script === undefined ? undefined : { script, isAll: at + 2 === words.length };
 }
 
-/** The program of a command; `undefined` where no single one says what it does, or for a shell that is not read here. */
-export const programOf = (command: string, shell?: string): string | undefined =>
-  readsLikeBash(shell) ? programIn(command, 0) : undefined;
+/** What a command is about, from its program on; `undefined` where no single one says it, or for a shell that is not read here. */
+const mainWords = (command: string, shell?: string): ReadonlyArray<string> | undefined =>
+  readsLikeBash(shell) ? mainIn(command, 0) : undefined;
 
-function programIn(command: string, depth: number): string | undefined {
-  let small: string | undefined;
+/** The program of a command, where one says what it does. */
+export const programOf = (command: string, shell?: string): string | undefined => {
+  const words = mainWords(command, shell);
+  return words && nameIn(words[0]);
+};
+
+const CHECKS = /^(?:tests?|checks?|lint|type-?check|fmt|format|clippy|vet)(?::.*)?$/;
+/** Their first word is a file or a text, whatever it is called. */
+const LISTS = new Set("cat cd cp echo find grep head jq less ls mkdir mv rg rm sed tail touch tree wc".split(" "));
+const CHECKERS = new Set(
+  "ava biome eslint jest mocha mypy oxlint phpunit playwright prettier pyright pytest rspec ruff shellcheck tox tsc tsgo vitest".split(
+    " ",
+  ),
+);
+/** They run another program, as in `npx vitest` and `pnpm exec vitest`. */
+const RUNNERS = new Set(["bunx", "npx", "uvx"]);
+const RUNS = new Set(["exec", "dlx", "x"]);
+
+/** Whether it looks whether all is well: `pnpm test`, `cargo clippy`, `tsc -b`, `pnpm --filter web run test`. */
+function isCheck(words: ReadonlyArray<string>): boolean {
+  const [program, ...given] = words;
+  const name = nameIn(program);
+  if (CHECKERS.has(name) || given.includes("--test")) {
+    return true;
+  }
+  const at = given.findIndex(
+    (word, index) => !word.startsWith("-") && word !== "run" && given[index - 1]?.startsWith("--") !== true,
+  );
+  const first = given[at];
+  if (first === undefined || LISTS.has(name)) {
+    return false;
+  }
+  return (
+    CHECKS.test(first) ||
+    CHECKERS.has(nameIn(first)) ||
+    (RUNNERS.has(name) && isCheck(given.slice(at))) ||
+    (RUNS.has(first) && isCheck(given.slice(at + 1)))
+  );
+}
+
+/** Whether it has to do with Git, or looks whether all is well. */
+export function commandKind(command: string, shell?: string): Extract<CallKind, "command" | "git" | "test"> {
+  const words = mainWords(command, shell) ?? [];
+  return nameIn(words[0]) === "git" ? "git" : isCheck(words) ? "test" : "command";
+}
+
+function mainIn(command: string, depth: number): ReadonlyArray<string> | undefined {
+  let small: ReadonlyArray<string> | undefined;
   for (const { node, after, before } of stepsIn(command)) {
     if (node.type === "TestCommand") {
       continue;
@@ -120,12 +167,12 @@ function programIn(command: string, depth: number): string | undefined {
     }
     const given = scriptOf(own);
     if (given !== undefined && depth < DEEPEST) {
-      return programIn(given.script, depth + 1);
+      return mainIn(given.script, depth + 1);
     }
     if (!SMALL.has(name) || before.startsWith("|") || (node.redirects.length > 0 && name !== "mkdir")) {
-      return small !== undefined && SMALL.has(name) ? small : name;
+      return small !== undefined && SMALL.has(name) ? small : own;
     }
-    small ??= name;
+    small ??= own;
   }
   return small;
 }

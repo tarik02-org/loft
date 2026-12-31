@@ -14,6 +14,7 @@ Loft is your own server where agents work for you, with an app to talk to them: 
 - You can edit a sent message or fork a thread. The earlier version is kept.
 - The sidebar leads to your projects, environments, and all open pull requests and issues that you have to do with. You find them by words and filters, and with Enter also closed ones on GitHub, GitLab and Jira. You drag its pages into your order, and those you seldom need behind “Show more”.
 - One search finds threads, messages, commands and settings. Long lists to choose from have a search in them. Type `/` in a message for commands.
+- You choose what of an agent's work a thread shows: thoughts, commands, file changes, messages and more, each with or without its content, everywhere, in a zone or in a project. The rest is one press away. A list of the edited files stands under each answer.
 - Agents can ask you questions with choices, forms and files. Your answers stay in the thread as your message, with the questions quoted, or as a row if you prefer. Your browser and phone notify you when an agent is waiting, has failed or is done.
 - The app opens right away, even on a slow connection. Offline, you can read recent threads, and what you write is sent later.
 

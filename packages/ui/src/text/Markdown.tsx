@@ -1,7 +1,7 @@
 import { parseMentionHref, withoutSign } from "@loft/domain/Mention";
 import type { ElementContent } from "hast";
 import { WrapTextIcon } from "lucide-react";
-import { createContext, isValidElement, memo, useContext, useState } from "react";
+import { createContext, isValidElement, memo, useContext, useEffect, useState } from "react";
 import type { ComponentProps, CSSProperties } from "react";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as PosixPath from "@loft/utils/PosixPath";
@@ -36,7 +36,8 @@ import { cn } from "#/base/utils.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { isBare, pressLink, TextLink } from "#/text/TextLink.tsx";
 import { asWritten, partsOf } from "@loft/utils/unfinishedMarkdown";
-import { usePaced } from "#/text/usePaced.ts";
+import { COMES } from "#/text/pace.ts";
+import { useWords } from "#/text/usePaced.ts";
 
 // Its styles are in `prose.css`.
 
@@ -424,6 +425,8 @@ interface ParsedProps extends Pick<MarkdownProps, "text" | "firstLine" | "html" 
   readonly lineBreaks: boolean;
   /** Whether more of it may come. */
   readonly grows?: boolean;
+  /** From where on it comes just now. */
+  readonly fresh?: number | undefined;
 }
 
 /** Parsed again only when the text is another one, and not each time something around it changes. */
@@ -435,6 +438,7 @@ const Parsed = memo(function Parsed({
   isLine = false,
   showsHidden = false,
   grows = false,
+  fresh,
 }: ParsedProps) {
   return (
     <ReactMarkdown
@@ -442,7 +446,7 @@ const Parsed = memo(function Parsed({
       rehypePlugins={[
         ...(html === undefined ? [] : [html]),
         ...(showsHidden ? [shownHidden] : []),
-        ...(grows ? [inPieces] : []),
+        ...(grows ? [[inPieces, { fresh }] satisfies [typeof inPieces, object]] : []),
         ...(firstLine === undefined ? [] : [[withLines, firstLine] satisfies [typeof withLines, number]]),
       ]}
       components={isLine ? lineComponents : components}
@@ -462,27 +466,52 @@ function Written({
   streaming,
   isBrokenOff,
   lineBreaks,
-}: Pick<MarkdownProps, "text" | "streaming" | "isBrokenOff" | "lineBreaks">) {
-  const shown = usePaced(text, streaming === true);
+  comes,
+}: Required<Pick<MarkdownProps, "text" | "streaming" | "isBrokenOff" | "lineBreaks">> & { readonly comes: Streaming }) {
+  const { shown, fresh } = useWords(text, streaming === "written");
   const parts = partsOf(shown);
   return parts.map((part, index) => (
     <StartContext key={part.start} value={part.start}>
       <Parsed
-        text={
-          (streaming === true || isBrokenOff === true) && index === parts.length - 1 ? asWritten(part.text) : part.text
-        }
-        lineBreaks={lineBreaks === true}
+        text={(streaming !== false || isBrokenOff) && index === parts.length - 1 ? asWritten(part.text) : part.text}
+        lineBreaks={lineBreaks}
         // Also once it is finished, or all of it would be drawn anew then.
         grows
+        fresh={
+          comes === "written" && fresh < part.start + part.text.length ? Math.max(0, fresh - part.start) : undefined
+        }
       />
     </StartContext>
   ));
 }
 
+/** How more of a text comes: word by word, or a paragraph at a time. */
+export type Streaming = "written" | "paragraphs" | false;
+/** What comes last is on its way for a while after nothing more does. */
+const LINGERS = 1.5 * COMES;
+function useLingering(streaming: Streaming): Streaming {
+  const [last, setLast] = useState(streaming);
+  if (streaming !== false && streaming !== last) {
+    setLast(streaming);
+  }
+  useEffect(() => {
+    if (streaming !== false || last === false) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setLast(false);
+    }, LINGERS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [streaming, last]);
+  return streaming === false ? last : streaming;
+}
+
 interface MarkdownProps {
   readonly text: string;
   readonly className?: string | undefined;
-  readonly streaming?: boolean;
+  readonly streaming?: Streaming;
   /** Nothing more comes, though it is not finished: what is open at its end, such as bold words, is closed. */
   readonly isBrokenOff?: boolean;
   /** Keeps line breaks as they were typed. */
@@ -513,18 +542,20 @@ export function Markdown({
   showsHidden = false,
   wraps,
 }: MarkdownProps) {
-  const [isWritten] = useState(streaming || isBrokenOff);
+  const [isWritten] = useState(streaming !== false || isBrokenOff);
+  const comes = useLingering(streaming);
   const Around = isLine ? "span" : "div";
   return (
     <Around
       className={cn(
         "prose w-full min-w-0 [overflow-wrap:anywhere] text-foreground [word-break:break-word]",
         isLine && "prose-line block",
+        isWritten && "prose-written",
         className,
       )}
-      data-streaming={streaming ? "" : undefined}
+      data-comes={comes === false ? undefined : comes}
       // Read out once it is all there, and not each word again.
-      aria-busy={streaming || undefined}
+      aria-busy={streaming !== false || undefined}
       // Its paragraphs tell where somebody was in a long text.
       data-anchor-parts=""
       data-find=""
@@ -532,7 +563,13 @@ export function Markdown({
       <WrapsContext value={wraps}>
         <HostPicturesContext value={pictures}>
           {isWritten ? (
-            <Written text={text} streaming={streaming} isBrokenOff={isBrokenOff} lineBreaks={lineBreaks} />
+            <Written
+              text={text}
+              streaming={streaming}
+              isBrokenOff={isBrokenOff}
+              lineBreaks={lineBreaks}
+              comes={comes}
+            />
           ) : (
             <Parsed
               text={text}

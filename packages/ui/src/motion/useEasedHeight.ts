@@ -16,7 +16,7 @@ export function useEasedHeight() {
     const letGo = before === undefined ? undefined : holdHeight(outer, before);
     const height = inner.offsetHeight;
     if (before !== undefined && before !== height) {
-      easeHeight(outer, before);
+      easeHeight(outer, before, { isByItself: true });
     }
     letGo?.();
     last.current = height;

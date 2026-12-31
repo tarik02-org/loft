@@ -7,6 +7,7 @@ const REPORTED = callVerbs("Reporting", "Reported", "Didn't report", "reporting"
 /** What an agent did with problems, in words. */
 export const CALLS: CallLooks = {
   icon: "messages",
+  kind: "loft",
   together: (count) => (count === 1 ? "Reported a problem of Loft" : `Reported problems of Loft ${count} times`),
   labels: {
     report_problem: ({ call, status }) => {

@@ -229,7 +229,7 @@ const wasAllowedBy = async (name: string, approver: Approver) => {
   await app.open(name);
   await app.sees("Done");
   expect(leave("Allowed")).toBeUndefined();
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  flushSync(() => app.buttonsSaying(" step").at(-1)?.click());
   await openLeave("Allowed");
 };
 
@@ -285,7 +285,7 @@ it("opens what is pressed as the person sees it, though it was left open elsewhe
   app.say(name, "idle", [user("Go"), calls("a", "tide", {}), agent("At noon")]);
   await app.open(name);
   await app.sees("At noon");
-  const line = () => app.buttonsSaying("Worked for").at(-1);
+  const line = () => app.buttonsSaying(" step").at(-1);
   const isOpen = () => line()?.getAttribute("aria-expanded") === "true";
   const press = () => {
     flushSync(() => line()?.click());
@@ -407,7 +407,7 @@ it("says of an answer that was cut off that it was, also once more is said", asy
   await app.sees("Run interrupted");
   app.say("cut off", "idle", [user("And now?"), agent("High water is at noon")]);
   await app.sees("High water is at noon");
-  await app.sees("You stopped after");
+  await app.sees("Stopped after");
   expect(app.count("Run interrupted")).toBe(0);
 });
 

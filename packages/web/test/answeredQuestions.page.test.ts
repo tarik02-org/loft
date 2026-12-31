@@ -215,7 +215,7 @@ it("has the card as it was sent until the thread has the answer", async () => {
 it("changes answers that are there already as somebody chooses the other form", async () => {
   await answered("switched", SAID);
   await app.sees("May I try msb on your PC?");
-  window.history.pushState(null, "", "/threads/switched?settings=appearance");
+  window.history.pushState(null, "", "/threads/switched?settings=view");
   await app.press("As a row");
   await app.sees("Answered 2 questions");
   await app.until("the change", () => app.server.asked("themes.change").length > 0);

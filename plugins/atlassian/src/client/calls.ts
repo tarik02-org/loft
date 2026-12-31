@@ -5,6 +5,11 @@ import * as Excerpt from "@loft/utils/Excerpt";
 /** What an agent did in Confluence, in words. */
 export const CALLS: CallLooks = {
   icon: "book",
+  kind: "online",
+  kinds: {
+    confluence__write: "service",
+    confluence__comment: "comment",
+  },
   together: (count) => (count === 1 ? "Used Confluence" : `Used Confluence ${count} times`),
   labels: {
     confluence__search: callLabel(callVerbs("Searching", "Searched", "Didn't search", "searching"), (call) => {

@@ -28,7 +28,7 @@ const isDrawn = (name: string) => document.querySelector(`img[alt="${name}"]`) !
 const unfold = () =>
   app.until("what it did", () => {
     const folds = [...document.querySelectorAll<HTMLElement>("button[aria-expanded=false]")];
-    const fold = folds.findLast(({ textContent }) => textContent.startsWith("Worked for"));
+    const fold = folds.findLast(({ textContent }) => / steps?\s*$/.test(textContent));
     fold?.click();
     return fold !== undefined;
   });

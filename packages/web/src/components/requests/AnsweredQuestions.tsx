@@ -14,9 +14,9 @@ import { count } from "@loft/utils/Plural";
 import { CheckIcon, CircleQuestionMarkIcon } from "lucide-react";
 import { useContext } from "react";
 
-import { useThreadLook } from "#/appearance/appearance.ts";
 import { HandedOn } from "#/components/cite/HandedOn.tsx";
 import { GivenSecrets } from "#/components/composer/MessageSecrets.tsx";
+import { useAsksLook } from "#/components/requests/asksLook.ts";
 import { CutQuestionText, partsOfQuestion, QuestionText, QuestionTitle } from "#/components/requests/QuestionText.tsx";
 import { Files } from "#/components/timeline/Files.tsx";
 import { WithAttached } from "#/components/timeline/WithAttached.tsx";
@@ -37,7 +37,7 @@ interface AnsweredQuestionsProps {
 export function AnsweredQuestions(props: AnsweredQuestionsProps) {
   return (
     <WithAttached files={props.answer.attachments ?? NO_FILES}>
-      {useThreadLook().answeredQuestions === "row" ? <AsRow {...props} /> : <AsMessage {...props} />}
+      {useAsksLook().answeredQuestions === "row" ? <AsRow {...props} /> : <AsMessage {...props} />}
     </WithAttached>
   );
 }

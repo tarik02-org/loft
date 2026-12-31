@@ -146,12 +146,14 @@ export function arranged(parts: ReadonlyArray<Part>): ReadonlyArray<Part> {
 /** More than fit on a screen: the others are gone at once, where nobody sees it. */
 const MOST_LEAVING = 40;
 
+/** Rows that stood together, with the one after them: by that they had their room below. */
+interface Leaving {
+  readonly rows: ReadonlyArray<Row>;
+  readonly next: Row | undefined;
+}
+
 /** What of a turn is folded now, by the place in which it stood: after the last row before it that is still there. */
-function leavingIn(
-  rows: ReadonlyArray<Row>,
-  before: ReadonlyArray<Row>,
-  header: Header,
-): ReadonlyMap<string, ReadonlyArray<Row>> {
+function leavingIn(rows: ReadonlyArray<Row>, before: ReadonlyArray<Row>, header: Header): ReadonlyMap<string, Leaving> {
   const now = new Set(rows.map(({ id }) => id));
   // Works that stand together now are in their group. What came of one thing may have stood under another.
   const held = new Set([
@@ -166,15 +168,15 @@ function leavingIn(
       held.delete(row.opens);
     }
   }
-  const places = new Map<string, Array<Row>>();
+  const places = new Map<string, Leaving>();
   let place = foldOf(header);
-  for (const row of before) {
+  for (const [index, row] of before.entries()) {
     if (endsTurn(row) && row.kind !== "news") {
       place = foldOf(header);
     } else if (now.has(row.id)) {
       place = row.id;
     } else if (!goesOnNow(row) && idsOf(row).every((id) => held.has(id))) {
-      places.set(place, [...(places.get(place) ?? []), row]);
+      places.set(place, { rows: [...(places.get(place)?.rows ?? []), row], next: before[index + 1] });
     }
   }
   return places;
@@ -200,7 +202,7 @@ export function makeFolds() {
     // Else nothing can have been folded, and to look for it in each turn would take long in a thread of thousands.
     const isLess = before.some((row) => !now.has(row.id) && !endsTurn(row));
     const next = new Map<string, Place>();
-    let left: ReadonlyMap<string, ReadonlyArray<Row>> = new Map();
+    let left: ReadonlyMap<string, Leaving> = new Map();
     const parts = foldsIn(rows).map((part): Part => {
       if (part.kind === "row") {
         const { row } = part;
@@ -219,7 +221,7 @@ export function makeFolds() {
         own === undefined
           ? (last ?? { leaving: undefined, times: 0 })
           : {
-              leaving: withGroups(own.slice(-MOST_LEAVING), undefined),
+              leaving: withGroups(own.rows.slice(-MOST_LEAVING), own.next),
               times: last === undefined ? 0 : last.times + 1,
             };
       next.set(part.id, place);

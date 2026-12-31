@@ -39,10 +39,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         motion: "off",
         closeButtons: "left",
         closeOnIcon: true,
-        toolCalls: "each",
-        thinking: "hidden",
         answers: "whole",
-        workLine: "below",
         questions: "list",
         answeredQuestions: "row",
       } as const;

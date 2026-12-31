@@ -1,8 +1,8 @@
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { CallId } from "@loft/domain/CallId";
 import { withoutNothing } from "@loft/domain/quietEnd";
 import { SILENT_TURNS } from "@loft/domain/testing/silentTurns";
 import type { SilentTurn } from "@loft/domain/testing/silentTurns";
-import { USUAL } from "@loft/domain/Theme";
 import type * as Thread from "@loft/domain/Thread";
 import { makeItemKind } from "@loft/plugin/ItemKind";
 import * as Arr from "effect/Array";
@@ -57,7 +57,7 @@ const inputOf = (turns: ReadonlyArray<Thread.Turn>, ...open: ReadonlyArray<strin
   running: false,
   children: [],
   requests: [],
-  look: USUAL,
+  look: USUAL_LOOK,
   expanded: new Set(open),
 });
 const brief = (row: Row): string => {

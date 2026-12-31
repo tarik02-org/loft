@@ -1,7 +1,7 @@
 // Rows of code and blocks of a text both say in which line of the file they begin, with `data-anchor`. So a place in one
 // is found in the other. What is longer than a line is taken to have its lines at equal distances.
 
-import { ROOM_ABOVE } from "#/scroll/AnchoredScroll.tsx";
+import { ROOM_ABOVE } from "#/scroll/intoSight.ts";
 
 interface Row {
   readonly element: Element;

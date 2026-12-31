@@ -10,7 +10,14 @@ import { Sheet } from "@loft/ui/Sheet";
 import { useNow } from "@loft/ui/useNow";
 import { cn } from "@loft/ui/utils";
 import { Link } from "@tanstack/react-router";
-import { AlarmClockIcon, CircleCheckIcon, EllipsisIcon, RotateCcwIcon, SearchIcon } from "lucide-react";
+import {
+  AlarmClockIcon,
+  CircleCheckIcon,
+  EllipsisIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { QUICK } from "#/components/phone/MenuSheet.tsx";
@@ -80,7 +87,19 @@ export function ThreadSheet({ thread, project, open, onClose, children }: Thread
         {quick("Snooze", "thread.snooze", <AlarmClockIcon aria-hidden />)}
         {quick("Find", "thread.find", <SearchIcon aria-hidden />)}
         <MenuButton
-          entries={[...menu(), "separator", { ...keep, icon: ICONS[keep.sign] }]}
+          entries={[
+            ...menu(),
+            "separator",
+            { ...keep, icon: ICONS[keep.sign] },
+            {
+              label: "View…",
+              icon: SlidersHorizontalIcon,
+              onSelect: () => {
+                onClose();
+                offerOf("thread.view", false)?.run();
+              },
+            },
+          ]}
           render={<button type="button" aria-label="More" className={QUICK} />}
         >
           <EllipsisIcon aria-hidden />
