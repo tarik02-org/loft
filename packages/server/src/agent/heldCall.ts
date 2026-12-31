@@ -112,6 +112,10 @@ export const mayLeave = ({ isLeavable, waits }: Pick<HeldCall, "isLeavable" | "w
 /** How somebody ended it, if anybody did. An agent that waits for one ends it with itself. */
 export const endingOf = ({ state }: Pick<HeldCall, "state">): Ending | undefined =>
   state._tag === "Awaited" ? undefined : state.ending;
+export const awaitsOutcome = (one: HeldCall | undefined): boolean => {
+  const ending = one && endingOf(one);
+  return ending === undefined || ending._tag === "Now";
+};
 
 /**
  * The first who ends one says who hears of it. An agent ends none that is over: it would be told that nothing more

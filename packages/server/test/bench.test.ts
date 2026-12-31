@@ -212,7 +212,7 @@ it.effect("lets the agent look at what goes on, and stop it, and sends nothing m
 it.effect("returns from stop while a call is still cleaning up", () =>
   Effect.gen(function* () {
     const here = yield* makeBenchHere;
-    const { left, bench, held } = yield* here.server();
+    const { left, bench, held, isAwaited } = yield* here.server();
     const close = yield* Deferred.make<void>();
     const tool = held("slowClose", () => Effect.ensuring(Effect.never, Deferred.await(close)), { inBackground: true });
     yield* here.show("a");
@@ -220,8 +220,9 @@ it.effect("returns from stop while a call is still cleaning up", () =>
     const stop = yield* begin(left.toolFor(here.threadId), "stop", { input: { call: "call-1", do: "stop" } });
     const early = yield* after(stop, "4 seconds");
     const answer = yield* after(stop, "1 second");
+    const holdsUpAnswer = isAwaited();
     yield* Deferred.succeed(close, undefined);
-    expect(early).toBeUndefined();
+    expect([early, holdsUpAnswer]).toEqual([undefined, false]);
     expect(answer).toBeDefined();
     expect(said(yield* Fiber.join(stop))).toContain("call-1 is stopping");
     yield* bench.settled;
@@ -237,19 +238,13 @@ it.effect("times out a quick call blocking a message even if cleanup hangs, excl
     const answer = yield* Deferred.make<void>();
     const close = yield* Deferred.make<void>();
     const closing = yield* Deferred.make<void>();
-    const tool = held(
-      "stuck",
-      () =>
-        Effect.gen(function* () {
-          const waits = yield* Tool.CallWaits;
-          yield* waits(Deferred.await(answer));
-          return yield* Effect.onInterrupt(Effect.never, () =>
-            Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(close)),
-          );
-        }),
-      { leavable: false },
-    );
-    const call = yield* begin(tool, "a");
+    const cleanup = Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(close));
+    const run = Effect.gen(function* () {
+      const waits = yield* Tool.CallWaits;
+      yield* waits(Deferred.await(answer));
+      return yield* Effect.onInterrupt(Effect.never, () => cleanup);
+    });
+    const call = yield* begin(held("stuck", () => run, { leavable: false }), "a");
     const waiting = yield* after(call, "1 hour");
     yield* Deferred.succeed(answer, undefined);
     const working = yield* after(call, "10 minutes");
