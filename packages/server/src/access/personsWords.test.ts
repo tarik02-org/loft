@@ -124,7 +124,8 @@ it("has what the person declined as a no to that, and nothing of an approver's",
     'May I do this? {"action":"tool.call","target":"pulls/merge","about":"#12 Tide table","details":"{\\"number\\":12}"}';
   expect(cardWord({ ...declined, answer: { _tag: "Declined" } })).toEqual({ text: "no", answering });
   expect(cardWord({ ...declined, answer: { _tag: "Declined", note: "Not before Monday" } })).toEqual({
-    text: "no. What to do instead: Not before Monday",
+    declined: "no",
+    text: "Not before Monday",
     answering,
   });
   const longer = {
