@@ -208,7 +208,13 @@ function FilterChips({ chips }: { readonly chips: ReadonlyArray<string> }) {
   return (
     <div className="flex flex-wrap gap-1">
       {chips.map((chip) => (
-        <Badge key={chip} data-find="" variant="secondary" size="sm" className="h-auto py-0.5 sm:h-auto">
+        <Badge
+          key={chip}
+          data-find=""
+          variant="secondary"
+          size="sm"
+          className="h-auto max-w-full py-0.5 wrap-anywhere whitespace-normal sm:h-auto"
+        >
           {chip}
         </Badge>
       ))}
