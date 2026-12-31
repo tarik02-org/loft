@@ -51,7 +51,7 @@ export function RepositoryList({ choice, picker, shown, ...props }: RepositoryLi
           {picker}
           <AccountPicker choice={choice} />
         </div>
-        <div className="flex grow shrink-0 items-center gap-2">
+        <div className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1.5">
           {kinds.length > 1 && <Choice label="What" options={kinds} value={kind} onChange={setChosen} />}
           <span className="ml-auto flex shrink-0 items-center gap-1">
             <StateChoice value={state} onChange={setState} />
@@ -60,13 +60,13 @@ export function RepositoryList({ choice, picker, shown, ...props }: RepositoryLi
               variant="ghost-muted"
               aria-label="Refresh"
               title="Refresh"
-              aria-busy={list.isFetching}
+              isBusy={list.isFetching}
               disabled={of === undefined}
               onClick={() => {
                 void list.refetch({ cancelRefetch: false });
               }}
             >
-              <RefreshCwIcon aria-hidden className={cn(list.isFetching && "motion-safe:animate-spin")} />
+              <RefreshCwIcon aria-hidden />
             </Button>
           </span>
         </div>

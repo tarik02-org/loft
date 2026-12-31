@@ -98,8 +98,8 @@ const refreshButton = () =>
   allHere('main button[aria-label="Refresh"]').find(
     (one): one is HTMLButtonElement => one instanceof HTMLButtonElement,
   );
-const isSpinning = (button: HTMLButtonElement | undefined) =>
-  button?.querySelector("svg")?.classList.contains("motion-safe:animate-spin") === true;
+const isBusy = (button: HTMLButtonElement | undefined) =>
+  button?.getAttribute("aria-busy") === "true" && button.querySelector('[role="status"]') !== null;
 const heard = (tag: string) => app.server.heard().filter((one) => one.tag === tag);
 const clickToggle = (label: string) => {
   flushSync(() => {
@@ -109,12 +109,12 @@ const clickToggle = (label: string) => {
   });
 };
 
-it("refetches the pull requests list immediately, spins while fetching, and ignores duplicate clicks in flight", async () => {
+it("refetches the pull requests list immediately, shows busy feedback while fetching, and ignores duplicate clicks in flight", async () => {
   const button = refreshButton();
   expect(button).toBeDefined();
   expect(button?.getAttribute("data-tip")).toBe("Refresh");
   expect(button?.getAttribute("aria-busy")).toBe("false");
-  expect(isSpinning(button)).toBe(false);
+  expect(isBusy(button)).toBe(false);
 
   const heardPullsBefore = heard("coding/pulls").length;
   const heardIssuesBefore = heard("coding/issues").length;
@@ -124,9 +124,9 @@ it("refetches the pull requests list immediately, spins while fetching, and igno
   flushSync(() => {
     button?.click();
   });
-  await app.until("spinning while refetching", () => isSpinning(refreshButton()));
+  await app.until("busy indicator while refetching", () => isBusy(refreshButton()));
   await app.until("the pull requests refetch request", () => heard("coding/pulls").length === heardPullsBefore + 1);
-  expect(refreshButton()?.getAttribute("aria-busy")).toBe("true");
+  expect(refreshButton()?.disabled).toBe(true);
   expect(heard("coding/pulls").at(-1)?.payload).toMatchObject({ repository: "acme/app", state: "open" });
   expect(heard("coding/issues")).toHaveLength(heardIssuesBefore);
 
@@ -138,8 +138,9 @@ it("refetches the pull requests list immediately, spins while fetching, and igno
 
   app.server.giveNow("coding/pulls");
   await app.until("the refreshed pull request", () => hasRow("Add refresh"));
-  await app.until("the spinner stops", () => !isSpinning(refreshButton()));
+  await app.until("the busy indicator clears", () => !isBusy(refreshButton()));
   expect(refreshButton()?.getAttribute("aria-busy")).toBe("false");
+  expect(refreshButton()?.disabled).toBe(false);
 });
 
 it("refetches the currently selected state and issues list", async () => {
@@ -167,13 +168,13 @@ it("refetches the currently selected state and issues list", async () => {
   flushSync(() => {
     refreshButton()?.click();
   });
-  await app.until("spinning while refetching issues", () => isSpinning(refreshButton()));
+  await app.until("busy indicator while refetching issues", () => isBusy(refreshButton()));
   await app.until("the issues refetch request", () => heard("coding/issues").length === heardIssuesBefore + 1);
   expect(askedPulls).toHaveLength(pullsBeforeIssuesRefresh);
 
   app.server.giveNow("coding/issues");
   await app.until("the refreshed issue", () => hasRow("Low battery"));
-  await app.until("the issues spinner stops", () => !isSpinning(refreshButton()));
+  await app.until("the issues busy indicator clears", () => !isBusy(refreshButton()));
   expect(askedIssues.at(-1)).toEqual({ repository: "acme/app", state: "open" });
 });
 
