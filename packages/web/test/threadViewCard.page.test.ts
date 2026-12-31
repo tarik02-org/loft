@@ -83,3 +83,11 @@ it("opens a folded turn to show what a switch does, leaves it open, and says the
   await app.sees("Ran 2 commands");
   expect(app.count("Let me look.")).toBe(1);
 });
+
+it("saves while active from the card", async () => {
+  await choose("cat tides.txt", "View…");
+  await app.press("Expand content of commands: never");
+  await app.press("While active");
+  await app.button("Expand content of commands: while active");
+  expect(settings.view).toEqual({ ...EACH, "content.commands": "active" });
+});

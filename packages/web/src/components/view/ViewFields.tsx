@@ -17,6 +17,7 @@ import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
 import {
+  ActivityIcon,
   BellIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -116,13 +117,14 @@ function Line({ of, name, icon: Icon, after, children }: LineProps) {
 
 const CONTENT: Readonly<Record<Content, readonly [name: string, icon: LineIcon]>> = {
   never: ["Never", EyeOffIcon],
+  active: ["While active", ActivityIcon],
   turn: ["During the turn", ClockIcon],
   always: ["Always", EyeIcon],
 };
 /** What is said on the way is all of its row, so it is there or not. */
 const CHOICES = {
-  words: { label: "Show", names: ["turn", "always"] },
-  others: { label: "Expand content", names: ["never", "turn", "always"] },
+  words: { label: "Show", names: ["active", "turn", "always"] },
+  others: { label: "Expand content", names: ["never", "active", "turn", "always"] },
 } as const;
 
 /** It is there also while none of them is in sight, and can't be used then: or all below would go up and down. */

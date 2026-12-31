@@ -83,7 +83,7 @@ const changesOf = (view: ThreadView): ReadonlyArray<Change> => {
   return [
     ...GROUPS.flatMap((group) => others(`shows.${group}`, [true, false], view[`shows.${group}`])),
     ...WITH_CONTENT.flatMap((group) =>
-      others(`content.${group}`, ["never", "turn", "always"], view[`content.${group}`]).filter(
+      others(`content.${group}`, ["never", "active", "turn", "always"], view[`content.${group}`]).filter(
         // Words have no content but themselves, and what is not in sight has none that could be seen.
         (change) => view[`shows.${group}`] && change["content.words"] !== "never",
       ),
@@ -109,7 +109,7 @@ it.each(Object.keys(LOOKS) as ReadonlyArray<Look>)("shows what each switch does,
     if (way === undefined) {
       return true;
     }
-    const now = way.isNow ? way.turn : undefined;
+    const now = way.now;
     const rowsBy = (view: ThreadView, names: ReadonlySet<string>) => {
       const input = inputOf(view, names);
       return drawn(timelineRows({ ...input, look: { ...input.look, now } }));
@@ -130,7 +130,7 @@ const isOpen = (names: ReadonlySet<string> | undefined) => [...(names ?? [])].so
 
 it("opens the nearest turn that has some of it, with the steps, and leaves that open", () => {
   const way = wayFrom({ "shows.commands": false });
-  expect(way).toMatchObject({ turn: busy.first, isNow: false });
+  expect(way).toMatchObject({ turn: busy.first, now: undefined });
   expect([...(way?.before ?? [])]).toContain(fold);
   expect([...(way?.after ?? [])]).toContain(fold);
   expect([isOpen(way?.before), isOpen(way?.after)]).toEqual([true, true]);
@@ -170,18 +170,18 @@ it("stays with the turn that goes on, if any of it is in sight", () => {
 });
 
 it("shows what is only there during the turn as if the turn went on, and folds what is about folded ones", () => {
-  expect(wayFrom({ "content.commands": "turn" })).toMatchObject({ isNow: true });
+  expect(wayFrom({ "content.commands": "turn" })).toMatchObject({ now: { turn: busy.first } });
   const opened = new Set([fold]);
   // Open, there is no difference between words that stay and those that go.
   const words = wayFrom({ "content.words": "always" }, opened);
-  expect([words?.before.has(fold), words?.isNow]).toEqual([false, false]);
+  expect([words?.before.has(fold), words?.now]).toEqual([false, undefined]);
 });
 
 /** What a person sees of the turn before a change and after it. */
 const seenBy = (change: Change, names: ReadonlySet<string> = NOBODY, view: Change = {}) => {
   const [before, way] = [{ ...LOOKS.normal, ...view }, wayFrom(change, names, view)];
-  const now = way?.isNow === true ? way.turn : undefined;
-  const rowsBy = (one: ThreadView, open: ReadonlySet<string> = NOBODY, turn?: number) => {
+  const now = way?.now;
+  const rowsBy = (one: ThreadView, open: ReadonlySet<string> = NOBODY, turn?: typeof now) => {
     const input = inputOf(one, open, [busy]);
     return timelineRows({ ...input, look: { ...input.look, now: turn } });
   };
@@ -234,7 +234,7 @@ it("has a step there before what is in it unfolds, and once that is folded again
   expect([turn.way?.rest?.goes.has(git), turn.way?.rest?.comes.has(git)]).toEqual([true, true]);
   // Without it nothing changes any more once the turn is over.
   const off = seenBy({ "content.commands": "never" }, NOBODY, { "content.commands": "turn" });
-  expect([off.way?.isNow, off.way?.rest]).toEqual([true, undefined]);
+  expect([off.way?.now?.turn, off.way?.rest]).toEqual([busy.first, undefined]);
 });
 
 it("shows that something is always in sight where nothing else is, also in a turn that is open", () => {
@@ -283,4 +283,13 @@ it("finds what woke the agent, which stands in no turn that has something to tel
   const turns = [turnOf([userAt(1), itemAt(2, says("Yes.")), news]), woken, last];
   const way = wayToSee(inputOf(LOOKS.normal, NOBODY, turns), { ...LOOKS.normal, hasEvents: false }, NOBODY, []);
   expect(way === undefined ? undefined : [...way.ids]).toEqual(["4"]);
+});
+
+const opened = (rows: ReadonlyArray<Row>) => rows.flatMap((row) => (row.kind === "work" && row.isOpen ? [row.id] : []));
+
+it("previews one active command and folds it again when the example ends", () => {
+  const { way, after, rest } = seenBy({ "content.commands": "active" }, NOBODY, { "content.pictures": "active" });
+  expect(opened(after)).toEqual([`${busy.first} command 2`]);
+  expect(way?.rest?.goes.has(`${busy.first} command 2`)).toBe(true);
+  expect(opened(rest)).toEqual([]);
 });

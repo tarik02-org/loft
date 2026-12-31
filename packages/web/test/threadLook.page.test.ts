@@ -9,7 +9,7 @@ import { bash, says } from "@loft/client/testing/turns";
 
 const EACH: SaidView = { isTogether: false, folds: false };
 let settings: Settings = {};
-const app = await openApp(["tides", "ebb"], (server) => {
+const app = await openApp(["tides", "ebb", "table"], (server) => {
   server.answer("settings.get", () => settings);
   server.answer("settings.change", (change) => {
     settings = changedBy(settings, change);
@@ -68,4 +68,20 @@ it("says under the answer of a stopped turn that it was stopped, with nothing ab
   expect(app.count("You stopped")).toBe(0);
   work?.click();
   await app.sees("tide --low");
+});
+
+it("opens just the active command, which can still be shut and opened by hand", async () => {
+  lookAs({ ...EACH, "content.commands": "active" });
+  app.say("table", "running", [
+    { _tag: "User", text: "Check the table" },
+    says("", [bash("first", "cat tides.txt"), bash("last", "git status")]),
+  ]);
+  await app.open("table");
+  const latest = await app.button("git status");
+  expect(latest.getAttribute("aria-expanded")).toBe("true");
+  expect((await app.button("cat tides.txt")).getAttribute("aria-expanded")).toBe("false");
+  await app.press("git status");
+  await app.until("the command closes", () => latest.getAttribute("aria-expanded") === "false");
+  await app.press("git status");
+  await app.until("the command opens", () => latest.getAttribute("aria-expanded") === "true");
 });

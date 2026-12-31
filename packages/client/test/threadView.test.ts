@@ -53,17 +53,18 @@ const worked = turnOf([
   itemAt(9, says("Done.")),
 ]);
 interface Options {
+  readonly partial?: Thread.Live["partial"];
   readonly open?: ReadonlyArray<string>;
   readonly turn?: Thread.Turn;
   readonly running?: boolean;
 }
 const rowsWith = (
   view: Partial<ThreadView>,
-  { open = [], turn = worked, running = false }: Options = {},
+  { open = [], turn = worked, running = false, partial = null }: Options = {},
 ): ReadonlyArray<Row> =>
   timelineRows({
     turns: [running ? { ...turn, state: "running", endedAt: null } : turn],
-    live: NOTHING_LIVE,
+    live: { ...NOTHING_LIVE, partial },
     running,
     children: [],
     requests: [],
@@ -192,4 +193,35 @@ it("marks as one line only steps that would be: not one by itself, nor what alwa
   expect(about({})).toEqual(["one", "two", "edit"]);
   expect(about({ "content.edits": "always" })).toEqual(["one", "two"]);
   expect(about({ "shows.commands": false })).toEqual([]);
+});
+
+it.each([true, false])("opens only the latest step until the next one or the end (together: %s)", (isTogether) => {
+  const view = {
+    isTogether,
+    folds: false,
+    "content.commands": "active",
+    "content.pictures": "active",
+    "content.edits": "active",
+    "content.thinking": "active",
+  } as const;
+  const opened = (end: number, partial: Thread.Live["partial"] = null, running = true) =>
+    rowsWith(view, { turn: turnOf(worked.items.slice(0, end)), running, partial }).flatMap((row) =>
+      row.kind === "work" && row.isOpen ? [row.id] : [],
+    );
+  expect(opened(1, says("", [], "Checking"))).toEqual([RowId.LIVE_THOUGHT]);
+  expect(opened(2)).toEqual(["tests"]);
+  expect(opened(4)).toEqual(["tests"]);
+  expect(opened(4, says("", [], "Next"))).toEqual([RowId.LIVE_THOUGHT]);
+  expect(opened(4, says("Next up", [], "Next"))).toEqual([]);
+  expect(opened(8)).toEqual(["made"]);
+  expect(opened(8, null, false)).toEqual([]);
+});
+
+it("folds earlier words behind the line without hiding the answer or losing the words", () => {
+  const view = { "content.words": "active" } as const;
+  const turn = turnOf(worked.items.slice(0, 4));
+  expect(seen(view, { turn, running: true, partial: says("", [], "Checking") })).not.toContain("First the log.");
+  expect(seen(view, { running: true })).not.toContain("First the log.");
+  expect(seen(view, { running: true })).toContain("Done.");
+  expect(seen(view, { running: true, open: [RowId.whole(1)] })).toContain("First the log.");
 });
