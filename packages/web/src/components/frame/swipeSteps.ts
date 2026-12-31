@@ -15,7 +15,7 @@ const IDLE_GAP = 150;
 const COOLDOWN = 400;
 
 export interface SwipeStepsOptions {
-  readonly step: (direction: -1 | 1) => boolean;
+  readonly step: (direction: -1 | 1) => void;
   /** Monotonic millisecond clock, injected in tests so nothing sleeps. */
   readonly now?: () => number;
 }

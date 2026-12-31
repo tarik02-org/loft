@@ -9,16 +9,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-interface WheelSpec {
-  readonly deltaX?: number;
-  readonly deltaY?: number;
-  readonly deltaMode?: number;
-  readonly ctrlKey?: boolean;
-  readonly shiftKey?: boolean;
-  readonly altKey?: boolean;
-  readonly metaKey?: boolean;
-  readonly dt?: number;
-}
+type WheelSpec = WheelEventInit & { readonly dt?: number };
 
 function makeRig() {
   let time = 1000;
@@ -26,44 +17,17 @@ function makeRig() {
   stop = followSwipeSteps({
     step: (way) => {
       steps.push(way);
-      return true;
     },
     now: () => time,
   });
-  const send = (
-    target: EventTarget,
-    {
-      dt = 16,
-      deltaX = 0,
-      deltaY = 0,
-      ctrlKey = false,
-      shiftKey = false,
-      altKey = false,
-      metaKey = false,
-      deltaMode = WheelEvent.DOM_DELTA_PIXEL,
-    }: WheelSpec,
-  ) => {
+  const send = (target: EventTarget, { dt = 16, ...init }: WheelSpec) => {
     time += dt;
-    const event = new WheelEvent("wheel", {
-      bubbles: true,
-      composed: true,
-      cancelable: true,
-      deltaX,
-      deltaY,
-      deltaMode,
-      ctrlKey,
-      shiftKey,
-      altKey,
-      metaKey,
-    });
-    // happy-dom's WheelEvent constructor omits MouseEventInit modifiers, so set them when requested.
-    if (ctrlKey || shiftKey || altKey || metaKey) {
-      Object.defineProperties(event, {
-        ctrlKey: { value: ctrlKey },
-        shiftKey: { value: shiftKey },
-        altKey: { value: altKey },
-        metaKey: { value: metaKey },
-      });
+    const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, ...init });
+    // happy-dom's WheelEvent constructor omits MouseEventInit modifiers.
+    for (const key of ["ctrlKey", "shiftKey", "altKey", "metaKey"] as const) {
+      if (init[key]) {
+        Object.defineProperty(event, key, { value: true });
+      }
     }
     target.dispatchEvent(event);
   };

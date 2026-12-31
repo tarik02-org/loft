@@ -143,10 +143,11 @@ it("goes back and forward by trackpad swipe, keeping the arrows in sync, and lea
 it("does not block horizontal overscroll on vertical-only page scrollers", async () => {
   await app.touch("Settings");
   await app.until("the settings", () => document.querySelector("[role=dialog] [class*=overflow-y-auto]") !== null);
-  const blocked = [...document.querySelectorAll("[class*=overscroll-contain]")]
-    .filter((element) => element.classList.contains("overflow-y-auto"))
-    .map((element) => element.className);
+  const panes = document.querySelectorAll("[role=dialog] .overflow-y-auto");
+  expect(panes.length).toBeGreaterThan(0);
+  for (const pane of panes) {
+    expect(pane.className).not.toMatch(/\boverscroll-(?:x-)?(?:contain|none)\b/);
+  }
   await app.press("Close settings");
   await app.until("the thread", () => inSettings() === null);
-  expect(blocked).toEqual([]);
 });
