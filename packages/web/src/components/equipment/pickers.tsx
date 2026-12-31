@@ -1,0 +1,60 @@
+import { EnvironmentPicker } from "#/components/equipment/EnvironmentPicker.tsx";
+import type { EnvironmentPickerProps } from "#/components/equipment/EnvironmentPicker.tsx";
+import { ProjectPicker } from "#/components/projects/ProjectPicker.tsx";
+import type { NamingHere } from "#/components/projects/ProjectPicker.tsx";
+import { withUsual } from "@loft/client/choosing/environmentChoice";
+import { isShownIn } from "@loft/client/projects/zoneOfPlace";
+import { useEquipmentLists } from "@loft/client/queries/together";
+import { useShownZone } from "@loft/client/finding/shownZone";
+import { ZonePicker } from "#/components/zones/ZonePicker.tsx";
+import { onlyIn } from "@loft/domain/Zones";
+
+interface EquipmentPickersProps extends EnvironmentPickerProps {
+  /** Before there is a project: how a new one gets a name. */
+  readonly naming?: Pick<NamingHere, "next"> | undefined;
+}
+
+/** The zone of a new project, what it is inside of, and the environments that threads work with, with the folder of each. */
+export function EquipmentPickers(props: EquipmentPickersProps) {
+  const lists = useEquipmentLists();
+  const shown = useShownZone();
+  const { value, naming, zoneId, projectId, onChange } = props;
+  const { parentId, environmentIds, name } = value;
+  return (
+    <>
+      {projectId === undefined && (
+        <ZonePicker
+          value={zoneId}
+          onChange={(next) => {
+            onChange({ ...value, zoneId: next });
+          }}
+        />
+      )}
+      {projectId === undefined && (
+        <ProjectPicker
+          none="Nothing"
+          // One of another zone takes that along.
+          projects={lists.projects.filter((one) => isShownIn(shown, onlyIn(one.zoneId)))}
+          value={parentId}
+          naming={
+            naming && {
+              ...naming,
+              parentId,
+              name,
+              onName: (next) => {
+                onChange({ ...value, name: next });
+              },
+              onClear: () => {
+                onChange({ parentId, environmentIds });
+              },
+            }
+          }
+          onPick={(chosen) => {
+            onChange({ parentId: chosen, environmentIds: withUsual(lists, environmentIds, chosen) });
+          }}
+        />
+      )}
+      <EnvironmentPicker {...props} />
+    </>
+  );
+}

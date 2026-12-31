@@ -1,0 +1,33 @@
+{
+  "name": "@loft/plugin-bitwarden",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Vault": "./src/Vault.ts",
+    "./server/places": "./src/server/places.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./server/Vaults": "./src/server/Vaults.ts",
+    "./testing/bitwardenProgram": "./src/testing/bitwardenProgram.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "tldts": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

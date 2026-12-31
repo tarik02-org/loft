@@ -1,0 +1,151 @@
+import type { CallId } from "@loft/domain/CallId";
+import type { ThreadLook } from "@loft/domain/Theme";
+import type * as Thread from "@loft/domain/Thread";
+import { replaceEqualDeep } from "@tanstack/react-query";
+import * as Arr from "effect/Array";
+import * as Equivalence from "effect/Equivalence";
+
+import { callIn, shownTurn } from "#/timeline/entries.ts";
+import { surroundings } from "#/timeline/surroundings.ts";
+import type { Around } from "#/timeline/surroundings.ts";
+import { withQuiet } from "#/timeline/quiet.ts";
+import type { QuietTurn } from "#/timeline/quiet.ts";
+import type { Row, TimelineInput } from "#/timeline/row.ts";
+import { turnRows } from "#/timeline/rows.ts";
+import type { LoadedTurn } from "#/thread/threadView.ts";
+import * as RowId from "#/timeline/rowId.ts";
+
+/** What is live belongs to the last turn, while that goes on. */
+const liveIn = (turn: Thread.Turn, isLatest: boolean, { running, live }: TimelineInput) =>
+  isLatest && running && turn.state === "running" ? live : undefined;
+
+/** Of several parts of a turn, those without its end are known by where they begin too. */
+const keyOf = ({ first, items, goesOn }: LoadedTurn) =>
+  goesOn === true ? `${first} from ${items[0]?.position}` : `${first}`;
+
+/** The rows of turns with the gaps between them. */
+function withGaps(
+  { gaps = [] }: Pick<TimelineInput, "gaps">,
+  turns: ReadonlyArray<LoadedTurn>,
+  rowsOf: (turn: LoadedTurn) => ReadonlyArray<Row | QuietTurn>,
+): ReadonlyArray<Row | QuietTurn> {
+  const rows: Array<Row | QuietTurn> = [];
+  let index = 0;
+  for (const turn of turns) {
+    const [item] = turn.items;
+    for (let gap = gaps[index]; gap !== undefined && gap.after < (item?.position ?? 0); gap = gaps[index]) {
+      rows.push({ kind: "gap", id: RowId.gap(gap.after), gap });
+      index += 1;
+    }
+    rows.push(...rowsOf(turn));
+  }
+  return rows;
+}
+
+/** The rows of some of the turns, as they are among the others, and of all where one of them stands together with others. */
+export function timelineRows(input: TimelineInput, some: ReadonlyArray<Thread.Turn> = input.turns): ReadonlyArray<Row> {
+  const around = surroundings(input);
+  const callOf = callIn(input.turns);
+  const rowsOfTurn = (turn: LoadedTurn) => {
+    const isLatest = turn === input.turns.at(-1);
+    return turnRows(shownTurn(turn, around(turn), liveIn(turn, isLatest, input), callOf), isLatest, input, turn.goesOn);
+  };
+  const rows = some === input.turns ? withGaps(input, some, rowsOfTurn) : some.flatMap(rowsOfTurn);
+  // A quiet one is behind what stands in the turns before it.
+  return some !== input.turns && rows.some(({ kind }) => kind === "quiet")
+    ? timelineRows(input)
+    : withQuiet(rows, input.expanded);
+}
+
+const isEach = Arr.makeEquivalence(Equivalence.strictEqual<unknown>());
+
+interface Drawn {
+  readonly turn: Thread.Turn;
+  readonly isLatest: boolean;
+  readonly live: Thread.Live | undefined;
+  readonly around: Around;
+  readonly look: ThreadLook;
+  /** What was asked whether it is open, and what the answer was. */
+  readonly asked: ReadonlyMap<string, boolean>;
+  /** Which calls of other turns it speaks of, as far as those are loaded. */
+  readonly called: Map<CallId, Thread.ToolCall | undefined>;
+  readonly rows: ReadonlyArray<Row | QuietTurn>;
+}
+
+/**
+ * As `timelineRows`, for one thread again and again: a turn in which nothing has changed is not gone through, and a row
+ * in which nothing has changed is the same object.
+ */
+export function makeTimeline() {
+  let drawn = new Map<string, Drawn>();
+  /** Of quiet turns, which are made anew each time. */
+  let news = new Map<string, Row>();
+  return (input: TimelineInput): ReadonlyArray<Row> => {
+    const around = surroundings(input);
+    const callOf = callIn(input.turns);
+    const next = new Map<string, Drawn>();
+    for (const turn of input.turns) {
+      const isLatest = turn === input.turns.at(-1);
+      const live = liveIn(turn, isLatest, input);
+      const beside = around(turn);
+      const key = keyOf(turn);
+      const before = drawn.get(key);
+      const isSame =
+        before !== undefined &&
+        before.turn === turn &&
+        before.isLatest === isLatest &&
+        before.live === live &&
+        before.around.insteadOf === beside.insteadOf &&
+        before.look === input.look &&
+        isEach(before.around.children, beside.children) &&
+        isEach(before.around.left, beside.left) &&
+        isEach(
+          before.around.ended.map(({ state }) => state),
+          beside.ended.map(({ state }) => state),
+        ) &&
+        isEach(
+          before.around.outcomes.map(({ content }) => content),
+          beside.outcomes.map(({ content }) => content),
+        ) &&
+        isEach(
+          before.around.reports.map(({ content }) => content),
+          beside.reports.map(({ content }) => content),
+        ) &&
+        isEach(before.around.waiting, beside.waiting) &&
+        isEach(before.around.requests, beside.requests) &&
+        [...before.asked].every(([name, was]) => input.expanded.has(name) === was) &&
+        [...before.called].every(([id, was]) => callOf(id) === was);
+      if (isSame) {
+        next.set(key, before);
+        continue;
+      }
+      const asked = new Map<string, boolean>();
+      const expanded = {
+        has: (name: string) => {
+          const isOpen = input.expanded.has(name);
+          asked.set(name, isOpen);
+          return isOpen;
+        },
+      };
+      const called: Drawn["called"] = new Map();
+      const callHere = (id: CallId) => {
+        const call = callOf(id);
+        called.set(id, call);
+        return call;
+      };
+      const known = new Map(before?.rows.flatMap((row) => (row.kind === "quiet" ? [] : [[row.id, row]])));
+      const view = { expanded, look: input.look };
+      const rows = turnRows(shownTurn(turn, beside, live, callHere), isLatest, view, turn.goesOn).map((row) =>
+        row.kind === "quiet" ? row : replaceEqualDeep(known.get(row.id), row),
+      );
+      next.set(key, { turn, isLatest, live, around: beside, look: input.look, asked, called, rows });
+    }
+    drawn = next;
+    const rows = withQuiet(
+      withGaps(input, input.turns, (turn) => next.get(keyOf(turn))?.rows ?? []),
+      input.expanded,
+    ).map((row) => (row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row));
+    news = new Map(rows.flatMap((row) => (row.kind === "news" ? [[row.id, row]] : [])));
+    return rows;
+  };
+}

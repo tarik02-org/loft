@@ -1,0 +1,48 @@
+{
+  "name": "@loft/plugin-chat",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./ChatRpcs": "./src/ChatRpcs.ts",
+    "./contract/Chat": "./src/contract/Chat.ts",
+    "./contract/ChatServices": "./src/contract/ChatServices.ts",
+    "./contract/Connections": "./src/contract/Connections.ts",
+    "./contract/connectionRows": "./src/contract/connectionRows.ts",
+    "./contract/pauseBeforeReconnect": "./src/contract/pauseBeforeReconnect.ts",
+    "./contract/WorkSign": "./src/contract/WorkSign.ts",
+    "./contract/putEach": "./src/contract/putEach.ts",
+    "./rules": "./src/rules.ts",
+    "./server/ChatStore": "./src/server/ChatStore.ts",
+    "./server/Chats": "./src/server/Chats.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./testing/connectionRowsContract": "./src/testing/connectionRowsContract.ts",
+    "./testing/connectionRowsTest": "./src/testing/connectionRowsTest.ts",
+    "./testing/plainChats": "./src/testing/plainChats.ts",
+    "./testing/quay": "./src/testing/quay.ts",
+    "./testing/strangeApprovals": "./src/testing/strangeApprovals.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/mdast": "catalog:",
+    "@types/react": "catalog:",
+    "remark-gfm": "catalog:",
+    "remark-parse": "catalog:",
+    "unified": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1,0 +1,39 @@
+/* How the editor of `@pierre/diffs` looks here. It puts this into its shadow, in a layer over its own styles. */
+
+:host {
+  --diffs-font-family: var(--font-mono);
+  --diffs-header-font-family: var(--font-sans);
+  --diffs-font-size: var(--font-size-code, var(--text-xs));
+  --diffs-bg: var(--background);
+  --diffs-fg: var(--code-foreground);
+  /* Of what has no color of its own, as all of a text without a grammar. */
+  --diffs-light: var(--code-foreground);
+  --diffs-dark: var(--code-foreground);
+  --diffs-bg-selection-override: var(--selection);
+  --diffs-bg-search-match-override: color-mix(in srgb, var(--warning) 35%, transparent);
+  --diffs-bg-search-match-current-override: color-mix(in srgb, var(--warning) 75%, transparent);
+  --diffs-fg-search-match-override: inherit;
+  --diffs-fg-search-match-current-override: inherit;
+}
+
+/* The page draws it: `scrollBars.ts`. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :host {
+    --diffs-scrollbar-gutter-override: 0px;
+  }
+  [data-code] {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+/* Smaller, and an iPhone makes the page larger as somebody writes. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  [data-input-box] input {
+    font-size: 16px;
+    line-height: 20px;
+  }
+}

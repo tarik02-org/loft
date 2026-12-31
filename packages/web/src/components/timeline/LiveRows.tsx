@@ -1,0 +1,244 @@
+import { SquareIcon } from "lucide-react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+import { Button } from "@loft/ui/button";
+import { FoldChevron } from "@loft/ui/FoldChevron";
+import { ElapsedTime, Shimmer } from "@loft/ui/parts";
+import { isCalm } from "@loft/ui/appearance";
+import { motionOf } from "@loft/ui/foldMotion";
+import { useEasedHeight } from "@loft/ui/useEasedHeight";
+import { usePaced } from "@loft/ui/usePaced";
+import { cn } from "@loft/ui/utils";
+import * as Elapsed from "@loft/utils/Elapsed";
+import * as Plural from "@loft/utils/Plural";
+import { useThreadLook } from "#/appearance/appearance.ts";
+import { TimelineContext } from "#/components/timeline/context.ts";
+import { RowIcon } from "@loft/ui/RowIcon";
+import { LogRow } from "@loft/ui/LogRow";
+import { useStop } from "@loft/client/queries/threads";
+import { useThreadId, useWholeWork } from "@loft/client/thread/longParts";
+
+import type { RowOf, Work } from "@loft/client/timeline/row";
+import { useTitleOf } from "@loft/client/queries/broughtThreads";
+import { threadOf } from "@loft/client/timeline/toolCalls";
+import { kindOf, liveLabel } from "@loft/client/timeline/toolLabels";
+import type { WorkIcon } from "@loft/client/timeline/toolLooks";
+import { makeLastLines, partsOfLine } from "@loft/client/timeline/thoughts";
+import type { NamedLine } from "@loft/client/timeline/thoughts";
+
+/** What goes on now, with light running over it. */
+function Activity({
+  label,
+  icon,
+  shimmer,
+}: {
+  readonly label: string;
+  readonly icon: WorkIcon | RowOf<"thinking">["icon"];
+  readonly shimmer: "row" | "label";
+}) {
+  const content = (highlighted: boolean): ReactNode => (
+    <LogRow
+      icon={<RowIcon name={icon} highlighted={highlighted} />}
+      label={
+        <span className={cn("block truncate", highlighted && "text-foreground", shimmer === "label" && "relative")}>
+          {label}
+          {shimmer === "label" && <Shimmer className="truncate">{label}</Shimmer>}
+        </span>
+      }
+    />
+  );
+  return (
+    <div className="relative min-h-6 w-fit max-w-full min-w-0 overflow-hidden rounded-md text-sm leading-relaxed">
+      {content(false)}
+      {shimmer === "row" && <Shimmer>{content(true)}</Shimmer>}
+    </div>
+  );
+}
+
+const LIVE_BUTTON =
+  "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:outline-none focus-visible:ring-inset";
+
+/** So long, in milliseconds, a thought is there before its lines are: an answer may follow at once. */
+const SOON = 300;
+
+/**
+ * The last lines of what the agent thought. They stay over what it does by that, as many thoughts come at once and are
+ * over in a moment, and the next thought goes on under them. It moves from one height to the other.
+ */
+function LastThought({ thought }: { readonly thought: Work }) {
+  const isComing = thought.status === "running";
+  const { work, isPartial } = useWholeWork(thought, true);
+  const text = usePaced(work.content._tag === "Thought" ? work.content.text : "", isComing);
+  // With a line for each call those before it have their own.
+  const { toolCalls } = useThreadLook();
+  const [linesOf] = useState(() => makeLastLines(toolCalls === "folded"));
+  const lines = linesOf(text);
+  // What was cut has only its beginning here at first.
+  const isReady = lines.length > 0 && (isComing || !isPartial);
+  const [isSeen, setIsSeen] = useState(isReady && !isComing);
+  useEffect(() => {
+    if (!isReady || isSeen) {
+      return undefined;
+    }
+    const timer = window.setTimeout(
+      () => {
+        setIsSeen(true);
+      },
+      isComing ? SOON : 0,
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isReady, isSeen, isComing]);
+  const height = useEasedHeight();
+  return (
+    // As a part of a column it would not get lower than what is in it.
+    <div ref={height} className="min-h-0 w-full min-w-0">
+      <div>{isSeen && lines.length > 0 && <Thought lines={lines} />}</div>
+    </div>
+  );
+}
+
+const Line = memo(function Line({ text }: { readonly text: string }) {
+  return (
+    <span className="block">
+      {partsOfLine(text).map(({ text: words, isBold }, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- More only comes behind them.
+        <span key={index} className={isBold ? "font-medium text-foreground" : undefined}>
+          {words}
+        </span>
+      ))}
+    </span>
+  );
+});
+
+/** The last lines of a thought, which move up as more comes. */
+function Thought({ lines }: { readonly lines: ReadonlyArray<NamedLine> }) {
+  const element = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ readonly line: HTMLElement; readonly toEnd: number }>(undefined);
+  useLayoutEffect(() => {
+    const all = element.current;
+    const line = all?.lastElementChild;
+    if (all === null || !(line instanceof HTMLElement)) {
+      return;
+    }
+    const room = all.parentElement?.clientHeight ?? 0;
+    all.parentElement?.toggleAttribute("data-more", all.offsetHeight > room);
+    const end = line.offsetTop + line.offsetHeight;
+    const before = last.current;
+    // By the line that was the last one: those above it may be gone.
+    const by = before?.line.parentElement === all ? end - before.line.offsetTop - before.toEnd : 0;
+    last.current = { line, toEnd: line.offsetHeight };
+    if (by > 0 && all.offsetHeight > room && !isCalm()) {
+      all.animate({ translate: [`0 ${Math.min(by, room)}px`, "0 0"] }, motionOf(all));
+    }
+  });
+  return (
+    <LogRow
+      icon={null}
+      label={
+        <span aria-hidden className="flex max-h-[4lh] flex-col justify-end overflow-hidden data-more:mask-t-from-60%">
+          <span ref={element} className="relative block shrink-0">
+            {lines.map(({ name, text }) => (
+              <Line key={name} text={text} />
+            ))}
+          </span>
+        </span>
+      }
+      wrapLabel
+    />
+  );
+}
+
+/** What goes on now, in a line. */
+function Now({ work }: { readonly work: Work }) {
+  const thread = useTitleOf(threadOf(work));
+  return (
+    <Activity
+      label={work.content._tag === "Thought" ? "Thinking" : liveLabel(work, thread)}
+      icon={kindOf(work).icon}
+      shimmer="label"
+    />
+  );
+}
+
+/** One line for all that goes on at the end: what is done now, and how much is behind it. Unfolded it only counts. */
+export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
+  const { work, thought, groupId, steps, expanded } = row;
+  const { toggle } = useContext(TimelineContext).open;
+  const count = Plural.count(steps, "step");
+  return (
+    <button
+      type="button"
+      className={cn(LIVE_BUTTON, "flex-col")}
+      aria-expanded={expanded}
+      onClick={() => {
+        toggle(groupId);
+      }}
+    >
+      {thought !== undefined && !expanded && <LastThought thought={thought} />}
+      <span className="flex min-h-7 max-w-full items-center gap-2">
+        {expanded ? <LogRow icon={<RowIcon name="hammer" />} label={count} /> : <Now work={work} />}
+        <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-faint-foreground tabular-nums">
+          {!expanded && steps > 1 && count}
+          <FoldChevron isOpen={expanded} className="size-3" />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function StopSummingUp() {
+  const stop = useStop(useThreadId());
+  return (
+    <Button
+      size="icon-micro"
+      variant="ghost-muted"
+      aria-label="Stop compacting"
+      title="Stop"
+      disabled={stop.isPending}
+      onClick={() => {
+        stop.mutate(undefined, { failed: "Couldn't stop compacting" });
+      }}
+    >
+      <SquareIcon />
+    </Button>
+  );
+}
+
+export function Thinking({ row }: { readonly row: RowOf<"thinking"> }) {
+  const { toggle } = useContext(TimelineContext).open;
+  // Only as it comes: what said so before the message goes on to say it.
+  const [isSoft] = useState(row.isJustAsked === true);
+  const label = <Activity label={row.label} icon={row.icon} shimmer="row" />;
+  const activity = isSoft ? <div className="thinking-comes">{label}</div> : label;
+  const { groupId, since, thought, isToStop = false } = row;
+  const time = since !== undefined && (
+    <span className="shrink-0 text-xs text-muted-foreground">
+      <ElapsedTime since={since} format={Elapsed.bySecond} />
+    </span>
+  );
+  return groupId === undefined ? (
+    <div className="flex items-center gap-1.5">
+      {activity}
+      {time}
+      {isToStop && <StopSummingUp />}
+    </div>
+  ) : (
+    <button
+      type="button"
+      className={cn(LIVE_BUTTON, "min-h-6 flex-col")}
+      aria-expanded={row.expanded}
+      onClick={() => {
+        toggle(groupId);
+      }}
+    >
+      {thought !== undefined && !row.expanded && <LastThought thought={thought} />}
+      <span className="flex max-w-full items-center gap-1.5">
+        {activity}
+        {time}
+      </span>
+    </button>
+  );
+}

@@ -1,0 +1,39 @@
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+
+import { iconOf, pictureOf } from "./session.ts";
+
+const SESSION = { url: "https://aperture.example/sessions/one", token: Redacted.make("a-token") };
+
+const answering = (status: number) =>
+  Effect.provideService(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response("No such tab", { status, headers: { "content-type": "image/png" } }),
+        ),
+      ),
+    ),
+  );
+
+const refused = (status: number) => Effect.flip(pictureOf(SESSION, 1)).pipe(answering(status));
+
+it.effect("tells a tab that is gone from one that nobody may see, and from a browser that is not well", () =>
+  Effect.gen(function* () {
+    expect(yield* refused(404)).toMatchObject({ reason: "Missing", detail: "The browser answered 404: No such tab" });
+    expect(yield* refused(403)).toMatchObject({ reason: "Forbidden" });
+    expect(yield* refused(502)).toMatchObject({ reason: "Unavailable" });
+  }),
+);
+
+it.effect("takes the picture of a refusal for no icon", () =>
+  Effect.gen(function* () {
+    expect(yield* iconOf(SESSION, 1).pipe(answering(200))).toMatchObject({ type: "image/png" });
+    expect(yield* iconOf(SESSION, 1).pipe(answering(404))).toBeNull();
+  }),
+);

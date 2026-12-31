@@ -1,0 +1,345 @@
+import * as Schema from "effect/Schema";
+
+import type { PluginId } from "./Plugin.ts";
+import { Levels, Mains } from "./Equipment.ts";
+import { LevelId, USUAL_LEVEL } from "./LevelId.ts";
+import { CommitSettings } from "./CommitSettings.ts";
+import { FileSettings } from "./FileSettings.ts";
+import { Arrangement } from "./Glance.ts";
+import { wholeIn } from "./limits.ts";
+import { Effort, ModelId, partsOf } from "./Model.ts";
+import { NotificationChoice } from "./NotificationChoice.ts";
+import { Limit, ModelSettings } from "./ModelSettings.ts";
+import { Panels } from "./Panels.ts";
+import { Chosen, chosenIn } from "./Profile.ts";
+import { Restriction, Runner, Which } from "./Restriction.ts";
+import { MachineSettings, USUAL } from "./Retention.ts";
+import type { Retention } from "./Retention.ts";
+import { repositoryOf } from "./remote.ts";
+import { TemplateId } from "./TemplateId.ts";
+import { UpdateSettings } from "./Update.ts";
+
+/** The address of a repository, as `git clone` takes it. */
+const Remote = Schema.String.check(
+  Schema.makeFilter(
+    (address) =>
+      repositoryOf(address) !== undefined || "Enter the address of a repository, such as https://github.com/acme/app",
+  ),
+);
+
+/** A model that makes images, by its ID, which has a slash, or none at all. */
+export const NO_IMAGES = "nothing";
+export const ImageMaker = Schema.Union([Schema.Literal(NO_IMAGES), ModelId.check(Schema.isNonEmpty())]);
+export type ImageMaker = typeof ImageMaker.Type;
+
+/** The most that can be said for a number of wakes. */
+export const MOST_WAKES = 1000;
+export const WAKES = { min: 1, max: MOST_WAKES } as const;
+export const SETTLE_DONE_HOURS = [0, 1, 24] as const;
+export const SETTLE_DAYS = { min: 0, max: 365 } as const;
+export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
+
+export const Unanswered = Schema.Literals(["goOn", "wait"]);
+export type Unanswered = typeof Unanswered.Type;
+
+/** What one place says about how agents work, and how their threads are shown. What it leaves out comes from the places above it. */
+export const Settings = Schema.Struct({
+  /** Given to agents before the conversation. */
+  instructions: Schema.optionalKey(Schema.NonEmptyString),
+  /** What a new thread starts with. */
+  model: Schema.optionalKey(Chosen),
+  /** Of a model; a profile has its own. */
+  effort: Schema.optionalKey(Effort),
+  /** What subagents use when their agent does not say. */
+  subagentModel: Schema.optionalKey(Chosen),
+  /** What models are asked beside the conversations, for small things such as the title of a thread. */
+  smallModel: Schema.optionalKey(Chosen),
+  /** What makes images where an agent wants one. Without it, `imageModels.ts` says which. */
+  imageModel: Schema.optionalKey(ImageMaker),
+  /** How a conversation is handed over to another engine: the ID of a way, see `Handover.ts`. */
+  handover: Schema.optionalKey(Schema.NonEmptyString),
+  /** What is set of ways, by their IDs. Their plugins read it. */
+  handoverOptions: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  /** Whether threads may use a provider's models, by its name. */
+  providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
+  /** What runs which models where nobody chooses: `whoRuns.ts`. */
+  engines: Schema.optionalKey(Schema.Record(Which, Runner)),
+  /** What may not run some models, or what alone may. Those of all places count. */
+  restrictions: Schema.optionalKey(Schema.Array(Restriction)),
+  /** Whether agents have what a plugin has for them, by its ID: its tools, and what it tells them. */
+  plugins: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
+  /** What is set of plugins for a place, by `<plugin>/<option>`. Their plugins read it. */
+  pluginOptions: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  /** How which models work where nobody chooses: `howModelsWork.ts`. */
+  modelSettings: Schema.optionalKey(Schema.Record(Which, ModelSettings)),
+  /** The most that may be chosen for some models. Those of all places count. */
+  limits: Schema.optionalKey(Schema.Array(Limit)),
+  /** After how many days without a word a thread settles by itself; never with zero. */
+  settleAfterDays: Schema.optionalKey(wholeIn(SETTLE_DAYS)),
+  /** Whether a project settles once its work is done, as plugins say it. */
+  settleWhenDone: Schema.optionalKey(Schema.Boolean),
+  /** After how many hours without anything new it does. */
+  settleDoneAfterHours: Schema.optionalKey(Schema.Literals(SETTLE_DONE_HOURS)),
+  /** How far agents go: `Level.ts`. */
+  level: Schema.optionalKey(LevelId),
+  commits: Schema.optionalKey(CommitSettings),
+  /** How usual it is that threads have something to work with, such as an MCP server: `docs/internals/equipment.md`. */
+  equipment: Schema.optionalKey(Levels),
+  /** Which of several of a kind is meant where nobody says it. */
+  mains: Schema.optionalKey(Mains),
+  /** How often events and other threads may wake one. What is over that waits. */
+  eventWakesPerMinute: Schema.optionalKey(wholeIn(WAKES)),
+  eventWakesPerHour: Schema.optionalKey(wholeIn(WAKES)),
+  /** How many threads and projects that one agent started may be at work at once. Others wait for their turn. */
+  startedAtOnce: Schema.optionalKey(wholeIn(STARTED_AT_ONCE)),
+  /** Of what a person is told outside of the app: `docs/internals/services.md`. What nobody says is on. */
+  notifications: Schema.optionalKey(Schema.Record(NotificationChoice, Schema.optionalKey(Schema.Boolean))),
+  /** Whether nothing is told of the threads here. */
+  isQuiet: Schema.optionalKey(Schema.Boolean),
+  /** How long environments that Loft made stay as they are, and how many run. */
+  machines: Schema.optionalKey(MachineSettings),
+  /** What an environment is made from where an agent names no template. One that is gone is as if it was not said. */
+  template: Schema.optionalKey(TemplateId),
+  /** What the work is about. Agents are told of them, and nothing is cloned by itself. */
+  repositories: Schema.optionalKey(Schema.Array(Remote)),
+  /** Only what is said for everywhere counts. */
+  files: Schema.optionalKey(FileSettings),
+  /** Of Loft itself, so only what is said for everywhere counts too. */
+  updates: Schema.optionalKey(UpdateSettings),
+  /**
+   * The plugin that decides before the person is asked, by its ID, or `nobody`. The first that there is without it. Only
+   * what is said for everywhere counts.
+   */
+  approver: Schema.optionalKey(Schema.String),
+  /**
+   * What it may allow, and what it has to ask about, in the person's own words. Unlike `approver` each place has its own.
+   * Agents must never get a way to change it: it gives leave.
+   */
+  approverInstructions: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * What an agent does once the person has not answered for some minutes whether it may do something: it goes on with
+   * something else, or it waits for as long as it takes. Neither of them allows anything.
+   */
+  unanswered: Schema.optionalKey(Unanswered),
+  /** How the blocks beside a thread are arranged: `docs/internals/interface.md`. */
+  glance: Schema.optionalKey(Arrangement),
+  /** Where the kinds of tabs open, and which open by themselves: `docs/internals/interface.md`. */
+  panels: Schema.optionalKey(Panels),
+});
+export type Settings = typeof Settings.Type;
+
+/**
+ * What one thread may say for itself. Another setting is a field here once all who ask for it know the thread, and so ask
+ * `Projects.settingsOf`: to those that know only the project a thread says nothing.
+ */
+export const ThreadSettings = Schema.Struct({
+  eventWakesPerMinute: Settings.fields.eventWakesPerMinute,
+  eventWakesPerHour: Settings.fields.eventWakesPerHour,
+});
+export type ThreadSettings = typeof ThreadSettings.Type;
+
+/** What a thread says for a while. */
+export const Lasting = Schema.Struct({
+  settings: ThreadSettings,
+  /** From then on it says nothing, in milliseconds since the epoch. */
+  until: Schema.Finite,
+});
+export type Lasting = typeof Lasting.Type;
+
+/** The place that says something. */
+export const Source = Schema.Struct({
+  kind: Schema.Literals(["global", "zone", "project", "policy", "thread"]),
+  /** Projects may be called alike. There is none for everywhere. */
+  id: Schema.NullOr(Schema.String),
+  name: Schema.String,
+});
+export type Source = typeof Source.Type;
+export const sourceName = ({ kind, name }: Source): string => (kind === "global" ? "Everywhere" : `${kind} ${name}`);
+
+export interface Layer {
+  readonly source: Source;
+  readonly settings: Settings;
+}
+
+/** A place that has settings. */
+interface Place {
+  readonly id: string;
+  readonly name: string;
+  readonly settings: Settings;
+}
+
+/**
+ * The places that count, from the widest. `projects` are those that one is inside of, from the top, and then itself:
+ * see `lineTo`.
+ */
+export function layersOf(
+  global: Settings,
+  zone: Place | undefined,
+  projects: ReadonlyArray<Place>,
+): ReadonlyArray<Layer> {
+  const placed = (kind: "zone" | "project", { id, name, settings }: Place): Layer => ({
+    source: { kind, id, name },
+    settings,
+  });
+  return [
+    { source: { kind: "global", id: null, name: "Everywhere" }, settings: global },
+    ...(zone === undefined ? [] : [placed("zone", zone)]),
+    ...projects.map((project) => placed("project", project)),
+  ];
+}
+
+/** What a thread says itself, behind all of `layersOf`: it is the narrowest place. All but its level is only for a while. */
+export const layerOfThread = (
+  {
+    id,
+    title,
+    settings: own,
+    level,
+  }: { readonly id: string; readonly title: string; readonly settings?: Lasting; readonly level?: LevelId },
+  now: number,
+): ReadonlyArray<Layer> => {
+  const settings = {
+    ...(own === undefined || own.until <= now ? {} : own.settings),
+    ...(level === undefined ? {} : { level }),
+  };
+  return Object.keys(settings).length === 0 ? [] : [{ source: { kind: "thread", id, name: title }, settings }];
+};
+
+/** A value with the place it is from. */
+export interface Said<A> {
+  readonly source: Source;
+  readonly value: A;
+}
+
+/** The last place that says something wins. */
+const replacing = <A>(said: ReadonlyArray<Said<A>>): Said<A> | undefined => said.at(-1);
+
+/** Every place counts. */
+const adding = <A>(said: ReadonlyArray<Said<A>>): ReadonlyArray<Said<A>> => said;
+
+/** Each name on its own: the last place that says something about it wins. */
+export const byName = <A>(said: ReadonlyArray<Said<Readonly<Record<string, A>>>>): ReadonlyMap<string, Said<A>> =>
+  new Map(
+    said.flatMap(({ source, value }) => Object.entries(value).map(([name, one]) => [name, { source, value: one }])),
+  );
+
+/** What the layers say together. A new setting is a field above and its rule here. */
+export function resolve(layers: ReadonlyArray<Layer>) {
+  const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
+    layers.flatMap(({ source, settings }) => {
+      const value = settings[key];
+      return value === undefined ? [] : [{ source, value }];
+    });
+  const values = {
+    instructions: adding(said("instructions")),
+    model: replacing(said("model")),
+    effort: replacing(said("effort")),
+    subagentModel: replacing(said("subagentModel")),
+    smallModel: replacing(said("smallModel")),
+    imageModel: replacing(said("imageModel")),
+    handover: replacing(said("handover")),
+    handoverOptions: byName(said("handoverOptions")),
+    providers: byName(said("providers")),
+    // Place before place: what a narrower one says of a family counts before what a wider one says of a model.
+    engines: adding(said("engines")),
+    restrictions: adding(said("restrictions")),
+    modelSettings: adding(said("modelSettings")),
+    limits: adding(said("limits")),
+    plugins: byName(said("plugins")),
+    pluginOptions: byName(said("pluginOptions")),
+    settleAfterDays: replacing(said("settleAfterDays")),
+    settleWhenDone: replacing(said("settleWhenDone")),
+    settleDoneAfterHours: replacing(said("settleDoneAfterHours")),
+    level: replacing(said("level")),
+    commits: byName(said("commits")),
+    // Place before place: what one says of a kind counts before what a wider one says of an instance. See `levelOf`.
+    equipment: adding(said("equipment")),
+    mains: byName(said("mains")),
+    eventWakesPerMinute: replacing(said("eventWakesPerMinute")),
+    eventWakesPerHour: replacing(said("eventWakesPerHour")),
+    startedAtOnce: replacing(said("startedAtOnce")),
+    notifications: byName(said("notifications")),
+    isQuiet: replacing(said("isQuiet")),
+    machines: byName(said("machines")),
+    template: replacing(said("template")),
+    repositories: adding(said("repositories")),
+    files: byName(said("files")),
+    updates: byName(said("updates")),
+    approver: replacing(said("approver")),
+    approverInstructions: adding(said("approverInstructions")),
+    unanswered: replacing(said("unanswered")),
+    glance: replacing(said("glance")),
+    panels: replacing(said("panels")),
+  } satisfies Record<keyof Settings, unknown>;
+  return {
+    ...values,
+    /** The zone that this is in; none for what holds everywhere. */
+    zone: layers.find(({ source }) => source.kind === "zone")?.source,
+  };
+}
+export type Resolved = ReturnType<typeof resolve>;
+
+/** Whether threads may use a model. A provider nobody spoke of is open to all. */
+export const allowsModel = ({ providers }: Pick<Resolved, "providers">, model: ModelId): boolean =>
+  providers.get(partsOf(model).provider)?.value ?? true;
+
+/** Whether agents have what a plugin has for them. They do where nobody said otherwise. */
+export const usesPlugin = ({ plugins }: Pick<Resolved, "plugins">, id: PluginId): boolean =>
+  plugins.get(id)?.value ?? true;
+
+/** An option that is a model or a profile, if any place says one. */
+export const modelOption = (
+  { pluginOptions }: Pick<Resolved, "pluginOptions">,
+  name: string,
+): Said<Chosen> | undefined => {
+  const said = pluginOptions.get(name);
+  const chosen = said === undefined ? undefined : chosenIn(said.value);
+  return said === undefined || chosen === undefined ? undefined : { source: said.source, value: chosen };
+};
+
+export const levelIn = ({ level }: Pick<Resolved, "level">): LevelId => level?.value ?? USUAL_LEVEL;
+
+export const unansweredIn = ({ unanswered }: Pick<Resolved, "unanswered">): Unanswered => unanswered?.value ?? "goOn";
+
+/** `eventWakesPerMinute` and `eventWakesPerHour` when no settings say. */
+export const EVENT_WAKES_PER_MINUTE = 10;
+export const EVENT_WAKES_PER_HOUR = 120;
+
+/** How often what goes on beside a thread may begin a turn of its agent. */
+export interface WakeLimits {
+  readonly perMinute: number;
+  readonly perHour: number;
+}
+export const wakeLimitsIn = ({
+  eventWakesPerMinute,
+  eventWakesPerHour,
+}: Pick<Resolved, "eventWakesPerMinute" | "eventWakesPerHour">): WakeLimits => ({
+  perMinute: eventWakesPerMinute?.value ?? EVENT_WAKES_PER_MINUTE,
+  perHour: eventWakesPerHour?.value ?? EVENT_WAKES_PER_HOUR,
+});
+
+/** `startedAtOnce` when no settings say. */
+export const USUALLY_STARTED_AT_ONCE = 5;
+export const startedAtOnceIn = ({ startedAtOnce }: Pick<Resolved, "startedAtOnce">): number =>
+  startedAtOnce?.value ?? USUALLY_STARTED_AT_ONCE;
+
+/** What holds for environments that Loft made: each number on its own, a template's before that of any place. */
+export const machineSettings = ({ machines }: Resolved, own: Retention = {}): Required<MachineSettings> => ({
+  ...USUAL,
+  ...Object.fromEntries([...machines].map(([name, { value }]) => [name, value])),
+  ...own,
+});
+
+/** The repositories that all places name, each once by the widest that does. */
+export const repositoriesIn = ({ repositories }: Pick<Resolved, "repositories">): ReadonlyArray<Said<string>> => {
+  const named = new Map<string, Said<string>>();
+  for (const { source, value } of repositories) {
+    for (const remote of value) {
+      const name = repositoryOf(remote) ?? remote;
+      if (!named.has(name)) {
+        named.set(name, { source, value: remote });
+      }
+    }
+  }
+  return [...named.values()];
+};

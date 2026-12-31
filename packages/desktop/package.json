@@ -1,0 +1,40 @@
+{
+  "name": "@loft/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Loft in a window of its own",
+  "license": "MIT",
+  "author": "Loft",
+  "type": "module",
+  "main": "dist/shell/main.js",
+  "scripts": {
+    "build": "vp build && vp pack && node build/notices.ts",
+    "dev:pages": "vp dev",
+    "start": "electron .",
+    "package": "electron-builder"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@fontsource-variable/golos-text": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin-build": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "effect": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "lucide-react": "catalog:",
+    "oxc-transform-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "productName": "Loft"
+}

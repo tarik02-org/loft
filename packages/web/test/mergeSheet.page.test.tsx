@@ -1,0 +1,153 @@
+import { draw } from "./draw.ts";
+
+import { waitUntil } from "@loft/domain/testing/waiting";
+import { within } from "@loft/plugin-coding/client/coding";
+import type { Coding } from "@loft/plugin-coding/client/coding";
+import { AccountId } from "@loft/plugin-coding/contract/Forge";
+import type { MergeOutcome, Pull } from "@loft/plugin-coding/contract/Forge";
+import { MergeButton } from "@loft/plugin-coding/web/MergeButton";
+import { MergeSheet } from "@loft/plugin-coding/web/MergeSheet";
+import { ViewsContext } from "@loft/plugin/host/clientContexts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
+import type { ComponentType } from "react";
+import { flushSync } from "react-dom";
+import { expect, it } from "vite-plus/test";
+import { createStore } from "zustand";
+
+import { views } from "./keptViews.ts";
+
+const ref = { accountId: AccountId.make("ann"), repository: "acme/app", kind: "pull", number: 12 } as const;
+const PULL: Pull = {
+  ref,
+  url: "https://forge.example/acme/app/pull/12",
+  title: "Fix login",
+  author: null,
+  labels: [],
+  createdAt: 0,
+  updatedAt: 0,
+  state: "open",
+  head: "fix-login",
+  base: "main",
+  body: "",
+  commit: "abc",
+  commits: 3,
+  files: 1,
+  added: 1,
+  removed: 1,
+  reviewed: null,
+  reviewers: [],
+  assignees: [],
+  merging: "possible",
+  methods: ["squash", "merge"],
+  checks: [],
+  entries: [],
+};
+
+const sheet = () => document.querySelector("[role=dialog]");
+const until = (what: string, isSo: () => boolean) =>
+  Effect.runPromise(Effect.sync(isSo).pipe(waitUntil(what, (is) => is)));
+const press = (place: Element | null, says: string) => {
+  flushSync(() => {
+    [...(place?.querySelectorAll("button") ?? [])].findLast(({ textContent }) => textContent.startsWith(says))?.click();
+  });
+};
+
+/** Draws one of these with a button, and answers with what the host was asked. */
+function placed(more: Partial<Pull>, outcome: MergeOutcome, Button: ComponentType<{ readonly pull: Pull }>) {
+  const merged: Array<unknown> = [];
+  // SAFETY: they ask for this only.
+  const coding = {
+    hosts: createStore(() => []),
+    client: {
+      accounts: () => Effect.succeed({ accounts: [], sites: [] }),
+      links: () => Effect.succeed([]),
+      merge: (asked: unknown) =>
+        Effect.sync(() => {
+          merged.push(asked);
+          return outcome;
+        }),
+    },
+  } as unknown as Coding;
+  const { leave } = draw(
+    <QueryClientProvider client={new QueryClient()}>
+      <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+        {within(coding)(<Button pull={{ ...PULL, ...more }} />)}
+      </ViewsContext>
+    </QueryClientProvider>,
+  );
+  return { merged, leave };
+}
+function drawn(more: Partial<Pull>, outcome: MergeOutcome = "merged") {
+  const here = placed(more, outcome, MergeSheet);
+  press(document.body, "Merge…");
+  return here;
+}
+
+it("merges in the way that is chosen, once that is confirmed", async () => {
+  const { merged, leave } = drawn({});
+  await until("the ways", () => sheet()?.textContent.includes("All 3 commits, plus a merge commit") === true);
+  press(sheet(), "Merge");
+  expect(merged).toEqual([]);
+  press(sheet(), "Merge");
+  await until("the merge", () => merged.length > 0);
+  // Of the commit that was seen.
+  expect(merged).toEqual([{ ref, method: "merge", commit: "abc" }]);
+  leave();
+});
+
+it("says what is in the way instead, where the host would refuse", async () => {
+  const { leave } = drawn({ merging: "conflicts" });
+  await until("the reason", () => sheet()?.textContent.includes("Conflicts with main") === true);
+  expect(sheet()?.querySelectorAll("button")).toHaveLength(0);
+  leave();
+});
+
+it("says what else is merged before that is confirmed, on a phone and beside the title", async () => {
+  const stacked = {
+    base: "part-11",
+    stack: {
+      id: 1,
+      position: 4,
+      size: 5,
+      base: "main",
+      layers: (
+        [
+          [9, "merged"],
+          [10, "open"],
+          [11, "draft"],
+          [12, "open"],
+          [13, "open"],
+        ] as const
+      ).map(([number, state]) => ({
+        number,
+        state,
+        title: `Part ${number}`,
+        head: `part-${number}`,
+        checked: "passing",
+      })),
+    },
+    methods: ["squash"],
+  } satisfies Partial<Pull>;
+  const phone = drawn(stacked);
+  await until("the others", () => sheet()?.textContent.includes("Merges #10 and #11 too") === true);
+  expect(sheet()?.textContent).toContain("Merge into main");
+  phone.leave();
+  const wide = placed(stacked, "merged", (props) => <MergeButton {...props} onHeldUp={() => undefined} />);
+  expect(document.body.textContent).not.toContain("Merges #10");
+  press(document.body, "Squash and merge");
+  await until("the others", () => document.body.textContent.includes("Merges #10 and #11 too"));
+  expect(wide.merged).toEqual([]);
+  press(document.body, "Confirm?");
+  await until("the merge", () => wide.merged.length > 0);
+  wide.leave();
+});
+
+it("does not call merged what is only in a queue", async () => {
+  const { merged, leave } = drawn({}, "queued");
+  await until("the ways", () => sheet() !== null);
+  press(sheet(), "Squash and merge");
+  await until("the queue", () => document.body.textContent.includes("In the merge queue"));
+  expect(merged).toHaveLength(1);
+  leave();
+});

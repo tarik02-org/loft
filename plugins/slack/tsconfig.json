@@ -1,0 +1,30 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "test"],
+  // These are in a project of their own, which knows no page.
+  "exclude": [
+    "dist",
+    "src/client",
+    "src/Workspace.ts",
+    "src/Account.ts",
+    "src/SlackRpcs.ts",
+    "src/manifest.ts",
+    "src/topics.ts"
+  ],
+  "references": [
+    { "path": "src/client" },
+    { "path": "../chat" },
+    { "path": "../../packages/database" },
+    { "path": "../../packages/domain" },
+    { "path": "../../packages/engine" },
+    { "path": "../../packages/plugin" },
+    { "path": "../../packages/ui" },
+    { "path": "../../packages/utils" }
+  ]
+}

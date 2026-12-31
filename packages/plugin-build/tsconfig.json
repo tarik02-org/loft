@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "example/src"],
+  "references": [
+    { "path": "../database" },
+    { "path": "../domain" },
+    { "path": "../plugin" },
+    { "path": "../ui" },
+    { "path": "../utils" }
+  ]
+}

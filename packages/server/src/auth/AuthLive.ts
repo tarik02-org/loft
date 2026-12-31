@@ -1,0 +1,98 @@
+import * as Domain from "@loft/domain/Auth";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
+import * as Kdf from "effect/crypto/Kdf";
+import * as Password from "effect/crypto/Password";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { makeApiTokens } from "./apiTokens.ts";
+import { Auth } from "./Auth.ts";
+import { makeIdentities } from "./identities.ts";
+import { makeOwnerPassword } from "./ownerPassword.ts";
+import { makePasskeys } from "./passkeys.ts";
+import { OwnerStore } from "./OwnerStore.ts";
+import { OwnerStoreLive } from "./OwnerStoreLive.ts";
+import { makeStarting } from "./sessions.ts";
+import { dropSetupLink, issueSetupLink, redeemSetupLink } from "./setupLink.ts";
+
+export const makeAuth = Effect.fn("makeAuth")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const password = yield* makeOwnerPassword();
+  const passkeys = yield* makePasskeys();
+  const store = yield* OwnerStore;
+  const start = yield* makeStarting;
+  const tokens = yield* makeApiTokens;
+  const { identify, ended, look, revoking } = yield* makeIdentities();
+  const services = yield* Effect.context<Effect.Services<ReturnType<typeof issueSetupLink>>>();
+  const redeeming = yield* Semaphore.make(1);
+
+  if ((yield* store.password) === undefined) {
+    const link = yield* issueSetupLink();
+    yield* Effect.logInfo("Loft has no password yet. Set it with this link, which works once:", { link });
+  }
+
+  return Auth.of({
+    status: Effect.fn("Auth.status")(function* (host) {
+      const isFor = (yield* store.passkeys).some((one) => one.host === host);
+      return { password: (yield* store.password) !== undefined, passkeys: isFor };
+    }),
+    identify,
+    ended,
+    look,
+
+    setUp: Effect.fn("Auth.setUp")(function* ({ secret, password: wanted }, visitor) {
+      const right = yield* redeeming
+        .withPermit(redeemSetupLink(secret))
+        .pipe(Effect.provideContext(services), Effect.orDie);
+      if (!right) {
+        return yield* new Domain.SignInRefused({ reason: "SetupLink" });
+      }
+      const hash = yield* password.hashOf(wanted);
+      yield* revoking(sql.withTransaction(Effect.andThen(store.setPassword(hash), store.endSessions())));
+      return yield* start(visitor);
+    }),
+    signIn: Effect.fn("Auth.signIn")(function* ({ password: said, device }, visitor) {
+      const known = yield* password.check(said, visitor);
+      return yield* password.whileItIs(known, start(visitor, device));
+    }),
+    changePassword: Effect.fn("Auth.changePassword")(function* ({ current, next }, session, visitor) {
+      const known = yield* password.check(current, visitor);
+      const hash = yield* password.hashOf(next);
+      yield* Effect.orDie(Effect.provideContext(dropSetupLink(), services));
+      yield* password.whileItIs(known, Effect.andThen(store.setPassword(hash), store.endSessions(session)));
+      yield* look;
+    }),
+
+    sessions: store.sessions,
+    endSession: (id) => revoking(store.endSession(id)),
+    endOtherSessions: (current) => revoking(store.endSessions(current)),
+
+    challenge: passkeys.challenge,
+    passkeys: store.passkeys,
+    addPasskey: passkeys.add,
+    removePasskey: store.removePasskey,
+    signInWithPasskey: Effect.fn("Auth.signInWithPasskey")(function* (answer, origin, visitor) {
+      yield* passkeys.check(answer, origin);
+      return yield* start(visitor);
+    }),
+    prove: Effect.fn("Auth.prove")((proof, origin, visitor) =>
+      proof._tag === "Password"
+        ? Effect.asVoid(password.check(proof.password, visitor))
+        : passkeys.check(proof.answer, origin),
+    ),
+
+    tokens: tokens.list,
+    createToken: tokens.create,
+    changeLimits: tokens.change,
+    removeToken: (id) => revoking(tokens.remove(id)),
+  });
+});
+
+/** Passwords are hashed at full strength unless a test, which has no time for that, says otherwise. */
+export const AuthLive = ({
+  hashedBy = Kdf.argon2id(),
+}: {
+  readonly hashedBy?: Kdf.Argon2id;
+} = {}) =>
+  Layer.effect(Auth, makeAuth()).pipe(Layer.provide([OwnerStoreLive, Password.layer({ algorithm: hashedBy })]));

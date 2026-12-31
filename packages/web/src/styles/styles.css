@@ -1,0 +1,388 @@
+@import "tailwindcss";
+@source "../../../ui/src";
+@source "../../../plugin/src";
+@source "../../../../plugins";
+@source not "../../../../{packages,plugins}/**/*.test.*";
+@import "./fonts.css";
+@import "./editor.css";
+@import "@loft/ui/theme.css";
+@import "@loft/ui/title-bar.css";
+@import "@loft/ui/pages.css";
+@import "@loft/ui/waiting.css";
+@import "@loft/ui/selecting.css";
+@import "@loft/ui/prose.css";
+@import "dockview-react/dist/styles/dockview.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+
+    /* Fingers scroll, and do not zoom. On each, as in WebKit what scrolls begins anew with all that a finger may do
+       (`computeUsedTouchAction`). Safari passes over what the page says of that in its `viewport`. */
+    touch-action: pan-x pan-y;
+  }
+
+  html,
+  body {
+    background-color: var(--background);
+  }
+
+  /* The page itself does not bounce: only what scrolls in it, under the finger. */
+  html {
+    overscroll-behavior-y: none;
+  }
+
+  body {
+    @apply text-foreground font-sans antialiased;
+
+    /* A strip of tabs, and what is beside it: as high as the buttons of the window, where they lie over it. */
+    --strip-height: max(calc(var(--spacing) * 10.5), var(--title-bar-height, 0px));
+    /* From where the first corner is free to the first button of our own. */
+    --corner-start: calc(var(--spacing) * 3);
+  }
+
+  /* After those of a Mac it is free only as far as they are from the edge. Ours are as near to them as to each other. */
+  :root[data-title-bar="start"] body {
+    --corner-start: calc(var(--spacing) * -1.5);
+  }
+
+  /* What the theme says of distances, which a phone has more of. */
+  :root {
+    --spacing-worn: var(--spacing);
+  }
+
+  /* The page goes up to the edges of the screen, under what the device has there. `components/phone` keeps clear of it. */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  /* What stands in the way has a strip there, and the page begins below it. */
+  :root[data-has-strip] {
+    --strip-above: calc(var(--spacing) * 9);
+    --safe-top: calc(env(safe-area-inset-top, 0px) + var(--strip-above));
+  }
+
+  /* It lies there then. */
+  :root[data-keyboard] {
+    --safe-bottom: 0px;
+  }
+}
+
+/* For a finger, over what the parts themselves say. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  body {
+    /* 4 px as Loft comes, so that what is 11 of them high has the 44 px that a finger needs. */
+    --spacing: calc(var(--spacing-worn) * 1.147);
+    --strip-height: calc(var(--spacing) * 13);
+    /* The head has a button at its start, so in a small window all of it is below those of the window. */
+    --safe-top: calc(env(safe-area-inset-top, 0px) + var(--strip-above, 0px) + var(--title-bar-height, 0px));
+  }
+
+  [data-slot="dialog-viewport"] {
+    top: var(--phone-top, 0);
+    bottom: auto;
+    height: var(--phone-height, 100%);
+  }
+
+  [data-slot="dialog-popup"] {
+    padding-right: var(--safe-right);
+    padding-bottom: var(--safe-bottom);
+    padding-left: var(--safe-left);
+  }
+}
+
+.wterm.loft-terminal {
+  --term-bg: var(--terminal-background);
+  --term-fg: var(--terminal-foreground);
+  --term-cursor: var(--terminal-cursor);
+  --term-font-family: var(--font-mono);
+  --term-font-size: var(--font-size-terminal);
+  --term-line-height: 1.3;
+  /* Programs pick these for a dark screen; on a light one they must be darker to be read. */
+  --term-color-0: var(--terminal-black);
+  --term-color-1: var(--terminal-red);
+  --term-color-2: var(--terminal-green);
+  --term-color-3: var(--terminal-yellow);
+  --term-color-4: var(--terminal-blue);
+  --term-color-5: var(--terminal-magenta);
+  --term-color-6: var(--terminal-cyan);
+  --term-color-7: var(--terminal-white);
+  --term-color-8: var(--terminal-bright-black);
+  --term-color-9: var(--terminal-bright-red);
+  --term-color-10: var(--terminal-bright-green);
+  --term-color-11: var(--terminal-bright-yellow);
+  --term-color-12: var(--terminal-bright-blue);
+  --term-color-13: var(--terminal-bright-magenta);
+  --term-color-14: var(--terminal-bright-cyan);
+  --term-color-15: var(--terminal-bright-white);
+
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+
+  ::selection {
+    background: var(--terminal-selection-background);
+  }
+}
+
+.message-editor {
+  font-size: var(--font-size-prose);
+  line-height: var(--leading-prose);
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p {
+    margin-block: 0;
+  }
+
+  p[data-takes]::after {
+    color: var(--color-placeholder);
+    content: attr(data-takes);
+    pointer-events: none;
+  }
+
+  p.is-editor-empty:first-child::before {
+    float: left;
+    width: 100%;
+    height: 1lh;
+    /* It takes no room, and the caret stands before it. */
+    margin-bottom: -1lh;
+    overflow: hidden;
+    color: var(--color-placeholder);
+    content: attr(data-placeholder);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  pre {
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+    border-radius: var(--radius);
+    background: var(--accent);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-code-block);
+  }
+}
+
+.loft-dock.dockview-theme-light {
+  color-scheme: inherit;
+  --dv-tabs-and-actions-container-height: var(--strip-height);
+  --dv-tab-font-size: 0.875rem;
+  --dv-tab-margin: 0;
+  --dv-tab-border-radius: 0;
+  --dv-tab-divider-color: transparent;
+  --dv-group-view-background-color: var(--background);
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-separator-border: var(--border);
+  --dv-active-sash-color: var(--ring);
+  --dv-active-sash-transition-delay: 0s;
+  --dv-drag-over-background-color: color-mix(in srgb, var(--ring) 18%, transparent);
+  --dv-icon-hover-background-color: var(--accent);
+  --dv-scrollbar-background-color: var(--border);
+  --dv-floating-box-shadow: 0 8px 32px rgb(0 0 0 / 25%);
+  --dv-floating-border: 1px solid var(--edge);
+}
+
+/* Tabs are sheets, as in VS Code: the one in front goes over into what it shows. */
+.loft-dock .dv-tabs-and-actions-container {
+  padding-inline: var(--room-start, 0) var(--room-end, 0);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* A border that nobody can drag, as that of a part that is hidden, which is left at the edge of the window. The library
+   lights it up under the pointer too. */
+.loft-dock .dv-sash.dv-disabled {
+  pointer-events: none;
+}
+
+/* `TabHead` and `ThreadHead` of components/phone are in their place. */
+[data-phone] .loft-dock .dv-tabs-and-actions-container {
+  display: none;
+}
+
+/* What is in it scrolls by itself, and a finger would move these around it. */
+.loft-dock .dv-split-view-container .dv-view-container .dv-view {
+  /* The library has a class `visible` on it, which Tailwind would show in a project that is hidden. */
+  visibility: inherit;
+  overflow: clip;
+}
+
+/* In one line there is room for the mark of the model alone. */
+[data-at-rest] [data-model] > span {
+  display: none;
+}
+
+/* Many get narrower first, and only then they are scrolled. */
+.loft-dock .dv-tab {
+  /* What a tab has beside its title, by which `TabFrame` says how narrow it gets. */
+  --tab-room: 19;
+
+  @variant closes-on-icon {
+    --tab-room: 12.5;
+  }
+
+  flex-shrink: 1;
+  padding: 0;
+  border-radius: var(--dv-tab-border-radius);
+  box-shadow:
+    inset -1px 0 0 var(--border),
+    inset 0 -1px 0 var(--border);
+}
+
+/* Its line says whether the person is in this part of the screen. */
+.loft-dock .dv-tab.dv-active-tab {
+  --tab-line: var(--muted-foreground);
+
+  flex-shrink: 0;
+  box-shadow:
+    inset -1px 0 0 var(--border),
+    inset 0 2px 0 var(--tab-line);
+}
+
+.loft-dock .dv-active-group .dv-tab.dv-active-tab {
+  --tab-line: var(--primary);
+}
+
+/* How they make room for one that is dragged. Not on the dock itself: what lies over a pane has a time of its own. */
+.loft-dock .dv-tab {
+  --dv-transition-duration: var(--fold-duration);
+
+  @variant motion-reduce {
+    /* Not 0: dockview waits for the end. */
+    --dv-transition-duration: 1ms;
+  }
+}
+
+.loft-dock .dv-tab:is(.dv-tab--shifting, .dv-tab--dragging) {
+  transition-timing-function: var(--fold-ease);
+}
+
+/* Behind the last tab it goes to the end, and the empty strip need not say so. */
+.loft-dock .dv-void-container .dv-drop-target-selection {
+  display: none;
+}
+
+/* While something is dragged, "+" and the buttons at the end are empty strip too: in a narrow group they are all there is
+   behind its tabs. Only what lies over the strip gets larger, so nothing moves. */
+:root[data-is-dragging] .loft-dock {
+  .dv-tabs-and-actions-container {
+    position: relative;
+  }
+
+  .dv-void-container {
+    position: static;
+  }
+
+  .dv-void-container::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  /* First what it is in, or the browser would look for a tab in every element of the page. */
+  :is(.dv-tabs-and-actions-container > *):has(.dv-tab) {
+    z-index: 1;
+    position: relative;
+  }
+
+  :is(.dv-left-actions-container, .dv-right-actions-container) {
+    pointer-events: none;
+  }
+}
+
+.loft-dock .dv-tab.dv-inactive-tab:hover {
+  background-color: color-mix(in srgb, var(--accent) 60%, transparent) !important;
+  color: var(--foreground) !important;
+}
+
+/* While somebody draws a selection in it (`dock/selectingIn.ts`): its edge lies over all else, so that the words at the
+   height of the mouse are found in it. What is in it stays where it is. */
+.loft-dock .dv-render-overlay[data-selecting] {
+  z-index: 2 !important;
+  box-sizing: content-box;
+  margin: -100vmax;
+  border: 100vmax solid transparent;
+}
+
+/* It has the focus after a click beside all that takes one, which no key needs to be shown. */
+.loft-dock .dv-render-overlay {
+  outline: none;
+}
+
+.loft-dock .dv-tab:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.loft-dock .dv-tab .dv-drop-target-selection {
+  border-radius: var(--dv-tab-border-radius);
+}
+
+.loft-dock .dv-tabs-overflow-dropdown-default {
+  height: 100%;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+/* As wide whatever it counts. A wider number would leave less room for tabs, hide one more or less, and so change itself
+   again and again. */
+.loft-dock .dv-tabs-overflow-dropdown-default > span {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Whoever changes the appearance sees the app beside the settings as it is, and not through a veil. */
+:root[data-shows-app] {
+  --veil: transparent;
+  --veil-filter: none;
+}
+
+/* Which then has to tell itself apart. */
+[data-slot="dialog-popup"]:has([data-shows-app]) {
+  box-shadow:
+    0 0 0 1px var(--input),
+    0 24px 72px -20px rgb(0 0 0 / 60%);
+}
+
+/* What somebody came to see in the settings, for a moment. */
+@keyframes settings-mark {
+  50% {
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-primary) 70%, transparent);
+  }
+}
+
+.settings-mark {
+  animation: settings-mark 650ms ease-in-out 2;
+
+  @variant motion-reduce {
+    animation: none;
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-primary) 50%, transparent);
+  }
+}
+
+/* Last, as it is over what each field says. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  /* Smaller, and an iPhone makes the page larger as somebody writes. */
+  :is(input, textarea, [contenteditable="true"]) {
+    font-size: max(16px, 1em);
+  }
+}

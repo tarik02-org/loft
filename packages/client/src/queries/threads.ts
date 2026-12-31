@@ -1,0 +1,189 @@
+import type { CallId } from "@loft/domain/CallId";
+import type { Project } from "@loft/domain/Project";
+import type * as Thread from "@loft/domain/Thread";
+import type { BranchId } from "@loft/domain/Thread";
+import { orAway } from "@loft/plugin/client/ask";
+import { ask } from "@loft/plugin/host/ask";
+import type { Reason } from "@loft/utils/Reason";
+import { useQuery } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import * as Semaphore from "effect/Semaphore";
+
+import { asOne } from "#/connection/asOne.ts";
+import { KEYS } from "#/connection/keys.ts";
+import { connected, isLost, loft } from "#/connection/rpc.ts";
+import { useChange } from "#/queries/change.ts";
+import { changeEach } from "#/queries/each.ts";
+import { keptFor } from "#/queries/keptFor.ts";
+import { projectRow, threadRow } from "#/queries/rows.ts";
+
+/** With the identity of what it makes: see `asOne.ts`. */
+interface Named {
+  readonly newId: string;
+}
+
+const ofNew = ({ id, projectId }: Thread.Thread) => [threadRow(id), projectRow(projectId)];
+
+export const useStartThread = () =>
+  useChange((thread: Thread.StartThread & Named) => loft["threads.start"](thread), { reads: ofNew });
+
+export const useUpdateThread = (threadId: Thread.ThreadId) =>
+  useChange((change: Thread.UpdateThread) => loft["threads.update"]({ threadId, ...change }), {
+    reads: [threadRow(threadId)],
+  });
+
+/** Marks several as read. */
+export const useReadThreads = () =>
+  useChange(
+    (threadIds: ReadonlyArray<Thread.ThreadId>) =>
+      changeEach(threadIds, (threadId) => loft["threads.update"]({ threadId, unread: false })),
+    { reads: (read) => read.map(({ id }) => threadRow(id)) },
+  );
+
+/** Says of any that a person is done with it, or that it stays open. */
+export const useSettleThread = () =>
+  useChange(
+    (change: { readonly threadId: Thread.ThreadId; readonly settled: boolean }) => loft["threads.update"](change),
+    { reads: ({ id }) => [threadRow(id)] },
+  );
+
+interface NamedMessage extends Named {
+  readonly message: Thread.SendMessage;
+}
+
+/** Whether a secret was entered for it, which is nowhere but on this page. */
+export const hasValue = ({ credentials = [] }: Thread.SendMessage): boolean =>
+  credentials.some(({ _tag }) => _tag === "New");
+
+/** For each thread, so that what is said there arrives as it was said. */
+const lines = new Map<Thread.ThreadId, Semaphore.Semaphore>();
+const lineOf = (threadId: Thread.ThreadId) => {
+  const line = lines.get(threadId) ?? Semaphore.makeUnsafe(1);
+  lines.set(threadId, line);
+  return line;
+};
+
+/**
+ * Sends a message, once: without a connection it waits for one, however long that takes. One with a secret does not
+ * wait: it comes back to where it was written.
+ */
+export const sendToThread = (threadId: Thread.ThreadId, sent: NamedMessage) => {
+  const send = loft["threads.send"]({ threadId, ...sent });
+  return orAway(
+    hasValue(sent.message)
+      ? send
+      : Effect.andThen(connected.await, send).pipe(
+          Effect.retry({ while: isLost, schedule: Schedule.spaced("1 second") }),
+          (sending) => lineOf(threadId).withPermit(sending),
+        ),
+  );
+};
+export const useSend = (threadId: Thread.ThreadId) =>
+  useChange((sent: NamedMessage) => sendToThread(threadId, sent), { reads: [threadRow(threadId)] });
+
+/** Sends a message to a thread that is not open, or begins one with it. Answers with that thread. */
+export const useForward = () =>
+  useChange(
+    (sent: { readonly threadId: Thread.ThreadId; readonly message: Thread.SendMessage } | Thread.StartThread) =>
+      asOne("forward", sent, (newId): Effect.Effect<Pick<Thread.Thread, "id" | "title">, Reason> =>
+        "threadId" in sent
+          ? Effect.as(loft["threads.send"]({ ...sent, newId }), { id: sent.threadId, title: "" })
+          : loft["threads.start"]({ ...sent, newId }),
+      ),
+    { reads: ({ id }) => [threadRow(id)] },
+  );
+
+/** Has the agent not get a message that it was stopped before. */
+export const useTakeBack = (threadId: Thread.ThreadId) =>
+  useChange(({ id }: Thread.WaitingMessage) => loft["threads.takeBack"]({ threadId, messageId: id }), {
+    reads: [threadRow(threadId)],
+  });
+
+/** An edit makes another branch, and another version is one that there is: so they change only with the branch that is shown. */
+export const useVersions = (threadId: Thread.ThreadId, branchId: BranchId | undefined) =>
+  useQuery({
+    queryKey: [...KEYS.threadVersions, threadId, branchId],
+    queryFn: () => ask(loft["threads.versions"]({ threadId })),
+    enabled: branchId !== undefined,
+    // Those there were, until the new ones are here.
+    placeholderData: keptFor(threadId),
+    staleTime: Infinity,
+    // When a branch is shown again, there may be more than when it was left.
+    gcTime: 0,
+  });
+
+/** What is where in a thread, also in what is not read yet: asked again with each other `state`, and not without one. */
+export const useOutline = (threadId: Thread.ThreadId, state: string | undefined) =>
+  useQuery({
+    queryKey: [...KEYS.threadOutline, threadId, state],
+    queryFn: () => ask(loft["threads.outline"]({ threadId })),
+    enabled: state !== undefined,
+    placeholderData: keptFor(threadId),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+
+export const useEditMessage = (threadId: Thread.ThreadId) =>
+  useChange(
+    (edited: Thread.EditMessage) =>
+      asOne(`edit ${threadId}`, edited, (newId) => loft["threads.edit"]({ threadId, ...edited, newId })),
+    {
+      reads: [threadRow(threadId)],
+    },
+  );
+
+export const useChooseVersion = (threadId: Thread.ThreadId) =>
+  useChange((branchId: BranchId) => loft["threads.choose"]({ threadId, branchId }), {
+    reads: [threadRow(threadId)],
+  });
+
+/** Leaves the last summary, and has the agent know all that was said again. */
+export const useGoOnFromWhole = (threadId: Thread.ThreadId) =>
+  useChange<void, void>(() => loft["threads.goOnFromWhole"]({ threadId }), { reads: [threadRow(threadId)] });
+
+export const useForkThread = () =>
+  useChange(
+    ({ threadId, position }: { readonly threadId: Thread.ThreadId; readonly position?: number | undefined }) =>
+      loft["threads.fork"]({ threadId, ...(position === undefined ? {} : { position }) }),
+    { reads: ofNew },
+  );
+
+export const useMakeProject = (threadId: Thread.ThreadId) =>
+  useChange<void, Project>(() => loft["threads.makeProject"]({ threadId }), { reads: [KEYS.threads, KEYS.projects] });
+
+export const useStop = (threadId: Thread.ThreadId) =>
+  useChange<void, void>(() => loft["threads.stop"]({ threadId }), { reads: [threadRow(threadId)] });
+
+/** Has the agent go on after a run that failed. */
+export const useContinue = (threadId: Thread.ThreadId) =>
+  useChange<void, void>(() => loft["threads.goOn"]({ threadId }), { reads: [threadRow(threadId)] });
+
+/** Wakes the agent for what waits, though it was woken as often as it may be. */
+export const useWakeNow = (threadId: Thread.ThreadId) =>
+  useChange<void, void>(() => loft["threads.wakeNow"]({ threadId }), { reads: [threadRow(threadId)] });
+
+/** Ends a call that the agent went on without. */
+export const useEndCall = (threadId: Thread.ThreadId) =>
+  useChange((callId: CallId) => loft["threads.endCall"]({ threadId, callId }), { reads: [threadRow(threadId)] });
+
+/** Takes the limit of somebody else off the turn that goes on, or puts it back. */
+export const useLift = (threadId: Thread.ThreadId) =>
+  useChange(
+    (lifted: { readonly askerId: Thread.Asker["id"]; readonly isLifted: boolean }) =>
+      loft["threads.lift"]({ threadId, ...lifted }),
+    { reads: [threadRow(threadId)] },
+  );
+
+/** Has it do so by itself once the limit is reset, or not any more. */
+export const useResumeAtReset = (threadId: Thread.ThreadId) =>
+  useChange((isOn: boolean) => loft["threads.resumeAtReset"]({ threadId, isOn }), {
+    reads: [threadRow(threadId)],
+  });
+
+/** Has the conversation summed up, with what the person wants kept, if they have said so. */
+export const useCompact = (threadId: Thread.ThreadId) =>
+  useChange<string | undefined, boolean>(
+    (keep) => loft["threads.compact"]({ threadId, ...(keep === undefined ? {} : { keep }) }),
+    { reads: [threadRow(threadId)] },
+  );

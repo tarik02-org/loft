@@ -1,0 +1,145 @@
+import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
+import * as PgClient from "@effect/sql-pg/PgClient";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
+import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
+import { unwatched } from "@loft/database/unwatched";
+import { isOwnBuild } from "@loft/domain/Update";
+
+import { CHANNEL, LEAVING } from "../changes/watchedTables.ts";
+import { DataDirectory } from "../site/DataDirectory.ts";
+import { isBeside } from "../site/launching.ts";
+import { loftVersion } from "../site/version.ts";
+import { COPIES, copyBefore } from "./copyBefore.ts";
+import { dropOldCopies } from "./oldCopies.ts";
+import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
+import { keepRoom } from "./pgliteRoom.ts";
+import { sameKey } from "./sameKey.ts";
+import { sameTables } from "./sameTables.ts";
+import Tables from "./migrations/0001_Tables.ts";
+import TimesAreSaid from "./migrations/0002_TimesAreSaid.ts";
+import FromTemplate from "./migrations/0003_FromTemplate.ts";
+import Renewing from "./migrations/0004_Renewing.ts";
+import AllowOffers from "./migrations/0005_AllowOffers.ts";
+import ChosenVersion from "./migrations/0006_ChosenVersion.ts";
+import HarnessRepository from "./migrations/0007_HarnessRepository.ts";
+import SettleByOutcome from "./migrations/0008_SettleByOutcome.ts";
+import SettlesOnlyByHand from "./migrations/0009_SettlesOnlyByHand.ts";
+import StartQueue from "./migrations/0010_StartQueue.ts";
+import TakesAndMakes from "./migrations/0011_TakesAndMakes.ts";
+import MachineWaits from "./migrations/0012_MachineWaits.ts";
+import AttachmentsAlsoIn from "./migrations/0013_AttachmentsAlsoIn.ts";
+import EnvironmentsStay from "./migrations/0014_EnvironmentsStay.ts";
+import CredentialCards from "./migrations/0015_CredentialCards.ts";
+import CredentialsOfProjects from "./migrations/0016_CredentialsOfProjects.ts";
+import AnsweredQuestions from "./migrations/0017_AnsweredQuestions.ts";
+import LevelChosenAt from "./migrations/0018_LevelChosenAt.ts";
+import Shells from "./migrations/0019_Shells.ts";
+import LeftRequests from "./migrations/0020_LeftRequests.ts";
+import ThreadsSettle from "./migrations/0021_ThreadsSettle.ts";
+
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_TimesAreSaid": TimesAreSaid,
+  "0003_FromTemplate": FromTemplate,
+  "0004_Renewing": Renewing,
+  "0005_AllowOffers": AllowOffers,
+  "0006_ChosenVersion": ChosenVersion,
+  "0007_HarnessRepository": HarnessRepository,
+  "0008_SettleByOutcome": SettleByOutcome,
+  "0009_SettlesOnlyByHand": SettlesOnlyByHand,
+  "0010_StartQueue": StartQueue,
+  "0011_TakesAndMakes": TakesAndMakes,
+  "0012_MachineWaits": MachineWaits,
+  "0013_AttachmentsAlsoIn": AttachmentsAlsoIn,
+  "0014_EnvironmentsStay": EnvironmentsStay,
+  "0015_CredentialCards": CredentialCards,
+  "0016_CredentialsOfProjects": CredentialsOfProjects,
+  "0017_AnsweredQuestions": AnsweredQuestions,
+  "0018_LevelChosenAt": LevelChosenAt,
+  "0019_Shells": Shells,
+  "0020_LeftRequests": LeftRequests,
+  "0021_ThreadsSettle": ThreadsSettle,
+};
+
+/** The table has the name that Effect's `Migrator` gave it. */
+const TABLE = "effect_sql_migrations";
+
+/** Those that do not only add. No server of a version before one of them can work beside one that has it. */
+const TAKING_AWAY: ReadonlyArray<string> = [];
+
+/** How many servers listen to a channel of this database. */
+const listeningTo = Effect.fnUntraced(function* (channel: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const all = yield* sql`
+    SELECT 1 FROM pg_stat_activity
+    WHERE datname = current_database() AND pid <> pg_backend_pid() AND query ILIKE ${`LISTEN%${channel}%`}
+  `;
+  return all.length;
+});
+/** All of them. Those of versions that know nothing of others do that too. */
+const listening = listeningTo(CHANNEL);
+/** Whether no server works on this database, for one that does not listen yet itself. */
+export const isAlone = Effect.map(listening, (count) => count === 0);
+/** For a server that stops: whether there is another one that does not. */
+export const hasAnother = Effect.gen(function* () {
+  // Itself at least, which may not have said so yet.
+  const leaving = Math.max(yield* listeningTo(LEAVING), 1);
+  return (yield* listening) > leaving;
+});
+
+export const migrate = runMigrations(TABLE, unwatched(null, migrations), { takingAway: TAKING_AWAY, isAlone });
+
+/** Those among these that the database has not had. Fails if it has had another one by such a number. */
+export const missingMigrations = Effect.map(SqlClient.SqlClient, (sql) =>
+  Effect.fnUntraced(
+    function* (keys: ReadonlyArray<string>) {
+      const { lacking } = yield* compareMigrations(TABLE, keys);
+      return lacking.map(({ key }) => key);
+    },
+    Effect.provideService(SqlClient.SqlClient, sql),
+  ),
+);
+
+/** What agents build may have changed a migration that ran. All others are published with a new one for each change. */
+const fits = Effect.flatMap(loftVersion, (version) =>
+  isOwnBuild(version) ? sameTables(TABLE, migrations) : Effect.void,
+);
+
+/** With all tables, and sealed with this server's key. */
+const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
+  Layer.provideMerge(Layer.effectDiscard(Effect.andThen(fits, Effect.andThen(migrate, sameKey))), client);
+
+/** PostgreSQL at `LOFT_DATABASE_URL`; without it, a PGlite database in the data directory. */
+export const DatabaseLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const { path: dataDir } = yield* DataDirectory;
+    const url = yield* Config.option(Config.Redacted("LOFT_DATABASE_URL"));
+    return Option.match(url, {
+      onNone: () =>
+        migrated(
+          Layer.provideMerge(
+            Layer.effectDiscard(
+              Effect.gen(function* () {
+                if (yield* isBeside) {
+                  return yield* new NotAlone({ message: "PGlite has room for one server" });
+                }
+                // First, or the copy would have all of the log.
+                yield* clearLog();
+                yield* copyBefore({ dataDir, table: TABLE, migrations: Object.keys(migrations) });
+                yield* dropOldCopies(`${dataDir}/${COPIES}`);
+                yield* keepLogSmall(`${dataDir}/pglite`);
+                yield* keepRoom();
+                return undefined;
+              }),
+            ),
+            PgliteClient.layer({ dataDir: `${dataDir}/pglite`, startParams: START_PARAMS }),
+          ),
+        ),
+      onSome: (value) => migrated(PgClient.layer({ url: value })),
+    });
+  }),
+);

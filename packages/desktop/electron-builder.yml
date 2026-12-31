@@ -1,0 +1,51 @@
+appId: loft.desktop
+productName: Loft
+# The mark of the app, as browsers install it.
+icon: ../web/public/icon-512.png
+directories:
+  output: release
+# All is bundled, so there are no packages to bring along.
+files:
+  - dist/**
+  # Of a checkout only. A package has them beside the app, as a program cannot start from inside its archive.
+  - "!dist/resources"
+  - package.json
+npmRebuild: false
+protocols:
+  - name: Loft
+    schemes: [loft]
+# Nothing is published, and nothing updates itself.
+publish: null
+electronFuses:
+  # So that the program is good for nothing but the shell.
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  grantFileProtocolExtraPrivileges: false
+# The program `loft` for the system of the package, which has Loft Link in it, as `link-files.yml` builds it. Without the files the app offers nothing of it.
+mac:
+  extraResources:
+    - from: ../../crates/cli/dist/loft-cli-macos-${arch}
+      to: cli/loft
+  target: dmg
+  category: public.app-category.developer-tools
+  # Signed by nobody, but Macs with Apple's chips start nothing without a signature.
+  identity: "-"
+  hardenedRuntime: false
+win:
+  extraResources:
+    - from: ../../crates/cli/dist/loft-cli-windows-${arch}.exe
+      to: cli/loft.exe
+  target: nsis
+nsis:
+  artifactName: Loft-${version}-win-${arch}-setup.${ext}
+linux:
+  extraResources:
+    - from: ../../crates/cli/dist/loft-cli-linux-${arch}
+      to: cli/loft
+  # By itself it would be called after the package, with an @.
+  executableName: loft
+  target: AppImage
+  category: Development

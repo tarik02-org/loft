@@ -1,0 +1,54 @@
+{
+  "name": "@loft/plugin-aperture",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./contract/PortEntries": "./src/contract/PortEntries.ts",
+    "./contract/WaysOut": "./src/contract/WaysOut.ts",
+    "./ApertureRpcs": "./src/ApertureRpcs.ts",
+    "./Browser": "./src/Browser.ts",
+    "./Way": "./src/Way.ts",
+    "./server/Browsers": "./src/server/Browsers.ts",
+    "./server/Ports": "./src/server/Ports.ts",
+    "./server/Tunnels": "./src/server/Tunnels.ts",
+    "./server/Ways": "./src/server/Ways.ts",
+    "./server/Servers": "./src/server/Servers.ts",
+    "./server/Tabs": "./src/server/Tabs.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/LoginList": "./src/web/LoginList.tsx",
+    "./web/plugin": "./src/web/plugin.tsx",
+    "./testing/fakeAperture": "./src/testing/fakeAperture.ts",
+    "./testing/loginPage": "./src/testing/loginPage.ts"
+  },
+  "dependencies": {
+    "@aperture-browser/control-api": "catalog:",
+    "@aperture-browser/session-react": "catalog:",
+    "@base-ui/react": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/mcp": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sonner": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@happy-dom/global-registrator": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:",
+    "yamux-js": "0.2.1"
+  }
+}

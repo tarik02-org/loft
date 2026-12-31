@@ -1,0 +1,20 @@
+{
+  "name": "@loft/ci",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@distilled.cloud/core": "catalog:",
+    "@distilled.cloud/github": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@electron-internal/extract-zip": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1,0 +1,184 @@
+/* How `@pierre/diffs` draws changes here. It puts this into its shadow, in a layer over its own styles. What has the
+   height of something has it from `METRICS` in `ChangesView.tsx`, by which the view knows where files are that it has not
+   drawn. */
+
+:host {
+  --diffs-font-family: var(--font-mono);
+  --diffs-header-font-family: var(--font-sans);
+  --diffs-bg: var(--code-background);
+  --diffs-bg-context-override: color-mix(in srgb, var(--code-background), var(--code-foreground) 3%);
+  --diffs-bg-buffer-override: color-mix(in srgb, var(--code-background), var(--code-foreground) 10%);
+  --diffs-bg-separator-override: var(--diffs-bg-context-override);
+  --diffs-bg-addition-override: var(--success);
+  --diffs-bg-addition-number-override: var(--success);
+  --diffs-bg-deletion-override: var(--destructive);
+  --diffs-bg-deletion-number-override: var(--destructive);
+  /* Between the stripes beside lines that are gone. */
+  --diffs-bg-deletion: light-dark(
+    color-mix(in lab, var(--code-background), var(--diffs-deletion-base) 12%),
+    color-mix(in lab, var(--code-background), var(--diffs-deletion-base) 20%)
+  );
+  --quiet: color-mix(in srgb, var(--code-background), var(--code-foreground));
+
+  overflow: clip;
+}
+
+/* The page draws it: `scrollBars.ts`. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :host {
+    --diffs-scrollbar-gutter-override: 0px;
+  }
+  [data-code] {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+/* Lines. All that is marked has the same thin veil, so that the colors of the code stay readable on it. */
+[data-line],
+[data-no-newline],
+[data-column-number],
+[data-gutter-buffer] {
+  --mix-light: 94%;
+  --mix-dark: 94%;
+}
+[data-selected-line] {
+  --diffs-line-bg: color-mix(in lab, var(--code-background), var(--diffs-modified-base) 6%);
+}
+[data-column-number][data-selected-line]::before,
+[data-gutter-buffer="annotation"][data-selected-line]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  min-width: 4px;
+  background: var(--diffs-modified-base);
+}
+
+/* Beside each other, both sides stay as wide as they are: a track of `1fr` grows with the lines that are drawn just now,
+   and all of them would wrap anew while one scrolls. */
+[data-diff-type="split"][data-overflow="wrap"] {
+  --diffs-code-grid: var(--diffs-grid-number-column-width) minmax(0, 1fr);
+}
+
+/* What stands for the lines between changes, and shows them: some from above, some from below, or all. */
+[data-separator] {
+  height: 24px;
+  margin-block: 0;
+}
+[data-gutter] [data-expand-index] [data-separator-wrapper][data-separator-wrapper] {
+  display: flex;
+}
+[data-additions] [data-gutter] [data-expand-index] [data-separator-wrapper][data-separator-wrapper] {
+  display: block;
+}
+[data-separator-content] {
+  order: 1;
+  color: var(--quiet);
+  font-size: 11px;
+}
+[data-expand-button][data-expand-button][data-expand-button] {
+  min-width: 32px;
+  border-block: 0;
+  border-inline-end: 1px solid var(--diffs-bg);
+  border-radius: 0;
+  color: var(--quiet);
+}
+[data-expand-button][data-expand-all-button] {
+  display: flex;
+  padding-inline: 10px;
+  font-size: 11px;
+}
+/* Beside each other, only the left one says and does something. */
+[data-additions] [data-expand-button][data-expand-button][data-expand-button] {
+  display: none;
+}
+[data-expand-button]:focus-visible {
+  outline: 2px solid var(--diffs-modified-base);
+  outline-offset: -2px;
+}
+[data-expand-index] :is([data-separator-content], [data-expand-button]):hover {
+  color: var(--code-foreground);
+  background-color: color-mix(in srgb, var(--code-background), var(--code-foreground) 8%);
+  text-decoration: none;
+}
+:host([data-is-at-end]) [data-separator-last] {
+  visibility: hidden;
+}
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  [data-separator] {
+    height: 40px;
+  }
+  [data-separator-content],
+  [data-expand-button][data-expand-all-button] {
+    font-size: 13px;
+  }
+  [data-expand-button][data-expand-button][data-expand-button] {
+    min-width: 44px;
+  }
+}
+
+/* The header of a file. */
+[data-diffs-header] {
+  z-index: 4;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 8px 12px;
+  font-size: 12px;
+  line-height: 1;
+}
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  [data-diffs-header] {
+    height: 44px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
+[data-diffs-header]:hover {
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--code-foreground) 24%, transparent);
+}
+/* Long names are cut, and with them the ends of letters that reach below their line. */
+[data-title],
+[data-prev-name] {
+  line-height: 16px;
+}
+[data-title] {
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+[data-title]:hover {
+  color: color-mix(in srgb, var(--primary), var(--code-foreground) 84%);
+}
+/* The counts are ours: a file has them before its changes are loaded. */
+[data-additions-count],
+[data-deletions-count] {
+  display: none;
+}
+
+/* Most files are changed ones, so these are quiet. */
+[data-change-icon] {
+  color: light-dark(
+    color-mix(in srgb, var(--info-foreground), var(--muted-foreground)),
+    color-mix(in srgb, var(--info-foreground) 65%, transparent)
+  );
+}
+[data-change-icon="new"] {
+  color: var(--success-foreground);
+}
+[data-change-icon="deleted"] {
+  color: light-dark(var(--destructive-foreground), var(--diffs-deletion-base));
+}
+
+/* A file that unfolds is there at once, as the view alone knows heights, so it only comes to light. That the page is calm
+   cannot be asked for in here, but this length is none then. */
+[data-diff] {
+  transition: opacity calc(var(--arrive-duration) / 3) ease-out;
+
+  @starting-style {
+    opacity: 0;
+  }
+}

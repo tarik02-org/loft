@@ -1,0 +1,34 @@
+{
+  "name": "@loft/plugin-claude",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./testing/hasProgram": "./src/testing/hasProgram.ts",
+    "./testing/standIn": "./src/testing/standIn.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-usage": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@modelcontextprotocol/server": "catalog:",
+    "effect": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:"
+  },
+  "loft": {
+    "contract": 0,
+    "releases": "tarik02-org/loft"
+  }
+}

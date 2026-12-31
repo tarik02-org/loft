@@ -1,0 +1,52 @@
+# Loft and its PostgreSQL: `pnpm bundle`, then `docker compose up -d --build` (or `podman compose`). See docs/server/install.md.
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    # Only Loft reaches it: no port is published.
+    environment:
+      POSTGRES_USER: loft
+      POSTGRES_PASSWORD: loft
+      POSTGRES_DB: loft
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "loft"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  loft:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: loft:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # For a proxy with TLS on this machine, or for its own browser.
+      - "127.0.0.1:4400:4400"
+    env_file:
+      # Keys and the like: see .env.example. What is below wins over it.
+      - path: .env
+        required: false
+    environment:
+      LOFT_DATABASE_URL: postgres://loft:loft@postgres:5432/loft
+      LOFT_DATA_DIR: /data
+      LOFT_HOST: 0.0.0.0
+      LOFT_PORT: "4400"
+      LOFT_ORIGIN: ${LOFT_ORIGIN:-http://localhost:4400}
+    volumes:
+      - data:/data
+      # What agents make on the server itself, if LOFT_LOCAL_ENVIRONMENT lets them: it would go with the container.
+      - home:/home/node
+    # A minute for the answers that models are writing (LOFT_STOP_PATIENCE), and the rest to close. Docker would kill it
+    # after ten seconds.
+    stop_grace_period: 90s
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  data:
+  home:

@@ -1,0 +1,3 @@
+# The image takes only what `pnpm bundle` made.
+*
+!packages/server/dist/loft

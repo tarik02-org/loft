@@ -1,0 +1,36 @@
+{
+  "name": "@loft/plugin-automation",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./contract/Regularly": "./src/contract/Regularly.ts",
+    "./contract/SourceForms": "./src/contract/SourceForms.ts",
+    "./contract/Sources": "./src/contract/Sources.ts",
+    "./Automation": "./src/Automation.ts",
+    "./AutomationRpcs": "./src/AutomationRpcs.ts",
+    "./server/Automations": "./src/server/Automations.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "cronstrue": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

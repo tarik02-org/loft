@@ -1,0 +1,147 @@
+import { MAX_WORDS } from "@loft/domain/Search";
+import { OWN_KEYS } from "#/page/ownKeys.ts";
+import { Tip } from "#/base/Tip.tsx";
+import { Button } from "#/base/button.tsx";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "#/base/input-group.tsx";
+import { cn } from "#/base/utils.ts";
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent } from "react";
+
+export interface FindBarProps {
+  /** What it looks through: `Find in the thread`. */
+  readonly label?: string;
+  readonly words: string;
+  /** The number of the current one, from 1 on, and of all; nothing until it is known. */
+  readonly count: { readonly current: number; readonly total: number } | undefined;
+  readonly error: string | undefined;
+  /** Grows each time it is asked for, also when it is open. */
+  readonly asked: number;
+  readonly onChange: (words: string) => void;
+  readonly onStep: (step: 1 | -1) => void;
+  readonly onClose: () => void;
+}
+
+/** Looks for something in a thread or a file. */
+export function FindBar({
+  label = "Find in the thread",
+  words,
+  count,
+  error,
+  asked,
+  onChange,
+  onStep,
+  onClose,
+}: FindBarProps) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const take = () => {
+      input.current?.focus();
+      input.current?.select();
+      return document.activeElement === input.current;
+    };
+    if (take()) {
+      return undefined;
+    }
+    // Its page is hidden until the next frame if it comes to the front just now, and nothing hidden can be focused. No
+    // later than that: what else is on the page takes the focus then, unless somebody has a field already.
+    const frame = window.requestAnimationFrame(() => {
+      take();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked for again, it takes the focus again
+  }, [asked]);
+  const isMissing = count?.total === 0;
+  const canStep = count !== undefined && count.total > 0;
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+    } else if (event.key === "Enter" && event.target === input.current) {
+      event.preventDefault();
+      if (canStep) {
+        onStep(event.shiftKey ? -1 : 1);
+      }
+    }
+  };
+  return (
+    <div
+      role="presentation"
+      className="absolute top-3 right-3 z-40 w-[min(22rem,calc(100%-1.5rem))] transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+      onKeyDown={onKeyDown}
+    >
+      <InputGroup
+        variant="popover"
+        size="lg"
+        role="search"
+        aria-label={label}
+        className="closes-left:**:[input]:pl-8.5"
+      >
+        <InputGroupInput
+          ref={input}
+          type="search"
+          size="sm"
+          value={words}
+          aria-label={label}
+          placeholder={label}
+          maxLength={MAX_WORDS}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => {
+            onChange(event.currentTarget.value);
+          }}
+        />
+        {/* Escape closes it from here too, and does not stop the agent. */}
+        <InputGroupAddon align="inline-end" inset="pill" {...OWN_KEYS}>
+          <Tip says={error}>
+            <span
+              aria-live="polite"
+              className={cn(
+                "min-w-10 text-center text-xs tabular-nums",
+                isMissing || error !== undefined ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {error === undefined ? count !== undefined && `${count.current}/${count.total}` : "Failed"}
+            </span>
+          </Tip>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Previous match"
+            disabled={!canStep}
+            onClick={() => {
+              onStep(-1);
+            }}
+          >
+            <ChevronUpIcon />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Next match"
+            disabled={!canStep}
+            onClick={() => {
+              onStep(1);
+            }}
+          >
+            <ChevronDownIcon />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="closes-left:absolute closes-left:inset-y-0 closes-left:start-1 closes-left:my-auto"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <XIcon />
+          </Button>
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
+  );
+}

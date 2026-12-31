@@ -1,0 +1,201 @@
+import { apart, makeFitting, millisOf, RowBroken, rows, uuid } from "@loft/database/Store";
+import { databaseNow, now, timeOf } from "@loft/database/time";
+import { EnvironmentId } from "@loft/domain/Environment";
+import { MachineSpec } from "@loft/domain/Template";
+import { ENVIRONMENT_ZONES } from "../catalog/zonedTables.ts";
+import { zonesOf } from "@loft/database/zones";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+
+import { jsonOfMark } from "../history/Mark.ts";
+import { LeftCheckout } from "./LeftCheckout.ts";
+import { Archive } from "./MachineArchive.ts";
+import { MachineRecord, MachineStore, MachineWait, Renewing } from "./MachineStore.ts";
+import type { MachineChange } from "./MachineStore.ts";
+
+const COUNT_LOCK = "loft-machines";
+
+const asRecords = rows(MachineRecord);
+const asWaits = rows(MachineWait);
+const recordsApart = apart(MachineRecord);
+const asIds = rows(Schema.Struct({ id: EnvironmentId }));
+const encodeArchive = Schema.encodeEffect(Schema.fromJsonString(Archive));
+const encodeCheckouts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(LeftCheckout)));
+const encodeRenewing = Schema.encodeEffect(Schema.fromJsonString(Renewing));
+const encodeSpec = Schema.encodeEffect(Schema.fromJsonString(MachineSpec));
+
+/** The columns of what can be changed, and is written as it is. */
+const COLUMNS = {
+  state: "state",
+  wanted: "wanted",
+  leaving: "leaving",
+  ref: "ref",
+  keepsPrograms: "keeps_programs",
+  problem: "problem",
+  attempts: "attempts",
+  kept: "kept",
+} as const satisfies {
+  readonly [
+    Name in Exclude<
+      keyof MachineChange,
+      "archive" | "checkouts" | "spec" | "fromTemplate" | "renewing" | "tryAt" | "heldUntil" | "since" | "lastActiveAt"
+    >
+  ]: string;
+};
+
+export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("machines", MachineRecord);
+
+  const records = (condition: Statement.Fragment, locking: Statement.Fragment = sql``) =>
+    sql`
+      SELECT m.environment_id::text AS id, e.name, m.spec, m.from_template AS "fromTemplate", m.renewing, m.ref, m.project_id::text AS "projectId", m.kept, m.state,
+        m.wanted, m.leaving, m.keeps_programs AS "keepsPrograms", m.problem, m.attempts, m.archive, m.checkouts,
+        ${millisOf(sql, "m.since")} AS since, ${millisOf(sql, "m.last_active_at")} AS "lastActiveAt",
+        ${millisOf(sql, "m.held_until")} AS "heldUntil", ${millisOf(sql, "m.away_since")} AS "awaySince",
+        ${millisOf(sql, "m.try_at")} AS "tryAt", ${zonesOf(sql, ENVIRONMENT_ZONES, "e")} AS zones
+      FROM machines m JOIN environments e ON e.id = m.environment_id
+      WHERE ${condition} ORDER BY m.created_at, e.name ${locking}
+    `;
+
+  const specAsJson = (spec: MachineSpec) =>
+    Effect.map(Effect.orDie(encodeSpec(spec)), (json) => sql`${json}::text::jsonb`);
+
+  const assignments = Effect.fnUntraced(function* (change: MachineChange) {
+    const time = yield* now;
+    const { archive, checkouts, spec, fromTemplate, renewing, tryAt, heldUntil, since, lastActiveAt, ...others } =
+      change;
+    const json = archive === undefined || archive === null ? null : yield* Effect.orDie(encodeArchive(archive));
+    return [
+      ...Record.toEntries(COLUMNS).flatMap(([name, column]) =>
+        others[name] === undefined ? [] : [sql`${sql(column)} = ${others[name]}`],
+      ),
+      ...(archive === undefined ? [] : [sql`archive = ${json}::text::jsonb`]),
+      ...(checkouts === undefined
+        ? []
+        : [
+            sql`checkouts = ${checkouts === null ? null : yield* Effect.orDie(encodeCheckouts(checkouts))}::text::jsonb`,
+          ]),
+      ...(spec === undefined ? [] : [sql`spec = ${yield* specAsJson(spec)}`]),
+      ...(fromTemplate === undefined || fromTemplate === null
+        ? []
+        : [sql`from_template = ${yield* specAsJson(fromTemplate)}`]),
+      ...(renewing === undefined
+        ? []
+        : [sql`renewing = ${renewing === null ? null : yield* Effect.orDie(encodeRenewing(renewing))}::text::jsonb`]),
+      ...(tryAt === undefined ? [] : [sql`try_at = ${timeOf(tryAt)}`]),
+      ...(heldUntil === undefined ? [] : [sql`held_until = ${timeOf(heldUntil)}`]),
+      ...(since === undefined ? [] : [sql`since = ${time}`]),
+      ...(lastActiveAt === undefined ? [] : [sql`last_active_at = ${time}`]),
+    ];
+  });
+
+  return MachineStore.of({
+    all: asRecords(records(sql`true`)),
+    alive: fitting(records(sql`m.state <> 'deleted'`)),
+    get: (id) =>
+      Effect.flatMap(recordsApart(records(sql`m.environment_id = ${uuid(id)}`)), ({ fitting: [record], broken }) =>
+        broken.length > 0 ? new RowBroken({ table: "machines", id }) : Effect.succeed(record),
+      ),
+    change: Effect.fn("MachineStore.change")(function* (id, decide) {
+      const [before] = yield* asRecords(
+        records(sql`m.environment_id = ${uuid(id)} AND m.state <> 'deleted'`, sql`FOR UPDATE OF m`),
+      );
+      const change = before === undefined ? undefined : decide(before);
+      if (change !== undefined) {
+        yield* sql`UPDATE machines SET ${sql.csv(yield* assignments(change))} WHERE environment_id = ${id}`;
+      }
+      return change;
+    }, sql.withTransaction),
+
+    add: Effect.fn("MachineStore.add")(function* ({ id, spec, projectId, kept, by }) {
+      const time = yield* now;
+      const json = yield* specAsJson(spec);
+      yield* sql`
+        INSERT INTO machines (
+          environment_id, spec, from_template, project_id, made_by, call_id, kept, created_at, since, last_active_at
+        ) VALUES (
+          ${id}, ${json}, ${json}, ${projectId}, ${by?.threadId ?? null},
+          ${by?.callId ?? null}, ${kept}, ${time}, ${time}, ${time}
+        )
+      `;
+    }),
+    madeBy: ({ threadId, callId }) =>
+      sql`
+        SELECT environment_id::text AS id FROM machines WHERE made_by = ${uuid(threadId)} AND call_id = ${callId}
+      `.pipe(
+        asIds,
+        Effect.map(([machine]) => machine?.id),
+      ),
+    hadDeleted: Effect.fn("MachineStore.hadDeleted")(function* (projectId, name) {
+      const found = yield* sql`
+        SELECT 1 FROM machines m JOIN environments e ON e.id = m.environment_id
+        WHERE m.project_id = ${projectId} AND e.name = ${name} AND m.state = 'deleted'
+      `;
+      return found.length > 0;
+    }),
+    lockCount: Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${COUNT_LOCK}))`),
+    notePresent: Effect.fn("MachineStore.notePresent")(function* (providers) {
+      const time = yield* now;
+      const isThere = sql`spec->>'provider' = ANY(${providers}::text[])`;
+      yield* sql`
+        UPDATE machines SET away_since = ${time} WHERE away_since IS NULL AND state <> 'deleted' AND NOT ${isThere}
+      `;
+      yield* sql`
+        UPDATE machines SET since = since + (${time} - away_since), away_since = NULL,
+          last_active_at = LEAST(${time}, last_active_at + (${time} - away_since))
+        WHERE away_since IS NOT NULL AND ${isThere}
+      `;
+    }, sql.withTransaction),
+
+    waits: asWaits(sql`
+      SELECT thread_id::text AS "threadId", environment_id::text AS "environmentId", project_id::text AS "projectId",
+        provider, ceiling, ${millisOf(sql, "since")} AS since, ${millisOf(sql, "told_at")} AS "toldAt"
+      FROM machine_waits w ORDER BY w.since, w.thread_id
+    `),
+    wait: Effect.fn("MachineStore.wait")(function* ({ threadId, environmentId, projectId, provider, ceiling }) {
+      yield* sql`
+        INSERT INTO machine_waits (thread_id, environment_id, project_id, provider, ceiling, since) VALUES (
+          ${threadId}, ${environmentId}, ${projectId}, ${provider}, ${yield* jsonOfMark(ceiling)}::text::jsonb, ${yield* now}
+        ) ON CONFLICT (thread_id) DO UPDATE SET
+          environment_id = excluded.environment_id, project_id = excluded.project_id, provider = excluded.provider,
+          ceiling = excluded.ceiling, told_at = NULL
+      `;
+    }),
+    noteTold: Effect.fn("MachineStore.noteTold")(function* (id) {
+      yield* sql`UPDATE machine_waits SET told_at = ${yield* now} WHERE thread_id = ${id}`;
+    }),
+    endWait: (id) => Effect.asVoid(sql`DELETE FROM machine_waits WHERE thread_id = ${id}`),
+    archivedIn: (storage) =>
+      Effect.map(
+        asIds(sql`SELECT environment_id::text AS id FROM machines WHERE archive_in = ${uuid(storage)}`),
+        (all) => all.map(({ id }) => id),
+      ),
+    archivesStrewn: Effect.map(
+      asIds(sql`
+        SELECT environment_id::text AS id FROM machines m WHERE archive_also_in IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM storages s
+          WHERE s.id = m.archive_in AND s.moves_to = m.archive_also_in AND s.move_problem IS NULL
+        )
+      `),
+      (all) => all.map(({ id }) => id),
+    ),
+    claim: Effect.fn("MachineStore.claim")(function* (id, worker, seconds) {
+      const taken = yield* sql`
+        UPDATE machines SET worker = ${worker}, worker_until = ${databaseNow} + make_interval(secs => ${seconds})
+        WHERE environment_id = ${id} AND (worker = ${worker} OR worker IS NULL OR worker_until < ${databaseNow})
+        RETURNING environment_id
+      `;
+      return taken.length > 0;
+    }),
+    release: Effect.fn("MachineStore.release")(function* (id, worker) {
+      yield* sql`UPDATE machines SET worker = NULL WHERE environment_id = ${id} AND worker = ${worker}`;
+    }),
+  });
+});
+
+export const MachineStoreLive = Layer.effect(MachineStore, makeMachineStore());

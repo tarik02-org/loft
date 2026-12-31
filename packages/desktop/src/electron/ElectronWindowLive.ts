@@ -1,0 +1,229 @@
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
+import { app, BrowserWindow, dialog, nativeTheme, screen } from "electron";
+import type { BrowserWindowConstructorOptions } from "electron";
+
+import type { ShellChosen } from "@loft/domain/Shell";
+import { isCrash } from "../Crash.ts";
+import type { Question } from "../leaving.ts";
+import { ElectronWindow, WindowEvent } from "./ElectronWindow.ts";
+import type { OpenWindow, WindowOptions } from "./ElectronWindow.ts";
+import { openMenuWithAlt, showContextMenus } from "./menu.ts";
+import { load, reload } from "./reload.ts";
+import { during, makeRunning } from "./running.ts";
+import { followMode, withoutFrame } from "./titleBar.ts";
+
+/** What any window has, whoever wrote its page. */
+const CLOSED_IN = { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false } as const;
+
+/** The ground of the theme "Rafter", for as long as there is no page. */
+const ground = () => (nativeTheme.shouldUseDarkColors ? "#020707" : "#f0f7f7");
+
+/** Asks over a window, and waits for the answer: whether to leave. */
+function isLeaving(window: BrowserWindow, { message, detail, leave, stay }: Question): boolean {
+  const buttons = [leave, stay];
+  const staying = buttons.indexOf(stay);
+  return (
+    dialog.showMessageBoxSync(window, {
+      type: "warning",
+      message,
+      detail,
+      buttons,
+      defaultId: staying,
+      cancelId: staying,
+      noLink: true,
+    }) !== staying
+  );
+}
+
+export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
+  const path = yield* Path.Path;
+  const all = yield* Effect.scope;
+  const run = yield* makeRunning;
+  /** Those that are to go, whatever they say of being hidden. */
+  const going = new WeakSet<BrowserWindow>();
+  let isQuitting = false;
+  const onQuitting = () => {
+    isQuitting = true;
+  };
+  yield* during(
+    () => app.on("before-quit", onQuitting),
+    () => app.off("before-quit", onQuitting),
+  );
+
+  const optionsOf = (options: WindowOptions): BrowserWindowConstructorOptions => {
+    const { x, y, width, height, minWidth, minHeight, partition, isFrameless, preload, args = [] } = options;
+    return {
+      title: "Loft",
+      width,
+      height,
+      ...(x === undefined || y === undefined ? {} : { x, y }),
+      ...(minWidth === undefined ? {} : { minWidth }),
+      ...(minHeight === undefined ? {} : { minHeight }),
+      ...(isFrameless ? withoutFrame() : {}),
+      backgroundColor: ground(),
+      autoHideMenuBar: true,
+      // Linux asks each window for one. Elsewhere it is that of the program.
+      ...(process.platform === "linux" ? { icon: path.join(import.meta.dirname, "icon-512.png") } : {}),
+      webPreferences: {
+        ...CLOSED_IN,
+        partition,
+        additionalArguments: [...args],
+        ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
+      },
+    };
+  };
+
+  const handleOf = (window: BrowserWindow, answerMenu: (chosen: ShellChosen) => void): OpenWindow => {
+    /** Who has a handle may not have heard yet that the window is gone. */
+    const whileOpen = (act: () => void) =>
+      Effect.sync(() => {
+        if (!window.isDestroyed()) {
+          act();
+        }
+      });
+    const { webContents } = window;
+    return {
+      contents: webContents.id,
+      address: Effect.sync(() => webContents.getURL()),
+      place: Effect.sync(() => ({ ...window.getNormalBounds(), isMaximized: window.isMaximized() })),
+      load: (address) =>
+        whileOpen(() => {
+          run(load(webContents, address));
+        }),
+      reload: whileOpen(() => {
+        run(reload(webContents));
+      }),
+      tell: ({ name, encode }, message) =>
+        whileOpen(() => {
+          webContents.send(name, encode(message));
+        }),
+      maximize: whileOpen(() => window.maximize()),
+      isPutAway: Effect.sync(() => !window.isDestroyed() && !window.isVisible() && !window.isMinimized()),
+      bringUp: whileOpen(() => {
+        if (window.isMinimized()) {
+          window.restore();
+        }
+        window.show();
+        window.focus();
+      }),
+      chooseFolder: Effect.suspend(() =>
+        window.isDestroyed()
+          ? Effect.succeed(null)
+          : Effect.map(
+              Effect.promise(() =>
+                dialog.showOpenDialog(window, {
+                  properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
+                  buttonLabel: "Choose",
+                }),
+              ),
+              ({ filePaths: [folder] }) => folder ?? null,
+            ),
+      ),
+      answerMenu: (chosen) =>
+        whileOpen(() => {
+          answerMenu(chosen);
+        }),
+      close: whileOpen(() => {
+        going.add(window);
+        window.close();
+      }),
+    };
+  };
+
+  return ElectronWindow.of({
+    screens: Effect.sync(() => screen.getAllDisplays().map(({ workArea }) => workArea)),
+    open: Effect.fnUntraced(function* (options) {
+      const { isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
+      const own = yield* Scope.fork(all);
+      const window = new BrowserWindow(optionsOf(options));
+      const { webContents } = window;
+      const answerMenu = showContextMenus(webContents, {
+        run,
+        areDrawn: () => drawsMenus?.() === true,
+        draw: (menu) => {
+          tell(WindowEvent.MenuWanted({ menu }));
+        },
+      });
+      const handle = handleOf(window, answerMenu);
+      const tell = (event: WindowEvent) => {
+        run(hear(event, handle));
+      };
+
+      // What listens to a window or its contents is gone with them; the rest is of its scope.
+      window.on("close", (event) => {
+        if (!isQuitting && !going.has(window) && isOnlyHidden?.() === true) {
+          event.preventDefault();
+          window.hide();
+          return;
+        }
+        going.add(window);
+        tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
+      });
+      window.on("closed", () => {
+        run(Effect.andThen(hear(WindowEvent.Closed(), handle), Scope.close(own, Exit.void)));
+      });
+      // Only a Mac tells, and calls it by where the page comes from. Buttons of a mouse are Chromium's own.
+      window.on("swipe", (_event, direction) => {
+        const { navigationHistory } = webContents;
+        if (direction === "left" && navigationHistory.canGoBack()) {
+          navigationHistory.goBack();
+        } else if (direction === "right" && navigationHistory.canGoForward()) {
+          navigationHistory.goForward();
+        }
+      });
+      webContents.setWindowOpenHandler(({ url }) => {
+        tell(WindowEvent.Asked({ address: url }));
+        return { action: "deny" };
+      });
+      const stay = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
+        if (event.isMainFrame && !mayGo(event.url)) {
+          event.preventDefault();
+          tell(WindowEvent.HeldBack({ address: event.url }));
+        }
+      };
+      webContents.on("will-navigate", stay);
+      webContents.on("will-redirect", stay);
+      webContents.on("will-prevent-unload", (event) => {
+        const question = beforeLeaving?.(webContents.getURL());
+        if (question === undefined || isLeaving(window, question)) {
+          // Prevented is what the page has asked for, so that it goes.
+          event.preventDefault();
+        } else {
+          // Nothing is about to go any more, and the next one who closes it may only hide it again.
+          going.delete(window);
+          isQuitting = false;
+        }
+      });
+      webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) {
+          tell(WindowEvent.Began());
+        }
+      });
+      webContents.on("did-navigate", (_event, address, status) => {
+        tell(WindowEvent.Arrived({ address, status }));
+      });
+      webContents.on("did-fail-load", (_event, _code, said, address, isMainFrame) => {
+        // Aborted is what became a download, or was kept from going there.
+        if (isMainFrame && said !== "ERR_ABORTED") {
+          tell(WindowEvent.Failed({ address, said }));
+        }
+      });
+      webContents.on("render-process-gone", (_event, details) => {
+        if (isCrash(details) && !isQuitting && !going.has(window)) {
+          tell(WindowEvent.Died({ address: webContents.getURL() }));
+        }
+      });
+      if (isFrameless) {
+        openMenuWithAlt(window);
+        yield* Scope.provide(followMode(window), own);
+      }
+      return handle;
+    }),
+  });
+});
+
+export const ElectronWindowLive = Layer.effect(ElectronWindow, makeElectronWindow());

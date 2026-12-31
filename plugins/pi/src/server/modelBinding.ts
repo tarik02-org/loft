@@ -1,0 +1,272 @@
+import type { AssistantMessage, Context as Asked, Message, SimpleStreamOptions } from "@earendil-works/pi-ai";
+import { createModels } from "@earendil-works/pi-ai/models";
+import type { Conversation, Harness } from "@earendil-works/pi-durable";
+import { imageLimits } from "@earendil-works/pi-durable/tools";
+import type { Usage } from "@loft/domain/Engine";
+import type { ModelId } from "@loft/domain/Model";
+import { partsOf } from "@loft/domain/Model";
+import { addUsed } from "@loft/domain/Usage";
+import { EngineFailed } from "@loft/engine/Engine";
+import type { Aside, SessionSettings } from "@loft/engine/Engine";
+import * as ErrorText from "@loft/utils/ErrorText";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { usedBy } from "./events.ts";
+import type { Counting } from "./events.ts";
+import { isUnable, limitOf } from "./limits.ts";
+import type { Answered } from "./limits.ts";
+import { keptFor, retentionFor } from "./models/keptFor.ts";
+import type { Retention } from "./models/keptFor.ts";
+import { Models } from "./models/Models.ts";
+import { compactionOf, harnessSettings, readPiOptions } from "./options.ts";
+import type { PiOptions } from "./options.ts";
+import { fromPi } from "./pi.ts";
+import type { Steps } from "./steps.ts";
+import { placeOf, setApart, textIn } from "./summing.ts";
+
+/** Why a summary is asked for anew. */
+const FORGOTTEN = "the provider may have forgotten the conversation by now";
+
+/** How long a request may be on its way, in milliseconds. */
+const TIME_TO_ASK = 10_000;
+
+/** A request of Pi for a step of its agent. */
+interface Step {
+  readonly asking: SimpleStreamOptions | undefined;
+  /** When it was sent. */
+  readonly at: number;
+}
+
+/**
+ * What a request is asked with, without what belongs to the step that it was made for: Pi refuses what is heard or changed
+ * by a step that is over, and the request fails before it is sent.
+ */
+const apartFromStep = ({
+  onPayload: _changes,
+  onResponse: _answers,
+  onProviderStreamEvent: _events,
+  signal: _stop,
+  telemetry: _span,
+  ...asking
+}: SimpleStreamOptions = {}): SimpleStreamOptions => asking;
+
+const failed = (why: string) => new EngineFailed({ operation: "aside", cause: new Error(why) });
+
+/** The model that a session works with: how it is asked, what that costs, and how the last request was answered. */
+export const makeModelBinding = Effect.fnUntraced(function* (
+  steps: Pick<Steps, "asking">,
+  /** The name of the session, for the log. */
+  session: string,
+) {
+  const source = yield* Models;
+  const clock = yield* Clock.Clock;
+  const runPromise = Effect.runPromiseWith(yield* Effect.context());
+  const models = createModels();
+  let model: ReturnType<typeof models.getModel>;
+  let options: PiOptions = {};
+  let retention: Retention | undefined;
+  /** The same for what is asked on the side, which is no step of Pi and holds up no rest. */
+  const aside = createModels();
+  /** With what the last step was asked, and when. By its ID of the session a provider finds what it keeps. */
+  let last: Step | undefined;
+  const streamSimple = models.streamSimple.bind(models);
+  models.streamSimple = (of, context, asking) => {
+    // Pi asks for a summary with another text, which nobody is to keep.
+    if (asking?.cacheRetention !== "none") {
+      last = { asking, at: clock.currentTimeMillisUnsafe() };
+    }
+    return streamSimple(of, context, asking);
+  };
+  /** Those whose price is known, by their IDs. */
+  const priced = new Set<ModelId>();
+  /** How the last request was answered. It is still the last one when Pi writes down that it failed. */
+  let answered: Answered | undefined;
+  /** How the last answer failed, if it did. */
+  let failure: string | undefined;
+  /** Something else goes on where the provider cannot. */
+  let hasNext = false;
+  /** What summaries took that nobody was told of yet. If the server stops before it is, that is not counted. */
+  let summed: Record<string, Usage> = {};
+  const isPriced = (id: ModelId) => priced.has(id);
+
+  const countSummary = (message: AssistantMessage) => {
+    summed = addUsed(summed, usedBy(message, isPriced).models);
+  };
+
+  /** For how long the provider keeps what the model reads. */
+  const keeps = () => (model === undefined ? undefined : keptFor(model, retention));
+  /** Whether it still has what a step was asked with then, also once a request has got there. */
+  const isWarm = ({ at }: Step) => clock.currentTimeMillisUnsafe() < at + (keeps() ?? 0) - TIME_TO_ASK;
+  /**
+   * The last step of a session that was opened anew since, as after a restart. Pi asks for a summary with all that it asks
+   * for a step, but for what is said here, and an answer has the time of its request.
+   */
+  const lastIn = (
+    messages: ReadonlyArray<Message>,
+    { cacheRetention: _retention, maxTokens: _most, ...asking }: SimpleStreamOptions = {},
+  ): Step | undefined => {
+    const answer = messages.findLast((message) => message.role === "assistant");
+    const isOfModel = answer !== undefined && answer.provider === model?.provider && answer.model === model.id;
+    return isOfModel
+      ? {
+          asking: { ...asking, ...(retention === undefined ? {} : { cacheRetention: retention }) },
+          at: answer.timestamp,
+        }
+      : undefined;
+  };
+  /** Asks the model on the side, just as it was asked last. */
+  const askAside = Effect.fnUntraced(function* (
+    messages: ReadonlyArray<Message>,
+    question: string,
+    before: Step | undefined = last,
+  ) {
+    const asked = model;
+    if (asked === undefined || before === undefined) {
+      return yield* failed("nothing was asked in this session yet");
+    }
+    const said = { role: "user", content: question, timestamp: clock.currentTimeMillisUnsafe() } as const;
+    return yield* fromPi("aside", ({ abortSignal: signal }) =>
+      aside.completeSimple(
+        asked,
+        { messages: [...messages, said] },
+        { ...apartFromStep(before.asking), ...(signal === undefined ? {} : { signal }) },
+      ),
+    );
+  });
+
+  return {
+    /** For Pi, which looks one up for each request. */
+    models,
+    imageLimits: () => imageLimits(model),
+    /** Pi reads them also once a request has failed, to know whether to try again. */
+    settings: () => {
+      const usual = harnessSettings(options, retention);
+      return hasNext && failure !== undefined && limitOf(failure, answered) !== undefined
+        ? { ...usual, retry: { ...usual.retry, enabled: false } }
+        : usual;
+    },
+    /** Hears of each answer before Pi goes on from it. */
+    heard: ({ errorMessage }: AssistantMessage) => {
+      failure = errorMessage;
+    },
+    counting: {
+      isPriced,
+      failing: (error) => {
+        const limit = limitOf(error, answered);
+        return {
+          ...(limit === undefined ? {} : { limit }),
+          ...(isUnable(error, answered) ? { isUnable: true } : {}),
+        };
+      },
+      summed: () => {
+        const used = summed;
+        summed = {};
+        return Object.keys(used).length === 0 ? undefined : { models: used };
+      },
+    } satisfies Counting,
+
+    keptFor: keeps,
+
+    aside: Effect.fnUntraced(function* (messages: ReadonlyArray<Message>, question: string) {
+      const answer = yield* askAside(messages, question);
+      if (answer.stopReason === "error" || answer.stopReason === "aborted") {
+        return yield* failed(answer.errorMessage ?? "it stopped");
+      }
+      return { text: textIn(answer.content), used: usedBy(answer, isPriced).models } satisfies Aside;
+    }),
+
+    /**
+     * Has summaries made of what is set apart for that, or by the conversation itself while the provider keeps it, and
+     * counts them. Only they are asked for so: answers come as streams.
+     */
+    setSummariesApart: (harness: Harness, root: Conversation): void => {
+      const completeSimple = models.completeSimple.bind(models);
+      const inPlace = Effect.fnUntraced(function* (asked: Asked, asking: SimpleStreamOptions | undefined) {
+        if (last !== undefined && !isWarm(last)) {
+          return yield* failed(FORGOTTEN);
+        }
+        const place = yield* placeOf(asked, harness, root);
+        if (place === undefined) {
+          return yield* failed("what is to be summed up was not found in the conversation");
+        }
+        const before = last ?? lastIn(place.messages, asking);
+        if (before === undefined || !isWarm(before)) {
+          return yield* failed(before === undefined ? "this model has not answered in it yet" : FORGOTTEN);
+        }
+        const message = yield* askAside(place.messages, place.question, before);
+        countSummary(message);
+        if (message.stopReason !== "stop") {
+          return yield* failed(message.errorMessage ?? `it ended with ${message.stopReason}`);
+        }
+        return textIn(message.content).trim() === "" ? yield* failed("the summary was empty") : message;
+      });
+      /** Nothing if it did not become one: then it is made as if nobody kept anything, which is said, as it costs more. */
+      const inPlaceIfKept = (asked: Asked, asking: SimpleStreamOptions | undefined) =>
+        keeps() === undefined
+          ? Effect.undefined
+          : inPlace(asked, asking).pipe(
+              Effect.tapError(({ cause }) =>
+                Effect.logWarning("A summary is asked for anew, and not read from what the provider keeps", {
+                  session,
+                  model: model?.id,
+                  why: ErrorText.of(cause),
+                }),
+              ),
+              Effect.orElseSucceed(() => undefined),
+            );
+      models.completeSimple = (summing, asked, asking) => {
+        const { signal } = asking ?? {};
+        const summary = Effect.gen(function* () {
+          const there = yield* inPlaceIfKept(asked, asking);
+          if (there !== undefined) {
+            return there;
+          }
+          const apart = yield* setApart(asked, harness, root);
+          const message = yield* Effect.promise(() => completeSimple(summing, apart, asking));
+          countSummary(message);
+          return message;
+        });
+        return runPromise(summary, signal === undefined ? {} : { signal });
+      };
+    },
+
+    /** Works as is set from now on. Answers with what Pi is to be told of it. */
+    choose: Effect.fnUntraced(function* (settings: SessionSettings) {
+      const { model: chosen, effort, maxSteps, instructions } = settings;
+      options = yield* readPiOptions(settings.options);
+      hasNext = settings.hasNext === true;
+      const { window, compaction } = compactionOf(settings, options);
+      const found = yield* source.get({
+        chosen,
+        window,
+        options,
+        onAnswered: (response) => {
+          answered = response && { ...response, at: clock.currentTimeMillisUnsafe() };
+        },
+      });
+      const { provider, name: modelId } = partsOf(chosen.id);
+      model = found?.model;
+      retention = model === undefined ? undefined : retentionFor(model, settings.cache);
+      if (found === undefined) {
+        // Pi says so then, in the turn that needs it.
+        models.deleteProvider(provider);
+      } else {
+        aside.setProvider(found.provider);
+        models.setProvider(steps.asking(found.provider));
+      }
+      if (chosen.price === null) {
+        priced.delete(chosen.id);
+      } else {
+        priced.add(chosen.id);
+      }
+      return {
+        model: { provider, modelId },
+        thinkingLevel: effort,
+        instructions,
+        maxTurns: maxSteps,
+        compaction,
+      };
+    }),
+  };
+});

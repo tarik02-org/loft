@@ -1,0 +1,15 @@
+{
+  "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+  "origin": "https://loft.example.com",
+  "pin": "KY0331kiAGzNMb+FHDKWJYn/S1RFctmw8Hp7fBUeHuQ=",
+  "server": "0197f3a1-6c1e-7d52-9d0e-2f4b1c8a7e65",
+  "challenge": "Y2hhbGxlbmdl",
+  "signature": "H0PuixmbIn7A6FDmCkn1lAadJ29+64hUhInJGrPbYzQ2xLCwmUctu1VIOgnJj0t0ac9nMKlJK8HkizjGTs3PBA==",
+  "pinned": "l5Xc8ix6I93J42jZktkijN2R75zD6Tng+q5U+/0ZzsZkVrbo4cWjI2wQv8/tGPvE8SDdRvJHM8SXEov6x3YPDQ==",
+  "nextSeed": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=",
+  "nextKey": "/RckOFqgx1tk+3jNYC+h2ZH96/drE8WO1wLqyDXp9hg=",
+  "former": "9rsZSGSjU14oiQ0usZcyJLAW8Wwk1S9O/wkpeW3jEKTgPMph1FGbJjhmXcdetUttqZjA3H3erkrUWFdnY+N7Aw==",
+  "nextSignature": "gsPViI0Q45akXmG51+Rz9Qlxq78d+5X51gnxU7nR2sPYVYG8Q3LMz0mQoJarAkdcLkX3evNughrO41AD16IoAw==",
+  "code": "HVJO-WXEC"
+}

@@ -1,0 +1,56 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [arm64-macos, x86_64-macos]
+install-name: /System/Library/Frameworks/Security.framework/Versions/A/Security
+exports:
+  - targets: [arm64-macos, x86_64-macos]
+    symbols:
+      - _SecCertificateCopyData
+      - _SecCertificateCopySubjectSummary
+      - _SecCertificateCreateWithData
+      - _SecCertificateGetTypeID
+      - _SecCopyErrorMessageString
+      - _SecIdentityGetTypeID
+      - _SecItemCopyMatching
+      - _SecItemDelete
+      - _SecKeyGetTypeID
+      - _SecKeychainAddGenericPassword
+      - _SecKeychainCopyDomainDefault
+      - _SecKeychainFindGenericPassword
+      - _SecKeychainItemFreeContent
+      - _SecKeychainItemGetTypeID
+      - _SecKeychainItemModifyAttributesAndData
+      - _SecPolicyCreateSSL
+      - _SecTrustCreateWithCertificates
+      - _SecTrustEvaluateWithError
+      - _SecTrustSetAnchorCertificates
+      - _SecTrustSetAnchorCertificatesOnly
+      - _SecTrustSetOCSPResponse
+      - _SecTrustSetVerifyDate
+      - _SecTrustSettingsCopyCertificates
+      - _SecTrustSettingsCopyTrustSettings
+      - _kSecAttrAccessGroup
+      - _kSecAttrAccount
+      - _kSecAttrApplicationLabel
+      - _kSecAttrKeyClass
+      - _kSecAttrLabel
+      - _kSecAttrPublicKeyHash
+      - _kSecAttrSerialNumber
+      - _kSecAttrService
+      - _kSecAttrSynchronizable
+      - _kSecAttrSynchronizableAny
+      - _kSecClass
+      - _kSecClassGenericPassword
+      - _kSecMatchCaseInsensitive
+      - _kSecMatchLimit
+      - _kSecMatchLimitAll
+      - _kSecMatchSearchList
+      - _kSecMatchSubjectWholeString
+      - _kSecMatchTrustedOnly
+      - _kSecReturnAttributes
+      - _kSecReturnData
+      - _kSecReturnRef
+      - _kSecUseAuthenticationContext
+      - _kSecUseAuthenticationUI
+      - _kSecUseAuthenticationUISkip
+...

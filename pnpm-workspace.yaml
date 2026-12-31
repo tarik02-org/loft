@@ -1,0 +1,224 @@
+packages:
+  - packages/*
+  - plugins/*
+  - crates/cli
+
+autoInstallPeers: false
+catalogMode: strict
+
+catalog:
+  "@fontsource-variable/inter": ^5.3.2
+  "@fontsource-variable/onest": ^5.3.2
+  "@fontsource-variable/golos-text": ^5.3.1
+  "@fontsource-variable/ibm-plex-sans": ^5.3.1
+  "@fontsource-variable/geist": ^5.3.1
+  "@fontsource-variable/geist-mono": ^5.3.1
+  "@fontsource-variable/jetbrains-mono": ^5.3.1
+  "@fontsource/ibm-plex-mono": ^5.3.2
+  # the key service that `sops` asks
+  "@grpc/grpc-js": ^1.14.7
+  age-encryption: ^0.4.0
+  "@msgpack/msgpack": ^3.1.3
+  "@noble/ciphers": ^2.5.0
+  # uploads that go on where they broke off, on both sides
+  "@tus/server": ^2.4.0
+  tus-js-client: ^4.3.1
+  "@noble/curves": ^2.5.0
+  # it hashes a program of some hundred MB as it comes
+  "@noble/hashes": ^2.5.0
+  # programs in `.tar.xz`, without a part for each system
+  xz-decompress: ^0.2.3
+  # it reads the keys of GPG that people bring, and signs commits with them
+  openpgp: ^6.3.3
+  # the codes of authenticator apps
+  otpauth: ^9.6.0
+  # exact and in lockstep: they are of the version of the Aperture server they speak to
+  "@aperture-browser/control-api": 1.0.0-beta.20
+  "@aperture-browser/session-react": 1.0.0-beta.20
+  # what a style sheet names, and what a page does: both are put into it
+  "@csstools/css-tokenizer": ^4.0.3
+  parse5: ^8.1.1
+  "@distilled.cloud/confluence": ^1.0.0-rc.25
+  "@distilled.cloud/core": ^1.0.0-rc.25
+  "@distilled.cloud/github": ^1.0.0-rc.25
+  "@distilled.cloud/gitlab": ^1.0.0-rc.25
+  "@distilled.cloud/jira": ^1.0.0-rc.25
+  # Exact, as `effect/chat` is unstable: read what has changed in it before another one.
+  effect: 4.2.2
+  # Exact, and of the same version as Effect: it is unstable too.
+  "@effect/chat-slack": 4.2.2
+  "@effect/chat-telegram": 4.2.2
+  # what people write in Telegram, as Markdown
+  "@telegraf/entity": ^0.7.0
+  # and Markdown as Telegram has it
+  telegram-md-entities: ^0.9.1
+  # exact: a release candidate
+  "@distilled.cloud/s3": 1.0.0-rc.25
+  "@dnd-kit/core": ^6.3.1
+  "@dnd-kit/sortable": ^10.0.0
+  "@effect/platform-browser": ^4.2.1
+  "@effect/platform-node": ^4.2.1
+  "@effect/vitest": ^4.2.1
+  "@effect/sql-pg": ^4.2.1
+  "@effect/sql-pglite": ^4.2.1
+  "@electric-sql/pglite": ^0.5.17
+  "@effect/tsgo": ^0.74.4
+  "@happy-dom/global-registrator": ^21.0.4
+  "binary-extensions": ^3.2.0
+  "@types/culori": ^4.0.1
+  "@types/hast": ^3.0.4
+  "@types/mdast": ^4.0.4
+  "@types/node": ^26.0.0
+  semver: ^7.8.6
+  rolldown-license-plugin: ^3.0.15
+  # exact: another version may find other errors
+  tsrs: 7.1.0
+  # exact until @effect/tsgo supports the Oxlint of a later release
+  vite-plus: 1.8.0
+  # exact: the Vite core vite-plus bundles, so plugins that import `vite` share its instance
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  # exact and in lockstep: Pi Durable is experimental and changes its API between releases
+  "@earendil-works/pi-ai": 1.11.0
+  "@earendil-works/pi-codemode": 1.11.0
+  "@earendil-works/pi-durable": 1.11.0
+  "@earendil-works/pi-env": 1.11.0
+  "@earendil-works/chord": 1.11.0
+  # exact: the one that pi-codemode has, as the server adds to it what scripts need. See docs/internals/scripts.md
+  quickjs-wasi: 3.6.2
+  # exact, unlike the rest: it is closed, changes nearly every day, and what Loft keeps of its sessions is written in a
+  # form that it may change with any version. See docs/internals/harnesses.md before you take another one
+  "@anthropic-ai/claude-agent-sdk": 0.3.358
+  "@agentclientprotocol/sdk": ^2.16.1
+  "@jridgewell/trace-mapping": ^0.3.31
+  "@modelcontextprotocol/client": ^2.6.0
+  "@modelcontextprotocol/server": ^2.6.0
+  "@changesets/cli": ^3.2.0
+  "@base-ui/react": ^1.9.0
+  "@peculiar/x509": ^2.2.0
+  # that one asks for it, and leaves it to whoever loads it
+  reflect-metadata: ^0.2.2
+  "@pierre/diffs": ^1.7.3
+  diff: ^9.0.0
+  "@pierre/theme": ^2.1.0
+  "@pierre/trees": ^1.5.0
+  "@sinonjs/fake-timers": ^15.5.0
+  "@simplewebauthn/browser": ^14.2.0
+  "@simplewebauthn/server": ^14.2.1
+  "@tailwindcss/oxide": ^4.3.5
+  "@tailwindcss/vite": ^4.3.5
+  "@tanstack/react-hotkeys": ^1.1.0
+  "@tanstack/react-query": ^5.108.4
+  "@tanstack/react-router": ^1.170.46
+  "@types/react": ^19.3.3
+  "@types/react-dom": ^19.3.0
+  "@types/semver": ^7.8.0
+  "@types/ssh2": ^1.15.6
+  "@use-gesture/react": ^10.3.1
+  "@vitejs/plugin-react": ^6.3.0
+  "@tiptap/core": ^3.35.3
+  "@tiptap/extensions": ^3.35.3
+  "@tiptap/pm": ^3.35.3
+  "@tiptap/react": ^3.35.3
+  "@tiptap/starter-kit": ^3.35.3
+  "@tiptap/suggestion": ^3.35.3
+  "@wterm/dom": ^0.6.1
+  "@wterm/ghostty": ^0.6.1
+  class-variance-authority: ^0.7.1
+  culori: ^4.0.2
+  dockview-react: ^8.11.1
+  # an element of the app as it is heard, as it is found again, and as a picture
+  dom-accessibility-api: ^0.7.1
+  "@medv/finder": ^4.0.2
+  "@zumer/snapdom": ^3.11.1
+  electron: ^45.8.2
+  # Exact, as it is made for Electron's own tools: only CI looks into a package with it. `extract-zip` ends halfway on
+  # Node.js 26, and says nothing.
+  "@electron-internal/extract-zip": 1.0.11
+  electron-builder: ^26.18.0
+  image-size: ^2.4.0
+  # exact: beta, and what keeps scripts of agents within a workspace
+  httpxy: ^0.5.6
+  just-bash: 3.6.5
+  # when an automation runs, in words
+  cronstrue: ^3.71.0
+  es-module-lexer: ^2.3.2
+  fake-indexeddb: ^6.2.5
+  "@sindresorhus/slugify": ^4.0.1
+  lru-cache: ^11.6.6
+  lucide-react: ^1.24.0
+  # the React Compiler, for as long as @vitejs/plugin-react takes this version
+  oxc-transform-react: ^0.164.0
+  # exact, and of the same version as the image in pictures.yml, which has the browser
+  playwright-core: 1.66.1
+  react: ^19.3.1
+  react-dom: ^19.3.1
+  hast-util-raw: ^9.1.0
+  hast-util-sanitize: ^5.0.2
+  hast-util-to-html: ^9.0.5
+  react-markdown: ^10.1.0
+  mdast-util-gfm-strikethrough: ^2.0.1
+  mdast-util-gfm-table: ^2.0.1
+  mdast-util-gfm-task-list-item: ^2.0.1
+  mdast-util-to-hast: ^13.2.2
+  mdast-util-to-markdown: ^2.2.6
+  mdast-util-to-string: ^4.0.0
+  remark-breaks: ^4.0.0
+  remark-gfm: ^4.0.1
+  remark-parse: ^11.0.0
+  sonner: ^2.0.8
+  ssh-config: ^5.3.3
+  spdx-license-list: ^6.12.0
+  ssh2: ^2.0.0
+  strip-ansi: ^8.0.0
+  tailwindcss: ^4.3.5
+  # which part of a name on the internet somebody can have: `tides.ua`, `example.co.uk`, `one.github.io`
+  tldts: ^7.6.10
+  tailwind-merge: ^3.4.0
+  # reads the commands of agents: what a row calls them, and where they worked
+  unbash: ^6.0.6
+  undici: ^8.14.1
+  unified: ^11.0.5
+  unist-util-visit: ^5.0.0
+  zustand: ^5.1.1
+
+overrides:
+  vite: "catalog:"
+  # Its program is 340 MB, and the plugin gets it by itself; for development and tests: `pnpm install-claude`
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-x64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-arm64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
+
+peerDependencyRules:
+  ignoreMissing:
+    - redis
+    # only for the types of tools made with it
+    - "@modelcontextprotocol/sdk"
+    # only for another kind of installer than the one that the desktop shell has
+    - electron-builder-squirrel-windows
+
+# They work without what they would build here.
+allowBuilds:
+  "@mongodb-js/zstd": false
+  cpu-features: false
+  node-liblzma: false
+  protobufjs: false
+  ssh2: false
+
+# Packages may bring skills for agents along. None are wanted here.
+permissions:
+  "@tanstack/react-hotkeys":
+    skills: false
+  "@tanstack/react-router":
+    skills: false
+  "@zumer/snapdom":
+    skills: false
+
+# In the Python of the workspace, `glob` and others of `pathlib` take what Python 3.13 gives them. Not needed once
+# just-bash does that itself.
+patchedDependencies:
+  just-bash@3.6.5: patches/just-bash@3.6.5.patch

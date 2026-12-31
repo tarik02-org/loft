@@ -1,0 +1,108 @@
+# Harnesses
+
+A harness runs an agent: it calls the model and the tools, and tells Loft what happens. Pi, Claude Agent, OpenCode and Antigravity are plugins, and nothing in the server knows them by name.
+
+## The contract
+
+`packages/engine/src/Engine.ts` has the types, and `engineContract` the tests that every harness must pass. A harness opens a **session** for a thread. Loft submits messages to it, and the session tells everything back through a `Sink`.
+
+What a harness must keep to:
+
+1. **`submit` answers once the message can't get lost.** The same ID again changes nothing.
+2. **`Taken` is told where the message went into the thread**, after the results of the tools that ran.
+3. **Each item has a `nativeId`** that is never used twice. If something is told twice, Loft writes it once.
+4. **`record` comes first.** A tool is called only after its call is stored, so nothing happens that Loft doesn't know of.
+5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `limit` says when a provider's limit resets, and `isUnable` that another provider might do better.
+6. **A call that runs again has the same ID**, and only `resumable` ones run again.
+7. **Closing the session is no stop.** Nothing is told about it, and the calls can continue later.
+8. **`configure` holds**: model, effort, when to compact, the most steps. It may answer `later` if it needs a new session.
+9. **Tokens are told as differences**, and each request to a model as `measured`, with how long the provider keeps what it read.
+10. **The calls of a step run one after another**, because one may need the file that another one writes. Only neighbors that are `readOnly` run beside each other.
+11. **No turn begins without Loft's tools**, however slow the host is. Until then `live` says `isStarting`, and the agent can be stopped. An answer that brought other tools waits until the program knows them.
+
+Optional parts have a flag or may be missing: steering while it works, forking natively, compacting on request, asking the model beside the thread (`aside`), and continuing by itself after a restart.
+
+Loft adds the rest for all of them: permissions, limits on output, live output, traces, metrics and [scripts](scripts.md).
+
+## Sessions
+
+A message goes to the current session of the branch, if the harness still has it and nobody else has said anything since. Otherwise Loft opens a new one, by a fork or a [handoff](context.md#handing-over-a-thread).
+
+A session closes after five quiet minutes, but not while the provider still keeps the thread in its cache. Reading everything again would cost more than the open session.
+
+**One process runs a thread.** `thread_leases` has a number that grows with each holder, and every write of a harness checks it in the same transaction. So a server that has lost a thread can't write to it anymore.
+
+## A message while calls run
+
+A harness places a message after the calls of a step. It would then have to wait for the slowest of them. So a call that may take long is **left**: the agent is told right away that it continues as `call-1`, and reads the message with its next step. The result arrives later as an `Outcome`, which wakes the agent if it rests.
+
+- **Only a person's message** does this at once, and what an agent tells its own subagent. Events, reports and other agents wait for up to two minutes.
+- **After ten minutes**, every long call is left, even without a message. Otherwise an agent would wait forever for a `tail -f`.
+- **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
+- **A command that asks something** is left after 15 seconds. It counts as asking when its last line has no end and either its terminal takes a line without showing it, or the line is a known question of `git`, `ssh` or `sudo` (`terminalQuestions.ts`). Its environment is asked at most once in each silence. Anything unclear, such as a build that stops in the middle of a line, waits for the ten minutes. The agent reads the question, and the person sees that the command waits for them. If Git wants a login, plugins can say which of their tools to use instead (`insteadOfLogin` of `Tools`). Mostly Git ends with that [before it asks](credentials.md#git-with-an-account). What somebody types as a user name for Git is replaced in all that agents read.
+- **What a call waits for doesn't count:** the person's answer, or a sandbox that wakes.
+- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, are always waited for.
+- Stopping the agent stops these calls as well.
+
+## Starts that wait for their turn
+
+An agent that starts threads and projects beyond `startedAtOnce` isn't refused: the thread is made with its first message and gets `threads.queued_at` in the same transaction. `threads/queueing.ts` has the rules, and `agent/startQueue.ts` looks for free places.
+
+- **The database is the queue.** While `queued_at` is set, the thread is no unfinished work, so neither a restart nor another server begins it. A message of another agent waits with it. Only the person's own word begins it past the limit.
+- **It begins once.** Whoever makes one, or lets one begin, holds the row of the thread that asked. Clearing `queued_at` and `running` are one statement.
+- **What counts:** one whose agent is in a turn, or has a subagent anywhere below it that is. One that rests until a check, a time or another thread wakes it holds no place: it costs nothing. When it wakes it goes on at once, so there can be more at work than the number for a while. To let it wait again would leave work half done.
+- **Subagents** have a fixed limit of five and are still refused. Their agent is at work and can wait for them.
+- **It is asked again.** `Access.refusalOf` says whether the start is forbidden by now, without asking the person. The zone, the ceiling and the model are looked at too. Then the thread fails, and whoever asked is told.
+- **The end:** 20 may wait for one agent. A chain can't grow, as what an agent has started has no tools to start with (`role.ts`).
+
+It looks when a run ends, when settings or policies change, and once a minute for what another server left.
+
+## After a crash
+
+The server can be killed at any point. What the next one does:
+
+| It stopped                              | Then                                                                 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| before a message was submitted          | it is in the inbox, and is submitted                                 |
+| while a model answered                  | the harness asks again, or a `Restart` message tells the agent       |
+| while a `resumable` call ran            | the call runs again under its ID. A command is found in its terminal |
+| while another call ran                  | the agent is told that nobody knows how far it got                   |
+| between the harness's record and Loft's | the harness tells it again, with the same `nativeId`                 |
+| after the last item                     | the thread becomes idle                                              |
+
+A server that is _told_ to stop does better: it asks each session to `pause`, waits for answers that are being written, and gives the threads to the next one. It also waits for calls that no other server can go on with, such as those of MCP servers: they say `CallNeedsEnd`. A harness without `pause` has `callsEnd` for these alone.
+
+## Pi
+
+`plugins/pi` runs in the server's process. Its store is Loft's database, so its record and Loft's items are written in one transaction. It can do everything in the contract.
+
+## Claude Agent
+
+`plugins/claude` uses the Claude Agent SDK, which starts a program for each agent: about 130 MB each, 24 at most. It comes as a [separate file](../plugins/publishing.md#come-along-with-loft), and Loft downloads the program when it's needed, with a fixed checksum.
+
+- **Loft only wants its loop.** All of the program's own tools, settings, memory and telemetry are off. `isolation.ts` and `onServer.ts` build its environment from nothing, and `isolation.test.ts` compares the whole request, so a new version that adds something fails there.
+- **It says who it is.** The SDK names itself in every request, and Loft adds its own name. Nothing pretends to be another program.
+- **Its record** is stored line by line in `plugin_claude.entries`. A program can end at any time while it rests, and the next one gets the lines back.
+- **Loft writes some lines itself**, for results that came late. That form isn't public, so the SDK's version is pinned. To take another one, change it in `pnpm-workspace.yaml`, `plugins/claude/program` and `builds.ts`, and run the plugin's tests with the real program.
+- **Tools keep a prefix**, `mcp__loft__bash`. Without it, Anthropic takes the requests for those of another app.
+
+A person can also run it as a Claude Code they've signed in to, on a server of theirs. Then the record stays in its folder there, and Loft keeps only the names of the lines. The program tells the model a few facts about its own machine, which can't be turned off. So Loft adds that its tools work elsewhere.
+
+**How much of the plan is left** comes from the program, in two ways. An event with an answer has all windows, as parts of one. `limitsSaid.ts` reads it, and a request that the SDK marks as experimental, which answers in percent. What neither says stays unknown. If no program runs for the sign-in, one is started for that request, and only when a person opens **Usage** or presses **Check**. Antigravity's program is always started for it, as `antigravity usage --json`: over ACP it says nothing of its limits. Google doesn't describe that answer, so `limitsSaid.ts` leaves out what it doesn't know.
+
+## OpenCode and Antigravity
+
+Both run on a server where the person signed in, in a folder of their own.
+
+|               | OpenCode                                                     | Antigravity                                |
+| ------------- | ------------------------------------------------------------ | ------------------------------------------ |
+| Loft talks to | its server (`opencode serve`), on `127.0.0.1` of that host   | the program itself, over ACP               |
+| Runs          | once per account, until five minutes after the last use      | once per session, about 200 MB             |
+| If Loft stops | it continues for half an hour, and Loft reads what it missed | it ends, and the agent is told to continue |
+| Compacts      | at the size Loft says                                        | at its own size, unseen by Loft            |
+
+Loft's tools reach both as an MCP server over two named pipes on the host (`HarnessTools`). With OpenCode, a call can wait there while Loft is away.
+
+A program that begins a turn before it has the list of tools has none in all of that turn, and says nothing of it. So Loft waits for up to two minutes (`toolsInTime.ts`), and writes to the log how long it took. If they don't come, Antigravity is started once more. OpenCode's server isn't, as other sessions share it. After that the turn fails, and its message goes with the next one. Claude Agent waits by itself, for ten minutes. It names its tools as it begins a turn, and Loft ends it if its own aren't among them.
+
+Neither can fork at a point, so a fork starts with the thread as text. Their versions are fixed, as neither interface is promised to stay. Antigravity cuts tool results at 10,240 bytes, so Loft cuts before that and offers `read_rest`. It drops larger images without a word, but takes them with a message. So `largeImages.ts` sends them as one, right before the answer they belong to.

@@ -1,0 +1,66 @@
+import { ModelId } from "@loft/domain/Model";
+import { ProfileId } from "@loft/domain/Profile";
+import { expect, it } from "vite-plus/test";
+
+import { allowsModel, layerOfThread, layersOf, modelOption, resolve, wakeLimitsIn } from "./Settings.ts";
+import type { Settings } from "./Settings.ts";
+
+const place = (name: string, settings: Settings) => ({ id: name.toLowerCase(), name, settings });
+const all = { model: ModelId.make("cpa/opus"), effort: "high", instructions: "Answer in Ukrainian." } as const;
+
+const model = (zone?: Settings, project?: Settings) =>
+  resolve(layersOf(all, zone && place("Work", zone), project ? [place("Site", project)] : [])).model;
+const allowed = (project: Settings) => {
+  const zone = place("Work", { providers: { openai: false } });
+  const settings = resolve(layersOf(all, zone, [place("Site", project)]));
+  return ["openai/gpt-6", "cpa/claude/x", "unheard/of"].map((id) => allowsModel(settings, ModelId.make(id)));
+};
+
+it("lets the narrower place win", () => {
+  expect(model()).toEqual({ source: { kind: "global", id: null, name: "Everywhere" }, value: "cpa/opus" });
+  expect(model({ model: ModelId.make("cpa/zone") })).toEqual({
+    source: { kind: "zone", id: "work", name: "Work" },
+    value: "cpa/zone",
+  });
+  expect(model({ model: ModelId.make("cpa/zone") }, {})?.value).toBe("cpa/zone");
+  expect(model({ model: ModelId.make("cpa/zone") }, { model: ModelId.make("cpa/project") })?.value).toBe("cpa/project");
+});
+
+it("takes a profile wherever it takes a model", () => {
+  const profile = ProfileId.make("p");
+  const zone = place("Work", { model: { profile }, pluginOptions: { "notes/tidy": { profile } } });
+  const settings = resolve(layersOf(all, zone, []));
+  expect(settings.model?.value).toEqual({ profile });
+  expect(modelOption(settings, "notes/tidy")?.value).toEqual({ profile });
+});
+
+it("adds instructions up, the widest first", () => {
+  const { instructions } = resolve(
+    layersOf(all, place("Work", { instructions: "No secrets in logs." }), [
+      place("Site", { instructions: "Be brief." }),
+    ]),
+  );
+  expect(instructions.map(({ source, value }) => [source.name, value])).toEqual([
+    ["Everywhere", "Answer in Ukrainian."],
+    ["Work", "No secrets in logs."],
+    ["Site", "Be brief."],
+  ]);
+});
+
+it("turns each provider on and off by itself", () => {
+  expect(allowed({})).toEqual([false, true, true]);
+  expect(allowed({ providers: { cpa: false } })).toEqual([false, false, true]);
+  expect(allowed({ providers: { openai: true } })).toEqual([true, true, true]);
+});
+
+it("asks a thread last, for as long as it says something", () => {
+  const thread = { id: "t", title: "Tides", settings: { settings: { eventWakesPerMinute: 100 }, until: 5000 } };
+  const site = place("Site", { eventWakesPerMinute: 3, eventWakesPerHour: 30 });
+  const at = (now: number, one: Parameters<typeof layerOfThread>[0] = thread) =>
+    resolve([...layersOf(all, undefined, [site]), ...layerOfThread(one, now)]);
+  expect(wakeLimitsIn(at(4999))).toEqual({ perMinute: 100, perHour: 30 });
+  expect(at(4999).eventWakesPerMinute?.source).toEqual({ kind: "thread", id: "t", name: "Tides" });
+  expect(wakeLimitsIn(at(5000))).toEqual({ perMinute: 3, perHour: 30 });
+  expect(wakeLimitsIn(at(0, { id: "o", title: "Other" }))).toEqual({ perMinute: 3, perHour: 30 });
+  expect(wakeLimitsIn(resolve([]))).toEqual({ perMinute: 10, perHour: 120 });
+});

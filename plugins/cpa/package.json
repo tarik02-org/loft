@@ -1,0 +1,29 @@
+{
+  "name": "@loft/plugin-cpa",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./CpaRpcs": "./src/CpaRpcs.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-usage": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1,0 +1,47 @@
+import * as Pipelines from "@distilled.cloud/gitlab/pipelines";
+import { isNotSeen } from "@loft/plugin-coding/contract/Forge";
+import type { Check, CheckState } from "@loft/plugin-coding/contract/Forge";
+import { upTo } from "@loft/plugin-coding/contract/adapting";
+import { answered } from "@loft/plugin-coding/contract/problem";
+import * as Effect from "effect/Effect";
+
+// GitLab says `null` for much that its description only calls optional.
+export const time = (at: string | null | undefined): number => (at === null || at === undefined ? 0 : Date.parse(at));
+
+export const jobState = ({ status = "", allow_failure: mayFail = false }: Pipelines.APIEntitiesCiJob): CheckState => {
+  switch (status) {
+    case "success":
+      return "success";
+    case "failed":
+      return mayFail ? "neutral" : "failure";
+    case "canceled":
+    case "canceling":
+      return "cancelled";
+    case "skipped":
+      return "skipped";
+    case "manual":
+      // One that nobody has to start holds nothing up.
+      return mayFail ? "skipped" : "waiting";
+    default:
+      return "pending";
+  }
+};
+export const checkOf = ({ duration, started_at: startedAt, ...job }: Pipelines.APIEntitiesCiJob): Check => ({
+  id: String(job.id),
+  name: job.name ?? "",
+  state: jobState(job),
+  description: job.stage ?? null,
+  url: job.web_url ?? null,
+  took: (duration ?? null) === null ? null : Math.round((duration ?? 0) * 1000),
+  canRunAgain: true,
+  hasLog: (startedAt ?? null) !== null,
+});
+
+/** None of a fork that the account may not see. */
+export const jobsOf = (project: string, pipeline: number) => {
+  const all = upTo(Pipelines.getProjectPipelineJobs.items({ id: project, pipeline_id: pipeline, per_page: 100 }));
+  return all.pipe(
+    answered("GitLab"),
+    Effect.catchIf(isNotSeen, () => Effect.succeed([])),
+  );
+};

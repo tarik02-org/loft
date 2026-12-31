@@ -1,0 +1,27 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import type { Ask } from "../src/contract.ts";
+
+declare global {
+  interface Window {
+    /** By the preload of these pages. */
+    readonly loftPages: { readonly ask: (name: string, input: Schema.Json) => Promise<Schema.Json> };
+  }
+}
+
+/** The shell did not answer, or not by the contract. */
+export class ShellSilent extends Schema.TaggedError<ShellSilent>()("ShellSilent", { cause: Schema.Defect() }) {}
+
+/** Asks the shell something. */
+export const askShell = <Input, Answer>(
+  { name, encodeInput, decodeAnswer }: Pick<Ask<Input, Answer>, "name" | "encodeInput" | "decodeAnswer">,
+  input: Input,
+): Effect.Effect<Answer, ShellSilent> =>
+  Effect.tryPromise({
+    try: () => window.loftPages.ask(name, encodeInput(input)),
+    catch: (cause) => new ShellSilent({ cause }),
+  }).pipe(
+    Effect.flatMap((answer) => decodeAnswer(answer)),
+    Effect.catchTag("SchemaError", (cause) => Effect.fail(new ShellSilent({ cause }))),
+  );

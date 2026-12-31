@@ -1,0 +1,445 @@
+import { Caller } from "@loft/plugin/server/Caller";
+import { Tools } from "@loft/plugin/server/Tools";
+import * as Iso from "@loft/utils/Iso";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
+import type { ItemRef, PullItem } from "../../contract/Forge.ts";
+import { refused } from "../usable.ts";
+import { LogPart, diffOf, logOf, wantedOf } from "./answer.ts";
+import { Commented, PullListed, PullOpened, PullRead, PullUpdated, Watched } from "./answers.ts";
+import { BY, Changes, Given, GivenReviewers, Reviewers, makeChanging } from "./changing.ts";
+import { As, State, Text, Words, makeKit, tool } from "./kit.ts";
+import { LineSaid, placeOf } from "./reviewing.ts";
+import { Files, SHOWING } from "./picturing.ts";
+import { makeTelling } from "./telling.ts";
+
+const Pull = {
+  pull: Schema.optionalKey(Schema.String),
+  ...As,
+};
+const Repository = {
+  repository: Schema.optionalKey(Schema.String),
+  ...As,
+};
+
+const listedAs = (pull: PullItem, nameOf: (ref: ItemRef) => string): typeof PullListed.Type => ({
+  pull: nameOf(pull.ref),
+  title: pull.title,
+  state: pull.state,
+  by: pull.author?.login ?? null,
+  head: pull.head,
+  base: pull.base,
+  ...(pull.stack === undefined ? {} : { stack: pull.stack }),
+  updated: Iso.of(pull.updatedAt),
+});
+
+/** What agents do with pull requests. */
+export const pullTools = Tools.addMade(
+  Effect.gen(function* () {
+    const {
+      accounts,
+      links,
+      using,
+      reading,
+      meant,
+      naming,
+      named,
+      outgoing,
+      picturing,
+      showsIn,
+      areUseful,
+      comment,
+      given,
+      linkMade,
+      watch,
+      stopWatching,
+    } = yield* makeKit();
+    const { changeOf, give } = makeChanging({ accounts, outgoing });
+    const telling = yield* makeTelling();
+    return {
+      set: "pulls",
+      areUseful: areUseful("code"),
+      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. After you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
+      tools: [
+        tool({
+          name: "list",
+          category: "read",
+          description: "Lists the pull requests of a repository, those changed last first.",
+          input: Schema.Struct({
+            ...Repository,
+            state: State,
+            text: Words,
+            isMine: Schema.optionalKey(Schema.Boolean),
+            awaitsMe: Schema.optionalKey(Schema.Boolean.annotate({ description: "Those that wait for your review" })),
+          }),
+          output: Schema.Array(PullListed),
+          run: Effect.fnUntraced(function* ({ repository, account, state = "open", ...wanted }) {
+            const { threadId } = yield* Caller;
+            const pulls = yield* using(meant.repository("code", repository, account), (at) =>
+              reading.pulls(at, { ...wanted, state }, threadId),
+            );
+            const nameOf = yield* naming;
+            return pulls.map((pull) => listedAs(pull, nameOf));
+          }),
+        }),
+        tool({
+          name: "read",
+          category: "read",
+          description: "Reads a pull request: how it is, its checks, and all that was said about it.",
+          input: Schema.Struct(Pull),
+          output: PullRead,
+          run: Effect.fnUntraced(function* ({ pull, account }) {
+            const { threadId } = yield* Caller;
+            return yield* using(meant.item(pull, "pull", account), (ref) => telling.pull(ref, threadId));
+          }),
+        }),
+        tool({
+          name: "read_diff",
+          category: "read",
+          description: "Reads what a pull request changes, as a diff.",
+          input: Schema.Struct({
+            ...Pull,
+            files: Schema.optionalKey(
+              Schema.Array(Schema.String).annotate({ description: "Only these, by their paths; all without it." }),
+            ),
+          }),
+          output: Schema.String,
+          run: Effect.fnUntraced(function* ({ pull, account, files }, { inScript }) {
+            const { threadId } = yield* Caller;
+            const all = yield* using(meant.item(pull, "pull", account), (ref) => reading.files(ref, threadId));
+            return diffOf(
+              all.filter(({ path }) => files === undefined || files.includes(path)),
+              inScript,
+            );
+          }),
+        }),
+        tool({
+          name: "read_check_log",
+          category: "read",
+          description:
+            "Reads what a check printed: where it failed, or else the end. `text` or `from` get another part.",
+          input: Schema.Struct({
+            ...Pull,
+            check: Schema.String.annotate({ description: "Its `check` in `pulls__read`." }),
+            ...LogPart,
+          }),
+          output: Schema.String,
+          run: Effect.fnUntraced(function* ({ pull, account, check, ...part }, { inScript }) {
+            const { threadId } = yield* Caller;
+            const log = yield* using(meant.item(pull, "pull", account), (ref) =>
+              reading.checkLog(ref, check, wantedOf(part, inScript), threadId),
+            );
+            return logOf(log);
+          }),
+        }),
+        tool({
+          name: "open",
+          category: "write",
+          description: "Opens a pull request for a branch that is pushed. This conversation is about it from then on.",
+          input: Schema.Struct({
+            ...Repository,
+            title: Schema.NonEmptyString,
+            body: Schema.String.annotate({ description: "Markdown." }),
+            head: Schema.optionalKey(
+              Schema.String.annotate({ description: "The branch with the changes; the one checked out without it." }),
+            ),
+            base: Schema.optionalKey(
+              Schema.String.annotate({ description: "The branch they go into; the main one without it." }),
+            ),
+            isDraft: Schema.optionalKey(Schema.Boolean),
+            stack: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description: "With `false` it is not stacked on the open one whose branch `base` is.",
+              }),
+            ),
+            ...Given,
+            ...GivenReviewers,
+            ...Files,
+          }),
+          output: PullOpened,
+          shows: ({ repository, account, body, files }, { callId }) =>
+            picturing.shows(
+              { files, texts: [body] },
+              {
+                goal: meant.repository("code", repository, account),
+                called: (at) => Effect.succeed(`a new pull request in ${at.repository}`),
+              },
+              callId,
+            ),
+          run: Effect.fnUntraced(function* (
+            { repository, account, title, body, head, base, isDraft = false, stack: isStacked = true, files, ...more },
+            { callId },
+          ) {
+            const { threadId } = yield* Caller;
+            const {
+              ref,
+              url,
+              stack,
+              refused: left = [],
+            } = yield* using(
+              meant.repository("code", repository, account),
+              Effect.fnUntraced(function* ({ accountId, repository: name, branch }) {
+                const from = head ?? branch;
+                if (from === null) {
+                  return yield* refused("No branch is checked out there. Say which one has the changes, in `head`.");
+                }
+                const shown = yield* picturing.put({ accountId, repository: name }, { files, texts: [body] }, callId);
+                const written = shown(yield* outgoing(accountId, body));
+                const { number, ...opened } = yield* accounts.askCode(
+                  accountId,
+                  (code, host) =>
+                    code.openPull(
+                      { ...host, repository: name },
+                      { title, body: written, head: from, base, isDraft, isStacked },
+                    ),
+                  threadId,
+                );
+                return {
+                  ...opened,
+                  ref: { accountId, repository: name, kind: "pull", number } satisfies ItemRef,
+                };
+              }),
+            );
+            const lacking = yield* give(
+              more,
+              Effect.fnUntraced(function* (wanted) {
+                const now = yield* links.updatePull(ref, yield* changeOf(ref, wanted), threadId);
+                yield* given(ref, now.reviewers, wanted.reviewers?.add);
+                yield* given(ref, now.assignees, wanted.assignees?.add);
+              }),
+            );
+            const missing = [...left, ...lacking];
+            yield* linkMade(ref);
+            return {
+              pull: yield* named(ref),
+              url,
+              ...(stack === undefined ? {} : { stack }),
+              ...(missing.length === 0 ? {} : { refused: missing }),
+            };
+          }),
+        }),
+        tool({
+          name: "update",
+          category: "write",
+          description: `Changes of a pull request only what you give. ${BY}`,
+          input: Schema.Struct({
+            ...Pull,
+            ...Changes,
+            ...Reviewers,
+            base: Schema.optionalKey(Schema.NonEmptyString),
+            isDraft: Schema.optionalKey(Schema.Boolean),
+            stack: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description:
+                  "`true` stacks it on the open one whose branch it goes into; `false` takes its whole stack apart",
+              }),
+            ),
+            ...Files,
+          }),
+          output: PullUpdated,
+          shows: Effect.fnUntraced(function* ({ pull, account, stack, body, files }, asking) {
+            const pictures = yield* showsIn("pull", { name: pull, account, files, texts: [body] }, asking);
+            if (stack !== false) {
+              return pictures;
+            }
+            const { threadId } = yield* Caller;
+            const read = yield* using(meant.item(pull, "pull", account), (ref) => reading.pull(ref, threadId));
+            const doubts = [unstacksToo(read, yield* naming), pictures.doubt].filter((one) => one !== undefined);
+            return { ...pictures, ...(doubts.length === 0 ? {} : { doubt: doubts.join("\n") }) };
+          }),
+          run: Effect.fnUntraced(function* ({ pull, account, stack: isStacked, files, ...wanted }, { callId }) {
+            const { threadId } = yield* Caller;
+            return yield* using(
+              meant.item(pull, "pull", account),
+              Effect.fnUntraced(function* (ref) {
+                const shown = yield* picturing.put(ref, { files, texts: [wanted.body] }, callId);
+                const change = yield* changeOf(
+                  ref,
+                  { ...wanted, ...(isStacked === undefined ? {} : { isStacked }) },
+                  shown,
+                );
+                const now = yield* links.updatePull(ref, change, threadId);
+                yield* given(ref, now.reviewers, change.reviewers?.add);
+                yield* given(ref, now.assignees, change.assignees?.add);
+                return {
+                  pull: yield* named(ref),
+                  url: now.url,
+                  title: now.title,
+                  state: now.state,
+                  base: now.base,
+                  ...(now.stack === undefined ? {} : { stack: now.stack }),
+                  reviewers: now.reviewers.map(({ login }) => login),
+                  assigned: now.assignees.map(({ login }) => login),
+                  labels: now.labels.map(({ name }) => name),
+                };
+              }),
+            );
+          }),
+        }),
+        tool({
+          name: "merge",
+          category: "dangerous",
+          description:
+            "Merges a pull request, and with one of a stack all open ones below it. Without `method`, in the first way that its repository allows. You are not woken for it.",
+          input: Schema.Struct({ ...Pull, method: Schema.optionalKey(MergeMethod) }),
+          output: Schema.String,
+          shows: Effect.fnUntraced(function* ({ pull, account }) {
+            const { threadId } = yield* Caller;
+            const read = yield* using(meant.item(pull, "pull", account), (ref) => reading.pull(ref, threadId));
+            return { about: `${read.title} (${read.head} → ${read.base})`, doubt: mergesToo(read, yield* naming) };
+          }),
+          run: Effect.fnUntraced(function* ({ pull, account, method }) {
+            const { threadId } = yield* Caller;
+            const outcome = yield* using(meant.item(pull, "pull", account), (ref) =>
+              links.merge(ref, method === undefined ? {} : { method }, threadId),
+            );
+            return outcome === "merged"
+              ? "Merged"
+              : "It is in the merge queue of its repository, and not merged yet. `pulls__watch` wakes you when it is.";
+          }),
+        }),
+        tool({
+          name: "comment",
+          category: "write",
+          description: "Comments on a pull request, or answers and settles a discussion about its code.",
+          input: Schema.Struct({
+            ...Pull,
+            text: Schema.optionalKey(Text),
+            discussion: Schema.optionalKey(
+              Schema.String.annotate({ description: "The `discussion` in `pulls__read` that it answers." }),
+            ),
+            isResolved: Schema.optionalKey(
+              Schema.Boolean.annotate({ description: "Settles the discussion, or opens it again" }),
+            ),
+            ...Files,
+          }),
+          output: Commented,
+          shows: ({ pull, account, text, files }, asking) =>
+            showsIn("pull", { name: pull, account, files, texts: [text] }, asking),
+          run: Effect.fnUntraced(function* ({ pull, account, text, discussion, isResolved, files }, call) {
+            const { threadId } = yield* Caller;
+            if (text === undefined && isResolved === undefined) {
+              return yield* refused("Say `text`, or whether the discussion `isResolved`.");
+            }
+            if (isResolved !== undefined && discussion === undefined) {
+              return yield* refused("Say which `discussion` it is.");
+            }
+            if (text === undefined && files !== undefined && files.length > 0) {
+              return yield* refused("Say `text`, which shows the pictures.");
+            }
+            const written =
+              text === undefined
+                ? { url: null }
+                : yield* comment("pull", { name: pull, account, files, said: { body: text, discussion } }, call);
+            if (isResolved === undefined || discussion === undefined) {
+              return written;
+            }
+            // Threads hear nothing of it, so nothing has to be noted.
+            return yield* using(meant.item(pull, "pull", account), (ref) =>
+              accounts.askCode(
+                ref.accountId,
+                (code, host) => code.resolve({ ...host, ...ref }, { discussion, isResolved }),
+                threadId,
+              ),
+            ).pipe(
+              Effect.as(written),
+              // The answer stands there by now, and must not be written again.
+              Effect.catchIf(
+                () => text !== undefined,
+                ({ detail }) => Effect.succeed({ ...written, refused: [`isResolved: ${detail}`] }),
+              ),
+            );
+          }),
+        }),
+        tool({
+          name: "review",
+          category: "write",
+          description: "Reviews a pull request as a whole, with comments on lines.",
+          input: Schema.Struct({
+            ...Pull,
+            commit: Schema.NonEmptyString.annotate({ description: "Its `commit` when you read it" }),
+            verdict: Verdict,
+            text: Schema.optionalKey(Text),
+            comments: Schema.optionalKey(Schema.Array(LineSaid)),
+            ...Files,
+          }),
+          output: Commented,
+          shows: ({ pull, account, text, comments = [], files }, asking) =>
+            showsIn("pull", { name: pull, account, files, texts: [text, ...comments.map((one) => one.text)] }, asking),
+          run: Effect.fnUntraced(function* (
+            { pull, account, commit, verdict, text = "", comments = [], files },
+            { callId },
+          ) {
+            const { threadId } = yield* Caller;
+            if (text === "" && (verdict === "requestChanges" || (verdict === "comment" && comments.length === 0))) {
+              return yield* refused("Say what you think of it in `text`.");
+            }
+            return yield* using(
+              meant.item(pull, "pull", account),
+              Effect.fnUntraced(function* (ref) {
+                const changed = comments.length === 0 ? [] : yield* reading.files(ref, threadId);
+                const said = yield* Effect.forEach(comments, (one) =>
+                  Effect.all({ code: placeOf(one, changed, commit), body: outgoing(ref.accountId, one.text) }),
+                );
+                const texts = [text, ...comments.map((one) => one.text)];
+                const shown = yield* picturing.put(ref, { files, texts }, callId);
+                const placed = said.map(({ code, body: words }) => ({ code, body: shown(words) }));
+                const body = shown(yield* outgoing(ref.accountId, text));
+                const { url, refused: missing } = yield* links.review(
+                  ref,
+                  { verdict, body, commit, comments: placed },
+                  threadId,
+                );
+                return { url, ...(missing === undefined ? {} : { refused: missing }) };
+              }),
+            );
+          }),
+        }),
+        tool({
+          name: "rerun_checks",
+          category: "write",
+          description: "Runs the failed checks of a pull request again, or one. `pulls__watch` wakes you as they end.",
+          input: Schema.Struct({
+            ...Pull,
+            check: Schema.optionalKey(Schema.String.annotate({ description: "Its `check` in `pulls__read`" })),
+          }),
+          output: Schema.String,
+          run: Effect.fnUntraced(function* ({ pull, account, check }) {
+            const { threadId } = yield* Caller;
+            const names = yield* using(meant.item(pull, "pull", account), (ref) =>
+              links.rerun(ref, check, { threadId }),
+            ).pipe(
+              Effect.catchIf(
+                ({ reason }) => reason === "Early",
+                ({ detail }) => refused(`${detail} End your turn with \`pulls__watch\`: it wakes you then.`),
+              ),
+            );
+            return `Runs again: ${names.join(", ")}`;
+          }),
+        }),
+        tool({
+          name: "watch",
+          category: "read",
+          description:
+            "Wakes you when the checks of a pull request end, somebody comments or reviews, it conflicts, or it is merged or closed. Answers how it is now. End your turn then: it goes on until it is merged or closed. Watch it again to change the note.",
+          input: Schema.Struct({
+            ...Pull,
+            note: Schema.String.annotate({ description: "What you want to do then" }),
+          }),
+          output: Watched,
+          run: ({ pull, account, note }) => watch("pull", { name: pull, account, note }),
+        }),
+        tool({
+          name: "stop_watching",
+          category: "read",
+          description: "Ends what `pulls__watch` began.",
+          input: Schema.Struct({ pull: Pull.pull }),
+          output: Schema.String,
+          run: ({ pull }) => stopWatching("pull", pull),
+        }),
+      ],
+    };
+  }),
+);

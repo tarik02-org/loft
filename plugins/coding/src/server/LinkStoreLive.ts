@@ -1,0 +1,203 @@
+import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
+import { now, timeOf } from "@loft/database/time";
+import type { ProjectId } from "@loft/domain/Project";
+import { ThreadId } from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+
+import { Glance } from "../Link.ts";
+import type { ItemRef } from "../contract/Forge.ts";
+import { LinkStore, PullOfProject, SeenChange, StoredLink, WatchedLink } from "./LinkStore.ts";
+import type { Meant } from "./LinkStore.ts";
+import { Seen } from "./news.ts";
+
+const encodeGlance = Schema.encodeSync(Schema.fromJsonString(Glance));
+const encodeSeen = Schema.encodeSync(Schema.fromJsonString(Seen));
+const encodeSeenChange = Schema.encodeSync(Schema.fromJsonString(SeenChange));
+const asLinks = rows(StoredLink);
+const asWatched = rows(WatchedLink);
+const asPulls = rows(PullOfProject);
+const asThreads = rows(Schema.Struct({ id: ThreadId }));
+const asKeys = rows(Schema.Struct({ key: Schema.String }));
+
+export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("plugin_coding.links", StoredLink);
+
+  const isOpen = sql`coalesce(glance->>'state', 'open') NOT IN ('merged', 'closed')`;
+  const inProject = (id: ProjectId) => sql`thread_id IN (SELECT id FROM threads WHERE project_id = ${uuid(id)})`;
+  /** Is the same, whichever account sees it. */
+  const isSame = ({ accountId, repository, kind, number }: ItemRef) => sql`
+    address = (SELECT address FROM plugin_coding.accounts WHERE id = ${uuid(accountId)})
+    AND lower(repository) = lower(${repository}) AND kind = ${kind} AND number = ${number}
+  `;
+  const isOf = (ref: ItemRef) => sql`account_id = ${uuid(ref.accountId)} AND ${isSame(ref)}`;
+  const isMeant = ({ threadId, ref }: Meant) =>
+    sql.and([
+      ...(threadId === undefined ? [] : [sql`thread_id = ${uuid(threadId)}`]),
+      ...(ref === undefined ? [] : [isSame(ref)]),
+    ]);
+
+  const refOf = sql`json_build_object(
+    'accountId', account_id, 'repository', repository, 'kind', kind, 'number', number
+  )`;
+  const found = (condition: Statement.Fragment) => sql`
+    SELECT id::text, thread_id::text AS "threadId", by, address, note, watched AS "isWatched", glance, seen, mark, problem,
+      is_own AS "isOwn",
+      ${millisOf(sql, "looked_at")} AS "lookedAt",
+      ${refOf} AS ref
+    FROM plugin_coding.links WHERE ${condition} ORDER BY created_at, number
+  `;
+  const shown = (condition: Statement.Fragment) => found(sql`NOT hidden AND ${condition}`).pipe(fitting);
+
+  return LinkStore.of({
+    all: found(sql`true`).pipe(asLinks),
+    list: (of) => shown(of === undefined ? sql`true` : isMeant(of)),
+    watched: (threads) =>
+      sql`
+        SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
+          ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
+        FROM plugin_coding.links
+        WHERE watched AND NOT hidden
+          AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
+        ORDER BY created_at, number
+      `.pipe(asWatched),
+    threads:
+      sql`SELECT DISTINCT thread_id::text AS id FROM plugin_coding.links WHERE NOT hidden AND (watched OR ${isOpen})`.pipe(
+        asThreads,
+        Effect.map((all) => all.map(({ id }) => id)),
+      ),
+    ofProject: (id) => shown(inProject(id)),
+    pulls: sql`
+      SELECT t.project_id::text AS "projectId", l.thread_id::text AS "threadId", ${refOf} AS ref, l.address, l.glance->>'state' AS state,
+        l.seen->>'commit' AS commit, l.is_own AS "isOwn", ${millisOf(sql, "l.ended_at")} AS "endedAt"
+      FROM plugin_coding.links l JOIN threads t ON t.id = l.thread_id
+      WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
+    `.pipe(asPulls),
+    withAccount: (ref) => shown(isOf(ref)),
+    due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {
+      const [rarely, less] = quiet;
+      const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
+      const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
+      const isWaited = sql`(watched AND NOT ${isAmong(putAway.keys())})`;
+      return shown(sql`
+        (${isWaited} OR (
+          ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
+        )) AND NOT account_id = ANY(${uuids(resting)}::text[]::uuid[])
+        AND (looked_at IS NULL OR looked_at < ${timeOf(at)} - greatest(
+          (CASE WHEN ${isWaited} THEN ${watched} ELSE ${others} END)::interval,
+          CASE WHEN seen->>'isRunning' = 'true' THEN NULL
+            WHEN stirred_at < ${timeOf(at)} - ${rarely.after}::interval THEN ${rarely.every}::interval
+            WHEN stirred_at < ${timeOf(at)} - ${less.after}::interval THEN ${less.every}::interval END
+        ))
+      `);
+    },
+    isKnown: Effect.fn("LinkStore.isKnown")(function* (id, ref) {
+      const known = yield* sql`SELECT 1 FROM plugin_coding.links WHERE ${isSame(ref)} AND ${inProject(id)} LIMIT 1`;
+      return known.length > 0;
+    }),
+    issuesOf: (id) =>
+      sql`
+        SELECT repository || '-' || number AS key FROM plugin_coding.links WHERE kind = 'issue' AND ${inProject(id)}
+      `.pipe(
+        asKeys,
+        Effect.map((keys) => new Set(keys.map(({ key }) => key))),
+      ),
+
+    add: Effect.fn("LinkStore.add")(function* (threadId, { accountId, repository, kind, number }, by) {
+      const time = yield* now;
+      yield* sql`
+        INSERT INTO plugin_coding.links AS link (
+          thread_id, account_id, address, repository, kind, number, by, is_own, created_at, stirred_at
+        )
+        -- By the name that the thread knows it by already, which may be in other letters.
+        SELECT ${threadId}, id, address, coalesce((
+          SELECT had.repository FROM plugin_coding.links had
+          WHERE had.thread_id = ${threadId} AND had.address = accounts.address AND had.kind = ${kind}
+            AND had.number = ${number} AND lower(had.repository) = lower(${repository})
+          ORDER BY had.created_at LIMIT 1
+        ), ${repository}), ${kind}, ${number}, ${by === "watch" ? "agent" : by}, ${by !== "watch"},
+          ${time}, ${time}
+        FROM plugin_coding.accounts WHERE id = ${uuid(accountId)}
+        ON CONFLICT (thread_id, address, repository, kind, number) DO UPDATE SET
+          hidden = link.hidden AND ${by} = 'branch',
+          is_own = excluded.is_own OR (link.is_own AND NOT link.hidden),
+          -- One that was taken away and is wanted again is made anew.
+          account_id = CASE WHEN link.hidden AND ${by} <> 'branch' THEN excluded.account_id ELSE link.account_id END
+      `;
+    }),
+    see: Effect.fn("LinkStore.see")(function* (id, { glance, seen, mark, isOver, at, endedAt = at }) {
+      const next = { glance: sql`${encodeGlance(glance)}::text::jsonb`, seen: sql`${encodeSeen(seen)}::text::jsonb` };
+      yield* sql`
+        UPDATE plugin_coding.links SET glance = ${next.glance}, seen = ${next.seen}, mark = ${mark}, problem = NULL,
+          looked_at = ${timeOf(at)},
+          stirred_at = CASE WHEN (glance, seen) IS DISTINCT FROM (${next.glance}, ${next.seen}) THEN ${timeOf(at)}
+            ELSE stirred_at END,
+          watched = watched AND NOT ${isOver}::boolean,
+          ended_at = CASE WHEN NOT ${isOver}::boolean THEN NULL
+            WHEN glance IS NOT NULL AND ${isOpen} THEN ${timeOf(endedAt)} ELSE ended_at END
+        WHERE id = ${uuid(id)}
+      `;
+    }),
+    glimpse: Effect.fn("LinkStore.glimpse")(function* (id, { glance, isOver, at }) {
+      yield* sql`
+        UPDATE plugin_coding.links SET glance = ${encodeGlance(glance)}::text::jsonb, problem = NULL,
+          looked_at = ${timeOf(at)},
+          ended_at = CASE WHEN NOT ${isOver}::boolean THEN NULL
+            WHEN glance IS NOT NULL AND ${isOpen} THEN ${timeOf(at)} ELSE ended_at END
+        WHERE id = ${uuid(id)}
+      `;
+    }),
+    still: Effect.fn("LinkStore.still")(function* (ref, at) {
+      yield* sql`UPDATE plugin_coding.links SET looked_at = ${timeOf(at)} WHERE ${isOf(ref)}`;
+    }),
+    fail: Effect.fn("LinkStore.fail")(function* (ref, problem, at) {
+      yield* sql`UPDATE plugin_coding.links SET problem = ${problem}, looked_at = ${timeOf(at)} WHERE ${isOf(ref)}`;
+    }),
+    pass: Effect.fn("LinkStore.pass")(function* (id, problem, at) {
+      yield* sql`UPDATE plugin_coding.links SET problem = ${problem}, looked_at = ${timeOf(at)} WHERE id = ${uuid(id)}`;
+    }),
+    rest: Effect.fn("LinkStore.rest")(function* (id, problem) {
+      yield* sql`
+        UPDATE plugin_coding.links SET problem = ${problem}
+        WHERE account_id = ${uuid(id)} AND ${isOpen} AND problem IS DISTINCT FROM ${problem}::text
+      `;
+    }),
+    stir: Effect.fn("LinkStore.stir")(function* (of, at) {
+      const isIt = "id" in of ? sql`id = ${uuid(of.id)}` : isMeant(of);
+      yield* sql`UPDATE plugin_coding.links SET stirred_at = ${timeOf(at)} WHERE ${isIt}`;
+    }),
+    note: Effect.fn("LinkStore.note")(function* (of, done) {
+      yield* sql`
+        UPDATE plugin_coding.links SET seen = seen || ${encodeSeenChange(done)}::text::jsonb, mark = NULL
+        WHERE seen IS NOT NULL AND ${isMeant(of)}
+      `;
+    }),
+    noteComment: Effect.fn("LinkStore.noteComment")(function* (ref, commentId) {
+      yield* sql`
+        UPDATE plugin_coding.links SET
+          seen = jsonb_set(seen, '{comments}', (seen->'comments') || to_jsonb(${commentId}::text)),
+          mark = NULL
+        WHERE seen IS NOT NULL AND ${isSame(ref)}
+      `;
+    }),
+    forgetSeen: Effect.fn("LinkStore.forgetSeen")(function* (of) {
+      yield* sql`UPDATE plugin_coding.links SET glance = NULL, seen = NULL, mark = NULL WHERE ${isMeant(of)}`;
+    }),
+    hide: Effect.fn("LinkStore.hide")(function* (id) {
+      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false WHERE id = ${uuid(id)}`;
+    }),
+    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
+      yield* sql`
+        UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
+          watched_at = CASE WHEN watched THEN watched_at ELSE ${yield* now} END
+        WHERE id = ${uuid(id)}
+      `;
+    }),
+  });
+});
+
+export const LinkStoreLive = Layer.effect(LinkStore, makeLinkStore());

@@ -1,0 +1,110 @@
+# Permissions
+
+Permissions decide what agents do by themselves, what they ask you about, and what they never do. Loft enforces them on the server. They don't depend on what an agent was told.
+
+## Levels
+
+Every thread has a level. Choose it beside the model, or with `/level`.
+
+| Level           | What agents do                                                                    |
+| --------------- | --------------------------------------------------------------------------------- |
+| **Read only**   | read, and run commands that leave nothing behind                                  |
+| **Ask first**   | ask before almost everything, except reading files                                |
+| **Colleague**   | work on files and commands of an environment, and ask before using any other tool |
+| **Standard**    | work by themselves, and ask before anything risky                                 |
+| **Full access** | everything without asking                                                         |
+
+New threads start on **Standard**. There, an agent asks before it
+
+- uses a tool that deletes something or can't be undone, such as merging a pull request,
+- adds an environment that is there already, connects an MCP server, or starts a project,
+- uses, reads or adds a [credential](keychain.md). Signing commits is allowed.
+
+It makes [sandboxes](environments.md#sandboxes) by itself, as they reach nothing of yours. To be asked, add the rule **New sandboxes**: **Ask**, or one for a single template, to a policy or a project.
+
+You can choose another default in **Settings → Permissions**, also for a zone. A project has its own under **Permission level** on its page. To make a level of your own, copy one and change its rules.
+
+On every level except Full access, Loft also asks before it uses an SSH key on a host it doesn't know, even if you've allowed the key elsewhere.
+
+Even with Full access, it asks before it sends something in your name, unless you've allowed exactly that before.
+
+## Answer a request
+
+- **Allow** is for this one time.
+- **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
+- **Decline…** takes a note for the agent. You can also say **Never** there.
+
+The thread shows at each call what was allowed, by whom and for how long, and you can revoke it there.
+
+What you allowed for longer is also listed under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
+
+### When you don't answer
+
+An agent doesn't wait for you for good. After some minutes without an answer, it continues with something else, or with something that does less, such as a draft in place of the real thing. **Nothing is ever allowed because time ran out.**
+
+- **How long it waits** depends on the risk: about 2 minutes for what is small and can be undone, and about 10 for everything else. The [Approver](#be-asked-less) judges that. If it wasn't asked, it's 10. The ring around the icon of the request runs out by then. Point at it, or tap it, to see how long that is. Without a ring, the agent waits until you answer.
+- **While you are there**, the time stands still: it goes on from where it was, a minute after you last did something in Loft with that request in front.
+- **The request stays open**, says **Continued**, and the thread still counts as waiting for you. If the agent wants the very same again, you aren't asked twice. If it asks for something similar, the new request says so.
+- **Allow** it later, and the agent hears of that, also if it had finished. It can then do exactly that once, within an hour, if it still makes sense. Nothing happens by itself.
+- **Decline** it later, and it hears that too, with your note.
+- If you stop the agent or settle the project, its open requests go away.
+
+What only you can do isn't hurried: passwords and codes, sign-ins, unlocking a keychain, SSH keys and new hosts, new accounts, messages in your name, builds and plugins of Loft, and an agent's own questions.
+
+To have agents wait until you answer, choose **Wait** under **When you don't answer** in **Settings → Permissions**, for everywhere or a zone, or on the page of a project.
+
+## Policies
+
+A policy is a list of rules that applies everywhere, in a zone or in a project, whatever the level. Each rule names a thing and one of these words:
+
+| Word                                    | Means                                                                                                            |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Allow**, **Ask**                      | the usual answer. A nearer place can say something else                                                          |
+| **Always ask**, **Never**, **Isolated** | final. Nothing nearer loosens it. **Isolated** is for commands, [see below](#commands-that-leave-nothing-behind) |
+
+A rule can be about all tools that read, write or are dangerous, about one server, one tool, one environment or one credential, about changing sandboxes, or about new ones, all or those from one template.
+
+When several rules fit, a final one wins. Otherwise the nearest counts, in this order: your own answers, the level, the project, the zone, the general policies. In one place, the more exact rule wins.
+
+For example, "never merge pull requests in Work" is a policy for the zone Work with the rule `pulls/merge`: **Never**. It holds even in a thread with Full access.
+
+For one project, add rules on its page instead, under **Rules** below its permission level. They hold there and in all projects inside. The list begins with what the project already works with, and each rule starts as **Allow**. The same rules are in **Settings → Permissions** as a policy with the project's name.
+
+If you allow the same thing by hand three times within four weeks, in projects inside the same one, Loft asks above the message field whether agents may always do it there. **Yes** adds the rule to that project, where you can change or remove it. **No** means Loft doesn't ask about it there again. It never offers this for merging, deleting and the like, for seeing the value of a credential or adding one, nor for what a level or **Always ask** has you decide.
+
+## Tools of a server
+
+An MCP server says which of its tools read, write or are dangerous. If it gets one wrong, move that tool to another category on the server's page in Settings. For a plugin, use **Tools…** in its menu.
+
+## Commands that leave nothing behind
+
+With **Read only**, agents can still run commands such as a type check or a test. These run isolated: they can read the disk, have no network, and nothing they write is kept. This needs `bubblewrap` on a Linux server, or [Loft Link](your-computer.md) on a computer. Elsewhere such commands are refused.
+
+## When others are involved
+
+If somebody writes to an agent from a [chat](chats.md), or an [app](apps-and-scripts.md) does, they have a level too. The strictest one counts, and only you can answer what the agent asks. While they are involved, it asks before it makes a sandbox, unless a rule allows that.
+
+While an agent works for them, the list of levels says so under **In this turn**. Press their name to see or change how far they get.
+
+To let the agent go on without their limit, press the cross beside the name. Their limit is off for this turn, and for what the agent goes on with by itself after it, such as a build it waited for. When they write again, it counts again. Press the same place to put it back sooner. What your policies say never happens still doesn't.
+
+### When another agent writes
+
+A subagent, or a thread that an agent starts, gets no further than the thread it came from. And when the agent of another thread writes, the turn goes no further than that agent's own level. **In this turn** then names the other thread and leads to it, and so does a question that is only asked because of its level. The cross takes that off, as above. In a chat, a question names the other thread only in your direct chat with the bot, as others may read along elsewhere.
+
+**A level that you choose in the thread itself counts for more.** Choose one while an agent holds the turn, and it holds from then on, also for what is being asked right now. Go back to the usual level, and the other agent's level counts again.
+
+An agent with a lesser level can't quietly lower a thread that you have set by hand. Its message isn't sent at first, and it has two ways to go on:
+
+- Send it all the same. The turn then goes no further than the agent that wrote, and you see that under **In this turn**.
+- Ask for the thread to keep its level with this message. You are asked, or the [Approver](#be-asked-less) if you had already told that agent to pass it on.
+
+Whatever you choose, people in chats and apps get no further than you've let them, and your policies hold.
+
+## Be asked less
+
+The plugin **Approver** lets a small model answer for you when your own message already asked for something. You wrote "merge #12", so merging #12 needs no second yes. It only goes by your words, never by what an agent or a web page says. That includes what you wrote to another agent that passed the work on, or before an agent set a reminder. The line about it in the thread leads to the words it went by. If you wrote that something must not happen, it declines. If it isn't sure, you are asked as usual, and so you are for whatever the thread's level asks about.
+
+To have it approve more, write what it may do under **Approver instructions** in **Settings → Permissions**, or on the page of a project. For example: "You may merge pull requests in acme/app once CI is green. Always ask about production." Name things as exactly as you can: it only knows what the agent is about to do, and asks if it can't tell. What you write in a thread counts before that, and what a project says before what holds everywhere. Policies and levels stay as they are.
+
+It is on from the start. Turn it off in **Settings → Permissions**.

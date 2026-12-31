@@ -1,0 +1,38 @@
+{
+  "name": "@loft/plugin-crafts",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Craft": "./src/Craft.ts",
+    "./CraftRpcs": "./src/CraftRpcs.ts",
+    "./contract/CraftEntries": "./src/contract/CraftEntries.ts",
+    "./contract/CraftId": "./src/contract/CraftId.ts",
+    "./contract/CraftPages": "./src/contract/CraftPages.ts",
+    "./colors": "./src/colors.ts",
+    "./outside": "./src/outside.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@csstools/css-tokenizer": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "parse5": "catalog:",
+    "react": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

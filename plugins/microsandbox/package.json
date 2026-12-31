@@ -1,0 +1,40 @@
+{
+  "name": "@loft/plugin-microsandbox",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Runtime": "./src/Runtime.ts",
+    "./ProgramRpcs": "./src/ProgramRpcs.ts",
+    "./Server": "./src/Server.ts",
+    "./server/messagePack": "./src/server/messagePack.ts",
+    "./server/ProgramStoreTest": "./src/server/ProgramStoreTest.ts",
+    "./server/onEnvironments": "./src/server/onEnvironments.ts",
+    "./server/Runtimes": "./src/server/Runtimes.ts",
+    "./server/Servers": "./src/server/Servers.ts",
+    "./server/ServersLive": "./src/server/ServersLive.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/AddServer": "./src/web/AddServer.tsx",
+    "./web/Servers": "./src/web/Servers.tsx",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@msgpack/msgpack": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

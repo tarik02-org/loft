@@ -1,0 +1,101 @@
+import { aboutLevel } from "@loft/client/settings/levelWords";
+import { choosable } from "@loft/domain/Level";
+import type { LevelId } from "@loft/domain/LevelId";
+import { LevelIcon } from "@loft/ui/LevelIcon";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTextButton,
+  MenuTextLink,
+  MenuTrigger,
+} from "@loft/ui/menu";
+import type { ReactNode } from "react";
+
+import { useLevelNow } from "@loft/client/choosing/levelNow";
+import type { LevelChoice } from "@loft/client/choosing/levelNow";
+import { InThisTurn } from "#/components/levels/InThisTurn.tsx";
+
+interface LevelPickerProps extends LevelChoice {
+  /** Of the line that it is, among others for the model. */
+  readonly className: string;
+  /** What stands at the end of that: what is chosen, and that there is more. */
+  readonly end: (now: ReactNode) => ReactNode;
+  readonly isOpenAtFirst?: boolean;
+  /** Somebody goes to the settings from it: what it is in closes. */
+  readonly onLeave: () => void;
+}
+
+/** How far the agent of a thread goes: a line that opens the list. */
+export function LevelPicker({
+  className,
+  end,
+  own,
+  above,
+  turn,
+  isOpenAtFirst = false,
+  onLeave,
+  onChange,
+}: LevelPickerProps) {
+  const { made, chosen, asAbove, from, others } = useLevelNow({ own, above, turn });
+  return (
+    <Menu defaultOpen={isOpenAtFirst}>
+      <MenuTrigger
+        render={
+          <button type="button" aria-label={`Permissions: ${others?.words ?? chosen.name}`} className={className} />
+        }
+      >
+        <span className="shrink-0">Permissions</span>
+        {end(
+          <>
+            <LevelIcon level={chosen.id} />
+            <span className="min-w-0 truncate">{chosen.name}</span>
+          </>,
+        )}
+      </MenuTrigger>
+      <MenuPopup align="end" side="top" className="w-80">
+        <MenuRadioGroup
+          value={chosen.id}
+          onValueChange={(id: LevelId) => {
+            onChange(id);
+          }}
+        >
+          {choosable(made).map((level) => (
+            <MenuRadioItem key={level.id} value={level.id} closeOnClick>
+              <span className="flex gap-2">
+                <LevelIcon level={level.id} className="mt-1" />
+                <span className="grid min-w-0">
+                  <span>{level.name}</span>
+                  <span className="text-xs text-muted-foreground">{aboutLevel(level)}</span>
+                </span>
+              </span>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        {others !== undefined && (
+          <InThisTurn
+            others={others}
+            className="px-2 py-1"
+            link={(link) => <MenuTextLink render={link} />}
+            button={(button) => <MenuTextButton key="limit" render={button} />}
+            onLeave={onLeave}
+          />
+        )}
+        {(own !== undefined || from !== undefined) && <MenuSeparator />}
+        {own !== undefined && (
+          <MenuItem
+            onClick={() => {
+              onChange(null);
+            }}
+          >
+            {asAbove}
+          </MenuItem>
+        )}
+        {from !== undefined && <p className="px-2 py-1 text-xs text-muted-foreground">{from}</p>}
+      </MenuPopup>
+    </Menu>
+  );
+}

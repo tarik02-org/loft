@@ -1,0 +1,22 @@
+{
+  "name": "@loft/plugin-suggestions",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./SuggestionRpcs": "./src/SuggestionRpcs.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:"
+  }
+}

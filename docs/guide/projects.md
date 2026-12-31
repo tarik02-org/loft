@@ -1,0 +1,94 @@
+# Projects
+
+A project keeps related work together: threads, files, tabs, environments and settings. Every thread is in one.
+
+## Create a project
+
+You rarely have to. A new thread starts a project named after it. To put it somewhere else, use **In …** under the message: choose a project, or type a new name.
+
+**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project inside…** in a project's menu. Give it a name, and its page opens: set its instructions, folders and equipment there before the first thread.
+
+**A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
+
+**To move one into another**, drag it onto that in the sidebar, or choose **Move into…** in its menu. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
+
+**Make it a project**, in a thread's menu, gives one of several threads a project of its own, inside the one it's in. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't move the thread back.
+
+## Settings and instructions
+
+Open the **project page** from its menu. The settings there count for the project and all projects inside it. Its name, folders and environments are its own. **Credentials** lists [those of the project](keychain.md#for-one-project), and those it gets from above.
+
+Settings come from the widest place to the narrowest: everywhere, the zone, each parent, the project, the thread. The narrowest one wins. **Instructions** for agents add up instead. Each value says where it comes from.
+
+## Folders
+
+Choose which folders a project works in, under the message, in **Files** or on the project page. A project can have several, on several environments.
+
+- Commands start in the **default folder**, and [Changes](code.md#changes) shows what is different in each checkout.
+- Agents may add a folder for their work, but don't remove yours.
+- In a sandbox, choose a folder that [its template keeps](environments.md#sandboxes). If you choose another one, Loft says so, and agents are told as well.
+- A folder isn't a limit. What an agent may touch is up to [permissions](permissions.md).
+
+## Zones
+
+A zone is a boundary, for example between work and home. A thread only reaches what is in its own zone: projects, environments, accounts, credentials and memories of another zone don't exist for it.
+
+- **Every project is in one zone**, together with all projects inside it. New ones go to the zone you're looking at, or to the default zone if you're looking at all of them.
+- **Credentials, environments, models and the like** can be in all zones, in all except some, or only in those you select.
+- **Only you move something to another zone.** Agents can't.
+
+With several zones, the name at the top of the sidebar shows one of them, or all. That only changes what you see. A dot there means that a thread waits for you in a zone you aren't looking at.
+
+Manage zones in **Settings → Zones**.
+
+## Snooze and settle
+
+|            | What happens                                  | It comes back                                                    |
+| ---------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| **Snooze** | hidden until a time you choose                | at that time, or earlier with a message, a question or a failure |
+| **Settle** | you're done with it; it moves out of the list | with a message or an answer, or when you reopen it               |
+
+Neither stops an agent, but settling cancels a planned **Resume at reset**.
+
+**A settled project is left in peace.** Until it's back:
+
+- **What happens outside wakes nobody.** Loft no longer asks about pull requests, issues and events that its agents wait for.
+- **What is planned is paused:** automations and the reminders of agents. When you settle such a project from the list, the message with **Undo** says how many.
+
+**You can look into it, and it stays settled.** Reading wakes nobody. A line above the message field says that it's settled and what is paused, and **Reopen** there ends that.
+
+It also comes back with a message from you, a chat or another agent, an answer, or the end of a command that its agent started. Once it's back, all of that continues by itself. If something was missed, the agent is told once, at once or together with your message, and decides what is still worth doing. If nothing was, it isn't woken. A [settled thread](threads.md#settle-a-thread) is left in peace the same way.
+
+A project also settles by itself:
+
+- **When its work is done:** once all its pull requests are merged or closed, and nothing else happens there for an hour. Choose **At once**, **After an hour**, **After a day** or **Never**.
+- **After 7 days** without anything new. A project that never had a thread or another project in it stays, and so does one with an automation that is on: it only settles when you settle it.
+
+Change both in **Settings → General**, for a zone, or for one project. They also count for its threads and for all projects inside it.
+
+**While it waits to settle,** a project whose work is done is dimmed and below the others, with a line such as "#1438 merged · settles in 40m". On a phone, the pull request stands at the end of that line, and the words are only "settles in 40m". You can still use it like any other. **Settle** doesn't wait, and **Keep open** ends it for this time, as does writing there. **Settled** then says why it went.
+
+**Rows don't move under your hand.** A project goes down or leaves the list only while your pointer isn't over the list and you aren't in that project. On a phone, that happens when you come back to the list. A project inside another one goes down there, and what it is in settles only after it. A pinned one stays as it is.
+
+**To keep one project in the list**, choose **Do not settle** in its menu. It then only settles when you settle it, and stays where it is in the list, unlike a pinned one. The check stays until you take it off, also after you've settled the project yourself. It's for this project alone: its threads and projects inside it still settle. A project that contains one with the check stays in sight with it.
+
+Only pull requests that the project worked on count: an agent opened one, worked on its branch, or you linked it. One that an agent only mentions, reads or waits for doesn't.
+
+**What keeps a project open** although its pull requests are done. Its row says so, such as "#1438 merged · needs your answer", and stays in its place:
+
+- an answer you haven't read, a question, or a last turn that failed
+- an agent that works or waits, or something planned, such as an automation
+- a pin or a snooze
+- a sandbox with changes that aren't committed, or commits that are nowhere else. Loft looks when the sandbox goes to sleep, so while it's awake, the row says "sandbox not checked yet". Only the project's [folders](#folders) there count, once it has any, and only repositories with a remote that aren't in a temporary folder. A sandbox that another open project works in too keeps neither of them open
+
+Once that is over, the project settles by itself, at the latest after the wait.
+
+**A project that only holds others** stays in the list as long as one of them does. Once all of them are settled, it settles too, 7 days after you last wrote in it or in one of them.
+
+**You have the last word.** If you reopen a project or write in it, the pull requests that were done before no longer settle it. It then settles after another pull request, or after the days.
+
+## Delete and restore
+
+Deleting a project stops its agents and terminals and hides it at once. For 30 days you can bring it back under **Recently deleted** on the page Projects: its threads, files, memories, credentials and automations return, but what was stopped stays stopped.
+
+If there are projects inside, Loft asks whether they go too or move up one level.

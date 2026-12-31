@@ -1,0 +1,139 @@
+# How the app behaves
+
+The rules that hold in the whole app: where tabs open, what moves, what is kept, and how a page of the settings is made. For the words, see [CONTEXT.md](../../CONTEXT.md).
+
+## Nothing moves by itself
+
+- News comes as a toast or an overlay, never as a row that pushes others away.
+- A banner above the message field is there only if somebody has to decide or act, or if something is wrong.
+- A button that was pressed shows it's busy in its own place. A dialog stays until the page behind it shows the result.
+- When something is dragged, the empty place moves at once, and a copy follows the pointer. A line shows where it will land only within a text.
+- **In the sidebar, a drop does one of two things**: in the middle half of a row the project goes inside, and nothing moves, and at the edges it is put in order. `sidebar/dropPlaces.ts` decides by where rows are once they have given way, never by where they are seen on the way: a row that gives way would change what is under the pointer, and come and go.
+- **No press counts for something else than was meant.** The buttons that answer a request do nothing for 0.4 seconds after they came, changed or moved, and each press that is taken away begins that time anew (`useMeantPresses.ts`). What gives leave or declines never comes under the finger that just pressed another button.
+- What is asked for beside a page has its place from the first frame on, or stands behind all that is there already.
+- With calm motion (`data-calm`), everything is just there.
+- What moves without an end changes only `transform`, `opacity` or `filter`, and never the same one twice on one element. Anything else, and any motion of an `<svg>` itself, makes the page work for each frame for as long as an agent does. `endlessMotion.test.ts` looks at the style sheets.
+
+## Where tabs open
+
+`placeOf` in `client/src/tabs/placement.ts` decides for every tab:
+
+1. If it's already open, it comes to the front.
+2. Otherwise it opens in the area of its kind: main, side or bottom. Loft makes one group for each, and only the person makes more.
+3. If the person has moved a tab of this kind, that place counts, in this project. Threads always open among the threads.
+4. Then **Settings → Panels**, then what the kind says of itself.
+
+A **preview** is replaced by the next one, until it's kept or written in. `Alt` opens to the side, `Mod` behind.
+
+**Agents never change what the person is looking at.** They use `offer`, and it opens in the background with a dot, unless the person chose something else in **Settings → Panels**. Use `open` only for something that was pressed.
+
+`client/src/tabs/room.ts` shares the space. If there isn't enough, the side gives way first and the thread last. Phone and computer have the same arrangement: what has no room is only hidden.
+
+The eight projects opened last stay in memory, hidden. On a phone it's three. None of their effects run meanwhile. So whatever a tab does belongs into effects, and whatever it must remember into state or a store.
+
+**The three projects left last go on** for five minutes, so that going back to them is instant. On a phone it's one. Their visible tabs still draw what comes, but nobody sees them. So an effect that touches the page, such as the address, must ask `useIsHere`. Commands and popups already do. Tabs that cost more, such as terminals and those of plugins, sleep at once: `goesOn` in `DockTab.ts`.
+
+They are hidden by `content-visibility`, so the browser leaves out most of the work. In the desktop app with Electron 45 or 46 that ends the page, so there it's `visibility`: `canSkipHidden` in `Host.ts`.
+
+**A project is made ready while the mouse is down on a link to it**, behind what is shown. The person may still let go elsewhere, and then never was there. So whatever takes the focus or a key, counts something as read or saves what they did must ask `useIsSeen`, which waits until the project is shown.
+
+**A closed tab can come back.** `useCloseTab.ts` notes what a person closes, 25 tabs for each project, and `useReopenTab.ts` passes over what is gone: a shell, a draft that was sent, a thread that is elsewhere. What is only taken away, as by `Mod+J`, isn't noted.
+
+**A new kind of tab** needs a line in `KINDS` and `LABELS` of `tabKinds.ts`, and a file in `components/dock/tabs`. The types ask for the rest.
+
+## Pages of the app
+
+`components/frame/appRows.ts` has all of them, those of plugins too, with where each is by default: always shown, behind **Show more**, or hidden. The sidebar, the bar of a phone and the top of its settings are drawn from that and from what the person has changed (`sidebar/rows`, a preference).
+
+- **Only what differs from the default is kept.** So a new page comes to its default place, and one whose plugin is off is where it was once that runs again.
+- **The page one is on is in the sidebar**, whether its row is folded away or hidden.
+- **They are dragged among themselves only.** Pages and projects have a `DndContext` each, so neither gets into the other. **Show more** is one of the rows in order (`SHOW_MORE`): what is put after it is behind it. Over **New** and **Search** a page goes to the top, and more than a row away from all of these nothing moves.
+- **Whatever dragging does, `rowMenu.ts` does too**, for the keyboard and for a phone, where no page is dragged. It tells a screen reader where the row is then.
+- **A row whose plugin hasn't started yet** has an outline in its place, so nothing shifts as it comes.
+- **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest.
+- **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
+- A page that was in the settings before is found by `movedTo.ts`, so old links work, and the search of the settings still has it.
+
+## What is kept
+
+The server keeps what a person left open, chose, scrolled to and half wrote, per project. So it's the same after a reload and in another browser.
+
+```tsx
+const [state, setState] = useView("state", Schema.Literals(["open", "closed"]), "open"); // this tab
+const [wrap, setWrap] = usePreference("changes/wrap", Schema.Boolean, true); // everywhere
+const [draft, setDraft] = useDraft(`comment ${id}`, Schema.String); // until it is `undefined`
+```
+
+- Scroll positions are kept by the row or line, not in pixels, so they fit any window.
+- The last change wins. Only a draft written in two places without a connection is kept twice.
+- What is typed and not kept is asked about before the page goes. Forms of `@loft/ui/dialogs` do it themselves, other fields with `useUnsaved`.
+
+## Settings
+
+A setting says how Loft behaves. What one works with or looks at, such as projects, environments, memory and usage, has a page of the app instead. What is set once stays here, so the keychain, zones and permissions do.
+
+Every page is made of `SettingsSection`, `SettingsRow` and `Things`, those of plugins too. **The search draws all pages and hides what doesn't match**, so what can be found is what can be read:
+
+- `words` adds what people might call something. `says` adds text the page doesn't show.
+- Never put a secret into either.
+- A component with a filter of its own asks `useIsSearched()`.
+
+```tsx
+const PARTS = settingsParts({
+  tokens: { title: "API tokens", description: "For scripts.", words: "bearer key" },
+});
+
+<SettingsSection {...PARTS.tokens}>…</SettingsSection>;
+```
+
+`settingsPages.test.ts` draws every page and fails for a row that isn't found.
+
+A part that differs by zone has `isByPlace`. Each value says where it's from. Changes are saved at once, and only what differs is sent.
+
+## Lists to choose from
+
+What grows with what a person has, such as repositories, projects, people, labels, models or zones, is chosen in a list with a search in it. Where several make sense, as in a filter, one can choose several.
+
+- **`Select`** is for one, **`SelectSeveral`** for any number. Both get the search by themselves once they have more than ten choices, which is what is in sight without scrolling. On a phone that list comes from below, and its keyboard only once the search is touched.
+- **`PickerField`** is for a list that is more than its choices: folders to go into, or names that are asked for as one types.
+- **`OneOf`**, **`Chips`** and `Segments` show all there is, so they are only for what never grows.
+- **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues and Sandboxes are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
+
+## Themes
+
+A theme is data (`domain/src/Theme.ts`): fonts, sizes, and two palettes. `propertiesOf` in `themeProperties.ts` turns it into CSS properties on `<html>`, and React draws nothing for it.
+
+- Use `dark:` and `motion-reduce:`, which follow Loft's settings, not the system's.
+- A new value goes into `Look`, all built-in themes, `propertiesOf`, `theme.css`, and a control on the page. `theme.test.ts` fails if `theme.css` and `propertiesOf` differ.
+- Where things are closed, left or right, is for `closes-left:` to say.
+
+## What lies over what
+
+Parts of a page go up to `z-40`, dialogs have `z-50`, and menus, tooltips, what is dragged and toasts lie over those.
+
+A popup, a dialog or anything else that covers a part of the page has `isolate`, which makes it a layer. `scrollBars.ts` puts the scrollbar of what scrolls into the nearest layer around it. Without `isolate`, a popup covers its own scrollbar.
+
+## Selecting, and menus
+
+`selecting.css` says what can be selected: what is read can, and what is pressed can't. `ContextMenu` goes by it. A finger that stays on a text selects it, and the system's menu comes. On a row, ours does. So whatever a menu on a text offers has to be reachable by a button, too.
+
+## Threads
+
+- **Rows keep their name** when live text becomes a stored item, so nothing blinks. Names are made in `timeline/rowId.ts` alone and never change, because the server stores them.
+- **Text that streams** arrives in lumps. `ui/src/text/pace.ts` shows it evenly, at most 300 ms late. It stands on the page in short pieces (`pieces.ts`), so a selection in it stays while more is written.
+- **The end is followed** by `holdAnchor.ts`, which lets go as soon as somebody scrolls up or selects something. Whatever scrolls a thread goes through it.
+- **What is in sight goes one way** while the end is followed: up, as more comes. What is last stays where it is, whatever folds or comes above it (`lastMark.ts`). A row that gets another height has to do so softly, with `easeHeight`: the scroll goes along with it, and glides after anything that comes at once.
+- **Nothing stays empty under the last row.** What gets shorter at the end takes the rest down with it, such as a card that was answered, or a thought that becomes one line. Where that happens at once there's room for a moment (`room.ts`), until all has gone down softly.
+- **A thread is opened as it is now.** If the lists say that more has happened in it than this device has, the page waits for the server, up to 0.4 seconds, and shows all of it in one go, with the cards of what waits in it. What still comes right after that was there before, so it's put in its place at once.
+
+- **A question of an agent is Markdown.** Its first paragraph is the title, and the rest is cut or folded with a button that says so (`QuestionText.tsx`). It's drawn with `showsHidden`, so characters that nobody sees stand there as signs, also those written as `&#8203;`. Labels of choices are plain text.
+
+## Glance
+
+The card is made of blocks, from the app and from plugins. A block with nothing to say isn't there. One that breaks says so in its place, and the others stay.
+
+A row that stands for something a message can mention has `onCarry`, and is dragged there as the browser drags files. Its handle orders the block, which may have several rows, so these are two gestures. A popup that something is dragged out of lets the pointer through until that ends.
+
+## Where a component belongs
+
+If it knows nothing of the app, it goes into `packages/ui`: it's given what it shows, and tells what was done. Everything tied to data, routes or tabs is in the app.

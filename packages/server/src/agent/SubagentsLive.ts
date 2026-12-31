@@ -1,0 +1,324 @@
+import { ask } from "@loft/database/Store";
+import type * as Thread from "@loft/domain/Thread";
+import * as Tool from "@loft/engine/Tool";
+import * as Iso from "@loft/utils/Iso";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+
+import { History } from "../history/History.ts";
+import type { Question, Unanswered } from "../history/ThreadInbox.ts";
+import { finishedIn, lastWordOf } from "../threads/lastWord.ts";
+import { reportKey } from "../history/ThreadInbox.ts";
+import { scriptOf } from "../scripts/scriptCalls.ts";
+import { alongOf, Forwards } from "../threads/Forwards.ts";
+import { Threads } from "../threads/Threads.ts";
+import type { Reported } from "../threads/Threads.ts";
+import { ThreadEvents } from "../threads/ThreadEvents.ts";
+import { ThreadWakes } from "../threads/ThreadWakes.ts";
+import { ThreadServerStore } from "../mcp/ThreadServerStore.ts";
+import { Projects } from "../projects/Projects.ts";
+import { WORK } from "../starting/whoIsMeant.ts";
+import { GoingCalls } from "./GoingCalls.ts";
+import { Forward } from "./handingOn.ts";
+import { makeHolds } from "./holds.ts";
+import type { Hold } from "./holds.ts";
+import { isTasked } from "./role.ts";
+import { AT_ONCE, Subagents } from "./Subagents.ts";
+import { Started, startedOf } from "./starts.ts";
+
+/** How often an agent that only ended its turn is asked whether it is done, for one thing that it was asked. */
+const MOST_ASKED = 2;
+const GO_ON =
+  "Your turn has ended, but another agent still waits for your answer, and Loft knows of nothing to come that this answer waits for. If the work is not done, go on with it now. If it is, or if you cannot go on without something, call `finish` with all that was asked for.";
+const UNSAID = "[It did not say whether it is done.]";
+/** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
+const TOO_LONG = 2 * 3_600_000;
+
+export const makeSubagents = Effect.fn("makeSubagents")(function* () {
+  const { wake, stop } = yield* ThreadWakes;
+  const events = yield* ThreadEvents;
+  const going = yield* GoingCalls;
+  const forwards = yield* Forwards;
+  const threads = yield* Threads;
+  const projects = yield* Projects;
+  const history = yield* History;
+  const connected = yield* ThreadServerStore;
+  const holdsOf = yield* makeHolds;
+
+  /** Stops it without a word to the parent. */
+  const stopQuietly = Effect.fnUntraced(function* (parent: Thread.ThreadId, id: Thread.ThreadId) {
+    // The answer to the last task the parent gave, which it gets once however often the subagent runs.
+    const task = yield* threads.lastTask(id);
+    if (task !== undefined) {
+      yield* threads.withhold(parent, reportKey(task));
+    }
+    yield* stop(id);
+  });
+
+  const tools: Subagents["Service"]["tools"] = Effect.fnUntraced(function* (
+    { id: parentId, projectId },
+    { forChild, take },
+  ) {
+    // A script may start several at once, which must count each other.
+    const starting = yield* Semaphore.make(1);
+    return [
+      Tool.own({
+        name: "delegate",
+        description:
+          "Give a self-contained task to a subagent. It has the environments and the same `workspace` files you have, and works beside you: hand over large input and results as files there, and give parallel subagents different files, or a Git worktree each.",
+        input: Schema.Struct({
+          title: Schema.String.annotate({ description: "For the person, in a few words" }),
+          task: Schema.NonEmptyString,
+          forward: Forward,
+          ...WORK,
+          mcp_servers: Schema.optionalKey(
+            Schema.Array(Schema.String).annotate({
+              description: "Of those that you have connected with `connect_mcp`, the names of what it is to have too",
+            }),
+          ),
+          with_conversation: Schema.optionalKey(
+            Schema.Boolean.annotate({
+              description:
+                "It knows all that was said and done here, where that is too much to repeat. It costs as much as reading that again",
+            }),
+          ),
+        }),
+        output: Started,
+        // The thread is found by the call, so a call that runs again starts no second one.
+        resumable: true,
+        run: Effect.fnUntraced(function* (
+          { title, task, forward, mcp_servers: given = [], with_conversation: isTold = false, ...asked },
+          call,
+        ) {
+          const { callId } = call;
+          // Asked again at every call: settings and providers change while the thread's session is open.
+          const { settings } = yield* Effect.orDie(projects.equipped(projectId));
+          const { work } = yield* forChild(asked, settings, callId);
+          const own = given.length === 0 ? [] : yield* ask(connected.ofThread(parentId));
+          const servers = own.filter(({ name }) => given.some((one) => one === name));
+          if (servers.length < new Set(given).size) {
+            return yield* Tool.failed(
+              `You have connected ${own.length === 0 ? "no MCP server" : `only these: ${own.map(({ name }) => name).join(", ")}`}. It has all others that you have anyway.`,
+            );
+          }
+          return yield* Semaphore.withPermits(
+            starting,
+            1,
+          )(
+            Effect.gen(function* () {
+              const siblings = yield* threads.children(parentId);
+              const working = siblings.filter((child) => child.state === "running" && child.parent?.callId !== callId);
+              if (working.length >= AT_ONCE) {
+                return yield* Tool.failed(`${AT_ONCE} subagents work already. Wait for one of them.`);
+              }
+              const isBegun = siblings.some((child) => child.parent?.callId === callId);
+              const handed = isBegun ? undefined : yield* take({ forward }, { threadId: parentId, callId });
+              const child = yield* Effect.orDie(
+                threads.createChild({
+                  parentId,
+                  callId,
+                  title,
+                  task,
+                  handed,
+                  work,
+                  knowsConversation: isTold,
+                  script: scriptOf(call),
+                }),
+              );
+              yield* Effect.forEach(servers, (one) => ask(connected.put({ ...one, threadId: child.id })), {
+                discard: true,
+              });
+              yield* wake(child.id);
+              return { value: startedOf(child.id), text: `Started subagent ${child.id}`, ...alongOf(handed) };
+            }),
+          );
+        }),
+      }),
+    ];
+  });
+
+  /** Tells who asked what comes of it, and answers whether that was new. */
+  const answer = Effect.fnUntraced(function* (to: Thread.ThreadId, messageId: string, report: Reported) {
+    const told = yield* threads.report(to, messageId, report);
+    if (told !== undefined && !told.isForScript) {
+      // Also if it is not new: the one before may have been stored without the database having said so.
+      yield* wake(to);
+      if (report.isThread === true) {
+        yield* events.publish({ _tag: "Wakes" });
+      }
+    }
+    return told?.isNew === true;
+  });
+  const answerQuestion = Effect.fnUntraced(function* (
+    question: Pick<Question, "id" | "askedBy">,
+    report: Pick<Reported, "handed" | "state" | "text" | "threadId" | "title">,
+  ) {
+    yield* answer(question.askedBy, question.id, { ...report, isThread: true });
+    yield* threads.settle(question);
+  });
+
+  /** An answer for one of those who asked: files are a project's own, so each gets its copies. */
+  const answerFor = Effect.fnUntraced(function* (
+    { id, title }: Pick<Thread.Thread, "id" | "title">,
+    { id: messageId, askedBy }: Pick<Unanswered, "askedBy" | "id">,
+    { state, text, handed: given }: Pick<Reported, "handed" | "state" | "text">,
+  ) {
+    const report = { threadId: id, title, state, text };
+    if (given === undefined || (yield* threads.wasSent(askedBy, reportKey(messageId)))) {
+      return report;
+    }
+    const { handed, missing } = yield* forwards.again(given);
+    const without = `\n\n[It could not be read any more, and is not here: ${missing.join(", ")}]`;
+    return {
+      ...report,
+      text: missing.length === 0 ? text : `${text}${without}`,
+      // What was said here is from this thread, for whoever is in another one.
+      handed: {
+        ...handed,
+        citations: handed.citations.map((one) => Object.assign({}, one, { thread: one.thread ?? title })),
+      },
+    };
+  });
+
+  /** Tells all of these the same. Answers nobody twice. */
+  const answerAll = Effect.fnUntraced(function* (
+    { id, title, parent, projectId }: Thread.Thread,
+    due: ReadonlyArray<Unanswered>,
+    answered: Pick<Reported, "handed" | "state" | "text">,
+  ) {
+    const told = new Set<Thread.ThreadId>();
+    for (const { id: messageId, askedBy, isTask } of due) {
+      const report = yield* answerFor({ id, title }, { id: messageId, askedBy }, answered);
+      if (isTask) {
+        const isNew = yield* answer(askedBy, messageId, parent === null ? { ...report, project: projectId } : report);
+        if (isNew) {
+          told.add(askedBy);
+        }
+      } else {
+        // The same answer twice would only make it wonder.
+        yield* told.has(askedBy)
+          ? threads.settle({ id: messageId })
+          : answerQuestion({ id: messageId, askedBy }, report);
+      }
+    }
+  });
+
+  /** Asks the agent of a thread whose answer waits for nothing whether it is done. Answers whether it goes on with that. */
+  const askToFinish = Effect.fnUntraced(function* ({ id, state }: Thread.Thread, messageId: string) {
+    const keys = Array.from({ length: MOST_ASKED }, (_, index) => `finish:${messageId}:${index + 1}`);
+    const sent = yield* Effect.forEach(keys, (key) => threads.wasSent(id, key));
+    const key = keys[sent.indexOf(false)];
+    if (key === undefined) {
+      return false;
+    }
+    // Another server may have asked it since.
+    if ((yield* Effect.orDie(threads.get(id))).state === state) {
+      yield* Effect.orDie(
+        threads.enqueue(id, { source: "loft", text: GO_ON, note: "Asked whether it is done", key, begins: true }),
+      );
+    }
+    if (state !== "running") {
+      yield* wake(id);
+    }
+    return true;
+  });
+
+  /** Tells whoever has waited for long what for, once: it may do something about it. */
+  const sayWaiting = Effect.fnUntraced(function* (
+    { id, title, state, parent }: Thread.Thread,
+    items: ReadonlyArray<Thread.Item>,
+    unanswered: ReadonlyArray<Unanswered>,
+    holds: (one: Unanswered) => ReadonlyArray<Hold>,
+  ) {
+    const since = items.at(-1)?.createdAt;
+    if (state === "running" || since === undefined || (yield* Clock.currentTimeMillis) - since < TOO_LONG) {
+      return;
+    }
+    for (const one of unanswered) {
+      const things = holds(one).map((hold) => `“${hold.name}” (since ${Iso.minute(hold.since)} UTC)`);
+      if (one.isForScript || things.length === 0) {
+        continue;
+      }
+      const report = {
+        threadId: id,
+        title,
+        state: "waiting" as const,
+        text: `It still waits for ${things.join(", ")}. Its answer comes to you all the same: go on without it, write to it, or stop it.`,
+        ...(parent === null ? { isThread: true as const } : {}),
+      };
+      const isNew = yield* threads.enqueue(one.askedBy, { source: "subagent", report, key: `still:${one.id}` }).pipe(
+        // Whoever asked is gone.
+        Effect.catchTag(["NotFound", "Rejected"], () => Effect.succeed(false)),
+      );
+      if (isNew) {
+        yield* wake(one.askedBy);
+        yield* events.publish({ _tag: "Wakes" });
+      }
+    }
+  });
+
+  const stopAll = Effect.fn("subagents.stopAll")(function* (parentId: Thread.ThreadId) {
+    const children = yield* threads.children(parentId);
+    yield* Effect.forEach(
+      children.filter((child) => child.state === "running" || going.hasSome(child.id)),
+      (child) => stopQuietly(parentId, child.id),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
+  return Subagents.of({
+    tools,
+    report: Effect.fn("subagents.report")(function* (thread: Thread.Thread, failed: boolean) {
+      const { id } = thread;
+      // One that it was not given yet is answered later, unless nothing goes on here.
+      const unanswered = (yield* threads.unanswered(id)).filter(({ isDelivered }) => isDelivered || failed);
+      if (unanswered.length === 0) {
+        // While a call goes on, its agent only waits for that.
+        return failed || !going.isAwaited(id);
+      }
+      const items = yield* threads.itemsAfter(id, 0);
+      const isDone = !failed && (yield* history.lastTurn(id)) === "done";
+      const isFinished = isDone && finishedIn(items) !== undefined;
+      const holds = failed || isFinished ? () => [] : yield* holdsOf(thread, { isStopped: !isDone });
+      const due = unanswered.filter((one) => holds(one).length === 0);
+      const [first] = due;
+      if (first === undefined) {
+        yield* sayWaiting(thread, items, unanswered, holds);
+        return false;
+      }
+      const isUnsaid = isDone && !isFinished && isTasked(thread);
+      if (isUnsaid && (yield* askToFinish(thread, first.id))) {
+        return false;
+      }
+      const { text, ...word } = lastWordOf(items, failed);
+      yield* answerAll(thread, due, { ...word, text: isUnsaid ? `${text}\n\n${UNSAID}` : text });
+      return true;
+    }),
+    neverBegan: Effect.fn("subagents.neverBegan")(function* (thread, report) {
+      yield* answerAll(thread, yield* threads.unanswered(thread.id), report);
+    }),
+    giveUp: Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
+      for (const { id, title } of yield* threads.some(ids)) {
+        for (const question of yield* threads.questions(id)) {
+          if (!ids.includes(question.askedBy)) {
+            const text = "It was deleted before it answered.";
+            yield* answerQuestion(question, { threadId: id, title, state: "stopped", text });
+          }
+        }
+      }
+    }),
+    stopFor: Effect.fn("subagents.stopFor")(function* (asker, { id, parent, startedBy }) {
+      for (const question of (yield* threads.questions(id)).filter(({ askedBy }) => askedBy === asker)) {
+        yield* threads.settle(question);
+      }
+      const isMine = parent?.threadId === asker || startedBy?.threadId === asker;
+      yield* Effect.all([isMine ? stopQuietly(asker, id) : stop(id), stopAll(id)], { concurrency: 2, discard: true });
+    }),
+    stopAll,
+  });
+});
+
+export const SubagentsLive = Layer.effect(Subagents, makeSubagents());

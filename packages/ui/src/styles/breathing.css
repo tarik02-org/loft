@@ -1,0 +1,24 @@
+/* How what is waited for moves, wherever its outline is drawn. The build puts this into the page itself as well, for the
+   outline that is there before any style sheet (`web/build/outlines.ts`), so it is plain CSS. */
+:root {
+  --breathe: breathe 2.4s ease-in-out 300ms infinite;
+}
+
+[data-calm] {
+  --breathe: none;
+}
+
+.breathes {
+  animation: var(--breathe);
+}
+
+/* Or it would be twice as pale. */
+.breathes .breathes {
+  animation: none;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}

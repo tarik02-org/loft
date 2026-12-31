@@ -1,0 +1,71 @@
+/* A window without a frame, see `titleBar.ts` in @loft/ui. All of its top drags it, but for what can be pressed there.
+   The system goes by where things are and not by what covers or cuts off what. Of two in one place it takes the one that
+   comes later in the page: so this comes before everything, and what is not to drag after it. */
+:root[data-title-bar] body::before,
+:root[data-title-bar] body::after {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--title-bar-height);
+  content: "";
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+
+/* And this after everything, so there is always a place to take hold of. On Windows, the first 8 of its 12 pixels resize a
+   window that is not maximized. It ends where the icons of our buttons begin. The height of the title bar has the zoom of
+   the page in it. */
+:root[data-title-bar] body::after {
+  height: calc(var(--title-bar-height) / 3);
+}
+
+:root[data-title-bar][data-is-dragging] body::before,
+:root[data-title-bar][data-is-dragging] body::after {
+  -webkit-app-region: initial;
+}
+
+/* Not what is in something that scrolls below the top: out of sight, it would still be in the way up there. */
+:root[data-title-bar]
+  :is(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    [contenteditable="true"],
+    [role="alertdialog"],
+    [role="dialog"],
+    [role="listbox"],
+    [role="menu"],
+    [role="separator"],
+    [tabindex="0"],
+    .dv-sash,
+    .dv-tabs-overflow-dropdown-root,
+    .dv-tabs-container
+  ):not(
+    :is(
+        .dv-render-overlay,
+        .dv-tabs-container,
+        [data-app-sidebar] nav,
+        [data-keeps-scroll],
+        [role="alertdialog"],
+        [role="dialog"],
+        [role="listbox"],
+        [role="menu"]
+      )
+      *
+  ) {
+  -webkit-app-region: no-drag;
+}
+
+/* These count as a whole, and what scrolls in them would have it from them. */
+:root[data-title-bar]
+  :is(.dv-tabs-container, [role="alertdialog"], [role="dialog"], [role="listbox"], [role="menu"])
+  > * {
+  -webkit-app-region: initial;
+}
+
+/* The window can be moved beside a dialog too, which keeps clear of the buttons. */
+:root[data-title-bar] [data-slot="dialog-viewport"] {
+  padding-top: calc(var(--title-bar-height) + var(--spacing));
+  -webkit-app-region: initial;
+}

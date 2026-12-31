@@ -1,0 +1,153 @@
+import { openApp } from "./app.ts";
+import { typeInto } from "./draw.ts";
+import { coding } from "./runningPlugin.ts";
+
+import { MadeLevelId } from "@loft/domain/LevelId";
+import type { Policy } from "@loft/domain/Policy";
+import { PolicyId } from "@loft/domain/Policy";
+import type { Settings } from "@loft/domain/Settings";
+import { changedBy } from "@loft/domain/SettingsChange";
+import { wordsAfter } from "@loft/domain/ToolWords";
+import type { ToolWords } from "@loft/domain/ToolWords";
+import { ZoneId } from "@loft/domain/Zone";
+import { flushSync } from "react-dom";
+import { beforeEach, expect, it } from "vite-plus/test";
+
+// What agents may do, as a person says it in the settings.
+
+const WORK = ZoneId.make("00000000-0000-4000-8000-0000000000aa");
+let settings: Settings = {};
+let policies: ReadonlyArray<Policy> = [];
+let words: ToolWords = { set: "code", categories: {}, tools: {} };
+
+const app = await openApp(["Tidewatch"], (server) => {
+  server.answer("zones.list", () => [{ id: WORK, name: "Work", isUsual: true, settings: {} }]);
+  server.answer("settings.get", () => settings);
+  server.answer("settings.change", (change) => {
+    settings = changedBy(settings, change);
+    return settings;
+  });
+  server.answer("levels.list", () => []);
+  server.answer("levels.create", ({ name, lines }) => ({
+    id: MadeLevelId.make("00000000-0000-4000-8000-0000000000cc"),
+    name,
+    lines,
+    replacedBy: null,
+  }));
+  server.answer("policies.list", () => policies);
+  server.answer("policies.create", ({ newId: _newId, ...wanted }) => {
+    const made = { ...wanted, id: PolicyId.make("careful") };
+    policies = [...policies, made];
+    return made;
+  });
+  server.answer("requests.byHand", () => []);
+  server.answer("plugins.watch", () => [
+    [
+      {
+        ...coding,
+        tools: [
+          {
+            set: "code",
+            tools: [
+              { name: "merge", category: "dangerous" },
+              { name: "comment", category: "write" },
+            ],
+          },
+        ],
+      },
+    ],
+  ]);
+  server.answer("tools.words", () => [words]);
+  server.answer("tools.say", (change) => {
+    words = { set: change.set, ...wordsAfter(words, change) };
+  });
+});
+
+const PRESSED = "button, [role=radio], [role=switch], [role=menuitem], [role=option], [role=combobox]";
+const nameOf = (one: HTMLElement) =>
+  one.getAttribute("aria-label") ?? (one.textContent === "" ? one.closest("label") : one)?.textContent;
+/** The newest of what is called so and can be pressed, on whatever lies in front. */
+const called = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>(PRESSED)].findLast(
+    (one) => !one.matches(":disabled") && nameOf(one) === name,
+  );
+const press = async (name: string) => {
+  await app.until(name, () => called(name) !== undefined);
+  flushSync(() => {
+    const found = called(name);
+    // The page of the tests has a label press what it is for once more, also where that has been pressed itself.
+    (found?.closest("label") ?? found)?.click();
+  });
+};
+const field = (selector: string) => document.querySelector<HTMLInputElement>(selector);
+const write = async (selector: string, text: string) => {
+  await app.until(selector, () => field(selector) !== null);
+  const found = field(selector);
+  if (found !== null) {
+    typeInto(found, text);
+  }
+};
+const sections = () => [...document.querySelectorAll("[role=dialog] section h2")].map((heading) => heading.textContent);
+
+/** The rows that are marked as the usual level. */
+const usual = () =>
+  [...document.querySelectorAll("[data-setting]")]
+    .filter((row) => row.textContent.endsWith("Default"))
+    .map((row) => row.getAttribute("data-setting"));
+
+beforeEach(async () => {
+  settings = {};
+  policies = [];
+  words = { set: "code", categories: {}, tools: {} };
+  window.history.pushState(null, "", "/");
+  app.server.tell("changes.watch", [["settings", "policies"]]);
+  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+});
+
+it("makes a policy of lines, for a place", async () => {
+  window.history.pushState(null, "", "/?settings=permissions");
+  await press("Add to Policies");
+  await write("input[name=name]", "Careful");
+  await press("Add a rule");
+  await write("input[aria-label='Search what the rule is about']", "merge");
+  await press("mergeTool of Coding");
+  await press("Everywhere");
+  await press("Work");
+  await press("Save");
+  await app.until("the policy", () => app.server.asked("policies.create").length === 1);
+  expect(app.server.asked("policies.create")).toMatchObject([
+    {
+      name: "Careful",
+      lines: [{ thing: { _tag: "Tool", tool: "code/merge" }, word: "ask" }],
+      holds: [{ _tag: "Zone", zoneId: WORK }],
+    },
+  ]);
+  await app.until("its row", () => document.querySelector("[data-setting=careful]") !== null);
+  expect(document.querySelector("[data-setting=careful]")?.textContent).toContain("Work");
+});
+
+it("marks the usual level where it is chosen, and has another become it", async () => {
+  window.history.pushState(null, "", "/?settings=permissions");
+  await app.until("the usual one", () => usual().join() === "work");
+  expect(sections()).not.toContain("Default level");
+  await press("Colleague");
+  await press("Default for new threads");
+  await press("Save");
+  await app.until("the other one", () => usual().join() === "colleague");
+  expect(settings.level).toBe("colleague");
+});
+
+it("says of a tool of a plugin what it is, and what agents may do with it", async () => {
+  window.history.pushState(null, "", "/?settings=plugins");
+  await press("More for Coding");
+  await press("Tools…");
+  await press("merge");
+  await press("Writing");
+  await app.until("the category", () => words.tools["merge"]?.category === "write");
+  await press("Never");
+  await app.until("the word", () => words.tools["merge"]?.word === "never");
+  // What the plugin says itself is nothing to keep.
+  await press("Dangerous");
+  await app.until("its own category", () => words.tools["merge"]?.category === undefined);
+  expect(words.tools).toEqual({ merge: { word: "never" } });
+});

@@ -1,0 +1,158 @@
+import type { Host, PullRequests } from "@loft/plugin-coding/contract/Adapters";
+import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
+import { accepted, answered } from "@loft/plugin-coding/contract/problem";
+import * as JsonText from "@loft/utils/JsonText";
+import * as UrlPath from "@loft/utils/UrlPath";
+import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+
+/**
+ * GitLab weighs a query before it answers, by how many of each it may find, and takes up to 250 of somebody who is signed
+ * in. This one is 138 with fifty, and a project by itself for each would be over that with a few.
+ */
+const QUERY = `
+  query ($projects: [String!], $numbers: [String!], $most: Int) {
+    projects(fullPaths: $projects, first: $most) {
+      nodes {
+        fullPath
+        mergeRequests(iids: $numbers, first: $most) {
+          nodes {
+            iid
+            state
+            draft
+            updatedAt
+            diffHeadSha
+            detailedMergeStatus
+            conflicts
+            approved
+            approvedBy(first: 20) { nodes { id } }
+            userNotesCount
+            headPipeline {
+              id
+              status
+              updatedAt
+              jobs(statuses: [FAILED], retried: false, first: 20) { nodes { id } }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+const AT_ONCE = 50;
+
+/** For how long a server is asked as before that does not know the query, as it may be a newer one by then. */
+const WITHOUT = Duration.toMillis(Duration.hours(1));
+
+const listOf = <Item extends Schema.Top>(item: Item) => Schema.Struct({ nodes: Schema.NullOr(Schema.Array(item)) });
+const Ids = Schema.NullOr(listOf(Schema.Struct({ id: Schema.String })));
+const Merge = Schema.Struct({
+  iid: Schema.String,
+  state: Schema.String,
+  draft: Schema.Boolean,
+  updatedAt: Schema.String,
+  diffHeadSha: Schema.NullOr(Schema.String),
+  detailedMergeStatus: Schema.NullOr(Schema.String),
+  conflicts: Schema.Boolean,
+  approved: Schema.Boolean,
+  approvedBy: Ids,
+  userNotesCount: Schema.NullOr(Schema.Int),
+  headPipeline: Schema.NullOr(
+    Schema.Struct({ id: Schema.String, status: Schema.String, updatedAt: Schema.String, jobs: Ids }),
+  ),
+});
+type Merge = typeof Merge.Type;
+const Answer = Schema.Struct({
+  data: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        projects: Schema.NullOr(
+          listOf(Schema.Struct({ fullPath: Schema.String, mergeRequests: Schema.NullOr(listOf(Merge)) })),
+        ),
+      }),
+    ),
+  ),
+  errors: Schema.optionalKey(Schema.Array(Schema.Struct({ message: Schema.String }))),
+});
+const readAnswer = HttpClientResponse.schemaBodyJson(Answer);
+
+/** GitLab finds out whether it can be merged only once somebody reads it by the REST API. */
+const UNKNOWN = new Set([null, "UNCHECKED", "CHECKING", "PREPARING", "APPROVALS_SYNCING"]);
+
+const idsOf = (list: typeof Ids.Type) => (list?.nodes ?? []).map(({ id }) => id).toSorted();
+const markOf = ({ approvedBy, headPipeline, ...merge }: Merge): string | null =>
+  UNKNOWN.has(merge.detailedMergeStatus)
+    ? null
+    : JsonText.of({
+        ...merge,
+        approvedBy: idsOf(approvedBy),
+        pipeline: headPipeline === null ? null : { ...headPipeline, jobs: idsOf(headPipeline.jobs) },
+      });
+
+type Marks = NonNullable<PullRequests["marks"]>;
+type Items = Parameters<Marks>[1];
+
+const keyOf = (repository: string, number: number | string) => `${repository.toLowerCase()}!${number}`;
+
+/** Asks for many merge requests at once, wherever they are, how each is as far as a look would tell. */
+export const makeMarks = (http: HttpClient.HttpClient): Marks => {
+  /** Until when in milliseconds, by the server and the token. */
+  const without = new Map<string, number>();
+
+  const ask = Effect.fnUntraced(function* ({ address, token }: Host, items: Items) {
+    const response = yield* HttpClientRequest.post(UrlPath.make`${UrlPath.raw(address)}/api/graphql`).pipe(
+      HttpClientRequest.bearerToken(token),
+      HttpClientRequest.bodyJsonUnsafe({
+        query: QUERY,
+        variables: {
+          projects: Arr.dedupe(items.map(({ repository }) => repository)),
+          numbers: Arr.dedupe(items.map(({ number }) => String(number))),
+          most: AT_ONCE,
+        },
+      }),
+      http.execute,
+      Effect.flatMap(accepted("GitLab")),
+    );
+    const { data, errors = [] } = yield* readAnswer(response).pipe(
+      Effect.catchTag("SchemaError", ({ message }) => new ForgeProblem({ reason: "Refused", detail: message })),
+    );
+    const projects = data?.projects?.nodes;
+    if (projects === undefined || projects === null) {
+      return yield* new ForgeProblem({ reason: "Refused", detail: errors.map(({ message }) => message).join(" ") });
+    }
+    // The same number may be in several of the projects, so there can be more than was asked for.
+    const marks = new Map(
+      projects.flatMap(({ fullPath, mergeRequests }) =>
+        (mergeRequests?.nodes ?? []).map((merge) => [keyOf(fullPath, merge.iid), markOf(merge)] as const),
+      ),
+    );
+    return items.map(({ repository, number }) => marks.get(keyOf(repository, number)) ?? null);
+  });
+
+  return Effect.fn("GitLab.marks")(function* (host, items) {
+    const now = yield* Clock.currentTimeMillis;
+    const key = JsonText.of([host.address, Redacted.value(host.token)]);
+    if ((without.get(key) ?? 0) > now) {
+      return items.map(() => null);
+    }
+    return yield* Effect.forEach(Arr.chunksOf(items, AT_ONCE), (some) => ask(host, some)).pipe(
+      Effect.map((all) => all.flat()),
+      answered("GitLab"),
+      Effect.catchIf(
+        ({ reason }) => reason === "Refused" || reason === "Forbidden" || reason === "Missing",
+        () =>
+          Effect.sync(() => {
+            without.set(key, now + WITHOUT);
+            return items.map(() => null);
+          }),
+      ),
+    );
+  });
+};

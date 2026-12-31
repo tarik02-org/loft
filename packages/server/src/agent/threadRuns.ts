@@ -1,0 +1,206 @@
+import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
+import type * as Thread from "@loft/domain/Thread";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FiberSet from "effect/FiberSet";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
+import * as References from "effect/References";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+
+import { Changes } from "../changes/Changes.ts";
+import { History } from "../history/History.ts";
+import { beginsTurn } from "../history/ThreadInbox.ts";
+import { Stopping } from "../site/Stopping.ts";
+import { ThreadEvents } from "../threads/ThreadEvents.ts";
+import { Threads } from "../threads/Threads.ts";
+import { AgentSessions } from "./AgentSessions.ts";
+import type { Delivery } from "./delivery.ts";
+import { makeWithFreshSession } from "./freshSession.ts";
+import { makeLeftStops } from "./leftStops.ts";
+import { Measuring } from "./Measuring.ts";
+import { makeRunCounts } from "./runCounts.ts";
+import { makeRunEnds } from "./runEnds.ts";
+
+/** Something in a run threw that nobody expected to. */
+class RunBroke extends Schema.TaggedError<RunBroke>()("RunBroke", { cause: Schema.Defect() }) {}
+
+const activeThreads = Metric.gauge("loft.runs.active", {
+  description: "Threads whose agent works on this server now, each once",
+});
+
+/** Runs of threads' agents, each from the message that woke it until nothing waits any more. */
+export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }: Pick<Delivery, "deliver">) {
+  const sessions = yield* AgentSessions;
+  const withFreshSession = yield* makeWithFreshSession;
+  const measuring = yield* Measuring;
+  const threads = yield* Threads;
+  const events = yield* ThreadEvents;
+  const history = yield* History;
+  const leftStops = yield* makeLeftStops;
+  const { isStopping } = yield* Stopping;
+  const { signal } = yield* Changes;
+  const runs = yield* FiberSet.make<void>();
+  /** What a server that stops does not begin waits for the next one, which finds it in the database. */
+  const unlessStopping = Effect.suspend(() => (isStopping() ? Effect.never : Effect.void));
+
+  /** Threads with runs: each message starts one, and they end together. */
+  const running = makeRunCounts();
+  /** Those with one that is on a session, and does not wait for the database to come back. */
+  const working = makeRunCounts();
+  /** Those whose session is open for one: not while it waits for another server, or for this one to stop. */
+  const active = makeRunCounts(activeThreads);
+  const { setState, sayState, giveUp, end, sayMissing, sayBroke, reportWaiting } = yield* makeRunEnds(working.has);
+
+  /** Hands over what waits, and sees it through. Whoever stored a message has written already that its thread works. */
+  const attempt = Effect.fnUntraced(function* (id: Thread.ThreadId, isShown: boolean) {
+    let stops = 0;
+    /** Since before the session was asked for: a person's stop holds what waits, though it was read here before. */
+    const isStopped = () => sessions.stops(id) !== stops;
+    yield* withFreshSession(
+      id,
+      Effect.fnUntraced(function* (session) {
+        yield* isShown ? sayState(id, "running") : setState(id, "running");
+        if (yield* leftStops.take(id)) {
+          yield* session.stop;
+          // It writes down that the turn was stopped.
+          yield* session.recovery;
+          if (!(yield* threads.pending(id)).some(beginsTurn)) {
+            return false;
+          }
+        }
+        yield* session.hurry;
+        const isStale = yield* Semaphore.withPermits(session.delivering, 1)(deliver(id, session, isStopped));
+        yield* session.settled;
+        return isStale;
+      }, active.during(id)),
+      Effect.andThen(
+        unlessStopping,
+        Effect.sync(() => {
+          stops = sessions.stops(id);
+        }),
+      ),
+    );
+  });
+
+  /** Whether the session of a run that failed is as good as before, with all that goes on there. */
+  const staysOpen = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    error: { readonly _tag: string } & Partial<Record<"cause", unknown>>,
+  ) {
+    // The one that took its place is as good as any.
+    if (error._tag === "SessionReplaced") {
+      return true;
+    }
+    // Where only this run did not reach the database, the session outlasts that by itself. One that broke says so itself.
+    return error._tag !== "EngineFailed" && isOutage(error) && (yield* sessions.held(id)) !== undefined;
+  }, Effect.scoped);
+
+  const runHere = Effect.fn("AgentRunner.run")(
+    function* (id: Thread.ThreadId) {
+      const work = yield* threads.workOf(id);
+      let { isShown } = work;
+      let isDone = !work.isUnfinished;
+      if (!isDone && work.standsIn) {
+        yield* Effect.orDie(threads.goBack(id));
+      }
+      while (!isDone) {
+        // Again also where another model goes on, as whoever asked the first one has got as little from it.
+        if (!work.hasAnswered) {
+          yield* events.publish({ _tag: "Begun", threadId: id });
+        }
+        const isFailed = yield* Effect.gen(function* () {
+          yield* attempt(id, isShown);
+          return (yield* history.lastTurn(id)) === "failed";
+        }).pipe(
+          working.during(id),
+          Effect.catchTag("HandoverStopped", () => Effect.as(sessions.drop(id), false)),
+        );
+        yield* isFailed ? Effect.logWarning("A run ended without an answer") : Effect.logInfo("A run ended");
+        isShown = false;
+        const goesOn = isFailed && (yield* Effect.orDie(threads.fallBack(id, () => working.has(id))));
+        isDone = !goesOn && (yield* end(id, isFailed ? "failed" : "idle"));
+      }
+    },
+    // Whatever broke, nobody waits here to hear of it, and the thread must not look as if it still worked.
+    Effect.catchDefect((defect) => Effect.fail(new RunBroke({ cause: defect }))),
+    // A failed session is dropped, so the next attempt opens it again from the database.
+    (effect, id) =>
+      Effect.tapError(effect, (error) =>
+        Effect.flatMap(staysOpen(id, error), (stays) => (stays ? Effect.void : sessions.drop(id))),
+      ),
+    // An outage is waited out, and does not count as an attempt. Nor does what it does to the others on a session.
+    Effect.retry({ while: (error) => isOutage(error) || error._tag === "SessionReplaced", schedule: OUTAGE }),
+    Effect.retry({
+      while: (error) => error._tag !== "LeaseLost" && error._tag !== "EngineMissing",
+      times: 3,
+      schedule: Schedule.exponential(Duration.seconds(1)),
+    }),
+    (effect, id) =>
+      effect.pipe(
+        Effect.catchTags({
+          EngineMissing: (missing) => throughOutages(Effect.orDie(sayMissing(id, missing))),
+        }),
+        // The thread is another server's: its state is not ours to change.
+        Effect.as(true),
+        Effect.catchTag("LeaseLost", () => Effect.succeed(false)),
+        Effect.catch((error) =>
+          Effect.logError("A run broke", { error }).pipe(
+            Effect.andThen(sayBroke(id, error)),
+            Effect.andThen(throughOutages(giveUp(id))),
+            Effect.as(true),
+          ),
+        ),
+      ),
+  );
+  /** Here, or by the server that has the thread. Once that gives it away, what is left to do is done here. */
+  const run = (id: Thread.ThreadId, isAsked: boolean) =>
+    Effect.gen(function* () {
+      if (yield* runHere(id)) {
+        return;
+      }
+      if (!isAsked) {
+        yield* signal({ kind: "wake", id });
+      }
+      yield* Effect.andThen(throughOutages(sessions.free(id)), runHere(id)).pipe(
+        Effect.repeat({ until: (done) => done }),
+      );
+    }).pipe(running.during(id));
+
+  /** With a trace of its own, as it goes on long after whoever woke the thread was answered. */
+  const followed = Effect.fnUntraced(function* (id: Thread.ThreadId, isAsked: boolean) {
+    const span = yield* Effect.orDie(Effect.currentSpan);
+    const names = { threadId: id, runId: span.spanId };
+    yield* Effect.annotateCurrentSpan({ "loft.thread.id": id, "loft.run.id": span.spanId });
+    yield* measuring.during(id, { span, names }, Effect.annotateLogs(run(id, isAsked), names));
+  });
+  const begin = (id: Thread.ThreadId, isAsked: boolean): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (isStopping()) {
+        // Another server may be there already. If not, the next one finds it in the database.
+        return yield* isAsked ? Effect.void : signal({ kind: "wake", id });
+      }
+      const by = yield* Effect.option(Effect.currentSpan);
+      const links = Option.toArray(by).map((span) => ({ span, attributes: {} }));
+      const own = followed(id, isAsked).pipe(
+        Effect.withSpan("agent run", { root: true, links }),
+        // Nor do its logs belong to a request or a plugin.
+        Effect.provideService(References.CurrentLogAnnotations, {}),
+      );
+      return yield* Effect.asVoid(FiberSet.run(runs, own));
+    });
+
+  return {
+    wake: (id: Thread.ThreadId) => begin(id, false),
+    /** The same, as another server asks for it, which waits for the thread as well. */
+    wakeAsked: (id: Thread.ThreadId) => begin(id, true),
+    reportWaiting,
+    /** Whether there is a run, also one that waits for the database to come back. */
+    isRunning: running.has,
+    /** Whether one is on a session. */
+    isWorking: working.has,
+  };
+});
+export type ThreadRuns = Effect.Success<ReturnType<typeof makeThreadRuns>>;

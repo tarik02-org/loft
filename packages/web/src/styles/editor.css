@@ -1,0 +1,61 @@
+/* What the library of the message field needs. It would put this into the page by itself, and take it out again with the
+   last field: with each of both the browser works out the styles of all of the page. */
+.ProseMirror {
+  position: relative;
+  overflow-wrap: break-word;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+
+  [contenteditable="false"] {
+    white-space: normal;
+  }
+
+  [contenteditable="false"] [contenteditable="true"],
+  pre {
+    white-space: pre-wrap;
+  }
+}
+
+img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+
+  &::after {
+    display: block;
+    position: absolute;
+    top: -2px;
+    width: 20px;
+    border-top: 1px solid black;
+    content: "";
+    animation: ProseMirror-cursor-blink 1.1s steps(2, jump-none) infinite;
+  }
+
+  .ProseMirror-focused & {
+    display: block;
+  }
+}
+
+@keyframes ProseMirror-cursor-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+.ProseMirror-hideselection * {
+  caret-color: transparent;
+
+  &::selection {
+    background: transparent;
+  }
+}

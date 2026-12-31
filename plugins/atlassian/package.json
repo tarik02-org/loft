@@ -1,0 +1,35 @@
+{
+  "name": "@loft/plugin-atlassian",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@distilled.cloud/confluence": "catalog:",
+    "@distilled.cloud/jira": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-coding": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:",
+    "mdast-util-gfm-strikethrough": "catalog:",
+    "mdast-util-gfm-table": "catalog:",
+    "mdast-util-gfm-task-list-item": "catalog:",
+    "mdast-util-to-markdown": "catalog:",
+    "react": "catalog:",
+    "remark-gfm": "catalog:",
+    "remark-parse": "catalog:",
+    "unified": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/mdast": "catalog:",
+    "@types/react": "catalog:"
+  }
+}

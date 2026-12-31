@@ -1,0 +1,241 @@
+@font-face {
+  font-family: Inter;
+  src: url("../../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+.scene {
+  --bar: #eef1f1;
+  --field: #ffffff;
+  --words: #46514f;
+  --line: rgb(20 40 40 / 16%);
+  --shadow: rgb(20 50 60 / 26%);
+  --from: #dcebec;
+  --to: #f3ede2;
+  --metal: #959c9a;
+  --ink: #101615;
+  font:
+    13px/1 Inter,
+    sans-serif;
+  color: var(--words);
+}
+.scene.dark {
+  --bar: #1a2020;
+  --field: #0e1313;
+  --words: #aab5b2;
+  --line: rgb(220 240 240 / 15%);
+  --shadow: rgb(0 0 0 / 62%);
+  --from: #12262b;
+  --to: #1d1a24;
+  --metal: #7b8381;
+  --ink: #eef3f2;
+}
+body {
+  background: none;
+}
+/* It has no place of its own, so that each figure begins with a whole pixel. */
+svg[hidden] {
+  display: none;
+}
+figure {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  /* Where the curtain between the two themes is, at the top and at the foot. */
+  --top: 1000px;
+  --foot: 712px;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, var(--from), var(--to));
+  color: var(--words);
+  font:
+    13px/1 Inter,
+    sans-serif;
+}
+.scene + .scene {
+  clip-path: polygon(var(--top) 0, 100% 0, 100% 100%, var(--foot) 100%);
+}
+.edge {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(255 255 255 / 70%), rgb(255 255 255 / 45%));
+  clip-path: polygon(
+    calc(var(--top) - 1px) 0,
+    calc(var(--top) + 1px) 0,
+    calc(var(--foot) + 1px) 100%,
+    calc(var(--foot) - 1px) 100%
+  );
+}
+.device {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  overflow: hidden;
+  background: var(--bar);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 30px 70px -14px var(--shadow),
+    0 6px 18px -6px var(--shadow);
+}
+.device img {
+  display: block;
+  width: 100%;
+}
+.mac {
+  border-radius: 12px;
+}
+.windows {
+  border-radius: 8px;
+}
+.mac > .buttons {
+  position: absolute;
+  left: 14px;
+  top: 11px;
+  display: flex;
+  gap: 9px;
+}
+.mac > .buttons i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #f2635a;
+}
+.mac > .buttons i:nth-child(2) {
+  background: #f3bd3f;
+}
+.mac > .buttons i:nth-child(3) {
+  background: #4fbf57;
+}
+.windows > .buttons {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: flex;
+}
+/* As large as the page beside them, which is drawn smaller than it is. */
+.windows > .buttons,
+.mac > .buttons {
+  zoom: var(--by, 1);
+}
+.windows > .buttons svg {
+  width: 46px;
+  height: 36px;
+  padding: 13px 18px;
+  overflow: visible;
+  fill: none;
+  stroke: currentcolor;
+}
+.browser {
+  border-radius: 12px;
+}
+.browser > .address {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 46px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.browser > .address svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.browser > .address span {
+  flex: 1;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: var(--field);
+}
+/* In points of a phone of today, whose screen has 402 × 874 of them. All its corners have the same middle. */
+.phone {
+  zoom: var(--by);
+  left: calc(var(--x) / var(--by));
+  top: calc(var(--y) / var(--by));
+  width: 432px;
+  padding: 3px;
+  overflow: visible;
+  border-radius: 77px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--metal), white 30%),
+    var(--metal) 12% 88%,
+    color-mix(in oklab, var(--metal), black 25%)
+  );
+  box-shadow:
+    0 30px 70px -14px var(--shadow),
+    0 6px 18px -6px var(--shadow);
+}
+.phone::before,
+.phone::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -2px;
+  width: 2px;
+  height: 100%;
+  --key: linear-gradient(color-mix(in oklab, var(--metal), black 25%) 0 0) no-repeat;
+  background:
+    var(--key) 0 188px / 2px 34px,
+    var(--key) 0 248px / 2px 64px,
+    var(--key) 0 330px / 2px 64px;
+}
+.phone::after {
+  left: 100%;
+  background: var(--key) 0 278px / 2px 104px;
+}
+.bezel {
+  padding: 12px;
+  border-radius: 74px;
+  background: #000;
+}
+.screen {
+  position: relative;
+  height: 874px;
+  overflow: hidden;
+  border-radius: 62px;
+  color: var(--ink);
+}
+.status {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 125px 1fr;
+  place-items: center;
+  height: 64px;
+  font-size: 17px;
+}
+.status b {
+  font-weight: 600;
+}
+.status i {
+  width: 125px;
+  height: 37px;
+  border-radius: 99px;
+  background: #000;
+}
+.status svg {
+  width: 77px;
+  height: 13px;
+  fill: currentcolor;
+}
+.home {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 140px;
+  height: 5px;
+  margin-left: -70px;
+  border-radius: 99px;
+  background: var(--ink);
+}

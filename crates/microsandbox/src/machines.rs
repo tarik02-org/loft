@@ -1,0 +1,571 @@
+//! What becomes of the machines. One that sleeps is a file, `asleep/<name>.msb`: its disk, its memory and what ran in
+//! it. The file is there before the machine goes, and goes once the machine is there again. So whenever this program is
+//! cut off, one of both is whole, and a machine that is there counts for more than a file.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use futures_util::future::join_all;
+use loft_resident::vitals;
+use serde::{Deserialize, Serialize};
+use tokio::sync::OwnedMutexGuard;
+
+use crate::library::{Change, DISK, Library, Most, Result, Status, fitting, missing, unavailable};
+use crate::protocol::{Cost, Kept, MachineId, MachineProblemEncoded, MachineState, NewMachine, Reason, Together};
+use crate::system::taken;
+
+/// What another size may cost. With `Ask`, that is only answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum May {
+    Ask,
+    Live,
+    Restart,
+}
+
+const PREFIX: &str = "loft-";
+/// Without the file that says it, so that no machine is forgotten for good.
+const IDLE: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub fn name_of(id: &MachineId) -> String {
+    format!("{PREFIX}{}", id.as_str())
+}
+
+fn gone() -> crate::protocol::MachineProblemEncoded {
+    missing("The sandbox no longer exists")
+}
+
+fn bytes(gb: i64) -> u64 {
+    u64::try_from(gb).unwrap_or(0).saturating_mul(GB)
+}
+
+fn removed(done: io::Result<()>) -> Result<()> {
+    match done {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(unavailable(error)),
+        _ => Ok(()),
+    }
+}
+
+fn refuse(why: impl ToString) -> MachineProblemEncoded {
+    MachineProblemEncoded::new(Reason::Refused, why)
+}
+
+const GB: u64 = 1024 * 1024 * 1024;
+/// Of the drive, for as long as one that wakes is there twice.
+const TO_WAKE: u64 = 2 * GB;
+
+/// What a computer has for all machines together, where somebody else needs the rest of it.
+#[derive(Clone, Debug)]
+pub struct Bounds {
+    /// Where a person has said nothing.
+    pub usual: Together,
+    /// In bytes: so much of the drive stays free of new ones.
+    pub keeps_free: u64,
+}
+
+/// What a machine that is awake takes of what all have together. Memory is in MB.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Takes {
+    cpus: u32,
+    memory: u32,
+}
+
+/// One that is on its way counts as awake until this is dropped.
+struct Coming<'a> {
+    all: &'a Mutex<HashMap<String, Takes>>,
+    name: String,
+}
+
+impl Drop for Coming<'_> {
+    fn drop(&mut self) {
+        self.all
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.name);
+    }
+}
+
+/// How much of the disk all in a folder takes. What goes meanwhile is not counted.
+fn weight(folder: &Path) -> u64 {
+    let Ok(all) = std::fs::read_dir(folder) else { return 0 };
+    all.flatten()
+        .map(|one| match one.file_type() {
+            Ok(kind) if kind.is_dir() => weight(&one.path()),
+            Ok(kind) if kind.is_file() => taken(&one.path()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// What is known of the size of a machine beside what microsandbox knows. Of one from before this was kept, nothing is.
+#[derive(Default, Serialize, Deserialize)]
+struct Size {
+    cpus: Option<u8>,
+    /// How much memory it has, in MB, and with how much it was started: it never has less until it is started anew.
+    memory: Option<u32>,
+    started_with: Option<u32>,
+    most: Option<Most>,
+    disk: Option<u32>,
+    /// What it gets as it wakes, and whether it may be started anew for that.
+    due: Option<(Change, bool)>,
+}
+
+impl Size {
+    /// What another size costs one that runs.
+    fn cost(&self, Change { cpus, memory, disk }: Change, grows_disk_live: bool) -> Cost {
+        if disk.is_some() && !grows_disk_live {
+            return Cost::Restart;
+        }
+        let has_room = match (self.most, self.started_with) {
+            (Some(most), Some(least)) => {
+                cpus.is_none_or(|cpus| cpus <= most.cpus)
+                    && memory.is_none_or(|memory| (least..=most.memory).contains(&memory))
+            }
+            _ => cpus.is_none() && memory.is_none(),
+        };
+        if has_room { Cost::Live } else { Cost::Restart }
+    }
+}
+
+pub struct Machines<L> {
+    pub library: L,
+    asleep: PathBuf,
+    idle: PathBuf,
+    sizes: PathBuf,
+    turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    home: PathBuf,
+    /// Nothing on a server, whose machines may have all of it.
+    bounds: Option<Bounds>,
+    /// What a person has said for all of them.
+    together: Mutex<Option<Together>>,
+    coming: Mutex<HashMap<String, Takes>>,
+    /// Whether the computer is about to end, and no machine is to begin.
+    ends: AtomicBool,
+}
+
+impl<L: Library> Machines<L> {
+    /// In the folder of microsandbox, without what an end in the middle has left there.
+    pub async fn new(library: L, folder: PathBuf, bounds: Option<Bounds>) -> Result<Self> {
+        let (asleep, idle, sizes) = (folder.join("asleep"), folder.join("idle"), folder.join("sizes"));
+        for own in [&asleep, &idle, &sizes] {
+            std::fs::create_dir_all(own).map_err(unavailable)?;
+        }
+        for file in std::fs::read_dir(&asleep).map_err(unavailable)? {
+            let file = file.map_err(unavailable)?;
+            if file.file_name().to_string_lossy().contains(".tmp.") {
+                removed(std::fs::remove_file(file.path()))?;
+            }
+        }
+        for name in library
+            .names()
+            .await?
+            .iter()
+            .filter(|name| name.starts_with("archive-stage-"))
+        {
+            library.destroy(name).await?;
+        }
+        Ok(Self {
+            library,
+            asleep,
+            idle,
+            sizes,
+            turns: Mutex::default(),
+            home: folder,
+            bounds,
+            together: Mutex::default(),
+            coming: Mutex::default(),
+            ends: AtomicBool::default(),
+        })
+    }
+
+    /// What a person lets all of them have. Those that are awake stay so.
+    pub fn limit(&self, together: Together) {
+        *self.together.lock().unwrap_or_else(PoisonError::into_inner) = Some(together);
+    }
+
+    fn together(&self) -> Option<Together> {
+        let Bounds { usual, .. } = self.bounds.as_ref()?;
+        let said = (*self.together.lock().unwrap_or_else(PoisonError::into_inner)).unwrap_or(*usual);
+        Some(Together {
+            cpus: said.cpus.or(usual.cpus),
+            memory_mb: said.memory_mb.or(usual.memory_mb),
+            disk_gb: said.disk_gb.or(usual.disk_gb),
+        })
+    }
+
+    fn coming(&self) -> HashMap<String, Takes> {
+        self.coming.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Whether one may be awake with that beside the others. It counts as awake from here on.
+    async fn admit(&self, name: &str, cpus: Option<u8>, memory: Option<u32>) -> Result<Option<Coming<'_>>> {
+        if self.ends.load(Ordering::SeqCst) {
+            return Err(unavailable("The computer is shutting down"));
+        }
+        let Some(most) = self.together() else { return Ok(None) };
+        let own = Takes {
+            cpus: cpus.unwrap_or_default().into(),
+            memory: memory.unwrap_or_default(),
+        };
+        // Before the names: one that comes to be there meanwhile is seen here or there.
+        let mut awake = self.coming();
+        for name in self.library.names().await? {
+            // One that is paused has its memory too.
+            if let Some(Status::Running | Status::Paused) = self.library.status(&name).await? {
+                let Size { cpus, memory, .. } = self.size_of(&name);
+                awake.insert(
+                    name,
+                    Takes {
+                        cpus: cpus.unwrap_or_default().into(),
+                        memory: memory.unwrap_or_default(),
+                    },
+                );
+            }
+        }
+        let mut coming = self.coming.lock().unwrap_or_else(PoisonError::into_inner);
+        awake.extend(coming.clone());
+        awake.remove(name);
+        let sum = |part: fn(&Takes) -> u32| i64::from(awake.values().map(part).sum::<u32>() + part(&own));
+        let says = |what: &str, all: String, most: String| {
+            refuse(format!(
+                "The sandboxes awake there would have {all} {what} together, and the limit is {most}. One goes to sleep automatically when nothing runs there for a while"
+            ))
+        };
+        let (cpus, memory) = (sum(|one| one.cpus), sum(|one| one.memory));
+        if let Some(most) = most.cpus.filter(|most| cpus > *most) {
+            return Err(says("CPUs", cpus.to_string(), most.to_string()));
+        }
+        if let Some(most) = most.memory_mb.filter(|most| memory > *most) {
+            let gb = |mb: i64| format!("{} GB", (mb as f64 / 102.4).round() / 10.0);
+            return Err(says("of memory", gb(memory), gb(most)));
+        }
+        coming.insert(name.into(), own);
+        Ok(Some(Coming {
+            all: &self.coming,
+            name: name.into(),
+        }))
+    }
+
+    fn free(&self) -> u64 {
+        vitals::free(&self.home).unwrap_or(u64::MAX)
+    }
+
+    /// Whether there is room for a new one. It takes next to nothing at first, so this is about what is there already.
+    fn has_room_for_new(&self) -> Result<()> {
+        let (Some(bounds), Some(most)) = (&self.bounds, self.together()) else {
+            return Ok(());
+        };
+        if self.free() < bounds.keeps_free {
+            return Err(refuse(format!(
+                "Its drive is almost full: less than {} GB are free. Delete something there, or sandboxes that you no longer need",
+                bounds.keeps_free / GB
+            )));
+        }
+        if let Some(most) = most.disk_gb.filter(|most| weight(&self.home) >= bytes(*most)) {
+            return Err(refuse(format!(
+                "Its sandboxes take all of the {most} GB that they may have on its disk. Delete some that you no longer need"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Said before it is too late: one whose disk cannot be written any more may lose what it has.
+    pub fn trouble(&self) -> Option<String> {
+        let (bounds, most) = (self.bounds.as_ref()?, self.together()?);
+        let free = self.free();
+        if free < bounds.keeps_free {
+            return Some(format!(
+                "Its drive is almost full: {} GB are free. New sandboxes need {} GB, and those that are there fail once it is full",
+                free / GB,
+                bounds.keeps_free / GB
+            ));
+        }
+        if let Some(most) = most.disk_gb {
+            let used = weight(&self.home);
+            if used >= bytes(most) / 10 * 9 {
+                return Some(format!(
+                    "Its sandboxes take {} of the {most} GB that they may have on its disk",
+                    used / GB
+                ));
+            }
+        }
+        self.library.trouble()
+    }
+
+    /// Stops all that are awake, as the computer is about to end: their files are whole then. With `false` it does not after
+    /// all.
+    pub async fn end(&self, ends: bool) {
+        self.ends.store(ends, Ordering::SeqCst);
+        let Ok(names) = self.library.names().await else { return };
+        let stops = names.iter().filter(|_| ends).map(async |name| {
+            let status = self.library.status(name).await;
+            if let Ok(Some(Status::Paused)) = status {
+                self.library.resume(name).await?;
+            }
+            if let Ok(Some(Status::Running | Status::Paused)) = status {
+                self.library.stop(name).await?;
+            }
+            Ok::<_, MachineProblemEncoded>(())
+        });
+        for problem in join_all(stops).await.into_iter().filter_map(Result::err) {
+            eprintln!("Couldn't stop a sandbox: {}", problem.detail);
+        }
+    }
+
+    /// Whoever does something with a machine waits for who did so before.
+    async fn turn(&self, id: &MachineId) -> OwnedMutexGuard<()> {
+        let turn = {
+            let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+            // Only who has a turn or waits for one has a copy.
+            turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+            turns.entry(id.to_string()).or_default().clone()
+        };
+        turn.lock_owned().await
+    }
+
+    fn file(&self, id: &MachineId) -> PathBuf {
+        self.asleep.join(format!("{}.msb", name_of(id)))
+    }
+
+    /// Where the disks of all of them are.
+    pub fn folder(&self) -> &Path {
+        &self.asleep
+    }
+
+    /// Fails if it is not certain, as Loft gives up a machine that is gone.
+    pub async fn list(&self) -> Result<BTreeMap<String, MachineState>> {
+        // The files first: one that wakes meanwhile is seen twice, and never missed.
+        let mut found = BTreeMap::new();
+        for file in std::fs::read_dir(&self.asleep).map_err(unavailable)? {
+            let name = file.map_err(unavailable)?.file_name();
+            let id = name
+                .to_str()
+                .and_then(|name| name.strip_prefix(PREFIX)?.strip_suffix(".msb"));
+            if let Some(id) = id {
+                found.insert(id.to_owned(), MachineState::Asleep);
+            }
+        }
+        for name in self.library.names().await? {
+            let Some(id) = name.strip_prefix(PREFIX) else { continue };
+            let state = match self.library.status(&name).await? {
+                Some(Status::Running | Status::Paused) => MachineState::Awake,
+                Some(Status::Down) => MachineState::Stopped,
+                None => continue,
+            };
+            found.insert(id.to_owned(), state);
+        }
+        Ok(found)
+    }
+
+    pub async fn create(&self, new: &NewMachine) -> Result<()> {
+        let _turn = self.turn(&new.id).await;
+        let name = name_of(&new.id);
+        // Loft asks once more if it did not hear the answer.
+        match self.library.status(&name).await? {
+            Some(Status::Running) => return Ok(()),
+            Some(_) => self.library.destroy(&name).await?,
+            None => {}
+        }
+        let (cpus, memory) = (fitting(new.cpus)?, fitting(new.memory_mb)?);
+        self.has_room_for_new()?;
+        let _coming = self.admit(&name, Some(cpus), Some(memory)).await?;
+        std::fs::write(self.idle.join(&name), new.idle_seconds.to_string()).map_err(unavailable)?;
+        let most = self.library.server().with(cpus, memory);
+        let size = Size {
+            cpus: Some(cpus),
+            memory: Some(memory),
+            started_with: Some(memory),
+            most: Some(most),
+            disk: new.disk_mb.map(fitting).transpose()?,
+            due: None,
+        };
+        self.keep_size(&name, &size)?;
+        self.library.create(&name, new, most).await
+    }
+
+    /// Answers what that costs. If it is more than it may, nothing is changed.
+    pub async fn resize(&self, id: &MachineId, mut change: Change, may: May) -> Result<Cost> {
+        let _turn = self.turn(id).await;
+        let name = name_of(id);
+        let status = self.library.status(&name).await?;
+        if status.is_none() && !self.file(id).exists() {
+            return Err(gone());
+        }
+        let mut size = self.size_of(&name);
+        let disk = size.due.and_then(|(due, _)| due.disk).or(size.disk).unwrap_or(DISK);
+        if change.disk.is_some_and(|wanted| wanted < disk) {
+            return Err(MachineProblemEncoded::new(
+                Reason::Refused,
+                "A disk can't be made smaller",
+            ));
+        }
+        // Loft asks once more if it did not hear the answer.
+        change.disk = change.disk.filter(|wanted| *wanted > disk);
+        let cost = if status == Some(Status::Down) {
+            Cost::Live
+        } else {
+            size.cost(change, self.library.grows_disk_live())
+        };
+        if change == Change::default() || may == May::Ask || (cost == Cost::Restart && may == May::Live) {
+            return Ok(cost);
+        }
+        if status.is_none() {
+            let (before, may_restart) = size.due.unwrap_or_default();
+            let due = Change {
+                cpus: change.cpus.or(before.cpus),
+                memory: change.memory.or(before.memory),
+                disk: change.disk.or(before.disk),
+            };
+            size.due = Some((due, may_restart || cost == Cost::Restart));
+            self.keep_size(&name, &size)?;
+            return Ok(cost);
+        }
+        let _coming = if status == Some(Status::Down) {
+            None
+        } else {
+            self.admit(&name, change.cpus.or(size.cpus), change.memory.or(size.memory))
+                .await?
+        };
+        if status == Some(Status::Paused) {
+            self.library.resume(&name).await?;
+        }
+        let is_started = cost == Cost::Restart || status == Some(Status::Down);
+        self.change(&name, size, change, is_started).await?;
+        Ok(cost)
+    }
+
+    /// Of one that is there. `is_started`: it is started anew for it, now or when it is next.
+    async fn change(&self, name: &str, mut size: Size, change: Change, is_started: bool) -> Result<()> {
+        let most = is_started.then(|| {
+            let (cpus, memory) = (change.cpus.unwrap_or(1), change.memory.or(size.memory).unwrap_or(1));
+            // Of one from before, only microsandbox knows how large it is, and lets it have at least that.
+            size.most.unwrap_or(self.library.server()).with(cpus, memory)
+        });
+        let memory = self.library.resize(name, change, most).await?;
+        size.memory = Some(memory);
+        size.cpus = change.cpus.or(size.cpus);
+        if most.is_some() {
+            size.most = most;
+            size.started_with = Some(memory);
+        }
+        size.disk = change.disk.or(size.disk);
+        size.due = None;
+        self.keep_size(name, &size)
+    }
+
+    pub async fn wake(&self, id: &MachineId) -> Result<()> {
+        let _turn = self.turn(id).await;
+        let (name, file) = (name_of(id), self.file(id));
+        let status = self.library.status(&name).await?;
+        let Size { cpus, memory, .. } = self.size_of(&name);
+        let _coming = match status {
+            Some(Status::Running) => None,
+            _ => self.admit(&name, cpus, memory).await?,
+        };
+        if self.bounds.is_some()
+            && status.is_none()
+            && let Ok(kept) = file.metadata()
+            && self.free() < kept.len() + TO_WAKE
+        {
+            return Err(refuse(format!(
+                "It needs {} GB of its drive to wake, and less are free",
+                (kept.len() + TO_WAKE).div_ceil(GB)
+            )));
+        }
+        match status {
+            Some(Status::Running) => {}
+            Some(Status::Paused) => self.library.resume(&name).await?,
+            Some(Status::Down) => {
+                self.library.start(&name).await?;
+                let mut size = self.size_of(&name);
+                size.started_with = size.started_with.and(size.memory);
+                self.keep_size(&name, &size)?;
+            }
+            None if file.exists() => self.library.restore(&name, &file, self.idle_of(&name)).await?,
+            None => return Err(gone()),
+        }
+        removed(std::fs::remove_file(file))?;
+        let size = self.size_of(&name);
+        if let Some((change, may_restart)) = size.due {
+            let is_started = may_restart && size.cost(change, self.library.grows_disk_live()) == Cost::Restart;
+            // It is awake all the same, and gets it the next time.
+            if let Err(problem) = self.change(&name, size, change, is_started).await {
+                eprintln!("Couldn't change the size of {name}: {}", problem.detail);
+            }
+        }
+        Ok(())
+    }
+
+    /// It is paused first, so nothing happens in it that the file does not have. If its memory cannot be saved, it is
+    /// stopped as a computer is.
+    pub async fn sleep(&self, id: &MachineId) -> Result<Kept> {
+        let _turn = self.turn(id).await;
+        let (name, file) = (name_of(id), self.file(id));
+        match self.library.status(&name).await? {
+            None if file.exists() => return Ok(Kept::Programs),
+            None => return Err(gone()),
+            Some(Status::Down) => {
+                removed(std::fs::remove_file(file))?;
+                return Ok(Kept::Disk);
+            }
+            Some(Status::Running) => self.library.pause(&name).await?,
+            Some(Status::Paused) => {}
+        }
+        let kept = match self.library.save(&name, &file).await {
+            Ok(()) => {
+                self.library.destroy(&name).await?;
+                Kept::Programs
+            }
+            Err(problem) => {
+                eprintln!("Couldn't save the memory of {name}: {}", problem.detail);
+                // One of an earlier sleep, which would be taken for this one.
+                removed(std::fs::remove_file(&file))?;
+                self.library.resume(&name).await?;
+                self.library.stop(&name).await?;
+                Kept::Disk
+            }
+        };
+        Ok(kept)
+    }
+
+    pub async fn destroy(&self, id: &MachineId) -> Result<()> {
+        let _turn = self.turn(id).await;
+        let name = name_of(id);
+        if self.library.status(&name).await?.is_some() {
+            self.library.destroy(&name).await?;
+        }
+        removed(std::fs::remove_file(self.file(id)))?;
+        removed(std::fs::remove_file(self.sizes.join(&name)))?;
+        removed(std::fs::remove_file(self.idle.join(name)))
+    }
+
+    /// Fails for one that is not awake: of its own, microsandbox would start it.
+    pub async fn be_awake(&self, id: &MachineId) -> Result<()> {
+        match self.library.status(&name_of(id)).await? {
+            Some(Status::Running) => Ok(()),
+            Some(_) => Err(unavailable("The sandbox isn't awake")),
+            None if self.file(id).exists() => Err(unavailable("The sandbox is asleep")),
+            None => Err(gone()),
+        }
+    }
+
+    fn size_of(&self, name: &str) -> Size {
+        let kept = std::fs::read(self.sizes.join(name)).ok();
+        kept.and_then(|text| serde_json::from_slice(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn keep_size(&self, name: &str, size: &Size) -> Result<()> {
+        let text = serde_json::to_vec(size).map_err(unavailable)?;
+        std::fs::write(self.sizes.join(name), text).map_err(unavailable)
+    }
+
+    fn idle_of(&self, name: &str) -> Duration {
+        let kept = std::fs::read_to_string(self.idle.join(name)).ok();
+        kept.and_then(|text| text.parse().ok())
+            .map_or(IDLE, Duration::from_secs)
+    }
+}

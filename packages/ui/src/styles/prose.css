@@ -1,0 +1,364 @@
+/* Texts in Markdown: what is said and written, and files. Nothing in here goes by a utility class, as these rules are in
+   no layer and win over them. */
+
+.prose {
+  font-size: var(--font-size-prose);
+  line-height: var(--leading-prose);
+
+  :where(p, ul, ol, dl, blockquote, pre, details, .prose-table) {
+    margin-block: 0.65rem;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.25rem 0.5rem;
+    color: var(--foreground);
+    font-weight: 600;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  :where(h1) {
+    font-size: 1.35em;
+  }
+  :where(h2) {
+    font-size: 1.18em;
+  }
+  :where(h3) {
+    font-size: 1.06em;
+  }
+  :where(h6) {
+    color: var(--muted-foreground);
+  }
+
+  &.prose-line {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  > :first-child {
+    margin-top: 0;
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+  strong {
+    font-weight: 700;
+  }
+  /* In a row, as people put buttons and badges there. */
+  img {
+    display: inline-block;
+  }
+
+  ul,
+  ol {
+    padding-inline-start: 1.25rem;
+  }
+  ul {
+    list-style: disc;
+
+    ul {
+      list-style: circle;
+
+      ul {
+        list-style: square;
+      }
+    }
+  }
+  ol {
+    list-style: decimal;
+
+    > li::marker {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  /* What a person writes keeps the numbers that they wrote. */
+  &:not(.prose-typed) ol ol {
+    list-style: lower-alpha;
+
+    ol {
+      list-style: lower-roman;
+    }
+  }
+  li + li {
+    margin-top: 0.25rem;
+  }
+  /* The box stands where the point would. */
+  .task-list-item {
+    list-style: none;
+
+    input {
+      margin-block-end: 0.15em;
+      margin-inline: -1.25rem 0.35em;
+      vertical-align: middle;
+    }
+  }
+
+  a {
+    color: var(--link);
+
+    &:is(:hover, :focus-visible) {
+      background-image: radial-gradient(circle, currentcolor 0.75px, transparent 1px);
+      background-position: left bottom;
+      background-repeat: repeat-x;
+      background-size: 4px 2px;
+    }
+  }
+
+  blockquote {
+    padding-inline-start: 0.8rem;
+    border-inline-start: 2px solid color-mix(in srgb, currentcolor 35%, transparent);
+  }
+
+  /* What somebody said elsewhere is drawn as it is below a message, with lists that are none of the text's. */
+  [data-cited] {
+    :is(blockquote, ol, ul) {
+      margin-block: 0;
+    }
+    :is(ol, ul) {
+      padding-inline-start: 0;
+      list-style: none;
+    }
+    li + li {
+      margin-top: 0;
+    }
+    blockquote {
+      padding-inline-start: 0.75rem;
+      border-inline-start-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+    }
+  }
+
+  /* The lines of the page are too faint for one that parts a text. */
+  hr {
+    @variant dark {
+      border-color: var(--muted-foreground);
+    }
+  }
+
+  /* Where a line ends within it, browsers forget its padding, and the ground stands out by that much: what scrolls such a
+     text has more room at its end, or it would scroll to the side too. */
+  :not(pre) > code {
+    padding: 0.1em 0.35em;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    font-size: 0.85em;
+    box-decoration-break: clone;
+  }
+  pre {
+    padding: 0.8rem 0.9rem;
+    border-radius: var(--radius);
+    background: var(--code-background);
+    overflow-x: auto;
+
+    > code {
+      font-size: var(--font-size-code-block);
+    }
+  }
+
+  /* With a header over it, which has the ground of both. */
+  .prose-code {
+    pre {
+      margin: 0;
+      border-radius: 0;
+      background: none;
+      /* A length, as each line is a block of its own and its letters are smaller: as a number it would be lower. */
+      line-height: 1.375em;
+    }
+    /* As wide as its longest line, so that there is room after that one too. */
+    &:not([data-wrap="true"]) pre > code {
+      display: block;
+      width: max-content;
+      min-width: 100%;
+    }
+    &[data-wrap="true"] pre {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    /* Sentences, which may run from right to left. A ligature for code would lie over their letters. */
+    &:is([data-language="md" i], [data-language="markdown" i], [data-language="mdx" i]) pre {
+      font-variant-ligatures: none;
+
+      /* Each line by itself: it is not inherited. */
+      &,
+      > code > span {
+        unicode-bidi: plaintext;
+      }
+    }
+  }
+
+  kbd {
+    padding: 0.1em 0.4em;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+  :is(summary, dt) {
+    font-weight: 600;
+  }
+  summary {
+    cursor: pointer;
+  }
+  dd {
+    margin-inline-start: 1.25rem;
+  }
+
+  [data-footnotes] {
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+
+    ol {
+      margin: 0;
+    }
+    li + li {
+      margin-top: 0.35rem;
+    }
+  }
+  [data-footnote-ref],
+  [data-footnote-backref] {
+    display: inline-flex;
+    justify-content: center;
+    min-width: 1rem;
+    border-radius: var(--radius);
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+
+  /* No column is narrower than its longest word, whatever the text around it does, and none is wider than one reads. */
+  table {
+    width: 100%;
+    font-size: 0.95em;
+    font-variant-numeric: tabular-nums;
+    word-break: normal;
+  }
+  th,
+  td {
+    max-width: 24rem;
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: break-word;
+    text-align: start;
+    text-wrap: pretty;
+    vertical-align: top;
+
+    &:first-child {
+      padding-inline-start: 0;
+    }
+    /* What leans to the side is not cut there. */
+    &:last-child {
+      padding-inline-end: 0.4em;
+    }
+  }
+  th {
+    padding-block: 0.55rem;
+    border-color: var(--edge);
+    font-weight: 600;
+  }
+
+  /* What is written just now comes block by block, and each comes to light. The attribute is there only while somebody
+     writes, so a text that is drawn again is there at once. */
+  &[data-streaming] > * {
+    transition: opacity var(--arrive-duration) ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+/* What the agent does after a message is mostly known within a moment, and "Thinking" is for when it is not. */
+.thinking-comes {
+  animation: thinking-comes var(--arrive-duration) 1s ease-out backwards;
+}
+
+@keyframes thinking-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A light that goes over a label while something goes on: the label once more, and only as much of it as is in the light.
+   In few steps, as this may go on for hours. What moves is a window with the light in it, and what is in the window goes
+   the other way, so it stays where it is: browsers do that beside the page. With a `mask-position` they would work out
+   and paint the page again for each frame. */
+@utility shimmer {
+  mask: linear-gradient(to right, transparent, black, transparent) no-repeat 0 0 / 4.5rem 100%;
+  animation: shimmer 2.2s steps(30) infinite;
+
+  & > * {
+    animation: shimmer-stays 2.2s steps(30) infinite;
+  }
+
+  @variant motion-reduce {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    display: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-4.5rem);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes shimmer-stays {
+  from {
+    transform: translateX(4.5rem);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* What was found, drawn by the browser over the text. It computes highlights for every element that such a rule is about,
+   which is a third of what it takes to show a thread. So they hold only where something can be found, and while it is:
+   `findRanges.ts` says so on the page. */
+[data-has-marks] [data-find-marks] ::highlight(loft-find) {
+  color: var(--foreground);
+  background-color: var(--found);
+}
+
+[data-has-marks] [data-find-marks] ::highlight(loft-find-current) {
+  color: oklch(20% 0.03 78);
+  background-color: var(--found-now);
+}
+
+/* All of it is one text, of lines of the same height: `RunningText.tsx`. */
+.running-text {
+  :where(ul, ol, li) {
+    display: inline;
+  }
+
+  :where(strong) {
+    font-weight: 500;
+  }
+
+  :where(code) {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+
+  /* Between what stood beside or below each other without the end of a sentence. */
+  li + li,
+  li > :is(ul, ol),
+  [data-part="cell"] + [data-part="cell"],
+  > :is(ul, ol, [data-part="heading"], [data-part="table"]) + *,
+  > [data-part="paragraph"]:has(> [data-part="picture"]:only-child) + * {
+    &::before {
+      color: var(--faint-foreground);
+      content: "· ";
+    }
+  }
+}

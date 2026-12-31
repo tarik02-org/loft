@@ -1,0 +1,170 @@
+import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+
+import { Apps } from "./Apps.ts";
+import {
+  ChooseFolder,
+  Connect,
+  Follows,
+  Forget,
+  Give,
+  HeedsComputer,
+  HeedsMenus,
+  KeepsClear,
+  Look,
+  LookAtComputer,
+  LookAtLicenses,
+  OpenChromium,
+  RemoveComputer,
+  SaveComputer,
+  TakeBack,
+  Tell,
+} from "./contract.ts";
+import { CrashLog } from "./CrashLog.ts";
+import { AppEvent, ElectronApp } from "./electron/ElectronApp.ts";
+import { ElectronIpc } from "./electron/ElectronIpc.ts";
+import { ElectronMenu } from "./electron/ElectronMenu.ts";
+import type { Sender } from "./hearing.ts";
+import { KeptStore } from "./KeptStore.ts";
+import { LicensesPage } from "./LicensesPage.ts";
+import { LINK_SCHEME, linkAmong, readLink } from "./link.ts";
+import { OwnPage } from "./OwnPage.ts";
+import { PAGES_SCHEME } from "./pages.ts";
+import { Servers } from "./Servers.ts";
+import { ThisComputer } from "./ThisComputer.ts";
+
+/** Somebody has asked what only another page may. */
+class NotAsked extends Schema.TaggedError<NotAsked>()("NotAsked", {}) {}
+
+/** Answers the shell's own page, and no other. */
+const answerPage = Effect.fnUntraced(function* () {
+  const apps = yield* Apps;
+  const ipc = yield* ElectronIpc;
+  const page = yield* OwnPage;
+  const servers = yield* Servers;
+  const shownTo = Effect.fnUntraced(function* ({ contents }: Sender) {
+    const shown = yield* page.shownTo(contents);
+    return Option.isSome(shown) ? shown.value : yield* new NotAsked();
+  });
+
+  yield* ipc.answer(Look, (_input, sender) => shownTo(sender));
+  yield* ipc.answer(
+    Forget,
+    Effect.fnUntraced(function* (server, sender) {
+      yield* shownTo(sender);
+      yield* apps.close(server);
+      yield* servers.forget(server);
+      return null;
+    }),
+  );
+  yield* ipc.answer(
+    Connect,
+    Effect.fnUntraced(function* ({ server, isOpenWell }, sender) {
+      yield* shownTo(sender);
+      const problem = yield* servers.check(server, isOpenWell);
+      if (problem !== null) {
+        return problem;
+      }
+      const next = yield* page.nextIn(server);
+      if (yield* servers.needsRestart(server)) {
+        yield* apps.choose(server);
+        yield* servers.restart(next);
+      } else {
+        yield* apps.change(server, next?.path);
+      }
+      return null;
+    }),
+  );
+});
+
+const answered = <Answer>(asked: Effect.Effect<Option.Option<Answer>>) =>
+  Effect.flatMap(asked, (answer) =>
+    Effect.catchTag(Effect.fromOption(answer), "NoSuchElementError", () => new NotAsked()),
+  );
+
+/** Answers the window for this computer, and no other. */
+const answerComputer = Effect.fnUntraced(function* () {
+  const ipc = yield* ElectronIpc;
+  const computer = yield* ThisComputer;
+  yield* ipc.answer(LookAtComputer, (_input, { contents }) => answered(computer.shownTo(contents)));
+  yield* ipc.answer(ChooseFolder, (_input, { contents }) => answered(computer.chooseFolder(contents)));
+  yield* ipc.answer(SaveComputer, (wanted, { contents }) => answered(computer.save(contents, wanted)));
+  yield* ipc.answer(RemoveComputer, (_input, { contents }) => answered(computer.remove(contents)));
+});
+
+/** Answers the window with the licenses, and no other. */
+const answerLicenses = Effect.fnUntraced(function* () {
+  const ipc = yield* ElectronIpc;
+  const licenses = yield* LicensesPage;
+  yield* ipc.answer(LookAtLicenses, (_input, { contents }) => answered(licenses.shownTo(contents)));
+  yield* ipc.answer(OpenChromium, (_input, { contents }) => answered(licenses.openChromium(contents)));
+});
+
+/** Answers the pages of servers, and no other. */
+const answerApps = Effect.fnUntraced(function* () {
+  const ipc = yield* ElectronIpc;
+  const apps = yield* Apps;
+  yield* ipc.answer(Give, (path, sender) => answered(apps.give(path, sender)));
+  yield* ipc.answer(TakeBack, ({ path, mayEnd }, sender) => answered(apps.takeBack(path, mayEnd, sender)));
+});
+
+/**
+ * The shell from its start until it is to end. `onPrepared` is run once Electron has been told all that it hears only
+ * before it is ready.
+ */
+export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<void>) {
+  const app = yield* ElectronApp;
+  const apps = yield* Apps;
+  const crashes = yield* CrashLog;
+  const ipc = yield* ElectronIpc;
+  const menu = yield* ElectronMenu;
+  const page = yield* OwnPage;
+  const { trusted } = yield* Servers;
+  const { mode } = yield* (yield* KeptStore).now;
+  /** Links to go to, and `undefined` for only coming up. */
+  const links = yield* Queue.unbounded<string | undefined>();
+  const isOver = yield* Latch.make();
+
+  yield* app.prepare({ scheme: PAGES_SCHEME, trusted });
+  yield* app.showMode(mode);
+  yield* app.takeLinks(LINK_SCHEME);
+  yield* app.hear(
+    AppEvent.$match({
+      LinkOpened: ({ url }) => Effect.asVoid(Queue.offer(links, url)),
+      StartedAgain: ({ args }) => Effect.asVoid(Queue.offer(links, linkAmong(args))),
+      Activated: () => Effect.asVoid(Queue.offer(links, undefined)),
+      LastWindowClosed: () => (app.isMac ? Effect.void : app.quit),
+      ProcessGone: crashes.add,
+      Ending: () => Effect.asVoid(isOver.open),
+    }),
+  );
+  yield* ipc.hear(Tell, apps.hear);
+  yield* ipc.hear(KeepsClear, apps.hearClearance);
+  yield* ipc.hear(Follows, apps.hearFollowing);
+  yield* ipc.hear(HeedsComputer, apps.hearHeeding);
+  yield* ipc.hear(HeedsMenus, apps.hearMenus);
+  yield* answerPage();
+  yield* answerComputer();
+  yield* answerLicenses();
+  yield* answerApps();
+  yield* Effect.forkScoped(Stream.runForEach((yield* ThisComputer).changes, () => apps.tellComputer));
+  yield* onPrepared;
+
+  yield* app.ready;
+  yield* page.serve;
+  yield* menu.show({ otherServer: page.open(), licenses: (yield* LicensesPage).open });
+
+  /** One that leads nowhere still brings the window up. */
+  const go = (text: string | undefined) => {
+    const link = text === undefined ? undefined : readLink(text);
+    return link === undefined ? apps.openLast : apps.openLink(link);
+  };
+  const early = yield* Queue.clear(links);
+  yield* go(early.at(-1) ?? linkAmong(yield* app.args));
+  yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(links), go)));
+  yield* isOver.await;
+});

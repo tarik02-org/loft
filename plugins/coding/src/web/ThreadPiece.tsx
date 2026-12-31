@@ -1,0 +1,52 @@
+import { LINES } from "@loft/plugin/client/lineComments";
+import { useLines } from "@loft/plugin/web/Lines";
+import { CodePiece, pieceOf } from "@loft/ui/CodePiece";
+import { InlineButton } from "@loft/ui/button";
+import { useMemo } from "react";
+
+import { useFiles } from "../client/coding.ts";
+import type { Pull, PullFile } from "../contract/Forge.ts";
+import { ThreadHead } from "./ThreadHead.tsx";
+import { patchOf } from "../client/patchOf.ts";
+import type { Discussion } from "../client/reviews.ts";
+import { useChangesOf } from "../client/changesOf.ts";
+
+interface ThreadPieceProps {
+  readonly pull: Pull;
+  readonly thread: Discussion;
+}
+
+/** The code as it was when somebody said something of it, or as it is now where the host does not keep that. */
+export function ThreadPiece({ pull, thread }: ThreadPieceProps) {
+  const { path, line, side, hunk } = thread;
+  const { wanted: wantedLines } = useLines();
+  const of = useChangesOf(pull);
+  const { data: files } = useFiles(pull.ref, pull.commit, hunk === undefined && line !== null);
+  const now = files?.find((file) => file.path === path);
+  const piece = useMemo(() => {
+    const file: PullFile = { path, from: null, kind: "Modified", added: null, removed: null, patch: hunk ?? null };
+    return hunk !== undefined
+      ? // It ends with the line.
+        pieceOf(file, patchOf(file), undefined)
+      : now === undefined || line === null
+        ? undefined
+        : pieceOf(now, patchOf(now), { side, number: line });
+  }, [path, hunk, now, line, side]);
+  return (
+    <>
+      <ThreadHead thread={thread}>
+        {piece !== undefined && (
+          <InlineButton
+            tone="muted"
+            onClick={() => {
+              wantedLines.want(LINES, { of, path, ...piece.lines });
+            }}
+          >
+            Open in Code
+          </InlineButton>
+        )}
+      </ThreadHead>
+      {piece !== undefined && <CodePiece path={path} rows={piece.rows} />}
+    </>
+  );
+}

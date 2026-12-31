@@ -1,0 +1,45 @@
+# First steps
+
+From a new Loft to a thread in which an agent works for you. You need a running server ([install](../server/install.md)) and a key or account for at least one model provider.
+
+## 1. Sign in
+
+The first start of the server writes a link to its log. Open it and choose a password. The link works once.
+
+Add a passkey in **Settings → Sign-in**, and you won't type that password often. A passkey belongs to the address you made it on: one made on `localhost` isn't offered on your public address.
+
+## 2. Add a model provider
+
+In **Settings → Models**, add where your models come from: an API key of Anthropic, OpenAI or a gateway. A thread can also run in your own Claude Code, OpenCode or Antigravity on a server ([how](models.md#use-claude-code-opencode-or-antigravity)).
+
+## 3. Start a thread
+
+Choose **New** in the sidebar, write what you want done, and send it. That's all a thread needs. The agent already has a small workspace on the server, where it can write files and run scripts.
+
+A new thread starts a project of its own, named after it. Under the message you can change
+
+- **the project** it belongs to,
+- **the environment** it works in, and the folder there,
+- **the model**, and how far the agent may go.
+
+## 4. Give it somewhere to work
+
+To work on your code or your servers, an agent needs an [environment](environments.md). In **Environments**, add
+
+- a server, over SSH,
+- your own computer, with [Loft Link](your-computer.md), or
+- a server that Loft may create sandboxes on.
+
+## 5. Answer when it asks
+
+Agents ask before anything risky. The question is a card at the end of the thread, and an amber mark in the sidebar shows which thread waits. [Permissions](permissions.md) say what is asked.
+
+Turn on [notifications](notifications.md), and you can close the app. The agent carries on, and tells you when it needs you.
+
+## Where to go next
+
+- [Threads](threads.md): what you can do in a message, and how to go back and try again
+- [The workspace](workspace.md): tabs, files, terminals and search
+- [Projects](projects.md): keeping related work together
+
+Your Loft has these pages itself, at `/docs`, also for people who aren't signed in. Or ask an agent how to do something in Loft: it reads them for you.

@@ -1,0 +1,33 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // Neither `DOM` nor the types of Node: this is also for who draws Loft without a page.
+    "lib": ["ES2024"],
+    "types": [],
+    "jsx": "react-jsx",
+    "rootDir": "..",
+    "outDir": "../../dist/types/src"
+  },
+  "include": [
+    ".",
+    "../*.ts",
+    "../host/clientContexts.ts",
+    "../host/failures.ts",
+    "../host/given.ts",
+    "../host/isPlugin.ts",
+    "../host/missing.ts",
+    "../host/needed.ts",
+    "../host/ownName.ts",
+    "../host/runPlugins.ts",
+    "../host/runtime.ts",
+    "../host/services.ts",
+    "../host/Teller.ts",
+    "../host/started.ts",
+    "../host/Stopped.ts",
+    "../host/underway.ts",
+    "../host/viewValues.ts"
+  ],
+  "references": [{ "path": "../../../domain" }, { "path": "../../../utils" }]
+}

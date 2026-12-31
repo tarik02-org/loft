@@ -1,0 +1,24 @@
+{
+  "name": "@loft/engine",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Engine": "./src/Engine.ts",
+    "./Tool": "./src/Tool.ts",
+    "./testing/engineContract": "./src/testing/engineContract.ts",
+    "./testing/kit": "./src/testing/kit.ts",
+    "./testing/modelApis": "./src/testing/modelApis.ts",
+    "./testing/SimpleEngine": "./src/testing/SimpleEngine.ts",
+    "./testing/simpleTranscript": "./src/testing/simpleTranscript.ts"
+  },
+  "dependencies": {
+    "@loft/domain": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

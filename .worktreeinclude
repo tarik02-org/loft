@@ -1,0 +1,3 @@
+# What a new worktree gets of the ignored files. Never `.data` and `.env`: keys and conversations are in them.
+node_modules
+dist

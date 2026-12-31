@@ -1,0 +1,162 @@
+/* The rows of a tree are those of the sidebar, `ROW` in `sidebar/rows.tsx`: what is changed there is changed here. Their
+   height is `--row-height`, which `treeView.ts` tells the tree. */
+:host {
+  color-scheme: inherit;
+  --trees-bg-override: transparent;
+  --trees-fg-override: var(--sidebar-muted-foreground);
+  --trees-fg-muted-override: var(--icon-muted);
+  --trees-bg-muted-override: var(--sidebar-row-hover);
+  --trees-selected-bg-override: var(--sidebar-row-active);
+  --trees-selected-fg-override: var(--sidebar-foreground);
+  --trees-focus-ring-color-override: var(--ring);
+  --trees-selected-focused-border-color-override: var(--ring);
+  --trees-focus-ring-width-override: 2px;
+  --trees-focus-ring-offset-override: -2px;
+  --trees-font-family-override: var(--font-sans);
+  --trees-font-size-override: var(--text-sm);
+  --trees-search-font-weight-override: var(--font-weight-medium);
+  --trees-font-weight-semibold-override: var(--font-weight-medium);
+  --trees-border-radius-override: var(--control-radius);
+  --trees-padding-inline-override: calc(var(--spacing) * 2);
+  --trees-item-margin-x-override: 0px;
+  --trees-item-padding-x-override: var(--sidebar-row-content-inset);
+  --trees-item-row-gap-override: calc(var(--spacing) * 2);
+  --trees-icon-width-override: calc(var(--spacing) * 3);
+  --trees-git-lane-width-override: calc(var(--spacing) * 3);
+  --trees-scrollbar-gutter-override: 6px;
+  --trees-scrollbar-thumb-override: var(--app-scrollbar-thumb);
+  --trees-status-added-override: var(--success-foreground);
+  --trees-status-untracked-override: var(--success-foreground);
+  --trees-status-modified-override: var(--info-foreground);
+  --trees-status-renamed-override: var(--warning-foreground);
+  --trees-status-deleted-override: var(--destructive-foreground);
+  --trees-status-ignored-override: var(--faint-foreground);
+}
+[data-type="item"]:hover,
+[data-type="item"][data-item-context-hover="true"] {
+  color: var(--sidebar-foreground);
+}
+[data-type="item"]:active {
+  background-color: var(--sidebar-row-active);
+}
+/* Who presses a row sees it chosen, and the ring is for the keyboard, as everywhere. */
+[data-type="item"][data-item-focused="true"]:not(:focus-visible)::before {
+  outline: none;
+}
+/* One is chosen at a time, so rows never grow together. */
+[data-type="item"][data-item-selected="true"] {
+  border-radius: var(--control-radius);
+}
+
+/* The page draws it: `scrollBars.ts`. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :host {
+    --trees-scrollbar-gutter-override: 0px;
+  }
+  [data-file-tree-virtualized-scroll="true"] {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+/* A step inwards for each level, without the lines that would show under the pointer. */
+[data-item-section="spacing"] {
+  display: flex;
+  flex: none;
+  padding: 0;
+  margin-inline-end: calc(var(--trees-item-row-gap) * -1);
+}
+[data-item-section="spacing-item"],
+[data-item-section="spacing-item"] + [data-item-section="spacing-item"] {
+  box-sizing: border-box;
+  flex: none;
+  width: calc(var(--spacing) * 3);
+  margin: 0;
+  border: 0;
+  transform: none;
+}
+
+/* A little larger than their room, as the marks of the sidebar are, so that names begin where they do there. */
+[data-item-section="icon"] > svg {
+  flex: none;
+  width: calc(var(--spacing) * 3.5);
+  height: calc(var(--spacing) * 3.5);
+  opacity: 0.7;
+}
+[data-type="item"] > [data-item-section="icon"] {
+  color: inherit;
+}
+[data-item-section="icon"] > svg[data-icon-name="file-tree-icon-chevron"] {
+  width: calc(var(--spacing) * 3);
+  height: calc(var(--spacing) * 3);
+  opacity: 1;
+  transform: none;
+}
+[aria-expanded="true"] > [data-item-section="icon"] > svg[data-icon-name="file-tree-icon-chevron"] {
+  rotate: 90deg;
+}
+/* Only the one that was pressed turns: rows further down are drawn with what others had before. The second length is
+   none while nothing is to move, which cannot be asked for in here. */
+[data-type="item"]:focus > [data-item-section="icon"] > svg[data-icon-name="file-tree-icon-chevron"] {
+  transition: rotate min(var(--fold-duration), var(--arrive-duration)) var(--fold-ease);
+}
+
+/* What has changed is told by its mark, and its name is read as any other. */
+[data-item-git-status] > [data-item-section="content"],
+[data-item-git-status] > [data-item-section="icon"] > svg {
+  color: inherit;
+}
+[data-item-git-status="ignored"]:not([data-item-selected="true"], :hover) {
+  color: var(--faint-foreground);
+}
+[data-item-section="git"],
+[data-item-section="decoration"] {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+[data-item-section="decoration"] {
+  color: var(--faint-foreground);
+}
+[data-item-flattened-subitem]:hover {
+  text-decoration: none;
+}
+[data-truncate-content="visible"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-truncate-marker] {
+  display: none;
+}
+@media (forced-colors: active) {
+  :host {
+    --trees-selected-bg-override: Highlight;
+    --trees-selected-fg-override: HighlightText;
+    --trees-selected-focused-border-color-override: HighlightText;
+  }
+  button[data-item-selected="true"] {
+    forced-color-adjust: none;
+  }
+  button[data-item-selected="true"] * {
+    color: HighlightText;
+  }
+}
+/* Folders that are there at once say nothing of it. */
+[data-item-section="load-label"] {
+  color: var(--faint-foreground);
+  font-size: var(--text-xs);
+}
+[aria-busy="true"] [data-item-section="load-label"] {
+  animation: waited 0.4s step-end backwards;
+}
+@keyframes waited {
+  from {
+    opacity: 0;
+  }
+}
+[data-type="item"][data-drop] {
+  color: var(--sidebar-foreground);
+  background-color: var(--sidebar-row-active);
+}

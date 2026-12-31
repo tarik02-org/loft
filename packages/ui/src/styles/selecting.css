@@ -1,0 +1,66 @@
+/*
+ * What can be selected. The app itself cannot, or a stroke over the window would take tabs, files and buttons with the
+ * words. What is there to be read can: pages, dialogs, popups and all that says how something went. What is pressed in
+ * them, or gone through, cannot. A component says otherwise with `select-text` or `select-none`.
+ *
+ * `ContextMenu` goes by it too: a finger that stays selects what can be selected, and brings our menu on the rest.
+ */
+
+/* What a `ContextMenu` leaves of the system's own bubble, such as that of a link. */
+@utility select-none {
+  --touch-callout: none;
+}
+@utility select-text {
+  --touch-callout: default;
+}
+
+@layer base {
+  body {
+    @apply select-none;
+  }
+
+  main,
+  [role="alert"],
+  [role="alertdialog"],
+  [role="dialog"],
+  [role="status"] {
+    @apply select-text;
+  }
+
+  button,
+  .dv-tabs-and-actions-container,
+  [role="button"],
+  [role="listbox"],
+  [role="menu"],
+  [role="radio"],
+  [role="switch"],
+  [role="tablist"],
+  [role="toolbar"],
+  [role="tree"] {
+    @apply select-none;
+  }
+
+  /* Where words can be looked for, what is pressed in a text is read with it. A `Button` is not. */
+  [data-find-marks] .prose :is(button, [role="button"]) {
+    @apply select-text;
+  }
+
+  /* So is the name of a row, but not by touch: a finger that stays there brings the menu of the row. */
+  @media (pointer: fine) {
+    [data-find-marks] :is(button, [role="button"]) {
+      @apply select-text;
+    }
+  }
+
+  /* Why something went wrong, wherever that is said. */
+  .text-error-foreground {
+    @apply select-text;
+  }
+
+  /* Said of each: in Safari nobody could write in one within what cannot be selected. */
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) {
+    @apply select-text;
+  }
+}

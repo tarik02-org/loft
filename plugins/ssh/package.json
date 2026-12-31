@@ -1,0 +1,40 @@
+{
+  "name": "@loft/plugin-ssh",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Host": "./src/Host.ts",
+    "./HostFile": "./src/HostFile.ts",
+    "./SshRpcs": "./src/SshRpcs.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./testing/NodeSshHosts": "./src/testing/NodeSshHosts.ts",
+    "./testing/sshdHere": "./src/testing/sshdHere.ts",
+    "./topics": "./src/topics.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-aperture": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "@tus/server": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "ssh-config": "catalog:",
+    "ssh2": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "@types/ssh2": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

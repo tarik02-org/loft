@@ -1,0 +1,254 @@
+// @module-tag database
+import { CallId } from "@loft/domain/CallId";
+import { OWN_STORE } from "@loft/domain/Credential";
+import type { Environment } from "@loft/domain/Environment";
+import { waitUntil } from "@loft/domain/testing/waiting";
+import { onlyIn } from "@loft/domain/Zones";
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
+import { ModelId } from "@loft/domain/Model";
+import { Requests } from "../src/access/Requests.ts";
+import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { Catalog } from "../src/catalog/Catalog.ts";
+import { EnvironmentConnections } from "../src/environments/EnvironmentConnections.ts";
+import { makeKeychain } from "../src/keychain/keychain.ts";
+import { Machines } from "../src/machines/Machines.ts";
+import { MachineTemplates } from "../src/machines/MachineTemplates.ts";
+import { Projects } from "../src/projects/Projects.ts";
+import { Threads } from "../src/threads/Threads.ts";
+import { Terminals } from "../src/terminals/Terminals.ts";
+import {
+  endMachines,
+  arrived,
+  awake,
+  bringProvider,
+  folders,
+  later,
+  machine,
+  made,
+  template,
+} from "./support/kits/machinery.ts";
+import { LoftWithMachines } from "./support/loft/loftWithMachines.ts";
+import type { Folders } from "./support/kits/machinery.ts";
+import { askedFor, removeProject, say, thread, unasked, zone } from "./support/loft/acting.ts";
+import { call, resultOf } from "./support/plain.ts";
+import { FREE_CREDENTIALS, ofOwn, ofTools, projectSays, zoneSays } from "./support/policies.ts";
+
+endMachines();
+
+const change = (input: object) => call("change_environment", { ...input, reason: "The build runs out of memory" });
+
+const folderOf = Effect.fnUntraced(function* (of: Folders, { id }: Pick<Environment, "id">) {
+  return (yield* made(of)).find(({ label }) => label === id)?.folder ?? "";
+});
+
+layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an agent in a machine", (it) => {
+  /** A thread with a machine that is awake. */
+  const workplace = Effect.fnUntraced(function* (of: Folders, said: Parameters<typeof template>[2] = {}) {
+    const { id: zoneId } = yield* zone;
+    const { id: templateId } = yield* template(of, [zoneId], said);
+    const created = yield* thread([], null, zoneId);
+    const box = yield* (yield* Machines).create({ templateId, projectId: created.projectId });
+    yield* arrived(box.id, "hot");
+    const output = (command: string, credentials = {}) =>
+      Effect.map(say(created.id, call("bash", { command, credentials })), resultOf);
+    return { thread: created, box, zoneId, output };
+  });
+
+  it.effect("hears once that a folder of its project is not one that is kept, and hears nothing of others", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { thread: here, box, output } = yield* workplace(of, { folders: ["~/work", "~/linked"] });
+      yield* output("mkdir -p ~/work/site ~/data/site ~/data/tides; rmdir ~/linked; ln -s ~/data/tides ~/linked");
+      const says = Effect.fnUntraced(function* (name: string, input: Record<string, unknown>) {
+        return resultOf(yield* say(here.id, call(name, input)))?.text ?? "";
+      });
+      const hint = `It is not kept once ${box.name} is archived: only what is in \`~/work\` and \`~/linked\` is.`;
+      expect(yield* says("folder", { do: "add", path: "~/work/site" })).not.toContain("archived");
+      expect(yield* says("folder", { do: "add", path: "~/data/tides" })).not.toContain("archived");
+      expect(yield* says("folder", { do: "add", path: "~/data/site" })).toContain(hint);
+      expect(yield* says("folder", { do: "main", path: "~/data/site" })).not.toContain("archived");
+      yield* output("mkdir ~/data/piers");
+      expect(yield* says("equip", { what: `env/${box.name}`, folder: "~/data/piers", why: "To work there" })).toContain(
+        hint,
+      );
+      // Only such a one can be handed over.
+      yield* (yield* Machines).update(box.id, { kept: true });
+      yield* projectSays(here.projectId, ofOwn("projects", "allow"));
+      const begin = (path: string) =>
+        says("codemode", {
+          code: `return await tools.start_project(${JSON.stringify({ name: "Tides", task: "hello", folders: [{ at: box.name, path }], wait: false })});`,
+        });
+      expect(yield* begin("~/data/site")).toContain(`\`~/data/site\` is not kept once ${box.name} is archived`);
+      expect(yield* begin("~/work/site")).not.toContain("archived");
+    }),
+  );
+
+  it.effect("works there as anywhere, and wakes it for a command but not for a look", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { thread: created, box, output } = yield* workplace(of, { setup: "echo ready > ~/work/setup" });
+      expect(box.name).toMatch(/^box\d+-[0-9a-f]{4}$/);
+      const home = yield* (yield* FileSystem.FileSystem).realPath(`${yield* folderOf(of, box)}/home`);
+      const before = yield* output("cat ~/work/setup; echo $HOME; echo kept > ~/file");
+      expect(before).toMatchObject({ isError: false, text: expect.stringContaining("ready") });
+      expect(before?.text).toContain(home.replace(/^\/private/, ""));
+
+      yield* later("14 minutes");
+      expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot" });
+      yield* later("16 minutes");
+      const asleep = yield* arrived(box.id, "cold");
+      expect(asleep).toMatchObject({ state: "cold", problem: null, next: { state: "archived" } });
+
+      const look = yield* Effect.flip((yield* EnvironmentConnections).status(box));
+      expect(look.reason).toBe("Asleep");
+      yield* Effect.exit((yield* Terminals).shells(created.projectId));
+      expect(yield* made(of)).toMatchObject([{ asleep: true }]);
+
+      expect((yield* output("cat ~/file"))?.text).toBe("kept");
+      expect(yield* made(of)).toMatchObject([{ asleep: false }]);
+    }),
+  );
+
+  it.effect("gives a command there a token, and begins none with an SSH key that it could not sign with", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { zoneId, output } = yield* workplace(of);
+      yield* zoneSays(zoneId, ...FREE_CREDENTIALS);
+      const keychain = yield* makeKeychain();
+      const input = { store: OWN_STORE, description: "", zones: onlyIn(zoneId) } as const;
+      yield* keychain.create({ ...input, name: "box-token", value: { _tag: "Secret", value: "s3cret-value" } });
+      yield* keychain.create({ ...input, name: "box-key", value: { _tag: "NewSsh" } });
+      const lengthOf = (name: string) => output("echo ${#KEY} > ~/length; cat ~/length", { KEY: `loft/${name}` });
+      expect(yield* lengthOf("box-token")).toMatchObject({ isError: false, text: "12" });
+      expect(yield* lengthOf("box-key")).toMatchObject({
+        isError: true,
+        text: expect.stringMatching(/this needs the program loft there, and this Loft was built without it/),
+      });
+    }),
+  );
+});
+
+layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
+  "an agent that needs more of a machine",
+  (it) => {
+    const workplace = Effect.gen(function* () {
+      const of = yield* folders({ suspend: true, keepsDisk: true, resize: ["cpus", "memoryMb", "diskGb"] });
+      // More CPUs cost a restart.
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        resize: (_ref, { cpus }) => Effect.succeed(cpus === undefined ? "live" : "restart"),
+      }));
+      const { id: zoneId } = yield* zone;
+      const { id: templateId } = yield* template(of, [zoneId]);
+      const created = yield* thread([], null, zoneId);
+      const box = yield* (yield* Machines).create({ templateId, projectId: created.projectId });
+      yield* arrived(box.id, "hot");
+      return { created, box, zoneId, templateId };
+    });
+
+    it.effect("asks the person with the numbers, and gets it once they agree", () =>
+      Effect.gen(function* () {
+        const { created, box } = yield* workplace;
+        const asked = yield* askedFor(created.id, change({ memory_gb: 2 }));
+        expect(asked.ask).toMatchObject({
+          action: { detail: `The build runs out of memory\n\n${box.name}: memory 0.5 → 2 GB, while it runs` },
+        });
+        expect(yield* machine(box.id)).toMatchObject({ spec: { memoryMb: 512 } });
+        yield* (yield* Requests).answer(asked.id, { _tag: "Approved" });
+        yield* machine(box.id).pipe(waitUntil("its new size", (now) => now?.spec.memoryMb === 2048));
+      }),
+    );
+
+    it.effect("is told who else works there before a restart, which it can force", () =>
+      Effect.gen(function* () {
+        const { created, box, zoneId } = yield* workplace;
+        yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
+        const { id: otherId } = yield* (yield* Threads).start({
+          place: { projectId: created.projectId },
+          model: ModelId.make("demo/echo"),
+          effort: null,
+          message: { text: call("bash", { command: "sleep 300", at: box.name }), attachmentIds: [] },
+        });
+        yield* (yield* AgentRunner).wake(otherId);
+        yield* (yield* Terminals)
+          .runningIn(box.id)
+          .pipe(waitUntil("the command of the other thread", (running) => running.length > 0));
+        expect(resultOf(yield* say(created.id, change({ cpus: 2 })))).toMatchObject({
+          isError: true,
+          text: expect.stringMatching(/stops what others run there: 1 other thread \(“.+”\).*`force: true`/),
+        });
+        expect(yield* machine(box.id)).toMatchObject({ spec: { cpus: 1 } });
+        // What costs nothing stops nobody.
+        expect(resultOf(yield* say(created.id, change({ disk_gb: 64 })))).toMatchObject({ isError: false });
+        const forced = resultOf(yield* say(created.id, change({ cpus: 2, force: true })));
+        expect(forced).toMatchObject({ isError: false, text: expect.stringContaining("CPUs 1 → 2, with a restart") });
+        expect(yield* machine(box.id)).toMatchObject({ state: "hot", spec: { cpus: 2, diskGb: 64 } });
+      }),
+    );
+
+    it.effect("gets what the template says by now", () =>
+      Effect.gen(function* () {
+        const { created, box, zoneId, templateId } = yield* workplace;
+        yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
+        expect(resultOf(yield* say(created.id, change({ to_template: true })))).toMatchObject({
+          isError: true,
+          text: `${box.name} is as its template says already.`,
+        });
+        const templates = yield* MachineTemplates;
+        const { id: _id, ...said } = yield* templates.get(templateId);
+        yield* templates.update(templateId, { ...said, image: "debian:14", folders: ["~/data"] });
+        expect(resultOf(yield* say(created.id, change({ to_template: true })))).toMatchObject({
+          isError: false,
+          text: expect.stringMatching(/folders to archive: ~\/data, .*only ~\/work, ~\/data stays/),
+        });
+        expect(yield* machine(box.id)).toMatchObject({ state: "hot", spec: { image: "debian:14" } });
+      }),
+    );
+  },
+);
+
+layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("machines", (it) => {
+  it.effect("makes one for a call that runs again, and says who brought it: a person, or an agent", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { projectId, box, templateId } = yield* awake(of);
+      const { id: threadId } = yield* unasked([], projectId);
+      const by = { threadId, callId: CallId.make("made by its agent") };
+      const machines = yield* Machines;
+      const byAgent = yield* machines.create({ templateId, projectId }, by);
+      expect((yield* machines.create({ templateId, projectId }, by)).id).toBe(byAgent.id);
+      const ofProject = (yield* (yield* Projects).get(projectId)).equipment;
+      const ofThread = (yield* (yield* Threads).get(threadId)).equipment ?? [];
+      const said = [ofProject, ofThread].map((all) => all.map(({ ref, by: who }) => [ref, who]));
+      // The agent made it for its task, so it is its thread's alone.
+      expect(said).toEqual([[[`env/${box.name}`, "person"]], [[`env/${byAgent.name}`, "agent"]]]);
+    }),
+  );
+
+  it.effect("deletes those of a project with it, also while they sleep, but not those that are kept", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const machines = yield* Machines;
+      const { projectId, templateId, box } = yield* awake(of);
+      const other = yield* machines.create({ templateId, projectId });
+      yield* arrived(other.id, "hot");
+      yield* machines.update(other.id, { kept: true });
+      yield* machines.update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      yield* removeProject(projectId);
+      yield* later(0);
+      yield* arrived(box.id, "deleted");
+      expect(yield* made(of)).toMatchObject([{ label: other.id, asleep: false }]);
+      const left = (yield* (yield* Catalog).environments).map(({ id }) => id);
+      expect(left.filter((id) => [box.id, other.id].includes(id))).toEqual([other.id]);
+    }),
+  );
+});

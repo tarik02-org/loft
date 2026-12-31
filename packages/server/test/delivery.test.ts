@@ -1,0 +1,228 @@
+// @module-tag database
+import type * as Thread from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+import { expect, layer } from "@effect/vitest";
+
+import { makeDelivery } from "../src/agent/delivery.ts";
+import type { Delivery } from "../src/agent/delivery.ts";
+import { NOTHING_TOLD } from "./support/nothingTold.ts";
+import { Projects } from "../src/projects/Projects.ts";
+import { Threads } from "../src/threads/Threads.ts";
+import type { NewMessage } from "../src/threads/Threads.ts";
+import { thread } from "./support/loft/acting.ts";
+import { LoftTest } from "./support/loft/loftTest.ts";
+
+type Session = Parameters<Delivery["deliver"]>[1];
+
+const user = (text: string): NewMessage => ({ source: "user", text, attachmentIds: [] });
+
+/** Nobody stops the agent. */
+const goesOn = () => false;
+
+/** A session that does nothing but note what is done with it, and what it is told beside its messages. */
+const played = (options: {
+  readonly steer?: boolean;
+  readonly configured?: "now" | "later";
+  readonly beside?: { readonly missed?: string; readonly equipment?: string; readonly context?: string };
+  readonly untold?: string;
+}) => {
+  const { steer = true, configured = "now", beside = {}, untold } = options;
+  const done: Array<string> = [];
+  const texts: Array<string> = [];
+  const note = (what: string) =>
+    Effect.sync(() => {
+      done.push(what);
+    });
+  const said = (text: string | undefined) => (text === undefined ? undefined : { text, told: note(`told ${text}`) });
+  const session: Session = {
+    engine: { can: { steer } },
+    calls: { heard: () => note("heard") },
+    configure: () => Effect.succeed(configured),
+    choose: () => Effect.void,
+    equip: Effect.succeed({
+      equipment: NOTHING_TOLD,
+      unlisted: "",
+      memory: "",
+      contributed: [],
+      news: Effect.succeed(beside.equipment),
+    }),
+    recovery: Effect.void,
+    called: () => Effect.undefined,
+    missed: Effect.succeed(said(beside.missed)),
+    untold: Effect.succeed(said(untold)),
+    settled: note("settled"),
+    sumUpFirst: note("summed up"),
+    givenBack: new Set(),
+    submit: ({ text }) =>
+      Effect.sync(() => {
+        done.push("submitted");
+        texts.push(text);
+      }),
+    context: {
+      instructed: () => Effect.void,
+      news: () => Effect.succeed({ text: beside.context, told: note(`told ${beside.context ?? "nothing"}`) }),
+    },
+  };
+  return { session, done, texts };
+};
+
+/** Hands messages over to a session, and answers with how many still wait. Nobody else runs the thread meanwhile. */
+const handOver = Effect.fnUntraced(function* (session: Session, ...messages: ReadonlyArray<NewMessage>) {
+  const threads = yield* Threads;
+  const { id }: Pick<Thread.Thread, "id"> = yield* thread();
+  for (const message of messages) {
+    yield* threads.enqueue(id, message);
+    yield* threads.hold(id);
+    yield* threads.setState(id, "idle");
+  }
+  const { deliver } = yield* makeDelivery();
+  const isStale = yield* deliver(id, session, goesOn);
+  return { isStale, waiting: (yield* threads.pending(id)).length };
+});
+
+layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect(
+    "tells what came before a message ahead of it, and all else behind it, and notes it as told only then",
+    () =>
+      Effect.gen(function* () {
+        const { session, done, texts } = played({
+          beside: { missed: "MISSED", equipment: "EQUIPMENT", context: "CONTEXT" },
+          untold: "NEWS",
+        });
+        expect(yield* handOver(session, user("the message itself"))).toEqual({ isStale: false, waiting: 0 });
+        const [text = ""] = texts;
+        const places = ["MISSED", "the message itself", "EQUIPMENT", "CONTEXT", "NEWS"].map((part) =>
+          text.indexOf(part),
+        );
+        expect(places).not.toContain(-1);
+        expect(places).toEqual(places.toSorted((one, other) => one - other));
+        // A person's message is heard by the calls that go on once the engine has it, and no sooner.
+        expect(done.slice(0, 2)).toEqual(["submitted", "heard"]);
+        expect(done.slice(2).toSorted()).toEqual(["told CONTEXT", "told MISSED", "told NEWS"]);
+      }),
+  );
+
+  it.effect("waits for the end of a turn before each message, with an engine that takes none meanwhile", () =>
+    Effect.gen(function* () {
+      const { session, done } = played({ steer: false });
+      yield* handOver(session, user("one"), user("two"));
+      expect(done.filter((what) => !what.startsWith("told"))).toEqual(["settled", "submitted", "settled", "submitted"]);
+    }),
+  );
+
+  it.effect("does not ask an agent for what it has been told already, and forgets that it was to be woken for it", () =>
+    Effect.gen(function* () {
+      const [nothing, something] = [played({}), played({ untold: "NEWS" })];
+      const wake: NewMessage = { source: "event", happenings: [], ceiling: null, begins: true };
+      expect(yield* handOver(nothing.session, wake)).toEqual({ isStale: false, waiting: 0 });
+      expect(nothing.texts).toEqual([]);
+      yield* handOver(something.session, wake);
+      expect(something.texts).toEqual(["NEWS"]);
+    }),
+  );
+
+  it.effect.each([
+    ["a message", {}, "submitted"],
+    ["a message to be summed up before", { sumUpFirst: true }, "summed up"],
+  ] as const)("does nothing more with %s that it read before a person stopped the agent", ([_name, more, what]) =>
+    Effect.gen(function* () {
+      const threads = yield* Threads;
+      const { deliver } = yield* makeDelivery();
+      const { id } = yield* thread();
+      yield* threads.enqueue(id, { ...user("one"), ...more });
+      yield* threads.hold(id);
+      yield* threads.setState(id, "idle");
+      const [first, second] = [played({}), played({})];
+      let looks = 0;
+      // As late as it can be: the last look comes right before it is done.
+      yield* deliver(id, first.session, () => {
+        looks += 1;
+        return first.done.length === 0 && looks > 1;
+      });
+      const waiting = (yield* threads.pending(id)).length;
+      yield* deliver(id, second.session, goesOn);
+      expect(first.done).toEqual([]);
+      expect(waiting).toBe(1);
+      expect(second.done).toContain(what);
+    }),
+  );
+
+  it.effect("hands nothing over to a session that has to be opened again first", () =>
+    Effect.gen(function* () {
+      const { session, done } = played({ configured: "later" });
+      expect(yield* handOver(session, user("one"), user("two"))).toEqual({ isStale: true, waiting: 2 });
+      expect(done).toEqual([]);
+    }),
+  );
+
+  it.effect("has an agent work by what was set while calls of an earlier process still went on", () =>
+    Effect.gen(function* () {
+      const { session } = played({});
+      const told: Array<string> = [];
+      const { id, projectId } = yield* thread();
+      const settled = (yield* Projects).configure(projectId, { instructions: "Answer in rhymes." });
+      const { prepare } = yield* makeDelivery();
+      yield* prepare(id, {
+        ...session,
+        recovery: Effect.asVoid(Effect.orDie(settled)),
+        configure: ({ instructions }) =>
+          Effect.sync(() => {
+            told.push(instructions);
+            return "now" as const;
+          }),
+      });
+      expect(told).toEqual([expect.stringContaining("Answer in rhymes.")]);
+    }),
+  );
+
+  it.effect("does not hand over a message by what was set before it, however close it comes behind another one", () =>
+    Effect.gen(function* () {
+      const seen: Array<readonly [string, boolean]> = [];
+      const { id, projectId } = yield* thread();
+      const [threads, projects] = [yield* Threads, yield* Projects];
+      const { deliver } = yield* makeDelivery();
+      const { session } = played({});
+      /** Nobody else runs the thread meanwhile. */
+      const write = Effect.fnUntraced(function* (text: string) {
+        yield* threads.enqueue(id, user(text));
+        yield* threads.hold(id);
+        yield* threads.setState(id, "idle");
+      });
+      const changed = Effect.gen(function* () {
+        yield* projects.configure(projectId, { instructions: "Answer in rhymes." });
+        yield* write("after the change");
+      });
+      let isChanged = false;
+      let instructions = "";
+      const watched: Session = {
+        ...session,
+        // It is known by now what is set, and not yet asked which messages wait.
+        configure: (settings) =>
+          Effect.gen(function* () {
+            instructions = settings.instructions;
+            if (!isChanged) {
+              isChanged = true;
+              yield* Effect.orDie(changed);
+            }
+            return "now" as const;
+          }),
+        submit: ({ text }) =>
+          Effect.sync(() => {
+            seen.push([text, instructions.includes("Answer in rhymes.")]);
+          }),
+      };
+      yield* write("before the change");
+      const waiting: Array<number> = [];
+      // As the run of each does.
+      while (waiting.length < 2) {
+        yield* deliver(id, watched, goesOn);
+        waiting.push((yield* threads.pending(id)).length);
+      }
+      expect(seen).toEqual([
+        [expect.stringContaining("before the change"), false],
+        [expect.stringContaining("after the change"), true],
+      ]);
+      expect(waiting).toEqual([1, 0]);
+    }),
+  );
+});

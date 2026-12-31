@@ -1,0 +1,198 @@
+<title>Landing pads</title>
+<style>
+  body {
+    margin: 0;
+    padding: 20px 22px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 21px;
+    letter-spacing: -0.01em;
+  }
+  button {
+    font: inherit;
+    padding: 5px 12px;
+    color: inherit;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] {
+    color: var(--primary-foreground);
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  svg {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius);
+    font: 600 19px var(--font-sans);
+  }
+  .ground {
+    fill: color-mix(in oklab, var(--foreground) 6%, var(--background));
+  }
+  .way {
+    fill: none;
+    stroke: color-mix(in oklab, var(--foreground) 13%, var(--background));
+    stroke-width: 14;
+  }
+  .runway {
+    fill: color-mix(in oklab, var(--foreground) 24%, var(--background));
+  }
+  .paint {
+    fill: none;
+    stroke: var(--background);
+    stroke-width: 3;
+  }
+  .building {
+    fill: color-mix(in oklab, var(--foreground) 34%, var(--background));
+  }
+  .roof {
+    fill: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  }
+  .pad {
+    fill: color-mix(in oklab, var(--foreground) 15%, var(--background));
+    stroke: color-mix(in oklab, var(--foreground) 34%, var(--background));
+    stroke-width: 2;
+  }
+  .ship {
+    fill: color-mix(in oklab, var(--foreground) 72%, var(--background));
+  }
+  .window {
+    fill: var(--background);
+  }
+  .free {
+    fill: color-mix(in oklab, var(--success) 16%, var(--background));
+    stroke: var(--success);
+    stroke-width: 2;
+    stroke-dasharray: 7 5;
+  }
+  .mark {
+    fill: none;
+    stroke: color-mix(in oklab, var(--success) 60%, var(--background));
+    stroke-width: 2;
+  }
+  text {
+    fill: var(--foreground);
+  }
+  .who {
+    font-weight: 500;
+    fill: var(--muted-foreground);
+  }
+  .is-free {
+    fill: var(--success);
+  }
+  .small {
+    font-size: 15px;
+    font-weight: 500;
+    fill: var(--muted-foreground);
+    text-anchor: middle;
+  }
+  ul {
+    display: grid;
+    gap: 9px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 48px 1fr 52px;
+    align-items: center;
+    gap: 10px;
+  }
+  li span:last-child {
+    text-align: end;
+    color: var(--muted-foreground);
+  }
+  .day {
+    position: relative;
+    height: 20px;
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--success) 24%, var(--background));
+  }
+  .day i {
+    position: absolute;
+    inset-block: 0;
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--foreground) 42%, var(--background));
+  }
+</style>
+<header>
+  <h1></h1>
+  <button>Thu</button><button>Fri</button><button>Sat</button>
+</header>
+<svg viewBox="0 0 560 330"></svg>
+<ul></ul>
+<script>
+  // From and to in hours, for each pad: where it lies, how wide it is, and who has it on which day.
+  const pads = [
+    { number: 2, x: 78, y: 72, width: 110, taken: { Thu: ["Heron", 0, 24], Fri: ["Heron", 0, 16], Sat: null } },
+    { number: 4, x: 78, y: 256, width: 120, taken: { Thu: ["Marigold", 6, 20], Fri: null, Sat: ["Marigold", 9, 24] } },
+    {
+      number: 5,
+      x: 314,
+      y: 72,
+      width: 80,
+      taken: { Thu: ["Tern", 18, 24], Fri: ["Tern", 0, 24], Sat: ["Tern", 0, 12] },
+    },
+    { number: 7, x: 314, y: 256, width: 95, taken: { Thu: ["Juniper", 0, 9], Fri: null, Sat: null } },
+  ];
+  const dates = { Thu: "6 October 2050", Fri: "7 October 2050", Sat: "8 October 2050" };
+  const field =
+    `<rect class="ground" width="560" height="330"/>` +
+    pads.map(({ x, y }) => `<path class="way" d="M${x} ${y}V164"/>`).join("") +
+    `<path class="way" d="M460 164H514V60M514 164V270"/>
+     <rect class="runway" x="14" y="146" width="456" height="36" rx="3"/>
+     <path class="paint" d="M70 164H416" stroke-dasharray="22 14"/>
+     <path class="paint" d="M24 152h26M24 160h26M24 168h26M24 176h26M434 152h26M434 160h26M434 168h26M434 176h26"/>
+     <rect class="building" x="484" y="26" width="60" height="58" rx="5"/>
+     <circle class="roof" cx="514" cy="55" r="19"/><circle class="building" cx="514" cy="55" r="8"/>
+     <text class="small" x="514" y="102">Tower</text>
+     <circle class="building" cx="498" cy="232" r="15"/><circle class="roof" cx="498" cy="232" r="8"/>
+     <circle class="building" cx="532" cy="232" r="15"/><circle class="roof" cx="532" cy="232" r="8"/>
+     <circle class="building" cx="498" cy="266" r="15"/><circle class="roof" cx="498" cy="266" r="8"/>
+     <circle class="building" cx="532" cy="266" r="15"/><circle class="roof" cx="532" cy="266" r="8"/>
+     <text class="small" x="514" y="300">Fuel</text>`;
+  // Seen from above, with its nose to the top, and 100 long.
+  const ship = `<path class="ship" d="M0-50C9-41 12-28 12-14L40 26V37L12 31 9 44H-9L-12 31-40 37V26L-12-14C-12-28-9-41 0-50Z"/><path class="window" d="M-6-24Q0-34 6-24L5-17H-5Z"/>`;
+  const show = (day) => {
+    document.querySelector("h1").textContent = dates[day];
+    document.querySelectorAll("button").forEach((one) => one.setAttribute("aria-pressed", one.textContent === day));
+    document.querySelector("svg").innerHTML =
+      field +
+      pads
+        .map(({ number, x, y, width, taken }) => {
+          const wide = width / 2;
+          const [name] = taken[day] ?? [];
+          return (
+            (name === undefined
+              ? `<circle class="free" cx="${x}" cy="${y}" r="${wide}"/><circle class="mark" cx="${x}" cy="${y}" r="${wide * 0.55}"/>
+                 <path class="mark" d="M${x - 9} ${y}h18M${x} ${y - 9}v18"/>`
+              : `<circle class="pad" cx="${x}" cy="${y}" r="${wide}"/><g transform="translate(${x} ${y}) scale(${width / 122})">${ship}</g>`) +
+            `<text x="${x + wide + 10}" y="${y - 8}">Pad ${number}</text>
+             <text class="who ${name === undefined ? "is-free" : ""}" x="${x + wide + 10}" y="${y + 16}">${name ?? `Free, ${width} m`}</text>`
+          );
+        })
+        .join("");
+    document.querySelector("ul").innerHTML = pads
+      .map(({ number, width, taken }) => {
+        const [, from, to] = taken[day] ?? [];
+        const bar = from === undefined ? "" : `<i style="left:${from / 0.24}%;width:${(to - from) / 0.24}%"></i>`;
+        return `<li><b>Pad ${number}</b><span class="day">${bar}</span><span>${width} m</span></li>`;
+      })
+      .join("");
+  };
+  document.querySelectorAll("button").forEach((one) => one.addEventListener("click", () => show(one.textContent)));
+  show("Fri");
+</script>

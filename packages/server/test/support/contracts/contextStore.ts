@@ -1,0 +1,189 @@
+import type { EngineSessionId } from "@loft/domain/Engine";
+import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { expect, layer } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+
+import { ContextStore } from "../../../src/context/ContextStore.ts";
+import type { SaidAt } from "../../../src/context/ContextStoreTest.ts";
+import { LOFT } from "../../../src/context/part.ts";
+import type { Part } from "../../../src/context/part.ts";
+
+export interface Conversation {
+  readonly id: ThreadId;
+  readonly branchId: BranchId;
+}
+
+/** Makes the conversations that contexts go by. */
+export class ContextGround extends Context.Service<
+  ContextGround,
+  {
+    readonly thread: Effect.Effect<Conversation>;
+    readonly session: (id: ThreadId) => Effect.Effect<EngineSessionId>;
+    /** Has the thread show this next. Answers with its position. */
+    readonly says: (thread: Conversation, said: Omit<SaidAt, "at" | "position">) => Effect.Effect<number>;
+    readonly pass: (minutes: number) => Effect.Effect<void>;
+  }
+>()("@loft/server/test/ContextGround") {}
+
+const partOf = (id: string, text = `Text of ${id}`): Part => ({ id, source: LOFT, title: `Title ${id}`, text });
+const broken = (id: string) => ({ id, source: LOFT, title: `Title ${id}`, problem: "failed" }) as const;
+const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => ({
+  told: [],
+  leftOut: [],
+  gone: [],
+  ...more,
+});
+const textOf = (bytes: Uint8Array | undefined) => bytes && new TextDecoder().decode(bytes);
+
+/** What a store of contexts promises, wherever it keeps them. */
+export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | ContextGround, E>) => {
+  layer(where)("a store of what sessions were told", (it) => {
+    /** A thread with a session, and what that is told as a list of `id: text`. */
+    const begin = Effect.gen(function* () {
+      const [store, ground] = [yield* ContextStore, yield* ContextGround];
+      const thread = yield* ground.thread;
+      const sessionId = yield* ground.session(thread.id);
+      const known = Effect.map(store.toldFrom(sessionId, 0), (all) =>
+        all.map(({ id, bytes }) => `${id}: ${textOf(bytes)}`),
+      );
+      return { store, ground, thread, sessionId, known };
+    });
+
+    it.effect("has all that stands in a place, in the order that it was given, until that is replaced", () =>
+      Effect.gen(function* () {
+        const { store, sessionId } = yield* begin;
+        const [rules, notes, more] = [partOf("z/rules"), partOf("a/notes"), partOf("m/more")];
+        const tools = { ...partOf("loft", "Žluť"), isDeferred: true };
+        yield* store.replace(sessionId, "tools", [tools]);
+        yield* store.replace(sessionId, "instructions", [rules, notes, broken("b/late")]);
+        yield* store.add(sessionId, "beginning", [{ ...partOf("record"), handover: { way: "whole" } }]);
+        const first = yield* store.shown(sessionId, 0);
+        yield* store.replace(sessionId, "instructions", [more, rules]);
+        const second = yield* store.shown(sessionId, 0);
+        expect(first.map(({ place, id, state, problem }) => [place, id, state, problem])).toEqual([
+          ["instructions", "z/rules", "here", null],
+          ["instructions", "a/notes", "here", null],
+          ["instructions", "b/late", "here", "failed"],
+          ["tools", "loft", "deferred", null],
+          ["beginning", "record", "here", null],
+        ]);
+        // In bytes, not in letters.
+        expect(first.map(({ size }) => size)).toEqual([15, 15, 0, 6, 14]);
+        expect(first.at(-1)).toMatchObject({ source: LOFT, title: "Title record", handover: { way: "whole" } });
+        expect(second.map(({ id }) => id)).toEqual(["m/more", "z/rules", "loft", "record"]);
+        expect(textOf(yield* store.text(sessionId, "instructions", "m/more"))).toBe("Text of m/more");
+        expect(yield* store.text(sessionId, "instructions", "a/notes")).toBeUndefined();
+        expect(yield* store.text(sessionId, "message", "m/more")).toBeUndefined();
+        expect((yield* store.all).filter((one) => one.sessionId === sessionId)).toHaveLength(4);
+      }),
+    );
+
+    it.effect("keeps what went with a message until it is something else, or over", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId, known } = yield* begin;
+        const from = Effect.fnUntraced(function* (position: number) {
+          return (yield* store.toldFrom(sessionId, position)).map(({ id }) => id);
+        });
+        yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(sessionId, news({ told: [partOf("a"), partOf("b")] }));
+        const second = yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(sessionId, news({ told: [partOf("a", "Another")] }));
+        const [both, later] = [yield* known, yield* from(second)];
+        yield* store.tell(sessionId, news({ gone: ["b"] }));
+        const left = yield* known;
+        yield* store.forgetFrom(sessionId, second);
+        expect(both).toEqual(["a: Another", "b: Text of b"]);
+        expect(later).toEqual(["a"]);
+        expect(left).toEqual(["a: Another"]);
+        expect(yield* known).toEqual([]);
+      }),
+    );
+
+    it.effect("says what could not be asked for, beside what the session has of it from before", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId, known } = yield* begin;
+        const problems = Effect.map(store.shown(sessionId, 0), (all) => all.map(({ id, problem }) => [id, problem]));
+        yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(sessionId, news({ told: [partOf("a")], leftOut: [broken("b")] }));
+        const [first, second] = [yield* problems, yield* ground.says(thread, { kind: "User" })];
+        yield* store.tell(sessionId, news({ leftOut: [broken("a")] }));
+        const [again, has, from] = [yield* problems, yield* known, yield* store.toldFrom(sessionId, second)];
+        yield* store.tell(sessionId, news({}));
+        expect(first).toEqual([
+          ["a", null],
+          ["b", "failed"],
+        ]);
+        // Nothing of the other one is there or was, so there is nothing to say of it.
+        expect(again).toEqual([["a", "failed"]]);
+        expect(has).toEqual(["a: Text of a"]);
+        // It was told with the first message, and not again.
+        expect(from).toEqual([]);
+        expect(yield* problems).toEqual([["a", null]]);
+      }),
+    );
+
+    it.effect("says when something was told, which is not again where it stayed the same", () =>
+      Effect.gen(function* () {
+        const { store, ground, sessionId } = yield* begin;
+        const times = Effect.map(store.shown(sessionId, 0), (all) => all.map(({ toldAt }) => toldAt));
+        yield* store.replace(sessionId, "instructions", [partOf("a"), partOf("b")]);
+        yield* ground.pass(10);
+        const before = yield* times;
+        yield* store.replace(sessionId, "instructions", [partOf("a"), partOf("b", "Another")]);
+        const after = yield* times;
+        const passed = after.map((time, at) => Math.round((time - (before[at] ?? 0)) / 60_000));
+        expect(passed).toEqual([0, 10]);
+      }),
+    );
+
+    it.effect("gives another session what one was told until a position, and not what stands there anyway", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId: from } = yield* begin;
+        const to = yield* ground.session((yield* ground.thread).id);
+        yield* store.replace(from, "instructions", [partOf("rules")]);
+        yield* store.add(from, "beginning", [partOf("record")]);
+        const position = yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(from, news({ told: [partOf("early")], leftOut: [broken("broken")] }));
+        yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(from, news({ told: [partOf("late")] }));
+        yield* store.inherit({ to, from, position });
+        yield* store.inherit({ to, from, position });
+        const summedUp = yield* store.shown(to, position + 1);
+        expect(summedUp.map(({ id, state }) => [id, state])).toEqual([
+          ["record", "summedUp"],
+          ["early", "summedUp"],
+        ]);
+      }),
+    );
+
+    it.effect("knows where in a conversation what an agent has begins anew", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const nothing = [yield* store.lastPosition(thread.id), yield* store.lastSaid(thread.id)];
+        const messageId = crypto.randomUUID();
+        const first = yield* ground.says(thread, { kind: "User" });
+        const answer = yield* ground.says(thread, { kind: "Assistant", sessionId });
+        const summary = yield* ground.says(thread, { kind: "Compaction", keepsFrom: answer });
+        const last = yield* ground.says(thread, { kind: "User", messageId });
+        const note = yield* ground.says(thread, { kind: "ToolResult", sessionId });
+        expect(nothing).toEqual([0, undefined]);
+        expect(yield* store.lastPosition(thread.id)).toBe(note);
+        expect(yield* store.lastSaid(thread.id)).toEqual(expect.any(Number));
+        expect(yield* store.marks(thread.branchId, 0)).toEqual([
+          { kind: "User", position: last, keepsFrom: null },
+          { kind: "Compaction", position: summary, keepsFrom: answer },
+          { kind: "User", position: first, keepsFrom: null },
+        ]);
+        expect(yield* store.marks(thread.branchId, summary)).toHaveLength(1);
+        expect(yield* store.countSpoken(thread.branchId, last)).toBe(2);
+        expect(yield* store.messageAt(thread.id, thread.branchId, last)).toMatchObject({
+          before: first,
+          id: messageId,
+        });
+        expect(yield* store.messageAt(thread.id, thread.branchId, answer)).toMatchObject({ before: first, id: null });
+      }),
+    );
+  });
+};

@@ -1,0 +1,77 @@
+# Models
+
+How Loft knows models, chooses who runs one, and what happens when a provider can't. For people: [Models](../guide/models.md).
+
+Three layers: a **provider** answers for models, a **model** is what is known of one, and a **profile** is a model with its settings. The rules are in `domain`, in `whoRuns.ts` and `howModelsWork.ts`, for server and app alike.
+
+## What is known of a model
+
+Each value, such as window, efforts or price, is from a person, or models.dev, or Pi, or `null`. A wrong value is worse than none:
+
+1. If a catalog knows the service at this address, it counts, by the model's exact name.
+2. Otherwise the model's maker counts, if the name says for certain whose it is. `claude-opus-5-6` is the same through any gateway. `…-fast` is another model.
+
+If a catalog knows the service, a price is only ever the service's own. A price of zero counts as unknown, because catalogs write it for plans.
+
+**What a model takes and makes** is a list each: text, image, audio, video, file. One that makes images is only offered for that, even if it makes text too. One that makes text, or of which nothing is known, runs agents. If no catalog knows a name, `named.ts` goes by it, as gateways list their image models beside all others.
+
+**Prices have tiers.** Above a certain size, _all_ tokens of a request cost more. So costs are worked out per request, never from a sum.
+
+`plugins/models-dev` has a snapshot of [models.dev](https://models.dev), and asks once a day for what changed. The site learns which of its services are in use, and nothing else. Renew the snapshot before a release:
+
+```sh
+pnpm --filter @loft/plugin-models-dev renew
+```
+
+## Who runs a model
+
+A harness says which protocols it speaks, and is offered with every provider that is spoken to in one of them. Two providers have _the same_ model only where a catalog says so.
+
+- **Defaults** choose the harness, provider, effort, context and cache. The nearest place that speaks of this model or its family wins, value by value. What is said of "any other model" only fills the gaps.
+- **Limits and restrictions** of all places count together. A project can't loosen its zone's.
+- **A thread keeps only what a person chose for it.** Everything else is read anew with each message, so a new default counts from the next one on.
+
+The server enforces this for people, automations, subagents and plugins alike: `modelChoice.ts` for what may run, and `workingWith.ts` for how.
+
+## When a provider can't
+
+A limit, an empty account, an outage or a refused key: the harness says so with `isUnable`. Loft then continues with whatever the _person_ named as next, in the profile or the default. If they named nothing, the turn fails. No provider ever sees a thread that nobody meant for it.
+
+The turn continues where it was. Before a later turn, Loft returns to the first provider: a minute after the limit resets, or after 15 minutes if nobody knows when. `threads.instead_of` remembers what the thread was given.
+
+## Questions beside threads
+
+Titles, approvals and summaries need a short answer and no agent. `SideModels` asks for them. Each question names its **task**, so people can choose a model for it in one place.
+
+Without a choice it's the cheapest model that is offered there, whose price is known, and for a thread only from its own provider. So no other company sees what was said.
+
+`plugins/suggestions` can also ask the thread's own model, within what the provider still has in its cache. It does so only where that costs less by the known prices, which it doesn't for a long thread. If there is no small model, as with a sign-in of your own, the thread's model is asked.
+
+An answer that is empty or doesn't fit is asked for again, three times in all.
+
+## What makes images
+
+`generate_image` asks a model that makes images, whatever runs the agent. `imageModels.ts` in `domain` says which:
+
+1. What the person chose for the place, or nothing. If that model may not be used there, nothing takes its place: the prompt would go to a company they didn't mean.
+2. Otherwise the newest of its maker, among all that may be used there. The provider of the thread's own model comes first, then the order of the providers. Of several variants, it's the one with nothing behind its version.
+
+An agent can name another one with `model`, as with `delegate`: any that may be used there, by its ID or a name that fits just one. `start_options` lists them. If the person chose nothing at all, none can be named either.
+
+Zones, limits and restrictions hold as for any model. Rules about harnesses say nothing here. If there is none, the tool isn't offered.
+
+How a model is asked is its protocol, and a plugin that adds to `Generators` knows it. Speech or video would be another `makes` there.
+
+**Loft pays once.** The call isn't `resumable`, and nothing asks again after a failure. If the agent goes on meanwhile, the image arrives with the `Outcome`. A server that is told to stop waits for it. If it's killed, the agent is told that nobody knows how far it got.
+
+**CLIProxyAPI ignores size and quality**, but goes by a shape in the prompt. So `plugins/openai-images` says it in both places, and the tool measures what came.
+
+## Programs with a person's own sign-in
+
+Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft shows the command and asks whether it worked. It never reads or copies a token.
+
+Loft installs the program there in a fixed version, with a checksum, into a folder of its own. It deletes only files it put there.
+
+A person may take a newer one of the maker (`providers/harnessUpdates.ts`). It is installed beside the one in use, and `look` asks it with `isTried`. Only if it says its models and knows the account is it written down as `chosen`, which holds until the plugin's own version is newer. The plugin says where the maker has others in `HarnessRelease.maker`.
+
+The program can also come from the releases of a repository on GitHub or any GitLab (`providers/RepositoryProgramsLive.ts`). The plugin knows nothing of that: its `HarnessPlace` has a `given`, by which `HarnessHome` gets the program from Loft instead. Loft fetches the file, so the host never sees a token. It compares the checksum if the service has one, and unpacks the file itself, as the host may have no `unzip` or `xz`. The host then gets only the program, with a checksum that Loft has worked out.

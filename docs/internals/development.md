@@ -1,0 +1,143 @@
+# Development
+
+How to run Loft from a checkout, check a change, and build what is given out. The rules for a change are in [AGENTS.md](../../AGENTS.md).
+
+## Set up
+
+[mise](https://mise.jdx.dev) installs the tools from `mise.toml`. Then:
+
+```sh
+pnpm install
+LOFT_DEMO=true pnpm dev   # http://localhost:4401, with the server on 4400
+```
+
+No database has to run: Loft uses PGlite in `.data`. The first start logs a link that sets the password.
+
+With `LOFT_DEMO`, a stand-in plays the model and costs nothing:
+
+| Write                  | It                                                 |
+| ---------------------- | -------------------------------------------------- |
+| `$ ls /`, `@name $ ls` | runs a command, in the workspace or an environment |
+| `& task` on a line     | gives the task to a subagent                       |
+| `! tool {json}`        | calls any tool                                     |
+| `?`                    | answers with everything the model was given        |
+
+As it is deployed, with one server and the built app: `cp .env.example .env`, `pnpm build`, `pnpm start`, and open http://localhost:4400.
+
+A server you start by hand needs a `LOFT_DATA_DIR` and `LOFT_PORT` of its own. `.data` may be somebody's Loft.
+
+## Show it through a portal
+
+To let somebody try your Loft from a sandbox, open a [portal](../guide/browsers.md#show-a-page-to-others) to its port first. Then start it with the address of the portal, or it refuses to sign anybody in:
+
+```sh
+LOFT_ORIGIN=https://launches-kxwpt.pages.example.com pnpm start
+```
+
+The link in its log leads there.
+
+## Check
+
+```sh
+pnpm check       # format, lint, links in the docs, workflows
+pnpm typecheck
+pnpm test        # what needs no database
+```
+
+Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. TypeScript itself is not installed. [Writing tests](testing.md) has the tests that need a database.
+
+**In an editor**, `tsrs` is the language server too. In VS Code with the TypeScript 7 extension, set `js/ts.tsdk.path` to `./node_modules/tsrs/tsdk`, in your own settings. An editor that starts a command takes `pnpm exec effect-tsgo tsrs --lsp --stdio`, which also shows the parts of an effect's type on hover, and brings a `tsrs` of its own. Effect's rules are only in `pnpm check`, whichever you take.
+
+`pnpm check` also reads the docs. It fails for a link that leads nowhere, and for a source or document in backticks that doesn't exist.
+
+## Show an agent a part of the app
+
+The plugin **Element picker** adds whatever you point at to your message. It's off until you turn it on in **Settings → Plugins**. `Mod+Alt+P` starts it on any page, and so does a button under a thread's message field. Menus and dialogs stay open, so you can pick a part of them, too.
+
+The agent gets the components around the element with their files and lines, its HTML and styles, what a screen reader says of it, and a picture. A built page has no names and lines, so `plugins/picker/src/web/places.ts` finds them in the source maps.
+
+What is written in fields and what looks like a token is left out of the text. Of the props of components, it has numbers, switches and IDs, and only those texts that name something or say how it looks: a password may be in any other. The picture shows what you see.
+
+## How code is written
+
+**What runs in Node is Effect throughout**, and lint holds that: no `async`, no `new Promise`, no plain `JSON`, `Date`, `fetch`, timers or `process.env`.
+
+- If Effect has no service for something, we write one without a word of Node in it. Its layer is in a folder `adapters`, or a file that begins with `Node`.
+- If a library wants a promise, one place runs the effect for it, such as `toSdk` in `@loft/mcp`.
+- Decoders and encoders are made once, at the top of a module. `packages/lint/src/schemaOnce.ts` holds that.
+- An error that becomes another one is caught by its name. `mapError` is only for a function that reads the error, and `packages/lint/src/errorsByName.ts` holds that.
+- The statuses of an answer are told apart by `HttpClientResponse.matchStatus`, or by `filterStatusOk` and `filterStatus` where all others are a failure. `packages/lint/src/statusesByMatch.ts` holds that for Effect's client. What has only a number, such as an error, an SDK or a `fetch` of the browser, is compared as it is, and `response.ok` stands for all that went well.
+- Addresses are made with `UrlPath.make`, which encodes each value in them, and `PercentCode` has the codes. `packages/lint/src/addressesByUrlPath.ts` sees an address by its scheme, by its query, or by who takes it. A text with slashes may as well be a file, so what is none of these is left to you.
+- What must be a shell script, because it runs where nothing of Loft is, is a `.sh` file beside the module that imports its text.
+
+**In the app**, React and its queries want promises, so one may be handed on, as with `import()` for a part that comes later. Nobody waits for one with `await`: lint refuses `async` there too.
+
+- One runtime runs the effects: `useFork` while a component is there, `useStart` for what a person starts, and the scope of `openApp` for the rest. The few files that call `Effect.run…` themselves are named in `packages/lint/src/runsByName.ts`, each with its reason.
+- Lint refuses an effect that is made and never run, also behind `void` or as the answer of a callback that nobody takes. For a promise that nobody waits for, there is `unheard`.
+
+**The React Compiler** remembers what components draw, so write no `useMemo`, `useCallback` or `memo` for speed. Keep to these:
+
+- No `Effect.gen` in a component or hook. The compiler skips those silently, and `compiler.test.ts` in the app fails.
+- A component given to a function, as in `inDock(() => …)`, isn't compiled. A hook that only makes functions needs `"use memo"`.
+- Read what changes by itself, such as the dock, the time or `document.hidden`, through a hook that subscribes, or in an event.
+
+## Tools for agents
+
+Loft's own tools are made with `Tool.own`. Their names, and the arguments that others read, are in `domain/src/OwnTool.ts`. The app has a look for each in `toolLooks.ts`. The types ask for both.
+
+Fail with `Tool.failed` and words the agent can act on.
+
+## Logs
+
+Use Effect's own: `Effect.logWarning("A host does not answer", { host, error })`. The message is a fixed text, so Diagnostics can count it. What varies is a field, and an error is given whole as `error`. Never log a message, a prompt or a secret. Whoever opens a new kind of secret tells `KnownSecrets`, which hides it everywhere.
+
+Spans have only the attributes in `telemetry/spans.ts`, because Effect would add whole headers and statements.
+
+## Rust
+
+`crates/` is a Cargo workspace with its own `mise.toml`.
+
+| Crate              | Is                                                                 |
+| ------------------ | ------------------------------------------------------------------ |
+| `cli`              | the program `loft`, with [Loft Link](loft-link.md)                 |
+| `microsandbox`     | the program on a [server for sandboxes](environments.md#sandboxes) |
+| `resident`         | what both share: calling Loft, keys, being a service, updating     |
+| `sandbox`          | closes a program in, on each system                                |
+| `rpc`, `rpc-build` | answer Effect's RPC from Rust                                      |
+
+What Loft asks of Loft Microsandbox is `plugins/microsandbox/src/ProgramRpcs.ts`. `pnpm protocol` writes it down as `protocol.json`, and Cargo makes the types from that. `pnpm check` fails if the file is out of date.
+
+`mbx` in place of `cargo` reuses what other checkouts have compiled. After a change to `Cargo.lock`, write the notices anew, in `crates/cli` and `crates/microsandbox`:
+
+```sh
+cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES.json
+```
+
+## CI
+
+A draft starts nothing. Once a pull request is ready, `ci.yml` checks, builds and runs the tests that need no database, unless only docs or crates changed. Other workflows run if a change touches what they are about.
+
+Start one by hand for a branch or a draft:
+
+```sh
+gh workflow run ci.yml --ref <branch>                         # check, and the tests without a database
+gh workflow run ci.yml --ref <branch> -f bundle=true          # with the bundle, the binaries and the image
+gh workflow run tests.yml --ref <branch>                      # those with a database
+gh workflow run tests.yml --ref <branch> -f file=<one file>
+```
+
+What has passed for the very same files isn't done again once the pull request is ready, or [on `master`](releasing.md#how-a-nightly-comes-about). Once it's merged or closed, its runs end.
+
+Ask for the bundle if you change what goes into it or how it is built: a dependency, a build script, the `Containerfile`. A pull request that is ready has it anyway.
+
+Tests with a database run on `master` before anything is published, and not for a pull request. Slow ones run at night, before a release, and for a pull request that touches a harness.
+
+## Programs that tests need
+
+Some tests run a real program: Claude Agent, OpenCode, Antigravity, `sshd`, `sops`, `gpg`. Without it they are skipped here, but never in CI. `pnpm install-claude` gets the largest, over 300 MB.
+
+## Add a dependency
+
+It goes into the [bundle](releasing.md#the-bundle) by itself. If it opens files of its own, they are missing there, and you only notice when they're needed. Have `packages/server/build/bundle.ts` copy them, and try that part from a copy of the bundle outside the repository. Loft uses no native add-ons.
+
+**Its license** is noted by the build itself, with all texts the package has. The build fails for one without a license, or with one that isn't in `packages/plugin-build/src/notices.ts`. Add by hand only what no package tells, to `THIRD_PARTY_NOTICES.json` at the top of the repository: code you copied, and what is inside WebAssembly. If only a style sheet imports a package, name it in the `vite.config.ts` of the app.

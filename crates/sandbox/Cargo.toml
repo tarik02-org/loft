@@ -1,0 +1,50 @@
+[package]
+name = "loft-sandbox"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Closes a program in, with all that it starts: it sees what is named, and has one way to the network"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+loft-resident = { path = "../resident" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# A fork with names of its own, so that Loft and others who use it can be on one computer.
+srt-win = { git = "https://github.com/tarik02-org/sandbox-runtime", rev = "d7153b8ceb1f9cf68dce3d42a67cd2b33dda9b25" }
+tokio = { version = "1", default-features = false, features = ["net"] }
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[[test]]
+name = "closed"
+# It is what it closes in, too.
+harness = false
+
+# As those of the workspace, but for what Windows has no safe way to be asked: `windows/system.rs`.
+[lints.rust]
+unsafe_code = "deny"
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+undocumented_unsafe_blocks = "deny"

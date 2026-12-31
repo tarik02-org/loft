@@ -1,0 +1,101 @@
+import type { CallId } from "@loft/domain/CallId";
+import type { ProjectId } from "@loft/domain/Project";
+import type { Resolved } from "@loft/domain/Settings";
+import type { Thread, ThreadId } from "@loft/domain/Thread";
+import * as Tool from "@loft/engine/Tool";
+import * as Effect from "effect/Effect";
+
+import { Profiles } from "../profiles/Profiles.ts";
+import { LOOK_HERE, makeStarting, OPTIONS } from "../starting/starting.ts";
+import { StartOptions, worksWith } from "../starting/StartOptions.ts";
+import type { Asked, Offers } from "../starting/whoIsMeant.ts";
+import { Ceilings } from "../threads/Ceilings.ts";
+import { makeModelChoice } from "../threads/modelChoice.ts";
+import { makeReadable } from "../threads/readable.ts";
+import { Threads } from "../threads/Threads.ts";
+import { roleOf } from "./role.ts";
+import { AT_ONCE } from "./Subagents.ts";
+
+/** How many more subagents may be at work beside those of these that are. */
+const roomBeside = (all: ReadonlyArray<Pick<Thread, "state">>) =>
+  Math.max(0, AT_ONCE - all.filter(({ state }) => state === "running").length);
+
+/** What the agent of a thread can start, and with what. */
+export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId: ThreadId, projectId: ProjectId) {
+  const ceilings = yield* Ceilings;
+  const profiles = yield* Profiles;
+  const readable = yield* makeReadable(projectId);
+  const starting = yield* makeStarting;
+  const threads = yield* Threads;
+  const { choiceBy, choiceForChild } = yield* makeModelChoice;
+
+  const self = Effect.orDie(threads.get(threadId));
+  const levelsOf = (callId: CallId) => ceilings.levels({ threadId, callId });
+
+  /** What a thread there works with where its agent says nothing. */
+  const usualThread = Effect.fnUntraced(function* (settings: Resolved) {
+    const { model, effort, context } = yield* choiceBy(yield* self, settings);
+    const choice = yield* Effect.orDie(profiles.choose(model, { settings, effort, context }));
+    return { ...choice, profile: choice.setup?.profile };
+  });
+  /** The same of a subagent. */
+  const usualChild = Effect.fnUntraced(function* (settings: Resolved) {
+    const own = yield* self;
+    const choice = yield* choiceForChild(own, settings);
+    return choice === undefined
+      ? { ...own, profile: own.profile?.name }
+      : { ...choice, profile: choice.setup?.profile };
+  });
+
+  return {
+    forThread: (asked: Asked, settings: Resolved, callId: CallId) =>
+      starting.pick(asked, { settings, levels: levelsOf(callId), usual: usualThread(settings) }),
+    forChild: Effect.fnUntraced(function* (asked: Asked, settings: Resolved, callId: CallId) {
+      const { engine: preferred } = yield* self;
+      return yield* starting.pick(asked, {
+        settings,
+        levels: levelsOf(callId),
+        usual: usualChild(settings),
+        preferred,
+      });
+    }),
+    tool: Tool.own({
+      name: "start_options",
+      rareFor: "other threads and projects",
+      description: OPTIONS,
+      input: LOOK_HERE,
+      output: StartOptions,
+      resumable: true,
+      readOnly: true,
+      run: Effect.fnUntraced(function* (asked, { callId }) {
+        const levels = yield* levelsOf(callId);
+        const about = Effect.fnUntraced(function* ({ id }: { readonly id: ProjectId }, offers: Offers) {
+          const { settings } = offers;
+          const own = yield* self;
+          const usual = { thread: worksWith(offers, yield* usualThread(settings)) };
+          if (id !== projectId) {
+            return { usual };
+          }
+          const { atWork, most } = yield* Effect.orDie(threads.placesOf(threadId));
+          return {
+            own: { ...worksWith(offers, { ...own, profile: own.profile?.name }), level: levels[0].name },
+            usual: { ...usual, subagent: worksWith(offers, yield* usualChild(settings), true) },
+            room: {
+              subagents: roomBeside(yield* threads.children(threadId)),
+              ...(roleOf(own).canStart ? { threadsAndProjects: Math.max(0, most - atWork) } : {}),
+            },
+          };
+        });
+        const reached = yield* readable.projects({ threadId, callId });
+        return yield* starting.options(asked, {
+          projects: reached,
+          here: projectId,
+          levelsIn: () => Effect.succeed(levels),
+          seesSetup: true,
+          about,
+        });
+      }),
+    }),
+  };
+});
+export type WhatToStart = Effect.Success<ReturnType<typeof makeWhatToStart>>;

@@ -1,0 +1,387 @@
+import { HTTP_STATUS_MAP } from "@distilled.cloud/core/errors";
+import { credentials } from "@distilled.cloud/github/Credentials";
+import type { Credentials } from "@distilled.cloud/github/Credentials";
+import * as Retry from "@distilled.cloud/github/Retry";
+import * as Actions from "@distilled.cloud/github/actions";
+import * as Git from "@distilled.cloud/github/git";
+import * as Issues from "@distilled.cloud/github/issues";
+import * as Packages from "@distilled.cloud/github/packages";
+import * as Pulls from "@distilled.cloud/github/pulls";
+import * as Repos from "@distilled.cloud/github/repos";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Repository from "./Repository.ts";
+
+/** A version of a container package: one manifest, by digest, with the tags pointing at it (none for a child). */
+export const PackageVersion = Schema.Struct({
+  id: Schema.Int,
+  /** The manifest's digest, `sha256:…`. */
+  name: Schema.String,
+  created_at: Schema.DateTimeUtcFromString,
+  metadata: Schema.Struct({
+    container: Schema.Struct({ tags: Schema.Array(Schema.String) }),
+  }),
+});
+export type PackageVersion = typeof PackageVersion.Type;
+
+/** GitHub did not do something: unreachable, a status other than 2xx, or a body that does not decode. */
+export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError", {
+  /** What it was to do. */
+  request: Schema.String,
+  status: Schema.optional(Schema.Finite),
+  description: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  override get message(): string {
+    const status = this.status === undefined ? "" : ` (HTTP ${this.status})`;
+    return `GitHub did not ${this.request}${status}: ${this.description}`;
+  }
+}
+
+/** The repository's image has no package yet: nothing was pushed. */
+export class PackageNotFound extends Schema.TaggedError<PackageNotFound>()("PackageNotFound", {
+  package: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.package} has not been pushed yet`;
+  }
+}
+
+/** What a file of a release is called at its end until it takes its place. */
+const NEW = ".new";
+
+interface ReleaseFile {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
+interface Renewal {
+  readonly tag: string;
+  readonly files: ReadonlyArray<ReleaseFile>;
+  /** Which files of the prerelease this part has. Those of before go, and all others stay. */
+  readonly owns: (name: string) => boolean;
+  /** What is said of it, from what was said before. */
+  readonly notes: (before: string) => string;
+  /** What the tag is moved to, and what the prerelease is called from then on. Without it, both stay. */
+  readonly moved?: { readonly commit: string; readonly title: string };
+}
+
+/** The repository's container package, which is an organization's, pull requests and releases, through GitHub's REST API. */
+export class GitHub extends Context.Service<
+  GitHub,
+  {
+    /** Every version of the repository's image, all pages. */
+    readonly packageVersions: Effect.Effect<ReadonlyArray<PackageVersion>, GitHubError | PackageNotFound>;
+    readonly deletePackageVersion: (id: number) => Effect.Effect<void, GitHubError>;
+    /** The numbers of the repository's open pull requests. */
+    readonly openPullRequests: Effect.Effect<ReadonlyArray<number>, GitHubError>;
+    readonly hasTag: (tag: string) => Effect.Effect<boolean, GitHubError>;
+    readonly createTag: (tag: string, commit: string) => Effect.Effect<void, GitHubError>;
+    /** The GitHub release of a tag that is there, with these files. */
+    readonly createRelease: (
+      tag: string,
+      notes: string,
+      files: ReadonlyArray<ReleaseFile>,
+      /** Whether it may be what GitHub shows as the latest one. */
+      isLatest: boolean,
+    ) => Effect.Effect<void, GitHubError>;
+    /**
+     * Replaces a part of the prerelease of a tag. The files are all there under other names before the first of them takes
+     * the place of one, so each name leads to a whole file. Answers whether it was done: where the default branch has
+     * other workflows than the commit by now, all stays as it was. It may be asked again.
+     */
+    readonly renewPrerelease: (renewal: Renewal) => Effect.Effect<boolean, GitHubError>;
+    /** Whether a run of this repository has left an artifact with this name. */
+    readonly hasArtifact: (name: string) => Effect.Effect<boolean, GitHubError>;
+    /** Whether a push to this branch that came after the run with this number has a run that is not over. */
+    readonly hasNewerRun: (workflow: string, branch: string, number: number) => Effect.Effect<boolean, GitHubError>;
+    /** Adds to the open issue with this title, or opens one. */
+    readonly tellInIssue: (title: string, body: string) => Effect.Effect<void, GitHubError>;
+  }
+>()("@loft/ci/GitHub") {}
+
+const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(PackageVersion));
+
+/** The library has a class for each status, and says the number only of those without one. */
+const STATUSES = new Map<string, number>(
+  Object.entries(HTTP_STATUS_MAP).map(([status, { identifier }]) => [identifier, Number(status)]),
+);
+const statusOf = (error: { readonly _tag: string; readonly status?: unknown }): number | undefined =>
+  typeof error.status === "number" ? error.status : STATUSES.get(error._tag);
+/** GitHub did not say anything to it, or that it is not well itself. */
+const isBrokenOff = ({ status }: GitHubError): boolean => status === undefined || status >= 500;
+const failing = (request: string) => (cause: Error & { readonly _tag: string }) =>
+  new GitHubError({ request, status: statusOf(cause), description: cause.message, cause });
+
+export const make = Effect.fn("GitHub.make")(function* () {
+  const repository = yield* Repository.config;
+  const token = yield* Repository.token;
+  const apiBaseUrl = yield* Config.String("GITHUB_API_URL").pipe(Config.withDefault("https://api.github.com"));
+  const http = yield* HttpClient.HttpClient;
+  const services = Context.add(
+    yield* Layer.build(credentials({ token, apiBaseUrl, userAgent: "loft-ci" })),
+    HttpClient.HttpClient,
+    http,
+  );
+  const here = { owner: repository.owner, repo: repository.name };
+
+  /** Once: what makes something is not to make it twice. */
+  const ask = <A, E extends Error & { readonly _tag: string }>(
+    request: string,
+    asked: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
+  ) => asked.pipe(Retry.none, Effect.provideContext(services), Effect.mapError(failing(request)));
+
+  const image = { org: repository.owner, package_type: "container", package_name: repository.name };
+
+  const packageVersions = Effect.gen(function* () {
+    const request = "list the versions of the package";
+    let isThere = false;
+    const found = yield* Packages.getAllPackageVersionsForPackageOwnedByOrg.pages({ ...image, per_page: 100 }).pipe(
+      Stream.tap(() =>
+        Effect.sync(() => {
+          isThere = true;
+        }),
+      ),
+      Stream.runCollect,
+      // Of the first page alone: one that is gone from among the others is a failure.
+      Effect.catchTag("NotFound", (error) => (isThere ? Effect.fail(error) : Effect.undefined)),
+      (all) => ask(request, all),
+    );
+    if (found === undefined) {
+      return yield* new PackageNotFound({ package: `ghcr.io/${Repository.imageName(repository)}` });
+    }
+    return yield* Effect.mapError(decodeVersions(found.flat()), failing(request));
+  });
+
+  const deletePackageVersion = (id: number) =>
+    Effect.asVoid(
+      ask(`delete version ${id}`, Packages.deletePackageVersionForOrg({ ...image, package_version_id: id })),
+    );
+
+  const openPullRequests = ask(
+    "list the pull requests",
+    Pulls.list.items({ ...here, state: "open", per_page: 100 }).pipe(
+      Stream.map((pull) => pull.number),
+      Stream.runCollect,
+    ),
+  );
+
+  const hasTag = (tag: string) =>
+    ask(
+      `say whether there is the tag ${tag}`,
+      Git.getRef({ ...here, ref: `tags/${tag}` }).pipe(
+        Effect.as(true),
+        Effect.catchTag("NotFound", () => Effect.succeed(false)),
+      ),
+    );
+  const newTag = (tag: string, commit: string) => Git.createRef({ ...here, ref: `refs/tags/${tag}`, sha: commit });
+  const createTag = (tag: string, commit: string) => Effect.asVoid(ask(`make the tag ${tag}`, newTag(tag, commit)));
+
+  /** The library has this one without what is in the file. `address` ends with a template, as `{?name,label}`. */
+  const upload = (address: string, { name, bytes }: ReleaseFile) =>
+    HttpClientRequest.post(address.replace(/\{.*$/, "")).pipe(
+      HttpClientRequest.setUrlParam("name", name),
+      HttpClientRequest.bearerToken(token),
+      HttpClientRequest.setHeader("user-agent", "loft-ci"),
+      HttpClientRequest.bodyUint8Array(bytes, "application/octet-stream"),
+      HttpClient.filterStatusOk(http).execute,
+      Effect.mapError(
+        (cause) =>
+          new GitHubError({
+            request: `take the file ${name}`,
+            status: cause.response?.status,
+            description: cause.message,
+            cause,
+          }),
+      ),
+    );
+  /** Tries again where the line broke. GitHub may have kept a part of the file, and then takes no other by that name. */
+  const uploadTo = (
+    release: number,
+    address: string,
+    file: ReleaseFile,
+    tries = 5,
+  ): Effect.Effect<void, GitHubError> => {
+    const withoutPart = ask(
+      `list the files of release ${release}`,
+      Repos.listReleaseAssets.items({ ...here, release_id: release, per_page: 100 }).pipe(
+        Stream.filter(({ name }) => name === file.name),
+        Stream.runCollect,
+      ),
+    ).pipe(
+      Effect.flatMap(
+        Effect.forEach(({ id }) =>
+          ask(`delete a part of ${file.name}`, Repos.deleteReleaseAsset({ ...here, asset_id: id })),
+        ),
+      ),
+    );
+    return upload(address, file).pipe(
+      Effect.asVoid,
+      Effect.catchIf(
+        (error) => isBrokenOff(error) && tries > 1,
+        () => Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1)),
+      ),
+    );
+  };
+  /** A draft with all files, so that nobody sees half a release. Answers with its ID. */
+  const draftRelease = Effect.fnUntraced(function* (
+    said: { readonly tag_name: string; readonly name: string; readonly body: string; readonly prerelease: boolean },
+    files: ReadonlyArray<ReleaseFile>,
+  ) {
+    const draft = Repos.createRelease({ ...here, ...said, draft: true });
+    const { id, upload_url: address } = yield* ask(`make the release ${said.name}`, draft);
+    // One after another: GitHub refuses several large ones at once.
+    yield* Effect.forEach(files, (file) => uploadTo(id, address, file), { discard: true });
+    return id;
+  });
+  const publishDraft = (id: number, isLatest: boolean) =>
+    Effect.asVoid(
+      ask(
+        "show the release",
+        Repos.updateRelease({ ...here, release_id: id, draft: false, make_latest: isLatest ? "true" : "false" }),
+      ),
+    );
+
+  const createRelease = (tag: string, notes: string, files: ReadonlyArray<ReleaseFile>, isLatest: boolean) =>
+    Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
+      publishDraft(draft, isLatest),
+    );
+
+  const shownRelease = (tag: string) =>
+    ask(
+      `look for the release ${tag}`,
+      Effect.catchTag(Repos.getReleaseByTag({ ...here, tag }), "NotFound", () => Effect.undefined),
+    );
+  const filesOf = (release: number) =>
+    ask(
+      `list the files of release ${release}`,
+      Repos.listReleaseAssets.items({ ...here, release_id: release, per_page: 100 }).pipe(Stream.runCollect),
+    );
+  const deleteFile = ({ id, name }: { readonly id: number; readonly name: string }) =>
+    Effect.asVoid(ask(`delete the file ${name}`, Repos.deleteReleaseAsset({ ...here, asset_id: id })));
+  /** Answers whether GitHub let it. */
+  const moveTag = Effect.fnUntraced(function* (tag: string, commit: string) {
+    const isThere = yield* hasTag(tag);
+    const moved = isThere
+      ? Git.updateRef({ ...here, ref: `tags/${tag}`, sha: commit, force: true })
+      : newTag(tag, commit);
+    return yield* ask(
+      `${isThere ? "move" : "make"} the tag ${tag}`,
+      moved.pipe(
+        Effect.as(true),
+        // A workflow could write the release until here. GitHub lets it tag no commit with other workflows than the
+        // default branch has, and no permission changes that. The newer commit has a run of its own.
+        Effect.catchTag("Forbidden", () =>
+          Effect.logWarning(`The workflows have changed since ${commit}, so it gets no release. A newer one does`).pipe(
+            Effect.as(false),
+          ),
+        ),
+      ),
+    );
+  });
+
+  const renewPrerelease = Effect.fnUntraced(function* ({ tag, files, owns, notes, moved }: Renewal) {
+    const shown = yield* shownRelease(tag);
+    if (shown === undefined) {
+      if (moved !== undefined && !(yield* moveTag(tag, moved.commit))) {
+        return false;
+      }
+      const said = { tag_name: tag, name: moved?.title ?? tag, body: notes(""), prerelease: true };
+      yield* publishDraft(yield* draftRelease(said, files), false);
+      return true;
+    }
+    const { id, upload_url: address, body } = shown;
+    const isNew = ({ name }: { readonly name: string }) => name.endsWith(NEW) && owns(name.slice(0, -NEW.length));
+    const dropNew = Effect.flatMap(filesOf(id), (all) =>
+      Effect.forEach(all.filter(isNew), deleteFile, { discard: true }),
+    );
+    // What a run that was broken off has left.
+    yield* dropNew;
+    yield* Effect.forEach(files, ({ name, bytes }) => uploadTo(id, address, { name: `${name}${NEW}`, bytes }), {
+      discard: true,
+    });
+    if (moved !== undefined && !(yield* moveTag(tag, moved.commit))) {
+      yield* dropNew;
+      return false;
+    }
+    const there = yield* filesOf(id);
+    const uploaded = there.filter(isNew).map((file) => {
+      const name = file.name.slice(0, -NEW.length);
+      return { id: file.id, name, old: there.filter((one) => one.name === name) };
+    });
+    yield* Effect.forEach(
+      // Those that take no other's place first: what leads to them, such as `bundle.json`, has had the same name before.
+      uploaded.toSorted((one, other) => one.old.length - other.old.length),
+      Effect.fnUntraced(function* ({ id: asset, name, old }) {
+        yield* Effect.forEach(old, deleteFile, { discard: true });
+        yield* ask(`name the file ${name}`, Repos.updateReleaseAsset({ ...here, asset_id: asset, name }));
+      }),
+      { discard: true },
+    );
+    const names = new Set(files.map(({ name }) => name));
+    yield* Effect.forEach(
+      there.filter(({ name }) => owns(name) && !names.has(name) && !name.endsWith(NEW)),
+      deleteFile,
+      { discard: true },
+    );
+    // With the tag: GitHub takes it from a draft where it is not said again.
+    const said = { tag_name: tag, body: notes(body ?? ""), ...(moved === undefined ? {} : { name: moved.title }) };
+    yield* ask("say what is in the release", Repos.updateRelease({ ...here, release_id: id, ...said }));
+    return true;
+  });
+
+  const hasArtifact = (name: string) =>
+    ask(`look for the artifact ${name}`, Actions.listArtifactsForRepo({ ...here, name, per_page: 100 })).pipe(
+      Effect.map(({ artifacts }) =>
+        // A fork may have runs here too.
+        artifacts.some(
+          ({ expired, workflow_run: run }) => !expired && run?.id && run.head_repository_id === run.repository_id,
+        ),
+      ),
+    );
+  const hasNewerRun = (workflow: string, branch: string, number: number) =>
+    ask(
+      `list the runs of ${workflow}`,
+      Actions.listWorkflowRuns({ ...here, workflow_id: workflow, branch, event: "push", per_page: 20 }),
+    ).pipe(
+      Effect.map(({ workflow_runs: runs }) =>
+        runs.some(({ run_number, status }) => run_number > number && status !== "completed"),
+      ),
+    );
+
+  const tellInIssue = Effect.fnUntraced(function* (title: string, body: string) {
+    const open = yield* ask(
+      "list the issues",
+      Issues.listForRepo.items({ ...here, state: "open", per_page: 100 }).pipe(
+        Stream.filter((issue) => issue.title === title),
+        Stream.take(1),
+        Stream.runCollect,
+      ),
+    );
+    const [issue] = open;
+    yield* issue === undefined
+      ? ask("open an issue", Issues.create({ ...here, title, body }))
+      : ask("add to the issue", Issues.createComment({ ...here, issue_number: issue.number, body }));
+  });
+
+  return GitHub.of({
+    packageVersions,
+    deletePackageVersion,
+    openPullRequests,
+    hasTag,
+    createTag,
+    createRelease,
+    renewPrerelease,
+    hasArtifact,
+    hasNewerRun,
+    tellInIssue,
+  });
+});
+
+export const layer = Layer.effect(GitHub, make());

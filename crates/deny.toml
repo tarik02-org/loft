@@ -1,0 +1,42 @@
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-gnu",
+]
+# It makes code, and nothing of it is in a program.
+exclude = ["loft-rpc-build"]
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+# It asks for the source of its own files, which are taken as they are.
+exceptions = [{ crate = "option-ext", allow = ["MPL-2.0"] }]
+
+# Those that are published nowhere: Loft's own, under MIT, and `srt-win` of the fork below. That says nothing of its license
+# in its `Cargo.toml`, and is under the Apache License 2.0, as the notices of the program have it.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+# Those to each other.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/tarik02-org/sandbox-runtime"]

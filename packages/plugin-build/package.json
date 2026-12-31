@@ -1,0 +1,47 @@
+{
+  "name": "@loft/plugin-build",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "loft-plugin": "./src/main.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./shared": "./src/shared.ts",
+    "./vite": "./src/vite.ts",
+    "./textOfScripts": "./src/textOfScripts.ts",
+    "./buildPlugin": "./src/buildPlugin.ts",
+    "./packPlugin": "./src/packPlugin.ts",
+    "./NotBuilt": "./src/NotBuilt.ts",
+    "./checkedOut": "./src/checkedOut.ts",
+    "./classesIn": "./src/classesIn.ts",
+    "./notices": "./src/notices.ts",
+    "./sourceMaps": "./src/sourceMaps.ts",
+    "./signPlugin": "./src/signPlugin.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/mcp": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tailwindcss/oxide": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "effect": "catalog:",
+    "es-module-lexer": "catalog:",
+    "react": "catalog:",
+    "rolldown-license-plugin": "catalog:",
+    "spdx-license-list": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "lucide-react": "catalog:"
+  }
+}

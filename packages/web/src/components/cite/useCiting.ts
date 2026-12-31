@@ -1,0 +1,28 @@
+import { orTell } from "@loft/plugin/client/tell";
+import { useStart } from "@loft/plugin/client/start";
+import * as Effect from "effect/Effect";
+import type * as Thread from "@loft/domain/Thread";
+import { isAnswer, selectedTexts } from "@loft/ui/findRanges";
+import type { RefObject } from "react";
+
+import { cite as citeParts } from "@loft/client/conversation/citing";
+import type { CitedPart } from "@loft/client/conversation/citing";
+import { sourceOf } from "@loft/client/thread/find";
+import type { OpenThread } from "@loft/client/thread/openThread";
+
+/** Cites what a conversation has, in the message field that was used last. */
+export function useCiting(threadId: Thread.ThreadId, open: OpenThread, root: RefObject<HTMLElement | null>) {
+  // The compiler passes over a hook that calls none, and all rows of a conversation are drawn again for new functions.
+  "use memo";
+  const start = useStart();
+  const selected = (): ReadonlyArray<CitedPart> =>
+    (root.current === null ? [] : selectedTexts(root.current)).map(({ row, element, words, nth }) => ({
+      source: sourceOf(open.view.getState().turns, row, isAnswer(element)),
+      selected: { words, nth },
+      text: Effect.succeed(words),
+    }));
+  const cite = (parts: ReadonlyArray<CitedPart>) => {
+    start(citeParts(threadId, parts).pipe(orTell("Couldn't cite the selection")));
+  };
+  return { selected, cite };
+}

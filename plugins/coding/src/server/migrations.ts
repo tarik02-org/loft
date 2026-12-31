@@ -1,0 +1,111 @@
+import type { Topics } from "@loft/plugin/server/Tables";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import type { TOPICS } from "../topics.ts";
+
+/**
+ * - `accounts`: whom Loft is on hosts. The token is a credential of Loft. `name` is one in its kind, by which settings
+ *   speak of an account. `problem` is why it cannot be used: here, so that it is told as any other change. `opens` is
+ *   what it is for on its host, as far as that was asked.
+ * - `links`: what threads are about. Something is linked once in a thread, whichever account sees it, so links have the
+ *   address of its host. `seen` is what was known at the last look, to tell what is new; `note` is what the thread
+ *   wanted to do then. One that is `hidden` was taken away, and is not found by its branch again. `stirred_at` is when
+ *   something happened to it last, or somebody looked at its thread: it is asked about by that. `mark` is what its host
+ *   said of it, among many at once, before `seen` was read: while it says the same, there is nothing new. Nothing if it
+ *   was not asked so, or Loft has changed `seen` since.
+ * - `repositories`: what accounts may do in repositories, as far as their hosts were asked. `chosen_at` is when a person
+ *   said that this account is to be used there: the last one that they said counts.
+ * - `spoken`: what a thread has spoken of, by the item that does: a page, or a mention of Loft's.
+ * `docs/internals/history.md` says   how it is filled.
+ */
+const Tables = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE plugin_coding.accounts (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      kind text NOT NULL,
+      address text NOT NULL,
+      credential text NOT NULL,
+      person jsonb NOT NULL,
+      created_at timestamptz NOT NULL,
+      problem text,
+      name text NOT NULL,
+      opens jsonb NOT NULL DEFAULT '[]',
+      UNIQUE (kind, address, credential),
+      UNIQUE (kind, name)
+    )
+  `;
+  yield* sql`
+    CREATE TABLE plugin_coding.links (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      thread_id uuid NOT NULL REFERENCES threads ON DELETE CASCADE,
+      account_id uuid NOT NULL REFERENCES plugin_coding.accounts ON DELETE CASCADE,
+      repository text NOT NULL,
+      kind text NOT NULL CHECK (kind IN ('pull', 'issue')),
+      number integer NOT NULL,
+      by text NOT NULL CHECK (by IN ('branch', 'agent', 'person')),
+      note text,
+      watched boolean NOT NULL DEFAULT false,
+      watched_at timestamptz,
+      hidden boolean NOT NULL DEFAULT false,
+      glance jsonb,
+      seen jsonb,
+      problem text,
+      looked_at timestamptz,
+      created_at timestamptz NOT NULL,
+      address text NOT NULL,
+      stirred_at timestamptz NOT NULL,
+      UNIQUE (thread_id, address, repository, kind, number)
+    )
+  `;
+  yield* sql`
+    CREATE TABLE plugin_coding.repositories (
+      account_id uuid REFERENCES plugin_coding.accounts ON DELETE CASCADE,
+      repository text,
+      access text NOT NULL CHECK (access IN ('write', 'read', 'none')),
+      asked_at timestamptz NOT NULL,
+      chosen_at timestamptz,
+      PRIMARY KEY (account_id, repository)
+    )
+  `;
+  yield* sql`
+    CREATE TABLE plugin_coding.spoken (
+      branch_id uuid,
+      position bigint,
+      link text,
+      said_at timestamptz NOT NULL,
+      PRIMARY KEY (branch_id, position, link)
+    )
+  `;
+});
+
+const Marks = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN mark text`;
+});
+
+/**
+ * `is_own` is whether the work of its thread is about it, and not only waits for it as for that of others. `ended_at` is
+ * when it was seen merged or closed that had been open before; nothing for one that was over when it was linked.
+ */
+const Ends = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE plugin_coding.links ADD COLUMN is_own boolean NOT NULL DEFAULT true, ADD COLUMN ended_at timestamptz
+  `;
+});
+
+/** What the app sees of the tables, and the columns that only the server looks at. */
+export const topics = {
+  accounts: { accounts: [] },
+  links: { links: ["seen", "looked_at", "stirred_at", "note", "mark"] },
+  repositories: { repositories: ["asked_at"] },
+  spoken: { spoken: [] },
+  // They are in no table.
+  statuses: {},
+  mine: {},
+  myIssues: {},
+} satisfies Record<keyof typeof TOPICS, Topics[string]>;
+
+export const migrations = { "0001_Tables": Tables, "0002_Marks": Marks, "0003_Ends": Ends };

@@ -1,0 +1,48 @@
+[
+  { "type": "hello", "protocol": 1, "server": "0197f3a1-6c1e-7d52-9d0e-2f4b1c8a7e65", "challenge": "Y2hhbGxlbmdl" },
+  { "type": "beat" },
+  { "type": "pair" },
+  { "type": "welcome" },
+  { "type": "newKey" },
+  { "type": "keyTaken", "key": "/RcktXyuqXRr1GRdRZDTbpjwxu1fV/NoODytnRTSTRg=" },
+  { "type": "pin", "pin": "KY0331kiAGzNMb+FHDKWJYn/S1RFctmw8Hp7fBUeHuQ=" },
+  { "type": "refused", "reason": "denied" },
+  { "type": "refused", "reason": "removed" },
+  { "type": "refused", "reason": "outdated" },
+  {
+    "type": "open",
+    "id": 1,
+    "token": "b3Blbi1zZXNhbWU",
+    "program": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  },
+  {
+    "type": "open",
+    "id": 3,
+    "token": "b3Blbi1zZXNhbWU",
+    "program": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "beside": true
+  },
+  { "type": "giveBack", "path": "/Users/kim/Desktop/film.mov" },
+  { "type": "close", "id": 1 },
+  { "type": "port", "id": 2, "port": 5173 },
+  { "type": "reach", "id": 4, "host": "wiki.example.com", "port": 443 },
+  { "type": "ended", "id": 2 },
+  { "type": "taken", "id": 2, "bytes": 65536 },
+  {
+    "type": "file",
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "size": 4
+  },
+  { "type": "measure" },
+  {
+    "type": "update",
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n"
+  },
+  { "type": "another" },
+  { "type": "pause" },
+  { "type": "resume" },
+  { "type": "stop" },
+  { "type": "remove" },
+  { "type": "running", "commands": [{ "command": "pnpm test", "thread": "Mend the login" }] }
+]

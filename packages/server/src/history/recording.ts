@@ -1,0 +1,150 @@
+import type { EngineSessionId } from "@loft/domain/Engine";
+import type { EngineEvent } from "@loft/engine/Engine";
+import * as Thread from "@loft/domain/Thread";
+import { writerOf } from "@loft/domain/Speaker";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { ItemStore } from "./ItemStore.ts";
+import type { NewItem } from "./store.ts";
+import { SessionStore } from "./SessionStore.ts";
+import { TellingStore } from "./TellingStore.ts";
+import { isFromOutside, isNewWord, isThrottled, staysInPlace } from "./throttled.ts";
+import { ThreadInbox } from "./ThreadInbox.ts";
+import { ThreadStore } from "./ThreadStore.ts";
+import { makeTurnCursors } from "./turnCursor.ts";
+
+/** Writes what engines tell: what becomes of each thing that they say. Within a transaction. */
+export const makeRecording = Effect.fn("makeRecording")(function* () {
+  const threads = yield* ThreadStore;
+  const items = yield* ItemStore;
+  const cursorOf = yield* makeTurnCursors;
+  const sessions = yield* SessionStore;
+  const tellings = yield* TellingStore;
+  const inbox = yield* ThreadInbox;
+
+  return Effect.fnUntraced(function* (sessionId: EngineSessionId, events: ReadonlyArray<EngineEvent>) {
+    const session = yield* sessions.telling(sessionId);
+    if (session === undefined) {
+      return yield* Effect.die(new Error("The thread of the session is gone"));
+    }
+    const { threadId, projectId, branchId } = session;
+    const first = yield* threads.takePositions(threadId, 0);
+    if (first === undefined) {
+      return yield* Effect.die(new Error("The thread is gone"));
+    }
+    const turn = yield* cursorOf({ threadId, projectId, branchId, sessionId });
+    const names = events.flatMap((event) => ("nativeId" in event ? [event.nativeId] : []));
+    const known = new Map(yield* tellings.known(sessionId, names));
+
+    /** All is written together at the end, from `first` on. */
+    const written: Array<NewItem> = [];
+    const next = () => first + written.length;
+    const write = (content: Thread.ItemContent, by?: NewItem["by"]) => {
+      const position = next();
+      written.push({ branchId, position, content, ...(by === undefined ? {} : { by }) });
+      return position;
+    };
+    /** The last thing that the session has told, and where others can take it up. */
+    let own = session.last;
+    const forkPoints = new Map<number, string>();
+    /** Writes an item under the session's name for it, which nothing has yet. */
+    const add = (content: Thread.ItemContent, nativeId: string) => {
+      own = write(content, { sessionId, nativeId });
+      known.set(nativeId, own);
+      return own;
+    };
+    for (const event of events) {
+      if ("nativeId" in event && known.has(event.nativeId)) {
+        continue;
+      }
+      switch (event._tag) {
+        case "Opened":
+          yield* sessions.setNative(sessionId, event.native);
+          break;
+        case "Taken": {
+          const taken = yield* inbox.take(threadId, event.messageId, next());
+          if (taken === undefined) {
+            return yield* Effect.die(new Error("An engine took a message that nobody sent"));
+          }
+          if (!taken.isNew) {
+            // It had lost it, and got it again.
+            break;
+          }
+          const { message } = taken;
+          const isSilent = Thread.isSilence(message);
+          const isAnswer = message._tag === "Report" || (message._tag === "Outcome" && !isSilent);
+          const hasBegun = yield* turn.work(next(), isAnswer ? "answer" : isSilent ? "silence" : "other");
+          add(message, event.nativeId);
+          if (isFromOutside(message) || (hasBegun && isThrottled(message))) {
+            // One that was to go with a turn may come just as that ends. A program that writes into turns that go on has
+            // the agent work for it too.
+            yield* inbox.setWoke(event.messageId, yield* Clock.currentTimeMillis);
+          }
+          const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
+          for (const beside of besides) {
+            yield* inbox.place(beside.id, write(beside.message));
+          }
+          const all = [taken, ...besides];
+          const said = all.map((one) => ({ ceiling: one.ceiling, isNewWord: isNewWord(one.message) }));
+          const isElsewhere = hasBegun && !isAnswer && !all.every(staysInPlace);
+          turn.hear(said, message._tag === "User" && writerOf(message) === "person", isElsewhere);
+          break;
+        }
+        case "GivenBack":
+          yield* inbox.giveBack(threadId, event.messageId);
+          break;
+        case "Item":
+          yield* turn.work(next(), "other");
+          add(event.content, event.nativeId);
+          yield* turn.use(event.used);
+          break;
+        case "Compacted": {
+          // It may be an item of the session, or of one that it took up.
+          const keepsFrom =
+            event.keepsFrom === undefined
+              ? undefined
+              : (known.get(event.keepsFrom) ?? (yield* tellings.placeOf(sessionId, branchId, event.keepsFrom)));
+          add(
+            { _tag: "Compaction", summary: event.summary, ...(keepsFrom === undefined ? {} : { keepsFrom }) },
+            event.nativeId,
+          );
+          yield* turn.use(event.used);
+          break;
+        }
+        case "ForkPoint":
+          forkPoints.set(own, event.at);
+          break;
+        case "Ended": {
+          const { state, reason, limit, isUnable, used } = event;
+          if (!turn.isRunning()) {
+            break;
+          }
+          yield* turn.use(used);
+          if (reason !== undefined) {
+            write({
+              _tag: "Failure",
+              text: reason,
+              ...(limit === undefined ? {} : { limit }),
+              ...(isUnable === undefined ? {} : { isUnable }),
+            });
+          }
+          turn.end(state);
+          break;
+        }
+      }
+    }
+    yield* turn.save;
+    if (written.length > 0) {
+      yield* items.add(written);
+      yield* threads.takePositions(threadId, written.length);
+      yield* sessions.setSeen(sessionId, first + written.length - 1);
+    }
+    for (const [position, name] of forkPoints) {
+      if (position > 0) {
+        yield* tellings.addForkPoint(sessionId, branchId, position, name);
+      }
+    }
+    return undefined;
+  });
+});

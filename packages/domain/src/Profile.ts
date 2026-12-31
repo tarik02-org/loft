@@ -1,0 +1,100 @@
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { EngineId } from "./Engine.ts";
+import { wholeIn } from "./limits.ts";
+import { Effort, ModelId, roomOf } from "./Model.ts";
+import type { ModelFacts } from "./Model.ts";
+
+export const ProfileId = Schema.String.pipe(Schema.brand("ProfileId"));
+export type ProfileId = typeof ProfileId.Type;
+
+export const COMPACT_PERCENT = { min: 10, max: 95 } as const;
+export const COMPACT_TOKENS = { min: 4000, max: 100_000_000 } as const;
+export const MAX_STEPS = { min: 1, max: 10_000 } as const;
+
+/** What a person chooses: a model by its ID, or a profile. */
+export const Chosen = Schema.Union([ModelId.check(Schema.isNonEmpty()), Schema.Struct({ profile: ProfileId })]);
+export type Chosen = typeof Chosen.Type;
+
+/** When a conversation is summed up. */
+export const CompactAt = Schema.Union([
+  /** Of what the model takes in. More would leave no room for the answer and the summary. */
+  Schema.TaggedStruct("Percent", { percent: wholeIn(COMPACT_PERCENT) }),
+  Schema.TaggedStruct("Tokens", {
+    tokens: wholeIn(COMPACT_TOKENS),
+  }),
+]);
+export type CompactAt = typeof CompactAt.Type;
+
+/** Where nobody said when: a share of what the model takes in, or of the size from which on tokens cost more. */
+export const USUAL_PERCENT = 80;
+/**
+ * Some models cost more from 32,000 tokens on. An agent that stayed below that would sum up all the time, and pay more
+ * for it, so only larger sizes count.
+ */
+export const LEAST_DEARER = 100_000;
+
+/** The most of what a model takes in that a conversation may have. */
+const MOST = 0.95;
+
+/**
+ * From how many tokens on a conversation is summed up; `null` where that depends on a size that nobody knows. Without a
+ * word of a profile it is a share of the `context` that is used: `contextFor` says how much that is. Who says when, says
+ * it also for models whose tokens cost more from some size on, but goes not beyond a `limit` of settings.
+ */
+export const compactsAt = (
+  at: CompactAt | null,
+  facts: Pick<ModelFacts, "window" | "longestInput">,
+  { context, limit }: { readonly context: number | null; readonly limit: number | undefined },
+): number | null => {
+  const sizes = [roomOf(facts), limit].filter((size) => typeof size === "number");
+  const room = sizes.length === 0 ? null : Math.min(...sizes);
+  if (at?._tag === "Tokens") {
+    return room === null ? at.tokens : Math.min(at.tokens, Math.floor(room * MOST));
+  }
+  const size = at === null ? context : room;
+  return size === null ? null : Math.floor((size * (at?.percent ?? USUAL_PERCENT)) / 100);
+};
+
+/** How an agent works, beside the model. */
+const work = {
+  /** `USUAL_PERCENT` without it. */
+  compactAt: Schema.NullOr(CompactAt),
+  /** After how many rounds of tool calls a turn ends; never without it. */
+  maxSteps: Schema.NullOr(wholeIn(MAX_STEPS)),
+  /** How a conversation is handed over to it: the ID of a way. What the settings say without it. */
+  handover: Schema.optionalKey(Schema.String),
+  /** The engine's own, by its schema. */
+  options: Schema.Record(Schema.String, Schema.Json),
+};
+
+export const LONGEST_PURPOSE = 200;
+
+const said = {
+  name: Schema.NonEmptyString,
+  /** What it is for, in a line: an agent that starts another one chooses by it. */
+  purpose: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_PURPOSE))),
+  engine: EngineId,
+  model: ModelId.check(Schema.isNonEmpty()),
+  /** The model's default without one. */
+  effort: Schema.NullOr(Effort),
+  ...work,
+  /** What a thread goes on with while this cannot. */
+  next: Schema.optionalKey(Chosen),
+};
+
+/** An engine, a model and how they work, by a name. It can be chosen wherever a model can. */
+export const Profile = Schema.Struct({ id: ProfileId, ...said });
+export type Profile = typeof Profile.Type;
+
+export const SaveProfile = Schema.Struct(said);
+export type SaveProfile = typeof SaveProfile.Type;
+
+/** What a thread has of its profile, beside the model: it goes on with this when the profile is deleted. */
+export const Setup = Schema.Struct({ profile: Schema.String, ...work });
+export type Setup = typeof Setup.Type;
+
+const decodeChosen = Schema.decodeUnknownOption(Chosen);
+/** The same out of what a plugin or an engine keeps as its own; nothing where it is something else. */
+export const chosenIn = (value: unknown): Chosen | undefined => Option.getOrUndefined(decodeChosen(value));

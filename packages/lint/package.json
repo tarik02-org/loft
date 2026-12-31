@@ -1,0 +1,15 @@
+{
+  "name": "@loft/lint",
+  "private": true,
+  "description": "The rules of lint that are our own, as one plugin: a file for each.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/plugin.ts"
+  },
+  "dependencies": {
+    "@loft/plugin": "workspace:^",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1,0 +1,31 @@
+/* While one goes from page to page on a phone (`motion/pages.ts`), which moves them itself. */
+::view-transition {
+  background: var(--background);
+  /* The new page takes presses at once. */
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-turns="out"]::view-transition-old(root) {
+  z-index: 1;
+}
+
+/* What is told over all pages stays where it is. */
+:root[data-turns] .stays-over-pages:not(:empty) {
+  view-transition-name: toasts;
+}
+
+::view-transition-old(toasts) {
+  display: none;
+}
+
+/* A dialog that is a page there comes and goes with it. */
+:root[data-turns] :is(.turns-with-page, .glass-veil) {
+  transition: none;
+}

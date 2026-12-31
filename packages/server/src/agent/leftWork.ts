@@ -1,0 +1,102 @@
+import type { NotFound } from "@loft/domain/error";
+import type * as Thread from "@loft/domain/Thread";
+import * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
+import * as Queue from "effect/Queue";
+
+import { Changes } from "../changes/Changes.ts";
+import { Stopping } from "../site/Stopping.ts";
+import { Threads } from "../threads/Threads.ts";
+import { AgentSessions } from "./AgentSessions.ts";
+import { LeftCalls } from "./LeftCalls.ts";
+import type { ThreadRuns } from "./threadRuns.ts";
+
+/** Without a word: a server that dies says none. */
+const LOOK_AGAIN = Duration.seconds(5);
+
+/** Goes on with what was left: by a process before this one, or by another server. */
+export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
+  runs: Pick<ThreadRuns, "wake" | "isRunning" | "isWorking">,
+) {
+  const threads = yield* Threads;
+  const sessions = yield* AgentSessions;
+  const leftCalls = yield* LeftCalls;
+  const { server } = yield* Changes;
+  const { isStopping } = yield* Stopping;
+  const takingUp = yield* FiberMap.make<Thread.ThreadId>();
+  const news = yield* Queue.sliding<void>(1);
+
+  /**
+   * Nothing is said to the agent yet of calls that a process before this one left. Another server may still be at them,
+   * and give them away when it stops.
+   */
+  const takeUp = (id: Thread.ThreadId): Effect.Effect<void, NotFound> =>
+    sessions.takeUp(id).pipe(
+      Effect.catchTag("LeaseLost", () =>
+        Effect.gen(function* () {
+          yield* sessions.free(id);
+          if ((yield* leftCalls.unknown).has(id)) {
+            yield* takeUp(id);
+          }
+        }),
+      ),
+      // The next start tries again.
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) => Effect.logWarning("Calls that go on were not taken up", { cause }),
+      ),
+    );
+  /** With threads that have work, and with calls that go on beside the agents of some. */
+  const goOnWith = Effect.fnUntraced(function* (left: {
+    readonly work: ReadonlyArray<Thread.ThreadId>;
+    readonly calls: Iterable<Thread.ThreadId>;
+  }) {
+    yield* Effect.forEach(left.work, runs.wake, { discard: true });
+    yield* Effect.forEach(left.calls, (id) => FiberMap.run(takingUp, id, takeUp(id), { onlyIfMissing: true }), {
+      discard: true,
+    });
+  });
+
+  /** By their epochs: one that cannot go on is not begun again and again. */
+  const tried = new Map<Thread.ThreadId, string>();
+  /** With what another server gave away, or left without a word. */
+  const goOnForOthers = Effect.gen(function* () {
+    const left = isStopping() ? [] : yield* threads.leftBehind(server);
+    if (left.length === 0) {
+      return;
+    }
+    const unknown = yield* leftCalls.unknown;
+    const found = left.flatMap(({ id, epoch, isUnfinished }) => {
+      const hasWork = isUnfinished && !runs.isRunning(id);
+      const hasCalls = unknown.has(id);
+      return (hasWork || hasCalls) && tried.get(id) !== epoch ? [{ id, epoch, hasWork, hasCalls }] : [];
+    });
+    found.forEach(({ id, epoch }) => tried.set(id, epoch));
+    yield* goOnWith({
+      work: found.flatMap(({ id, hasWork }) => (hasWork ? [id] : [])),
+      calls: found.flatMap(({ id, hasCalls }) => (hasCalls ? [id] : [])),
+    });
+  });
+
+  return {
+    /** With all that is unfinished, whoever left it. */
+    goOn: Effect.gen(function* () {
+      const unfinished = yield* threads.unfinished;
+      yield* goOnWith({
+        work: unfinished.filter((id) => !runs.isWorking(id)),
+        calls: yield* leftCalls.unknown,
+      });
+    }),
+    goOnForOthers,
+    /** Another server may have given something away. */
+    look: Effect.asVoid(Queue.offer(news, undefined)),
+    /** Looks for what others left for as long as it goes on: after a word at once, or now and then. */
+    watch: Queue.take(news).pipe(
+      Effect.timeoutOption(LOOK_AGAIN),
+      Effect.andThen(Effect.ignoreCause(goOnForOthers, { log: "Debug" })),
+      Effect.forever,
+    ),
+  };
+});

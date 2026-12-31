@@ -1,0 +1,1294 @@
+{
+  "type": "object",
+  "properties": {
+    "hello": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "challenge": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "server",
+            "challenge"
+          ]
+        },
+        "success": {
+          "$ref": "#/definitions/Program"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "welcome": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "null"
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "refuse": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "nextKey": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "challenge": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "server",
+            "challenge"
+          ]
+        },
+        "success": {
+          "$ref": "#/definitions/NextKey"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "keyTaken": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "format": "byte",
+              "contentEncoding": "base64"
+            }
+          },
+          "required": [
+            "key"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "another": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "null"
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "update": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "signature": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "sha256",
+            "signature"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "leave": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "null"
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "list": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "null"
+        },
+        "success": {
+          "$ref": "#/definitions/Having"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/definitions/Together"
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "vitals": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "null"
+        },
+        "success": {
+          "$ref": "#/definitions/Vitals"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "create": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/definitions/NewMachine"
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "wake": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "sleep": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "success": {
+          "$ref": "#/definitions/Kept"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "resize": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            },
+            "cpus": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "memoryMb": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "diskMb": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "onlyAsks": {
+              "type": "boolean"
+            },
+            "mayRestart": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "cpus",
+            "memoryMb",
+            "diskMb",
+            "onlyAsks",
+            "mayRestart"
+          ]
+        },
+        "success": {
+          "$ref": "#/definitions/Cost"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "destroy": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            },
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "stream",
+            "argv"
+          ]
+        },
+        "item": {
+          "$ref": "#/definitions/Printed"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "item",
+        "error"
+      ]
+    },
+    "connect": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            },
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "stream",
+            "port"
+          ]
+        },
+        "item": {
+          "$ref": "#/definitions/Received"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "item",
+        "error"
+      ]
+    },
+    "reach": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/MachineId"
+            },
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            },
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "stream",
+            "host",
+            "port"
+          ]
+        },
+        "item": {
+          "$ref": "#/definitions/Received"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "item",
+        "error"
+      ]
+    },
+    "send": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            },
+            "bytes": {
+              "$ref": "#/definitions/Bytes"
+            }
+          },
+          "required": [
+            "stream",
+            "bytes"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "taken": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "stream",
+            "bytes"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "not": {}
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    },
+    "end": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "stream": {
+              "$ref": "#/definitions/StreamId"
+            }
+          },
+          "required": [
+            "stream"
+          ]
+        },
+        "success": {
+          "type": "null"
+        },
+        "error": {
+          "$ref": "#/definitions/MachineProblemEncoded"
+        }
+      },
+      "required": [
+        "params",
+        "success",
+        "error"
+      ]
+    }
+  },
+  "required": [
+    "hello",
+    "welcome",
+    "refuse",
+    "nextKey",
+    "keyTaken",
+    "another",
+    "update",
+    "leave",
+    "list",
+    "limits",
+    "vitals",
+    "create",
+    "wake",
+    "sleep",
+    "resize",
+    "destroy",
+    "run",
+    "connect",
+    "reach",
+    "send",
+    "taken",
+    "end"
+  ],
+  "definitions": {
+    "NextKey": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "format": "byte",
+          "contentEncoding": "base64"
+        },
+        "signature": {
+          "type": "string",
+          "format": "byte",
+          "contentEncoding": "base64"
+        },
+        "former": {
+          "type": "string",
+          "format": "byte",
+          "contentEncoding": "base64"
+        }
+      },
+      "required": [
+        "key",
+        "signature",
+        "former"
+      ]
+    },
+    "Together": {
+      "type": "object",
+      "properties": {
+        "cpus": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memoryMb": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diskGb": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cpus",
+        "memoryMb",
+        "diskGb"
+      ]
+    },
+    "Program": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "version": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "system": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string",
+          "format": "byte",
+          "contentEncoding": "base64"
+        },
+        "signature": {
+          "type": "string",
+          "format": "byte",
+          "contentEncoding": "base64"
+        },
+        "invitation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hasRuntime": {
+          "type": "boolean"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NextKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wantsNewKey": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resizes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updates": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usual": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Together"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notUpdated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "version",
+        "name",
+        "arch",
+        "key",
+        "signature",
+        "invitation",
+        "hasRuntime",
+        "problem"
+      ]
+    },
+    "Reason": {
+      "type": "string",
+      "enum": [
+        "Missing",
+        "Refused",
+        "Denied",
+        "Unavailable"
+      ]
+    },
+    "MachineProblemEncoded": {
+      "type": "object",
+      "properties": {
+        "_tag": {
+          "type": "string",
+          "enum": [
+            "MachineProblem"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/Reason"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "_tag",
+        "reason",
+        "detail"
+      ]
+    },
+    "MachineId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "MachineState": {
+      "type": "string",
+      "enum": [
+        "awake",
+        "asleep",
+        "stopped"
+      ]
+    },
+    "Machine": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/MachineId"
+        },
+        "state": {
+          "$ref": "#/definitions/MachineState"
+        }
+      },
+      "required": [
+        "id",
+        "state"
+      ]
+    },
+    "Having": {
+      "type": "object",
+      "properties": {
+        "machines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Machine"
+          }
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "machines"
+      ]
+    },
+    "Processor": {
+      "type": "object",
+      "properties": {
+        "used": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "used",
+        "threads"
+      ]
+    },
+    "Load": {
+      "type": "object",
+      "properties": {
+        "one": {
+          "type": "number"
+        },
+        "five": {
+          "type": "number"
+        },
+        "fifteen": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "one",
+        "five",
+        "fifteen"
+      ]
+    },
+    "Memory": {
+      "type": "object",
+      "properties": {
+        "used": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "used",
+        "size"
+      ]
+    },
+    "Disk": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "free": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "folder",
+        "free",
+        "size"
+      ]
+    },
+    "Vitals": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processor": {
+          "$ref": "#/definitions/Processor"
+        },
+        "load": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Load"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory": {
+          "$ref": "#/definitions/Memory"
+        },
+        "disks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Disk"
+          }
+        }
+      },
+      "required": [
+        "system",
+        "startedAt",
+        "processor",
+        "load",
+        "memory",
+        "disks"
+      ]
+    },
+    "Secret": {
+      "type": "string"
+    },
+    "RegistryAccess": {
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "token": {
+          "$ref": "#/definitions/Secret"
+        }
+      },
+      "required": [
+        "user",
+        "token"
+      ]
+    },
+    "NewMachine": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/MachineId"
+        },
+        "image": {
+          "type": "string"
+        },
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RegistryAccess"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpus": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "memoryMb": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "diskMb": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "idleSeconds": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "image",
+        "access",
+        "cpus",
+        "memoryMb",
+        "idleSeconds"
+      ]
+    },
+    "Kept": {
+      "type": "string",
+      "enum": [
+        "programs",
+        "disk"
+      ]
+    },
+    "Cost": {
+      "type": "string",
+      "enum": [
+        "live",
+        "restart"
+      ]
+    },
+    "StreamId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "Bytes": {},
+    "Printed": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Started"
+              ]
+            }
+          },
+          "required": [
+            "_tag"
+          ],
+          "title": "Started"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Stdout"
+              ]
+            },
+            "bytes": {
+              "$ref": "#/definitions/Bytes"
+            }
+          },
+          "required": [
+            "_tag",
+            "bytes"
+          ],
+          "title": "Stdout"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Stderr"
+              ]
+            },
+            "bytes": {
+              "$ref": "#/definitions/Bytes"
+            }
+          },
+          "required": [
+            "_tag",
+            "bytes"
+          ],
+          "title": "Stderr"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Ended"
+              ]
+            },
+            "code": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "_tag",
+            "code"
+          ],
+          "title": "Ended"
+        }
+      ]
+    },
+    "Received": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Connected"
+              ]
+            }
+          },
+          "required": [
+            "_tag"
+          ],
+          "title": "Connected"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Bytes"
+              ]
+            },
+            "bytes": {
+              "$ref": "#/definitions/Bytes"
+            }
+          },
+          "required": [
+            "_tag",
+            "bytes"
+          ],
+          "title": "Bytes"
+        }
+      ]
+    }
+  }
+}

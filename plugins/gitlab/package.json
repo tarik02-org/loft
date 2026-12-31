@@ -1,0 +1,21 @@
+{
+  "name": "@loft/plugin-gitlab",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts"
+  },
+  "dependencies": {
+    "@distilled.cloud/gitlab": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-coding": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

@@ -1,0 +1,103 @@
+import { openApp } from "./app.ts";
+
+import { beforeAll, expect, it } from "vite-plus/test";
+
+// The arrows beside the button of the sidebar, which go through the browser's own history.
+
+let app: Awaited<ReturnType<typeof openApp>>;
+beforeAll(async () => {
+  app = await openApp(["tides", "charts", "winds", "buoys"]);
+});
+
+const arrow = (name: "Back" | "Forward") => document.querySelector<HTMLButtonElement>(`button[aria-label=${name}]`);
+const canGo = () => ({ back: arrow("Back")?.disabled === false, forward: arrow("Forward")?.disabled === false });
+/** What was in front is noted a moment later. Noted only on the way back, this page forgets what is ahead: no browser does. */
+const comesTo = async (name: string) => {
+  await app.comesTo(name);
+  await new Promise((resolve) => {
+    window.setTimeout(resolve, 50);
+  });
+};
+const go = async (name: "Back" | "Forward", to: string) => {
+  arrow(name)?.click();
+  await comesTo(to);
+};
+/** Goes to a thread as a person does, by the sidebar. */
+const goTo = async (name: string) => {
+  const row = () => document.querySelector<HTMLElement>(`nav[aria-label=Projects] a[href="/threads/${name}"]`);
+  await app.until(`${name} in the sidebar`, () => row() !== null);
+  row()?.click();
+  await comesTo(name);
+};
+
+it("goes back to where somebody was and forward again, until there is nothing more", async () => {
+  await goTo("tides");
+  await goTo("charts");
+  await goTo("winds");
+  expect(canGo()).toEqual({ back: true, forward: false });
+  await go("Back", "charts");
+  await go("Back", "tides");
+  expect(canGo().forward).toBe(true);
+  await go("Forward", "charts");
+  // The browser's own is the same.
+  window.history.forward();
+  await comesTo("winds");
+  await app.until("no way forward", () => !canGo().forward);
+  await go("Back", "charts");
+  // Who goes on from there has no way forward any more.
+  await goTo("tides");
+  await app.until("no way forward", () => !canGo().forward);
+});
+
+it("has a step from one tab to the next, also after a press on where one is already", async () => {
+  await goTo("winds");
+  app.fork("winds");
+  await app.until("the tab of the other thread", () => app.tabs().includes("Fork of winds"));
+  await goTo("winds");
+  const tab = [...document.querySelectorAll(".dv-tab")].find((one) => one.textContent.includes("Fork of winds"));
+  // The library goes by the first of them.
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+    tab?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+  }
+  await comesTo("Fork of winds");
+  arrow("Back")?.click();
+  await app.until("the first thread", () => window.location.pathname === "/threads/winds");
+  await comesTo("winds");
+  expect(canGo().forward).toBe(true);
+});
+
+it("goes by keys, also from the message field", async () => {
+  await goTo("charts");
+  await goTo("winds");
+  app.focusMessage();
+  expect(app.key("[", { code: "BracketLeft", ctrlKey: true })).toBe(true);
+  await comesTo("charts");
+  expect(app.key("]", { code: "BracketRight", ctrlKey: true })).toBe(true);
+  await app.comesTo("winds");
+});
+
+const inSettings = () => new URLSearchParams(window.location.search).get("settings");
+it("takes the settings for one step, and for none once they are closed", async () => {
+  await goTo("tides");
+  await goTo("charts");
+  await app.touch("Settings");
+  await app.until("the settings", () => inSettings() !== null);
+  await app.touch("Panels");
+  await app.until("a page of them", () => inSettings() === "panels");
+  await app.press("Close settings");
+  await app.until("the thread", () => inSettings() === null);
+  expect(window.location.pathname).toBe("/threads/charts");
+  await comesTo("charts");
+  await go("Back", "tides");
+});
+
+it("passes by what is gone", async () => {
+  await goTo("tides");
+  await goTo("buoys");
+  await goTo("charts");
+  app.remove("buoys");
+  await app.until("no buoys", () => app.besides("Settle buoys") === undefined);
+  await go("Back", "tides");
+  await go("Forward", "charts");
+  expect(app.tabs()).not.toContain("buoys");
+});

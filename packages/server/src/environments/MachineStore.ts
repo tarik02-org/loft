@@ -1,0 +1,165 @@
+import type { CallId } from "@loft/domain/CallId";
+import type { RowBroken } from "@loft/database/Store";
+import { EnvironmentId } from "@loft/domain/Environment";
+import * as Machine from "@loft/domain/Machine";
+import { MachineSpec, ProviderId } from "@loft/domain/Template";
+import { ProjectId } from "@loft/domain/Project";
+import type { StorageId } from "@loft/domain/Storage";
+import { ThreadId } from "@loft/domain/Thread";
+import { Zones } from "@loft/domain/Zones";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as SqlError from "effect/sql/SqlError";
+
+import { MarkColumn } from "../history/Mark.ts";
+import { LeftCheckout } from "./LeftCheckout.ts";
+import { Archive } from "./MachineArchive.ts";
+
+/** What a machine becomes as soon as it is archived. */
+export const Renewing = Schema.Struct({
+  spec: MachineSpec,
+  /** What its template says. */
+  fromTemplate: MachineSpec,
+  /** Whether it is wanted awake then. */
+  wakes: Schema.Boolean,
+});
+export type Renewing = typeof Renewing.Type;
+
+/** What is known of a machine. Times are in milliseconds since the epoch. */
+export const MachineRecord = Schema.Struct({
+  id: EnvironmentId,
+  name: Schema.String,
+  zones: Zones,
+  spec: MachineSpec,
+  /** What its template said when it was made. Nothing for one from before that was kept, while its `spec` still is that. */
+  fromTemplate: Schema.NullOr(MachineSpec),
+  /** It is on its way to be made anew. */
+  renewing: Schema.NullOr(Renewing),
+  ref: Schema.NullOr(Schema.String),
+  projectId: Schema.NullOr(ProjectId),
+  kept: Schema.Boolean,
+  state: Machine.MachineState,
+  wanted: Machine.Machine.fields.wanted,
+  /**
+   * What was begun with it that is not known to be over. While it is `stopping`, it may run or not, whatever its state
+   * is; while it is `destroying`, only its archive counts. Nobody works there until it was started again.
+   */
+  leaving: Schema.NullOr(Schema.Literals(["stopping", "destroying"])),
+  /** Whether what ran in it when it last went to sleep is still there. */
+  keepsPrograms: Schema.Boolean,
+  /** When it came to be in its state. */
+  since: Schema.Finite,
+  lastActiveAt: Schema.Finite,
+  heldUntil: Schema.NullOr(Schema.Finite),
+  /** Since when what made it is not there. Time stands still for it until that is back. */
+  awaySince: Schema.NullOr(Schema.Finite),
+  problem: Schema.NullOr(Schema.String),
+  attempts: Schema.Int,
+  /** When to try again after a problem; without it, only when somebody asks. */
+  tryAt: Schema.NullOr(Schema.Finite),
+  /** Also of one that came back from it: it is kept until there is a newer one. */
+  archive: Schema.NullOr(Archive),
+  /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
+  checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
+});
+export type MachineRecord = typeof MachineRecord.Type;
+
+/** What becomes of a machine's row. What is left out stays. */
+export interface MachineChange extends Partial<
+  Pick<
+    MachineRecord,
+    | "state"
+    | "wanted"
+    | "leaving"
+    | "ref"
+    | "keepsPrograms"
+    | "archive"
+    | "checkouts"
+    | "problem"
+    | "attempts"
+    | "tryAt"
+    | "heldUntil"
+    | "kept"
+    | "spec"
+    | "fromTemplate"
+    | "renewing"
+  >
+> {
+  readonly since?: "now";
+  readonly lastActiveAt?: "now";
+}
+
+/** Decides by what a machine is at this moment what becomes of it; nothing, if it is not as it was thought to be. */
+export type Decide = (now: MachineRecord) => MachineChange | undefined;
+
+export interface AddMachine {
+  readonly id: EnvironmentId;
+  readonly spec: MachineSpec;
+  readonly projectId: ProjectId | null;
+  readonly kept: boolean;
+  /** The call of an agent that wanted it. */
+  readonly by: MachineCall | undefined;
+}
+
+export interface MachineCall {
+  readonly threadId: ThreadId;
+  readonly callId: CallId;
+}
+
+/** An agent that was refused a machine, and is told once it can have it. */
+export const MachineWait = Schema.Struct({
+  threadId: ThreadId,
+  /** None for a new one. */
+  environmentId: Schema.NullOr(EnvironmentId),
+  /** That of a new one, whose settings say how many may be awake. */
+  projectId: Schema.NullOr(ProjectId),
+  provider: ProviderId,
+  /** Whose word from outside stands behind the call that was refused. */
+  ceiling: MarkColumn,
+  since: Schema.Finite,
+  /** Since when it knows that it can have it. */
+  toldAt: Schema.NullOr(Schema.Finite),
+});
+export type MachineWait = typeof MachineWait.Type;
+
+/** The table `machines`, and `machine_waits`. One that was deleted keeps its row, and is only in `all`. */
+export class MachineStore extends Context.Service<
+  MachineStore,
+  {
+    readonly all: Effect.Effect<ReadonlyArray<MachineRecord>, SqlError.SqlError>;
+    /** Without broken ones, as rounds go through these. */
+    readonly alive: Effect.Effect<ReadonlyArray<MachineRecord>, SqlError.SqlError>;
+    /** Also one that was deleted. A broken one is not taken for one that is not there. */
+    readonly get: (id: EnvironmentId) => Effect.Effect<MachineRecord | undefined, SqlError.SqlError | RowBroken>;
+    /**
+     * Changes a machine as `decide` says, which sees it as nobody else can change it meanwhile. Answers with what was
+     * changed, if anything was. One that was deleted never is.
+     */
+    readonly change: (id: EnvironmentId, decide: Decide) => Effect.Effect<MachineChange | undefined, SqlError.SqlError>;
+
+    readonly add: (machine: AddMachine) => Effect.Effect<void, SqlError.SqlError>;
+    readonly madeBy: (call: MachineCall) => Effect.Effect<EnvironmentId | undefined, SqlError.SqlError>;
+    /** Whether a project had one of this name that was deleted. */
+    readonly hadDeleted: (projectId: ProjectId, name: string) => Effect.Effect<boolean, SqlError.SqlError>;
+    /** Those who count all machines go one after another, until the transaction ends. */
+    readonly lockCount: Effect.Effect<void, SqlError.SqlError>;
+    /** Notes which providers are there. Of what the others made, the times move on by as long as they were away. */
+    readonly notePresent: (providers: ReadonlyArray<ProviderId>) => Effect.Effect<void, SqlError.SqlError>;
+
+    /** Who waits, the one that was refused first before the others. */
+    readonly waits: Effect.Effect<ReadonlyArray<MachineWait>, SqlError.SqlError>;
+    /** Has a thread wait for this. One that waits already keeps its place before others, and is told again. */
+    readonly wait: (wait: Omit<MachineWait, "since" | "toldAt">) => Effect.Effect<void, SqlError.SqlError>;
+    readonly noteTold: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
+    readonly endWait: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
+
+    readonly archivedIn: (storage: StorageId) => Effect.Effect<ReadonlyArray<EnvironmentId>, SqlError.SqlError>;
+    /** Those with parts of their archive in another storage too, that is not on its way there. */
+    readonly archivesStrewn: Effect.Effect<ReadonlyArray<EnvironmentId>, SqlError.SqlError>;
+
+    /** Makes a process the only one that works on a machine for so many seconds; answers whether it is. */
+    readonly claim: (id: EnvironmentId, worker: string, seconds: number) => Effect.Effect<boolean, SqlError.SqlError>;
+    readonly release: (id: EnvironmentId, worker: string) => Effect.Effect<void, SqlError.SqlError>;
+  }
+>()("@loft/server/environments/MachineStore") {}

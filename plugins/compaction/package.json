@@ -1,0 +1,19 @@
+{
+  "name": "@loft/plugin-compaction",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.ts"
+  },
+  "dependencies": {
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

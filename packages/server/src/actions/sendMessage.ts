@@ -1,0 +1,37 @@
+import { withLineComments } from "@loft/domain/LineComment";
+import type * as Thread from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+
+import { AgentRunner } from "../agent/AgentRunner.ts";
+import type { Party } from "../history/Mark.ts";
+import { ThreadEvents } from "../threads/ThreadEvents.ts";
+import { Threads } from "../threads/Threads.ts";
+import { withServerSkills } from "./serverSkills.ts";
+import { readBefore } from "./readBefore.ts";
+
+/** By which a thread knows a message that it was sent, however often. */
+export const keyOfSent = (newId: string): string => `sent:${newId}`;
+
+/** Sends a person's message, or one that came `through` a token, and has the agent answer it. */
+export const sendMessage = Effect.fn("sendMessage")(function* (
+  id: Thread.ThreadId,
+  message: Thread.SendMessage,
+  { newId, through }: { readonly newId?: string | undefined; readonly through?: Party | undefined } = {},
+) {
+  const key = newId === undefined ? undefined : keyOfSent(newId);
+  // One from outside waits for a turn of its own.
+  const wake = Effect.andThen(
+    (yield* AgentRunner).wake(id),
+    through === undefined ? Effect.void : (yield* ThreadEvents).publish({ _tag: "Wakes" }),
+  );
+  if (key !== undefined && (yield* (yield* Threads).wasSent(id, key))) {
+    // Whoever sent it may have been gone before its agent was woken.
+    return yield* wake;
+  }
+  const sent = yield* readBefore(message);
+  const keep = yield* withServerSkills(id, withLineComments(message.text, message.lineComments));
+  const own = { source: "user" as const, ...sent, through, ...(key === undefined ? {} : { key }) };
+  const stored = keep((yield* Threads).enqueue(id, own));
+  // Also if it failed: it may be stored without the database having said so.
+  return yield* Effect.asVoid(Effect.ensuring(stored, wake));
+});

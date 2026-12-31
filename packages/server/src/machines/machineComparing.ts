@@ -1,0 +1,161 @@
+import { ask } from "@loft/database/Store";
+import type { EnvironmentId } from "@loft/domain/Environment";
+import type { ShownProvider } from "@loft/domain/Machine";
+import type { ProviderId } from "@loft/domain/Template";
+import type { EnvironmentProvider, SeenMachine } from "@loft/plugin/server/EnvironmentProvider";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+
+import { Changes } from "../changes/Changes.ts";
+import { EnvironmentConnections } from "../environments/EnvironmentConnections.ts";
+import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
+import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
+import { MachineStore } from "../environments/MachineStore.ts";
+import type { MachineRecord } from "../environments/MachineStore.ts";
+import { ARRIVED } from "./machineSteps.ts";
+import type { MachineSteps } from "./machineSteps.ts";
+import type { MachineWork } from "./machineWork.ts";
+
+/** One that nothing is known of is given this long, as it may just be on its way into the database. */
+const STRANGERS_STAY_MS = Duration.toMillis("1 hour");
+
+type ProviderStanding = Pick<ShownProvider, "problem" | "since">;
+const NOT_ASKED: ProviderStanding = { problem: null, since: null };
+
+const isKnown = ({ ref, wanted, state }: MachineRecord) => ref !== null || wanted === "hot" || state === "requested";
+
+/** Whether nobody has done anything with it since it was read, but worked there. */
+const isUntouched = (now: MachineRecord, before: MachineRecord) =>
+  now.state === before.state && now.wanted === before.wanted && now.leaving === null;
+
+/** Destroys machines that Loft knows nothing of, once they have been there for a while. */
+const makeStrangers = Effect.gen(function* () {
+  const store = yield* MachineStore;
+  /** Since when each has been seen. */
+  const strangers = new Map<string, number>();
+  return Effect.fnUntraced(function* (provider: EnvironmentProvider, seen: ReadonlyArray<SeenMachine>) {
+    const now = yield* Clock.currentTimeMillis;
+    // Nothing is known of one whose row is broken, so it stays.
+    for (const { label, ref } of seen) {
+      const key = `${provider.id} ${ref}`;
+      const record = yield* Effect.catchTag(ask(store.get(label)), "RowBroken", () =>
+        Effect.succeed("broken" as const),
+      );
+      if (record === "broken") {
+        continue;
+      }
+      // A row is there before its machine, and stays after it. Without one, another Loft made it on a copy of this
+      // database, from which either may have been restored.
+      if (record === undefined || isKnown(record)) {
+        strangers.delete(key);
+      } else if (now - (strangers.get(key) ?? now) >= STRANGERS_STAY_MS) {
+        yield* Effect.logWarning("A machine that was deleted is still there, and goes now", {
+          provider: provider.id,
+          environmentId: label,
+        });
+        yield* provider.destroy(ref);
+        strangers.delete(key);
+      } else {
+        strangers.set(key, strangers.get(key) ?? now);
+      }
+    }
+  });
+});
+
+/** Compares what is known of machines with what their providers have, and keeps how each of those has answered. */
+export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* ({
+  steps,
+  work,
+  stir,
+}: {
+  readonly steps: MachineSteps;
+  readonly work: MachineWork;
+  /** Has machines looked at again. */
+  readonly stir: Effect.Effect<unknown>;
+}) {
+  const records = yield* MachineRecords;
+  const connections = yield* EnvironmentConnections;
+  const providers = yield* EnvironmentProviders;
+  const changes = yield* Changes;
+  const seeStrangers = yield* makeStrangers;
+
+  /** Compares what is known of a provider's machines with what it has. */
+  const compare = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
+    const before = (yield* records.alive).filter(({ spec }) => spec.provider === provider.id);
+    const seen = yield* provider.list;
+    const byLabel = new Map<EnvironmentId, SeenMachine>(seen.map((one) => [one.label, one]));
+    for (const { id, since } of before) {
+      const record = yield* work.atRest(id);
+      // Only what nobody has touched since the list was asked for.
+      if (record === undefined || record.since !== since) {
+        continue;
+      }
+      const there = byLabel.get(id)?.state;
+      if ((record.state === "hot" || record.state === "cold") && there === undefined) {
+        yield* steps.lose(record);
+      } else if (record.state === "hot" && there === "cold") {
+        yield* connections.forget(id);
+        yield* records.change(id, (latest) =>
+          isUntouched(latest, record) ? { ...ARRIVED, state: "cold", wanted: "cold", keepsPrograms: false } : undefined,
+        );
+      } else if (record.state === "cold" && there === "hot") {
+        yield* records.change(id, (latest) => (isUntouched(latest, record) ? { state: "hot" } : undefined));
+        yield* stir;
+      }
+    }
+    yield* seeStrangers(provider, seen);
+  });
+
+  const compared = new Map<ProviderId, number>();
+  /** How each that was asked has answered, since it is so. */
+  const standings = new Map<ProviderId, ProviderStanding>();
+  const answered = (id: ProviderId, problem: string | null) =>
+    Effect.flatMap(Clock.currentTimeMillis, (since) => {
+      const before = standings.get(id);
+      if (before !== undefined && before.problem === problem) {
+        return Effect.void;
+      }
+      standings.set(id, { problem, since });
+      return changes.tell("environmentProviders");
+    });
+  /** Providers without a machine that is awake are asked now and then only, as that may cost a connection. */
+  const compareAll = Effect.fnUntraced(function* (isEach: boolean) {
+    const now = yield* Clock.currentTimeMillis;
+    const awake = new Set((yield* records.alive).filter(isAwake).map(({ spec }) => spec.provider));
+    const due = (yield* providers.all).filter(
+      ({ id }) => isEach || awake.has(id) || now - (compared.get(id) ?? 0) >= STRANGERS_STAY_MS / 2,
+    );
+    yield* Effect.forEach(
+      due,
+      (provider) => {
+        compared.set(provider.id, now);
+        return compare(provider).pipe(
+          Effect.andThen(answered(provider.id, null)),
+          Effect.catchTag("ProviderError", (error) =>
+            Effect.andThen(
+              answered(provider.id, error.detail),
+              Effect.logInfo("A provider did not say what machines it has", {
+                provider: provider.id,
+                reason: error.reason,
+                error,
+              }),
+            ),
+          ),
+          Effect.raceFirst(providers.gone(provider)),
+        );
+      },
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
+  return {
+    compareAll,
+    /** It came anew, and what it said before says nothing of it. */
+    forget: (id: ProviderId): void => {
+      compared.delete(id);
+      standings.delete(id);
+    },
+    standingOf: (id: ProviderId) => standings.get(id) ?? NOT_ASKED,
+  };
+});

@@ -1,0 +1,193 @@
+import * as Excerpt from "@loft/utils/Excerpt";
+import * as Schema from "effect/Schema";
+
+import type { Glance } from "../Link.ts";
+import { commentsInWords } from "../Notice.ts";
+import type { News } from "../Notice.ts";
+import type { Unplaced, UnplacedIssue } from "../contract/Adapters.ts";
+import { Checked, PullState, checkedOf, commentsOf, hasFailed, isOver } from "../contract/Forge.ts";
+import type { Entry, Pull, Stack, StackPlace } from "../contract/Forge.ts";
+
+/** The most characters of each comment that a thread is woken with. */
+const LONGEST = 600;
+const MOST_COMMENTS = 5;
+
+/** What was known of something at the last look. */
+export const Seen = Schema.Struct({
+  state: PullState,
+  /** The last commit of a pull request, as checks are of one. */
+  commit: Schema.NullOr(Schema.String),
+  /** What its checks came to, as far as the thread was told. */
+  checked: Schema.NullOr(Checked),
+  /** All checks there are passed. More may still come, as some start only after others. */
+  isPassing: Schema.Boolean,
+  hasConflicts: Schema.Boolean,
+  /** Whether a check runs, so that there will be news soon. */
+  isRunning: Schema.optionalKey(Schema.Boolean),
+  /** The comments there were. */
+  comments: Schema.Array(Schema.String),
+  /** Of one in a stack: the branch it goes into, and the one that all of it does in the end. */
+  stack: Schema.optionalKey(Schema.Struct({ base: Schema.String, into: Schema.String })),
+  /** Its checks had passed before its host moved it, so that they pass again is no news. */
+  hadPassed: Schema.optionalKey(Schema.Boolean),
+  // Only issues have these.
+  /** The name of the status, where there is one. */
+  status: Schema.optionalKey(Schema.String),
+  /** Whose issue it is. */
+  assignees: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type Seen = typeof Seen.Type;
+
+export type Looked =
+  | { readonly kind: "pull"; readonly item: Unplaced<Pull> }
+  | { readonly kind: "issue"; readonly item: UnplacedIssue };
+
+/** Whether the one below is merged, and its host has not moved this one onto the next branch yet: it may not fit until then. */
+const isMoving = ({ number, base, stack }: Unplaced<Pull>): boolean => {
+  const layers = stack?.layers ?? [];
+  const below = layers[layers.findIndex((layer) => layer.number === number) - 1];
+  return below?.state === "merged" && below.head === base;
+};
+
+export const glanceOf = (looked: Looked): Glance => {
+  const { title, url, state } = looked.item;
+  return looked.kind === "issue"
+    ? {
+        title,
+        url,
+        state: looked.item.state,
+        ...(looked.item.status === undefined ? {} : { status: looked.item.status }),
+        head: null,
+        checked: null,
+        reviewed: null,
+        hasConflicts: false,
+      }
+    : {
+        title,
+        url,
+        state,
+        head: looked.item.head,
+        checked: checkedOf(looked.item.checks),
+        reviewed: looked.item.reviewed,
+        hasConflicts: looked.item.merging === "conflicts" && !isMoving(looked.item),
+        ...(looked.item.stack === undefined ? {} : { stack: placeOf(looked.item.stack) }),
+      };
+};
+
+const placeOf = ({ id, position, size }: Stack): StackPlace => ({ id, position, size });
+
+const idsOf = (entries: ReadonlyArray<Entry>) => entries.flatMap(commentsOf).map(({ id }) => id);
+
+const saidIn = (entry: Entry) => {
+  const place = entry._tag === "Discussion" ? { file: entry.path, line: entry.line } : {};
+  const verdict = entry._tag === "Reviewed" ? { review: entry.verdict } : {};
+  return commentsOf(entry).map(({ id, author, body }) => ({
+    id,
+    comment: {
+      by: author?.login ?? "somebody",
+      ...verdict,
+      ...place,
+      text: Excerpt.start(body, LONGEST),
+    },
+  }));
+};
+
+/** What became of an issue in its project: its status, and whose it is. */
+const movesOf = (before: Seen, seen: Seen): ReadonlyArray<string> => {
+  const isSameStatus = before.status === undefined || seen.status === undefined || before.status === seen.status;
+  const isOfTheSame =
+    before.assignees === undefined ||
+    seen.assignees === undefined ||
+    before.assignees.toSorted().join("\n") === seen.assignees.toSorted().join("\n");
+  return [
+    ...(isSameStatus ? [] : [`status changed from ${before.status} to ${seen.status}`]),
+    ...(isOfTheSame
+      ? []
+      : [seen.assignees.length === 0 ? "assigned to nobody now" : `assigned to ${seen.assignees.join(", ")}`]),
+  ];
+};
+
+/**
+ * Compares something with the last look at it. `news` is there if a thread that watches it should hear of it. Without a
+ * last look there is nothing to compare with, and so no news.
+ */
+export function look(
+  before: Seen | undefined,
+  looked: Looked,
+): { readonly seen: Seen; readonly news: News | undefined } {
+  const { item } = looked;
+  const glance = glanceOf(looked);
+  const commit = looked.kind === "pull" ? looked.item.commit : null;
+  const isSame = before?.commit === commit;
+  const stack = looked.kind === "pull" ? looked.item.stack : undefined;
+  /** What was below it is merged, so its host has given it another branch to go into, and mostly other commits. */
+  const isMoved =
+    looked.kind === "pull" &&
+    before?.stack !== undefined &&
+    looked.item.base !== before.stack.base &&
+    looked.item.base === before.stack.into;
+  const isOthers = isMoved || (looked.kind === "pull" && isMoving(looked.item));
+  const hadPassed =
+    glance.checked !== "failing" &&
+    (before?.hadPassed === true ? isSame || isOthers : before?.isPassing === true && !isSame && isOthers);
+  const told = isSame ? before.checked : null;
+  const isPassing = glance.checked === "passing";
+  // Checks that ran again may come to the same, and that is news too.
+  const checked =
+    glance.checked === "failing" || (isPassing && (before === undefined || (isSame && before.isPassing)))
+      ? glance.checked
+      : isPassing
+        ? told
+        : null;
+  const seen: Seen = {
+    state: item.state,
+    commit,
+    checked,
+    isPassing,
+    // As it was moved, its host may not know yet. If it stays so, that is told at the next look.
+    hasConflicts: glance.hasConflicts && !isMoved,
+    ...(looked.kind === "pull" && stack !== undefined ? { stack: { base: looked.item.base, into: stack.base } } : {}),
+    ...(hadPassed ? { hadPassed } : {}),
+    comments: idsOf(item.entries),
+    ...(looked.kind === "pull"
+      ? { isRunning: looked.item.checks.some((check) => check.state === "pending") }
+      : {
+          ...(looked.item.status === undefined ? {} : { status: looked.item.status.name }),
+          assignees: looked.item.assignees.map(({ login }) => login),
+        }),
+  };
+  if (before === undefined) {
+    return { seen, news: undefined };
+  }
+  const known = new Set(before.comments);
+  const said = item.entries.flatMap(saidIn).filter(({ id }) => !known.has(id));
+  const happened = [
+    ...(item.state !== before.state && (isOver(item.state) || isOver(before.state))
+      ? [isOver(item.state) ? item.state : "reopened"]
+      : []),
+    ...movesOf(before, seen),
+    ...(checked !== told && checked !== null && !isOver(item.state) && !(isPassing && told === null && hadPassed)
+      ? [`checks ${checked}`]
+      : []),
+    ...(seen.hasConflicts && !before.hasConflicts ? ["conflicts with the branch it goes into"] : []),
+    ...(said.length > 0 ? [commentsInWords(said.length)] : []),
+  ];
+  if (happened.length === 0) {
+    return { seen, news: undefined };
+  }
+  const failed = looked.kind === "pull" && checked === "failing" && checked !== told ? looked.item.checks : [];
+  return {
+    seen,
+    news: {
+      happened,
+      title: item.title,
+      state: item.state,
+      ...(failed.length === 0
+        ? {}
+        : {
+            failed: failed.filter(hasFailed).map(({ id, name }) => ({ check: id, name })),
+          }),
+      ...(said.length === 0 ? {} : { comments: said.slice(-MOST_COMMENTS).map(({ comment }) => comment) }),
+    },
+  };
+}

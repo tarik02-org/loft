@@ -1,0 +1,14 @@
+import { bounded } from "@loft/domain/messageTags";
+import type * as Thread from "@loft/domain/Thread";
+
+/**
+ * The result of a subagent, a project or a thread that was written to, as the agent that asked for it reads it. The tag
+ * around it has a `boundary` that whoever wrote it cannot know.
+ */
+export const renderReport = (
+  { threadId, project, isThread, state, title, text }: Omit<Thread.ReportItem, "_tag">,
+  boundary: string,
+): string => {
+  const tag = isThread === true ? "thread" : project === undefined ? "subagent" : "project";
+  return bounded(tag, boundary, [text], { thread: threadId, state, title });
+};

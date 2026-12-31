@@ -1,0 +1,44 @@
+{
+  "name": "loft",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "node plugins/microsandbox/scripts/protocol.ts --check && node packages/ci/src/checkRepository.ts && effect-tsgo vp check",
+    "typecheck": "tsrs -b",
+    "test": "vp test run --tagsFilter=!slow $(grep -rL 'module-tag database' --include='*.test.ts' --include='*.test.tsx' packages/*/src packages/*/test plugins/*/src plugins/*/test)",
+    "test:all": "vp test run",
+    "test:database": "vp test run --tagsFilter=!slow $(grep -rl 'module-tag database' packages/*/src packages/*/test plugins/*/src plugins/*/test)",
+    "test:slow": "vp test run --tagsFilter=slow $(grep -rlE 'module-tag slow|\"slow\"' packages/*/test plugins/*/test)",
+    "lint": "effect-tsgo vp lint",
+    "fmt": "vp fmt --check",
+    "fmt:fix": "vp fmt",
+    "build": "vp run @loft/web#build",
+    "build:docs": "node -e \"fs.rmSync('packages/docs/dist/docs', { recursive: true, force: true })\" && vp run @loft/docs#build",
+    "binaries": "pnpm --dir packages/server run binaries",
+    "bundle": "pnpm build && pnpm --dir packages/server run bundle",
+    "start": "LOFT_WEB_DIR=packages/web/dist LOFT_PLUGINS_DIR=plugins/claude/dist node --experimental-import-text --env-file-if-exists=.env packages/server/src/main.ts",
+    "install-claude": "pnpm --dir plugins/claude/program install --ignore-workspace --frozen-lockfile",
+    "reset-password": "node --experimental-import-text --env-file-if-exists=.env packages/server/src/resetPassword.ts",
+    "check-rows": "node --experimental-import-text packages/server/src/checkRows.ts",
+    "dev": "node packages/server/build/dev.ts",
+    "dev:server": "node --experimental-import-text packages/server/src/main.ts",
+    "dev:web": "vp run @loft/web#dev",
+    "protocol": "node plugins/microsandbox/scripts/protocol.ts",
+    "changeset": "changeset",
+    "version-packages": "node packages/ci/src/main.ts follow-contract && node packages/ci/src/main.ts follow-link && changeset version && node packages/ci/src/main.ts write-link-version && pnpm install --lockfile-only",
+    "desktop": "pnpm --dir packages/desktop build && pnpm --dir packages/desktop start"
+  },
+  "devDependencies": {
+    "@changesets/cli": "catalog:",
+    "@effect/tsgo": "catalog:",
+    "@loft/lint": "workspace:^",
+    "@types/node": "catalog:",
+    "tsrs": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

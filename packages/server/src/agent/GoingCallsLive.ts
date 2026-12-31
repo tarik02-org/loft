@@ -1,0 +1,47 @@
+import type { CallId } from "@loft/domain/CallId";
+import type { ThreadId } from "@loft/domain/Thread";
+import * as Layer from "effect/Layer";
+
+import { isAside } from "./askPerson.ts";
+import { GoingCalls } from "./GoingCalls.ts";
+import { isLeft } from "./heldCall.ts";
+import type { HeldCall } from "./heldCall.ts";
+
+/** Calls by their threads and IDs. A thread without any is not in it. */
+const makeCalls = () => {
+  const calls = new Map<ThreadId, Map<CallId, HeldCall>>();
+  return {
+    of: (id: ThreadId): ReadonlyArray<HeldCall> => [...(calls.get(id)?.values() ?? [])],
+    find: (id: ThreadId, callId: CallId) => calls.get(id)?.get(callId),
+    has: (id: ThreadId) => calls.has(id),
+    add: (id: ThreadId, call: HeldCall): void => {
+      const all = calls.get(id) ?? new Map<CallId, HeldCall>();
+      calls.set(id, all.set(call.callId, call));
+    },
+    remove: (id: ThreadId, callId: CallId): void => {
+      const all = calls.get(id);
+      all?.delete(callId);
+      if (all?.size === 0) {
+        calls.delete(id);
+      }
+    },
+  };
+};
+
+const makeGoingCalls = () => {
+  const [going, running] = [makeCalls(), makeCalls()];
+  return GoingCalls.of({
+    of: going.of,
+    find: going.find,
+    hasSome: going.has,
+    // It has done already what it does without an answer.
+    isAwaited: (id) => going.of(id).some((call) => !isAside(call)),
+    add: going.add,
+    remove: going.remove,
+    awaited: (id) => running.of(id).filter((call) => !isLeft(call)),
+    runs: running.add,
+    over: running.remove,
+  });
+};
+
+export const GoingCallsLive = Layer.sync(GoingCalls, makeGoingCalls);

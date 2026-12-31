@@ -1,0 +1,123 @@
+import { ask } from "@loft/database/Store";
+import { Rejected } from "@loft/domain/error";
+import type { PluginPlace, StorageId } from "@loft/domain/Storage";
+import * as Bytes from "effect/Bytes";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+
+import { Credentials } from "../credentials/Credentials.ts";
+import { CredentialUses } from "../credentials/CredentialUses.ts";
+import { isTellable, secretOf } from "../credentials/value.ts";
+import { DataDirectory } from "../site/DataDirectory.ts";
+import { BlobProblem } from "@loft/plugin/server/StorageKinds";
+import { Blobs } from "./Blobs.ts";
+import type { BlobStore } from "@loft/plugin/server/StorageKinds";
+import { folderStore } from "./folder.ts";
+import { StorageKinds } from "./StorageKinds.ts";
+import { StorageKindsLive } from "./StorageKindsLive.ts";
+import { StorageStore } from "./StorageStore.ts";
+import type { StorageRow } from "./StorageStore.ts";
+import { StorageStoreLive } from "./StorageStoreLive.ts";
+
+const unavailable = (detail: string, cause?: unknown) =>
+  new BlobProblem({ reason: "Unavailable", detail, ...(cause === undefined ? {} : { cause }) });
+
+export const makeBlobs = Effect.fn("makeBlobs")(function* () {
+  const storages = yield* StorageStore;
+  const fs = yield* FileSystem.FileSystem;
+  const { path: dataDir } = yield* DataDirectory;
+  const random = yield* SecureRandom.SecureRandom;
+  const kinds = yield* StorageKinds;
+  const credentials = yield* Credentials;
+  const uses = yield* CredentialUses;
+
+  const signInTo = Effect.fnUntraced(function* (name: string, { credential }: PluginPlace) {
+    if (credential === null) {
+      return yield* unavailable(`${name} has no credential`);
+    }
+    const value = yield* Effect.mapError(credentials.read(credential), (error) => unavailable(error.message, error));
+    if (!isTellable(value)) {
+      return yield* unavailable(`${credential} can't be used to sign in`);
+    }
+    yield* uses.record(credential, { by: "archives", at: name });
+    return { token: secretOf(value), username: value._tag === "Login" ? value.username : null };
+  });
+  const storeOf = ({ name, place }: Pick<StorageRow, "name" | "place">): Effect.Effect<BlobStore, BlobProblem> =>
+    place._tag === "Folder"
+      ? Effect.succeed(folderStore(fs, `${dataDir}/blobs`))
+      : Effect.flatMap(kinds.get(place.kind), ({ open }) => open(place.settings, signInTo(name, place)));
+  const at = (id: StorageId): BlobStore => {
+    const store = Effect.flatMap(ask(storages.get(id)), (storage) =>
+      storage === undefined ? Effect.fail(unavailable("Its storage no longer exists")) : storeOf(storage),
+    );
+    return {
+      put: (name, bytes) => Effect.flatMap(store, ({ put }) => put(name, bytes)),
+      get: (name) => Effect.flatMap(store, ({ get }) => get(name)),
+      list: (folder) => Effect.flatMap(store, ({ list }) => list(folder)),
+      remove: (name) => Effect.flatMap(store, ({ remove }) => remove(name)),
+    };
+  };
+
+  /** All that is ever done there, with a blob that nobody misses. */
+  const check = Effect.fnUntraced(function* (store: BlobStore) {
+    const folder = `check/${yield* random.uuidV4()}/`;
+    const name = `${folder}blob`;
+    const bytes = yield* random.randomBytes(32);
+    yield* store.put(name, bytes);
+    const isSame = Bytes.Equivalence(yield* store.get(name), bytes);
+    const isListed = (yield* store.list(folder)).includes(name);
+    yield* store.remove(name);
+    if (!isSame || !isListed || (yield* store.list(folder)).length > 0) {
+      return yield* unavailable("The storage returned different data than Loft saved");
+    }
+    return undefined;
+  });
+
+  return Blobs.of({
+    at,
+    fresh: ask(storages.fresh),
+    check: Effect.fn("Blobs.check")(
+      function* (storage, known) {
+        const store = yield* storeOf(storage);
+        yield* check(store);
+        if (known !== undefined) {
+          yield* store.get(known).pipe(
+            Effect.catchIf(
+              ({ reason }) => reason === "Missing",
+              () => new BlobProblem({ reason: "Missing", detail: "What is in this storage is not there" }),
+            ),
+          );
+        }
+      },
+      Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })),
+    ),
+    areThere: Effect.fnUntraced(function* (ids) {
+      const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));
+      const there = yield* Effect.forEach(places, (one) =>
+        one === undefined ? Effect.succeed(true) : kinds.isThere(one.place),
+      );
+      return !there.includes(false);
+    }),
+    isSame: Effect.fn("Blobs.isSame")(function* (one, other) {
+      const name = `check/${yield* random.uuidV4()}/blob`;
+      yield* at(one).put(name, yield* random.randomBytes(32));
+      return yield* at(other)
+        .get(name)
+        .pipe(
+          Effect.as(true),
+          Effect.catchIf(
+            ({ reason }) => reason === "Missing",
+            () => Effect.succeed(false),
+          ),
+          Effect.ensuring(Effect.ignore(at(one).remove(name))),
+        );
+    }),
+  });
+});
+
+export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(
+  Layer.provideMerge(StorageKindsLive),
+  Layer.provideMerge(StorageStoreLive),
+);

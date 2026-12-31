@@ -1,0 +1,36 @@
+{
+  "name": "@loft/plugin-usage",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./contract/headerLimits": "./src/contract/headerLimits.ts",
+    "./contract/heard": "./src/contract/heard.ts",
+    "./contract/Limits": "./src/contract/Limits.ts",
+    "./contract/pools": "./src/contract/pools.ts",
+    "./contract/signIns": "./src/contract/signIns.ts",
+    "./LimitRpcs": "./src/LimitRpcs.ts",
+    "./SpentRpcs": "./src/SpentRpcs.ts",
+    "./UsageRpcs": "./src/UsageRpcs.ts",
+    "./server/Sums": "./src/server/Sums.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

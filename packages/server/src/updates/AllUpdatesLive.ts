@@ -1,0 +1,235 @@
+import { throughOutages } from "@loft/database/statements";
+import { goesWithAll, LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
+import type { Updatable, UpdatableId, UpdateDoing } from "@loft/domain/Updatable";
+import { USUAL_MODE } from "@loft/domain/Update";
+import { NotFound, Rejected } from "@loft/domain/error";
+import { UpdateFailed } from "@loft/plugin/server/Updatables";
+import type { KindOfThings, UpdatableThing } from "@loft/plugin/server/Updatables";
+import * as ErrorText from "@loft/utils/ErrorText";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Struct from "effect/Struct";
+
+import { Catalog } from "../catalog/Catalog.ts";
+import { Changes } from "../changes/Changes.ts";
+import { AllUpdates } from "./AllUpdates.ts";
+
+/** How often somebody looks for what updates by itself. */
+const LOOKS = Duration.minutes(5);
+/** How often it is seen whether agents are done. */
+const LOOKS_FOR_REST = Duration.seconds(5);
+/** What says more slowly what it has is left out this time, so that it holds up none of the others. */
+const PATIENCE = Duration.seconds(5);
+
+interface Doing {
+  state: UpdateDoing;
+  /** Nobody waits for agents any more. */
+  readonly now: Deferred.Deferred<void>;
+  readonly fiber: Fiber.Fiber<void>;
+}
+interface Known {
+  readonly kind: KindOfThings;
+  readonly thing: UpdatableThing;
+}
+
+const idOf = ({ kind, thing }: Known) => updatableId(kind.id, thing.id);
+
+const thingsOf = (kind: KindOfThings): Effect.Effect<ReadonlyArray<Known>> =>
+  kind.all.pipe(
+    Effect.map((all) => all.map((thing) => ({ kind, thing }))),
+    Effect.timeoutOption(PATIENCE),
+    Effect.map((all) => (all._tag === "Some" ? all.value : [])),
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logWarning("Nobody knows the versions of some things", { kind: kind.id, cause }), []),
+    ),
+  );
+
+export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
+  const catalog = yield* Catalog;
+  const { tell } = yield* Changes;
+  const own = yield* Effect.scope;
+  const kinds = new Map<string, KindOfThings>();
+  const doing = new Map<UpdatableId, Doing>();
+  /** Why the last one did not come, by the version that it was: another one is news again. */
+  const failed = new Map<UpdatableId, { readonly newer: string | undefined; readonly why: string }>();
+
+  const known = Effect.suspend(() =>
+    Effect.map(Effect.forEach([...kinds.values()], thingsOf, { concurrency: "unbounded" }), (all) => all.flat()),
+  );
+
+  const shown = (one: Known): Updatable => {
+    const id = idOf(one);
+    const { name, at = null, version, newer = null, isUntested, place = null, update, problem } = one.thing;
+    const before = failed.get(id);
+    return {
+      id,
+      kind: one.kind.id,
+      name,
+      at,
+      version,
+      newer,
+      ...(isUntested === undefined ? {} : { isUntested }),
+      place,
+      way: typeof update === "function" ? { _tag: "Press" } : update,
+      doing: one.thing.doing ?? doing.get(id)?.state ?? null,
+      problem: problem ?? (before !== undefined && before.newer === one.thing.newer ? before.why : null),
+    };
+  };
+
+  const modeOf = Effect.fnUntraced(function* ({ id, mode }: KindOfThings) {
+    return mode === undefined ? ((yield* catalog.settings).updates?.kinds?.[id] ?? USUAL_MODE) : yield* mode.now;
+  });
+
+  /** Waits until no agent would lose something, or a person wants it all the same. */
+  const rested = Effect.fnUntraced(function* (id: UpdatableId, { agents = Effect.succeed(0) }: UpdatableThing) {
+    for (;;) {
+      const one = doing.get(id);
+      const count = yield* agents;
+      if (one === undefined || count === 0 || (yield* Deferred.isDone(one.now))) {
+        return;
+      }
+      one.state = { _tag: "Waiting", agents: count };
+      yield* Effect.timeoutOption(Deferred.await(one.now), LOOKS_FOR_REST);
+    }
+  });
+
+  const begin = Effect.fnUntraced(function* (one: Known, isNow: boolean) {
+    const id = idOf(one);
+    const { update, newer } = one.thing;
+    const before = doing.get(id);
+    if (before !== undefined) {
+      yield* isNow ? Deferred.succeed(before.now, undefined) : Effect.void;
+      return before.fiber;
+    }
+    const say = (state: UpdateDoing) =>
+      Effect.sync(() => {
+        const now = doing.get(id);
+        if (now !== undefined) {
+          now.state = state;
+        }
+      });
+    failed.delete(id);
+    const now = yield* Deferred.make<void>();
+    if (isNow) {
+      yield* Deferred.succeed(now, undefined);
+    }
+    const begun = yield* Deferred.make<void>();
+    const fiber = yield* Deferred.await(begun).pipe(
+      Effect.andThen(rested(id, one.thing)),
+      Effect.andThen(say({ _tag: "Going", step: "Updating", part: null })),
+      Effect.andThen(
+        typeof update === "function"
+          ? update((step, part) => say({ _tag: "Going", step, part: part ?? null }))
+          : Effect.void,
+      ),
+      Effect.catchDefect((defect) => Effect.fail(new UpdateFailed({ detail: ErrorText.of(defect) }))),
+      Effect.catchTag("UpdateFailed", ({ detail: why }) =>
+        Effect.andThen(
+          Effect.logWarning("A newer version did not get there", { id, newer, why }),
+          Effect.sync(() => failed.set(id, { newer, why })),
+        ),
+      ),
+      Effect.asVoid,
+      Effect.ensuring(
+        Effect.andThen(
+          Effect.sync(() => doing.delete(id)),
+          tell("updates"),
+        ),
+      ),
+      Effect.forkIn(own),
+    );
+    doing.set(id, { state: { _tag: "Going", step: "Updating", part: null }, now, fiber });
+    yield* Deferred.succeed(begun, undefined);
+    return fiber;
+  });
+
+  /** Of kinds that have no settings of their own: those do so themselves. */
+  const updateByThemselves = Effect.gen(function* () {
+    for (const kind of kinds.values()) {
+      if (kind.mode === undefined && (yield* modeOf(kind)) === "itself") {
+        const due = (yield* thingsOf(kind)).filter((one) => {
+          const { problem } = shown(one);
+          return goesWithAll(shown(one)) && problem === null;
+        });
+        yield* Effect.forEach(due, (one) => begin(one, false), { discard: true });
+      }
+    }
+  });
+  yield* throughOutages(updateByThemselves).pipe(
+    Effect.catchCause((cause) => Effect.logError("Nothing was updated by itself", { cause })),
+    Effect.delay(LOOKS),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+
+  return AllUpdates.of({
+    add: (kind) =>
+      Effect.acquireRelease(
+        kinds.has(kind.id)
+          ? Effect.die(new Error(`There are things of the kind ${kind.id} already`))
+          : Effect.sync(() => kinds.set(kind.id, kind)),
+        () => Effect.sync(() => kinds.delete(kind.id)),
+      ),
+    now: Effect.gen(function* () {
+      const things = (yield* known).map(shown);
+      const withThings = [...kinds.values()].filter(({ id }) => things.some(({ kind }) => kind === id));
+      return {
+        kinds: yield* Effect.forEach(withThings, (kind) =>
+          Effect.map(modeOf(kind), (mode) => ({ ...Struct.pick(kind, ["id", "title", "isByHand"]), mode })),
+        ),
+        things,
+      };
+    }),
+    check: Effect.suspend(() =>
+      Effect.forEach(
+        [...kinds.values()],
+        ({ id, check = Effect.void }) =>
+          Effect.catchCause(check, (cause) => Effect.logWarning("Nobody could look for newer versions", { id, cause })),
+        { concurrency: "unbounded", discard: true },
+      ),
+    ),
+    start: Effect.fn("AllUpdates.start")(function* (id, { isNow }) {
+      const one = (yield* known).find((other) => idOf(other) === id);
+      if (one === undefined) {
+        return yield* new NotFound({ entity: "Updatable", id });
+      }
+      if (one.thing.newer === undefined || typeof one.thing.update !== "function") {
+        return yield* new Rejected({ reason: "Invalid", detail: `There is nothing to update of ${one.thing.name}` });
+      }
+      yield* begin(one, isNow);
+      return undefined;
+    }),
+    startAll: Effect.gen(function* () {
+      const all = (yield* known).filter((one) => goesWithAll(shown(one)));
+      const [itself, others] = [
+        all.filter(({ kind }) => kind.id === LOFT_ITSELF),
+        all.filter(({ kind }) => kind.id !== LOFT_ITSELF),
+      ];
+      yield* Effect.forEach(others, (one) => begin(one, false), { discard: true });
+      /** One that waits for agents may take days, and does not hold up the others. */
+      const goesOn = Effect.sync(() => [...doing.values()].some(({ state }) => state._tag === "Going"));
+      yield* goesOn.pipe(
+        Effect.delay("1 second"),
+        Effect.repeat({ while: (goes) => goes }),
+        Effect.andThen(Effect.forEach(itself, (one) => begin(one, false), { discard: true })),
+        Effect.forkIn(own),
+      );
+    }),
+    say: Effect.fn("AllUpdates.say")(function* (id, mode) {
+      const kind = kinds.get(id);
+      if (kind === undefined) {
+        return yield* new NotFound({ entity: "UpdatableKind", id });
+      }
+      if (kind.mode !== undefined) {
+        return yield* kind.mode.say(mode);
+      }
+      const { kinds: before } = (yield* catalog.settings).updates ?? {};
+      return yield* catalog.changeSettings({ updates: { kinds: { ...before, [id]: mode } } });
+    }),
+  });
+});
+
+export const AllUpdatesLive = Layer.effect(AllUpdates, makeAllUpdates());

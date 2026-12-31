@@ -1,0 +1,121 @@
+import { extract } from "@electron-internal/extract-zip";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+export const PLATFORMS = ["mac", "win"] as const;
+type Platform = (typeof PLATFORMS)[number];
+
+const DESKTOP = "packages/desktop";
+/** Loft Link as `link-files.yml` has built it, which `electron-builder.yml` takes along if it is there. */
+const LINKS = "crates/cli/dist";
+
+/** A package of the desktop app is not what it has to be. */
+export class PackageBroken extends Schema.TaggedError<PackageBroken>()("PackageBroken", {
+  description: Schema.String,
+}) {
+  override get message(): string {
+    return `The package of the desktop app is broken: ${this.description}`;
+  }
+}
+const broken = (description: string) => new PackageBroken({ description });
+
+const run = Effect.fnUntraced(function* (command: string, args: ReadonlyArray<string>, cwd = ".") {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const exitCode = yield* spawner.exitCode(
+    ChildProcess.make(command, args, { cwd, stdout: "inherit", stderr: "inherit" }),
+  );
+  if (exitCode !== 0) {
+    return yield* broken(`${command} ended with ${exitCode}`);
+  }
+});
+
+/** Whether a package has Loft Link in it, where there was one to take along. */
+const hasLink = Effect.fnUntraced(function* (built: string, packed: string) {
+  const fs = yield* FileSystem.FileSystem;
+  if ((yield* fs.exists(`${LINKS}/${built}`)) && !(yield* fs.exists(packed))) {
+    return yield* broken(`${built} is not in it`);
+  }
+});
+
+/** Electron has the terms of Chromium beside itself. They have to go along, and the shell opens them there. */
+const hasChromiumLicenses = Effect.fnUntraced(function* (folder: string) {
+  if (!(yield* (yield* FileSystem.FileSystem).exists(`${folder}/LICENSES.chromium.html`))) {
+    return yield* broken("the licenses of Chromium are not in it");
+  }
+});
+
+/**
+ * Looks at the app as a person has it once the archive is unpacked. `rcodesign verify` refuses every signature without a
+ * certificate, so the app is compared with the one that was signed: all files, where links lead, and all signatures.
+ */
+const checkMac = Effect.fn("Desktop.checkMac")(function* (signed: string, archive: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const folder = yield* fs.makeTempDirectoryScoped({ prefix: "loft-desktop-" });
+  yield* Effect.tryPromise({
+    try: () => extract(archive, { dir: folder }),
+    catch: (cause) => broken(`${archive} cannot be unpacked: ${String(cause)}`),
+  });
+  const app = path.join(folder, path.basename(signed));
+  const compared = yield* spawner.string(ChildProcess.make("rcodesign", ["diff-signatures", signed, app]));
+  const others = compared.split("\n").filter((line) => /^[+-]/.test(line));
+  if (others.length > 0) {
+    return yield* broken(`what comes out of the archive is not what was signed:\n${others.slice(0, 20).join("\n")}`);
+  }
+  for (const program of ["Contents/MacOS/Loft", "Contents/Resources/cli/loft"]) {
+    const file = path.join(app, program);
+    if ((yield* fs.exists(file)) && ((yield* fs.stat(file)).mode & 0o111) !== 0o111) {
+      return yield* broken(`${program} cannot be started`);
+    }
+  }
+}, Effect.scoped);
+
+/** Signs with no certificate, as Macs with Apple's chips start nothing without a signature, and packs what comes of it. */
+const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
+  const path = yield* Path.Path;
+  const folder = path.join(DESKTOP, "release/mac-arm64");
+  const link = path.join(folder, "Loft.app/Contents/Resources/cli/loft");
+  yield* hasLink("loft-cli-macos-arm64", link);
+  yield* hasChromiumLicenses(path.join(folder, "Loft.app/Contents/Resources"));
+  // Whoever builds may keep its files for itself. What can be started stays so, which artifacts of GitHub forget.
+  yield* run("chmod", ["-R", "u=rwX,go=rX", "Loft.app"], folder);
+  if (yield* (yield* FileSystem.FileSystem).exists(link)) {
+    yield* run("chmod", ["755", path.resolve(link)]);
+  }
+  // Loft Link and all else in it that has a signature too.
+  yield* run("rcodesign", ["sign", "Loft.app"], folder);
+  const archive = path.join(out, `Loft-${version}-mac-arm64.zip`);
+  // That of electron-builder has files in place of the links of frameworks, if it is made on Linux.
+  yield* run("zip", ["-qry", path.resolve(archive), "Loft.app"], folder);
+  yield* checkMac(path.join(folder, "Loft.app"), archive);
+});
+
+const finishWindows = Effect.fnUntraced(function* (version: string, out: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = path.join(DESKTOP, "release");
+  yield* hasLink("loft-cli-windows-x64.exe", path.join(folder, "win-unpacked/resources/cli/loft.exe"));
+  yield* hasChromiumLicenses(path.join(folder, "win-unpacked"));
+  const installer = `Loft-${version}-win-x64-setup.exe`;
+  yield* fs.copyFile(path.join(folder, installer), path.join(out, installer));
+});
+
+/** Makes the package of the desktop app for a system, from what `pnpm --dir packages/desktop build` has left. */
+export const make = Effect.fn("Desktop.make")(function* (platform: Platform, version: string, out: string) {
+  yield* (yield* FileSystem.FileSystem).makeDirectory(out, { recursive: true });
+  yield* run("pnpm", [
+    "--dir",
+    DESKTOP,
+    "package",
+    ...(platform === "mac" ? ["--mac", "--arm64", "--dir"] : ["--win", "--x64"]),
+    "--publish",
+    "never",
+    `--config.extraMetadata.version=${version}`,
+  ]);
+  yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
+});

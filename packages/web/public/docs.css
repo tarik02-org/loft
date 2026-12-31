@@ -1,0 +1,4 @@
+/* Only a Loft has this beside the pages of `docs/`, which are the same everywhere: it shows their way back to the app. */
+.open-loft {
+  display: block;
+}

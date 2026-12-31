@@ -1,0 +1,94 @@
+import * as PercentCode from "@loft/utils/PercentCode";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+
+import type { Shown } from "./contract.ts";
+import { ElectronSession } from "./electron/ElectronSession.ts";
+import { ElectronWindow } from "./electron/ElectronWindow.ts";
+import type { OpenWindow } from "./electron/ElectronWindow.ts";
+import { KeptStore } from "./KeptStore.ts";
+import { serverOf } from "./link.ts";
+import type { Link } from "./link.ts";
+import { OwnPage } from "./OwnPage.ts";
+import type { OwnPageOptions } from "./OwnPage.ts";
+import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
+
+interface Page extends Pick<Shown, "failed" | "offered"> {
+  readonly window: OpenWindow;
+  readonly next: Link | undefined;
+}
+
+export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
+  const path = yield* Path.Path;
+  const session = yield* ElectronSession;
+  const windows = yield* ElectronWindow;
+  const kept = yield* KeptStore;
+  const page = yield* Ref.make(Option.none<Page>());
+  const files = path.join(import.meta.dirname, "../pages");
+
+  /** The file of a page. A path that leads out of the folder has none, nor one that nobody could have written. */
+  const fileAt = (asked: string) =>
+    PercentCode.decode(asked === "/" ? "/index.html" : asked).pipe(
+      Option.flatMap((name) => path.resolveWithin(files, name.replace(/^\/+/, ""))),
+      Option.match({ onNone: () => Effect.fail(undefined), onSome: path.toFileUrl }),
+      Effect.option,
+    );
+
+  const close = Effect.flatMap(
+    Ref.get(page),
+    Option.match({ onNone: () => Effect.void, onSome: ({ window }) => window.close }),
+  );
+
+  return OwnPage.of({
+    serve: Effect.andThen(
+      // They copy what went wrong, and have no use for anything else.
+      session.guard(OWN, (permission) => permission === "clipboard-sanitized-write"),
+      session.serve(OWN, PAGES_SCHEME, fileAt),
+    ),
+    open: Effect.fn("OwnPage.open")(function* ({ failed = null, offered = null, next }: OwnPageOptions = {}) {
+      const before = yield* Ref.get(page);
+      const window = yield* windows.open({
+        partition: OWN,
+        width: 520,
+        height: 600,
+        isFrameless: true,
+        preload: "pagePreload",
+        mayGo: () => false,
+        hear: ({ _tag }, own) =>
+          _tag === "Closed"
+            ? Ref.update(
+                page,
+                Option.filter((shown) => shown.window !== own),
+              )
+            : Effect.void,
+      });
+      yield* Ref.set(page, Option.some({ window, failed, offered, next }));
+      if (Option.isSome(before)) {
+        yield* before.value.window.close;
+      }
+      yield* window.load(`${PAGES_ORIGIN}/`);
+    }),
+    window: Effect.map(
+      Ref.get(page),
+      Option.map(({ window }) => window),
+    ),
+    shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
+      const { servers } = yield* kept.now;
+      return Option.map(
+        Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents),
+        ({ failed, offered }) => ({ servers, failed, offered }),
+      );
+    }),
+    nextIn: (server) =>
+      Effect.map(Ref.get(page), (shown) => {
+        const next = Option.getOrUndefined(shown)?.next;
+        return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
+      }),
+    close,
+  });
+});
+
+export const OwnPageLive = Layer.effect(OwnPage, makeOwnPage());

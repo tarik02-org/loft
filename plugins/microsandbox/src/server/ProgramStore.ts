@@ -1,0 +1,55 @@
+import type { Stored } from "@loft/database/Store";
+import { MachineSize } from "@loft/domain/Template";
+import * as Context from "effect/Context";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+
+import { Together } from "../Server.ts";
+
+/** A server whose program was let in, as it said of itself the last time. */
+export const StoredProgram = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  problem: Schema.NullOr(Schema.String),
+  /** When it called or was there last, in milliseconds since the epoch. */
+  seenAt: Schema.Finite,
+  /** The most that a person lets one sandbox there have. */
+  mostCpus: Schema.NullOr(MachineSize.fields.cpus),
+  mostMemoryMb: Schema.NullOr(MachineSize.fields.memoryMb),
+  mostDiskGb: Schema.NullOr(MachineSize.fields.diskGb),
+  /** The same for all of them together. */
+  togetherCpus: Together.fields.cpus,
+  togetherMemoryMb: Together.fields.memoryMb,
+  togetherDiskGb: Together.fields.diskGb,
+});
+export type StoredProgram = typeof StoredProgram.Type;
+const Most = StoredProgram.mapFields(
+  Struct.pick(["mostCpus", "mostMemoryMb", "mostDiskGb", "togetherCpus", "togetherMemoryMb", "togetherDiskGb"]),
+);
+export type Most = typeof Most.Type;
+const Said = StoredProgram.mapFields(Struct.pick(["name", "version", "problem"]));
+export type Said = typeof Said.Type;
+
+/** The programs that are let in, each by its key, in Base64. */
+export class ProgramStore extends Context.Service<
+  ProgramStore,
+  {
+    /** The first one that was let in goes first. */
+    readonly all: Stored<ReadonlyArray<StoredProgram>>;
+    /** It has called, and says this of itself; nothing if none has the key. */
+    readonly called: (key: string, said: Said) => Stored<StoredProgram | undefined>;
+    readonly add: (key: string, said: Said) => Stored<StoredProgram>;
+    /**
+     * Has it be known by another key, and by this one no more. Says whether one is known by that other key now, also if this
+     * was done before.
+     */
+    readonly renew: (former: string, next: string) => Stored<boolean>;
+    /** Nothing if there is none any more. */
+    readonly limit: (id: string, most: Most) => Stored<StoredProgram | undefined>;
+    /** It was there until now. */
+    readonly left: (id: string) => Stored<void>;
+    readonly has: (id: string) => Stored<boolean>;
+    readonly remove: (id: string) => Stored<void>;
+  }
+>()("@loft/plugin-microsandbox/server/ProgramStore") {}

@@ -1,0 +1,36 @@
+{
+  "name": "@loft/plugin-s3",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Bucket": "./src/Bucket.ts",
+    "./Connection": "./src/Connection.ts",
+    "./S3Rpcs": "./src/S3Rpcs.ts",
+    "./server/bucketStore": "./src/server/bucketStore.ts",
+    "./server/plugin": "./src/server/plugin.ts",
+    "./testing/s3Server": "./src/testing/s3Server.ts",
+    "./topics": "./src/topics.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@distilled.cloud/s3": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

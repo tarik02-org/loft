@@ -1,0 +1,43 @@
+import { Trouble } from "@loft/ui/Trouble";
+import { useEffect, useEffectEvent } from "react";
+
+import type { Problem } from "../src/ServerProblem.ts";
+import { tell } from "./problems.ts";
+
+const AGAIN_MILLISECONDS = 5000;
+
+interface ProblemPageProps {
+  readonly server: string;
+  readonly problem: Problem;
+  readonly onTryAgain: () => void;
+  readonly onLeave: () => void;
+}
+
+/** In place of an app that could not be opened. As the app does, it goes on by itself once the server is back. */
+export function ProblemPage({ server, problem, onTryAgain, onLeave }: ProblemPageProps) {
+  const { kind, says, passes } = tell(problem, server);
+  const tryAgain = useEffectEvent(onTryAgain);
+  useEffect(() => {
+    if (!passes) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      tryAgain();
+    }, AGAIN_MILLISECONDS);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [passes]);
+  return (
+    <Trouble
+      isPage
+      kind={kind}
+      says={says}
+      details={`${server}\n${problem.detail}`}
+      actions={[
+        { name: "Try again", onAct: onTryAgain },
+        { name: "Open another server", onAct: onLeave },
+      ]}
+    />
+  );
+}

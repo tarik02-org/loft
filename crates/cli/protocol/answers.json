@@ -1,0 +1,61 @@
+[
+  { "type": "none", "protocol": 1 },
+  {
+    "type": "state",
+    "protocol": 1,
+    "version": "0.0.0",
+    "server": "https://loft.example.com",
+    "name": "studio",
+    "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "link": { "state": "connected" },
+    "trouble": null,
+    "paused": false,
+    "rules": {
+      "folders": [{ "path": "/Users/kim/work/site", "access": "write" }],
+      "network": "off",
+      "sites": []
+    },
+    "tickets": [{ "path": "/Users/kim/Desktop/film.mov", "waits": false }],
+    "running": [{ "command": "pnpm test", "thread": "Mend the login" }]
+  },
+  {
+    "type": "state",
+    "protocol": 1,
+    "version": "0.0.0",
+    "server": "https://loft.example.com",
+    "name": "studio",
+    "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "link": { "state": "pairing", "code": "NO2L-MOQ4" },
+    "trouble": null,
+    "paused": false,
+    "rules": { "folders": [], "network": "list", "sites": ["github.com"] },
+    "tickets": [],
+    "running": []
+  },
+  {
+    "type": "state",
+    "protocol": 1,
+    "version": "0.0.0",
+    "server": "https://loft.example.com",
+    "name": "studio",
+    "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "link": { "state": "away", "trouble": "https://loft.example.com isn't responding" },
+    "trouble": null,
+    "paused": true,
+    "rules": { "folders": [], "network": "on", "sites": [] },
+    "tickets": [],
+    "running": []
+  },
+  { "type": "done" },
+  { "type": "given", "path": "/Users/kim/Desktop/film.mov" },
+  {
+    "type": "chosen",
+    "folders": [
+      { "path": "/Users/kim", "access": "read" },
+      { "path": "/Users/kim/.ssh", "access": "none" }
+    ]
+  },
+  { "type": "wouldEnd", "commands": 2 },
+  { "type": "open", "words": "Without HTTPS, anyone on the network path could run commands on this computer" },
+  { "type": "problem", "words": "Loft Link is running but isn't responding" }
+]

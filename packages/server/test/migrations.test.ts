@@ -1,0 +1,154 @@
+// @module-tag database
+import { runMigrations } from "@loft/database/migrating";
+import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import { unwatched } from "@loft/database/unwatched";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import { expect, it } from "@effect/vitest";
+
+import { watchTopics } from "../src/changes/watchedTables.ts";
+import TakesAndMakes from "../src/database/migrations/0011_TakesAndMakes.ts";
+import { migrate, migrations } from "../src/database/Database.ts";
+import { threadRow } from "./support/loft/threadRow.ts";
+
+const watched = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE FUNCTION loft_tell_topic() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$
+  `;
+  yield* watchTopics({ all: { zones: [] } }, "public");
+});
+const triggers = Effect.flatMap(
+  SqlClient.SqlClient,
+  (sql) => sql<{ oid: string; name: string }>`
+    SELECT oid::text, tgname AS name FROM pg_trigger WHERE starts_with(tgname, 'loft_tell_') ORDER BY tgname
+  `,
+);
+const telling = Effect.map(triggers, (all) => all.map(({ name }) => name));
+const oids = Effect.map(triggers, (all) => all.map(({ oid }) => oid));
+
+it.live("changes tables that a server has watched before", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.gen(function* () {
+      yield* migrate;
+      const sql = yield* SqlClient.SqlClient;
+      yield* watched;
+      // PostgreSQL refuses this while a trigger looks at the column.
+      const Next = Effect.asVoid(sql`ALTER TABLE zones ALTER COLUMN name TYPE varchar`);
+      yield* runMigrations("next_migrations", unwatched(null, { "0001_Next": Next }));
+      const [column] = yield* sql`
+      SELECT data_type AS type FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'zones' AND column_name = 'name'
+    `;
+      return { ...column, tells: yield* telling };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    // A server that goes on beside it still hears of changes there.
+    expect(seen).toEqual({ type: "character varying", tells: ["loft_tell_rows", "loft_tell_values"] });
+  }),
+);
+
+it.live("leaves what a server hears by alone where it is not in the way", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.gen(function* () {
+      yield* migrate;
+      const sql = yield* SqlClient.SqlClient;
+      yield* watched;
+      const before = yield* oids;
+      const Next = Effect.asVoid(sql`ALTER TABLE zones ADD COLUMN note text`);
+      yield* runMigrations("next_migrations", unwatched(null, { "0001_Next": Next }));
+      return { before, after: yield* oids };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(seen.before).toHaveLength(2);
+    expect(seen.after).toEqual(seen.before);
+  }),
+);
+
+it.live("keeps what a person has said of images, now that a model takes and makes several things", () =>
+  Effect.gen(function* () {
+    const said = yield* Effect.gen(function* () {
+      yield* migrate;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO provider_models (provider, model, own)
+        VALUES ('a', 'blind', '{"images": false, "name": "Blind"}'), ('a', 'other', '{"isOffered": true}'),
+          ('a', 'sees', '{"images": true}')
+      `;
+      yield* TakesAndMakes;
+      const rows = yield* sql<{ own: unknown }>`SELECT own FROM provider_models ORDER BY model`;
+      return rows.map(({ own }) => own);
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(said).toEqual([{ name: "Blind", takes: ["text"] }, { isOffered: true }, { takes: ["text", "image"] }]);
+  }),
+);
+
+it.live("leaves threads the environments of others that they have worked in, until each says otherwise", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const key = "0014_EnvironmentsStay";
+      const { [key]: EnvironmentsStay, ...before } = migrations;
+      yield* runMigrations("effect_sql_migrations", unwatched(null, before));
+      const [root, child, beside, alone] = [
+        yield* threadRow(sql),
+        yield* threadRow(sql),
+        yield* threadRow(sql),
+        yield* threadRow(sql),
+      ];
+      yield* sql`UPDATE threads SET started_by = ${root}::uuid WHERE id = ${child}::uuid`;
+      yield* sql`
+        UPDATE threads SET started_by = ${child}::uuid,
+          project_id = (SELECT project_id FROM threads WHERE id = ${child}::uuid)
+        WHERE id = ${beside}::uuid
+      `;
+      const [environment] = yield* sql<{ id: string }>`
+        INSERT INTO environments (name, target) VALUES ('nimbus', '{"_tag":"Local"}') RETURNING id::text
+      `;
+      yield* sql`
+        INSERT INTO project_environments (project_id, environment_id)
+        SELECT project_id, ${environment?.id ?? ""}::uuid FROM threads WHERE id = ${root}::uuid
+      `;
+      yield* sql`
+        INSERT INTO thread_equipment (thread_id, ref, is_here, by) VALUES
+          (${root}::uuid, 'env/box', true, 'agent'), (${root}::uuid, 'env/cube', true, 'person'),
+          (${root}::uuid, 'mcp/grafana', true, 'person'), (${child}::uuid, 'env/cube', false, 'person')
+      `;
+      yield* runMigrations("effect_sql_migrations", unwatched(null, { ...before, [key]: EnvironmentsStay }));
+      const words = yield* sql<{ thread: string; ref: string; here: boolean; by: string }>`
+        SELECT thread_id::text AS thread, ref, is_here AS here, by FROM thread_equipment ORDER BY ref
+      `;
+      const of = (id: string) =>
+        words.flatMap(({ thread, ref, here, by }) => (thread === id ? [`${ref} ${here ? by : "away"}`] : []));
+      return { root: of(root), child: of(child), beside: of(beside), alone: of(alone) };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(seen).toEqual({
+      root: ["env/box agent", "env/cube person", "mcp/grafana person"],
+      child: ["env/box agent", "env/cube away", "env/nimbus person"],
+      // It has them from the one beside it.
+      beside: [],
+      alone: [],
+    });
+  }),
+);
+
+it.live("does not settle a thread by what its work had come to before a person last wrote in its project", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const key = "0021_ThreadsSettle";
+      const { [key]: ThreadsSettle, ...before } = migrations;
+      yield* runMigrations("effect_sql_migrations", unwatched(null, before));
+      const [written, quiet] = [yield* threadRow(sql), yield* threadRow(sql)];
+      yield* sql`
+        UPDATE projects SET reopened_at = '2026-12-30T12:00:00Z'
+        WHERE id = (SELECT project_id FROM threads WHERE id = ${written}::uuid)
+      `;
+      yield* runMigrations("effect_sql_migrations", unwatched(null, { ...before, [key]: ThreadsSettle }));
+      const all = yield* sql<{ id: string; at: string | null }>`
+        SELECT id::text, (extract(epoch FROM reopened_at) * 1000)::text AS at FROM threads
+      `;
+      const of = (id: string) => all.find((one) => one.id === id)?.at;
+      return { written: Number(of(written)), quiet: of(quiet) };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(seen).toEqual({ written: Date.UTC(2026, 11, 30, 12), quiet: null });
+  }),
+);

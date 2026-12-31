@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <!-- That the app keeps clear of a window's buttons, and says what moves the window. Without it the desktop shell gives
+      its window a frame, as an older app would lie under the buttons. -->
+    <meta name="loft-title-bar" content="app" />
+    <meta name="theme-color" content="#111a1a" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      data-font="Golos Text"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/golos-text/files/golos-text-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="Golos Text"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/golos-text/files/golos-text-cyrillic-wght-normal.woff2"
+    />
+    <link
+      data-font="Inter"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="Inter"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2"
+    />
+    <link
+      data-font="Geist"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="Geist"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/geist/files/geist-cyrillic-wght-normal.woff2"
+    />
+    <link
+      data-font="Onest"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="Onest"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/onest/files/onest-cyrillic-wght-normal.woff2"
+    />
+    <link
+      data-font="IBM Plex Sans"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="IBM Plex Sans"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-cyrillic-wght-normal.woff2"
+    />
+    <link
+      data-font="Geist Mono"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="JetBrains Mono"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"
+    />
+    <link
+      data-font="IBM Plex Mono"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2"
+    />
+    <!-- What runs before the app does, and without it. The build puts these into the page: `build/pageScripts.ts`. -->
+    <script src="./page/dress.ts"></script>
+    <script src="./page/kind.ts"></script>
+    <script src="./page/newIds.ts"></script>
+    <script src="./page/firstFiles.ts"></script>
+    <title>Loft</title>
+  </head>
+  <body>
+    <!-- The first screen, drawn by `build/outlines.ts`. The style sheet comes behind it, so it does not wait for that. -->
+    <!-- outlines -->
+    <script src="./page/bringApp.ts"></script>
+    <script src="./page/plan.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+import { makeMark } from "@loft/ui/mark";
+
+/** From the project's own logo: `THIRD_PARTY_NOTICES.json`. */
+export const MARK = makeMark({
+  color: "#bf84fe",
+  viewBox: "31 96 438 438",
+  path: "M468.982 256.854L308.982 533.982L31.854 373.982L191.854 96.854L468.982 256.854ZM86.4946 359.34L294.34 479.34L414.34 271.495L206.495 151.495L86.4946 359.34ZM282.854 392.854H162.854V272.854H282.854V392.854Z",
+});

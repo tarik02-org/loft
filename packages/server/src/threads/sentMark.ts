@@ -1,0 +1,34 @@
+import { mustBeThere } from "@loft/database/statements";
+import { ask } from "@loft/database/Store";
+import { levelIn } from "@loft/domain/Settings";
+import type { ThreadId } from "@loft/domain/Thread";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { comingAt, countingIn, joined, levelParty, restored } from "../history/Mark.ts";
+import { MarkStore } from "../history/MarkStore.ts";
+import type { MarkedPlace } from "../history/MarkStore.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
+import { Projects } from "../projects/Projects.ts";
+
+/** What stands behind that which the agent of one thread writes to another: all that holds it, and its own level. */
+export const makeSentMark = Effect.gen(function* () {
+  const store = yield* ThreadStore;
+  const marks = yield* MarkStore;
+  const projects = yield* Projects;
+
+  const threadAt = Effect.fnUntraced(function* (id: ThreadId) {
+    const thread = yield* Effect.flatMap(ask(store.get(id)), mustBeThere());
+    return { thread, level: levelIn(yield* Effect.orDie(projects.settingsOf(thread))) };
+  });
+
+  return Effect.fnUntraced(function* (sender: MarkedPlace, id: ThreadId, begins = false) {
+    const at = yield* Clock.currentTimeMillis;
+    const [from, to] = [yield* threadAt(sender.threadId), yield* threadAt(id)];
+    const sent = countingIn(yield* ask(marks.of(sender)), from.thread.levelChosenAt);
+    // Of a turn whose limit was taken off, only what it begins and its subagents are a part.
+    const isOfIt = begins || to.thread.parent?.threadId === sender.threadId;
+    const own = levelParty(from.level, to.level, { threadId: sender.threadId, at });
+    return joined([comingAt(isOfIt ? sent : restored(sent), at), own]);
+  });
+});

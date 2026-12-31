@@ -1,0 +1,8 @@
+[tools]
+# With what the programs are built for. Its version is also in rust-toolchain.toml.
+rust = { version = "1.100.1", components = "clippy,rustfmt", targets = "x86_64-pc-windows-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl,aarch64-apple-darwin,x86_64-apple-darwin,x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu" }
+cargo-deny = "0.22.3"
+"github:EmbarkStudios/cargo-about" = "0.9.3"
+"github:rust-cross/cargo-zigbuild" = "0.25.1"
+mr-boxington = "2.6.0"
+zig = "0.17.1"

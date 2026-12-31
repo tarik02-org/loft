@@ -1,0 +1,235 @@
+import { usePhraseInThread } from "@loft/client/queries/search";
+import type { Request } from "@loft/domain/Request";
+import type { ItemPlace, Match } from "@loft/domain/Search";
+import type { ThreadLook } from "@loft/domain/Theme";
+import type * as Thread from "@loft/domain/Thread";
+import { useViewSet } from "@loft/plugin/client/view";
+import { MARKED_MILLISECONDS, useWanted } from "@loft/plugin/client/wanted";
+import type { AnchoredScrollHandle } from "@loft/ui/AnchoredScroll";
+import { isAnswer, makeMarks, quotesInRow, rangesIn } from "@loft/ui/findRanges";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
+
+import { useFindBar, useLooking, useRedrawing } from "#/components/find/useFindBar.ts";
+import { useOpened } from "@loft/client/conversation/useOpened";
+import { wantedInThread } from "@loft/client/thread/wanted";
+import type { WantedInThread } from "@loft/client/thread/wanted";
+import {
+  anchorOf,
+  firstFrom,
+  leaveBeside,
+  numberOf,
+  occurrenceAt,
+  openingsFor,
+  positionOf,
+  totalOf,
+} from "@loft/client/thread/find";
+import type { Occurrence } from "@loft/client/thread/find";
+import { useThreadView } from "@loft/client/thread/openThread";
+import type { OpenThread } from "@loft/client/thread/openThread";
+
+const NONE: ReadonlySet<string> = new Set();
+const NO_MATCHES: ReadonlyArray<Match> = [];
+const NOTHING_LIVE: Thread.Live = { partial: null, tools: [] };
+
+/** What to bring into sight, as soon as it is on the page. */
+interface Goal {
+  /** The same for as long as it is about the same. */
+  readonly key: string | WantedInThread;
+  readonly place: ItemPlace;
+  readonly nth: number;
+  readonly ranges: (row: Element) => ReadonlyArray<Range>;
+}
+
+/** What a search or a reference has led to, in its row. */
+function wantedIn(row: Element, { words, quote }: WantedInThread): ReadonlyArray<Range> {
+  if (quote === undefined) {
+    return rangesIn(row, words);
+  }
+  const all = quotesInRow(row, quote.words, (element) => isAnswer(element) === quote.isAnswer);
+  const found = all[quote.nth] ?? all[0];
+  return found === undefined ? [] : [found];
+}
+
+/** Without those in thoughts that are nowhere to be seen. */
+const shownIn = (matches: ReadonlyArray<Match>, { thinking }: ThreadLook) =>
+  thinking === "shown" ? matches : matches.filter(({ place }) => place._tag !== "Thought");
+
+interface FindOptions {
+  readonly threadId: Thread.ThreadId;
+  readonly thread: OpenThread;
+  readonly turns: ReadonlyArray<Thread.Turn>;
+  readonly running: boolean;
+  readonly subagents: ReadonlyArray<Thread.Thread>;
+  readonly requests: ReadonlyArray<Request>;
+  readonly look: ThreadLook;
+  readonly scroll: RefObject<AnchoredScrollHandle | null>;
+  /** What the rows are in. */
+  readonly root: RefObject<HTMLElement | null>;
+}
+
+const elementOf = (root: Element, id: string | undefined) =>
+  id === undefined ? null : root.querySelector(`[data-anchor="${CSS.escape(id)}"]`);
+
+/**
+ * What is open in a thread, with what is found in it: a phrase, or what a search over all threads led to. The server
+ * says in which places a phrase is. The page reads the thread back to them, and opens, scrolls to and marks them.
+ */
+export function useFind({ threadId, thread, turns, running, subagents, requests, look, scroll, root }: FindOptions) {
+  const kept = useViewSet("open");
+  const looking = useLooking<Occurrence>(() => positionOf(turns, scroll.current?.firstInSight() ?? ""));
+  const reached = useRef<Goal["key"]>(undefined);
+  const [marks] = useState(makeMarks);
+  const wanted = useWanted(wantedInThread, threadId);
+
+  const isSearching = looking.phrase !== "";
+  const { data, error } = usePhraseInThread(threadId, looking.phrase, turns.at(-1)?.items.at(-1)?.position ?? 0);
+  const matches = !isSearching || data === undefined ? NO_MATCHES : shownIn(data.matches, look);
+  const phrase = data?.phrase ?? "";
+  const { chosen } = looking;
+  const isChosen = chosen?.phrase === phrase && numberOf(matches, chosen.one) !== undefined;
+  const current = isChosen ? chosen.one : firstFrom(matches, looking.from);
+  const number = current === undefined ? undefined : numberOf(matches, current);
+
+  const gaps = useThreadView(thread, (view) => view.gaps);
+  const later = useThreadView(thread, (view) => view.later);
+  // By hand: the compiler cannot tell that what takes it leaves it as it is, and would remember nothing that comes of it.
+  const input = useMemo(
+    () => ({
+      turns,
+      gaps,
+      later,
+      live: NOTHING_LIVE,
+      running,
+      children: subagents,
+      requests,
+      look,
+      expanded: kept.names,
+    }),
+    [turns, gaps, later, running, subagents, requests, look, kept.names],
+  );
+  const goal: Goal | undefined =
+    wanted !== undefined
+      ? { key: wanted, place: wanted.place, nth: 0, ranges: (row) => wantedIn(row, wanted) }
+      : current !== undefined
+        ? {
+            key: JSON.stringify([phrase, current.place, current.nth, isChosen ? chosen.step : 0]),
+            place: current.place,
+            nth: current.nth,
+            ranges: (row) => rangesIn(row, [phrase]),
+          }
+        : undefined;
+  const goalId = goal === undefined ? undefined : anchorOf(input, goal.place);
+  // Only while it is shown: what was opened for the one before folds again.
+  const goalPosition = goal?.place.position ?? 0;
+  const openings = goalId === undefined ? NONE : openingsFor(input, goalId, goalPosition);
+  // One that is further up is read first.
+  useEffect(() => {
+    if (goalPosition > 0) {
+      thread.goTo(goalPosition);
+    }
+  }, [thread, goalPosition]);
+
+  /** The elements that have some. */
+  const matching = new Set([...matches.map(({ place }) => anchorOf(input, place)), ...leaveBeside(requests, matches)]);
+  const goalKey = goal?.key;
+  const open = useOpened(kept, openings, goalKey);
+
+  const draw = () => {
+    const rows = root.current;
+    if (rows === null) {
+      return;
+    }
+    if (wanted !== undefined) {
+      const row = reached.current === wanted ? elementOf(rows, goalId) : null;
+      marks.draw(row === null ? [] : wantedIn(row, wanted));
+      return;
+    }
+    // Only about what is in sight: a letter may be in all of a long thread, a hundred thousand times.
+    const height = rows.clientHeight;
+    const top = rows.getBoundingClientRect().top;
+    const seen = new Map(
+      [...rows.querySelectorAll<HTMLElement>("[data-anchor]")].flatMap((row) => {
+        const rect = row.getBoundingClientRect();
+        const isNear = rect.bottom > top - height && rect.top < top + 2 * height;
+        return isNear ? [[row.dataset["anchor"], row] as const] : [];
+      }),
+    );
+    const all = [...seen].flatMap(([id, row]) => (matching.has(id ?? "") ? rangesIn(row, [phrase]) : []));
+    const row = seen.get(goalId);
+    marks.draw(all, row === undefined ? undefined : rangesIn(row, [phrase])[current?.nth ?? 0]);
+  };
+
+  const endShowing = useEffectEvent((shown: WantedInThread) => {
+    if (wanted === shown) {
+      open.keepAll();
+      looking.end();
+      wantedInThread.done(threadId, shown);
+    }
+  });
+  /** It may take some renders until the row is there, and a tab in the back waits until it is in front. */
+  const reach = () => {
+    const row = root.current === null ? null : elementOf(root.current, goalId);
+    if (goal === undefined || reached.current === goal.key || row === null) {
+      return;
+    }
+    if (row.closest("[data-partial]") !== null || row.querySelector("[data-partial]") !== null) {
+      // The words may be in what is not here yet.
+      return;
+    }
+    if (scroll.current?.show(goal.ranges(row)[goal.nth] ?? row) !== true) {
+      return;
+    }
+    reached.current = goal.key;
+    if (wanted !== undefined) {
+      row.animate(
+        [
+          { backgroundColor: "color-mix(in oklab, var(--foreground) 12%, transparent)" },
+          { backgroundColor: "transparent" },
+        ],
+        { duration: MARKED_MILLISECONDS, easing: "ease-in" },
+      );
+      window.setTimeout(() => {
+        endShowing(wanted);
+      }, MARKED_MILLISECONDS);
+    }
+  };
+  // The rows come only then, also where a search or a link has opened the thread.
+  const isRead = useThreadView(thread, ({ branchId }) => branchId !== undefined);
+  useRedrawing({
+    root,
+    isOn: isRead && (isSearching || wanted !== undefined),
+    draw: () => {
+      reach();
+      draw();
+    },
+    onSize: reach,
+    onEnd: marks.clear,
+  });
+
+  return {
+    open,
+    /** The ID of what is to be brought into sight. */
+    goal: goalId,
+    bar: useFindBar(looking, {
+      phrase,
+      total: isSearching && data !== undefined ? totalOf(matches) : undefined,
+      number,
+      at: current?.place.position,
+      error: isSearching ? error?.message : undefined,
+      beside: (by) => occurrenceAt(matches, number === undefined ? 0 : number + by),
+      start: () => {
+        if (wanted !== undefined) {
+          open.keepAll();
+          wantedInThread.done(threadId, wanted);
+        }
+        if (!looking.isOpen || wanted !== undefined) {
+          reached.current = undefined;
+        }
+        looking.start(wanted !== undefined);
+      },
+      onClose: open.keepAll,
+      isAlone: true,
+    }),
+  };
+}

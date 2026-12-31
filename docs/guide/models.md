@@ -1,0 +1,98 @@
+# Models
+
+Loft works with models from many providers. You add a **provider**, choose a **model** in each thread, and can save your favorite combinations as **profiles**. All of this is in **Settings → Models**.
+
+## Add a provider
+
+Enter an API key for Anthropic, OpenAI or another service. For a gateway or a server of your own, add its address. **Check** lists the models and sends a short test message, so you know that the key works.
+
+Loft keeps the key encrypted. Agents never see it.
+
+You can hide models you don't want to see, and limit a provider to some of your [zones](projects.md#zones).
+
+## Use Claude Code, OpenCode or Antigravity
+
+A thread can also run in your own **Claude Code**, **OpenCode** or **Antigravity**, on a server of yours.
+
+1. Add it in **Settings → Models**, and choose the server it runs on. That can be the server of Loft itself, or one you reach over SSH.
+2. Loft installs the program there and shows a command. Run it in a terminal on that server, and go through the program's own sign-in.
+
+Loft never sees the password or token. The program only provides the model: agents still work in the environments of their threads, with Loft's tools and permissions.
+
+You can add several accounts of the same kind.
+
+**Your own build of the program** can come from the releases of a repository. Under **Program**, choose **From a repository** and enter `owner/name` for GitHub, or the address of a repository on GitLab. Loft lists the files of the newest release, with the one for your server chosen. For a private repository, choose a credential. Later releases show up in **Settings → Updates**.
+
+- The file can be a `.tar.gz`, `.tar.xz` or `.zip` with the program in it, a `.gz`, or the program itself.
+- Its name may have the version in it. Everything else has to stay the same from release to release.
+
+## Choose a model
+
+The model picker is under the message. Beside the model you can choose
+
+- **Reasoning**: how much it thinks before it answers.
+- **Context**: how much of the thread it reads before Loft [compacts](threads.md#long-threads) it. Some models cost more per token above a certain size, and the picker says so.
+- **Cache**: how long the provider remembers the thread. An hour is usual. It makes the next message much cheaper.
+- **Provider** and **Harness**, if there is more than one that can run it.
+
+What you choose is for this thread. Defaults for new threads and for subagents are in **Settings → General**, and each zone and project can have its own.
+
+## Harnesses
+
+The harness is the program that runs the agent. **Pi** comes with Loft and works with every provider that has an API key. Claude Agent, OpenCode and Antigravity run the models of their accounts.
+
+The agent has the same tools, permissions and files on each of them. If you move a thread from one harness to another, the new agent gets a record of what happened so far.
+
+## Defaults and restrictions
+
+For one model, a family such as all Claude models, or all models, you can set
+
+- **defaults**: which harness and provider to use, and how much reasoning, context and cache,
+- **limits**: the most reasoning or context that may be used,
+- **restrictions**: a model runs only on, or never on, a certain harness or provider.
+
+For defaults, the nearest place counts. Limits and restrictions add up: a project can narrow what its zone says, but can't loosen it.
+
+## Profiles
+
+A profile is a model with its settings, under a name: "Careful", "Cheap and quick". You can choose it wherever you choose a model. If you change it, all its threads follow with their next message.
+
+Say what the profile is for. Agents read that when they choose one for a subagent.
+
+**Fallback** names what comes next when a provider is down, has reached its limit, or runs out of credit. The thread then continues there by itself, and returns once the first provider is back. A thread without a profile tries the other providers you named in the defaults for its model. If nothing comes next, the turn fails and you decide.
+
+## Small jobs
+
+Models also do small jobs beside your threads, such as naming them, answering approvals for you, or summing up a thread for a handoff. **Models by task**, in **Settings → Models**, lists them all. You can choose a model for each, or one **Default** for all of them. If you choose none, Loft takes the cheapest one that fits. Only tidying [memories](memory.md#dream) is work for an agent, with the model of new threads.
+
+## What makes images
+
+Some models make images instead of answers, such as GPT Image. Agents can't run on them, so the model picker leaves them out. Instead, any agent can [ask one for an image](agents.md#images).
+
+You don't have to set this up. If one of your providers has such a model, Loft uses the newest of its maker, from the provider of the thread if that has one. **What makes images**, in **Settings → General**, shows which one that is. Choose another there, or **Nothing** to turn it off: everywhere, for a zone or for a project.
+
+If the model you chose can't be used in a place, no image is made there. Loft doesn't take another one instead.
+
+For now this works with OpenAI, and with gateways and services that make images in the same way. If Loft doesn't recognize a model, say under **Makes** in its settings that it makes images.
+
+## What is left
+
+If you're signed in to Claude Code, the page **Usage** shows how much of your plan's limits is used, and when each one resets. Loft hears that as agents work, and asks when you open the page. For that it starts Claude Code on its server for a moment. No model is asked anything.
+
+It does the same with Antigravity, but only when you open the page: there it doesn't hear anything as agents work.
+
+A gateway in front of a Claude or ChatGPT plan can show its limits too, if it passes on the headers of their answers. In CLIProxyAPI that is `passthrough-headers`. The limits then appear once a model has answered.
+
+To see each account behind a CLIProxyAPI, turn on its plugin in **Settings → Plugins**. Then choose **Management key…** in the menu of the provider, in **Settings → Models**. It needs CLIProxyAPI 7.2.142 or later, with a management key in its settings. If it runs on another machine, allow remote management there too. Loft only reads the accounts and their limits with that key, and sends it to no other address.
+
+When you open the page or press **Check**, CLIProxyAPI asks Claude and ChatGPT what is used of each account, with the sign-in that it has for it. Loft never sees that sign-in, and no model is asked anything. If an account can't be asked, you see what was last known, and how old that is. An older CLIProxyAPI that can't ask shows the limits as of the last request through each account.
+
+The model picker marks a model once more than 80% of a limit is used. Point at the model to see all of its limits.
+
+The names of accounts are hidden, in case others see your screen. Press one to see it, or copy it from its menu.
+
+## What it costs
+
+Each turn shows its tokens and price, and [Glance](workspace.md#glance) shows them for the whole thread. The page **Usage** adds them up by day, project and model. If the price of a model isn't known, you see only tokens.
+
+Prices and sizes of models come from [models.dev](https://models.dev), which Loft asks once a day. You can turn that off.

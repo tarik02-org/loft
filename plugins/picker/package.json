@@ -1,0 +1,33 @@
+{
+  "name": "@loft/plugin-picker",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/describe": "./src/web/describe.ts",
+    "./web/plugin": "./src/web/plugin.tsx"
+  },
+  "dependencies": {
+    "@jridgewell/trace-mapping": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/ui": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@medv/finder": "catalog:",
+    "@zumer/snapdom": "catalog:",
+    "dom-accessibility-api": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@loft/plugin-build": "workspace:^",
+    "@types/react": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

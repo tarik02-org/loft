@@ -1,0 +1,7 @@
+[tools]
+# Exact versions, for CI too. That of node is also in Containerfile, and that of pnpm in package.json.
+node = "26.13.1"
+# From npm, which checks the package itself: a mise that is not quite new cannot verify what pnpm has on GitHub.
+# Its build puts the program in the place of a text that only shells can start. Not each mise lets it without a word.
+"npm:pnpm" = { version = "12.31.0", allow_builds = ["pnpm"] }
+shellcheck = "0.12.0"

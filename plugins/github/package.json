@@ -1,0 +1,24 @@
+{
+  "name": "@loft/plugin-github",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts"
+  },
+  "dependencies": {
+    "@distilled.cloud/core": "catalog:",
+    "@distilled.cloud/github": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-coding": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:",
+    "lru-cache": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:"
+  }
+}

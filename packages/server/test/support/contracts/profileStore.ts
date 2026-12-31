@@ -1,0 +1,78 @@
+import { EngineId } from "@loft/domain/Engine";
+import { ModelId } from "@loft/domain/Model";
+import { ProfileId } from "@loft/domain/Profile";
+import type { SaveProfile } from "@loft/domain/Profile";
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+
+import { ProfileStore } from "../../../src/profiles/ProfileStore.ts";
+
+let made = 0;
+export const profileOf = (more: Partial<SaveProfile> = {}): SaveProfile => ({
+  name: `Harbour ${(made += 1)}`,
+  engine: EngineId.make("rowing"),
+  model: ModelId.make("pier/one"),
+  effort: null,
+  compactAt: null,
+  maxSteps: null,
+  options: {},
+  ...more,
+});
+const ID = "00000000-0000-4000-8000-000000000001";
+
+/** What a store of profiles promises, wherever it keeps them. */
+export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => {
+  layer(where)("a store of profiles", (it) => {
+    it.effect("has each as it was saved last, with all or nothing that can be left out", () =>
+      Effect.gen(function* () {
+        const { add, change, get } = yield* ProfileStore;
+        const plain = profileOf();
+        const full = profileOf({
+          purpose: "For small things",
+          effort: "low",
+          compactAt: { _tag: "Tokens", tokens: 100_000 },
+          maxSteps: 7,
+          handover: "record",
+          options: { temperature: 0.5, deep: { list: [1, null] } },
+          next: { profile: ProfileId.make(ID) },
+        });
+        const id = yield* add(plain);
+        const before = yield* get(id);
+        yield* change(id, full);
+        const between = yield* get(id);
+        yield* change(id, { ...plain, next: ModelId.make("quay/two") });
+        expect(before).toEqual({ ...plain, id });
+        expect(between).toEqual({ ...full, id });
+        expect(yield* get(id)).toEqual({ ...plain, id, next: "quay/two" });
+      }),
+    );
+
+    it.effect("takes the ID that somebody chose, and knows none that is not there", () =>
+      Effect.gen(function* () {
+        const { add, change, get, remove } = yield* ProfileStore;
+        const newId = crypto.randomUUID();
+        expect(yield* add(profileOf(), newId)).toBe(newId);
+        yield* remove(newId);
+        yield* change(newId, profileOf());
+        expect([yield* get(newId), yield* get("nonsense")]).toEqual([undefined, undefined]);
+      }),
+    );
+
+    it.effect("has no two of one name, however it is written, and lists them by it", () =>
+      Effect.gen(function* () {
+        const { add, change, list } = yield* ProfileStore;
+        const [last, first] = [yield* add(profileOf({ name: "Zulu" })), yield* add(profileOf({ name: "alpha" }))];
+        const taken = [
+          yield* Effect.flip(add(profileOf({ name: "zulu" }))),
+          yield* Effect.flip(change(first, profileOf({ name: "ZULU" }))),
+        ];
+        // It may be written in another way, or be saved again as it is.
+        yield* change(last, profileOf({ name: "zULU" }));
+        const names = (yield* list).map(({ name }) => name).filter((name) => /^(?:zulu|alpha)$/i.test(name));
+        expect(taken).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }]);
+        expect(names).toEqual(["alpha", "zULU"]);
+      }),
+    );
+  });
+};

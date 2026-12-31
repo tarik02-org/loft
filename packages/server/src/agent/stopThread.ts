@@ -1,0 +1,60 @@
+import * as Tool from "@loft/engine/Tool";
+import { renderMention } from "@loft/domain/Mention";
+import type * as Thread from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { Access } from "../access/Access.ts";
+import { Projects } from "../projects/Projects.ts";
+import { GoingCalls } from "./GoingCalls.ts";
+import { makeReadable } from "../threads/readable.ts";
+import type { Subagents } from "./Subagents.ts";
+import { gone, threadNamed } from "./tellThread.ts";
+
+export const stoppedText = ({ id, title }: Pick<Thread.Thread, "id" | "title">, wasAtWork: boolean): string => {
+  const label = renderMention({ kind: "thread", id, label: title });
+  return wasAtWork ? `Stopped ${label}` : `${label} was not at work`;
+};
+
+/** Lets an agent stop that of any thread that it may read. */
+export const makeStopThread = Effect.fn("makeStopThread")(function* (
+  { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
+  { stopFor }: Pick<Subagents["Service"], "stopFor">,
+) {
+  const access = yield* Access;
+  const going = yield* GoingCalls;
+  const projects = yield* Projects;
+  const readable = yield* makeReadable(projectId);
+
+  return Tool.own({
+    name: "stop_thread",
+    rareFor: "other threads and projects",
+    description:
+      "Stop the agent of another thread whose work is no longer needed. It does not answer you, and what it did stays. The person may have asked it for something else, so be sure of it.",
+    input: Schema.Struct({
+      thread: Schema.String.annotate({ description: "Its link, or the ID of your subagent" }),
+    }),
+    resumable: true,
+    run: Effect.fnUntraced(function* ({ thread: name }, { callId }) {
+      const id = threadNamed(name);
+      const target = id === undefined ? undefined : yield* readable.thread(id, { threadId, callId }, "act");
+      if (target === undefined) {
+        return yield* gone;
+      }
+      if (target.id === threadId) {
+        return yield* Tool.failed("That is this conversation itself. End your turn instead.");
+      }
+      if (target.parent?.threadId !== threadId) {
+        const { name: project } = yield* Effect.orDie(projects.get(target.projectId));
+        yield* access.check({ threadId, callId }, { kind: "thread.stop", target: project, detail: target.title });
+        // The person may have taken days to allow it.
+        if ((yield* readable.thread(target.id, { threadId, callId }, "act")) === undefined) {
+          return yield* gone;
+        }
+      }
+      const isAtWork = target.state === "running" || target.queuedAt !== undefined || going.hasSome(target.id);
+      yield* stopFor(threadId, target);
+      return stoppedText(target, isAtWork);
+    }),
+  });
+});

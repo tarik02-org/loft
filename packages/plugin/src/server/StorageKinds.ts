@@ -1,0 +1,80 @@
+import type { PluginPlace, StorageKindId, StorageSettings } from "@loft/domain/Storage";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { Opening } from "../Opening.ts";
+import type { SignInWith } from "./Keychain.ts";
+
+/** `Missing`: there is no such blob. `Damaged`: it is not what was put there. `Unavailable`: the store does not answer, or refuses. */
+export class BlobProblem extends Schema.TaggedError<BlobProblem>()("BlobProblem", {
+  reason: Schema.Literals(["Missing", "Damaged", "Unavailable"]),
+  /** Shown to people. */
+  detail: Schema.String,
+  /** What the store answered, for the log. */
+  cause: Schema.optionalKey(Schema.Defect()),
+}) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+/** Bytes by their names, such as `machines/<id>/<part>`. Each is written once, whole, and held in memory meanwhile. */
+export interface BlobStore {
+  readonly put: (name: string, bytes: Uint8Array) => Effect.Effect<void, BlobProblem>;
+  readonly get: (name: string) => Effect.Effect<Uint8Array, BlobProblem>;
+  /** The names that begin so, which ends with a slash. */
+  readonly list: (folder: string) => Effect.Effect<ReadonlyArray<string>, BlobProblem>;
+  /** Nothing if it is not there. */
+  readonly remove: (name: string) => Effect.Effect<void, BlobProblem>;
+}
+
+/** What the credential of a storage has now. Ask each time and keep nothing, so that a new one counts at once. */
+export type StorageSignIn = Effect.Effect<Pick<SignInWith, "token" | "username">, BlobProblem>;
+
+/** Somewhere that files and archives can be kept, which sees only what is encrypted already. */
+export interface StorageKind {
+  readonly id: StorageKindId;
+  /** One of them, as its settings say. It is opened each time that something is done there. */
+  readonly open: (settings: StorageSettings, signIn: StorageSignIn) => Effect.Effect<BlobStore, BlobProblem>;
+}
+
+interface StorageKindOptions<Settings> {
+  /** The plugin's own ID, or one that begins with it. The same after a restart: storages remember it. */
+  readonly id: StorageKindId;
+  /** For people. */
+  readonly name: string;
+  /** What the form in the app asks for, beside the credential. */
+  readonly settings: Schema.Codec<Settings, unknown>;
+  readonly open: (settings: Settings, signIn: StorageSignIn) => BlobStore;
+}
+
+export const storageKind = <Settings>({ id, name, settings, open }: StorageKindOptions<Settings>): StorageKind => {
+  const read = Schema.decodeUnknownEffect(settings);
+  return {
+    id,
+    open: (said, signIn) =>
+      read(said).pipe(
+        Effect.mapError(
+          (cause) =>
+            new BlobProblem({ reason: "Unavailable", detail: `These settings aren't valid for ${name}`, cause }),
+        ),
+        Effect.map((one) => open(one, signIn)),
+      ),
+  };
+};
+
+/**
+ * Where else than in the folder of the server files and archives can be kept. Loft does all the rest: it tries a storage
+ * before it is taken, says what goes where, moves things and sweeps up.
+ */
+export class StorageKinds extends Opening<
+  StorageKinds,
+  StorageKind,
+  {
+    /**
+     * The storages that there are now, of all kinds. For a plugin that reaches the same places for agents too: what Loft
+     * keeps is not for them. Ask at every call, as a person may have added one.
+     */
+    readonly places: Effect.Effect<ReadonlyArray<PluginPlace>>;
+  }
+>()("@loft/plugin/server/StorageKinds") {}

@@ -1,0 +1,60 @@
+import type * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
+import type * as Socket from "effect/socket/Socket";
+
+import { Opening } from "../Opening.ts";
+import type { SetupFailed } from "./Setup.ts";
+
+/** Somebody has called as a program. Anybody can: who it is, it has to show. */
+export interface ProgramCall {
+  /** The address of this Loft that it called, for what it signs. */
+  readonly origin: string;
+  /** The pin of the key with which this Loft answered it (`@loft/domain/ownTls`), for the same; `null` where a proxy did, or nobody. */
+  readonly pin: string | null;
+  readonly socket: Socket.Socket;
+  /**
+   * Waits until this server was told to stop, or answers by another key. The program is to call once more then: another server
+   * is there or comes, or it is to know this one by the key of now. This call goes on until the server ends.
+   */
+  readonly ending: Effect.Effect<void>;
+}
+
+/** A program that runs on somebody's machine and calls this Loft, at `/api/program/<name>`. */
+export interface CallingProgram {
+  /** Loft gives out those that it was built with: `ProgramFiles.ts` in the server has their names. */
+  readonly name: string;
+  /** Speaks with one that has called. The connection is closed once this ends. */
+  readonly hear: (call: ProgramCall) => Effect.Effect<void, Socket.SocketError, Scope.Scope>;
+  /**
+   * What else it needs, which Loft gives out at `/link/files/<name>` as it does the program itself: to everybody, and so is
+   * the reason if it fails. Answers where the file is on this server, or nothing for a name that is not its own.
+   */
+  readonly file?: (name: string) => Effect.Effect<string | undefined, SetupFailed>;
+}
+
+/** Takes the calls of a program that the plugin has on other machines. */
+export class Programs extends Opening<
+  Programs,
+  CallingProgram,
+  {
+    /**
+     * Where the script is that gets the program and starts it with a word, for `scriptCommand` of `@loft/domain/ownTls`.
+     * `null` if this Loft was built without it. The one for PowerShell is for `scriptCommandForWindows`.
+     */
+    readonly script: (
+      name: string,
+      word: string,
+      reader?: "shell" | "powershell",
+    ) => Effect.Effect<{ readonly path: string; readonly pin: string | null } | null>;
+    /** The version that this Loft gives out, if it is newer than that one, and nothing otherwise. */
+    readonly newer: (name: string, than: string) => Effect.Effect<string | undefined>;
+    /**
+     * The one for a computer that calls itself `linux` and `x86_64`, for a program that gets it at `/link/files/<file>` and puts
+     * it in its own place. Nothing if no key of Loft has signed it.
+     */
+    readonly signed: (
+      name: string,
+      computer: { readonly system: string; readonly arch: string },
+    ) => Effect.Effect<{ readonly file: string; readonly sha256: string; readonly signature: string } | undefined>;
+  }
+>()("@loft/plugin/server/Programs") {}

@@ -1,0 +1,45 @@
+import { oncePerMoment } from "@loft/database/Moment";
+import { NotFound } from "@loft/domain/error";
+import type { Instance } from "@loft/domain/Instance";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { Instances } from "./Instances.ts";
+import type { InstanceSource } from "./Instances.ts";
+import { TurnedOff } from "./TurnedOff.ts";
+
+export const makeInstances = Effect.fn("makeInstances")(function* () {
+  const turnedOff = yield* TurnedOff;
+  const sources = new Set<InstanceSource>();
+  const told = Effect.suspend(() =>
+    Effect.forEach([...sources], (source) => Effect.map(source.list, (list) => ({ source, list }))),
+  );
+  const all = oncePerMoment(() =>
+    Effect.zipWith(told, turnedOff.list, (lists, off) =>
+      lists
+        .flatMap(({ list }) => list)
+        .map((one) =>
+          off.some(({ page, row }) => page === one.place.page && row === one.place.row)
+            ? Object.assign({ isTurnedOff: true as const }, one)
+            : one,
+        )
+        .toSorted((one, other) => (one.ref < other.ref ? -1 : 1)),
+    ),
+  );
+  return Instances.of({
+    register: (source) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          sources.add(source);
+        }),
+        () => Effect.sync(() => sources.delete(source)),
+      ),
+    list: all(undefined),
+    rename: Effect.fn("Instances.rename")(function* (instance: Instance, name: string) {
+      const owner = (yield* told).find(({ list }) => list.some(({ ref }) => ref === instance.ref));
+      yield* owner?.source.rename?.(instance, name) ?? new NotFound({ entity: "Equipment", id: instance.ref });
+    }),
+  });
+});
+
+export const InstancesLive = Layer.effect(Instances, makeInstances());

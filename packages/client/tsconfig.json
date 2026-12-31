@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // Neither `DOM` nor the types of Node: whatever is asked of the place that this runs in goes through `Place`.
+    "lib": ["ES2024"],
+    "types": [],
+    "jsx": "react-jsx"
+  },
+  "include": ["src"],
+  // They need what a page or Node has, and are in the project of `test`.
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "../domain" }, { "path": "../plugin" }, { "path": "../utils" }]
+}

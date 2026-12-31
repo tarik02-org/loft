@@ -1,0 +1,216 @@
+import type * as Thread from "@loft/domain/Thread";
+import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as RcMap from "effect/RcMap";
+import * as Schedule from "effect/Schedule";
+
+import { engineOf } from "../engines/engineOf.ts";
+import { Engines } from "../engines/Engines.ts";
+import { History } from "../history/History.ts";
+import type { Projects } from "../projects/Projects.ts";
+import { Harnesses } from "../providers/Harnesses.ts";
+import { Threads } from "../threads/Threads.ts";
+import { AgentSessions, CannotClose } from "./AgentSessions.ts";
+import type { AgentSession } from "./AgentSessions.ts";
+import { GoingCalls } from "./GoingCalls.ts";
+import { makeKeptLeases } from "./keptLeases.ts";
+import { makeLastSessions } from "./lastSessions.ts";
+import { makeOpenBenches } from "./openBenches.ts";
+import { makeOpenSession } from "./openSession.ts";
+import { makePlanning } from "./planning.ts";
+import { makeRecording } from "./recording.ts";
+import { makeThreadBenches } from "./threadBench.ts";
+
+export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
+  const threads = yield* Threads;
+  const engines = yield* Engines;
+  const history = yield* History;
+  const going = yield* GoingCalls;
+  const harnesses = yield* Harnesses;
+  const services = yield* Effect.context<Engines | Projects>();
+  const recording = yield* makeRecording();
+  const lastSessions = makeLastSessions();
+  const { plan, stopOf } = yield* makePlanning;
+  // Made before the sessions, and so closed after them: an engine has let go of its calls by then.
+  const leases = yield* makeKeptLeases;
+  /** Of threads that are changed just now: open once that is done. */
+  const gates = new Map<Thread.ThreadId, Deferred.Deferred<void>>();
+  const benchNow = yield* makeThreadBenches({ recording, leaseOf: leases.of });
+  const openBench = (id: Thread.ThreadId) =>
+    Effect.andThen(
+      Effect.suspend(() => {
+        const gate = gates.get(id);
+        return gate === undefined ? Effect.void : Deferred.await(gate);
+      }),
+      benchNow(id),
+    );
+  const openBenches = makeOpenBenches();
+  const openSession = yield* makeOpenSession({ openBench, openBenches, recording, lastSessions, plan });
+
+  /** Of those that are open, the last call of their model. */
+  const lastCalls = new Map<Thread.ThreadId, AgentSession["lastCall"]>();
+  // A thread's session stays open a while after its last run, so the next message starts at once.
+  const sessions = yield* RcMap.make({
+    lookup: Effect.fnUntraced(function* (id: Thread.ThreadId) {
+      const session = yield* openSession(id);
+      const { lastCall } = session;
+      lastCalls.set(id, lastCall);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (lastCalls.get(id) === lastCall) {
+            lastCalls.delete(id);
+          }
+        }),
+      );
+      return session;
+    }),
+    idleTimeToLive: Duration.minutes(5),
+  });
+  // And for as long as the provider keeps the conversation: another session could begin with something else, and all of it
+  // would be read anew.
+  yield* Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    for (const [id, lastCall] of lastCalls) {
+      if ((lastCall()?.keptUntil ?? 0) > now) {
+        yield* RcMap.touch(sessions, id);
+      }
+    }
+  }).pipe(Effect.repeat(Schedule.spaced(Duration.minutes(1))), Effect.forkScoped);
+
+  /** The session that is open is the one to go on with, unless something else was chosen since: then it comes to its end. */
+  const sessionFor = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const open = yield* RcMap.getOption(sessions, id).pipe(Effect.orElseSucceed(Option.none));
+        if (Option.isNone(open)) {
+          return;
+        }
+        const { engine, harness, branchId, projectId, settled } = open.value;
+        const thread = yield* threads.get(id);
+        const wanted = yield* Effect.provideContext(engineOf(thread, engine.id), services);
+        const running = wanted === undefined ? undefined : yield* engines.find(wanted);
+        if (
+          running?.engine !== engine ||
+          (yield* harnesses.behind(thread.model)) !== harness ||
+          (yield* history.branch(id)) !== branchId ||
+          thread.projectId !== projectId
+        ) {
+          yield* Effect.ignore(settled);
+          yield* RcMap.invalidate(sessions, id);
+        }
+      }),
+    );
+    return yield* RcMap.get(sessions, id);
+  });
+
+  const stops = new Map<Thread.ThreadId, number>();
+  const stopsOf = (id: Thread.ThreadId) => stops.get(id) ?? 0;
+  const stop = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+    stops.set(id, stopsOf(id) + 1);
+    const stopHandingOver = stopOf(id);
+    if (stopHandingOver !== undefined) {
+      // No engine has the message yet. One that comes after this is not meant.
+      yield* threads.hold(id);
+      yield* stopHandingOver;
+      return true;
+    }
+    const session = yield* Effect.scoped(RcMap.getOption(sessions, id)).pipe(Effect.orElseSucceed(Option.none));
+    if (Option.isSome(session)) {
+      yield* Effect.ignore(session.value.stop, { log: "Warn", message: "An agent was not stopped" });
+    }
+    return Option.isSome(session);
+  });
+
+  const pauseOne = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+    const session = yield* RcMap.getOption(sessions, id).pipe(Effect.orElseSucceed(Option.none));
+    if (Option.isSome(session)) {
+      const { over, callsEnd = Effect.void, pause = callsEnd } = session.value;
+      yield* Effect.ignore(Effect.raceFirst(pause, over), { log: "Warn", message: "An agent did not come to rest" });
+    }
+  }, Effect.scoped);
+  /** Those whose agents have come to rest for good. */
+  const paused = new Set<Thread.ThreadId>();
+  const close = (id: Thread.ThreadId) => Effect.andThen(lastSessions.leave(id), RcMap.invalidate(sessions, id));
+  /** Lets another server have a thread at once. One with calls that go on beside its agent is for `giveCalls`. */
+  const giveAway = (id: Thread.ThreadId) =>
+    Effect.suspend(() => {
+      paused.add(id);
+      return going.hasSome(id) ? Effect.void : close(id);
+    });
+
+  const hasToEndHere = (id: Thread.ThreadId): boolean => going.of(id).some(({ holds }) => holds.size > 0);
+  /** Cuts off the calls that go on beside the agent, until somebody takes them up. */
+  const giveCallsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+    yield* openBenches.close(id);
+    going.of(id).forEach(({ callId }) => {
+      going.remove(id, callId);
+    });
+  });
+
+  return AgentSessions.of({
+    isElsewhere: leases.isElsewhere,
+    free: leases.free,
+    pause: Effect.gen(function* () {
+      // One that is still being opened is among them, and what is handed over to it was paid for.
+      yield* Effect.forEach(yield* RcMap.keys(sessions), (id) => Effect.andThen(pauseOne(id), giveAway(id)), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    }),
+    giveCalls: Effect.gen(function* () {
+      const open = new Set(yield* RcMap.keys(sessions));
+      for (const id of openBenches.threads()) {
+        if (open.has(id)) {
+          // Its bench is for the next time: an engine lets go of its calls first.
+          yield* paused.has(id) ? close(id) : Effect.void;
+        } else if (!hasToEndHere(id)) {
+          yield* giveCallsOf(id);
+        }
+      }
+    }),
+    whileClosed: (ids, change) =>
+      Effect.gen(function* () {
+        const gate = yield* Deferred.make<void>();
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            ids.forEach((id) => gates.set(id, gate));
+          }),
+          () => {
+            ids.forEach((id) => gates.delete(id));
+            return Deferred.succeed(gate, undefined);
+          },
+        );
+        if (ids.some(hasToEndHere)) {
+          return yield* new CannotClose({});
+        }
+        for (const id of ids) {
+          yield* close(id);
+          yield* giveCallsOf(id);
+          yield* leases.of(id);
+        }
+        return yield* change;
+      }).pipe(Effect.scoped),
+    get: (id) => Effect.tap(sessionFor(id), ({ engine }) => engines.working(engine.id)),
+    held: (id) =>
+      RcMap.getOption(sessions, id).pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    drop: (id) => RcMap.invalidate(sessions, id),
+    stop,
+    stops: stopsOf,
+    takeUp: Effect.fn("AgentRunner.takeUp")(function* (id) {
+      const given = yield* Deferred.make<void>();
+      const { calls } = yield* openBench(id);
+      yield* openBenches.add(id, Effect.asVoid(Deferred.succeed(given, undefined)));
+      yield* calls.takeUp;
+      yield* Effect.raceFirst(calls.settled, Deferred.await(given));
+    }, Effect.scoped),
+  });
+});
+
+export const AgentSessionsLive = Layer.effect(AgentSessions, makeAgentSessions());

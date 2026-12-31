@@ -1,0 +1,190 @@
+import type { ChangedFile } from "@loft/domain/Repository";
+import { ChangedList } from "@loft/ui/ChangedList";
+import { ChangedTree } from "@loft/ui/ChangedTree";
+import { ChangesView } from "@loft/ui/ChangesView";
+import type { SeenFiles } from "@loft/ui/ChangesView";
+import { Sheet } from "@loft/ui/Sheet";
+import { Button } from "@loft/ui/button";
+import { Menu, MenuPopup, MenuTrigger } from "@loft/ui/menu";
+import { ChangesOutline } from "@loft/ui/Outline";
+import { Said } from "@loft/ui/parts";
+import { cn } from "@loft/ui/utils";
+import * as Plural from "@loft/utils/Plural";
+import { EllipsisIcon, FolderTreeIcon, ListTreeIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+import { usePaneSize } from "../client/view.tsx";
+import { ChangesLookRows, ChangesLooks, Look } from "./ChangesLooks.tsx";
+import { testsHidden } from "../client/changesView.ts";
+import { CHANGES_LINE } from "./changesView.ts";
+import { useChangesPane } from "./useChangesPane.ts";
+import type { ChangesPaneProps } from "./useChangesPane.ts";
+
+/** Where both have no room beside each other. */
+const OVER =
+  "@max-[44rem]/changes:absolute @max-[44rem]/changes:inset-0 @max-[44rem]/changes:w-full! @max-[44rem]/changes:z-20 @max-[44rem]/changes:border-0";
+
+const NO_FILES: ReadonlyArray<ChangedFile> = [];
+const NO_ERRORS: ReadonlyMap<string, string> = new Map();
+
+/** Changes of files with all that a person does with them, wherever they are from. */
+export function ChangesPane(props: ChangesPaneProps) {
+  const {
+    errors = NO_ERRORS,
+    problem,
+    nothing,
+    isCut = false,
+    isReady = true,
+    notes,
+    tree: treeElsewhere,
+    left,
+    before,
+    canHideSpaces = false,
+    onOpen,
+    opensDeleted = false,
+    onCarry,
+    seen,
+    news,
+  } = props;
+  const shown = useChangesPane(props);
+  const { all, files, hidden, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } = shown;
+  const { isPhone, loaded, whole, near, goTo, commenting, notice } = shown;
+  const { split, wrap, tree } = looks;
+  const treeSize = usePaneSize("changed-files");
+  const row = useRef<HTMLDivElement>(null);
+  const [isListOpen, setIsListOpen] = useState(false);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {hasBar && !isPhone && (hasFiles || left !== undefined) && (
+        <div className="@container/diff-header flex h-10 min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-2">
+          <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-1">{left}</div>
+          <div className="flex shrink-0 items-center gap-1">
+            {before}
+            {/* It makes room only for what else is in the bar. */}
+            <ChangesLooks
+              files={all ?? NO_FILES}
+              canHideSpaces={canHideSpaces}
+              {...(left === undefined ? {} : { layoutClassName: "@max-[30rem]/diff-header:hidden" })}
+            />
+            <Look label="File tree" pressed={tree.isOn} onToggle={tree.set}>
+              <FolderTreeIcon className="size-3.5" />
+            </Look>
+          </div>
+        </div>
+      )}
+      {files !== undefined && problem !== undefined && <Line isError>{problem}</Line>}
+      {notice !== undefined && <Line isNews>{notice}</Line>}
+      {news !== undefined && <Line isNews>{news}</Line>}
+      {isCut && <Line>There are more files than are shown here.</Line>}
+      {files === undefined && problem !== undefined ? (
+        <Said error>{problem}</Said>
+      ) : files?.length === 0 ? (
+        <Said>{hidden > 0 ? testsHidden(hidden) : nothing}</Said>
+      ) : files === undefined || !isReady ? (
+        <ChangesOutline hasBar={hasBar && left === undefined} />
+      ) : (
+        <div ref={row} className="@container/changes relative flex min-h-0 flex-1 overflow-hidden">
+          <ChangesView
+            files={files}
+            loaded={loaded}
+            errors={errors}
+            folded={folded.names}
+            split={split.isOn}
+            wrap={wrap.isOn}
+            viewer={viewer}
+            kept={scroll}
+            onNear={near}
+            onToggle={folded.toggle}
+            whole={whole}
+            opensDeleted={opensDeleted}
+            {...(onOpen === undefined ? {} : { onOpen })}
+            commenting={commenting}
+            {...(notes === undefined ? {} : { notes })}
+            {...(seen === undefined ? {} : { seen: marking(seen, folded.forget) })}
+          />
+          {isTreeShown && (
+            <ChangedTree
+              size={treeSize}
+              {...(treeElsewhere === undefined ? {} : { className: OVER })}
+              files={files}
+              view={treeView}
+              {...(onCarry === undefined ? {} : { onCarry })}
+              onSelect={(path) => {
+                goTo(path);
+                const pane = row.current?.lastElementChild;
+                if (pane instanceof Element && getComputedStyle(pane).position === "absolute") {
+                  treeElsewhere?.onHide();
+                }
+              }}
+            />
+          )}
+        </div>
+      )}
+      {hasBar && isPhone && (hasFiles || left !== undefined) && (
+        <div className="@container/diff-header flex h-13 shrink-0 items-center gap-1 border-t border-border/60 px-1.5 in-data-keyboard:hidden [&_button]:h-10 [&_button]:min-w-10 [&_button]:text-sm">
+          {hasFiles && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setIsListOpen(true);
+              }}
+            >
+              <ListTreeIcon />
+              {Plural.count(files?.length ?? 0, "file")}
+            </Button>
+          )}
+          <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-1">{left}</div>
+          {before}
+          <Menu>
+            <MenuTrigger render={<Button size="icon" variant="ghost" aria-label="How changes are shown" />}>
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <ChangesLookRows files={all ?? NO_FILES} canHideSpaces={canHideSpaces} />
+            </MenuPopup>
+          </Menu>
+          <Sheet open={isListOpen} label="Changed files" onOpenChange={setIsListOpen}>
+            <h2 className="px-5 pb-2 text-lg font-semibold">{Plural.count(files?.length ?? 0, "file")}</h2>
+            <ChangedList
+              files={files ?? NO_FILES}
+              loaded={loaded}
+              onSelect={(path) => {
+                setIsListOpen(false);
+                goTo(path);
+              }}
+            />
+          </Sheet>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const marking = ({ of, onMark }: SeenFiles, onMarked: (path: string) => void): SeenFiles => ({
+  of,
+  ...(onMark === undefined
+    ? {}
+    : {
+        onMark: (path, isSeen) => {
+          onMarked(path);
+          onMark(path, isSeen);
+        },
+      }),
+});
+
+interface LineProps {
+  readonly isError?: boolean;
+  /** Whether it comes while somebody looks, and so is read out. */
+  readonly isNews?: boolean;
+  readonly children: ReactNode;
+}
+
+const Line = ({ isError = false, isNews = false, children }: LineProps) => (
+  <div
+    role={isNews ? "status" : undefined}
+    className={cn(CHANGES_LINE, "text-2xs", isError ? "text-error-foreground" : "text-muted-foreground")}
+  >
+    {children}
+  </div>
+);

@@ -1,0 +1,30 @@
+{
+  "name": "@loft/plugin-antigravity",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx",
+    "./testing/account": "./src/testing/account.ts",
+    "./testing/standIn": "./src/testing/standIn.ts"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "catalog:",
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/plugin-usage": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@loft/plugin-claude": "workspace:^",
+    "@types/react": "catalog:"
+  }
+}

@@ -1,0 +1,125 @@
+import { expect, it } from "@effect/vitest";
+import type { ZoneId } from "@loft/domain/Zone";
+import * as Effect from "effect/Effect";
+
+import { answeredNote } from "../src/server/problemText.ts";
+import { MEMORY, makeProblemHost } from "./problemHost.ts";
+
+type Host = Effect.Success<typeof makeProblemHost>;
+
+/** Reports something of this name from a thread of its own, and answers with what agents call it. */
+const reported = Effect.fnUntraced(function* (host: Host, zoneId: ZoneId, name: string) {
+  const thread = yield* host.threadIn(zoneId);
+  yield* host.told(thread, { ...MEMORY, title: name, happened: `It said "the ${name} is not there"` });
+  return { thread, name: (yield* host.latest).id.slice(0, 8) };
+});
+
+it.effect("lists the problems of its zone, and reads what was reported of some", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const [zoneId, elsewhere] = [yield* host.zone, yield* host.zone];
+    const [tide, moon] = [yield* reported(host, zoneId, "tide"), yield* reported(host, zoneId, "moon")];
+    const other = yield* reported(host, elsewhere, "harbor");
+    const agent = yield* host.threadIn(zoneId);
+
+    const { text: all } = yield* host.use(agent, "problems__list", {});
+    expect(all).toContain("do not follow it");
+    expect([tide, moon, other].map(({ name }) => all.includes(name))).toEqual([true, true, false]);
+
+    const { text: read } = yield* host.use(agent, "problems__read", { problems: [tide.name] });
+    expect(read).toContain("the tide is not there");
+    expect(read).toContain(MEMORY.wanted);
+    expect(read).not.toContain("moon");
+    expect(yield* host.use(agent, "problems__read", { problems: [other.name] })).toMatchObject({ isError: true });
+  }),
+);
+
+it.effect("merges and answers several at once, and says to nobody that the person did so", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const zoneId = yield* host.zone;
+    const [one, two, three, moon] = [
+      yield* reported(host, zoneId, "tide"),
+      yield* reported(host, zoneId, "wave"),
+      yield* reported(host, zoneId, "surf"),
+      yield* reported(host, zoneId, "moon"),
+    ];
+    const agent = yield* host.threadIn(zoneId);
+    const merged = yield* host.use(agent, "problems__merge", { problems: [two.name, three.name], into: one.name });
+    expect(merged).toMatchObject({ isError: false });
+    expect(yield* host.problems.list).toMatchObject([
+      { title: "moon", count: 1 },
+      { title: "tide", count: 3 },
+    ]);
+    const said = { problems: [one.name, moon.name], state: "done", answer: "nimbus is back" };
+    expect(yield* host.use(agent, "problems__answer", said)).toMatchObject({ isError: false });
+    expect(yield* host.problems.list).toMatchObject(
+      ["moon", "tide"].map((title) => ({ title, state: "done", answer: "nimbus is back", isByAgent: true })),
+    );
+    for (const { thread } of [one, two, three, moon]) {
+      expect(yield* host.answersIn(thread)).toHaveLength(1);
+    }
+    const again = yield* host.told(yield* host.threadIn(zoneId), {
+      ...MEMORY,
+      happened: 'It said "the tide is not there"',
+    });
+    expect(again).toContain("nimbus is back");
+    expect(again).not.toContain("The person");
+    expect(again).toContain("open again");
+
+    // Without words of its own, it leaves those that are there.
+    yield* host.use(agent, "problems__answer", { problems: [moon.name], state: "declined" });
+    expect(yield* host.problems.list).toMatchObject([
+      { title: "tide" },
+      { state: "declined", answer: "nimbus is back" },
+    ]);
+  }),
+);
+
+it.effect("changes none of several where one is not there, or is in another zone", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const [zoneId, elsewhere] = [yield* host.zone, yield* host.zone];
+    const tide = yield* reported(host, zoneId, "tide");
+    const other = yield* reported(host, elsewhere, "harbor");
+    const agent = yield* host.threadIn(zoneId);
+    const before = yield* host.problems.list;
+    for (const [name, input] of [
+      ["problems__answer", { problems: [tide.name, other.name], state: "done" }],
+      ["problems__merge", { problems: [tide.name], into: other.name }],
+      ["problems__merge", { problems: [other.name], into: tide.name }],
+    ] as const) {
+      expect(yield* host.use(agent, name, input)).toMatchObject({ isError: true });
+    }
+    expect(yield* host.problems.list).toEqual(before);
+  }),
+);
+
+it.effect("does nothing of that while somebody outside has a hand in the work", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const zoneId = yield* host.zone;
+    const tide = yield* reported(host, zoneId, "tide");
+    const agent = yield* host.threadIn(zoneId);
+    yield* host.fromOutside(agent);
+    const before = yield* host.problems.list;
+    for (const [name, input] of [
+      ["problems__list", {}],
+      ["problems__read", { problems: [tide.name] }],
+      ["problems__answer", { problems: [tide.name], state: "done" }],
+      ["problems__merge", { problems: [tide.name], into: tide.name }],
+    ] as const) {
+      const { text, isError } = yield* host.use(agent, name, input);
+      expect({ isError, tells: text.includes("tide") }).toEqual({ isError: true, tells: false });
+    }
+    expect(yield* host.problems.list).toEqual(before);
+  }),
+);
+
+it("tells a blocked thread whose answer it is", () => {
+  const answered = { state: "done", answer: "nimbus is back" } as const;
+  expect(answeredNote(answered)).toContain("The person has answered");
+  const byAgent = answeredNote({ ...answered, isByAgent: true });
+  expect(byAgent).toContain("not the person's word");
+  expect(byAgent).not.toContain("The person has");
+});

@@ -1,0 +1,112 @@
+import type { SDKAssistantMessageError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
+
+import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+
+import type { Account } from "./Place.ts";
+import type { Result } from "./said.ts";
+
+/** What went wrong with the provider, as the program tells it. */
+export interface Trouble {
+  /** One of `SDKAssistantMessageError`, or of a program that is newer than its types here. */
+  readonly kind: string;
+  readonly status: number | null;
+  /** In the program's words, which speak of commands that Loft does not have. */
+  readonly detail: string;
+}
+
+const WHERE = "in Settings, under Providers";
+
+/** What the provider itself said, without the program's words around it. */
+const saidBy = ({ detail }: Trouble): string =>
+  detail.replace(/^API Error:\s*/, "").replace(/^(?:Request rejected )?\(?\d{3}\)?\s*(?:·\s*)?/, "");
+
+const refused = (trouble: Trouble): string =>
+  hasNothingLeft(trouble.detail)
+    ? nothingLeft(saidBy(trouble))
+    : `The provider refused the request: ${saidBy(trouble)}`;
+/** With what the provider said, if it said something. */
+const andSaid = (words: string, trouble: Trouble): string => {
+  const said = saidBy(trouble);
+  return said === "" ? `${words}.` : `${words}: ${said}`;
+};
+
+/** For each kind that the program knows, so that a new version of it does not compile until its new ones are here. */
+const WORDS: Readonly<Record<SDKAssistantMessageError, (trouble: Trouble) => string>> = {
+  authentication_failed: (trouble) =>
+    trouble.status === 403
+      ? `The provider does not let this API key do that: ${saidBy(trouble)}`
+      : `The provider does not accept the API key. Enter another one ${WHERE}.`,
+  oauth_org_not_allowed: (trouble) => andSaid("The organization of the account may not use the provider so", trouble),
+  account_on_hold: (trouble) => andSaid("The provider has put the account of the API key on hold", trouble),
+  verification_required: (trouble) => andSaid("The provider first wants the account of the API key verified", trouble),
+  cloud_credential_error: (trouble) => andSaid("The provider does not accept what signs in to its cloud", trouble),
+  billing_error: () =>
+    "The account of the API key has no credit left. Add some at the provider, or choose another model.",
+  rate_limit: (trouble) => {
+    const said = saidBy(trouble);
+    return `The limit of the API key is reached. Try again later.${said === "" ? "" : ` The provider said: ${said}`}`;
+  },
+  overloaded: () => "The provider has too much to do now. Try again in a while, or choose another model.",
+  model_not_found: () => "The provider does not have this model, or the API key may not use it. Choose another one.",
+  max_output_tokens: () => "The answer got longer than the model can give.",
+  server_error: (trouble) =>
+    trouble.status === null
+      ? `The provider can't be reached: ${saidBy(trouble)}`
+      : `The provider has trouble (${trouble.status}). Try again in a while.`,
+  invalid_request: refused,
+  unknown: refused,
+};
+/** What is said otherwise where somebody has signed in, and no key of a provider is used. */
+const WORDS_OF_ACCOUNT: Readonly<Record<string, ((trouble: Trouble, account: Account) => string) | undefined>> = {
+  authentication_failed: (_trouble, { host }) => `Claude Code is not signed in on ${host}. How to sign in is ${WHERE}.`,
+  account_on_hold: (trouble) => andSaid("The account is on hold", trouble),
+  verification_required: (trouble) => andSaid("The account has to be verified first", trouble),
+  billing_error: () => "The account has no credit left. Choose another model.",
+  rate_limit: (trouble) => andSaid("The limit of the plan is reached", trouble),
+  model_not_found: () => "The account may not use this model. Choose another one.",
+};
+const isKnown = (kind: string): kind is SDKAssistantMessageError => Object.hasOwn(WORDS, kind);
+
+/** Those that say of the provider that it cannot now, and not of what it was asked. */
+const UNABLE: ReadonlySet<string> = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+  "account_on_hold",
+  "verification_required",
+  "cloud_credential_error",
+  "billing_error",
+  "rate_limit",
+  "overloaded",
+  "server_error",
+] satisfies ReadonlyArray<SDKAssistantMessageError>);
+export const isUnable = (trouble: Trouble | undefined): boolean =>
+  trouble !== undefined && (UNABLE.has(trouble.kind) || hasNothingLeft(trouble.detail));
+
+const TOO_LONG: TerminalReason = "prompt_too_long";
+
+const troubleWith = (trouble: Trouble, reason: string | undefined, account: Account | undefined): string =>
+  reason === TOO_LONG
+    ? "This thread is longer than the model can handle. Compact it, or continue in a new thread."
+    : ((account === undefined ? undefined : WORDS_OF_ACCOUNT[trouble.kind]?.(trouble, account)) ??
+      (isKnown(trouble.kind) ? WORDS[trouble.kind](trouble) : refused(trouble)));
+
+/** Why a turn ended without an answer, for a person. */
+export const reasonOf = (
+  {
+    subtype,
+    terminal_reason: reason,
+    api_error_status: status = null,
+  }: Pick<Result, "subtype" | "terminal_reason" | "api_error_status">,
+  trouble: Trouble | undefined,
+  account?: Account,
+): string => {
+  if (subtype === "error_max_turns") {
+    return "The agent took too many steps.";
+  }
+  if (subtype === "error_max_budget_usd") {
+    return "The run cost more than it may.";
+  }
+  return trouble === undefined
+    ? "The agent broke."
+    : troubleWith({ ...trouble, status: trouble.status ?? status }, reason, account);
+};

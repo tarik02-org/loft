@@ -1,0 +1,29 @@
+import type { ContextPart, PartSource } from "@loft/domain/ThreadContext";
+
+/** Something that an agent is told, before it is known what became of it. */
+export interface Part {
+  /** The same for what is about the same, from one session to the next. */
+  readonly id: string;
+  readonly source: PartSource;
+  readonly title: string;
+  readonly text: string;
+  /** Whether it goes on with what is before it, and is no section of its own. */
+  readonly goesOn?: boolean;
+  /** Of what was handed over. */
+  readonly handover?: NonNullable<ContextPart["handover"]>;
+}
+
+/** One that has no text because of what went wrong. */
+export interface LeftOut extends Omit<Part, "text"> {
+  readonly problem: NonNullable<ContextPart["problem"]>;
+}
+
+/** What a session is told in place of the conversation, and what it missed: by these IDs. */
+export const RECORDED = "loft/record";
+export const MISSED = "loft/missed";
+
+export const LOFT: PartSource = { kind: "loft", name: "Loft" };
+
+/** The instructions of an agent. */
+export const instructionsOf = (parts: ReadonlyArray<Part>): string =>
+  parts.map(({ text, goesOn }, index) => `${index === 0 ? "" : goesOn === true ? "\n" : "\n\n"}${text}`).join("");

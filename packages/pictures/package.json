@@ -1,0 +1,20 @@
+{
+  "name": "@loft/pictures",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "take": "node --experimental-import-text src/main.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@sinonjs/fake-timers": "catalog:",
+    "@types/node": "catalog:",
+    "playwright-core": "catalog:"
+  }
+}

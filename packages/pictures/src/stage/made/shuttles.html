@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>How full the shuttles were in September 2050</title>
+<style>
+  @font-face {
+    font-family: Inter;
+    src: url("../../../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
+    font-weight: 100 900;
+  }
+  body {
+    margin: 0;
+    background: #fff;
+  }
+  svg {
+    display: block;
+    width: 760px;
+    font: 500 15px Inter;
+    fill: #5c6866;
+  }
+  .title {
+    font-size: 20px;
+    font-weight: 650;
+    fill: #17201f;
+  }
+  .full {
+    fill: #d9822b;
+  }
+  .bar {
+    fill: #2f8f83;
+  }
+  .line {
+    stroke: #dfe6e4;
+  }
+  .limit {
+    stroke: #d9822b;
+    stroke-width: 2;
+    stroke-dasharray: 6 5;
+  }
+  .hour {
+    text-anchor: middle;
+  }
+</style>
+<svg viewBox="0 0 760 380"></svg>
+<script>
+  const people = [92, 188, 231, 164, 118, 96, 131, 142, 127, 149, 206, 238, 193, 121, 84];
+  const height = (count) => count * 1.05;
+  document.querySelector("svg").innerHTML =
+    `<text class="title" x="28" y="40">People on each shuttle, September 2050</text>` +
+    [0, 100, 200]
+      .map(
+        (count) =>
+          `<path class="line" d="M64 ${336 - height(count)}H736"/><text x="28" y="${341 - height(count)}">${count}</text>`,
+      )
+      .join("") +
+    people
+      .map(
+        (count, at) =>
+          `<rect class="${count > 200 ? "full" : "bar"}" x="${72 + at * 44}" y="${336 - height(count)}" width="32" height="${height(count)}" rx="4"/>
+           <text class="hour" x="${88 + at * 44}" y="362">${at + 6}</text>`,
+      )
+      .join("") +
+    `<path class="limit" d="M64 ${336 - height(200)}H736"/><text class="full" x="${736 - 66}" y="${326 - height(200)}">200 seats</text>`;
+</script>

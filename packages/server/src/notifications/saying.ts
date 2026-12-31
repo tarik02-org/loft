@@ -1,0 +1,68 @@
+import { ask } from "@loft/database/Store";
+import { MANY } from "@loft/domain/Notification";
+import type { ChannelTells, Pushed } from "@loft/domain/Notification";
+import type { NotificationKind } from "@loft/domain/NotificationChoice";
+import type { ThreadId } from "@loft/domain/Thread";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+
+import { NotificationStore } from "./NotificationStore.ts";
+import type { StoredSend, StoredTold, ToTell } from "./NotificationStore.ts";
+
+/** That something is done, or failed, is old by then, and is found in the app. */
+const NEWS_LASTS = Duration.toMillis(Duration.hours(6));
+/** What is asked is so for as long as nobody answers, but a device that is off for days is not to be woken by it. */
+const ASKED_LASTS = Duration.toMillis(Duration.days(1));
+
+const FIRST_PAUSE = 5000;
+export const LONGEST_PAUSE = Duration.toMillis(Duration.hours(1));
+/** How long until something is tried again that failed so many times. */
+export const pauseAfter = (tries: number): number => Math.min(LONGEST_PAUSE, FIRST_PAUSE * 2 ** (tries - 1));
+
+/** How what was told of a thread is to be said now; nothing if it is not so any more. */
+export type StillOf = (told: StoredTold) => Effect.Effect<ToTell | undefined>;
+
+export interface Saying {
+  readonly message: Pushed;
+  /** Nothing where it is of many together. */
+  readonly threadId: ThreadId | undefined;
+  readonly kind: NotificationKind | undefined;
+  /** For how long it is worth telling. */
+  readonly lasts: number;
+  readonly isUrgent: boolean;
+}
+
+/** What something on its way is to say, if that is still so. */
+export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
+  const store = yield* NotificationStore;
+  return Effect.fnUntraced(function* (
+    { tag, toldId, isQuiet }: Pick<StoredSend, "tag" | "toldId" | "isQuiet">,
+    tells: ChannelTells = "all",
+  ): Effect.fn.Return<Saying | undefined> {
+    const now = yield* Clock.currentTimeMillis;
+    const lastsStill = ({ kind, toldAt }: StoredTold) => (kind === "asks" ? ASKED_LASTS : toldAt + NEWS_LASTS - now);
+    const standing = (yield* ask(store.standing)).filter(
+      (one) => lastsStill(one) > 0 && (tells === "all" || one.kind === tells),
+    );
+    const { length: count } = standing;
+    for (const told of standing.filter(({ id, isMany }) => (tag === MANY ? isMany : id === toldId))) {
+      const still = yield* stillOf(told);
+      if (still !== undefined) {
+        // As it is said now: a try may come late, when the person has turned off that threads are named.
+        const { title, body, path } = still;
+        const areMany = tag === MANY && count > 1;
+        return {
+          message: areMany
+            ? { id: toldId, tag, title: "Loft", body: `${count} threads need you`, path: "/", isQuiet }
+            : { id: toldId, tag, title, body, path, isQuiet },
+          threadId: areMany ? undefined : told.threadId,
+          kind: areMany ? undefined : told.kind,
+          lasts: lastsStill(told),
+          isUrgent: told.kind === "asks",
+        };
+      }
+    }
+    return undefined;
+  });
+});

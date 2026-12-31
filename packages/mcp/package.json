@@ -1,0 +1,43 @@
+{
+  "name": "@loft/mcp",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./McpAuthorization": "./src/McpAuthorization.ts",
+    "./McpConnection": "./src/McpConnection.ts",
+    "./McpContent": "./src/McpContent.ts",
+    "./McpError": "./src/McpError.ts",
+    "./McpEvents": "./src/McpEvents.ts",
+    "./McpOAuth": "./src/McpOAuth.ts",
+    "./McpServing": "./src/McpServing.ts",
+    "./McpSkills": "./src/McpSkills.ts",
+    "./McpWebhooks": "./src/McpWebhooks.ts",
+    "./connect": "./src/connect.ts",
+    "./guardedFetch": "./src/guardedFetch.ts",
+    "./pipes": "./src/pipes.ts",
+    "./modelSchema": "./src/modelSchema.ts",
+    "./serve": "./src/serve.ts",
+    "./toolSlug": "./src/toolSlug.ts",
+    "./untrusted": "./src/untrusted.ts",
+    "./testing/authServer": "./src/testing/authServer.ts",
+    "./testing/harness": "./src/testing/harness.ts",
+    "./testing/issueEvents": "./src/testing/issueEvents.ts",
+    "./testing/program": "./src/testing/program.ts",
+    "./testing/servers": "./src/testing/servers.ts",
+    "./testing/workshop": "./src/testing/workshop.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@loft/domain": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@modelcontextprotocol/client": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
+    "effect": "catalog:",
+    "undici": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

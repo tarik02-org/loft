@@ -1,0 +1,83 @@
+@import "./breathing.css";
+
+/* What is there while something is waited for (`motion/Waiting.tsx`, `motion/Outline.tsx`). Nothing of it is seen before
+   300 ms, so what comes sooner does not flicker, and by CSS alone, so nothing is drawn again for it. */
+:root {
+  --wait-before: 300ms;
+  --wait-shown: wait-shown 200ms ease-out var(--wait-before) backwards;
+}
+
+/* Browsers do this beside the scripts of the page, which have most to do right then. By `filter`, as what waits also
+   breathes, by its `opacity`: two that change the same of one element are done by the page itself, for each frame. */
+@keyframes wait-shown {
+  from {
+    filter: opacity(0);
+  }
+}
+
+@keyframes walker-walk {
+  0%,
+  6%,
+  100% {
+    translate: 0 0;
+  }
+  38%,
+  80% {
+    translate: 0 var(--walk-down);
+  }
+  58%,
+  64% {
+    translate: var(--walk-along) var(--walk-down);
+  }
+}
+
+.wait {
+  animation: var(--wait-shown);
+
+  &.breathes {
+    animation: var(--breathe), var(--wait-shown);
+  }
+}
+
+/* The letter of the icon: 5 by 6 parts. */
+.walker {
+  --walk-down: 1.0625em;
+  --walk-along: 0.8125em;
+  position: relative;
+  flex: none;
+  width: 1.1875em;
+  height: 1.4375em;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
+    clip-path: polygon(0 0, 32% 0, 32% 74%, 100% 74%, 100% 100%, 0 100%);
+    content: "";
+  }
+
+  &::after {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0.375em;
+    height: 0.375em;
+    background: var(--primary);
+    animation: walker-walk 1.9s cubic-bezier(0.7, 0, 0.25, 1) var(--wait-before) infinite;
+    content: "";
+  }
+
+  @variant motion-reduce {
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+.outline-bar {
+  display: block;
+  height: 0.5rem;
+  max-width: 100%;
+  border-radius: max(var(--radius), 3px);
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}

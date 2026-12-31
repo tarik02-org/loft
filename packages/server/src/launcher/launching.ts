@@ -1,0 +1,206 @@
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+
+import { BESIDE, FromServer, GiveOver, NOT_ALONE } from "../site/launching.ts";
+import type { Version, Versions } from "./versions.ts";
+
+/** So long a version may take until it answers. */
+const WELL_WITHIN = Duration.minutes(2);
+/** It is on trial for this time after that: if it ends by itself, the last one that has lasted is started again. */
+const TRIED_FOR = Duration.minutes(10);
+
+export type Signal = "SIGINT" | "SIGKILL" | "SIGTERM";
+/** Starts a file with Node.js, and is told what it says and the code that it ends with. */
+export type StartServer = (
+  file: string,
+  env: Readonly<Record<string, string>>,
+  heard: { readonly hear: (message: unknown) => void; readonly end: (code: number) => void },
+) => {
+  readonly tell: (message: typeof GiveOver.Type) => void;
+  readonly kill: (signal: Signal) => void;
+  /** The last that it has printed, once it has ended. */
+  readonly log: Effect.Effect<string>;
+};
+
+interface Server {
+  readonly version: Version;
+  readonly tell: (message: typeof GiveOver.Type) => void;
+  readonly kill: (signal: Signal) => void;
+  readonly log: Effect.Effect<string>;
+  readonly well: Deferred.Deferred<void>;
+  readonly ended: Deferred.Deferred<number>;
+}
+
+/** Of one that runs: that it has ended, that another one is wanted, that it has lasted for long enough, or is alone. */
+type News =
+  | { readonly code: number }
+  | { readonly name: string }
+  | { readonly hasLasted: true }
+  | { readonly isAlone: true };
+
+interface Running {
+  readonly server: Server;
+  /** The last version that has lasted, for as long as this one is on trial: it comes back if this one ends. */
+  readonly instead: Version | undefined;
+}
+
+const isFromServer = Schema.is(FromServer);
+
+/**
+ * Has a server run, and puts another version in its place when that is wanted. Answers with the code to end with, once
+ * the server has ended, or all have after a signal.
+ */
+export const launching = Effect.fn("launching")(function* ({
+  start,
+  versions,
+  signals,
+}: {
+  readonly start: StartServer;
+  readonly versions: Versions;
+  readonly signals: Queue.Dequeue<Signal>;
+}) {
+  const wanted = yield* Queue.unbounded<string>();
+  /** Those of them that nobody has started yet. */
+  const waiting = new Set<string>();
+  const running = new Set<Server>();
+
+  const launchOne = (version: Version, isBeside: boolean) =>
+    Effect.sync((): Server => {
+      const well = Deferred.makeUnsafe<void>();
+      const ended = Deferred.makeUnsafe<number>();
+      const { tell, kill, log } = start(
+        version.file,
+        { ...version.env, [BESIDE]: String(isBeside) },
+        {
+          hear: (message) => {
+            if (!isFromServer(message)) {
+              return;
+            }
+            if (message._tag === "Well") {
+              Deferred.doneUnsafe(well, Effect.void);
+            } else {
+              waiting.add(message.version);
+              Queue.offerUnsafe(wanted, message.version);
+            }
+          },
+          end: (code) => {
+            running.delete(server);
+            Deferred.doneUnsafe(ended, Effect.succeed(code));
+          },
+        },
+      );
+      const server = { version, tell, kill, log, well, ended };
+      running.add(server);
+      return server;
+    });
+
+  const launch = (version: Version) => launchOne(version, false);
+
+  /** Nothing once it is well. Else the code that it ended with, or why it is no use to wait. */
+  const outcome = ({ well, ended }: Server) =>
+    Effect.raceFirst(Deferred.await(well), Deferred.await(ended)).pipe(
+      Effect.timeoutOrElse({ duration: WELL_WITHIN, orElse: () => Effect.succeed("late" as const) }),
+    );
+  const giveUp = Effect.fnUntraced(function* (server: Server, how: number | "late") {
+    const why = how === "late" ? "It didn't start within two minutes" : `It ended with code ${how}`;
+    yield* Effect.logWarning(`Loft ${server.version.name} did not get well, and the version before goes on`, { why });
+    server.kill("SIGKILL");
+    yield* Deferred.await(server.ended);
+    yield* versions.failed(server.version, why, yield* server.log);
+  });
+
+  /** What there is after another version was to take the place of this one. */
+  const change = Effect.fn("change")(function* ({ server: before, instead }: Running, name: string) {
+    const version = versions.at(name, before.version);
+    let next = yield* launchOne(version, true);
+    let came = yield* outcome(next);
+    if (came === NOT_ALONE) {
+      before.kill("SIGTERM");
+      yield* Deferred.await(before.ended);
+      next = yield* launch(version);
+      came = yield* outcome(next);
+    } else if (came === undefined) {
+      before.tell(GiveOver.make({}));
+    }
+    if (came !== undefined) {
+      // One that ends only after this has ended as at any other time.
+      const isThere = running.has(before);
+      yield* giveUp(next, came);
+      return { server: isThere ? before : yield* launch(before.version), instead };
+    }
+    return { server: next, instead: instead ?? before.version };
+  });
+  /** It may still have an answer to finish, and there are never three. */
+  const othersEnded = (server: Server) =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        [...running].filter((one) => one !== server),
+        ({ ended }) => Deferred.await(ended),
+        { discard: true },
+      ),
+    );
+
+  /** A server reads from its folder until it ends, such as the sandbox of each script that it begins or goes on with. */
+  const isNeeded = (name: string) => waiting.has(name) || [...running].some(({ version }) => version.name === name);
+
+  const serve = Effect.fnUntraced(function* (first: Server) {
+    let now: Running = { server: first, instead: undefined };
+    let isTidy = true;
+    for (;;) {
+      const { server, instead } = now;
+      const news = yield* Effect.raceAllFirst<Effect.Effect<News>>([
+        Effect.map(Deferred.await(server.ended), (code) => ({ code })),
+        ...(isTidy ? [] : [Effect.as(othersEnded(server), { isAlone: true as const })]),
+        // Also while it is on trial: whoever wants another one has found out how this one does.
+        Effect.map(Effect.andThen(othersEnded(server), Queue.take(wanted)), (name) => ({ name })),
+        ...(instead === undefined ? [] : [Effect.as(Effect.sleep(TRIED_FOR), { hasLasted: true as const })]),
+      ]);
+      if ("name" in news) {
+        waiting.delete(news.name);
+        now = news.name === server.version.name ? now : yield* change(now, news.name);
+      } else if ("hasLasted" in news) {
+        yield* versions.choose(server.version);
+        yield* versions.tidy(server.version, isNeeded);
+        isTidy = false;
+        now = { server, instead: undefined };
+      } else if ("isAlone" in news) {
+        yield* versions.tidy(server.version, isNeeded);
+        isTidy = true;
+      } else if (instead === undefined) {
+        return news.code;
+      } else {
+        yield* giveUp(server, news.code);
+        now = { server: yield* launch(instead), instead: undefined };
+      }
+    }
+  });
+
+  /** Passes on this signal, and all that come after it, until no server is left. */
+  const stopping = Effect.fnUntraced(function* (first: Signal) {
+    const all = [...running];
+    const passOn = (signal: Signal) =>
+      Effect.sync(() => {
+        for (const { kill } of running) {
+          kill(signal);
+        }
+      });
+    const codes = yield* Effect.raceFirst(
+      Effect.forEach(all, ({ ended }) => Deferred.await(ended), { concurrency: "unbounded" }),
+      Effect.andThen(passOn(first), Effect.forever(Effect.flatMap(Queue.take(signals), passOn))),
+    );
+    return Math.max(0, ...codes);
+  });
+
+  const fiber = yield* Effect.forkChild(Effect.flatMap(Effect.flatMap(versions.first, launch), serve));
+  const next = yield* Effect.raceFirst(Fiber.join(fiber), Queue.take(signals));
+  if (typeof next === "number") {
+    return next;
+  }
+  // Or it would start another one for those that end now.
+  yield* Fiber.interrupt(fiber);
+  return yield* stopping(next);
+});

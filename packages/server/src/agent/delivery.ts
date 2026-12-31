@@ -1,0 +1,309 @@
+import { makeMoment } from "@loft/database/Moment";
+import type { Attachment } from "@loft/domain/Attachment";
+import { wakeLimitsIn } from "@loft/domain/Settings";
+import { withLineComments } from "@loft/domain/LineComment";
+import { mentionsIn } from "@loft/domain/Mention";
+import { writerOf } from "@loft/domain/Speaker";
+import type * as Thread from "@loft/domain/Thread";
+import type { Spoken } from "@loft/plugin/server/Told";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import type { Access } from "../access/Access.ts";
+import { instructionsOf } from "../context/part.ts";
+import type { Engines } from "../engines/Engines.ts";
+import type { ComputerStore } from "../environments/ComputerStore.ts";
+import { allowedFrom, HOUR } from "../events/wakeLimits.ts";
+import { pathsOf } from "../files/attachmentPaths.ts";
+import { Attachments } from "../files/Attachments.ts";
+import { shownImages } from "../files/shownImages.ts";
+import { History } from "../history/History.ts";
+import { isOfSame, placesIn, outsidersIn } from "../history/Mark.ts";
+import type { Mark } from "../history/Mark.ts";
+import type { WaitingMessage } from "../history/ThreadInbox.ts";
+import { isFromOutside } from "../history/throttled.ts";
+import { boundaryOf, renderMessage } from "../history/render/message.ts";
+import { imageNumbers } from "../history/render/spokenOf.ts";
+import type { Machines } from "../machines/Machines.ts";
+import type { MachineTemplates } from "../machines/MachineTemplates.ts";
+import { Projects } from "../projects/Projects.ts";
+import { Providers } from "../providers/Providers.ts";
+import { Skills } from "../skills/Skills.ts";
+import { Threads } from "../threads/Threads.ts";
+import { workingWith } from "../threads/workingWith.ts";
+import type { AgentSession } from "./AgentSessions.ts";
+import { describeComputers } from "./computersTold.ts";
+import { describeMade } from "./createEnvironmentTool.ts";
+import { isEmpty } from "./LeftCalls.ts";
+import { instructionParts } from "./prompt.ts";
+import { roleOf } from "./role.ts";
+
+const spokenIn = (messages: ReadonlyArray<Thread.MessageItem>): Spoken => {
+  const written = messages.flatMap((message) => (message._tag === "User" ? [message] : []));
+  return {
+    writers: written.flatMap(({ writer, forwarded }) => [writer, forwarded?.writer].filter((one) => one !== undefined)),
+    mentions: written
+      .filter((message) => !isFromOutside(message))
+      .flatMap(({ text, forwarded, lineComments }) =>
+        mentionsIn(withLineComments(forwarded === undefined ? text : (forwarded.note ?? ""), lineComments)),
+      ),
+  };
+};
+
+const isCounted = ({ message, isThrottled }: WaitingMessage) => isThrottled && isFromOutside(message);
+
+/**
+ * Which messages go with a turn. Nobody outside gets into one that is without them: it would keep the agent from what the
+ * person began. And what the person writes in a service waits for the end of one that somebody else has a hand in: there
+ * it would be answered with no more than they may, and their answer with all that the person may.
+ */
+const goingWith =
+  (id: Thread.ThreadId, mark: Mark | null, isRunning: boolean) =>
+  ({ isThrottled, ceiling, message }: WaitingMessage): boolean => {
+    if (isThrottled) {
+      return ceiling === null || isOfSame(ceiling, mark);
+    }
+    const isPersonsFromPlace =
+      message._tag === "User" && writerOf(message) === "person" && placesIn(id, ceiling).length > 0;
+    return !(isPersonsFromPlace && isRunning && outsidersIn(mark) !== null);
+  };
+
+const NO_PATHS: ReturnType<typeof pathsOf> = new Map();
+/** What the model is shown of a message: what was sent with it or with an answer, or what a call came to that it went on without. */
+const picturesOf = (message: Thread.MessageItem): ReadonlyArray<Attachment> =>
+  message._tag === "User" || message._tag === "Report"
+    ? (message.attachments ?? [])
+    : message._tag === "Outcome"
+      ? (message.images ?? [])
+      : [];
+const hasFiles = (message: Thread.MessageItem) => "attachments" in message && (message.attachments ?? []).length > 0;
+
+/** What a session has to do to be prepared, and what else to be handed messages. */
+type Preparable = Pick<AgentSession, "choose" | "configure" | "equip" | "recovery"> & {
+  readonly context: Pick<AgentSession["context"], "instructed">;
+};
+export interface Addressed
+  extends
+    Omit<Preparable, "context">,
+    Pick<AgentSession, "called" | "givenBack" | "missed" | "settled" | "submit" | "sumUpFirst" | "untold"> {
+  readonly engine: { readonly can: Pick<AgentSession["engine"]["can"], "steer"> };
+  readonly calls: Pick<AgentSession["calls"], "heard">;
+  readonly context: Pick<AgentSession["context"], "instructed" | "news">;
+}
+
+/** How what waits for an agent comes to its session. */
+export const makeDelivery = Effect.fn("makeDelivery")(function* () {
+  const threads = yield* Threads;
+  const providers = yield* Providers;
+  const projects = yield* Projects;
+  const attachments = yield* Attachments;
+  const history = yield* History;
+  const skills = yield* Skills;
+  const services = yield* Effect.context<
+    Access | ComputerStore | Engines | Machines | MachineTemplates | Projects | Threads
+  >();
+
+  const prepareNow = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Preparable) {
+    const thread = yield* threads.get(id);
+    const { model, effort, projectId } = thread;
+    const { news, ...told } = yield* session.equip;
+    const equipped = yield* projects.equipped(projectId, id);
+    const parts = instructionParts(equipped, {
+      ...roleOf(thread),
+      ...told,
+      skills: yield* skills.offered(projectId, id),
+      made: yield* describeMade(projectId, equipped).pipe(Effect.provideContext(services)),
+      computers: yield* describeComputers(equipped.environments).pipe(Effect.provideContext(services)),
+    });
+    const { settings, setup, known } = yield* Effect.provideContext(workingWith(thread), services);
+    const applied = yield* session.configure({
+      ...settings,
+      hasNext: yield* threads.hasNext(thread, known),
+      instructions: instructionsOf(parts),
+    });
+    // One that works goes on as it is, and so does what steers it.
+    if (applied === "later" && (yield* history.lastTurn(id)) !== "running") {
+      return { isStale: true, news, thread };
+    }
+    if (applied === "now") {
+      yield* session.context.instructed(parts);
+    }
+    yield* session.choose({ model, effort, setup });
+    return { isStale: false, news, thread };
+  });
+  /** Has the session work as the thread is set now, and answers whether it has to be opened again first for that. */
+  const prepare = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Preparable) {
+    // It may take as long as the calls that an earlier process left, and settings change meanwhile.
+    yield* session.recovery;
+    return yield* makeMoment().within(prepareNow(id, session));
+  });
+
+  /** For a turn that goes on: without those from outside that are more than the settings allow, which wait for its end. */
+  const inTime = Effect.fnUntraced(function* (thread: Thread.Thread, all: ReadonlyArray<WaitingMessage>) {
+    if (!all.some(isCounted)) {
+      return all;
+    }
+    const limits = wakeLimitsIn(yield* projects.settingsOf(thread));
+    const now = yield* Clock.currentTimeMillis;
+    const before = [...(yield* threads.wokeAt(thread.id, now - HOUR, Math.max(limits.perMinute, limits.perHour)))];
+    return all.filter((one) => {
+      if (!isCounted(one)) {
+        return true;
+      }
+      const isAllowed = allowedFrom(before, limits) <= now;
+      if (isAllowed) {
+        before.unshift(now);
+      }
+      return isAllowed;
+    });
+  });
+
+  /** Sums the conversation up, if that was not done since anybody said anything. Answers whether a message still waits. */
+  const sumUpBefore = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    session: Pick<Addressed, "sumUpFirst">,
+    { id: messageId }: WaitingMessage,
+    isStopped: () => boolean,
+  ) {
+    const last = (yield* history.spokenAt(id, Number.MAX_SAFE_INTEGER))?.position;
+    const isDone =
+      last === undefined || (yield* history.itemsAfter(id, last)).some(({ content }) => content._tag === "Compaction");
+    if (isDone) {
+      return true;
+    }
+    if (isStopped()) {
+      return false;
+    }
+    yield* session.sumUpFirst.pipe(
+      // Its agent gets the message with the whole conversation then.
+      Effect.catchTag("EngineFailed", (error) =>
+        Effect.logWarning("A conversation was not summed up before a message", { error }),
+      ),
+    );
+    return (yield* threads.pending(id)).some((one) => one.id === messageId && !one.isHeld);
+  });
+
+  /** Hands over what waits. Answers whether the session has to be opened again first, for what was changed. */
+  const deliver = Effect.fn("AgentRunner.deliver")(function* (
+    id: Thread.ThreadId,
+    session: Addressed,
+    /** Whether a person has stopped the agent since this began. */
+    isStopped: () => boolean,
+  ) {
+    const moment = makeMoment();
+    // What an earlier process left may ask for something too, which nobody wakes the thread for.
+    yield* session.recovery;
+    const waited = new Set((yield* threads.pending(id)).map((message) => message.id));
+    const { isStale, news: ofEquipment, thread } = yield* moment.within(prepareNow(id, session));
+    if (isStale) {
+      return true;
+    }
+    if (isStopped()) {
+      return false;
+    }
+    const { projectId, model } = thread;
+    /** Asked for only if a message has files, and once then. */
+    const filePaths = yield* Effect.cached(Effect.map(attachments.list(projectId), pathsOf));
+    // The session is prepared for those that waited before. One that came meanwhile may be from after a change of settings
+    // that this knows nothing of: it has a run of its own, which prepares for it.
+    const all = (yield* threads.pending(id)).filter((one) => waited.has(one.id));
+    // What may not begin a turn goes with one that is there, or with a message that begins one.
+    const isBegun = all.some(({ isThrottled }) => !isThrottled);
+    const going = yield* threads.goingTurn(id);
+    const { isRunning } = going;
+    const isTurn = isBegun || isRunning;
+    const mark = isTurn ? going.mark : null;
+    const isMine = goingWith(id, mark, isRunning);
+    const mine = all.filter(isMine);
+    if (isTurn) {
+      // The others that were to go with a message wait for a turn of their own now. What begins one does anyway.
+      yield* threads.part(all.filter((one) => one.isThrottled && !isMine(one)).map((one) => one.id));
+    }
+    const due = isBegun ? mine : isTurn ? yield* inTime(thread, mine) : [];
+    const written = due.findLast(({ message }) => message._tag === "User" && writerOf(message) === "person");
+    if (!isRunning && written?.message._tag === "User" && written.message.sumUpFirst === true) {
+      const isWaiting = yield* sumUpBefore(id, session, written, isStopped);
+      moment.pass();
+      if (!isWaiting) {
+        return false;
+      }
+    }
+    for (const waiting of due) {
+      const { id: messageId, message, hasOthers } = waiting;
+      const together = [{ id: messageId, message }, ...(hasOthers ? yield* threads.toldWith(messageId) : [])];
+      // The message may have waited for longer than files are kept.
+      const images = yield* shownImages(
+        attachments,
+        together.flatMap((one) => picturesOf(one.message)),
+      );
+      const paths = together.some((one) => hasFiles(one.message)) ? yield* filePaths : NO_PATHS;
+      const own = together
+        .filter((one) => !isEmpty(one.message))
+        .map((one) =>
+          renderMessage(one.message, { boundary: boundaryOf(one.id), paths, images: imageNumbers(images) }),
+        );
+      if (!session.engine.can.steer) {
+        yield* session.settled;
+        moment.pass();
+      }
+      const { news, missed, called, changed, context } = yield* moment.within(
+        Effect.gen(function* () {
+          const untold = yield* session.untold;
+          const isSaid = own.length > 0 || untold !== undefined;
+          return {
+            news: untold,
+            missed: isSaid ? yield* session.missed : undefined,
+            called: yield* session.called(message),
+            // Nothing if it was told with the message before this one.
+            changed: own.length === 0 ? undefined : yield* ofEquipment,
+            context: isSaid ? yield* session.context.news(spokenIn(together.map((one) => one.message))) : undefined,
+          };
+        }),
+      );
+      const text = [
+        // It came before the message.
+        ...(missed === undefined ? [] : [missed.text]),
+        ...own,
+        ...(called === undefined ? [] : [called.text]),
+        ...(changed === undefined ? [] : [changed]),
+        ...(context?.text === undefined ? [] : [context.text]),
+        ...(news === undefined ? [] : [news.text]),
+      ].join("\n\n");
+      // It may have been told with the message before this one what it was to be woken for.
+      if (isCounted(waiting)) {
+        // Now, and not once the engine has taken it: that may be long after, and more would come meanwhile.
+        yield* threads.setWoke(messageId);
+      }
+      if (isStopped()) {
+        return false;
+      }
+      if (text !== "") {
+        session.givenBack.delete(messageId);
+        yield* session.submit({
+          id: messageId,
+          text,
+          images: images.map(({ mimeType, bytes }) => ({ mimeType, bytes })),
+        });
+        if (session.engine.can.steer) {
+          // Only now, so that the step that ends for it is followed by the message.
+          yield* session.calls.heard(waiting);
+        }
+        yield* providers.used(model, id);
+        moment.pass();
+      }
+      yield* missed?.told ?? Effect.void;
+      yield* news?.told ?? Effect.void;
+      yield* called?.told ?? Effect.void;
+      yield* context?.told ?? Effect.void;
+      yield* threads.delivered(messageId);
+      if (session.givenBack.has(messageId)) {
+        // Its agent was stopped since the engine got it.
+        yield* threads.giveBack(id, messageId);
+      }
+    }
+    return false;
+  });
+
+  return { prepare, deliver };
+});
+export type Delivery = Effect.Success<ReturnType<typeof makeDelivery>>;

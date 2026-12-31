@@ -1,0 +1,17 @@
+{
+  "name": "@loft/plugin-approver",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.ts"
+  },
+  "dependencies": {
+    "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  }
+}

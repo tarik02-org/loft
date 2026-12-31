@@ -1,0 +1,145 @@
+import type { ChangesOf } from "@loft/domain/LineComment";
+import type { ChangedFile } from "@loft/domain/Repository";
+import type { Loaded } from "@loft/domain/changes";
+import { inTreeOrder } from "@loft/domain/treeOrder";
+import type { ChangesViewHandle, LineNote, SeenFiles } from "@loft/ui/ChangesView";
+import type { CarryRows } from "@loft/ui/treeView";
+import { useIsPhone } from "@loft/ui/useIsPhone";
+import { useWholeFiles } from "@loft/ui/wholeFiles";
+import type { ReadWhole } from "@loft/ui/wholeFiles";
+import { useMemo, useRef } from "react";
+import type { ReactNode } from "react";
+
+import { useChangesLooks, useFolding, useTestFiles } from "../client/changesView.ts";
+import { useChangesView } from "./changesView.ts";
+import { useCommenting } from "./lineComments.tsx";
+import type { Saying } from "./lineComments.tsx";
+
+export interface ChangesPaneProps {
+  /** Whose changes they are, for comments on their lines. */
+  readonly of: ChangesOf;
+  /** In any order. Nothing until they were read once. */
+  readonly files: ReadonlyArray<ChangedFile> | undefined;
+  readonly loaded: ReadonlyMap<string, Loaded>;
+  /** Why the changes of single files could not be read. */
+  readonly errors?: ReadonlyMap<string, string>;
+  /** Why the files could not be read, now or at first. */
+  readonly problem?: ReactNode;
+  /** Said where no file is changed. */
+  readonly nothing: string;
+  /** Whether there are more files than these. */
+  readonly isCut?: boolean;
+  /** Whether the view can be drawn at the place where it was, see `fileToShow`. */
+  readonly isReady?: boolean;
+  /** What stands at lines besides the comments of the person's message. */
+  readonly notes?: ReadonlyArray<LineNote>;
+  /**
+   * For who has the bar elsewhere, with `ChangesLooks` and a button for the tree of files. That lies over the changes where
+   * there is little room, and goes once a file was chosen.
+   */
+  readonly tree?: { readonly isOn: boolean; readonly onHide: () => void };
+  /** What stands at the left of the bar, which is then there without files too. */
+  readonly left?: ReactNode;
+  /** Buttons and numbers before those that all changes have. */
+  readonly before?: ReactNode;
+  /** Whether changes of spaces alone can be left out. */
+  readonly canHideSpaces?: boolean;
+  /** A file comes near what is in sight, or somebody is led to it. */
+  readonly onNear?: (path: string) => void;
+  /** Reads all of a file, for who wants to see the lines that have not changed. */
+  readonly readWhole?: ReadWhole;
+  /** Shows a file as it is now, at a line if somebody is at one. */
+  readonly onOpen?: (path: string, line: number | undefined) => void;
+  /** Whether it shows one that is deleted as it was. */
+  readonly opensDeleted?: boolean;
+  /** For files that a message can speak of. */
+  readonly onCarry?: CarryRows;
+  /** Lines that somebody is led to are not in these changes; answers whether they are looked for elsewhere. */
+  readonly onMissing?: () => boolean;
+  /** For changes that others speak of too: says a comment on lines to them. */
+  readonly saying?: Saying;
+  /** Why nothing can be said to them at a line that these changes left out, if that is so. */
+  readonly onlyNearChanges?: string | undefined;
+  /** For changes where the person marks what they have seen. */
+  readonly seen?: SeenFiles;
+  /** Said above the changes, such as that there are newer ones. */
+  readonly news?: ReactNode;
+}
+
+/** What a person does with changes of files, for who draws them. */
+export function useChangesPane({
+  of,
+  files: given,
+  loaded: read,
+  isReady = true,
+  notes,
+  tree: treeElsewhere,
+  canHideSpaces = false,
+  onNear,
+  readWhole,
+  onMissing,
+  saying,
+  onlyNearChanges,
+  seen,
+}: ChangesPaneProps) {
+  const { loaded, whole, ask, mayCome } = useWholeFiles(read, readWhole);
+  const all = useMemo(() => (given === undefined ? undefined : inTreeOrder(given)), [given]);
+  const { split, wrap, tree, spaces } = useChangesLooks();
+  const { folded: foldedByHand, scroll, treeView } = useChangesView();
+  const folded = useFolding(foldedByHand, given?.map(({ path }) => path) ?? [], (path) => seen?.of(path) === "seen");
+  const viewer = useRef<ChangesViewHandle>(null);
+  const isPhone = useIsPhone();
+  const hasBar = treeElsewhere === undefined;
+  const isTreeShown = treeElsewhere?.isOn ?? (tree.isOn && !isPhone);
+  const { shown: files, hidden, show } = useTestFiles(all);
+  const hasFiles = all !== undefined && all.length > 0;
+  const near = (path: string) => {
+    onNear?.(path);
+  };
+  const reveal = (path: string) => {
+    near(path);
+    show(path);
+    if (folded.has(path)) {
+      folded.toggle(path);
+    }
+  };
+  const goTo = (path: string) => {
+    reveal(path);
+    viewer.current?.scrollTo({ type: "item", id: path, align: "start" });
+  };
+  const { commenting, notice } = useCommenting({
+    of,
+    paths: all?.map(({ path }) => path),
+    loaded,
+    isShown: hasFiles && isReady,
+    isWithoutSpaces: canHideSpaces && !spaces.isOn,
+    viewer,
+    askWhole: ask,
+    mayCome,
+    said: notes,
+    onlyNearChanges,
+    onReveal: reveal,
+    ...(onMissing === undefined ? {} : { onMissing }),
+    saying,
+  });
+  return {
+    isPhone,
+    loaded,
+    whole,
+    all,
+    files,
+    hidden,
+    hasFiles,
+    hasBar,
+    isTreeShown,
+    looks: { split, wrap, tree },
+    folded,
+    scroll,
+    treeView,
+    viewer,
+    near,
+    goTo,
+    commenting,
+    notice,
+  };
+}

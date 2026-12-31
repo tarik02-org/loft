@@ -1,0 +1,187 @@
+import { EngineId } from "@loft/domain/Engine";
+import { ModelId } from "@loft/domain/Model";
+import type { Chosen } from "@loft/domain/Profile";
+import type * as Thread from "@loft/domain/Thread";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+
+import { profileOf } from "./support/contracts/profileStore.ts";
+import { engineNamed, makeModelsHere, providing, THREAD } from "./support/kits/modelsHere.ts";
+
+const ROWING = EngineId.make("rowing");
+const made = "anthropic/claude-opus-5-6";
+const [FIRST, SECOND, THIRD, OTHER] = ["one", "two", "three"]
+  .map((name) => `${name}/claude-opus-5-6`)
+  .concat("four/gpt-6-sol")
+  .map((id) => ModelId.make(id)) as [ModelId, ModelId, ModelId, ModelId];
+const MINUTE = 60_000;
+
+/** An answer that did not come, as the provider cannot now, for so long if it says so. */
+const unable = (limit?: number): Thread.AssistantItem => ({
+  _tag: "Assistant",
+  text: "",
+  thinking: "",
+  toolCalls: [],
+  error: "No more for now",
+  isUnable: true,
+  ...(limit === undefined ? {} : { limit: { resetsAt: limit } }),
+});
+
+/** Three providers of the same model, of which the first two are named for it, and one of another model. */
+const begun = Effect.gen(function* () {
+  const here = yield* makeModelsHere;
+  here.offers.providers = [
+    providing("one", { "claude-opus-5-6": { made } }),
+    providing("two", { "claude-opus-5-6": { made } }),
+    providing("three", { "claude-opus-5-6": { made } }),
+    providing("four", { "gpt-6-sol": {} }),
+  ];
+  yield* here.engines.register(engineNamed("rowing", ["anthropic-messages"]));
+  here.says.settings = { engines: { Claude: { engine: ROWING, providers: ["one", "two"] } } };
+  const give = Effect.fnUntraced(function* (chosen: Chosen) {
+    here.thread.choice = yield* here.profiles.choose(chosen, { settings: yield* here.settings, effort: null });
+    here.thread.insteadOf = null;
+  });
+  yield* give(FIRST);
+  const { fallBack, goBack, hasNext } = here.fallingBack;
+  return {
+    ...here,
+    give,
+    /** Its last run failed so, and whether something else goes on. */
+    failed: (last: Thread.ItemContent, isAtWork = false) => {
+      here.thread.last = last;
+      return fallBack(THREAD, () => isAtWork);
+    },
+    goBack: goBack(THREAD),
+    hasNext: Effect.gen(function* () {
+      return yield* hasNext(yield* here.threadNow, {
+        settings: yield* here.settings,
+        models: yield* here.engines.models,
+      });
+    }),
+  };
+});
+
+it.effect("goes on with the next provider that is named, and back once the limit is over", () =>
+  Effect.gen(function* () {
+    const { failed, goBack, thread, threadNow } = yield* begun;
+    const until = 180 * MINUTE;
+    expect(yield* failed(unable(until))).toBe(true);
+    // Clocks differ, so it is not asked at once.
+    expect(yield* threadNow).toMatchObject({
+      model: SECOND,
+      engine: ROWING,
+      insteadOf: { model: FIRST, why: "No more for now", until: until + MINUTE },
+    });
+    expect(thread.sent).toEqual([{ _tag: "Restart", calls: [], said: [], insteadOf: FIRST }]);
+    yield* TestClock.setTime(until);
+    yield* goBack;
+    expect((yield* threadNow).model).toBe(SECOND);
+    yield* TestClock.setTime(until + MINUTE);
+    thread.lastTurn = "running";
+    yield* goBack;
+    expect((yield* threadNow).model).toBe(SECOND);
+    thread.lastTurn = "done";
+    yield* goBack;
+    expect(yield* threadNow).toMatchObject({ model: FIRST });
+    expect((yield* threadNow).insteadOf).toBeUndefined();
+  }),
+);
+
+it.effect("tries again after a while where nobody says for how long it cannot", () =>
+  Effect.gen(function* () {
+    const { failed, threadNow } = yield* begun;
+    yield* failed({ _tag: "Failure", text: "It is away", isUnable: true });
+    expect((yield* threadNow).insteadOf).toMatchObject({ why: "It is away", until: 15 * MINUTE });
+  }),
+);
+
+it.effect("goes through all that are named once, and knows which one it was given", () =>
+  Effect.gen(function* () {
+    const { failed, says, threadNow } = yield* begun;
+    says.settings = { engines: { Claude: { engine: ROWING, providers: ["one", "two", "three"] } } };
+    expect(yield* failed(unable(60 * MINUTE))).toBe(true);
+    expect(yield* failed(unable(999 * MINUTE))).toBe(true);
+    // The first one counts, and not what was only in its place.
+    expect(yield* threadNow).toMatchObject({ model: THIRD, insteadOf: { model: FIRST, until: 61 * MINUTE } });
+    expect(yield* failed(unable())).toBe(false);
+    expect((yield* threadNow).model).toBe(THIRD);
+  }),
+);
+
+it.effect("stays where it is if the request was wrong, if it works again, or if there is no other", () =>
+  Effect.gen(function* () {
+    const { failed, give, thread, threadNow } = yield* begun;
+    const { isUnable: _, ...wrong } = unable();
+    expect(yield* failed(wrong)).toBe(false);
+    expect(yield* failed({ _tag: "User", text: "hello" })).toBe(false);
+    expect(yield* failed(unable(), true)).toBe(false);
+    yield* give(OTHER);
+    expect(yield* failed(unable())).toBe(false);
+    expect(yield* threadNow).toMatchObject({ model: OTHER });
+    expect(thread.sent).toEqual([]);
+  }),
+);
+
+it.effect("takes what a profile names, one after the other, and leaves out what may not be used there", () =>
+  Effect.gen(function* () {
+    const { failed, give, goBack, hasNext, profiles, says, threadNow } = yield* begun;
+    says.settings = { providers: { two: false } };
+    const last = yield* profiles.create(profileOf({ name: "Last", model: OTHER }));
+    const forbidden = yield* profiles.create(
+      profileOf({ name: "Forbidden", model: SECOND, next: { profile: last.id } }),
+    );
+    const { id, ...first } = yield* profiles.create(
+      profileOf({ name: "First", model: FIRST, next: { profile: forbidden.id } }),
+    );
+    // In a circle, which ends where it began.
+    const { id: _, ...said } = last;
+    yield* profiles.update(last.id, { ...said, next: { profile: id } });
+    yield* give({ profile: id });
+    expect(yield* hasNext).toBe(true);
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { name: "Last" }, insteadOf: { model: FIRST } });
+    expect(yield* hasNext).toBe(false);
+    expect(yield* failed(unable())).toBe(false);
+
+    // It goes back to what the profile says by then.
+    yield* profiles.update(id, { ...first, model: THIRD });
+    yield* TestClock.adjust("15 minutes");
+    yield* goBack;
+    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id, name: "First" } });
+  }),
+);
+
+it.effect("goes back to what it had of a profile that was deleted meanwhile, and not to what may not be used", () =>
+  Effect.gen(function* () {
+    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ name: "Mine", model: FIRST, next: OTHER }));
+    yield* give({ profile: id });
+    yield* failed(unable());
+    yield* profiles.remove(id);
+    yield* TestClock.adjust("15 minutes");
+    says.settings = { providers: { one: false } };
+    yield* goBack;
+    expect((yield* threadNow).model).toBe(OTHER);
+    says.settings = {};
+    yield* goBack;
+    expect(yield* threadNow).toMatchObject({ model: FIRST, profile: { id: null, name: "Mine" } });
+  }),
+);
+
+it.effect("knows whether there is another one before it is needed", () =>
+  Effect.gen(function* () {
+    const { failed, give, hasNext, offers, profiles } = yield* begun;
+    expect(yield* hasNext).toBe(true);
+    yield* failed(unable());
+    expect(yield* hasNext).toBe(false);
+    yield* give(OTHER);
+    expect(yield* hasNext).toBe(false);
+    yield* give({ profile: (yield* profiles.create(profileOf({ model: FIRST }))).id });
+    expect(yield* hasNext).toBe(false);
+    yield* give(FIRST);
+    offers.providers = offers.providers.slice(0, 1);
+    expect(yield* hasNext).toBe(false);
+  }),
+);

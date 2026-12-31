@@ -1,0 +1,27 @@
+{
+  "name": "@loft/plugin-opencode",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server/plugin": "./src/server/plugin.ts",
+    "./web/plugin": "./src/web/plugin.tsx",
+    "./testing/account": "./src/testing/account.ts"
+  },
+  "dependencies": {
+    "@loft/database": "workspace:^",
+    "@loft/domain": "workspace:^",
+    "@loft/engine": "workspace:^",
+    "@loft/plugin": "workspace:^",
+    "effect": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@loft/plugin-claude": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "@types/react": "catalog:"
+  }
+}

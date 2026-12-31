@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@source "../../ui/src";
+@source not "../../ui/src/**/*.test.*";
+@import "@loft/ui/theme.css";
+@import "@loft/ui/title-bar.css";
+
+/* The one font of the theme "Rafter" that these pages have words in. `web/src/styles/fonts.css` has all that the app brings. */
+@font-face {
+  font-family: "Golos Text Variable";
+  font-display: block;
+  font-weight: 400 900;
+  src: url("@fontsource-variable/golos-text/files/golos-text-latin-wght-normal.woff2") format("woff2");
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}

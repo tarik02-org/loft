@@ -1,0 +1,33 @@
+{
+  "name": "@loft/database",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./testing/DatabaseTest": "./src/testing/DatabaseTest.ts",
+    "./testing/refused": "./src/testing/refused.ts",
+    "./testing/WithoutDatabase": "./src/testing/WithoutDatabase.ts",
+    "./migrating": "./src/migrating.ts",
+    "./dueRows": "./src/dueRows.ts",
+    "./holding": "./src/holding.ts",
+    "./Moment": "./src/Moment.ts",
+    "./once": "./src/once.ts",
+    "./oneAtATime": "./src/oneAtATime.ts",
+    "./statements": "./src/statements.ts",
+    "./Store": "./src/Store.ts",
+    "./storable": "./src/storable.ts",
+    "./time": "./src/time.ts",
+    "./together": "./src/together.ts",
+    "./unwatched": "./src/unwatched.ts",
+    "./zones": "./src/zones.ts"
+  },
+  "dependencies": {
+    "@loft/domain": "workspace:^",
+    "@loft/utils": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/sql-pg": "catalog:"
+  }
+}

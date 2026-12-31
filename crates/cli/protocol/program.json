@@ -1,0 +1,108 @@
+[
+  {
+    "type": "hello",
+    "protocol": 1,
+    "version": "0.0.0",
+    "system": "macos",
+    "arch": "aarch64",
+    "name": "studio",
+    "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "signature": "c2lnbmF0dXJl"
+  },
+  {
+    "type": "hello",
+    "protocol": 1,
+    "version": "0.0.0",
+    "system": "linux",
+    "arch": "x86_64",
+    "name": "basement",
+    "key": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "signature": "c2lnbmF0dXJl",
+    "next": {
+      "key": "/RcktXyuqXRr1GRdRZDTbpjwxu1fV/NoODytnRTSTRg=",
+      "signature": "c2lnbmF0dXJl",
+      "former": "c2lnbmF0dXJl"
+    },
+    "invitation": "3f9a1c07e5b24d68a0c1f7e2b39d5a46",
+    "ports": true,
+    "reaches": true,
+    "traceless": ["/home/kim/.loft/bin/loft", "link", "traceless", "/home/kim/.loft/link/out/traceless", "--"],
+    "vitals": true,
+    "updates": true,
+    "notUpdated": "loft 0.3.0 didn't start, so 0.2.0 is back"
+  },
+  { "type": "notUpdated", "reason": "The version that Loft sent isn't signed with Loft's key" },
+  { "type": "beat" },
+  {
+    "type": "nextKey",
+    "key": "/RcktXyuqXRr1GRdRZDTbpjwxu1fV/NoODytnRTSTRg=",
+    "signature": "c2lnbmF0dXJl",
+    "former": "c2lnbmF0dXJl"
+  },
+  { "type": "need", "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" },
+  { "type": "closed", "id": 1 },
+  { "type": "closed", "id": 1, "reason": "paused" },
+  { "type": "closed", "id": 1, "reason": "trouble" },
+  { "type": "closed", "id": 2, "reason": "nobody" },
+  { "type": "closed", "id": 2, "reason": "forbidden" },
+  { "type": "opened", "id": 2 },
+  { "type": "ended", "id": 2 },
+  { "type": "taken", "id": 2, "bytes": 65536 },
+  {
+    "type": "measured",
+    "vitals": {
+      "system": "Linux (Ubuntu 26.04)",
+      "startedAt": 1798372519000,
+      "processor": { "used": 0.125, "threads": 16 },
+      "load": { "one": 1.5, "five": 0.75, "fifteen": 0.5 },
+      "memory": { "used": 11811160064, "size": 34359738368 },
+      "disks": [
+        { "folder": "~", "free": 331786219520, "size": 502392610816 },
+        { "folder": "/srv/work", "free": 4294967296, "size": 107374182400 }
+      ]
+    }
+  },
+  {
+    "type": "measured",
+    "vitals": {
+      "system": "Windows 11 Pro",
+      "startedAt": null,
+      "processor": { "used": 0.25, "threads": 8 },
+      "load": null,
+      "memory": { "used": 8589934592, "size": 17179869184 },
+      "disks": []
+    }
+  },
+  {
+    "type": "state",
+    "rules": {
+      "folders": [{ "path": "/Users/kim/work/site", "access": "write" }],
+      "network": "off",
+      "sites": []
+    }
+  },
+  {
+    "type": "state",
+    "paused": "here",
+    "trouble": "Install bubblewrap first. Loft Link needs it to run agents in a sandbox",
+    "rules": {
+      "folders": [{ "path": "/home/kim/books", "access": "read" }],
+      "network": "list",
+      "sites": ["*.npmjs.org", "github.com"]
+    }
+  },
+  {
+    "type": "state",
+    "paused": "loft",
+    "rules": { "folders": [], "network": "on", "sites": [] }
+  },
+  {
+    "type": "state",
+    "rules": { "folders": [], "network": "off", "sites": [] },
+    "tickets": [
+      { "path": "/Users/kim/Desktop/film.mov", "waits": false },
+      { "path": "/Users/kim/Pictures/holidays", "waits": true }
+    ]
+  },
+  { "type": "removed" }
+]

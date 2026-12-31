@@ -1,0 +1,198 @@
+import type { SentAgain } from "@loft/domain/sentAgain";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import type { Protocol } from "effect/rpc/RpcClient";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
+import type { FromServerEncoded, RequestEncoded, ResponseExitEncoded } from "effect/rpc/RpcMessage";
+
+/** For how long nobody is told that something was not sent. A server that starts again is back long before. */
+const PATIENCE = Duration.seconds(30);
+/** Between two tries to send over a connection that is just closing. */
+const PAUSE = Duration.millis(100);
+
+/** What was asked and has no answer yet. */
+interface Asked {
+  readonly clientId: number;
+  readonly request: RequestEncoded;
+  readonly kind: SentAgain;
+  /** It waits for a connection, is just handed to the next one, or was sent over the one that there is. */
+  where: "waiting" | "handed" | "sent";
+  /** Over how many connections it was sent. */
+  times: number;
+}
+
+interface Client {
+  hear: (message: FromServerEncoded) => Effect.Effect<void>;
+  /** What fails with its connection. */
+  readonly once: Set<string | number>;
+}
+
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+/** What the server makes for it has this identity, however often it is sent. */
+const named = (request: RequestEncoded): RequestEncoded =>
+  isObject(request.payload) && request.payload["newId"] === undefined
+    ? { ...request, payload: { ...request.payload, newId: crypto.randomUUID() } }
+    : request;
+
+const isNotFound = ({ exit }: ResponseExitEncoded) =>
+  exit._tag === "Failure" &&
+  exit.cause.some((reason) => reason._tag === "Fail" && isObject(reason.error) && reason.error["_tag"] === "NotFound");
+
+const keyOf = (clientId: number, id: string | number) => `${clientId}/${id}`;
+
+/**
+ * Keeps what is asked while there is no connection, and what was asked over one that is gone, and sends it over the next
+ * one, in the order in which it was asked. `kinds` says of each request why nothing is done twice for that, as
+ * `sentAgain.ts` does of those of Loft: one that is not in it fails with its connection.
+ */
+export const sendingAgain = Effect.fnUntraced(function* (
+  protocol: Protocol["Service"],
+  /** Waits for a connection, unless there is one. */
+  connected: Effect.Effect<void>,
+  kinds: Readonly<Record<string, SentAgain | undefined>>,
+) {
+  /** In the order in which it was asked. */
+  const asked = new Map<string, Asked>();
+  const clients = new Map<number, Client>();
+  const clientOf = (id: number): Client => {
+    const client = clients.get(id) ?? { hear: () => Effect.void, once: new Set() };
+    clients.set(id, client);
+    return client;
+  };
+
+  /** Looked for anew each time: the connection may be lost again meanwhile, with what was just sent. */
+  const nextWaiting = () => [...asked.values()].find(({ where }) => where === "waiting");
+  const sendWaiting = Effect.gen(function* () {
+    while (nextWaiting() !== undefined) {
+      yield* connected;
+      const one = nextWaiting();
+      if (one === undefined) {
+        return;
+      }
+      one.where = "handed";
+      one.times += 1;
+      yield* protocol.send(one.clientId, one.request).pipe(
+        Effect.tapError(() => Effect.sync(() => (one.where = "waiting"))),
+        Effect.andThen(Effect.sync(() => arrived(one))),
+      );
+    }
+  });
+  const arrived = (one: Asked) => {
+    if (one.where === "handed") {
+      one.where = "sent";
+    }
+  };
+  const giveUp = (error: RpcClientError) =>
+    Effect.suspend(() => {
+      asked.forEach(arrived);
+      const left = [...asked].filter(([, { where }]) => where === "waiting");
+      left.forEach(([key]) => {
+        asked.delete(key);
+      });
+      return Effect.forEach(
+        Map.groupBy(left, ([, { clientId }]) => clientId),
+        ([clientId, all]) =>
+          clientOf(clientId).hear({
+            _tag: "ClientProtocolError",
+            error,
+            requestIds: all.map(([, { request }]) => request.id),
+          }),
+        { discard: true },
+      );
+    });
+  /** Why something waits. One is enough: whoever hears of it sends all that does. */
+  const losses = yield* Queue.sliding<RpcClientError>(1);
+  yield* Queue.take(losses).pipe(
+    Effect.flatMap((error) =>
+      sendWaiting.pipe(
+        Effect.tapError(() => Effect.sleep(PAUSE)),
+        Effect.eventually,
+        Effect.timeoutOrElse({ duration: PATIENCE, orElse: () => giveUp(error) }),
+      ),
+    ),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+
+  const hearing = (clientId: number, take: Client["hear"]) =>
+    Effect.fnUntraced(function* (message: FromServerEncoded) {
+      const { once } = clientOf(clientId);
+      const own = [...asked].filter(([, one]) => one.clientId === clientId);
+      if (message._tag === "ClientProtocolError") {
+        // Without any, all that was asked is lost.
+        const { requestIds } = message;
+        const isLost = (id: string | number) => requestIds === undefined || requestIds.includes(id);
+        const lost = [...once].filter(isLost);
+        lost.forEach((id) => {
+          once.delete(id);
+        });
+        const left = own.filter(([, { request }]) => isLost(request.id));
+        for (const [, one] of left) {
+          one.where = "waiting";
+        }
+        yield* take({ ...message, requestIds: lost });
+        if (left.length > 0) {
+          yield* Queue.offer(losses, message.error);
+        }
+        return;
+      }
+      if (message._tag === "Defect") {
+        // It ends all that was asked.
+        once.clear();
+        own.forEach(([key]) => {
+          asked.delete(key);
+        });
+      }
+      if (message._tag !== "Exit") {
+        return yield* take(message);
+      }
+      once.delete(message.requestId);
+      const key = keyOf(clientId, message.requestId);
+      const one = asked.get(key);
+      asked.delete(key);
+      const isDone = one?.kind === "gone" && one.times > 1 && isNotFound(message);
+      return yield* take(isDone ? { ...message, exit: { _tag: "Success", value: null } } : message);
+    });
+
+  return {
+    ...protocol,
+    run: (clientId, take) => {
+      clientOf(clientId).hear = take;
+      return protocol.run(clientId, hearing(clientId, take));
+    },
+    send: (clientId, message, transferables) => {
+      const { once } = clientOf(clientId);
+      if (message._tag === "Interrupt") {
+        const key = keyOf(clientId, message.requestId);
+        const wasWaiting = asked.get(key)?.where === "waiting";
+        asked.delete(key);
+        once.delete(message.requestId);
+        return wasWaiting ? Effect.void : protocol.send(clientId, message, transferables);
+      }
+      if (message._tag !== "Request") {
+        return protocol.send(clientId, message, transferables);
+      }
+      const kind = kinds[message.tag];
+      if (kind === undefined || kind === "stream") {
+        once.add(message.id);
+        return Effect.tapError(protocol.send(clientId, message, transferables), () =>
+          Effect.sync(() => once.delete(message.id)),
+        );
+      }
+      const request = kind === "once" ? named(message) : message;
+      // Behind what waits already.
+      const isBehind = [...asked.values()].some(({ where }) => where !== "sent");
+      const one: Asked = { clientId, request, kind, where: isBehind ? "waiting" : "sent", times: isBehind ? 0 : 1 };
+      asked.set(keyOf(clientId, message.id), one);
+      return isBehind
+        ? Effect.void
+        : Effect.catch(protocol.send(clientId, request, transferables), (error) => {
+            one.where = "waiting";
+            return Effect.asVoid(Queue.offer(losses, error));
+          });
+    },
+  } satisfies Protocol["Service"];
+});

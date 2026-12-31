@@ -1,0 +1,287 @@
+import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
+import { COMPACT_PERCENT, COMPACT_TOKENS, LONGEST_PURPOSE, MAX_STEPS, USUAL_PERCENT } from "@loft/domain/Profile";
+import { enginesFor } from "@loft/domain/whoRuns";
+import * as Plural from "@loft/utils/Plural";
+import { Button } from "@loft/ui/button";
+import { FormDialog } from "@loft/ui/dialogs";
+import { Field, FieldGroup, Labeled, text } from "@loft/ui/fields";
+import { Input } from "@loft/ui/input";
+import { Things } from "@loft/ui/Things";
+import { SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+
+import { wayOptions } from "@loft/client/models/handoverWays";
+import { useModels, useProfiles } from "@loft/client/queries/lists";
+import { useSettingsFor } from "@loft/client/queries/together";
+import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
+import { useHandoverWays } from "@loft/client/queries/handover";
+import { EFFORTS } from "@loft/client/models/efforts";
+import { ModelPicker } from "#/components/models/ModelPicker.tsx";
+import { Select } from "@loft/ui/select";
+import type { SelectOption } from "@loft/ui/select";
+import type { OwnPage } from "#/components/frame/page.ts";
+import { thingsOf } from "#/components/frame/page.ts";
+import { FormerOptions, OptionsForm } from "#/components/settings/profiles/OptionsForm.tsx";
+import { firstOffered, offeredBy } from "@loft/client/models/modelChoice";
+import type { ModelChoice } from "@loft/client/models/modelChoice";
+import { fieldsOf } from "@loft/client/models/engineOptions";
+import { allTokens } from "@loft/domain/usageWords";
+
+const compactLabel = (at: CompactAt | null): string =>
+  at === null
+    ? ""
+    : at._tag === "Percent"
+      ? `compacts at ${at.percent}%`
+      : `compacts at ${allTokens(at.tokens)} tokens`;
+
+/** Engines and models with how they work, by names. */
+function Profiles() {
+  const profiles = useProfiles();
+  const models = useModels();
+  const engines = useEngines();
+  const remove = useRemoveProfile();
+  return (
+    <Things
+      id={null}
+      title="Profiles"
+      description="A model and how it works, saved under a name."
+      learnMore="You can choose a profile wherever you choose a model: for new threads, subagents, a project or one thread."
+      empty="No profiles yet."
+      things={profiles}
+      keyOf={({ id }) => id}
+      nameOf={({ name }) => name}
+      detail={({ engine, model, effort, compactAt, maxSteps, options }) =>
+        [
+          models.find(({ id }) => id === model)?.name ?? `${model} (not available)`,
+          ...(effort === null ? [] : [EFFORTS[effort]]),
+          // Before anybody has said which there are, none is turned off.
+          engines.find(({ id }) => id === engine)?.name ?? (engines.length === 0 ? "" : `${engine} (turned off)`),
+          compactLabel(compactAt),
+          ...(maxSteps === null ? [] : [Plural.count(maxSteps, "step")]),
+          ...(Object.keys(options).length === 0 ? [] : [Plural.count(Object.keys(options).length, "option")]),
+        ]
+          .filter((part) => part !== "")
+          .join(" · ")
+      }
+      warning={() => "Threads that use it keep their current settings. Settings that name it will have no effect."}
+      dialog={(profile, onClose) => <ProfileDialog profile={profile} onClose={onClose} />}
+      removes="Delete"
+      onRemove={({ id }) => remove.mutateAsync(id)}
+    />
+  );
+}
+
+export const profilesPage: OwnPage = {
+  name: "profiles",
+  title: "Profiles",
+  icon: SlidersHorizontalIcon,
+  words: "model harness engine effort thinking compact context steps options preset",
+  Things: thingsOf(useProfiles, (profiles) =>
+    profiles.map(({ id, name, model }) => ({ key: id, title: name, detail: model })),
+  ),
+  body: Profiles,
+};
+
+interface ProfileDialogProps {
+  /** Without one, a new profile. */
+  readonly profile?: Profile | undefined;
+  readonly onClose: () => void;
+}
+
+type Way = CompactAt["_tag"] | "usual";
+const WAYS: ReadonlyArray<SelectOption<Way>> = [
+  ["usual", "Default"],
+  ["Percent", "At a share of the context"],
+  ["Tokens", "At a number of tokens"],
+];
+
+function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
+  const engines = useEngines();
+  const save = useSaveProfile();
+  // It is for all places, so what may be used and is usual is as where none says more.
+  const settings = useSettingsFor({ parentId: null });
+  const offered = offeredBy({ models: useModels(), profiles: [] }, settings);
+  const { models } = offered;
+  const [choice, setChoice] = useState<ModelChoice | undefined>(() =>
+    profile === undefined
+      ? firstOffered(offered, [models[0] && { model: models[0].id, effort: null }])
+      : { model: profile.model, engine: profile.engine, effort: profile.effort },
+  );
+  const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
+  const ways = useHandoverWays();
+  const [handover, setHandover] = useState(profile?.handover ?? "");
+  const [following, setFollowing] = useState(profile?.next);
+  const others = useProfiles().filter(({ id }) => id !== profile?.id);
+  const [options, setOptions] = useState<Setup["options"]>(profile?.options ?? {});
+
+  const chosen = models.find(({ id }) => id === choice?.model);
+  // One whose model is gone keeps its engine.
+  const engineId =
+    choice?.engine ?? (chosen === undefined ? profile?.engine : enginesFor(settings, models, chosen.id)[0]);
+  const engine = engines.find(({ id }) => id === engineId);
+  const fields = engine === undefined ? [] : fieldsOf(engine);
+  const compactAtIn = (form: FormData): CompactAt | null => {
+    const count = Number(text(form, "compactAt"));
+    switch (way) {
+      case "usual":
+        return null;
+      case "Percent":
+        return { _tag: way, percent: count };
+      case "Tokens":
+        return { _tag: way, tokens: count };
+    }
+  };
+  const before = profile?.compactAt;
+
+  return (
+    <FormDialog
+      title={profile?.name ?? "New profile"}
+      {...(profile === undefined
+        ? {}
+        : { description: "Threads that use it pick up changes with their next message." })}
+      onClose={onClose}
+      onSubmit={(form) => {
+        if (choice === undefined || typeof choice.model !== "string" || engineId === undefined) {
+          throw new Error("Choose a model");
+        }
+        const steps = text(form, "maxSteps");
+        const purpose = text(form, "purpose");
+        return save.mutateAsync({
+          id: profile?.id,
+          name: text(form, "name"),
+          ...(purpose === "" ? {} : { purpose }),
+          engine: engineId,
+          model: choice.model,
+          effort: choice.effort,
+          compactAt: compactAtIn(form),
+          maxSteps: steps === "" ? null : Number(steps),
+          ...(handover === "" ? {} : { handover }),
+          ...(following === undefined ? {} : { next: following }),
+          options,
+        });
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name" name="name" required defaultValue={profile?.name} placeholder="Careful" />
+        <Field
+          label="What it is for"
+          hint="Agents read this when they choose a profile for another agent."
+          name="purpose"
+          maxLength={LONGEST_PURPOSE}
+          defaultValue={profile?.purpose}
+          placeholder="Hard problems, expensive"
+        />
+      </div>
+      <FieldGroup label="Model" hint={engine === undefined ? undefined : `Runs on ${engine.name}.`}>
+        <div className="flex items-center gap-2">
+          <ModelPicker
+            models={models}
+            settings={settings}
+            contexts={false}
+            value={choice}
+            side="bottom"
+            className="border-border"
+            onChange={(next) => {
+              // Another engine has other options.
+              if (next.engine !== engineId) {
+                setOptions({});
+              }
+              setChoice(next);
+            }}
+          />
+        </div>
+      </FieldGroup>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid content-start gap-1.5">
+          <Labeled
+            label="Compact the thread"
+            hint={
+              way === "usual"
+                ? `At ${USUAL_PERCENT}% of the context set in settings, or of the model's default.`
+                : undefined
+            }
+          >
+            <Select value={way} options={WAYS} onChange={setWay} />
+          </Labeled>
+          {way !== "usual" && (
+            <div key={way} className="flex items-center gap-2 text-sm">
+              <Input
+                name="compactAt"
+                type="number"
+                required
+                aria-label={way === "Percent" ? "Percent of the context" : "Tokens"}
+                {...(way === "Percent" ? COMPACT_PERCENT : COMPACT_TOKENS)}
+                defaultValue={
+                  way === "Percent"
+                    ? before?._tag === "Percent"
+                      ? before.percent
+                      : 80
+                    : before?._tag === "Tokens"
+                      ? before.tokens
+                      : 100_000
+                }
+              />
+              {way === "Percent" ? "%" : "tokens"}
+            </div>
+          )}
+        </div>
+        <Field
+          label="Most steps per turn"
+          hint="The turn ends after this many rounds of tool calls."
+          name="maxSteps"
+          type="number"
+          {...MAX_STEPS}
+          defaultValue={profile?.maxSteps ?? ""}
+          placeholder="No limit"
+        />
+        <Labeled label="Handoff" hint="What it gets when it takes over a thread from another harness.">
+          <Select
+            value={handover}
+            options={[["", "Default"], ...wayOptions(ways, profile?.handover)]}
+            onChange={setHandover}
+          />
+        </Labeled>
+        <FieldGroup label="Fallback" hint="What threads use while its model doesn't answer.">
+          <div className="flex items-center gap-1">
+            <ModelPicker
+              label="Fallback"
+              placeholder="None"
+              models={models}
+              profiles={others}
+              efforts={false}
+              agents={false}
+              side="bottom"
+              className="border-border"
+              value={following === undefined ? undefined : { model: following, effort: null }}
+              onChange={({ model }) => {
+                setFollowing(model);
+              }}
+            />
+            {following !== undefined && (
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label="No fallback"
+                onClick={() => {
+                  setFollowing(undefined);
+                }}
+              >
+                <XIcon />
+              </Button>
+            )}
+          </div>
+        </FieldGroup>
+      </div>
+      {fields.length > 0 && (
+        <fieldset className="grid gap-3 border-t border-border/60 pt-4">
+          <legend className="sr-only">{engine?.name} options</legend>
+          <p aria-hidden className="text-sm font-medium">
+            {engine?.name} options
+          </p>
+          <OptionsForm fields={fields} value={options} onChange={setOptions} />
+        </fieldset>
+      )}
+      {engine !== undefined && <FormerOptions fields={fields} value={options} onChange={setOptions} />}
+    </FormDialog>
+  );
+}

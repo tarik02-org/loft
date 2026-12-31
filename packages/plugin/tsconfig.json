@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite-plus/client"]
+  },
+  "include": ["src", "test"],
+  // These are in a project of their own, which knows no page.
+  "exclude": [
+    "dist",
+    "src/client",
+    "src/*.ts",
+    "src/host/clientContexts.ts",
+    "src/host/failures.ts",
+    "src/host/isPlugin.ts",
+    "src/host/missing.ts",
+    "src/host/ownName.ts",
+    "src/host/runPlugins.ts",
+    "src/host/underway.ts",
+    "src/host/viewValues.ts"
+  ],
+  "references": [
+    { "path": "src/client" },
+    { "path": "../domain" },
+    { "path": "../engine" },
+    { "path": "../ui" },
+    { "path": "../utils" }
+  ]
+}

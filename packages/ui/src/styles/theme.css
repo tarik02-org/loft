@@ -1,0 +1,577 @@
+/* Base UI writes these on every scroll step. It stops their inheritance in other engines, but in
+   WebKit each step restyled all content. Only the viewport itself reads them. */
+@property --scroll-area-overflow-x-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-x-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-y-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-area-overflow-y-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Of one place, and not of what scrolls in it. */
+@property --bars {
+  syntax: "*";
+  inherits: false;
+}
+
+/* Registered so that code can read it in pixels: `treeView.ts` in @loft/ui does. */
+@property --row-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Said on the page itself, as a person may want another than the system says: `appearance/wear.ts` does, and before the
+   first paint `packages/web/page/dress.ts`. */
+@custom-variant dark (&:where([data-dark], [data-dark] *));
+
+@custom-variant light (&:where(:root:not([data-dark]), :root:not([data-dark]) *));
+
+@custom-variant motion-reduce (&:where([data-calm], [data-calm] *));
+
+@custom-variant motion-safe (&:where(:root:not([data-calm]), :root:not([data-calm]) *));
+
+/* As Tailwind has them, but for a phone that is held sideways: it keeps what it has upright. `useIsPhone.ts` goes by the
+   same. */
+@custom-variant sm {
+  @media (width >= 40rem) and ((not (pointer: coarse)) or (height >= 30rem)) {
+    @slot;
+  }
+}
+
+@custom-variant md {
+  @media (width >= 48rem) and ((not (pointer: coarse)) or (height >= 30rem)) {
+    @slot;
+  }
+}
+
+@custom-variant max-md {
+  @media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+    @slot;
+  }
+}
+
+/* A phone that is held so, which has little room above each other. */
+@custom-variant sideways {
+  @media (pointer: coarse) and (height < 30rem) {
+    @slot;
+  }
+}
+
+/* Where windows, tabs and notices are closed on the left, as on a Mac. Said on the page as the mode is, and nobody else
+   asks for the side. A phone has each in its place. */
+@custom-variant closes-left {
+  @media (width >= 48rem) and ((not (pointer: coarse)) or (height >= 30rem)) {
+    :root[data-closes-left] & {
+      @slot;
+    }
+  }
+}
+
+/* The same, where a tab has its button in the place of its icon. Behind the other, so that it counts for more. */
+@custom-variant closes-on-icon {
+  @media (width >= 48rem) and ((not (pointer: coarse)) or (height >= 30rem)) {
+    :root[data-closes-on-icon] & {
+      @slot;
+    }
+  }
+}
+
+/* While somebody writes on one: what is not needed for that gives its place to what they answer. */
+@custom-variant cramped {
+  @media (pointer: coarse) and (height < 30rem) {
+    :root[data-keyboard] & {
+      @slot;
+    }
+  }
+}
+
+@custom-variant max-sm {
+  @media (width < 40rem), (pointer: coarse) and (height < 30rem) {
+    @slot;
+  }
+}
+
+/* What `theme/themeProperties.ts` says of the theme "Rafter" is said here too, for when nothing else is worn. A
+   test holds the two together. */
+
+/* Sizes. Everything goes by the size of the page's text, so all of it grows with that. */
+:root {
+  --font-size-page: 15.5px;
+  --font-weight-medium: 500;
+  --spacing: 0.225rem;
+  --radius: 2px;
+  --control-radius: var(--radius);
+
+  /* What is written and what is answered. */
+  --font-size-prose: 14.5px;
+  --leading-prose: 1.62;
+  --font-size-code-block: 13px;
+  --font-size-terminal: 12.5px;
+
+  font-size: var(--font-size-page);
+  /* All that unfolds and folds: quick at the start. `Fold` in @loft/ui reads them. */
+  --fold-duration: 160ms;
+  --fold-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* What comes while an answer is written, and a file that is read. */
+  --arrive-duration: 600ms;
+  --turning: running;
+
+  @variant motion-reduce {
+    --arrive-duration: 0s;
+    --turning: paused;
+  }
+
+  /* A row of the sidebar and of trees, never lower than its line with some room. In whole pixels, or the rows of a tree
+     would lie between them. */
+  --row-height: round(up, max(var(--spacing) * 8, 1.25rem + var(--spacing) * 2), 1px);
+  --sidebar-control-gap: 0.5rem;
+  --sidebar-row-content-inset: 0.625rem;
+  --glass-blur: 12px;
+  --glass-opacity: 88%;
+  --glass-saturation: 1.1;
+  --sidebar-width: 279px;
+  --chat-content-max-width: 800px;
+  --glance-width: 17.5rem;
+  /* Beside the text and the tabs, clear of the device's safe area. */
+  --workspace-gutter: 0.75rem;
+
+  @variant sm {
+    --workspace-gutter: 1.25rem;
+  }
+}
+
+@theme {
+  --font-sans: "Golos Text Variable", "Golos Fallback", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono Fallback", Consolas, ui-monospace, monospace;
+}
+
+@theme inline {
+  /* A step below Tailwind's smallest, for dense rows, counters and keys. tailwind-merge knows it from `utils.ts`. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+  /* One corner for everything that is not round. */
+  --radius-xs: var(--radius);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / 5%);
+  /* It mostly rests, and goes from one to the other in few steps: there may be many, and they go on for hours. */
+  --animate-status-pulse: status-pulse 2s steps(6) infinite;
+  /* A line that a link has led to, for `MARKED_MILLISECONDS`. It says where one is, so it goes on with calm motion too. */
+  --animate-led-here: led-here 3s ease-in;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-message: var(--message-surface);
+  --color-message-foreground: var(--message-foreground);
+  --color-code: var(--code-background);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-placeholder: var(--placeholder);
+  --color-icon-muted: var(--icon-muted);
+  --color-secondary-label: var(--secondary-label);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-chosen: var(--chosen);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+  --color-border: var(--border);
+  --color-edge: var(--edge);
+  --color-input: var(--input);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-surface: var(--warning-surface);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-error: var(--error);
+  --color-error-foreground: var(--error-foreground);
+  --color-tool-error-icon: var(--tool-error-icon);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-merged: var(--merged);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-row-hover: var(--sidebar-row-hover);
+  --color-sidebar-row-active: var(--sidebar-row-active);
+  --color-sidebar-row-selected: var(--sidebar-row-selected);
+  --border-color-input: var(--field-line);
+
+  @keyframes led-here {
+    from {
+      background: color-mix(in oklab, var(--foreground) 14%, transparent);
+    }
+  }
+
+  @keyframes status-pulse {
+    0%,
+    40%,
+    100% {
+      opacity: 1;
+    }
+    50%,
+    90% {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* What is said by role, for the light and then for the dark. The grounds have a little teal; the accent is a green that
+   is kept for what can be done, what is chosen and what goes on. What is apart has another ground and a line
+   around it. All text is readable on every ground here, also the faint. */
+:root {
+  color-scheme: light;
+
+  /* Grounds, from the page up. */
+  --background: oklch(97% 0.007 196);
+  --sidebar: oklch(90.5% 0.007 196);
+  --card: oklch(100% 0.0047 196);
+  --popover: oklch(100% 0.0047 196);
+  --message-surface: oklch(90% 0.007 196);
+  --code-background: oklch(93.04% 0.007 196);
+  --terminal-background: var(--background);
+
+  /* Text: what is read, what is beside it, and what is only there to be found. */
+  --foreground: oklch(13% 0.0117 196);
+  --muted-foreground: oklch(37% 0.0117 196);
+  --faint-foreground: oklch(40.5% 0.0117 196);
+  --placeholder: var(--faint-foreground);
+  --icon-muted: var(--muted-foreground);
+  --secondary-label: var(--muted-foreground);
+
+  /* Veils over any ground: under the pointer, on what is chosen, and behind what stands a little apart. */
+  --accent: oklch(20% 0.014 196 / 6%);
+  --chosen: oklch(46% 0.098 163 / 14%);
+  --muted: oklch(20% 0.014 196 / 4%);
+  --secondary: oklch(20% 0.014 196 / 5%);
+
+  /* Lines: around what is apart, and stronger around what floats and what is written in. */
+  --border: oklch(20% 0.014 196 / 20%);
+  --edge: oklch(20% 0.014 196 / 26%);
+  --field-line: oklch(20% 0.014 196 / 30%);
+  /* The ground of switches and of fields. */
+  --input: oklch(20% 0.014 196 / 20%);
+
+  --primary: oklch(46% 0.098 163);
+  --primary-foreground: oklch(100% 0 0);
+  --ring: var(--primary);
+  /* Links, and names of things that can be opened. */
+  --link: oklch(41% 0.074 180);
+
+  /* How something is. The first is for marks and grounds, the second for words. */
+  --success: oklch(51% 0.14 150);
+  --success-foreground: oklch(40% 0.11 150);
+  --warning: oklch(59% 0.126 70);
+  --warning-foreground: oklch(43% 0.09 68);
+  --destructive: oklch(50% 0.2 27);
+  --destructive-foreground: oklch(44% 0.17 27);
+  --info: oklch(52% 0.13 245);
+  --info-foreground: oklch(41% 0.102 245);
+  --merged: oklch(50% 0.14 300);
+
+  /* The words of a program, and what became of its lines. */
+  --code-keyword: oklch(42% 0.17 300);
+  --code-function: oklch(41% 0.092 240);
+  --code-type: oklch(41% 0.068 195);
+  --code-string: oklch(41% 0.1 150);
+  --code-constant: oklch(43% 0.088 82);
+  --code-variable: oklch(20% 0.01 196);
+  --code-parameter: oklch(36% 0.015 196);
+  --code-attribute: oklch(41% 0.08 170);
+  --code-special: oklch(43% 0.12 45);
+  --code-operator: oklch(34% 0.02 196);
+  --code-punctuation: oklch(42% 0.012 196);
+  --code-comment: oklch(46% 0.012 196);
+  --code-added: oklch(43% 0.118 150);
+  --code-changed: oklch(43% 0.108 245);
+  --code-deleted: oklch(47% 0.19 27);
+  --code-conflicting: oklch(46% 0.098 70);
+
+  --terminal-black: oklch(20% 0.012 196);
+  --terminal-red: oklch(45% 0.18 27);
+  --terminal-green: oklch(41% 0.11 150);
+  --terminal-yellow: oklch(44% 0.09 75);
+  --terminal-blue: oklch(41% 0.134 255);
+  --terminal-magenta: oklch(43% 0.18 325);
+  --terminal-cyan: oklch(41% 0.07 210);
+  --terminal-white: oklch(44% 0.012 196);
+  --terminal-bright-black: oklch(47% 0.012 196);
+  --terminal-bright-red: oklch(39% 0.15 27);
+  --terminal-bright-green: oklch(35% 0.09 150);
+  --terminal-bright-yellow: oklch(38% 0.08 70);
+  --terminal-bright-blue: oklch(46% 0.17 258);
+  --terminal-bright-magenta: oklch(48% 0.2 325);
+  --terminal-bright-cyan: oklch(43% 0.074 210);
+  --terminal-bright-white: oklch(28% 0.012 196);
+
+  --selection: oklch(46% 0.098 163 / 24%);
+  --found: oklch(88% 0.12 88);
+  --found-now: oklch(76% 0.15 75);
+
+  --app-scrollbar-thumb: oklch(20% 0.014 196 / 22%);
+  --app-scrollbar-thumb-hover: oklch(20% 0.014 196 / 36%);
+
+  @variant dark {
+    color-scheme: dark;
+
+    --background: oklch(12% 0.014 196);
+    --sidebar: oklch(21% 0.014 196);
+    --card: oklch(24% 0.014 196);
+    --popover: oklch(25.2% 0.014 196);
+    --message-surface: oklch(29% 0.014 196);
+    --code-background: oklch(21.07% 0.014 196);
+
+    --foreground: oklch(97% 0.0058 196);
+    --muted-foreground: oklch(82% 0.0093 196);
+    --faint-foreground: oklch(75% 0.0093 196);
+
+    --accent: oklch(100% 0 0 / 6%);
+    --chosen: oklch(75% 0.15 163 / 24%);
+    --muted: oklch(100% 0 0 / 4%);
+    --secondary: oklch(100% 0 0 / 5%);
+
+    --border: oklch(100% 0 0 / 16%);
+    --edge: oklch(100% 0 0 / 20.5%);
+    --field-line: oklch(100% 0 0 / 19.5%);
+    --input: oklch(100% 0 0 / 13%);
+
+    --primary: oklch(75% 0.15 163);
+    /* White is too weak on it. */
+    --primary-foreground: oklch(14% 0.02 163);
+    --link: oklch(85% 0.11 178);
+
+    --success: oklch(76% 0.16 152);
+    --success-foreground: oklch(84% 0.14 152);
+    --warning: oklch(84% 0.15 85);
+    --warning-foreground: oklch(88% 0.12 88);
+    --destructive: oklch(66% 0.2 26);
+    --destructive-foreground: oklch(79% 0.12 24);
+    --info: oklch(75% 0.12 238);
+    --info-foreground: oklch(84% 0.085 236);
+    --merged: oklch(76% 0.1 300);
+
+    --code-keyword: oklch(80% 0.118 300);
+    --code-function: oklch(83% 0.094 240);
+    --code-type: oklch(86% 0.09 195);
+    --code-string: oklch(84% 0.13 150);
+    --code-constant: oklch(86% 0.12 82);
+    --code-variable: oklch(95% 0.01 196);
+    --code-parameter: oklch(88% 0.015 196);
+    --code-attribute: oklch(83% 0.11 170);
+    --code-special: oklch(82% 0.106 45);
+    --code-operator: oklch(82% 0.03 196);
+    --code-punctuation: oklch(75% 0.012 196);
+    --code-comment: oklch(70% 0.015 196);
+    --code-added: oklch(78% 0.15 152);
+    --code-changed: oklch(78% 0.11 238);
+    --code-deleted: oklch(74% 0.158 24);
+    --code-conflicting: oklch(84% 0.13 85);
+
+    --terminal-black: oklch(45% 0.012 196);
+    --terminal-red: oklch(74% 0.158 25);
+    --terminal-green: oklch(80% 0.15 152);
+    --terminal-yellow: oklch(86% 0.14 88);
+    --terminal-blue: oklch(78% 0.11 245);
+    --terminal-magenta: oklch(79% 0.14 325);
+    --terminal-cyan: oklch(84% 0.1 205);
+    --terminal-white: oklch(88% 0.012 196);
+    --terminal-bright-black: oklch(70% 0.012 196);
+    --terminal-bright-red: oklch(81% 0.106 25);
+    --terminal-bright-green: oklch(88% 0.14 152);
+    --terminal-bright-yellow: oklch(92% 0.12 95);
+    --terminal-bright-blue: oklch(85% 0.08 240);
+    --terminal-bright-magenta: oklch(86% 0.1 325);
+    --terminal-bright-cyan: oklch(91% 0.07 200);
+    --terminal-bright-white: oklch(99% 0 196);
+
+    --selection: oklch(75% 0.15 163 / 38%);
+    --found: oklch(45% 0.08 88);
+    --found-now: oklch(76% 0.13 78);
+
+    --app-scrollbar-thumb: oklch(100% 0 0 / 20%);
+    --app-scrollbar-thumb-hover: oklch(100% 0 0 / 34%);
+  }
+
+  /* The same by other names, which parts from a registry go by. */
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --message-foreground: var(--foreground);
+  --code-foreground: var(--foreground);
+  --error: var(--destructive);
+  --error-foreground: var(--destructive-foreground);
+  --tool-error-icon: var(--destructive-foreground);
+  --warning-surface: color-mix(in oklab, var(--warning) 10%, transparent);
+  --terminal-foreground: var(--foreground);
+  --terminal-cursor: var(--primary);
+  --terminal-selection-background: var(--selection);
+
+  --sidebar-foreground: var(--foreground);
+  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-row-hover: var(--accent);
+  --sidebar-row-active: var(--chosen);
+  --sidebar-row-selected: var(--chosen);
+}
+
+/* What is in the sidebar lies on its ground. */
+[data-app-sidebar] {
+  --background: var(--sidebar);
+  --card: var(--sidebar);
+}
+
+/* Cut-off text runs in the direction of its first letter, so a right-to-left title keeps its
+   opening words. A `dir` on the element or above it decides instead. Code and monospace text, such
+   as paths and commands, stay left to right. Firefox needs an ellipsis for each side; the other
+   browsers do not know that syntax and skip it. */
+/* Scrolls, and never shows a bar: what is cut off at its edge says so. */
+@utility bars-none {
+  --bars: none;
+  scrollbar-width: none;
+}
+
+@utility truncate {
+  &:not([dir], code, pre, .font-mono, body :is([dir], code, pre, .font-mono) *) {
+    unicode-bidi: plaintext;
+    text-overflow: ellipsis ellipsis;
+  }
+}
+
+/* The arrow of what unfolds, which turns as fast as that moves. */
+@utility fold-chevron {
+  transition: rotate var(--fold-duration) var(--fold-ease);
+
+  @variant motion-reduce {
+    transition: none;
+  }
+}
+
+/* For what lies over something: a ground that lets a little of it through, `/(--glass-opacity)`, and this. */
+@utility glass {
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
+
+@utility glass-popup {
+  border: 1px solid var(--edge);
+  background: --alpha(var(--popover) / var(--glass-opacity));
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+@utility glass-dialog {
+  @apply glass;
+  border-color: var(--edge);
+  background: --alpha(var(--background) / var(--glass-opacity));
+  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+
+  /* A shadow says little in the dark, so the upper edge has some light. */
+  @variant dark {
+    box-shadow:
+      0 24px 72px -20px rgb(0 0 0 / 90%),
+      inset 0 1px rgb(255 255 255 / 4%);
+  }
+}
+
+/* Over the page while a dialog is open. */
+@utility glass-veil {
+  background: var(--veil, --alpha(var(--background) / 60%));
+  backdrop-filter: var(--veil-filter, blur(4px));
+
+  @variant dark {
+    background: var(--veil, --alpha(var(--background) / 64%));
+  }
+}
+
+/* Where the system chooses the colors, it draws no shadows, and rings are shadows. In no layer, to win over utilities. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid;
+  }
+}
+
+:root {
+  caret-color: var(--primary);
+}
+
+::selection {
+  background: var(--selection);
+}
+
+/* The page draws its own, `scrollBars.ts`, which take no room. Not where a finger scrolls, nor on frames, as WebKit then
+   sizes them in a loop: https://webkit.org/b/324485 */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :where(:root *:not(iframe)) {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+/* `ScrollArea` takes the bar away everywhere, and where the page draws none there is to be the one of the system. */
+@media not ((hover: hover) and (pointer: fine) and (forced-colors: none)) {
+  [data-slot="scroll-area-viewport"]:not(.bars-none) {
+    scrollbar-width: auto !important;
+  }
+}
+
+[data-scroll-bars] > * {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: auto;
+  /* More than one sees, to get hold of it. */
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: var(--app-scrollbar-thumb) content-box;
+  opacity: 0;
+  transition: opacity 0.2s;
+  touch-action: none;
+  user-select: none;
+  /* It moves with each frame that something scrolls. */
+  will-change: transform;
+
+  &[data-axis="y"] {
+    width: 10px;
+  }
+  &[data-axis="x"] {
+    height: 10px;
+  }
+  &[data-shown] {
+    opacity: 1;
+  }
+  &:not([data-shown], [data-dragged]) {
+    transition-delay: 0.3s;
+    pointer-events: none;
+  }
+  &:is(:hover, [data-dragged]) {
+    background-color: var(--app-scrollbar-thumb-hover);
+  }
+}

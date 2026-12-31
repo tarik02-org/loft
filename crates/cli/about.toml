@@ -1,0 +1,12 @@
+# The first that a crate has is taken. That of Apache is ten times as long as the others.
+accepted = ["MIT", "ISC", "BSD-3-Clause", "Unicode-3.0", "Zlib", "Apache-2.0"]
+targets = [
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-gnu",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }

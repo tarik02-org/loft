@@ -1,0 +1,21 @@
+{
+  "version": "0.8.7",
+  "files": {
+    "linux-x86_64": {
+      "name": "microsandbox-0.8.7-linux-x86_64.tar.gz",
+      "sha256": "7a7b6914f58bc0806585b128ce99b26088b2572a42be87531ef4424281b42572"
+    },
+    "linux-aarch64": {
+      "name": "microsandbox-0.8.7-linux-aarch64.tar.gz",
+      "sha256": "32df073f60645ba4be28b10beac30b47b6ea2d1511d42064efc9a49cdf7ead6d"
+    },
+    "windows-x86_64": {
+      "name": "microsandbox-0.8.7-windows-x86_64.tar.gz",
+      "sha256": "a8504e2559896920c86908d69eb03c5ebb853cd7ea66cee9dbbec083b595752e"
+    },
+    "macos-aarch64": {
+      "name": "microsandbox-0.8.7-macos-aarch64.tar.gz",
+      "sha256": "1956b5435c507b37953a03042d4ef9b82a9874a7016432a893552cd927f8a37f"
+    }
+  }
+}

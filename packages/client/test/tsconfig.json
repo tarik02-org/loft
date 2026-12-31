@@ -1,0 +1,6 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler", "rootDir": ".." },
+  "include": [".", "../src/**/*.test.ts"],
+  "references": [{ "path": ".." }, { "path": "../../domain" }, { "path": "../../plugin" }, { "path": "../../utils" }]
+}

@@ -1,0 +1,127 @@
+import { allHere, calls, openApp, user } from "./app.ts";
+
+import { AttachmentId } from "@loft/domain/Attachment";
+import { CallId } from "@loft/domain/CallId";
+import type { Citation } from "@loft/domain/Citation";
+import { renderMention, withCitations } from "@loft/domain/Mention";
+import { fragmentId } from "@loft/domain/Reference";
+import { ThreadId } from "@loft/domain/Thread";
+import type { AssistantItem } from "@loft/domain/Thread";
+import { expect, it } from "vite-plus/test";
+
+// Words of somebody look the same wherever an agent puts them, and are never only what it calls them.
+
+const app = await openApp(["decided", "answers", "reported", "asks", "sent"], (server) => {
+  // The person may read all of it, and the agent that writes a link may not.
+  server.answer("references.read", ({ threadId, position, path, start, end }) => ({
+    reference: { threadId, position, path, start, end, words: "Not for that agent", who: "person", at: 0 },
+    place: { _tag: "Text", position },
+    nth: 0,
+    isWhole: true,
+    branchId: null,
+  }));
+  server.answer("files.states", ({ ids }) =>
+    ids.map((id) => ({ id, state: "Here" as const, size: 14, link: null, path: null })),
+  );
+});
+const WORDS = "Take the second database";
+const place = (position: number) =>
+  fragmentId({ threadId: ThreadId.make("decided"), position, path: "/text", start: 0, end: WORDS.length });
+const file = { id: AttachmentId.make("tides"), name: "tides.csv", mimeType: "text/csv", size: 14 };
+const at = Date.UTC(2026, 0, 1, 10, 20);
+const step = (position: number, title: string, who: "agent" | "person") => ({
+  _tag: "Thread" as const,
+  id: place(position),
+  title,
+  who,
+  at,
+});
+const cited: Citation = { id: place(1), words: WORDS, who: "person", at, thread: "Pier", files: [file] };
+const link = (id: string) => renderMention({ kind: "message", id, label: "Drop both" });
+const saying = (text: string, citations: ReadonlyArray<Citation>): AssistantItem => ({
+  _tag: "Assistant",
+  text,
+  thinking: "",
+  toolCalls: [],
+  error: null,
+  citations,
+});
+const quotes = () => allHere("main blockquote").map(({ textContent }) => textContent);
+
+const isFolded = () => allHere("main [aria-label='The way it came']").every((one) => one.closest("[inert]") !== null);
+const row = () => allHere('main [role=button][aria-label="Wrote to another thread: Go on"]')[0];
+
+it("shows in an answer what was said, and takes a link to nowhere for words of the agent", async () => {
+  const text = `I go by this:\n\n${link(place(1))}\n\nAnd not by ${link(place(9))}.`;
+  app.say("answers", "idle", [user("Go on"), saying(text, [cited])]);
+  await app.open("answers");
+  await app.sees(WORDS);
+  await app.sees("And not by Drop both.");
+  expect(quotes()).toHaveLength(1);
+  expect(quotes()[0]).toContain("You · Pier");
+  expect(quotes()[0]).toContain("tides.csv");
+  expect(quotes()[0]).not.toContain("Drop both");
+});
+
+it("shows it with a report, once with its files, and the way that it came by behind a press", async () => {
+  const lines = [{ kind: "message" as const, id: cited.id, label: WORDS, comment: "" }];
+  const way = [step(1, "Pier", "person"), step(3, "Harbour", "agent")];
+  app.say("reported", "running", [
+    user("Ask them"),
+    {
+      _tag: "Report",
+      threadId: ThreadId.make("decided"),
+      isThread: true,
+      title: "Harbour",
+      state: "done",
+      text: withCitations("It is settled", lines),
+      citations: [{ ...cited, way }],
+      attachments: [file],
+    },
+  ]);
+  await app.open("reported");
+  await app.sees("It is settled");
+  expect(quotes()).toHaveLength(1);
+  expect(app.count("tides.csv")).toBe(1);
+  expect(isFolded()).toBe(true);
+  await app.press("Handed on once");
+  await app.until("the way", () => !isFolded());
+});
+
+it("puts it above a question", async () => {
+  const question = { name: "First", question: "For how long?", choices: [], several: false };
+  app.say("asks", "running", [user("Go on"), calls("call", "ask_person", {})]);
+  app.ask("asks", "call", {
+    _tag: "Questions",
+    isAwaited: true,
+    questions: [{ ...question, along: { citations: [cited], attachments: [file] } }],
+  });
+  await app.open("asks");
+  await app.sees("For how long?");
+  const [quote] = allHere("main form blockquote");
+  const title = allHere("main form h3").find(({ textContent }) => textContent.includes("For how long?"));
+  expect(quote?.textContent).toContain(WORDS);
+  expect(title && quote && quote.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("shows it in the call that handed it on, whatever the agent named it by", async () => {
+  app.say("sent", "running", [
+    user("Tell them"),
+    calls("call", "tell_thread", { thread: "loft:thread/decided", message: "Go on", forward: ["Take the…"] }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("call"),
+      name: "tell_thread",
+      text: "Sent",
+      isError: false,
+      along: { citations: [cited], attachments: [file] },
+    },
+  ]);
+  await app.open("sent");
+  await app.until("the work", () => app.buttonsSaying("Wrote to").length > 0);
+  app.buttonsSaying("Wrote to")[0]?.click();
+  await app.until("the call", () => row() !== undefined);
+  row()?.click();
+  await app.until("the quotation", () => quotes().length > 0);
+  expect(quotes()).toEqual([expect.stringMatching(/You · Pier.*Take the second database.*tides\.csv/)]);
+});

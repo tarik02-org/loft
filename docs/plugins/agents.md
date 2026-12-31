@@ -1,0 +1,233 @@
+# For agents
+
+What a plugin can give agents: tools, instructions, skills, and events that wake them. The types are in `packages/plugin/src/server`, each opening in a file of its name.
+
+## Tools
+
+```ts
+const read = PluginTool.make({
+  name: "read",
+  category: "read",
+  description: "Reads the launch windows of a pad for one day.",
+  input: Schema.Struct({ pad: Schema.String, day: Schema.String }),
+  run: ({ pad, day }) => windowsOf(pad, day),
+});
+
+Tools.add({ tools: [read], instructions: "Look up launch windows with `launches__read` before you plan a flight." });
+```
+
+Agents call it `launches__read`. [Policies](../guide/permissions.md#policies) know it as `launches/read`.
+
+**The category decides who is asked**, so be honest about it:
+
+| Category    | For a tool that                          |
+| ----------- | ---------------------------------------- |
+| `read`      | only looks                               |
+| `write`     | changes something                        |
+| `dangerous` | takes something away, or can't be undone |
+
+**Answers and errors.** `run` answers with a text for the agent. To fail, use `Tool.failed` with words that tell the agent what to do instead. If the answer is data, add `output` with a schema and return `{ value }`. Scripts then get the value, and the agent reads it as JSON.
+
+**Keep descriptions short.** They are part of every request to a model. Say once in `instructions` what several tools have in common, and put rare cases into the error that occurs then. A tool that few threads need gets `rareFor: "work for later"`. Agents then see only its name, and look it up when they need it.
+
+**After a restart**, Loft runs a call again only if the tool reads, or says `mayRepeat`. Use `mayRepeat` if you recognize a call by its `callId` and don't do it twice. For all others, the agent is told that nobody knows how far the call got.
+
+| Option                              | For                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `mayBeUsual`                        | a `dangerous` tool that Loft may offer people to always allow                                           |
+| `leavable`                          | calls that take long: the agent can continue with a message meanwhile                                   |
+| `shows`                             | a line about the call, a warning, or pictures that go out with it, that the person sees before deciding |
+| `set`, in `Tools.add`               | several groups of tools: `pulls__read` instead of `coding__read`                                        |
+| `areUseful`, in `Tools.add`         | offering tools only while they make sense                                                               |
+| `areForPersonAlone`, in `Tools.add` | leaving tools out while somebody outside has a hand in the work                                         |
+| `insteadOfLogin`, in `Tools.add`    | hosts on which your tools stand in for a Git login, and which to use there                              |
+| `knownAs`                           | a name without the plugin's ID, such as `schedule`                                                      |
+
+### When the category says too little
+
+A tool can say itself what a call is about to do. It is then decided target by target, and the person is asked once about all that's left:
+
+```ts
+const PUSH = PluginTool.makeAction({ plugin: "branches", name: "push", does: "push to" });
+
+PluginTool.make({
+  name: "push",
+  category: "write",
+  asks: {
+    action: PUSH,
+    of: ({ branches }) =>
+      Effect.succeed(
+        branches.map((target) => ({
+          target,
+          detail: `Push to ${target}`,
+          category: target === "main" ? "dangerous" : "write",
+        })),
+      ),
+  },
+  …,
+});
+```
+
+- Without any target, nobody is asked.
+- `does` is the sentence for this one call, after "Allow the agent to", if that of the action says too little: "push 2 commits to main of acme/app".
+- `of` runs again after the answer, which may take days. If the call would do something else by then, it fails.
+- `isForPerson` means that only the person can allow it: no level and no approver.
+- To send something in the person's name, give the target a `letter`. The card then shows the text as it will be sent, and the person can change it. `run` gets the result as `call.letter`.
+- `isForOutside` tells you that somebody other than the person has a hand in the call. Then say everything it does, and refuse to send anything in the person's name.
+
+## Tell agents something
+
+`Told` adds to what agents read without asking for it. `when` decides how often, and with that what it costs. Providers charge little for the part of a request that stays the same, so nothing that changes belongs in the instructions.
+
+```ts
+Told.add(
+  { id: "sprint", title: "This sprint", when: "session", text: goalOfSprint },
+  { id: "build", title: "The last build", when: "message", text: stateOfBuild },
+);
+```
+
+| `when`    | Asked                                           | Told                                                                                                          |
+| --------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `session` | when an agent begins, or continues after a rest | in the instructions, unchanged until the next rest                                                            |
+| `message` | before each message                             | with the message, and only if it changed                                                                      |
+| `place`   | before each message                             | in the instructions, for notes about a repository or environment. Loft decides when a new version is worth it |
+| `spoken`  | when a message names something                  | with that message, once for each thing                                                                        |
+
+A text that fails or takes longer than three seconds is left out. One of more than 20,000 characters is cut.
+
+**Mark what others wrote.** Your plugin's words count as instructions. Pass text from outside through `outside` of `@loft/plugin/server/outside`, so that no stranger can give orders.
+
+## Skills
+
+For a task that needs more words than a description has:
+
+```ts
+Skills.add({ name: SkillName.make("launches-planning"), description: "…", instructions: "# Plan a flight\n\n…" });
+```
+
+Its name begins with the plugin's ID. It is On wherever agents have the plugin, until somebody chooses something else.
+
+## Put something into a thread
+
+Define a kind of item for both halves:
+
+```ts
+export const NOTICE = makeItemKind({
+  plugin: "launches",
+  name: "notice",
+  version: 1,
+  data: Schema.Struct({ pad: Schema.String, text: Schema.String }),
+  text: ({ text }) => text, // plain words: searched, and shown if the plugin is off
+});
+```
+
+In the server, say what the model reads, and add one:
+
+```ts
+Items.add(readAs(NOTICE, ({ text }) => ({ notes: [], data: { text } })));
+
+yield * threads.add(threadId, [{ key: "pad-2:2026-12-28", item: NOTICE.make(data) }], { wakes: true, remember });
+```
+
+- **`data`** is marked as a stranger's words. Only `notes` count as instructions, so never put anything from outside there.
+- **`wakes`** wakes the agent when it rests. Without it, the agent reads the item with its next message.
+- **`key`** counts once in a thread. What `remember` writes to your tables is stored together with the item, or not at all.
+- **Items never change.** If the form of `data` changes, raise `version` and convert old ones with `older`.
+
+How it looks is up to the [web half](app.md#items-and-calls).
+
+## Begin work
+
+`Work` has an agent do something when nobody asks:
+
+```ts
+yield * work.begin({ title, place: { projectId }, model: null, effort: null, asking: { text, standing } });
+yield * work.send(threadId, `${id}:${time}`, { text, standing }); // once for each key
+```
+
+This isn't the person's word, and agents know that. Models, permissions and limits are those of the project.
+
+**`standing`** says on whose behalf it is. Get it from `reachOf` for a tool call, or from `Asker` for a request, and store it with whatever you do later. This way an app with few rights can't get more through your plugin. For somebody in a chat, use `standingFor`, and say in `limitsAt` where the person sets their level: their name leads there.
+
+Within a transaction of your plugin, `begin` and `send` are part of it.
+
+**At a time:** `makeDueRows` of `@loft/database/dueRows` handles each row of a table when its time comes, once, even with two servers or after a restart.
+
+**`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows that the thread isn't done yet.
+
+**`Threads.putAway`** says which threads a person has settled, themselves or with their project. Don't ask anybody outside for those, and begin nothing there. `putAways` tells when one may be back. What you add with `wakes` waits by itself until then. For what begins new threads, ask `Projects.settled`.
+
+**`Wants`** has the person notified of a thread that needs them, where the agent itself asks nothing. `plugins/problems` does this for an agent that is blocked. Answer from your own tables, and call `changed` once something is stored:
+
+```ts
+yield * wants.changed(threadId);
+```
+
+**`Outcomes`** tells Loft whether the work of a project is done, so that the project [settles by itself](../guide/projects.md#snooze-and-settle):
+
+```ts
+Outcomes.addMade(
+  Effect.map(LaunchStore, (store) => ({
+    all: Effect.map(ask(store.launches), (all) =>
+      all.map(({ projectId, name, launchedAt }) =>
+        launchedAt === null
+          ? { _tag: "NotYet", projectId, because: `${name} is on the pad` }
+          : { _tag: "Done", projectId, at: launchedAt, because: `${name} launched` },
+      ),
+    ),
+  })),
+);
+```
+
+- A project settles some time after `at` if nothing else happens there. The person chooses how long, an hour if they don't.
+- "Not yet" wins over every "done", also of other plugins. You can say both of one project: its row then reads "Tide watch launched · notes not saved".
+- With `threadId`, it is said of that thread alone, which settles by the same rules, and nothing of the project. Say it beside what the project has come to.
+- With `usedBy`, "not yet" only counts once those other projects are settled. Say it of something that several keep together, such as a sandbox.
+- With `isPlanned`, "not yet" also keeps the project from settling after some days. Say it where something of yours begins there by itself.
+- The person reads `because` in the row, so keep it to a few words.
+- If your mark in `thread.row` shows what the work came to, give it the attribute `data-tells-outcome`. On a phone, the row then leaves out the `because` of "done".
+- Say nothing of a project you know nothing about.
+- Answer from your own tables. Loft asks often, and again when one of your `topics` changes, except `statuses`.
+- Don't say whether an agent works, waits or asks. Loft knows that.
+
+`plugins/coding` says it for pull requests, and `plugins/automation` for what is planned.
+
+**`Versions`** knows the version of Loft, and which plugin a tool belongs to.
+
+**`AboutThreads`** adds a line to what an agent reads first when it looks at another thread, such as how its pull request stands. Answer with what you know already, and say how old it is.
+
+## Ask a model
+
+`Models` asks one beside the thread, for a small job:
+
+```ts
+const { answer } = yield * models.ask({ of: { threadId }, task: TASK, instructions, text });
+```
+
+`askFor` answers by a schema. The task is a name and a title that both halves share. Add it to `ModelTasks` in the app, and people choose a model for it in **Settings → Models**.
+
+## When a thread rests, begins or ends
+
+|                                 |                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Rests`                         | runs an effect while a thread rests, until it continues. `plugins/compaction` compacts just before the provider's cache ends |
+| `Returns`                       | decides whether to compact when a person comes back later                                                                    |
+| `begun`, `settled` of `Threads` | streams of threads that begin and end                                                                                        |
+| `ended` of `Threads`            | what the person asked last and what the agent answered, for suggesting the next step                                         |
+| `Spending`                      | is told of all tokens and costs, as `plugins/usage` needs them                                                               |
+
+## Answer in place of the person
+
+`Approvers` takes a plugin that is asked before the person is, where no level or hard rule asks, and nobody else has a hand in the work. It gets what the agent wants to do and `steps`: what the person has set for approvers, what they have said, and what agents have passed on between. It allows, refuses, or leaves it to them. To allow, it names the step it goes by. If that isn't the person's own word, or was set for a project that not all of the work is in, they are asked all the same. `plugins/approver` does this with a small model.
+
+If your plugin sends messages into threads with `Work`, `Origins` says what they go back to: the call of an agent that wanted it, or the time when the person last said so. Then an approver gets the person's words from there, too. Say nothing for a message you don't know anymore. `plugins/automation` does this for reminders.
+
+## Hand over a thread
+
+When a thread continues on another harness, the new agent gets a record. `Handovers` adds another way to do this. `plugins/handover` has two: a summary, and a brief.
+
+## A harness
+
+`Engines` takes a program that runs agents. This is the largest thing a plugin can add. The contract is `packages/engine/src/Engine.ts`, and `engineContract` of `@loft/engine/testing/engineContract` tests it. `plugins/pi` runs in the server, `plugins/opencode` talks to a program elsewhere.
+
+If people sign in to the program themselves, use `Harnesses` as well. `HarnessHome` installs it on its server, and `HarnessTools` gives it Loft's tools.

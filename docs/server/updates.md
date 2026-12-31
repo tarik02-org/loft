@@ -1,0 +1,94 @@
+# Updates
+
+**Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
+
+- **An update waits** until no agent would lose something by it, and the row says so. **Update now** doesn't wait.
+- **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. Loft comes last.
+- **A harness** such as Claude Code comes in the version that Loft was tested with. A newer one of its maker is offered with that remark, never installs by itself, and isn't part of **Update all**. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.
+- **For each kind** you choose what happens: **Off**, **Notify me** (the default) or **Install automatically**. A dot at Settings tells you about the kinds on **Notify me**. A plugin can also have a setting of its own, in its menu.
+
+If Loft can't update a program from there, the row has the command to run.
+
+## While there are only nightlies
+
+A nightly converts the database when it starts, as a release will. If that fails, the database stays as it was, and Loft goes back to the version before.
+
+Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.
+
+## Let Loft update itself
+
+Loft looks for a newer version every five minutes, and at once when you press **Check**, which also works with **Off**. When it installs one of itself, the new server starts beside the old one and takes over between two steps of each agent. With the built-in database, the old one has to stop first, so Loft is away for some seconds. Its row says which step it is at, and at which one it failed.
+
+- **The channel** is **Stable**, **Nightly**, or an address of your own with the files of a release. For private releases, choose a credential there.
+- **Only signed versions** are installed, unless you run an unsigned one yourself.
+- **If the new version fails** to start within two minutes, or ends within ten, Loft goes back to the one before. **Settings → Updates** says why.
+- **It needs** about 200 MB in the data folder, and twice the memory until the old server has finished, half an hour at most.
+
+The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it.
+
+## Update by hand
+
+Get the new image and replace the container:
+
+```sh
+docker pull ghcr.io/tarik02-org/loft:nightly
+docker stop loft && docker rm loft
+docker run …     # as in Install, with the same volumes
+```
+
+[Back up](backup.md) the database first.
+
+## Without a gap
+
+With PostgreSQL, you can start the new server while the old one still works, on the same database. Loft does that itself when it installs an update. To do it by hand:
+
+1. Start the new server with the same data folder and the same variables. Wait until its `/api/health` answers `200`.
+2. Send new requests to the new one, and stop the old one with 31 minutes to finish: `docker stop -t 1860`.
+3. The old server hands over each thread between two steps, and commands and terminals with it. It ends when it has nothing left, which mostly takes seconds. A long answer may take up to half an hour, and so may a call of an MCP server or of a plugin, which only the old server can finish. What takes longer is cut off, and the agent is told.
+
+A proxy that watches `/api/health` does step 2 alone. It has to ask at least every few seconds, as the old server answers for only ten more. In Caddy:
+
+```caddy
+reverse_proxy loft-one:4400 loft-two:4400 {
+	health_uri /api/health
+	health_interval 2s
+}
+```
+
+In **Kubernetes**, use one replica and this:
+
+```yaml
+strategy:
+  rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+template:
+  spec:
+    terminationGracePeriodSeconds: 1860
+    containers:
+      - name: loft
+        readinessProbe:
+          httpGet: { path: /api/health, port: 4400 }
+          periodSeconds: 2
+```
+
+Two pods must be able to use the data volume at once: `ReadWriteMany`, or `ReadWriteOnce` with both on one node.
+
+If the servers are on two machines, both need the same `secrets.key`, `known_hosts`, `git_known_hosts` and `blobs` in their data folders. For files, an [S3 bucket](files.md) is easier.
+
+## "Another server works on this database"
+
+Some updates can't run beside an older server. The new one says this and doesn't start. Stop the old one, and start the new one again.
+
+If the old server is already gone, for example after a power failure, PostgreSQL may keep its connection for up to two hours. This ends it, together with that of any other server on this database:
+
+```sql
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+WHERE datname = current_database() AND pid <> pg_backend_pid() AND query ILIKE 'LISTEN%loft_changes%';
+```
+
+## Go back
+
+1. In **Settings → Updates**, choose **Off** or **Notify me**, or Loft installs the newer version again.
+2. Start the image or file of the older version on the same data.
+3. If Loft had updated itself from exactly that version, it continues with the newer one. Delete `versions/chosen.json` in the data folder, and start it again.
+
+A version usually only adds to the database, so the older one can use it. If it took something away, the older version refuses to start and says so. Then [restore a copy](backup.md#restore) from before the update.

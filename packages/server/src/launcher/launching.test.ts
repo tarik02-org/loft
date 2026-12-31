@@ -1,0 +1,336 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
+import { expect, layer } from "@effect/vitest";
+import { waitUntil } from "@loft/domain/testing/waiting";
+
+import { NOT_ALONE } from "../site/launching.ts";
+import { launching } from "./launching.ts";
+import type { Signal } from "./launching.ts";
+import { makeVersions } from "./versions.ts";
+
+/**
+ * Lets so much time pass until something has come of it, more than once if need be: a server may have done what a test
+ * has waited for, and not wait itself yet.
+ */
+const passing = <E>(time: Duration.Input, isSeen: Effect.Effect<boolean, E>) =>
+  Effect.repeat(Effect.andThen(TestClock.adjust(time), isSeen), { until: (is) => is });
+
+/** A folder with these versions, and a launcher on it whose servers only do what a test says. */
+const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
+  const fs = yield* FileSystem.FileSystem;
+  const folder = yield* fs.makeTempDirectoryScoped();
+  const put = Effect.fnUntraced(function* (name: string) {
+    yield* fs.makeDirectory(`${folder}/${name}/server`, { recursive: true });
+    yield* fs.writeFileString(`${folder}/${name}/server/server.mjs`, "");
+  });
+  yield* Effect.forEach(names, put);
+  /** What became of it, in turn. */
+  const log: Array<string> = [];
+  const said = yield* Queue.unbounded<string>();
+  const tell = (what: string) => {
+    log.push(what);
+    Queue.offerUnsafe(said, what);
+  };
+  const servers: Array<{ readonly hear: (message: unknown) => void; readonly end: (code: number) => void }> = [];
+  const published: Array<string | undefined> = [];
+  const launch = Effect.fnUntraced(function* (image: string) {
+    const signals = yield* Queue.unbounded<Signal>();
+    const versions = yield* makeVersions(folder, { name: image, file: "/app/server/server.mjs", env: {} });
+    const fiber = yield* Effect.forkChild(
+      launching({
+        versions,
+        signals,
+        start: (file, env, heard) => {
+          const at = servers.push(heard) - 1;
+          const version = /(?<name>[^/]+)\/server\/server\.mjs$/.exec(file)?.groups?.["name"];
+          published.push(env["LOFT_PUBLISHED"]);
+          tell(`${at} starts ${version}${env["LOFT_BESIDE"] === "true" ? " beside" : ""}`);
+          return {
+            log: Effect.succeed(`log of ${at}`),
+            tell: ({ _tag }) => {
+              tell(`${at} ${_tag}`);
+            },
+            kill: (signal) => {
+              tell(`${at} ${signal}`);
+              if (signal === "SIGKILL") {
+                heard.end(1);
+              }
+            },
+          };
+        },
+      }),
+      { startImmediately: true },
+    );
+    return { signals, fiber };
+  });
+  /** Waits until so much has become of it. */
+  const until = Effect.fnUntraced(function* (count: number) {
+    while (log.length < count) {
+      yield* Queue.take(said);
+    }
+  });
+  const well = (at: number) => servers[at]?.hear({ _tag: "Well" });
+  const wants = (at: number, version: string) => servers[at]?.hear({ _tag: "Start", version });
+  const ends = (at: number, code: number) => servers[at]?.end(code);
+  const files = Effect.map(fs.readDirectory(folder), (all) => all.toSorted());
+  const read = (name: string) => Effect.map(fs.readFileString(`${folder}/${name}`), (text) => JSON.parse(text));
+  /** As `passing` until one has lasted, and all others that nobody wants are gone: `left` has to be among them. */
+  const lasting = (version: string, left: string) =>
+    passing(
+      "11 minutes",
+      Effect.gen(function* () {
+        const all = yield* files;
+        return all.includes("chosen.json") && !all.includes(left) && (yield* read("chosen.json")).version === version;
+      }),
+    );
+  return { log, published, put, lasting, launch, until, well, wants, ends, files, read };
+});
+
+layer(NodeServices.layer)((it) => {
+  it.effect("starts another version beside the one that works, which gives over once the other is well", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, files, read, put, lasting } = yield* machine("2", "old", "new-4");
+      yield* launch("1");
+      yield* until(1);
+      well(0);
+      wants(0, "2");
+      yield* until(2);
+      expect(log).toEqual(["0 starts app", "1 starts 2 beside"]);
+      well(1);
+      yield* until(3);
+      expect(log[2]).toBe("0 GiveOver");
+      yield* lasting("2", "old");
+      yield* put("3");
+      // One that is wanted meanwhile waits until the first is gone, so that there are never three.
+      wants(1, "3");
+      yield* TestClock.adjust("1 minute");
+      expect(log).toHaveLength(3);
+      ends(0, 0);
+      yield* until(4);
+      expect(log[3]).toBe("2 starts 3 beside");
+      expect(yield* read("chosen.json")).toEqual({ version: "2", over: "1", published: "2" });
+      expect(yield* files).toEqual(["2", "3", "chosen.json", "new-4"]);
+    }),
+  );
+
+  it.effect("leaves the version before its files until its server has ended, however long that takes", () =>
+    Effect.gen(function* () {
+      const { launch, until, well, wants, ends, files, lasting } = yield* machine("2", "3", "old");
+      yield* launch("1");
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      wants(1, "3");
+      yield* until(4);
+      well(2);
+      yield* until(5);
+      yield* lasting("3", "old");
+      expect(yield* files).toEqual(["2", "3", "chosen.json"]);
+      ends(1, 0);
+      yield* files.pipe(waitUntil("the version before to go", (all) => !all.includes("2")));
+      expect(yield* files).toEqual(["3", "chosen.json"]);
+    }),
+  );
+
+  it.effect("goes on with the version before where the other does not get well", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, read } = yield* machine("2", "3");
+      const { fiber } = yield* launch("1");
+      yield* until(1);
+      well(0);
+      wants(0, "2");
+      yield* until(2);
+      ends(1, 1);
+      yield* until(3);
+      wants(0, "3");
+      yield* until(4);
+      expect(yield* read("failed.json")).toEqual({ version: "2", why: "It ended with code 1", log: "log of 1" });
+      yield* passing(
+        "3 minutes",
+        Effect.sync(() => log.length >= 5),
+      );
+      expect(log.slice(2)).toEqual(["1 SIGKILL", "2 starts 3 beside", "2 SIGKILL"]);
+      ends(0, 0);
+      expect(yield* Fiber.join(fiber)).toBe(0);
+      expect(yield* read("failed.json")).toEqual({
+        version: "3",
+        why: "It didn't start within two minutes",
+        log: "log of 2",
+      });
+    }),
+  );
+
+  it.effect("starts the version before again where the other ends soon", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, files } = yield* machine("2");
+      yield* launch("1");
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      ends(1, 3);
+      yield* until(5);
+      expect(log.slice(3)).toEqual(["1 SIGKILL", "2 starts app"]);
+      expect(yield* files).toEqual(["2", "failed.json"]);
+    }),
+  );
+
+  it.effect("starts another version while one is on trial, and goes back to the last that has lasted", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, files, read } = yield* machine("1+a", "1+b");
+      const { signals } = yield* launch("1");
+      yield* until(1);
+      wants(0, "1+a");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      wants(1, "1+b");
+      yield* until(4);
+      expect(log[3]).toBe("2 starts 1+b beside");
+      well(2);
+      yield* until(5);
+      ends(1, 0);
+      ends(2, 1);
+      yield* until(7);
+      // The first build has never lasted.
+      expect(log.slice(5)).toEqual(["2 SIGKILL", "3 starts app"]);
+      expect(yield* read("failed.json")).toMatchObject({ version: "1+b" });
+      expect(yield* files).not.toContain("chosen.json");
+      yield* Queue.offer(signals, "SIGTERM");
+      yield* until(8);
+      ends(3, 0);
+      yield* launch("1");
+      yield* until(9);
+      expect(log[8]).toBe("4 starts app");
+    }),
+  );
+
+  it.effect("goes on with a build on trial where the next one does not get well", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends } = yield* machine("1+a", "1+b");
+      yield* launch("1");
+      yield* until(1);
+      wants(0, "1+a");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      wants(1, "1+b");
+      yield* until(4);
+      ends(2, 1);
+      yield* until(5);
+      ends(1, 1);
+      yield* until(7);
+      expect(log.slice(3)).toEqual(["2 starts 1+b beside", "2 SIGKILL", "1 SIGKILL", "3 starts app"]);
+    }),
+  );
+
+  it.effect("keeps the published version while a build of an agent runs, and has it back", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, files, read, published, put, lasting } = yield* machine("2");
+      yield* launch("1");
+      yield* until(1);
+      /** Has one take the place of another, and last. */
+      const goOver = Effect.fnUntraced(function* (from: number, version: string) {
+        const before = log.length;
+        yield* put("left");
+        wants(from, version);
+        yield* until(before + 1);
+        well(from + 1);
+        yield* until(before + 2);
+        ends(from, 0);
+        yield* lasting(version, "left");
+      });
+      yield* goOver(0, "2");
+      expect(published).toEqual([undefined, undefined]);
+      yield* put("2+a");
+      yield* put("2+b");
+      wants(1, "2+a");
+      yield* until(4);
+      expect(published[2]).toBe("2");
+      well(2);
+      yield* until(5);
+      ends(1, 0);
+      yield* lasting("2+a", "2+b");
+      expect(yield* read("chosen.json")).toEqual({ version: "2+a", over: "1", published: "2" });
+      expect(yield* files).toEqual(["2", "2+a", "chosen.json"]);
+      yield* goOver(2, "2");
+      expect(log.at(-2)).toBe("3 starts 2 beside");
+      // Also the one that the launcher came with, which is not among the folders.
+      yield* goOver(3, "1");
+      expect(log.at(-2)).toBe("4 starts app beside");
+    }),
+  );
+
+  it.effect("ends the one before first where the other cannot work beside it", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, wants, ends } = yield* machine("2");
+      yield* launch("1");
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      ends(1, NOT_ALONE);
+      yield* until(3);
+      expect(log[2]).toBe("0 SIGTERM");
+      ends(0, 0);
+      yield* until(4);
+      expect(log[3]).toBe("2 starts 2");
+      ends(2, 1);
+      yield* until(6);
+      expect(log.slice(4)).toEqual(["2 SIGKILL", "3 starts app"]);
+    }),
+  );
+
+  it.effect("passes a signal on to all, starts nothing after it, and ends once they have", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends } = yield* machine("2");
+      const { signals, fiber } = yield* launch("1");
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      yield* Queue.offer(signals, "SIGTERM");
+      yield* until(5);
+      ends(1, 0);
+      yield* Queue.offer(signals, "SIGINT");
+      yield* until(6);
+      ends(0, 0);
+      expect(yield* Fiber.join(fiber)).toBe(0);
+      expect(log.slice(3)).toEqual(["0 SIGTERM", "1 SIGTERM", "0 SIGINT"]);
+    }),
+  );
+
+  it.effect("begins with the chosen version, unless the image is another one by now", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, lasting } = yield* machine("2", "old");
+      const { signals } = yield* launch("1");
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      yield* lasting("2", "old");
+      yield* Queue.offer(signals, "SIGTERM");
+      yield* until(4);
+      ends(1, 0);
+      yield* launch("1");
+      yield* until(5);
+      yield* launch("0");
+      yield* until(6);
+      expect(log.slice(4)).toEqual(["2 starts 2", "3 starts app"]);
+    }),
+  );
+});

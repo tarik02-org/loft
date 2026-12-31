@@ -1,0 +1,139 @@
+import type { EngineId } from "@loft/domain/Engine";
+import { modelIdOf, NOTHING_KNOWN, runsAgents } from "@loft/domain/Model";
+import type { Model } from "@loft/domain/Model";
+import { allowedIn, enginesFor, routesFor } from "@loft/domain/whoRuns";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+
+import { Changes } from "../changes/Changes.ts";
+import { Harnesses } from "../providers/Harnesses.ts";
+import { Providers } from "../providers/Providers.ts";
+import { makeWhereOffered } from "../providers/whereOffered.ts";
+import { Engines } from "./Engines.ts";
+import type { RunningEngine } from "./Engines.ts";
+import { listModels } from "./modelList.ts";
+
+export const makeEngines = Effect.fn("makeEngines")(function* () {
+  const { tell } = yield* Changes;
+  const providers = yield* Providers;
+  const harnesses = yield* Harnesses;
+  const whereOffered = yield* makeWhereOffered;
+  const running = new Map<EngineId, RunningEngine>();
+  const coming = new Map<EngineId, Deferred.Deferred<void>>();
+  /** One for each time that somebody has work for it. */
+  const atWork = new Set<{ readonly by: EngineId }>();
+  const arrived = yield* PubSub.sliding<void>(1);
+
+  const models = Effect.gen(function* () {
+    const provided = yield* providers.offered;
+    const all = yield* Effect.forEach(
+      [...running.values()],
+      Effect.fnUntraced(function* ({ engine: { id, protocols, effortsOf, lifetimesOf, models: ownModels } }) {
+        const spoken = listModels(
+          provided.map(({ provider, models: offered }) => ({
+            provider,
+            models: offered.flatMap((model) => {
+              if (!protocols.includes(model.protocol)) {
+                return [];
+              }
+              return effortsOf === undefined || model.efforts === null
+                ? [model]
+                : [Object.assign({}, model, { efforts: effortsOf(model.id, model.efforts) })];
+            }),
+          })),
+        );
+        const lifetimes = new Map(
+          provided.flatMap(({ provider, models: offered }) =>
+            offered.flatMap((model) => {
+              const some = lifetimesOf?.(model) ?? [];
+              return some.length < 2 ? [] : [[modelIdOf(provider, model.id), { lifetimes: some }] as const];
+            }),
+          ),
+        );
+        const own = (yield* ownModels).filter((model) => !spoken.some((other) => other.id === model.id));
+        return [...own, ...spoken].map((model): Model =>
+          Object.assign({ facts: NOTHING_KNOWN }, model, { engine: id }, lifetimes.get(model.id) ?? {}),
+        );
+      }),
+    );
+    // After all others, so that where nobody has chosen, nobody's plan is used for what a provider has too.
+    const signedIn = (yield* harnesses.offered)
+      .filter(({ engine }) => running.has(engine))
+      .flatMap(({ engine, ...one }) =>
+        listModels([one]).map((model): Model => Object.assign({ facts: NOTHING_KNOWN }, model, { engine })),
+      );
+    // Whichever engines are left for a model somewhere, it has its place among the others.
+    const every = [...Map.groupBy(all.flat(), ({ id }) => id).values()]
+      .flat()
+      .concat(signedIn)
+      .filter(({ facts }) => runsAgents(facts));
+    const where = yield* whereOffered;
+    // They stay in the list, so that a thread that has one is told why it cannot go on.
+    return every.map((model): Model => Object.assign({}, model, where(model.provider)));
+  });
+
+  return Engines.of({
+    register: Effect.fn("Engines.register")(function* (engine) {
+      const gone = yield* Deferred.make<void>();
+      const readOptions = Schema.decodeEffect(engine.options, { onExcessProperty: "error" });
+      yield* Effect.acquireRelease(
+        Effect.sync(() => running.set(engine.id, { engine, readOptions, gone: Deferred.await(gone) })),
+        () =>
+          Effect.suspend(() => {
+            running.delete(engine.id);
+            return Effect.andThen(Deferred.succeed(gone, undefined), tell("models"));
+          }),
+      );
+      yield* tell("models");
+      yield* PubSub.publish(arrived, undefined);
+    }),
+    whileComing: (id, work) =>
+      Effect.acquireUseRelease(
+        Effect.tap(Deferred.make<void>(), (over) => Effect.sync(() => coming.set(id, over))),
+        () => work,
+        (over) =>
+          Effect.suspend(() => {
+            coming.delete(id);
+            return Deferred.succeed(over, undefined).pipe(
+              // One that was there before may offer more by now.
+              Effect.andThen(tell("models")),
+              Effect.andThen(PubSub.publish(arrived, undefined)),
+            );
+          }),
+      ),
+    awaited: (id) =>
+      Effect.suspend(() => {
+        const over = coming.get(id);
+        return over === undefined ? Effect.void : Deferred.await(over);
+      }),
+    working: (id) =>
+      Effect.asVoid(
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const one = { by: id };
+            atWork.add(one);
+            return one;
+          }),
+          (one) => Effect.sync(() => atWork.delete(one)),
+        ),
+      ),
+    atWork: (id) => Effect.sync(() => [...atWork].filter(({ by }) => by === id).length),
+    arrivals: Stream.fromPubSub(arrived),
+    find: (id) => Effect.sync(() => running.get(id)),
+    list: Effect.sync(() => [...running.values()].map(({ engine }) => engine)),
+    models,
+    allowed: (settings) => Effect.map(models, (all) => allowedIn(settings, all)),
+    offering: Effect.fn("Engines.offering")(function* (settings, model, preferred) {
+      return enginesFor(settings, yield* models, model, preferred)[0];
+    }),
+    route: Effect.fn("Engines.route")(function* (settings, model, preferred) {
+      return routesFor(settings, yield* models, model, preferred)[0];
+    }),
+  });
+});
+
+export const EnginesLive = Layer.effect(Engines, makeEngines());

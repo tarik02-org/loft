@@ -1,0 +1,176 @@
+import * as Effect from "effect/Effect";
+import { CopyIcon, SquareIcon, TerminalIcon } from "lucide-react";
+import { useContext, useRef } from "react";
+
+import { ContextMenu, selectionIn } from "@loft/ui/ContextMenu";
+import { copyText, textFrom } from "@loft/ui/copying";
+import type { MenuEntry } from "@loft/ui/ContextMenu";
+import { Fold } from "@loft/ui/Fold";
+import { RowTimestamp } from "@loft/ui/parts";
+import { cn } from "@loft/ui/utils";
+import { SilentFor } from "@loft/ui/SilentFor";
+import { LeaveRow, leavesIn } from "#/components/requests/LeaveRow.tsx";
+import { TimelineContext } from "#/components/timeline/context.ts";
+import { RowIcon } from "@loft/ui/RowIcon";
+import { useReferring } from "#/components/timeline/useReferring.ts";
+import { WorkDetails } from "#/components/timeline/WorkDetails.tsx";
+import { isCutWork, useThreadId, wholeWork } from "@loft/client/thread/longParts";
+import { useEndCall } from "@loft/client/queries/threads";
+import { argumentIn, outputIn, quotedEnd, saysMore, thoughtIn } from "@loft/client/timeline/callTexts";
+import type { Picked } from "@loft/client/timeline/callTexts";
+import type { Work } from "@loft/client/timeline/row";
+import { isInWorkspace, textIn, threadOf } from "@loft/client/timeline/toolCalls";
+import { useTitleOf } from "@loft/client/queries/broughtThreads";
+import { isRefused, kindOf, workLabel } from "@loft/client/timeline/toolLabels";
+import { lookOf } from "@loft/client/timeline/toolLooks";
+import { LogRow, RowChevron } from "@loft/ui/LogRow";
+
+/** One call or thought, and under it what an approver said to it. */
+export const WorkRow = ({ work }: { readonly work: Work }) => (
+  <>
+    <OneWork work={work} />
+    {leavesIn(work.answered).map(
+      (leave) =>
+        leave.answer.approver !== undefined && (
+          <div key={leave.id} data-anchor={leave.id}>
+            <LeaveRow of={leave} />
+          </div>
+        ),
+    )}
+  </>
+);
+
+/** It opens on what it did. */
+function OneWork({ work }: { readonly work: Work }) {
+  const { hasEnvironments, open, openTerminal, selected: selectedParts } = useContext(TimelineContext);
+  const element = useRef<HTMLDivElement>(null);
+  const refer = useReferring();
+  const expanded = open.has(work.id);
+  const label = workLabel(work, useTitleOf(threadOf(work)));
+  const thought = work.content._tag === "Thought";
+  const failed = work.status === "failed";
+  const refused = failed && isRefused(work.content);
+  const { content } = work;
+  const threadId = useThreadId();
+  const end = useEndCall(threadId);
+  /** Something of it, once all of that is here. */
+  const whole = (pick: Picked): string | Promise<string> => {
+    const wholeOf = (one: Work) => pick(one.content) ?? "";
+    return isCutWork(work) ? wholeWork(threadId, work).then(wholeOf) : wholeOf(work);
+  };
+  const copyEntry = (name: string, pick: Picked) => ({
+    label: name,
+    icon: CopyIcon,
+    onSelect: () => {
+      copyText(whole(pick));
+    },
+  });
+  /** For words that are selected in it. */
+  const selectionEntries = (): ReadonlyArray<MenuEntry> => {
+    const words = selectionIn(element.current);
+    const parts = words === "" ? [] : selectedParts();
+    if (parts.length === 0) {
+      return [];
+    }
+    const { cite, forward, link, more } = refer(parts);
+    const copy = {
+      label: "Copy selection",
+      icon: CopyIcon,
+      onSelect: () => {
+        copyText(words);
+      },
+    };
+    return [copy, link, cite, forward, ...more, "separator"];
+  };
+  const entries = (): ReadonlyArray<MenuEntry> => {
+    if (content._tag === "Thought") {
+      return [...selectionEntries(), copyEntry("Copy thought", thoughtIn)];
+    }
+    const { command, path, code } = content.call.arguments;
+    const output = outputIn(content);
+    const answered = content.answer;
+    const { cite, forward } = refer([
+      {
+        source:
+          answered === undefined
+            ? undefined
+            : {
+                place: { _tag: "Call", position: answered.position, callId: content.call.callId },
+                path: "/text",
+              },
+        text: Effect.map(
+          textFrom(() => whole(outputIn)),
+          quotedEnd,
+        ),
+      },
+    ]);
+    return [
+      ...selectionEntries(),
+      typeof command === "string" && copyEntry("Copy command", argumentIn("command")),
+      typeof code === "string" && copyEntry("Copy script", argumentIn("code")),
+      typeof path === "string" && copyEntry("Copy path", argumentIn("path")),
+      output !== "" && copyEntry("Copy output", outputIn),
+      "separator",
+      output !== "" && { ...cite, label: "Cite output" },
+      output !== "" && forward !== false && { ...forward, label: "Forward output…" },
+      content.goesOn === true && {
+        label: "Stop",
+        icon: SquareIcon,
+        onSelect: () => {
+          end.mutate(content.call.callId, { failed: "Couldn't stop it" });
+        },
+      },
+      lookOf(content.call.name).hasTerminal === true &&
+        !isInWorkspace(textIn(content.call, "at"), hasEnvironments) && {
+          label: "Open terminal",
+          icon: TerminalIcon,
+          onSelect: () => {
+            openTerminal(content.call.callId);
+          },
+        },
+    ];
+  };
+  return (
+    <ContextMenu entries={entries} render={<div ref={element} />}>
+      <LogRow
+        name={failed && !refused ? `${label}, tool call failed` : label}
+        expanded={expanded}
+        onPress={() => {
+          open.toggle(work.id);
+        }}
+        icon={<RowIcon name={refused ? "ban" : kindOf(work).icon} failed={failed} />}
+        label={
+          <p className="flex w-full min-w-0 items-baseline gap-1.5 text-sm leading-relaxed">
+            <span className="min-w-0 flex-1 truncate text-secondary-label" data-find={saysMore(work) ? "" : undefined}>
+              {thought && expanded ? (work.status === "running" ? "Thinking" : "Thought") : label}
+            </span>
+          </p>
+        }
+        trailing={
+          <>
+            {content._tag === "Call" && content.silence !== undefined && (
+              <span className="text-xs leading-6 text-muted-foreground">
+                <SilentFor silence={content.silence} />
+              </span>
+            )}
+            <RowTimestamp at={work.at} className="leading-6" />
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center",
+                !expanded &&
+                  "opacity-0 transition-opacity group-focus-within/timeline-row:opacity-100 group-hover/timeline-row:opacity-100 pointer-coarse:opacity-100",
+              )}
+            >
+              <RowChevron isOpen={expanded} />
+            </span>
+          </>
+        }
+      >
+        <Fold open={expanded}>
+          <WorkDetails work={work} />
+        </Fold>
+      </LogRow>
+    </ContextMenu>
+  );
+}

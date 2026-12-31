@@ -1,0 +1,31 @@
+import { expect, it } from "vite-plus/test";
+
+import { isWithin, levelNamed } from "./Level.ts";
+import type { Level } from "./Level.ts";
+import type { LevelId } from "./LevelId.ts";
+import type { Line } from "./Permission.ts";
+
+it("finds what is there in the place of one that was removed, and the least for one that never was", () => {
+  const [first, second, unknown] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}` as LevelId);
+  const made: ReadonlyArray<Level> = [
+    { id: first ?? "read", name: "Night", lines: [], replacedBy: second ?? null },
+    { id: second ?? "read", name: "Late", lines: [], replacedBy: "colleague" },
+  ];
+  expect(levelNamed(made, first ?? "full").name).toBe("Colleague");
+  expect(levelNamed(made, unknown ?? "full").name).toBe("Read only");
+});
+
+const FOLLOWS = ["read", "ask", "colleague", "work", "full"] as const;
+const made = (...lines: ReadonlyArray<Line>): Level => ({ ...levelNamed([], "work"), name: "Night", lines });
+const within = (other: LevelId) => FOLLOWS.filter((id) => isWithin(levelNamed([], id), levelNamed([], other)));
+it("knows which go no further than one of them", () => {
+  for (const [at, id] of FOLLOWS.entries()) {
+    expect([id, within(id)]).toEqual([id, FOLLOWS.slice(0, at + 1)]);
+  }
+  const work = levelNamed([], "work");
+  const writes = { _tag: "Tools", category: "write" } as const;
+  // Allowed anyway, but some policy may have it asked on the other.
+  expect(isWithin(made({ thing: writes, word: "allow" }), work)).toBe(false);
+  expect(isWithin(made({ thing: writes, word: "never" }), work)).toBe(true);
+  expect(isWithin(work, made({ thing: writes, word: "never" }))).toBe(false);
+});

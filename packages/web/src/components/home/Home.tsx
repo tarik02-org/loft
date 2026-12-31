@@ -1,0 +1,306 @@
+import * as Effect from "effect/Effect";
+import { onFailed } from "@loft/utils/ending";
+import type { Written } from "@loft/client/equipment/equipment";
+import { useProjectEquipping } from "@loft/client/queries/equipping";
+import { useShells } from "@loft/client/queries/terminals";
+import { knownNow } from "@loft/client/queries/together";
+import type { Instance } from "@loft/domain/Instance";
+import type * as Project from "@loft/domain/Project";
+import type * as Thread from "@loft/domain/Thread";
+import type { ZoneId } from "@loft/domain/Zone";
+import { Button } from "@loft/ui/button";
+import { useNewPlace } from "@loft/client/drafts/useNewPlace";
+import { useNewThread } from "@loft/client/drafts/useNewThread";
+import { MESSAGE } from "@loft/client/drafts/threadDrafts";
+import { useOtherThread } from "@loft/client/drafts/useThreadDrafts";
+import { BookmarkIcon, BoxesIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+import { InDraft } from "@loft/client/drafts/InDraft";
+import { useZoneForNew } from "@loft/client/finding/shownZone";
+
+import { bannersOf } from "#/components/banners/drawn.tsx";
+import { Composer } from "#/components/composer/Composer.tsx";
+import type { EditorHandle } from "#/components/editor/Editor.tsx";
+import { SkillCalls } from "#/components/editor/SkillCalls.tsx";
+import { canMention, suggested } from "@loft/client/message/mentionable";
+import { useServerSkills } from "@loft/client/message/useServerSkills";
+import type { StartPlace } from "@loft/client/choosing/environmentChoice";
+import { EquipmentMenu } from "#/components/equipment/EquipmentMenu.tsx";
+import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
+import { useMainFolders } from "@loft/client/folders/mainFolders";
+import type { MainFolders } from "@loft/client/folders/mainFolders";
+import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
+import { ModelPicker } from "#/components/models/ModelPicker.tsx";
+import { NewHead } from "#/components/phone/NewHead.tsx";
+import { useIsPhone } from "@loft/ui/useIsPhone";
+import { sendOff } from "@loft/ui/flight";
+import { cn } from "@loft/ui/utils";
+import type { Sent } from "@loft/client/message/sent";
+
+const NOTHING_GONE: ReadonlyArray<string> = [];
+
+interface HomeProps {
+  /** The draft of the thread, also before there is anything in it. */
+  readonly id: string;
+  readonly onStarted: (thread: Thread.Thread) => void;
+}
+
+interface NewHomeProps extends HomeProps {
+  readonly parentId?: Project.ProjectId | undefined;
+}
+
+/** Starts a thread: only a message is needed. */
+export const Home = (props: NewHomeProps) => (
+  <InDraft id={props.id} at={props.parentId ?? null} isBeside={false}>
+    <NewHome {...props} />
+  </InDraft>
+);
+
+function NewHome({ id, parentId, onStarted }: NewHomeProps) {
+  const forNew = useZoneForNew();
+  const { gone, place, at, name, folders, equip, say } = useNewPlace({ id, parentId, forNew });
+  return (
+    <Start
+      id={id}
+      gone={gone}
+      title="What are we doing?"
+      isWithoutTabs
+      place={place}
+      name={name}
+      canName
+      at={at}
+      onEquip={equip}
+      folders={folders}
+      onSay={say}
+      onStarted={onStarted}
+    />
+  );
+}
+
+interface BesideProps extends HomeProps {
+  readonly project: Project.Project;
+  /** Called once there is something in the draft, and a row for it on every device. */
+  readonly onBegun?: (() => void) | undefined;
+}
+
+/** Starts one more thread that shares a project's equipment and files. */
+export const HomeBeside = (props: BesideProps) => (
+  <InDraft id={props.id} at={props.project.id} isBeside onBegun={props.onBegun}>
+    <NewBeside {...props} />
+  </InDraft>
+);
+
+function NewBeside({ id, project, onStarted }: BesideProps) {
+  const { equip, say, isBusy } = useProjectEquipping(project);
+  const folders = useMainFolders(project);
+  return (
+    <Start
+      id={id}
+      title="What else?"
+      place={{ projectId: project.id }}
+      at={project}
+      project={project}
+      isBusy={isBusy}
+      onEquip={equip}
+      folders={folders}
+      onSay={say}
+      onStarted={onStarted}
+    />
+  );
+}
+
+interface StartProps extends HomeProps {
+  /** What was chosen for it and is not there any more. */
+  readonly gone?: ReadonlyArray<string>;
+  readonly title: string;
+  /** Whether it is on a page of its own, and not in a tab. */
+  readonly isWithoutTabs?: boolean;
+  readonly place: Thread.StartThread["place"];
+  /** What it has already, or will have with the first message. */
+  readonly at: Written;
+  /** None before there is one. */
+  readonly project?: Project.Project;
+  /** What one is to be called that is made with the message. */
+  readonly name?: string | undefined;
+  /** Whether it can be given one. */
+  readonly canName?: boolean;
+  readonly isBusy?: boolean;
+  readonly onEquip: (place: StartPlace & { readonly zoneId: ZoneId }) => void;
+  /** Where work begins in its environments. */
+  readonly folders: MainFolders;
+  /** Brings something in, or sends it away. */
+  readonly onSay: (instance: Instance, isHere: boolean) => void;
+}
+
+const Start = (props: StartProps) => (
+  <SkillCalls at={props.at}>
+    <StartPage {...props} />
+  </SkillCalls>
+);
+
+function StartPage({
+  id,
+  gone = NOTHING_GONE,
+  title,
+  isWithoutTabs = false,
+  place,
+  at,
+  project,
+  name,
+  canName = false,
+  isBusy = false,
+  onEquip,
+  folders,
+  onSay,
+  onStarted,
+}: StartProps) {
+  const { zoneId } = at;
+  const thread = useNewThread({ id, place, at, name, gone, onEquip });
+  const { settings, offered, choice, equipped, equip, apart, missed, isStarting } = thread;
+  const terminals = useShells(project?.id) ?? [];
+  const openSettings = useOpenSettings();
+  const other = useOtherThread(id);
+  const serverSkills = useServerSkills(at, settings);
+
+  const leavingMessage = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const composer = useRef<Pick<EditorHandle, "element">>(null);
+  const [leaving, setLeaving] = useState<Sent>();
+  const isPhone = useIsPhone();
+
+  return (
+    <div
+      data-start=""
+      className={isPhone ? "flex size-full min-h-0 flex-col" : "m-auto w-full px-(--workspace-gutter) pb-28"}
+    >
+      {isPhone && isWithoutTabs && <NewHead draft={id} />}
+      {leaving !== undefined && (
+        <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
+      )}
+      {/* Where one writes on all of the page, that says enough to who sees it. */}
+      <h1 ref={heading} className={cn("mb-6 text-center text-2xl font-semibold tracking-tight", isPhone && "sr-only")}>
+        {title}
+      </h1>
+      <div
+        ref={field}
+        inert={isStarting}
+        className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
+      >
+        <Composer
+          ref={composer}
+          isPage={isPhone}
+          draft={MESSAGE}
+          other={other}
+          projectId={project?.id}
+          zoneId={zoneId}
+          writtenIn={thread.writtenIn}
+          placeholder="Ask, or describe a task"
+          disabled={choice === undefined || isStarting}
+          model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}
+          context={
+            <>
+              <EquipmentPickers
+                value={equipped}
+                {...(canName ? { naming: { next: () => composer.current?.element() } } : {})}
+                zoneId={zoneId}
+                {...(project === undefined ? {} : { projectId: project.id })}
+                folders={folders}
+                onChange={equip}
+              />
+              <EquipmentMenu
+                at={at}
+                settings={settings}
+                isBusy={isBusy}
+                onSay={onSay}
+                onAttach={(environmentId) => {
+                  equip({ ...equipped, environmentIds: [...equipped.environmentIds, environmentId] });
+                }}
+              />
+              {missed.length > 0 && (
+                <span role="status" className="shrink-0 px-1 text-xs whitespace-nowrap text-warning-foreground">
+                  No longer available: {missed.join(", ")}
+                </span>
+              )}
+            </>
+          }
+          banners={[
+            ...(offered.models.length === 0
+              ? [
+                  {
+                    id: "models",
+                    tone: "warning" as const,
+                    icon: <BoxesIcon />,
+                    title: "No models yet",
+                    actions: (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          openSettings("apis");
+                        }}
+                      >
+                        Add a provider
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
+            ...(apart === undefined
+              ? []
+              : [
+                  {
+                    id: "apart",
+                    tone: "plain" as const,
+                    icon: <BookmarkIcon />,
+                    title: `Moved to the stash: ${apart.words}`,
+                    detail: "Not available in this thread's zone",
+                    role: "status" as const,
+                    dismiss: { label: "Dismiss", run: apart.forget },
+                  },
+                ]),
+            ...bannersOf([{ title: "Couldn't start the thread", ...thread.trouble }]),
+          ]}
+          onSuggest={(sign, query) =>
+            suggested(knownNow(), { equipment: at, project, terminals, settings }, sign, query, serverSkills.skills)
+          }
+          canMention={(mention) => canMention(knownNow(), { equipment: at }, mention)}
+          ofServers={serverSkills}
+          onSend={(message, { draft: left, lifted }) =>
+            thread
+              .send(message, {
+                left,
+                onLeave: (sent) => {
+                  if (isSeenLeaving()) {
+                    sendOff(sent.id, lifted);
+                    setLeaving(sent);
+                  }
+                },
+                handOver: (sent, started) =>
+                  Effect.suspend(() => handOverTo(sent, leavingMessage.current, field.current)).pipe(
+                    Effect.map(() => {
+                      onStarted(started);
+                    }),
+                  ),
+              })
+              .pipe(
+                onFailed(() => {
+                  // At once, also what the start itself has changed: until then nothing in the field can have the focus.
+                  flushSync(() => {
+                    setLeaving(undefined);
+                  });
+                  // It was taken from the field, where the message is again.
+                  if (document.activeElement === document.body) {
+                    composer.current?.element()?.focus();
+                  }
+                }),
+              )
+          }
+        />
+      </div>
+    </div>
+  );
+}

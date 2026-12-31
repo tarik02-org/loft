@@ -1,0 +1,191 @@
+import type { EngineSessionId } from "@loft/domain/Engine";
+import type { ProjectId } from "@loft/domain/Project";
+import { MESSAGE_KINDS } from "@loft/domain/Thread";
+import type { BranchId, ItemContent, ThreadId } from "@loft/domain/Thread";
+import type { ContextPart, PartPlace } from "@loft/domain/ThreadContext";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+
+import type { Tools } from "./Contexts.ts";
+import { ContextStore, MarkKind } from "./ContextStore.ts";
+import type { StoredPart } from "./ContextStore.ts";
+import type { LeftOut, Part } from "./part.ts";
+
+/** Something that a thread shows. */
+export interface SaidAt {
+  readonly position: number;
+  readonly kind: ItemContent["_tag"];
+  readonly at: number;
+  /** The session whose agent said it. */
+  readonly sessionId?: EngineSessionId | undefined;
+  /** What a message was sent as. */
+  readonly messageId?: string | undefined;
+  /** Of a summary. */
+  readonly keepsFrom?: number | undefined;
+}
+
+/** The conversations that contexts go by, each with a single branch. Whoever has the store writes them. */
+export interface AroundContexts {
+  readonly threads: Map<
+    ThreadId,
+    { readonly projectId: ProjectId; readonly branchId: BranchId; readonly said: ReadonlyArray<SaidAt> }
+  >;
+  /** Whose agent each session is. */
+  readonly sessions: Map<EngineSessionId, ThreadId>;
+}
+
+interface Row extends Omit<StoredPart, "size"> {
+  readonly ordinal: number;
+  readonly text: string | null;
+}
+
+const PLACES: ReadonlyArray<PartPlace> = ["instructions", "tools", "beginning", "message"];
+const isMark = Schema.is(MarkKind);
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+const sizeOf = ({ text }: Row) => (text === null ? 0 : bytesOf(text).length);
+const inOrder = (one: Row, other: Row) =>
+  PLACES.indexOf(one.place) - PLACES.indexOf(other.place) ||
+  one.ordinal - other.ordinal ||
+  (one.id < other.id ? -1 : 1);
+
+const lastOf = ({ threads }: AroundContexts, id: ThreadId | undefined) =>
+  (id && threads.get(id)?.said.at(-1)?.position) ?? 0;
+const shownBy = ({ threads }: AroundContexts, branchId: BranchId) =>
+  [...threads.values()].find((thread) => thread.branchId === branchId)?.said ?? [];
+
+/** `ContextStore` in memory. Of a transaction that fails, what it was given stays. */
+export const contextStoreTest = (around: AroundContexts) =>
+  Layer.sync(ContextStore, () => {
+    let rows: ReadonlyArray<Row> = [];
+    const forget = (isIt: (row: Row) => boolean) =>
+      Effect.sync(() => {
+        rows = rows.filter((row) => !isIt(row));
+      });
+
+    const add = (sessionId: EngineSessionId, place: PartPlace, parts: ReadonlyArray<Part | LeftOut | Tools>) =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        if (!around.sessions.has(sessionId)) {
+          return;
+        }
+        const position = lastOf(around, around.sessions.get(sessionId));
+        for (const [ordinal, part] of parts.entries()) {
+          const before = rows.find((row) => row.sessionId === sessionId && row.place === place && row.id === part.id);
+          const said = "text" in part ? part.text : null;
+          const problem = "problem" in part ? part.problem : null;
+          const isAsBefore = before !== undefined && (problem !== null || before.text === said);
+          const row: Row = {
+            sessionId,
+            place,
+            id: part.id,
+            ordinal,
+            source: part.source,
+            title: part.title,
+            // What went with an earlier message is still there when it could not be asked for now.
+            text: problem !== null && place === "message" ? (before?.text ?? null) : said,
+            isDeferred: "isDeferred" in part && part.isDeferred,
+            problem,
+            handover: part.handover ?? null,
+            position: problem !== null && before !== undefined ? before.position : position,
+            toldAt: isAsBefore ? before.toldAt : now,
+          };
+          rows = [...rows.filter((one) => one !== before), row];
+        }
+      });
+
+    return ContextStore.of({
+      all: Effect.sync(() =>
+        rows
+          .toSorted(inOrder)
+          .map((row) => Struct.omit(Object.assign({}, row, { size: sizeOf(row) }), ["ordinal", "text"])),
+      ),
+      replace: (sessionId, place, parts) =>
+        Effect.andThen(
+          forget((row) => row.sessionId === sessionId && row.place === place && !parts.some(({ id }) => id === row.id)),
+          add(sessionId, place, parts),
+        ),
+      add,
+      tell: Effect.fnUntraced(function* (sessionId, { told, leftOut, gone }) {
+        const isOf = (row: Row) => row.sessionId === sessionId && row.place === "message";
+        const isStill = ({ id }: Row) => leftOut.some((one) => one.id === id);
+        yield* forget((row) => isOf(row) && gone.includes(row.id));
+        yield* add(sessionId, "message", [...told, ...leftOut]);
+        yield* forget((row) => isOf(row) && row.text === null && !isStill(row));
+        rows = rows.map((row) => (isOf(row) && !isStill(row) ? Object.assign({}, row, { problem: null }) : row));
+      }),
+      text: (sessionId, place, id) =>
+        Effect.sync(() => {
+          const row = rows.find((one) => one.sessionId === sessionId && one.place === place && one.id === id);
+          return row === undefined || row.text === null ? undefined : bytesOf(row.text);
+        }),
+      toldFrom: (sessionId, position) =>
+        Effect.sync(() =>
+          rows
+            .filter((row) => row.sessionId === sessionId && row.place === "message" && row.position >= position)
+            .toSorted(inOrder)
+            .flatMap(({ id, source, title, text }) =>
+              text === null ? [] : [{ id, source, title, bytes: bytesOf(text) }],
+            ),
+        ),
+      lastSaid: (id) =>
+        Effect.sync(() => around.threads.get(id)?.said.findLast(({ sessionId }) => sessionId !== undefined)?.at),
+      forgetFrom: (sessionId, position) =>
+        forget((row) => row.sessionId === sessionId && row.place === "message" && row.position >= position),
+      inherit: ({ to, from, position }) =>
+        Effect.sync(() => {
+          const has = rows.filter((row) => row.sessionId === to);
+          const gets = rows.filter(
+            (row) =>
+              row.sessionId === from &&
+              (row.place === "beginning" ||
+                (row.place === "message" && row.text !== null && row.position <= position)) &&
+              !has.some((one) => one.place === row.place && one.id === row.id),
+          );
+          rows = [...rows, ...gets.map((row) => Object.assign({}, row, { sessionId: to }))];
+        }),
+      shown: (sessionId, summedUpTo) =>
+        Effect.sync(() =>
+          rows
+            .filter((row) => row.sessionId === sessionId)
+            .toSorted(inOrder)
+            .map((row): ContextPart => {
+              const { place, id, source, title, problem, handover, isDeferred, position, toldAt } = row;
+              const isSummedUp = (place === "beginning" || place === "message") && position < summedUpTo;
+              const state = isDeferred ? "deferred" : isSummedUp ? "summedUp" : "here";
+              return { place, id, source, title, size: sizeOf(row), state, problem, handover, toldAt };
+            }),
+        ),
+
+      lastPosition: (id) => Effect.sync(() => (around.threads.has(id) ? lastOf(around, id) : undefined)),
+      marks: (branchId, after) =>
+        Effect.sync(() =>
+          shownBy(around, branchId)
+            .flatMap(({ kind, position, keepsFrom = null }) =>
+              isMark(kind) && position > after ? [{ kind, position, keepsFrom }] : [],
+            )
+            .toReversed(),
+        ),
+      countSpoken: (branchId, before) =>
+        Effect.sync(
+          () =>
+            shownBy(around, branchId).filter(
+              ({ kind, position }) => (kind === "User" || kind === "Assistant") && position < before,
+            ).length,
+        ),
+      messageAt: (id, branchId, position) =>
+        Effect.sync(() => {
+          const thread = around.threads.get(id);
+          const said = shownBy(around, branchId);
+          const kinds = new Set<string>([...MESSAGE_KINDS, "Handover"]);
+          return (
+            thread && {
+              projectId: thread.projectId,
+              before: said.findLast((one) => one.position < position && kinds.has(one.kind))?.position ?? 0,
+              id: said.find((one) => one.position === position)?.messageId ?? null,
+            }
+          );
+        }),
+    });
+  });

@@ -1,0 +1,173 @@
+import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
+
+import { CommitSettings } from "./CommitSettings.ts";
+import { FileSettings } from "./FileSettings.ts";
+import { MachineSettings } from "./Retention.ts";
+import { Settings } from "./Settings.ts";
+import { UpdateSettings } from "./Update.ts";
+
+// What a person has changed of settings, and nothing of what they only saw: others may have changed that meanwhile.
+
+const { fields } = Settings;
+/** What the place says from now on; `null` for nothing more. */
+const said = <S extends Schema.Constraint>({ schema }: { readonly schema: S }) =>
+  Schema.optionalKey(Schema.NullOr(schema));
+/** The same for each name that is changed. */
+const saidOfNames = <K extends Schema.Record.Key, V extends Schema.Constraint>({
+  schema,
+}: {
+  readonly schema: { readonly key: K; readonly value: V };
+}) => Schema.optionalKey(Schema.Record(schema.key, Schema.NullOr(schema.value)));
+
+/**
+ * Those of which each name is changed by itself. The fields of one that has some are its names too, and each has its
+ * line here, or this does not compile.
+ */
+const named = {
+  handoverOptions: saidOfNames(fields.handoverOptions),
+  providers: saidOfNames(fields.providers),
+  engines: saidOfNames(fields.engines),
+  modelSettings: saidOfNames(fields.modelSettings),
+  plugins: saidOfNames(fields.plugins),
+  pluginOptions: saidOfNames(fields.pluginOptions),
+  equipment: saidOfNames(fields.equipment),
+  mains: saidOfNames(fields.mains),
+  notifications: saidOfNames(fields.notifications),
+  commits: Schema.optionalKey(
+    Schema.Struct({
+      name: said(CommitSettings.fields.name),
+      email: said(CommitSettings.fields.email),
+      key: said(CommitSettings.fields.key),
+    } satisfies Record<keyof CommitSettings, unknown>),
+  ),
+  machines: Schema.optionalKey(
+    Schema.Struct({
+      coolAfterMinutes: said(MachineSettings.fields.coolAfterMinutes),
+      archiveAfterDays: said(MachineSettings.fields.archiveAfterDays),
+      deleteAfterDays: said(MachineSettings.fields.deleteAfterDays),
+      longestRunHours: said(MachineSettings.fields.longestRunHours),
+      atOnce: said(MachineSettings.fields.atOnce),
+    } satisfies Record<keyof MachineSettings, unknown>),
+  ),
+  files: Schema.optionalKey(
+    Schema.Struct({
+      keepDays: said(FileSettings.fields.keepDays),
+      copyUpToMb: said(FileSettings.fields.copyUpToMb),
+      cleanThreadsAfterDays: said(FileSettings.fields.cleanThreadsAfterDays),
+    } satisfies Record<keyof FileSettings, unknown>),
+  ),
+  updates: Schema.optionalKey(
+    Schema.Struct({
+      mode: said(UpdateSettings.fields.mode),
+      kinds: said(UpdateSettings.fields.kinds),
+      from: said(UpdateSettings.fields.from),
+      credential: said(UpdateSettings.fields.credential),
+    } satisfies Record<keyof UpdateSettings, unknown>),
+  ),
+};
+
+/** Each setting has its line here or above, or this does not compile. */
+export const SettingsChange = Schema.Struct({
+  instructions: said(fields.instructions),
+  model: said(fields.model),
+  effort: said(fields.effort),
+  subagentModel: said(fields.subagentModel),
+  smallModel: said(fields.smallModel),
+  imageModel: said(fields.imageModel),
+  handover: said(fields.handover),
+  restrictions: said(fields.restrictions),
+  limits: said(fields.limits),
+  settleAfterDays: said(fields.settleAfterDays),
+  settleWhenDone: said(fields.settleWhenDone),
+  settleDoneAfterHours: said(fields.settleDoneAfterHours),
+  level: said(fields.level),
+  eventWakesPerMinute: said(fields.eventWakesPerMinute),
+  eventWakesPerHour: said(fields.eventWakesPerHour),
+  startedAtOnce: said(fields.startedAtOnce),
+  isQuiet: said(fields.isQuiet),
+  template: said(fields.template),
+  approver: said(fields.approver),
+  approverInstructions: said(fields.approverInstructions),
+  unanswered: said(fields.unanswered),
+  repositories: said(fields.repositories),
+  glance: said(fields.glance),
+  panels: said(fields.panels),
+  ...named,
+} satisfies Record<keyof Settings, unknown>);
+export type SettingsChange = typeof SettingsChange.Type;
+
+export const ZoneChange = Schema.Struct({
+  name: Schema.optionalKey(Schema.NonEmptyString),
+  /** The one that was the usual one is not any more. */
+  isUsual: Schema.optionalKey(Schema.Literal(true)),
+  settings: Schema.optionalKey(SettingsChange),
+});
+export type ZoneChange = typeof ZoneChange.Type;
+
+const isNamed = (key: string): boolean => Object.hasOwn(named, key);
+
+type Values = Readonly<Record<string, unknown>>;
+const keysOf = (...all: ReadonlyArray<Values>) => new Set(all.flatMap(Object.keys));
+const isRecord = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
+const namesIn = (value: unknown): Values => (isRecord(value) ? value : {});
+
+/** By an empty text, list or object a place says nothing, as without any. */
+const saysNothing = (value: unknown): boolean =>
+  value === undefined ||
+  value === "" ||
+  (typeof value === "object" && value !== null && Object.keys(value).length === 0);
+
+/** What a person says of some settings; `undefined` for nothing more, where the settings can do without. */
+export type Saying<All extends object> = {
+  readonly [Key in keyof All]?: All[Key] | (object extends Pick<All, Key> ? undefined : never);
+};
+
+/**
+ * Settings, or what one of them has of several, once a person says something else of some: a place that says nothing
+ * of one has no key for it. All others stay, also those that nobody here knows.
+ */
+export function withSaid<All extends object>(all: All, change: Saying<All>): All {
+  const left = Object.entries({ ...all, ...change }).filter(
+    ([key, value]) => !(Object.hasOwn(change, key) && saysNothing(value)),
+  );
+  // SAFETY: these are fields of both, and what is gone may be left out of settings.
+  return Object.fromEntries(left) as All;
+}
+
+/** The values that are not as they were; `null` for those that are gone. */
+const differing = (shown: Values, wanted: Values): Values =>
+  Object.fromEntries(
+    [...keysOf(shown, wanted)].flatMap((key) =>
+      Equal.equals(shown[key], wanted[key]) ? [] : [[key, wanted[key] ?? null]],
+    ),
+  );
+const replaced = (before: Values, change: Values): Values =>
+  Object.fromEntries(Object.entries({ ...before, ...change }).filter(([, value]) => value !== null));
+
+/** What a person has changed who was shown some settings and wants others. */
+export function changeOf(shown: Settings, wanted: Settings): SettingsChange {
+  const change = Object.entries(differing(shown, wanted)).flatMap(([key, value]) => {
+    if (!isNamed(key)) {
+      return [[key, value]];
+    }
+    const names = differing(namesIn(Object.entries(shown).find(([one]) => one === key)?.[1]), namesIn(value));
+    return Object.keys(names).length === 0 ? [] : [[key, names]];
+  });
+  // SAFETY: each key of settings has its value, or what is changed of that, as the schema above says.
+  return Object.fromEntries(change) as SettingsChange;
+}
+
+/** The settings after a change. A place that says nothing about a setting has no key for it. */
+export function changedBy(settings: Settings, change: SettingsChange): Settings {
+  const before: Values = settings;
+  const next = Object.entries(change).map(([key, value]) => {
+    if (!isNamed(key) || value === null) {
+      return [key, value];
+    }
+    const names = replaced(namesIn(before[key]), namesIn(value));
+    return [key, Object.keys(names).length === 0 ? null : names];
+  });
+  // SAFETY: as in `changeOf`, without those that say nothing.
+  return replaced(settings, Object.fromEntries(next));
+}

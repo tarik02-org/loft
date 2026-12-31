@@ -1,0 +1,121 @@
+import { agent, openApp, user } from "./app.ts";
+import { coding } from "./runningPlugin.ts";
+import { Refused } from "./standInServer.ts";
+
+import { CredentialRef } from "@loft/domain/Credential";
+import { PluginId } from "@loft/domain/Plugin";
+import { ProjectId } from "@loft/domain/Project";
+import { ApertureRpcs } from "@loft/plugin-aperture/ApertureRpcs";
+import { ApertureProblem, BrowserId, ServerId } from "@loft/plugin-aperture/Browser";
+import type { Browser } from "@loft/plugin-aperture/Browser";
+import { flushSync } from "react-dom";
+import { beforeAll, expect, it } from "vite-plus/test";
+
+// A link to a session of Aperture opens here, whoever has made that.
+
+const AT = "https://aperture.example.com";
+const server = {
+  id: ServerId.make("home"),
+  name: "aperture/home",
+  address: AT,
+  credential: CredentialRef.make("loft/aperture"),
+  account: "mira",
+  place: null,
+};
+const browser = (sessionId: string): Browser => ({
+  id: BrowserId.make(`browser-${sessionId}`),
+  serverId: server.id,
+  projectId: ProjectId.make("project of tides"),
+  sessionId,
+  label: `The ${sessionId}`,
+  isMade: false,
+  goes: false,
+});
+
+let browsers: ReadonlyArray<Browser> = [browser("known")];
+let attached: ReadonlyArray<unknown> = [];
+let app: Awaited<ReturnType<typeof openApp>>;
+beforeAll(async () => {
+  app = await openApp(["tides"], (loft) => {
+    loft.answer("plugins.watch", () => [[{ ...coding, id: PluginId.make("aperture"), name: "Aperture" }]]);
+    loft.answerFor("aperture", ApertureRpcs, {
+      servers: () => [server],
+      browsers: () => browsers,
+      tabs: () =>
+        browsers.map(({ id }) => ({ id, tab: 3, title: "Tide tables", url: "https://tides.example/", isOpen: true })),
+      attach: (wanted) => {
+        attached = [...attached, wanted];
+        if (wanted.sessionId === "gone") {
+          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "session not found" }));
+        }
+        const made = browser(wanted.sessionId);
+        browsers = [...browsers, made];
+        return made;
+      },
+      lastTab: ({ id }) => ({ id, tab: 3 }),
+    });
+  });
+  app.say("tides", "idle", [
+    user("Where are they?"),
+    agent(
+      [
+        `[this session](${AT}/-/sessions/fresh)`,
+        `[that tab](${AT}/n/node/sessions/known/?tab=3)`,
+        `[an old one](${AT}/-/sessions/gone)`,
+        `[all of them](${AT}/-/sessions)`,
+        "[another](https://elsewhere.example.com/-/sessions/fresh)",
+      ].join("\n\n"),
+    ),
+  ]);
+  await app.open("tides");
+  await app.until("the links", () => link("this session")?.hasAttribute("data-opens-here") === true);
+});
+
+const link = (words: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>("main a")].find(({ textContent }) => textContent === words);
+/** Presses it, and answers whether that is left to the browser. */
+const press = (words: string, keys: MouseEventInit = {}) => {
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...keys });
+  let isLeft = false;
+  const look = (seen: Event) => {
+    isLeft = !seen.defaultPrevented;
+    // Else the page of the tests would leave for it.
+    seen.preventDefault();
+  };
+  window.addEventListener("click", look, { once: true });
+  flushSync(() => {
+    link(words)?.dispatchEvent(event);
+  });
+  window.removeEventListener("click", look);
+  return isLeft;
+};
+
+it("opens one that Loft did not have in a tab, for this project", async () => {
+  expect(press("this session", { ctrlKey: true })).toBe(true);
+  expect(attached).toEqual([]);
+  expect(press("this session")).toBe(false);
+  await app.until("the tab of it", () => app.tabs().some((words) => words.includes("Tide tables")));
+  // A tab that comes to the front may ask once more, which is the same to the server.
+  expect(new Set(attached.map((one) => JSON.stringify(one)))).toEqual(
+    new Set([JSON.stringify({ projectId: "project of tides", serverId: "home", sessionId: "fresh", goes: false })]),
+  );
+});
+
+it("opens the tab that is said of one that the project has, and attaches nothing", async () => {
+  const [before, tabs] = [attached.length, app.tabs().length];
+  expect(press("that tab")).toBe(false);
+  await app.until("one tab more", () => app.tabs().length === tabs + 1);
+  await app.until("its page", () => app.tabs().filter((words) => words.includes("Tide tables")).length === 2);
+  expect(attached).toHaveLength(before);
+});
+
+it("says of one that is gone that it is, and has the way outside", async () => {
+  press("an old one");
+  await app.until("the word", () => document.body.textContent.includes("This browser no longer exists in Aperture."));
+  expect(link("Open in browser")?.href).toBe(`${AT}/-/sessions/gone`);
+});
+
+it("leaves other pages of Aperture, and Apertures that are not connected, to the browser", () => {
+  expect(press("all of them")).toBe(true);
+  expect(press("another")).toBe(true);
+});

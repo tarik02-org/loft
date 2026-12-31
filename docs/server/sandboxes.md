@@ -1,0 +1,114 @@
+# Sandboxes and the server itself
+
+Agents need somewhere to run commands. As whoever runs the server, you can offer two places besides [your servers and computers](../guide/environments.md): sandboxes, and the machine that Loft runs on.
+
+## A server for sandboxes
+
+Sandboxes are small virtual machines, made with [microsandbox](https://github.com/superradcompany/microsandbox). They run on a Linux server, on [a Mac](#on-a-mac), or on [a computer with Windows](#on-a-computer-with-windows).
+
+A Linux server needs
+
+- KVM: `/dev/kvm` exists, and your user may use it. On most systems that means being in the group `kvm`,
+- glibc 2.28 or newer, and systemd,
+- enough memory for the sandboxes that are awake at the same time.
+
+It can be the machine Loft runs on, but not Loft's own container. It doesn't have to be reachable from Loft: the server calls Loft.
+
+**Add it** on the page **Environments**, under **Sandbox providers**. There are two ways:
+
+- **On an environment you have**, over SSH: choose it. Loft checks that it has what's needed, says what's missing, and runs the command itself. It never uses `sudo` and changes no groups. Agents in that environment run as the same user as the sandboxes, so they can get at them. If the program would stop when that user signs out, the dialog shows the command that prevents it, for an administrator.
+- **On another server**, or a computer with Loft Link, whose rules don't allow this: run the command it shows as the user who will own the sandboxes, not as root. The command works once and for ten minutes.
+
+This installs a small program, Loft Microsandbox, as a service of this user, in `~/.loft-microsandbox`. Loft downloads microsandbox itself, checks it, and passes it on. In a network without internet access, set **Download from** on the plugin's page in **Settings → Plugins** to a mirror.
+
+### On a Mac
+
+Your own Mac can run sandboxes while you work at it. It needs Apple silicon, and nothing has to be installed or turned on first. Run the same command as on a Linux server, in the Terminal.
+
+**It starts when you sign in**, and ends when you sign out. It calls Loft itself, so nothing has to reach the Mac.
+
+**Your own programs go first.** Sandboxes run at a lower priority. Those that are awake have at most half of the Mac's CPUs and memory together, and no new one is created when less than 20 GB of the disk are free. Change that under **Limits…** in the menu of the server's row.
+
+**When the Mac shuts down, restarts or you sign out**, the sandboxes are stopped. Their files stay, but programs in them end, and what was written in the last few seconds may be lost. They start again when an agent needs them.
+
+A few things are different from Linux:
+
+- **Images have to be made for arm64.** One that is there only for x86 doesn't start.
+- A sandbox keeps the memory it has once used until it sleeps or stops.
+
+### On a computer with Windows
+
+Your own PC can run sandboxes while you work at it. It needs
+
+- Windows 11 on x64,
+- the Windows Hypervisor Platform. If it's off, the command says so, and shows what an administrator has to run once to turn it on. Windows then wants a restart.
+
+Run the command for PowerShell from the same dialog, not as an administrator. Type a folder there first if your user's drive has little room: `G:\Loft`, for example. Only you, the system and administrators can open it.
+
+**It starts when you sign in to Windows**, and ends when you sign out. It calls Loft itself, so nothing has to reach the PC.
+
+**Your own programs go first.** Sandboxes run at a lower priority, for the processor and the disk. Those that are awake have at most half of the PC's CPUs and memory together, and no new one is created when less than 20 GB of the drive are free. Change that under **Limits…** in the menu of the server's row. If there isn't enough left, no other sandbox wakes up until one goes to sleep.
+
+**When Windows shuts down, restarts or you sign out**, the sandboxes are stopped first. Their files stay, but programs in them end. They start again when an agent needs them. If the PC loses power, what wasn't written to the disk yet is lost.
+
+A few things are different from Linux:
+
+- Windows reserves all of a sandbox's memory when it starts, even if the sandbox uses little. So more memory for a sandbox means a restart.
+- A larger disk means a restart, too.
+
+## Templates
+
+A template says what a sandbox is made from. Create one on the page **Environments**:
+
+| Field                   |                                                                 |
+| ----------------------- | --------------------------------------------------------------- |
+| **Image**               | any container image with `bash`, `tar` and `gzip`               |
+| **CPU**, **Memory, GB** | for each sandbox                                                |
+| **Disk, GB**            | the largest it can get; only what is written takes room         |
+| **Setup script**        | runs in every new sandbox, and in one restored from the archive |
+| **Folders to archive**  | all that is kept when a sandbox is archived                     |
+| **Own times**           | when it sleeps, and when it is archived and deleted             |
+
+Sandboxes that exist stay as they are when you change a template. [Update them one by one](../guide/environments.md#sandboxes).
+
+### Follow a tag
+
+A tag such as `nightly` or `26-trixie` moves to a newer image now and then. Turn on **Follow** below the image, and Loft keeps the template at the image that the tag means now, by its digest. So all sandboxes from it are the same, and it shows which build that is.
+
+Loft asks the registry every six hours. A newer image is then in **Settings → Updates**, and **Update** puts it into the template. With **Install automatically** for **Sandbox templates**, Loft does that itself. Sandboxes that exist stay as they are.
+
+To go back to an older image, turn **Follow** off and enter its tag.
+
+### Private registries
+
+For an image in a private registry, add a login to the [keychain](../guide/keychain.md) with the registry as its site, such as `ghcr.io`.
+
+At first, three sandboxes can be awake at once. Change this under **Awake at once** in **Settings → General**.
+
+## Limits of a server
+
+A sandbox can have all the processors and memory its server has. To allow less, open the menu of the server's row under **Sandbox providers** and choose **Limits…**. An empty field means no limit but the server's own.
+
+The limits hold for templates, for new sandboxes, and when somebody changes a size. A sandbox that already has more keeps it.
+
+On a Mac or a computer with Windows, the same dialog says what all sandboxes may have together. When the drive or that share is almost full, the server's row says so.
+
+## Update or remove a server
+
+The program works with newer versions of Loft for as long as both understand each other. **Settings → Updates** says when there is a newer one, and **Update** installs it. If the new one doesn't start, or can't connect within a minute, the one before is back, and the row says why. Sandboxes and the commands in them keep running meanwhile.
+
+An older program that can't do that yet, or one that Loft has no signature for, has the command to run on the server there instead.
+
+**Turn off**, in the menu of its row, leaves everything there as it is. Sandboxes don't age while their server is off or away. The row says since when a server hasn't answered. Agents that need it are woken one after another once it's back.
+
+**Remove…** deletes the program and all its data on the server, so delete its sandboxes first. If the server is away, the program stays there. Then run it there with `remove`, which also deletes every sandbox. The command that installed it has printed how.
+
+## Agents on the server itself
+
+Set `LOFT_LOCAL_ENVIRONMENT=true`, and agents can work on the machine or in the container that Loft runs in. It appears as the environment `local`.
+
+**Only do this if you'd give agents everything Loft has.** What runs there can read Loft's variables, its database and `secrets.key`.
+
+In the container, commands run as the user `node`, without root, with Bash, Git, SSH, curl and Node.js. For more, build an image `FROM` Loft's. Only `/home/node` is kept when the container is replaced, and commands end when Loft restarts.
+
+To use the machine that runs the container, add it as a server over SSH instead.

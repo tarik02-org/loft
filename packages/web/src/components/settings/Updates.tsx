@@ -1,0 +1,331 @@
+import { useGeneralSettings } from "@loft/client/queries/settings";
+import { useTitleOf } from "@loft/client/queries/broughtThreads";
+import {
+  useDeveloperMode,
+  useGoBack,
+  useSayOfUpdates,
+  useUpdatables,
+  useUpdateState,
+} from "@loft/client/queries/updates";
+import { credentialNameOf } from "@loft/domain/Credential";
+import { withSaid } from "@loft/domain/SettingsChange";
+import type { Saying } from "@loft/domain/SettingsChange";
+import { settingsParts } from "@loft/domain/SettingsPart";
+import { LOFT_ITSELF } from "@loft/domain/Updatable";
+import type { UpdatableKind } from "@loft/domain/Updatable";
+import { describeSource, usualSource } from "@loft/domain/Update";
+import type { UpdateSettings, UpdateSource } from "@loft/domain/Update";
+import type { UpdateState } from "@loft/domain/UpdateState";
+import { useCredentialField } from "@loft/plugin/kit/CredentialField";
+import { Button } from "@loft/ui/button";
+import { DialogPresence, FormDialog, Modal } from "@loft/ui/dialogs";
+import { answerOf } from "@loft/utils/answering";
+import { Field, OneOf, text } from "@loft/ui/fields";
+import { Problem, State, Unread } from "@loft/ui/notes";
+import { Select } from "@loft/ui/select";
+import { SettingsOutline } from "@loft/ui/SettingsOutline";
+import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { Switch } from "@loft/ui/switch";
+import { Link } from "@tanstack/react-router";
+import { DownloadIcon } from "lucide-react";
+import { useState } from "react";
+
+import type { OwnPage } from "#/components/frame/page.ts";
+import { noteStarted } from "#/connection/mayReload.ts";
+import { ProofForm } from "#/components/settings/ProofForm.tsx";
+import { UpdatableList } from "#/components/settings/UpdatableList.tsx";
+
+const PARTS = settingsParts({
+  updates: { title: "Updates", words: "newer version check update now install all plugins loft link sandbox server" },
+  loft: { title: "Loft" },
+  build: { title: "Agent's build", words: "own custom build go back published version thread" },
+  mode: { title: "When there is a newer version", words: "automatic self update tell off" },
+  from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
+  developer: { title: "Developer mode", words: "unsigned signed agents build run_build add_plugin plugins own" },
+});
+
+const MODES = [
+  ["off", "Off"],
+  ["tell", "Notify me"],
+  ["itself", "Install automatically"],
+] as const;
+const SOURCES = { Stable: "Stable", Nightly: "Nightly", Address: "An address" } as const;
+
+const OPENS =
+  "Agents may replace Loft and add plugins, signed or not. What they install can read all your credentials.";
+
+const nameOf = (source: UpdateSource) => (source._tag === "Address" ? source.url : SOURCES[source._tag]);
+
+function Updates() {
+  const { shown, changed, problem } = useGeneralSettings();
+  const { data: state, error } = useUpdateState({ isLookedAt: true });
+  const [choosing, setChoosing] = useState(false);
+  const all = useUpdatables({ isLookedAt: true });
+  if (state === undefined || all.data === undefined) {
+    const why = error ?? all.error;
+    return why === null ? <SettingsOutline sections={[{ count: 4, hasDetail: true }]} /> : <Unread error={why} />;
+  }
+  const { version, canUpdate, isUpdating, build, isDeveloperMode } = state;
+  const { updates = {} } = shown;
+  const { credential } = updates;
+  const from = updates.from ?? usualSource(build?.published ?? version);
+  const saying = (said: Saying<UpdateSettings>) => withSaid(shown, { updates: withSaid(updates, said) });
+  const kinds = all.data.kinds.filter(({ id }) => canUpdate || id !== LOFT_ITSELF);
+  return (
+    <>
+      <Problem error={problem} />
+      <UpdatableList part={PARTS.updates} things={all.data.things} />
+      {kinds.length > 0 && <Modes kinds={kinds} isPaused={build?.isApp === false} />}
+      <SettingsSection
+        {...PARTS.loft}
+        {...(canUpdate || build !== null
+          ? {}
+          : { description: "It was started without its launcher, so it can't update itself." })}
+      >
+        {build !== null && <BuildRow build={build} isUpdating={canUpdate && isUpdating} />}
+        {canUpdate && (
+          <SettingsRow
+            {...PARTS.from}
+            state={
+              <span className="truncate text-xs text-muted-foreground">
+                {[nameOf(from), ...(credential === undefined ? [] : [credentialNameOf(credential)])].join(", ")}
+              </span>
+            }
+            onOpen={() => {
+              setChoosing(true);
+            }}
+          />
+        )}
+        <DeveloperRow isOn={isDeveloperMode} />
+      </SettingsSection>
+      <DialogPresence>
+        {choosing ? (
+          <SourceDialog
+            from={from}
+            credential={credential}
+            onSave={(said) => changed(saying(said))}
+            onClose={() => {
+              setChoosing(false);
+            }}
+          />
+        ) : undefined}
+      </DialogPresence>
+    </>
+  );
+}
+
+interface ModesProps {
+  readonly kinds: ReadonlyArray<UpdatableKind>;
+  /** A build of an agent stays until a person says otherwise. */
+  readonly isPaused: boolean;
+}
+
+/** What becomes of newer versions, for each kind of things. */
+function Modes({ kinds, isPaused }: ModesProps) {
+  const say = useSayOfUpdates();
+  return (
+    <SettingsSection {...PARTS.mode}>
+      {kinds.map(({ id, title, mode: kept, isByHand }) => {
+        const mode = say.isPending && say.variables.kind === id ? say.variables.mode : kept;
+        return (
+          <SettingsRow
+            key={id}
+            id={null}
+            title={title}
+            description={
+              id === LOFT_ITSELF && isPaused && mode === "itself"
+                ? "Paused while an agent's build is running"
+                : undefined
+            }
+            control={
+              <Select<UpdatableKind["mode"]>
+                aria-label={title}
+                value={mode}
+                options={[
+                  ...(mode === "varies" ? [["varies", "Varies"] as const] : []),
+                  ...MODES.filter(([one]) => one !== "itself" || isByHand !== true),
+                ]}
+                onChange={(next) => {
+                  if (next !== "varies") {
+                    say.mutate({ kind: id, mode: next }, { failed: "Couldn't save your choice" });
+                  }
+                }}
+              />
+            }
+          />
+        );
+      })}
+    </SettingsSection>
+  );
+}
+
+/** Whether agents may do more to Loft itself. It is turned on by a person who shows that it is them. */
+function DeveloperRow({ isOn }: { readonly isOn: boolean }) {
+  const turn = useDeveloperMode();
+  const [isAsking, setIsAsking] = useState(false);
+  const close = () => {
+    setIsAsking(false);
+  };
+  return (
+    <>
+      <SettingsRow
+        {...PARTS.developer}
+        description={OPENS}
+        control={
+          <Switch
+            size="sm"
+            aria-label={PARTS.developer.title}
+            checked={isOn}
+            disabled={turn.isPending}
+            onCheckedChange={(next) => {
+              if (next) {
+                setIsAsking(true);
+              } else {
+                turn.mutate(undefined, { failed: "Couldn't turn off developer mode" });
+              }
+            }}
+          />
+        }
+      />
+      <DialogPresence>
+        {isAsking ? (
+          <Modal onClose={close}>
+            <ProofForm
+              title="Turn on developer mode?"
+              description={OPENS}
+              action="Turn on"
+              onProof={(proof) => turn.mutateAsync(proof)}
+              onSaved={close}
+              onCancel={close}
+            />
+          </Modal>
+        ) : undefined}
+      </DialogPresence>
+    </>
+  );
+}
+
+interface BuildRowProps {
+  readonly build: NonNullable<UpdateState["build"]>;
+  /** Whether another version is on its way, which may be the one that it goes back to. */
+  readonly isUpdating: boolean;
+}
+
+/** What an agent has made and runs now, and the way back from it. */
+function BuildRow({ build, isUpdating }: BuildRowProps) {
+  const goBack = useGoBack();
+  const title = useTitleOf(build.threadId);
+  return (
+    <SettingsRow
+      {...PARTS.build}
+      state={build.isOverSigned ? <State tone="warning">Not signed</State> : undefined}
+      description={
+        <>
+          <p>
+            {describeSource(build)}
+            {build.isApp && " · only the app"}
+          </p>
+          <p>{build.what}</p>
+          From{" "}
+          <Link
+            to="/threads/$threadId"
+            params={{ threadId: build.threadId }}
+            search={{ settings: undefined, row: undefined }}
+            className="text-foreground underline underline-offset-2"
+          >
+            {title ?? "a thread"}
+          </Link>
+        </>
+      }
+      control={
+        <Button
+          size="xs"
+          variant="outline"
+          title={`Go back to ${build.isApp ? "the app of " : ""}${build.published}`}
+          isBusy={goBack.isPending || isUpdating}
+          onClick={() => {
+            noteStarted();
+            goBack.mutate(undefined, {
+              failed: "Couldn't go back to the previous version",
+              // This page is what they want to leave. With another server, it finds out itself whether it fits.
+              ...(build.isApp
+                ? {
+                    onSuccess: () => {
+                      window.location.reload();
+                    },
+                  }
+                : {}),
+            });
+          }}
+        >
+          {build.isOverSigned ? "Back to signed version" : "Go back"}
+        </Button>
+      }
+    />
+  );
+}
+
+interface SourceDialogProps {
+  readonly from: UpdateSource;
+  readonly credential: UpdateSettings["credential"];
+  readonly onSave: (said: Saying<UpdateSettings>) => Promise<unknown>;
+  readonly onClose: () => void;
+}
+
+function SourceDialog({ from, credential, onSave, onClose }: SourceDialogProps) {
+  const [chosen, setChosen] = useState(from._tag);
+  const token = useCredentialField({
+    label: "Credential",
+    hint: "Only for private releases. A connected GitHub account works too.",
+    none: "None",
+    before: credential,
+    kinds: ["secret", "oauth"],
+    ways: [],
+    name: "updates",
+    purpose: "Checks for new versions of Loft",
+  });
+  return (
+    <FormDialog
+      title="Update channel"
+      onClose={onClose}
+      onSubmit={(form) => {
+        const source: UpdateSource =
+          chosen === "Address" ? { _tag: chosen, url: text(form, "url").replace(/\/+$/, "") } : { _tag: chosen };
+        return token.save(
+          form,
+          (ref) => answerOf(() => onSave({ from: source, credential: ref })),
+          () => answerOf(() => onSave({ from: source, credential: undefined })),
+        );
+      }}
+    >
+      <OneOf
+        label="Channel"
+        options={(["Stable", "Nightly", "Address"] as const).map((id) => ({ id, name: SOURCES[id] }))}
+        value={chosen}
+        onChange={setChosen}
+      />
+      {chosen === "Address" && (
+        <Field
+          label="Address"
+          name="url"
+          required
+          type="url"
+          pattern="https?://.+"
+          title="The folder with bundle.json, such as https://example.com/loft"
+          placeholder="https://example.com/loft"
+          defaultValue={from._tag === "Address" ? from.url : undefined}
+        />
+      )}
+      {token.field}
+    </FormDialog>
+  );
+}
+
+export const updatesPage: OwnPage = {
+  name: "updates",
+  title: "Updates",
+  icon: DownloadIcon,
+  words: "loft upgrade new version release",
+  parts: [PARTS.updates, PARTS.mode, PARTS.loft, PARTS.build, PARTS.from, PARTS.developer],
+  body: Updates,
+};

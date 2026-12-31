@@ -1,0 +1,30 @@
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type * as Option from "effect/Option";
+
+import type { Server } from "./address.ts";
+import type { Shown } from "./contract.ts";
+import type { OpenWindow } from "./electron/ElectronWindow.ts";
+import type { Link } from "./link.ts";
+
+export interface OwnPageOptions extends Partial<Pick<Shown, "failed" | "offered">> {
+  /** Where to go once the server is open. */
+  readonly next?: Link | undefined;
+}
+
+/** The shell's own page: which server to open, or why one could not be. There is one at most. */
+export class OwnPage extends Context.Service<
+  OwnPage,
+  {
+    /** Serves the pages from the shell's files. Once Electron is ready. */
+    readonly serve: Effect.Effect<void>;
+    /** Shows it anew, in place of the one that is there. */
+    readonly open: (options?: OwnPageOptions) => Effect.Effect<void>;
+    readonly window: Effect.Effect<Option.Option<OpenWindow>>;
+    /** What the page with these contents is to show; nothing if it is another one's. */
+    readonly shownTo: (contents: number) => Effect.Effect<Option.Option<Shown>>;
+    /** Where the person was going as they were asked for a server, if it is this one. */
+    readonly nextIn: (server: Server) => Effect.Effect<Link | undefined>;
+    readonly close: Effect.Effect<void>;
+  }
+>()("@loft/desktop/OwnPage") {}

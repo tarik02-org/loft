@@ -1,0 +1,466 @@
+import type { Environment } from "@loft/domain/Environment";
+import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
+import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import { expect, layer } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+
+import { Blobs } from "../src/blobs/Blobs.ts";
+import { StorageStore } from "../src/blobs/StorageStore.ts";
+import { Machines } from "../src/machines/Machines.ts";
+import {
+  endMachines,
+  arrived,
+  awake,
+  bringProvider,
+  folders,
+  inside,
+  KEEPS_DISK,
+  later,
+  machine,
+  made,
+  using,
+} from "./support/kits/machinery.ts";
+import { broken } from "./support/kits/bytesHere.ts";
+import { anotherHere, bucketHere, inServerHere, MachinesHere, MachinesPlace } from "./support/kits/machinesHere.ts";
+import { keepIn } from "./support/kits/storageKit.ts";
+
+endMachines();
+
+// What becomes of a machine and of what is in it, on the way to its archive and back. That commands of agents use a
+// machine as `using` does is in `agentsInMachines.test.ts`.
+
+/** All that is stored of a machine. */
+const storedOf = Effect.fnUntraced(function* ({ id }: Environment) {
+  const blobs = yield* Blobs;
+  return yield* blobs.at(yield* blobs.fresh).list(`machines/${id}/`);
+});
+
+/** A `tar` that says it is another one, and whose archives may be cut off, as on a disk that is full. */
+const strangeTar = ({ version, exit, isCut }: { version: string; exit: number; isCut: boolean }) => `#!/bin/sh
+PATH=/usr/bin:/bin; export PATH
+case "$1" in
+  --version) echo "${version}";;
+  -czf) tar "$@" || exit 9
+    ${isCut ? 'head -c 60 "$2" > "$2.cut" && mv "$2.cut" "$2"' : ":"}
+    exit ${exit};;
+  *) exec tar "$@";;
+esac
+`;
+
+/** Lets a provider go on only when it is told to, and says when it has come there. */
+const gate = Effect.gen(function* () {
+  const [reached, opened] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+  return {
+    reached: Deferred.await(reached),
+    open: Deferred.succeed(opened, undefined),
+    pass: Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(opened)),
+  };
+});
+/**
+ * Somebody comes to a machine that is on its way elsewhere. They have to wait until `go` lets it arrive, and answer
+ * with what was there when they could begin.
+ */
+const cameTo = Effect.fnUntraced(function* <E>(of: Parameters<typeof made>[0], box: Environment, go: Effect.Effect<E>) {
+  const coming = yield* Effect.forkScoped(using(box, made(of)));
+  const during = yield* machine(box.id).pipe(
+    waitUntil(`somebody to need machine ${box.id}`, (now) => now?.wanted === "hot"),
+  );
+  const isEarly = coming.pollUnsafe() !== undefined;
+  yield* go;
+  return { during, isEarly, found: yield* Fiber.join(coming).pipe(waitFor("who came to begin")) };
+});
+
+layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machine and its archive", (it) => {
+  it.effect("keeps the folders of a machine, and has them back in a new one", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box } = yield* awake(of, {
+        folders: ["~/work", "~/data files"],
+        setup: "echo again >> ~/setups; [ -e ~/work/log ] && cp ~/work/log ~/seen-by-setup; true",
+      });
+      yield* inside(
+        of,
+        box,
+        [
+          "cd ~/work; echo text > log; mkdir -p deep/er; printf '#!/bin/sh\\necho ran' > deep/er/tool; chmod +x deep/er/tool",
+          "ln -s log link; echo x > '-odd name'; head -c 9000000 /dev/urandom > big; cp log ~/outside",
+          "echo two > ~/'data files'/one",
+        ].join("\n"),
+      );
+      const before = yield* inside(of, box, "cd ~/work; cksum big");
+      yield* later("16 minutes");
+      yield* arrived(box.id, "cold");
+      yield* later("4 days");
+      const archived = yield* arrived(box.id, "archived");
+      expect(archived).toMatchObject({ problem: null, next: { state: "deleted" } });
+      expect(archived?.archive?.size).toBeGreaterThan(9_000_000);
+      expect(yield* made(of)).toEqual([]);
+      // Two parts of 8 MB at most, and the small folder.
+      expect(yield* storedOf(box)).toHaveLength(3);
+
+      const after = yield* using(
+        box,
+        inside(
+          of,
+          box,
+          "cd ~/work; cksum big; cat link './-odd name' ~/'data files'/one ~/seen-by-setup; deep/er/tool; ls ~; wc -l < ~/setups",
+        ),
+      );
+      const lines = after.split("\n").map((line) => line.trim());
+      expect(lines[0]).toBe(before);
+      expect(lines.slice(1, 6)).toEqual(["text", "x", "two", "text", "ran"]);
+      expect(lines).not.toContain("outside");
+      expect(lines.at(-1)).toBe("1");
+    }),
+  );
+
+  it.effect("gives a store nothing that can be read, and leaves nothing there of a machine that is deleted", () =>
+    Effect.gen(function* () {
+      const { place, objects } = yield* bucketHere();
+      yield* keepIn(place);
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const machines = yield* Machines;
+      const { box } = yield* awake(of, { folders: ["~/work", "~/more"] });
+      yield* inside(of, box, "yes a-telling-secret | head -c 5000 > ~/work/file; echo more > ~/more/file");
+      yield* inside(of, box, "head -c 9000000 /dev/urandom > ~/work/big");
+      yield* machines.update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      const names = [...objects.keys()];
+      // More than a store names at once.
+      expect(names.length).toBeGreaterThan(2);
+      expect(names.every((name) => name.startsWith("loft/machines/"))).toBe(true);
+      const texts = [...objects.values()].map((bytes) => new TextDecoder("latin1").decode(bytes));
+      // Neither the text, nor the signs that every gzip begins with.
+      expect(texts.filter((text) => text.includes("telling") || text.startsWith("\u001F\u008B"))).toEqual([]);
+      yield* machines.remove(box.id);
+      yield* arrived(box.id, "deleted");
+      expect(objects.size).toBe(0);
+    }),
+  );
+
+  it.effect("removes with a machine what a server left that was killed in the middle of its first archive", () =>
+    Effect.gen(function* () {
+      const { place, objects } = yield* bucketHere();
+      yield* keepIn(place);
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box } = yield* awake(of);
+      const blobs = yield* Blobs;
+      yield* blobs.at(yield* blobs.fresh).put(`machines/${box.id}/never-done/0-0`, new Uint8Array(8));
+      expect(objects.size).toBe(1);
+      yield* (yield* Machines).remove(box.id);
+      yield* arrived(box.id, "deleted");
+      expect(objects.size).toBe(0);
+    }),
+  );
+
+  it.effect("does not give up a machine whose archive cannot be read back, and goes on when it can", () =>
+    Effect.gen(function* () {
+      let isBroken = false;
+      const { place, objects } = yield* bucketHere({ ways: [(bytes) => (isBroken ? broken(bytes) : bytes)] });
+      yield* keepIn(place);
+      isBroken = true;
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo precious > ~/work/file");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      expect(yield* arrived(box.id, "archived")).toMatchObject({
+        state: "hot",
+        problem: expect.stringContaining("can't be read"),
+      });
+      expect(yield* made(of)).toHaveLength(1);
+      // It is tried again and again, and each time would leave as much.
+      expect([...objects.keys()]).toEqual([]);
+      isBroken = false;
+      // Again until it is so: whoever tried before may only just be done, and goes by the real clock.
+      yield* Effect.andThen(later("1 hour"), arrived(box.id, "archived")).pipe(
+        waitUntil("the machine to be archived after all", (now) => now?.state === "archived"),
+      );
+      expect(yield* using(box, inside(of, box, "cat ~/work/file"))).toBe("precious");
+    }),
+  );
+
+  it.effect("gives up a machine only for an archive that is whole, whatever its tar says of it", () =>
+    Effect.gen(function* () {
+      const kept = { state: "hot", hasProblem: true, left: 1 };
+      const cases = [
+        // BSD's and BusyBox's end with 1 for every error, and GNU's only where a file changed while it was read.
+        { tar: { version: "bsdtar 3.5.3", exit: 1, isCut: false }, comesTo: kept },
+        { tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: true }, comesTo: kept },
+        { tar: { version: "tar (GNU tar) 1.35", exit: 0, isCut: true }, comesTo: kept },
+        {
+          tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: false },
+          comesTo: { state: "archived", hasProblem: false, left: 0 },
+        },
+      ];
+      const states = yield* Effect.forEach(
+        cases,
+        Effect.fnUntraced(function* ({ tar }) {
+          const fs = yield* FileSystem.FileSystem;
+          const programs = yield* fs.makeTempDirectoryScoped();
+          yield* fs.writeFileString(`${programs}/tar`, strangeTar(tar), { mode: 0o755 });
+          const of = yield* folders();
+          yield* bringProvider(of, (provider) => ({
+            ...provider,
+            open: (ref, argv, on) => provider.open(ref, ["env", `PATH=${programs}:/usr/bin:/bin`, ...argv], on),
+          }));
+          const { box } = yield* awake(of);
+          yield* inside(of, box, "echo precious > ~/work/file");
+          yield* (yield* Machines).update(box.id, { wanted: "archived" });
+          const there = yield* arrived(box.id, "archived");
+          return { state: there?.state, hasProblem: there?.problem !== null, left: (yield* made(of)).length };
+        }),
+        { concurrency: "unbounded" },
+      );
+      expect(states).toEqual(cases.map(({ comesTo }) => comesTo));
+    }),
+  );
+
+  it.effect("archives a machine at once where nothing can sleep", () =>
+    Effect.gen(function* () {
+      const of = yield* folders({ suspend: false, keepsDisk: false });
+      yield* bringProvider(of);
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo here > ~/work/file");
+      expect((yield* machine(box.id))?.next).toMatchObject({ state: "archived" });
+      yield* later("16 minutes");
+      expect(yield* arrived(box.id, "archived")).toMatchObject({ state: "archived", problem: null });
+      expect(yield* using(box, inside(of, box, "cat ~/work/file"))).toBe("here");
+    }),
+  );
+
+  it.effect("wakes a machine for who came while it was going to sleep", () =>
+    Effect.gen(function* () {
+      const of = yield* folders(KEEPS_DISK);
+      const cooling = yield* gate;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        cool: (ref) => Effect.andThen(cooling.pass, provider.cool(ref)),
+      }));
+      const { box } = yield* awake(of);
+      yield* (yield* Machines).update(box.id, { wanted: "cold" });
+      yield* cooling.reached;
+      const { during, isEarly, found } = yield* cameTo(of, box, cooling.open);
+      // People are not told that it is awake either.
+      expect(during).toMatchObject({ state: "cold", wanted: "hot", problem: null });
+      expect(isEarly).toBe(false);
+      expect(found).toMatchObject([{ asleep: false }]);
+    }),
+  );
+
+  it.effect("has who came to another server wait too, while a machine is going to sleep", () =>
+    Effect.gen(function* () {
+      const another = yield* anotherHere;
+      const of = yield* folders(KEEPS_DISK);
+      const cooling = yield* gate;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        cool: (ref) => Effect.andThen(cooling.pass, provider.cool(ref)),
+      }));
+      yield* Effect.provideContext(bringProvider(of), another);
+      const { box } = yield* awake(of);
+      yield* (yield* Machines).update(box.id, { wanted: "cold" });
+      yield* cooling.reached;
+      const { isEarly, found } = yield* Effect.provideContext(cameTo(of, box, cooling.open), another);
+      expect(isEarly).toBe(false);
+      expect(found).toMatchObject([{ asleep: false }]);
+      expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot", problem: null });
+    }),
+  );
+
+  it.effect("loses nothing of who came while a machine was given up for its archive", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const ending = yield* gate;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        destroy: (ref) => Effect.andThen(ending.pass, provider.destroy(ref)),
+      }));
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo before > ~/work/before");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* ending.reached;
+      const { isEarly, found } = yield* cameTo(of, box, ending.open);
+      expect(isEarly).toBe(false);
+      expect(found).toMatchObject([{ asleep: false }]);
+      expect(yield* using(box, inside(of, box, "echo during > ~/work/during; cat ~/work/before ~/work/during"))).toBe(
+        "before\nduring",
+      );
+    }),
+  );
+
+  it.effect("keeps a machine for who came while its archive was made", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const packing = yield* gate;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        // It is started before it is packed, whether it sleeps or not.
+        start: (ref) => Effect.andThen(packing.pass, provider.start(ref)),
+      }));
+      const { box } = yield* awake(of);
+      const before = yield* made(of);
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* packing.reached;
+      expect(yield* cameTo(of, box, packing.open)).toMatchObject({ isEarly: false, found: before });
+    }),
+  );
+
+  it.effect("puts a machine back to sleep that was to be archived, and then only to sleep", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const packing = yield* gate;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        // It is started before it is packed, whether it sleeps or not.
+        start: (ref) => Effect.andThen(packing.pass, provider.start(ref)),
+      }));
+      const { box } = yield* awake(of);
+      const machines = yield* Machines;
+      yield* machines.update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      yield* machines.update(box.id, { wanted: "archived" });
+      yield* packing.reached;
+      yield* machines.update(box.id, { wanted: "cold" });
+      // It runs, and costs what one costs that runs.
+      expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "cold" });
+      yield* packing.open;
+      yield* arrived(box.id, "cold");
+      expect(yield* made(of)).toMatchObject([{ asleep: true }]);
+    }),
+  );
+
+  it.effect(
+    "wakes a machine for who came though it could not be put to sleep, and leaves none awake that does not start",
+    () =>
+      Effect.gen(function* () {
+        const of = yield* folders();
+        const [first, second] = [yield* gate, yield* gate];
+        const failure = new ProviderError({ reason: "Unavailable", detail: "It is too busy" });
+        let cooled = 0;
+        let isBusy = false;
+        yield* bringProvider(of, (provider) => ({
+          ...provider,
+          cool: (ref) =>
+            Effect.suspend(() => {
+              cooled += 1;
+              return cooled === 1
+                ? Effect.andThen(first.pass, failure)
+                : cooled === 2
+                  ? Effect.andThen(second.pass, failure)
+                  : provider.cool(ref);
+            }),
+          start: (ref) => Effect.suspend(() => (isBusy ? failure : provider.start(ref))),
+        }));
+        const { box } = yield* awake(of);
+        const machines = yield* Machines;
+        yield* machines.update(box.id, { wanted: "cold" });
+        yield* first.reached;
+        expect(yield* cameTo(of, box, first.open)).toMatchObject({ isEarly: false, found: [{ asleep: false }] });
+
+        yield* machines.update(box.id, { wanted: "cold" });
+        yield* second.reached;
+        isBusy = true;
+        const refused = yield* Effect.flip(cameTo(of, box, second.open));
+        expect(refused).toMatchObject({ detail: expect.stringContaining("It is too busy") });
+        // Looked at more than once, as in life: the first look may come before the step that failed is quite over.
+        const resting = yield* Effect.andThen(later("1 minute"), machine(box.id)).pipe(
+          waitUntil("the machine to sleep, with no problem", (now) => now?.state === "cold" && now.problem === null),
+        );
+        expect(resting).toMatchObject({ wanted: "cold" });
+        expect(yield* made(of)).toMatchObject([{ asleep: true }]);
+      }),
+  );
+
+  it.effect("has what a bucket answered for the log", () =>
+    Effect.gen(function* () {
+      const { place } = yield* bucketHere({ ways: [undefined, () => true] });
+      const id = yield* Effect.orDie((yield* StorageStore).add({ name: "refuses", place }));
+      const problem = yield* Effect.flip((yield* Blobs).at(id).put("some/1", new Uint8Array(1)));
+      expect(Cause.pretty(Cause.fail(problem))).toMatch(/BlobProblem.*AccessDenied/s);
+    }),
+  );
+});
+
+layer(MachinesPlace, { excludeTestServices: true, timeout: "1 minute" })("a server that stops on the way", (it) => {
+  it.effect("goes on with a machine that was going to sleep, for who came and for nobody", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const boxes = yield* Effect.gen(function* () {
+        let left = 2;
+        const bothCooling = yield* Deferred.make<void>();
+        yield* bringProvider(of, (provider) => ({
+          ...provider,
+          // It sleeps, and the server never hears of it.
+          cool: (ref) =>
+            Effect.gen(function* () {
+              yield* provider.cool(ref);
+              left -= 1;
+              if (left === 0) {
+                yield* Deferred.succeed(bothCooling, undefined);
+              }
+              return yield* Effect.never;
+            }),
+        }));
+        const machines = yield* Machines;
+        const [one, other] = [(yield* awake(of)).box, (yield* awake(of)).box];
+        yield* machines.update(one.id, { wanted: "cold" });
+        yield* machines.update(other.id, { wanted: "cold" });
+        yield* Deferred.await(bothCooling);
+        yield* machines.update(one.id, { wanted: "hot" });
+        return { one, other };
+      }).pipe(inServerHere);
+
+      yield* Effect.gen(function* () {
+        yield* bringProvider(of);
+        yield* later(0);
+        expect(yield* arrived(boxes.one.id, "hot")).toMatchObject({ state: "hot", wanted: "hot", problem: null });
+        expect(yield* arrived(boxes.other.id, "cold")).toMatchObject({ state: "cold", wanted: "cold", problem: null });
+      }).pipe(inServerHere);
+      const there = yield* made(of);
+      expect(there.find(({ label }) => label === boxes.one.id)).toMatchObject({ asleep: false });
+      expect(there.find(({ label }) => label === boxes.other.id)).toMatchObject({ asleep: true });
+    }),
+  );
+
+  it.effect("never makes an archive of what is left of a machine that was half destroyed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const of = yield* folders();
+      const box = yield* Effect.gen(function* () {
+        const isHalfGone = yield* Deferred.make<void>();
+        yield* bringProvider(of, (provider) => ({
+          ...provider,
+          destroy: (ref) =>
+            fs
+              .remove(`${of.root}/${ref}/home/work`, { recursive: true })
+              .pipe(
+                Effect.orDie,
+                Effect.andThen(Deferred.succeed(isHalfGone, undefined)),
+                Effect.andThen(Effect.never),
+              ),
+        }));
+        const { box: created } = yield* awake(of);
+        yield* inside(of, created, "echo precious > ~/work/file");
+        yield* (yield* Machines).update(created.id, { wanted: "archived" });
+        yield* Deferred.await(isHalfGone);
+        return created;
+      }).pipe(inServerHere);
+
+      yield* Effect.gen(function* () {
+        yield* bringProvider(of);
+        yield* later(0);
+        expect(yield* arrived(box.id, "archived")).toMatchObject({ state: "archived", problem: null });
+        expect(yield* made(of)).toEqual([]);
+        expect(yield* using(box, inside(of, box, "cat ~/work/file"))).toBe("precious");
+      }).pipe(inServerHere);
+    }),
+  );
+});

@@ -1,0 +1,170 @@
+import { ChangesOutline } from "@loft/ui/Outline";
+import { Button } from "@loft/ui/button";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
+import { useFiles, useForgeOf, useMarkSeen, usePull, useSeenFiles } from "../client/coding.ts";
+import { useReviewDraft } from "../client/reviewing.ts";
+import type { ItemRef, Pull } from "../contract/Forge.ts";
+import { ChangedFiles } from "./ChangedFiles.tsx";
+import { PendingReviewButton, ReviewSheet } from "./ReviewButton.tsx";
+import { ThreadAtLine } from "./ReviewThread.tsx";
+import { PendingAtLine } from "./PendingAtLine.tsx";
+import { OF_FINGERS } from "./presentation.tsx";
+import { SayAtLines } from "./SayAtLines.tsx";
+import { usePlaced } from "./usePlaced.ts";
+import { Waiting } from "./Waiting.tsx";
+import { useChangesOf } from "../client/changesOf.ts";
+
+interface CodeTabProps {
+  readonly pull: Pull;
+  readonly shown: boolean;
+  /** The tree of files, whose button is in the bar. Without it the changes have a bar of their own. */
+  readonly tree?: { readonly isOn: boolean; readonly onHide: () => void };
+  /** In that bar of their own. */
+  readonly left?: ReactNode;
+}
+
+/**
+ * What it changed as the person began to read, until they want to see what came since: nothing moves under their eyes, and
+ * what they say of a line is said of that commit.
+ */
+function useShownChanges(latest: Pull, shown: boolean) {
+  const [commit, setCommit] = useState(latest.commit);
+  const kept = useFiles(latest.ref, commit, shown && commit === latest.commit);
+  const isOld = commit !== latest.commit && kept.data !== undefined;
+  const now = useFiles(latest.ref, latest.commit, shown);
+  if (!isOld) {
+    if (commit !== latest.commit) {
+      setCommit(latest.commit);
+    }
+    return { pull: latest, data: now.data, error: now.error, news: undefined };
+  }
+  return {
+    pull: { ...latest, commit },
+    data: kept.data,
+    error: null,
+    news: (
+      <span className="flex items-center gap-2">
+        <span className="min-w-0 flex-1">There are new commits.</span>
+        <Button
+          size="xs"
+          variant="outline"
+          className={OF_FINGERS}
+          disabled={now.error === null && now.data === undefined}
+          onClick={() => {
+            setCommit(latest.commit);
+          }}
+        >
+          Show them
+        </Button>
+      </span>
+    ),
+  };
+}
+
+/** What a pull request changes, with what its review says at the lines. */
+export function CodeTab({ pull: latest, shown, tree, left }: CodeTabProps) {
+  const { pull, data, error, news } = useShownChanges(latest, shown);
+  const { forge } = useForgeOf(pull.ref);
+  const keepsSeen = forge?.has?.includes("seen") === true;
+  const { data: seenFiles } = useSeenFiles(pull.ref, pull.commit, shown && keepsSeen && news === undefined);
+  const mark = useMarkSeen(pull.ref, pull.commit);
+  const seen = useMemo(() => new Map(seenFiles?.map((file) => [file.path, file.seen])), [seenFiles]);
+  const { review } = useReviewDraft(pull.ref);
+  const placed = usePlaced(pull, review.comments);
+  const notes = useMemo(
+    () => [
+      ...pull.entries.flatMap((entry) =>
+        entry._tag !== "Discussion" || entry.line === null
+          ? []
+          : [
+              {
+                key: `thread ${entry.id}`,
+                path: entry.path,
+                line: { side: entry.side, number: entry.line },
+                isOutdated: entry.isOutdated,
+                draw: () => <ThreadAtLine pull={pull} thread={entry} />,
+              },
+            ],
+      ),
+      ...(placed?.placed ?? []).map((one) => ({
+        key: `pending ${one.key}`,
+        path: one.path,
+        line: one.last,
+        draw: () => <PendingAtLine of={pull.ref} one={one} />,
+      })),
+    ],
+    [pull, placed],
+  );
+  return (
+    <ChangedFiles
+      read={data}
+      error={error}
+      of={useChangesOf(pull)}
+      at={{ ...pull.ref, commit: pull.commit }}
+      notes={notes}
+      {...(news === undefined ? {} : { news })}
+      {...(seenFiles === undefined
+        ? {}
+        : {
+            seen: {
+              of: (path) => seen.get(path),
+              // Its host would mark the file as it is now, which nobody has seen here.
+              ...(news === undefined
+                ? {
+                    onMark: (path: string, isSeen: boolean) => {
+                      mark.mutate(
+                        { path, isSeen },
+                        { failed: isSeen ? "Couldn't mark it as seen" : "Couldn't mark it as not seen" },
+                      );
+                    },
+                  }
+                : {}),
+            },
+          })}
+      {...(left === undefined ? {} : { left })}
+      {...(tree === undefined ? {} : { tree })}
+      onlyNearChanges={
+        forge?.reviews?.onlyInPatches === true
+          ? `${forge.name} takes comments only near changes. This one is for the agent.`
+          : undefined
+      }
+      saying={(comment, onDone) => (
+        <SayAtLines
+          pull={pull}
+          comment={comment}
+          from={data?.find(({ path }) => path === comment.path)?.from ?? null}
+          onDone={onDone}
+        />
+      )}
+    />
+  );
+}
+
+/** The same by itself, for a phone. */
+export function CodePage({ of, shown }: { readonly of: ItemRef; readonly shown: boolean }) {
+  const { data: pull, error } = usePull(of, shown);
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  return pull === undefined && error === null ? (
+    <ChangesOutline />
+  ) : pull === undefined ? (
+    <Waiting error={error} what="These changes" />
+  ) : (
+    <div className="flex h-full min-w-0 flex-col bg-background">
+      <CodeTab
+        pull={pull}
+        shown={shown}
+        left={
+          <PendingReviewButton
+            pull={pull}
+            onOpen={() => {
+              setIsReviewOpen(true);
+            }}
+          />
+        }
+      />
+      <ReviewSheet pull={pull} isOpen={isReviewOpen} onOpenChange={setIsReviewOpen} />
+    </div>
+  );
+}

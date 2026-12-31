@@ -1,0 +1,109 @@
+import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+
+import { MachineRecords } from "../src/environments/MachineRecords.ts";
+import { Machines } from "../src/machines/Machines.ts";
+import { arrived, awake, bringProvider, endMachines, folders, inside, later } from "./support/kits/machinery.ts";
+import type { Folders } from "./support/kits/machinery.ts";
+import { MachinesHere, seesCheckout } from "./support/kits/machinesHere.ts";
+
+endMachines();
+
+const GIT = "git -c user.name=a -c user.email=a@b.example -c commit.gpgsign=false";
+const CLONE = `git init -q --bare -b main origin && git clone -q origin app 2>/dev/null && cd app && ${GIT} commit -q --allow-empty -m first && git push -q origin HEAD`;
+
+/** One that is awake, with a checkout in it whose only commit is pushed. */
+const withCheckout = Effect.fnUntraced(function* (of: Folders) {
+  const { box, projectId } = yield* awake(of);
+  yield* inside(of, box, CLONE);
+  const path = yield* inside(of, box, "cd app && pwd -P");
+  yield* seesCheckout(projectId, box.id, path);
+  const left = Effect.map(
+    Effect.flatMap(MachineRecords, ({ get }) => get(box.id)),
+    (record) => record?.checkouts,
+  );
+  return { box, projectId, path, left, run: (command: string) => inside(of, box, `cd app && ${command}`) };
+});
+
+layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("checkouts of machines that sleep", (it) => {
+  it.effect("are looked at before that, and nobody says what is in one that is awake", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box, path, left, run } = yield* withCheckout(of);
+      const machines = yield* Machines;
+      const sleep = Effect.andThen(later("16 minutes"), arrived(box.id, "cold"));
+      const wake = Effect.andThen(machines.update(box.id, { wanted: "hot" }), arrived(box.id, "hot"));
+
+      expect(yield* left).toBeNull();
+      yield* sleep;
+      expect(yield* left).toEqual([{ path, hasChanges: false, commits: [] }]);
+
+      yield* wake;
+      expect(yield* left).toBeNull();
+      yield* run("echo new > file");
+      yield* sleep;
+      expect(yield* left).toEqual([{ path, hasChanges: true, commits: [] }]);
+
+      yield* wake;
+      yield* run(`git add file && ${GIT} commit -qm second && ${GIT} commit -q --allow-empty -m third`);
+      const last = yield* run("git rev-parse HEAD");
+      yield* sleep;
+      expect(yield* left).toEqual([{ path, hasChanges: false, commits: [last] }]);
+
+      yield* wake;
+      yield* run("cd .. && rm -rf app");
+      yield* sleep;
+      expect(yield* left).toEqual([{ path, hasChanges: false, commits: [] }]);
+    }),
+  );
+
+  it.effect("have nothing to lose without a remote, or in a folder for what is thrown away", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box, projectId, left } = yield* withCheckout(of);
+      const own = `${GIT} commit -q --allow-empty -m own && echo x > file && pwd -P`;
+      const paths = [
+        yield* inside(of, box, `git init -q trial && cd trial && ${own}`),
+        yield* inside(of, box, `git clone -q origin ../tossed && cd ../tossed && ${own}`),
+      ];
+      yield* Effect.forEach(paths, (path) => seesCheckout(projectId, box.id, path));
+      yield* later("16 minutes");
+      yield* arrived(box.id, "cold");
+      expect((yield* left)?.slice(1)).toEqual(paths.map((path) => ({ path, hasChanges: false, commits: [] })));
+    }),
+  );
+
+  it.effect("are known as well once it is archived", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { box, path, left, run } = yield* withCheckout(of);
+      yield* run("echo new > file");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      expect(yield* left).toEqual([{ path, hasChanges: true, commits: [] }]);
+    }),
+  );
+
+  it.effect("keep none awake that cannot be looked at, and are not known then", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      let isDeaf = false;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        open: (...asked) =>
+          isDeaf
+            ? Effect.fail(new ProviderError({ reason: "Unavailable", detail: "It does not answer" }))
+            : provider.open(...asked),
+      }));
+      const { box, left } = yield* withCheckout(of);
+      isDeaf = true;
+      yield* later("16 minutes");
+      expect((yield* arrived(box.id, "cold"))?.problem).toBeNull();
+      expect(yield* left).toBeNull();
+    }),
+  );
+});

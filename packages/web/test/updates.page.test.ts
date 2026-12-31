@@ -1,0 +1,262 @@
+import { openApp } from "./app.ts";
+
+import { waitUntil } from "@loft/domain/testing/waiting";
+import { CredentialRef, OWN_STORE } from "@loft/domain/Credential";
+import type { UpdateState } from "@loft/domain/UpdateState";
+import { updatableId } from "@loft/domain/Updatable";
+import type { Updatables } from "@loft/domain/Updatable";
+import { ThreadId } from "@loft/domain/Thread";
+import { NO_ZONE } from "@loft/domain/Zones";
+import * as Effect from "effect/Effect";
+import { flushSync } from "react-dom";
+import { expect, it } from "vite-plus/test";
+
+let state: UpdateState = {
+  version: "0.1.0-nightly.20261226.c0ffee1",
+  canUpdate: true,
+  newer: "0.1.0-nightly.20261227.1234567",
+  isUpdating: false,
+  checkedAt: null,
+  problem: null,
+  build: null,
+  isDeveloperMode: false,
+};
+const [LOFT, TIDES, LINK, SERVER, BOATS] = [
+  updatableId("loft", "loft"),
+  updatableId("plugins", "tides"),
+  updatableId("link", "studio"),
+  updatableId("microsandbox", "harbor"),
+  updatableId("plugins", "boats"),
+];
+const PRESS = { _tag: "Press" } as const;
+const NOTHING = { at: null, place: null, way: PRESS, doing: null, problem: null } as const;
+const FIRST: Updatables = {
+  kinds: [
+    { id: "loft", title: "Loft", mode: "tell" },
+    { id: "plugins", title: "Plugins", mode: "varies" },
+  ],
+  things: [
+    { ...NOTHING, id: LOFT, kind: "loft", name: "Loft", version: "0.1.0", newer: "0.2.0" },
+    { ...NOTHING, id: TIDES, kind: "plugins", name: "Tides", version: "1.0.0", newer: null },
+  ],
+};
+let all = FIRST;
+/** What there is from now on. */
+const become = (next: Partial<Updatables>) => {
+  all = { ...FIRST, ...next };
+};
+const [ofLoft, ofTides] = FIRST.things;
+if (ofLoft === undefined || ofTides === undefined) {
+  throw new Error("There are two");
+}
+const app = await openApp(["Tidewatch"], (server) => {
+  server.answer("updates.state", () => state);
+  server.answer("updates.list", () => all);
+  server.answer("updates.check", () => {
+    become({ things: [ofLoft, { ...ofTides, newer: "1.1.0" }] });
+  });
+  server.answer("updates.start", ({ id }) => {
+    const going = { _tag: "Going", step: "Downloading", part: 0.4 } as const;
+    become({ things: all.things.map((one) => (one.id === id ? { ...one, doing: going } : one)) });
+  });
+  server.answer("updates.startAll", () => undefined);
+  server.answer("updates.say", ({ kind, mode }) => {
+    become({ kinds: all.kinds.map((one) => (one.id === kind ? Object.assign({}, one, { mode }) : one)) });
+  });
+  server.answer("updates.goBack", () => undefined);
+  server.answer("settings.change", () => undefined);
+  server.answer("credentials.list", () => ({
+    stores: [OWN_STORE],
+    credentials: [
+      {
+        ref: CredentialRef.make("loft/github"),
+        kind: "oauth",
+        description: "GitHub of Mira",
+        zones: NO_ZONE,
+        expiresAt: null,
+      },
+    ],
+  }));
+});
+
+const inSettings = (selector: string, name: string) =>
+  Effect.runPromise(
+    Effect.sync(() =>
+      [...document.querySelectorAll<HTMLElement>(`:is([role=dialog], [role=listbox]) :is(${selector})`)].find((one) =>
+        (one.getAttribute("aria-label") ?? one.textContent).startsWith(name),
+      ),
+    ).pipe(waitUntil(name, (found): found is HTMLElement => found !== undefined)),
+  );
+const press = async (selector: string, name: string) => {
+  const found = await inSettings(selector, name);
+  flushSync(() => {
+    found.click();
+  });
+};
+
+const page = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+const isMarked = () => document.querySelector("[data-app-sidebar]")?.textContent.includes("Developer") === true;
+const mark = () => document.querySelector("[data-app-sidebar] [role=img][aria-label='Updates are available']");
+/** What the row of one says. */
+const row = (id: string) =>
+  document.querySelector(`[role=dialog] [data-setting="${id}"]`)?.textContent.replaceAll(/\s+/g, " ");
+const show = async (next: Partial<Updatables> = {}) => {
+  become(next);
+  window.history.pushState(null, "", "/?settings=updates");
+  await app.until("the list", () => row(LOFT) !== undefined || page().includes("up to date"));
+};
+
+it("says beside the settings that there is something newer", async () => {
+  await app.until("the mark", () => mark() !== null);
+  expect(mark()).not.toBeNull();
+});
+
+it("takes the connection to GitHub for where newer versions are from, and nothing to type", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  await press("button", "Channel");
+  await inSettings("label, legend, span", "Nightly");
+  expect(document.querySelectorAll("[role=dialog] input[type=password]")).toHaveLength(0);
+});
+
+it("says which build of an agent runs, and goes back from it", async () => {
+  const published = "0.1.0-nightly.20261226.c0ffee1";
+  const build = {
+    isApp: false,
+    branch: "lights",
+    commit: "c0ffee2",
+    threadId: ThreadId.make("gone"),
+    what: "Lights",
+    published,
+    isOverSigned: false,
+  };
+  state = { ...state, version: `${published}+lights.c0ffee2`, build };
+  window.history.pushState(null, "", "/?settings=updates");
+  await press("button", "Go back");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("lights · c0ffee2");
+  await app.until("the way back", () => app.server.asked("updates.goBack").length > 0);
+  state = { ...state, version: published, build: null };
+});
+
+it("has the way back also where loft was started without its launcher", async () => {
+  const before = state;
+  const build = { isApp: true, branch: null, commit: "c0ffee3", threadId: ThreadId.make("gone"), what: "Boats" };
+  state = { ...state, canUpdate: false, newer: null, build: { ...build, published: "dev", isOverSigned: false } };
+  window.history.pushState(null, "", "/?settings=updates");
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("the app of an agent", () => page().includes("c0ffee3 · only the app"));
+  expect(page()).toContain("Go back");
+  state = before;
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("what there was before", () => !page().includes("c0ffee3"));
+});
+
+it("says of a build that is over a signed version that it is not signed", async () => {
+  const before = state;
+  const build = { isApp: false, branch: null, commit: "c0ffee4", threadId: ThreadId.make("gone"), what: "Tides" };
+  state = { ...state, build: { ...build, published: "0.1.0", isOverSigned: true } };
+  window.history.pushState(null, "", "/?settings=updates");
+  app.server.tell("changes.watch", [["updates"]]);
+  await inSettings("button", "Back to signed version");
+  expect(page()).toContain("Not signed");
+  state = before;
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("what there was before", () => !page().includes("c0ffee4"));
+});
+
+it("shows at the settings that developer mode is on, and asks who it is before it turns it on", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  const toggle = await inSettings("[role=switch]", "Developer mode");
+  expect([toggle.getAttribute("aria-checked"), isMarked()]).toEqual(["false", false]);
+  await press("[role=switch]", "Developer mode");
+  const password = await inSettings("label", "Your Loft password");
+  expect(password).toBeDefined();
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await press("button", "Cancel");
+  state = { ...state, isDeveloperMode: true };
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("the mark", isMarked);
+  state = { ...state, isDeveloperMode: false };
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("no mark", () => !isMarked());
+});
+
+it("has all that is newer in one list, and the rest out of the way", async () => {
+  await show();
+  expect(row(LOFT)).toContain("0.1.0 0.2.0");
+  expect(page()).toContain("1 up to date");
+  await press("button", "Check");
+  await app.until("what somebody has found", () => row(TIDES)?.includes("1.0.0 1.1.0") === true);
+  expect(page()).not.toContain("up to date");
+});
+
+it("says of each what becomes of it, what is in the way, and how a person does it themselves", async () => {
+  const link = { ...NOTHING, kind: "link", name: "Loft Link", at: "studio", version: "0.3.0", newer: "0.3.1" };
+  await show({
+    things: [
+      { ...ofLoft, newer: null, problem: "api.github.com can't be reached" },
+      { ...ofTides, newer: "1.1.0", doing: { _tag: "Waiting", agents: 2 } },
+      { ...link, id: LINK, problem: "It didn't start, so 0.3.0 is back" },
+      {
+        ...link,
+        id: SERVER,
+        kind: "microsandbox",
+        name: "Loft Microsandbox",
+        at: "harbor",
+        way: { _tag: "Script", path: "/link/loft-microsandbox/0", pin: null },
+      },
+      { ...ofTides, id: BOATS, name: "Boats", newer: "2.0.0", isUntested: true },
+    ],
+  });
+  await app.until("the rows", () => row(SERVER) !== undefined);
+  expect(row(LOFT)).toContain("0.1.0 · api.github.com can't be reached");
+  expect(row(TIDES)).toContain("Waits for 2 agents to finish");
+  expect(row(LINK)).toContain("Loft Link on studio");
+  expect(row(LINK)).toContain("Couldn't update: It didn't start, so 0.3.0 is back");
+  expect(row(SERVER)).toContain("Run this command on harbor");
+  expect(row(SERVER)).toContain("/link/loft-microsandbox/0 | sh");
+  expect(row(BOATS)).toContain("Loft wasn't tested with this version");
+  await press("button", "Update now: Tides");
+  await app.until("the press", () => app.server.asked("updates.start").length > 0);
+  expect(app.server.asked("updates.start")).toEqual([{ id: TIDES, isNow: true }]);
+  await app.until("how far it is", () => row(TIDES)?.includes("Downloading") === true);
+  const bar = document.querySelector(`[data-setting="${TIDES}"] [role=progressbar]`);
+  expect(bar?.getAttribute("aria-valuenow")).toBe("40");
+  // They keep the room, so that nothing moves as the words change.
+  const room = document.querySelector(`[data-setting="${TIDES}"] .invisible`);
+  expect(room?.textContent.replaceAll(/\s+/g, " ")).toContain("1.0.0 1.1.0");
+});
+
+it("updates all at once, unless there is nothing that a person has not to look at first", async () => {
+  await show();
+  await press("button", "Update all");
+  await app.until("the press", () => app.server.asked("updates.startAll").length === 1);
+  become({ things: [{ ...ofTides, newer: "2.0.0", isUntested: true }] });
+  await app.until("no Loft among them", () => row(LOFT) === undefined);
+  expect(await inSettings("button", "Update all")).toHaveProperty("disabled", true);
+});
+
+it("has a choice for each kind of what becomes of newer versions, and tells of none that is off", async () => {
+  await show();
+  const choice = await inSettings("[role=combobox]", "Plugins");
+  expect(choice.textContent).toContain("Varies");
+  flushSync(() => {
+    choice.click();
+  });
+  await press("[role=option]", "Install automatically");
+  await app.until("the choice", () => app.server.asked("updates.say").length === 1);
+  expect(app.server.asked("updates.say")).toEqual([{ kind: "plugins", mode: "itself" }]);
+  await app.until("the mark", () => mark() !== null);
+  become({ kinds: FIRST.kinds.map((one) => Object.assign({}, one, { mode: "off" as const })) });
+  await app.until("no mark", () => mark() === null);
+});
+
+it("offers nobody that a kind goes by itself of which only a person updates one", async () => {
+  await show({ kinds: [{ id: "harnesses", title: "Harnesses", mode: "tell", isByHand: true }] });
+  const choice = await inSettings("[role=combobox]", "Harnesses");
+  flushSync(() => {
+    choice.click();
+  });
+  await inSettings("[role=option]", "Notify me");
+  const options = [...document.querySelectorAll("[role=option]")].map(({ textContent }) => textContent);
+  expect(options).toEqual(["Off", "Notify me"]);
+});

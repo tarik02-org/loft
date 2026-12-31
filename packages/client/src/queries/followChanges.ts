@@ -1,0 +1,67 @@
+import { unheard } from "@loft/utils/answering";
+import { Topic } from "@loft/domain/Change";
+import type { Change, ChangedRows, News } from "@loft/domain/Change";
+import { STATUSES } from "@loft/plugin/statuses";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { queryClient } from "#/connection/client.ts";
+import { KEYS, READ_WITH } from "#/connection/keys.ts";
+import type { ToldKey } from "#/connection/keys.ts";
+import { readRows } from "#/queries/rows.ts";
+import { following, loft } from "#/connection/rpc.ts";
+
+const isOwn: (change: Change) => change is Topic = Schema.is(Topic);
+
+/** Those of a plugin's topic begin with its ID and the plugin's own name for the topic. */
+const keysOf = (change: Change): ReadonlyArray<ReadonlyArray<string>> => {
+  if (isOwn(change)) {
+    return READ_WITH[change];
+  }
+  const own = change.split("/");
+  // Told with each answer of a service, for a time that only its page in the settings shows.
+  if (own[1] === STATUSES) {
+    return [own];
+  }
+  // What a plugin has may use a credential, be something that threads work with or wait for, say that work is done, or be kept for projects.
+  return [own, KEYS.secrets, KEYS.equipment, KEYS.waits, KEYS.outcomes, [...KEYS.projects, "kept"]];
+};
+
+/** What is read with the rows of a list. Of threads, it is kept by the thread, but for what they wait for: that is of others too. */
+const besideRows = ({ topic, ids }: ChangedRows): ReadonlyArray<ReadonlyArray<string>> => {
+  const beside = READ_WITH[topic].filter((key) => key !== KEYS[topic]);
+  return topic === "threads"
+    ? beside.flatMap((key): ReadonlyArray<ReadonlyArray<string>> =>
+        key === KEYS.waits ? [key] : ids.map((id) => [key[0], id]),
+      )
+    : beside;
+};
+const isRows = (news: News): news is ChangedRows => typeof news !== "string";
+
+/** For queries of `READ_WITH`: what the cache has stays right until the server says otherwise. */
+export const toldBy = <const Key extends readonly [ToldKey[0], ...ReadonlyArray<unknown>]>(queryKey: Key) => ({
+  queryKey,
+  staleTime: Infinity,
+});
+
+/**
+ * Keeps the cache as the server is. To be run before anything is asked, so no change falls in between. `onUpdates` is
+ * called when the server may have another app.
+ */
+export const followChanges = (onUpdates = () => {}): Effect.Effect<void> =>
+  following(
+    () => loft["changes.watch"](),
+    (all) =>
+      Effect.sync(() => {
+        const keys = all.flatMap((news) => (isRows(news) ? besideRows(news) : keysOf(news)));
+        for (const queryKey of new Map(keys.map((key) => [key.join("/"), key])).values()) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+        if (all.includes("updates")) {
+          onUpdates();
+        }
+        for (const rows of all.filter(isRows)) {
+          unheard(readRows(rows));
+        }
+      }),
+  );

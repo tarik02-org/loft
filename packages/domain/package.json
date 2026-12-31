@@ -1,0 +1,25 @@
+{
+  "name": "@loft/domain",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts",
+    "./remote": null,
+    "./EnvironmentId": null,
+    "./TemplateId": null,
+    "./ZoneId": null
+  },
+  "dependencies": {
+    "@loft/utils": "workspace:^",
+    "@pierre/trees": "catalog:",
+    "culori": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@pierre/diffs": "catalog:",
+    "@types/culori": "catalog:"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "test"],
+  // These are in a project of their own, which knows no page.
+  "exclude": [
+    "dist",
+    "src/client",
+    "src/contract/Forge.ts",
+    "src/CodingRpcs.ts",
+    "src/Link.ts",
+    "src/Notice.ts",
+    "src/Spoken.ts",
+    "src/mention.ts",
+    "src/pages.ts",
+    "src/topics.ts"
+  ],
+  "references": [
+    { "path": "src/client" },
+    { "path": "../automation" },
+    { "path": "../../packages/engine" },
+    { "path": "../../packages/database" },
+    { "path": "../../packages/domain" },
+    { "path": "../../packages/plugin" },
+    { "path": "../../packages/ui" },
+    { "path": "../../packages/utils" }
+  ]
+}

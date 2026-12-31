@@ -1,0 +1,105 @@
+# The desktop shell
+
+`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser, so the shell's version hardly matters.
+
+## Run and package it
+
+```sh
+pnpm desktop                                    # builds the shell and opens it
+pnpm --dir packages/desktop build               # before each package
+pnpm --dir packages/desktop package --mac       # or --win, --linux, into packages/desktop/release
+```
+
+A package only offers to connect this computer if the files of Loft Link are in `crates/cli/dist` before it's made:
+
+```sh
+gh run download <run> --pattern 'loft-cli*' --dir crates/cli/dist   # of link-files.yml
+chmod +x crates/cli/dist/*
+```
+
+**Help → Licenses** shows what others made that is in the shell. Those of Chromium are a file that Electron brings, and CI refuses a package without it.
+
+`desktop.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
+
+On a Mac, Electron shows notifications only for signed programs. To test them, make a certificate of your own in Keychain Access, trust it for code signing, and package with `-c.mac.identity=<its name>`.
+
+## The app doesn't trust itself to know where it is
+
+`web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
+
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Most of it are messages without an answer. Server and shell can be of different ages, so a message may be added but never changed.
+
+## What a page may do
+
+The shell treats the server's page like any other page:
+
+- **No Node, and a sandbox.** The preload adds one object, `loftShell`, only on the origin of the connected server. The shell checks each sender again and reads messages by a schema.
+- **A window stays on its origin.** Web pages, mail addresses and links to an editor open outside, and anything else not at all. Signing in to a service has a window of its own.
+- **Each server has its own partition**, with its cookie.
+- **`http` only for private networks** and this machine.
+- **`loft://` links** can be written by anybody. So `link.ts` rebuilds the path from the few forms it knows, and an unknown server is only offered, never opened.
+
+**The page asks, the window decides.** If a page wants to connect this computer, the shell opens a window of its own for choosing folders. The page never learns what was chosen. If a file is dropped, the preload finds out itself where it is, so a page can't ask for a path of its choice.
+
+## The menu of a text field
+
+Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
+
+A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, for an app that doesn't know this, and within a craft, the shell shows the system's menu instead.
+
+## A server without a certificate
+
+The shell keeps the first key that answers, and from then on accepts only that one, or one it has signed for. If the key changes otherwise, it says so and doesn't connect. Chromium treats the pages as secure, so nothing is missing.
+
+If the server speaks no TLS at all, the person is warned. The shell then has to restart once, because Chromium learns only at the start which addresses to trust.
+
+## The title bar
+
+The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
+
+All of the top moves the window, except for what can be pressed there. Three things are easy to get wrong, all in `packages/ui/src/styles/title-bar.css`:
+
+- **What is scrolled out of sight still counts.** Chromium goes by where an element is, even if it is cut off there. So a link in a conversation keeps the window from moving once it is scrolled under the tabs. A new area that scrolls below the top belongs in the list of those that take no part.
+- **What can be pressed must be a button or a link**, or be named there. Anything else at the top moves the window instead.
+- **The upper third always moves the window**, 12 pixels, also over tabs and buttons, so there is a place to hold it when the tabs fill the strip. In a window that isn't maximized, Windows takes the first 8 of them to resize it. In a maximized one, a press at the very edge of the screen doesn't reach a tab.
+
+While something is dragged over the page, nothing moves the window, or a tab couldn't be dropped at the top.
+
+An app that doesn't know this would lie under the buttons. So a page says it with `<meta name="loft-title-bar">`, and gets a normal frame otherwise.
+
+## When a process dies
+
+Each process that didn't end as it should adds a line of JSON to `crashes.log` in the data folder: a page, the GPU, or a helper. It has the time, the reason, the exit code and the versions, and for a page its address up to the path. What comes after `?` or `#` can be a secret, so it's left out. Once the file has 1 MB, it becomes `crashes.old.log`, in the place of the one before.
+
+A process that crashes also leaves a minidump in `Crashpad`, next to the log. Electron deletes the oldest ones itself, once they have more than 128 MB together. Nothing is uploaded.
+
+| System  | Data folder                          |
+| ------- | ------------------------------------ |
+| macOS   | `~/Library/Application Support/Loft` |
+| Windows | `%APPDATA%\Loft`                     |
+| Linux   | `~/.config/Loft`                     |
+
+**A minidump can have secrets in it**, as it's a part of the memory. Look at both before you pass them on.
+
+Three things aren't in the log:
+
+- **The main process.** When it crashes, nobody is left to write, so there is only the minidump. The same is true if it dies within a few milliseconds of another process.
+- **A frame with a process of its own**, such as a craft. Electron doesn't tell of it. If it crashes, there is a minidump.
+- **The first moments**, until `main.ts` calls `keepDumps`. No window is open by then.
+
+## When a page dies
+
+A page whose process has died is loaded again in the same window, up to three times in a row. If it dies once more, the window explains that, with **Reload** and, for the page of a server, **Open another server**. After a minute without a crash, the count starts over. `ComingBackLive.ts` does this for all windows, so whoever opens one has nothing to do for it.
+
+- **The explanation is all in its address** (`explanation.ts`), so it needs neither the server nor the shell's own pages. It has no script. The shell hears that a link in it was pressed, and listens only while the window shows it.
+- **If the explanation dies too, the window stays empty.** Then no page would live, and trying on would never end.
+- **A window that was put away stays so** while its page comes back. It comes up only with the explanation, or nobody would learn that it no longer notifies them.
+- **Running out of memory is treated like the rest.** The dead process has given its memory back, and three times is the limit.
+
+What was typed into a message is a draft, and is there again. What is only in the page is lost, such as a form that wasn't saved or a file that was still being uploaded.
+
+## How it is made
+
+The main process is one Effect program, `shell.ts`. Its services hold all state: servers, windows, notices, this computer. Electron is only behind the services in `src/electron`, which the tests replace, and in the two preloads.
+
+A window is a scope, so whatever listens for it ends with it. Lint allows no `async` here either, except for one `await` in `main.ts`: Electron must hear which servers to trust before it is ready.

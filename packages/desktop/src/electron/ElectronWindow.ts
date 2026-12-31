@@ -1,0 +1,92 @@
+import type { ShellChosen, ShellMenu } from "@loft/domain/Shell";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import type * as Effect from "effect/Effect";
+
+import type { News } from "../contract.ts";
+import type { Area, Place } from "../Kept.ts";
+import type { Question } from "../leaving.ts";
+
+/** What happens in a window. What Electron has to be told at once is decided by its options. */
+export type WindowEvent = Data.TaggedEnum<{
+  /** Its page wants another window for an address, which it never gets by itself. */
+  Asked: { readonly address: string };
+  /** Its page was not let go to an address. */
+  HeldBack: { readonly address: string };
+  /** Another page begins. */
+  Began: {};
+  /** A page came, with this status of HTTP. */
+  Arrived: { readonly address: string; readonly status: number };
+  /** One did not come, for what Chromium says. */
+  Failed: { readonly address: string; readonly said: string };
+  /** The process of its page has died, and left the window empty. `ComingBackLive` sees to it for all windows. */
+  Died: { readonly address: string };
+  /** The person wants a menu on a text, which the page is to draw. */
+  MenuWanted: { readonly menu: ShellMenu };
+  Closing: { readonly place: Place };
+  /** The last thing there is of it. */
+  Closed: {};
+}>;
+export const WindowEvent = Data.taggedEnum<WindowEvent>();
+
+export interface OpenWindow {
+  /** The number of its contents, by which a sender is known. */
+  readonly contents: number;
+  readonly address: Effect.Effect<string>;
+  readonly place: Effect.Effect<Place>;
+  /** Begins to load a page; how that goes is an event. */
+  readonly load: (address: string) => Effect.Effect<void>;
+  /** Loads its page again, also one that has died. */
+  readonly reload: Effect.Effect<void>;
+  readonly tell: <Message>(news: Pick<News<Message>, "name" | "encode">, message: Message) => Effect.Effect<void>;
+  readonly maximize: Effect.Effect<void>;
+  /** Whether the person has closed it, and its page goes on. */
+  readonly isPutAway: Effect.Effect<boolean>;
+  /** Out of the dock, or from where it was put away, and before all others. */
+  readonly bringUp: Effect.Effect<void>;
+  /** Has the person choose a folder by a dialog of the system over it; nothing if they choose none. */
+  readonly chooseFolder: Effect.Effect<string | null>;
+  /** Does what the person has chosen in the menu that was wanted last. Another time it does nothing. */
+  readonly answerMenu: (chosen: ShellChosen) => Effect.Effect<void>;
+  readonly close: Effect.Effect<void>;
+}
+
+export interface WindowOptions extends Partial<Area> {
+  readonly partition: string;
+  readonly width: number;
+  readonly height: number;
+  readonly minWidth?: number;
+  readonly minHeight?: number;
+  /** The page fills it to its edges, with the buttons of the system over it. */
+  readonly isFrameless: boolean;
+  readonly preload?: "appPreload" | "pagePreload";
+  readonly args?: ReadonlyArray<string>;
+  /** Whether its page may go to an address. Electron waits for the answer, so it is no effect. */
+  readonly mayGo: (address: string) => boolean;
+  /**
+   * What the person is asked where the page at an address is not ready to go, also when the window closes. Without a
+   * question it goes. Electron waits for the answer, so this is no effect either.
+   */
+  readonly beforeLeaving?: (address: string) => Question | undefined;
+  /**
+   * Whether the person only puts it away as they close it, and its page goes on. Electron waits for the answer. It goes
+   * all the same with the program, and where the shell closes it.
+   */
+  readonly isOnlyHidden?: () => boolean;
+  /** Opens a way to another server, which is offered in place of a page that keeps dying. */
+  readonly otherServer?: Effect.Effect<void>;
+  /** Whether its page draws the menus of its texts. Else they are the system's. Electron waits for the answer. */
+  readonly drawsMenus?: () => boolean;
+  readonly hear: (event: WindowEvent, window: OpenWindow) => Effect.Effect<void>;
+}
+
+/** The windows of the program. What belongs to one goes as it closes. */
+export class ElectronWindow extends Context.Service<
+  ElectronWindow,
+  {
+    /** Opens a window without a page. All close with the scope of the layer. */
+    readonly open: (options: WindowOptions) => Effect.Effect<OpenWindow>;
+    /** The areas of the screens in which windows can be. */
+    readonly screens: Effect.Effect<ReadonlyArray<Area>>;
+  }
+>()("@loft/desktop/electron/ElectronWindow") {}

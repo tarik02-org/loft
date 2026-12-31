@@ -1,0 +1,65 @@
+import type { ImageType } from "@loft/domain/Attachment";
+import type { Protocol } from "@loft/domain/Provider";
+import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { Opening } from "../Opening.ts";
+import type { ModelProvider, ProvidedModel } from "./Models.ts";
+
+export const ImageShape = Schema.Literals(["square", "landscape", "portrait"]);
+export type ImageShape = typeof ImageShape.Type;
+export const ImageQuality = Schema.Literals(["low", "medium", "high"]);
+export type ImageQuality = typeof ImageQuality.Type;
+
+export interface Picture {
+  readonly name: string;
+  readonly mimeType: ImageType;
+  readonly bytes: Uint8Array;
+}
+
+export interface WantedImage {
+  readonly provider: Omit<ModelProvider, "models">;
+  readonly model: ProvidedModel;
+  readonly prompt: string;
+  /** What to change, or to go by. */
+  readonly references: ReadonlyArray<Picture>;
+  /** These are wishes: Loft looks at what came, and says where it is something else. */
+  readonly shape?: ImageShape;
+  readonly quality?: ImageQuality;
+}
+
+export interface MadeImage {
+  readonly bytes: Uint8Array;
+  /** The one that made it, and how well, as the provider says it. */
+  readonly model?: string;
+  readonly quality?: string;
+  /** In tokens. */
+  readonly used?: { readonly input: number; readonly output: number };
+}
+
+/** Why nothing was made, for an agent and a person. */
+export class NotMade extends Schema.TaggedError<NotMade>()("NotMade", { detail: Schema.String }) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export interface ImageGenerator {
+  readonly makes: "image";
+  /** The ways to speak to models that it knows: it is asked for all that make images and are spoken to so. */
+  readonly protocols: ReadonlyArray<Protocol>;
+  /**
+   * Asks once. It is paid for, so nothing is asked again by itself: a request that broke may have been served all the
+   * same.
+   */
+  readonly make: (wanted: WantedImage) => Effect.Effect<MadeImage, NotMade>;
+}
+
+/** Another kind of thing that a model makes is a member here, with its own `makes`. */
+export type Generator = ImageGenerator;
+
+/**
+ * Has models of providers make something else than an answer. Which providers there are, their keys, and who may use what
+ * is as with all models: a plugin only says how they are asked.
+ */
+export class Generators extends Opening<Generators, Generator>()("@loft/plugin/server/Generators") {}

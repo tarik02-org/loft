@@ -1,0 +1,227 @@
+import { AttachmentId } from "@loft/domain/Attachment";
+import type { Attachment } from "@loft/domain/Attachment";
+import { labelOf, looseFiles } from "@loft/domain/Citation";
+import type { Citation, SpokenOf } from "@loft/domain/Citation";
+import { NotFound } from "@loft/domain/error";
+import { citedBelow } from "@loft/domain/Mention";
+import { fragmentId, parseFragmentId } from "@loft/domain/Reference";
+import type { Fragment } from "@loft/domain/Reference";
+import type * as Thread from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+
+import { Attachments, UNREADABLE, unreadable } from "../files/Attachments.ts";
+import { History } from "../history/History.ts";
+import { isWordless } from "../history/render/citations.ts";
+import { citationsIn, linkingText } from "../history/told.ts";
+import { attachedAt, namedIn } from "../references/finding.ts";
+import { References } from "../references/References.ts";
+import { CITED, textsOf } from "../references/texts.ts";
+import { Forwards } from "./Forwards.ts";
+import type { HandedOn, ToldOf } from "./Forwards.ts";
+
+type Range = Pick<Fragment, "path" | "start" | "end">;
+/** Of what was quoted there already, the number of that. */
+type Part = Range & { readonly cited?: number };
+
+const TEXT = "/text";
+const allOf = (path: string, text: string): Range => ({ path, start: 0, end: text.length });
+const quotedAll = (words: string, index: number): Part => ({ ...allOf(`${CITED}${index}/words`, words), cited: index });
+
+/** The parts of a place, each of which somebody else may have said: what a message says itself, and what it quotes. */
+function partsOf({ path, start, end }: Range, content: Thread.ItemContent, isWhole: boolean): ReadonlyArray<Part> {
+  const known = citationsIn(content);
+  const itself = known.findIndex(
+    ({ words }, index) => path === `${CITED}${index}/words` && end - start === words.length,
+  );
+  if (itself !== -1) {
+    return [{ path, start, end, cited: itself }];
+  }
+  if (path !== TEXT || (content._tag !== "User" && known.length === 0)) {
+    return [{ path, start, end }];
+  }
+  const { lineComments = [], request } = content._tag === "User" ? content : {};
+  const text = linkingText(content).slice(start, end);
+  const { body, citations } = citedBelow(text);
+  const below = [...new Set(citations.map(({ id }) => id))].map((id) => known.findIndex((one) => one.id === id));
+  // What is gone since before it was sent, the text alone has the beginning of. Old messages quote within a sentence.
+  const isApart = !below.includes(-1) && text.startsWith(body);
+  // What an agent quotes may stand anywhere in its text.
+  const within = content._tag === "User" || !isWhole ? [] : [...known.keys()].filter((index) => !below.includes(index));
+  const parts = [
+    ...(isApart ? (body.trim() === "" ? [] : [{ path, start, end: start + body.length }]) : [{ path, start, end }]),
+    ...[...below, ...within].flatMap((index) => {
+      const citation = known[index];
+      return citation === undefined ? [] : [quotedAll(citation.words, index)];
+    }),
+    ...(isWhole
+      ? [
+          ...lineComments.map(({ comment }, index) => allOf(`/lineComments/${index}/comment`, comment)),
+          ...(request === undefined ? [] : [allOf("/request/body", request.body)]),
+        ].filter((part) => part.end > 0)
+      : []),
+  ];
+  // One that has only files is a place all the same, as that says where these are from.
+  return parts.length === 0 ? [{ path, start, end }] : parts;
+}
+
+/** What the words of a part speak of among the files and captures of their message. */
+function spokenOfIn(part: Range, content: Thread.ItemContent): ReadonlyArray<SpokenOf> {
+  if (part.path === TEXT) {
+    return content._tag === "User" ? attachedAt(content.text, part) : [];
+  }
+  const { lineComments = [] } = content._tag === "User" ? content : {};
+  const commented = lineComments.find((_, index) => part.path === `/lineComments/${index}/comment`);
+  if (commented !== undefined) {
+    return namedIn(commented.comment.slice(part.start, part.end)).spokenOf;
+  }
+  const cited = citationsIn(content).find((_, index) => part.path === `${CITED}${index}/words`);
+  return (cited?.spokenOf ?? []).flatMap((one) =>
+    one.start >= part.start && one.end <= part.end
+      ? [{ ...one, start: one.start - part.start, end: one.end - part.start }]
+      : [],
+  );
+}
+
+/** All of it with other files in the place of these; without those that there are none for. */
+function withFiles(handed: HandedOn, files: ReadonlyMap<AttachmentId, Attachment>): HandedOn {
+  const other = (all: ReadonlyArray<Attachment>) => all.flatMap(({ id }) => files.get(id) ?? []);
+  return {
+    lines: handed.lines,
+    citations: handed.citations.map((citation) => {
+      const { files: came, spokenOf } = citation;
+      return came === undefined && spokenOf === undefined
+        ? citation
+        : {
+            ...citation,
+            ...(came === undefined ? {} : { files: other(came) }),
+            ...(spokenOf === undefined
+              ? {}
+              : {
+                  spokenOf: spokenOf.flatMap((one) => {
+                    const id = one.kind === "attachment" ? files.get(AttachmentId.make(one.id))?.id : one.id;
+                    return id === undefined ? [] : [{ ...one, id }];
+                  }),
+                }),
+          };
+    }),
+    attachments: other(handed.attachments),
+    captures: handed.captures.map((capture) => ({
+      ...capture,
+      attachmentIds: capture.attachmentIds.flatMap((id) => files.get(id)?.id ?? []),
+    })),
+  };
+}
+
+export const makeForwards = Effect.fn("makeForwards")(function* () {
+  const attachments = yield* Attachments;
+  const history = yield* History;
+  const references = yield* References;
+
+  const lookAt = Effect.fnUntraced(function* (id: string, told: ToldOf | undefined) {
+    const fragment = parseFragmentId(id);
+    const found = fragment === undefined ? undefined : yield* history.itemAt(fragment.threadId, fragment.position);
+    const tell = fragment === undefined ? undefined : told?.(fragment.threadId);
+    const [item] = found === undefined ? [] : tell === undefined ? [found.item] : yield* tell([found.item]);
+    if (fragment === undefined || found === undefined || item === undefined) {
+      return yield* new NotFound({ entity: "Message", id });
+    }
+    const { content } = item;
+    const textIn = (of: Thread.Item) => textsOf(of).find(({ path }) => path === fragment.path)?.text;
+    const [written = "", text] = [textIn(found.item), textIn(item)];
+    const isAll = fragment.start === 0 && fragment.end === written.length;
+    // Some words of a text that says something else for them are nowhere in it.
+    if (text === undefined || (!isAll && text !== written)) {
+      return yield* new NotFound({ entity: "Message", id });
+    }
+    const isWhole = fragment.path === TEXT && isAll;
+    const range = isAll ? { ...fragment, end: text.length } : fragment;
+    const parts = partsOf(range, content, isWhole);
+    const files = isWhole && "attachments" in content ? (content.attachments ?? []) : [];
+    const captures = isWhole && (content._tag === "User" || content._tag === "Report") ? (content.captures ?? []) : [];
+    const cited = citationsIn(content);
+    const own = looseFiles({ attachments: files, captures, citations: cited });
+    const citations = yield* Effect.forEach(
+      parts,
+      Effect.fnUntraced(function* ({ cited: index, ...part }, nth) {
+        const citation = yield* references.cite({ ...fragment, ...part }, tell);
+        const came = index === undefined ? (nth === 0 ? own : []) : (cited[index]?.files ?? []);
+        const along = new Set<string>([...files, ...came].map((file) => file.id));
+        // The title of a capture is not of who said the rest, also where the capture stays behind.
+        const spokenOf = spokenOfIn(part, content).filter((one) => one.kind === "capture" || along.has(one.id));
+        const isNamed = spokenOf.length > 0 && citation.words !== "";
+        // What is said of lines is no Markdown, and would have the links in it.
+        const words = part.path.startsWith("/lineComments/") ? namedIn(citation.words).words : citation.words;
+        return {
+          ...citation,
+          ...(came.length === 0 ? {} : { files: came }),
+          ...(isNamed ? { words, spokenOf } : {}),
+        };
+      }),
+    );
+    const nameOf = ({ files: came = [] }: Citation, nth: number) =>
+      [...(nth === 0 ? captures.map(({ title }) => title) : []), ...came.map(({ name }) => name)].join(", ");
+    return {
+      citations: citations.map((citation, nth) => ({
+        citation,
+        label: labelOf(citation.words === "" && isWordless(citation) ? nameOf(citation, nth) : citation.words),
+      })),
+      attachments: [...files, ...citations.flatMap((citation) => citation.files ?? [])],
+      captures,
+    };
+  });
+  const look = Effect.fnUntraced(function* (places: ReadonlyArray<string>, told?: ToldOf) {
+    const found = yield* Effect.forEach(new Set(places), (place) => lookAt(place, told));
+    const all = new Map(found.flatMap(({ citations }) => citations.map((one) => [one.citation.id, one] as const)));
+    return {
+      lines: [...all].map(([id, { label }]) => ({ kind: "message", id, label, comment: "" })),
+      citations: [...all.values()].map(({ citation }) => citation),
+      attachments: [...new Map(found.flatMap((one) => one.attachments.map((file) => [file.id, file]))).values()],
+      captures: found.flatMap(({ captures }) => captures),
+    } satisfies HandedOn;
+  });
+
+  return Forwards.of({
+    look: Effect.fn("Forwards.look")(look),
+    gather: Effect.fn("Forwards.gather")(function* (places, told) {
+      const handed = yield* look(places, told);
+      const copies = yield* Effect.forEach(handed.attachments, ({ id, name }) =>
+        attachments.again(id).pipe(
+          Effect.catchTag(UNREADABLE, unreadable(`The file “${name}” could not be read: `)),
+          Effect.map((copy) => [[id, copy] as const]),
+          // An answer quotes files of another project, which may be deleted since. The words are here all the same.
+          Effect.catchTag("NotFound", () => Effect.succeed([])),
+        ),
+      );
+      return withFiles(handed, new Map(copies.flat()));
+    }),
+    again: Effect.fn("Forwards.again")(function* (handed) {
+      const copies = yield* Effect.forEach(handed.attachments, (file) =>
+        Effect.map(Effect.option(attachments.again(file.id)), (copy) => [file, Option.getOrUndefined(copy)] as const),
+      );
+      return {
+        handed: withFiles(
+          handed,
+          new Map(copies.flatMap(([{ id }, copy]) => (copy === undefined ? [] : [[id, copy] as const]))),
+        ),
+        missing: copies.flatMap(([{ name }, copy]) => (copy === undefined ? [name] : [])),
+      };
+    }),
+    wholeAt: Effect.fn("Forwards.wholeAt")(function* (threadId, position) {
+      const found = yield* history.itemAt(threadId, position);
+      const texts = found === undefined ? [] : textsOf({ position, content: found.item.content });
+      const main = texts.find(({ path }) => path === TEXT);
+      const hasFiles = found !== undefined && "attachments" in found.item.content;
+      const said =
+        main !== undefined && (main.text !== "" || hasFiles)
+          ? [main]
+          : texts.filter(({ path, text }) => text !== "" && /^\/(?:summary$|happenings\/)/.test(path));
+      return said.length === 0
+        ? yield* new NotFound({ entity: "Message", id: `${threadId}/${position}` })
+        : said.map(({ path, text }) => fragmentId({ threadId, position, ...allOf(path, text) }));
+    }),
+  });
+});
+
+export const ForwardsLive = Layer.effect(Forwards, makeForwards());
