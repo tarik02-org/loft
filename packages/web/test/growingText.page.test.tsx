@@ -9,7 +9,7 @@ import { createStore, useStore } from "zustand";
 
 const written = createStore(() => "The tides at the north pier come twice a day, and the keeper");
 const wraps = { has: () => false, toggle: () => undefined };
-const Growing = () => <Markdown text={useStore(written)} streaming wraps={wraps} />;
+const Growing = () => <Markdown text={useStore(written)} streaming="written" wraps={wraps} />;
 
 it.live("leaves the words of a paragraph as they are on the page while more of it is written", () =>
   Effect.gen(function* () {
@@ -31,5 +31,22 @@ it.live("leaves the words of a paragraph as they are on the page while more of i
     expect(first()).toBe(node);
     expect(node?.nodeValue).toBe(words);
     expect(changes).toBe(0);
+  }),
+);
+
+it.live("has words come to light as they are written, and not what was there before", () =>
+  Effect.gen(function* () {
+    const before = "The tides at the north pier come twice a day.";
+    written.setState(before, true);
+    const { place } = draw(<Growing />);
+    const coming = () => [...place.querySelectorAll(".comes-word, .comes-whole")].map((word) => word.textContent);
+    expect(coming()).toEqual([]);
+    flushSync(() => {
+      written.setState(`${before} At \`06:12\`, and later.`, true);
+    });
+    yield* Effect.sync(() => place.textContent).pipe(
+      waitUntil("all that was written", (text) => text.endsWith("later.")),
+    );
+    expect(coming()).toEqual(["At ", "06:12", ", ", "and ", "later."]);
   }),
 );

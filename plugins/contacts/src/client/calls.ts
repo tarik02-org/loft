@@ -5,6 +5,7 @@ import * as Excerpt from "@loft/utils/Excerpt";
 /** What an agent did with contacts, in words. */
 export const CALLS: CallLooks = {
   icon: "book",
+  kind: "knowledge",
   together: (count) => (count === 1 ? "Looked someone up" : `Looked up people ${count} times`),
   labels: {
     contacts__find: callLabel(

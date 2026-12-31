@@ -4,11 +4,14 @@ import type { Panels } from "@loft/domain/Panels";
 import type * as Project from "@loft/domain/Project";
 import type * as Settings from "@loft/domain/Settings";
 import { changeOf } from "@loft/domain/SettingsChange";
+import type { SaidView } from "@loft/domain/ThreadView";
 import type { ZoneId } from "@loft/domain/Zone";
 import { ask } from "@loft/plugin/host/ask";
 import { SHOWN_HERE, useSteadyMutation } from "@loft/plugin/client/change";
 import { queryOptions, useMutationState, useQueryClient } from "@tanstack/react-query";
+import { makeSteady } from "@loft/utils/steady";
 import * as Effect from "effect/Effect";
+import { useState } from "react";
 
 import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
@@ -101,3 +104,34 @@ export const useGlanceOnItsWay = (): ReadonlyArray<SaveGlance> =>
     // SAFETY: only `useSaveGlance` has this key.
     select: ({ state }) => state.variables as SaveGlance | undefined,
   }).filter((one) => one !== undefined);
+
+const VIEW_KEY = ["view of threads"];
+
+/** Keeps what of an agent's work threads show, one change after the other as above. */
+export function useSaveView() {
+  const cache = useQueryClient();
+  return useSteadyMutation({
+    mutationKey: VIEW_KEY,
+    scope: { id: "view of threads" },
+    mutationFn: (view: SaidView): Promise<unknown> =>
+      ask(loft["settings.change"]({ view: Object.keys(view).length === 0 ? null : view })),
+    // Until then `useSaidView` has it.
+    onSettled: (_answer, error) => untilRead(error, cache.invalidateQueries({ queryKey: queries.settings.queryKey })),
+  });
+}
+
+const NOTHING_SAID: SaidView = {};
+/**
+ * What is said of it, with what is being saved: it is shown before the server has it, and what that says is older. It is
+ * the same object until it says something else, so that nobody takes the answer of the server for another change.
+ */
+export function useSaidView(): SaidView {
+  const [steady] = useState(makeSteady<SaidView>);
+  const { view = NOTHING_SAID } = useSettings();
+  const onItsWay = useMutationState<SaidView | undefined>({
+    filters: { mutationKey: VIEW_KEY, status: "pending" },
+    // SAFETY: only `useSaveView` has this key.
+    select: ({ state }) => state.variables as SaidView | undefined,
+  });
+  return steady(onItsWay.findLast((one) => one !== undefined) ?? view);
+}

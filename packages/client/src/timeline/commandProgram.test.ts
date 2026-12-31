@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { programOf, shownCommand } from "#/timeline/commandProgram.ts";
+import { commandKind, programOf, shownCommand } from "#/timeline/commandProgram.ts";
 
 const programs = (commands: ReadonlyArray<string>) => commands.map((command) => programOf(command));
 
@@ -81,4 +81,41 @@ it("reads no command of a shell that is not like Bash", () => {
   const command = "bash -c 'ls'";
   expect([programOf(command, "zsh"), shownCommand(command, "/bin/zsh")]).toEqual(["ls", "ls"]);
   expect([programOf(command, "pwsh"), shownCommand(command, "pwsh")]).toEqual([undefined, command]);
+});
+
+const kinds = (commands: ReadonlyArray<string>) => commands.map((command) => commandKind(command));
+
+it("tells commands for Git and those that look whether all is well from any other", () => {
+  expect(new Set(kinds(["git status", "cd app && git diff | cat", "sudo -u me git push"]))).toEqual(new Set(["git"]));
+  expect(
+    new Set(
+      kinds([
+        "pnpm test",
+        "pnpm --filter web run test:page",
+        "npx vitest run a.test.ts",
+        "npx --yes vp check",
+        "pnpm --filter web exec vp test run a.test.ts",
+        "docker exec web pytest",
+        "go test ./...",
+        "cargo clippy",
+        "cd app && pnpm typecheck 2>&1 | tail -5",
+        "node --test",
+        "./node_modules/.bin/eslint .",
+      ]),
+    ),
+  ).toEqual(new Set(["test"]));
+  expect(
+    new Set(
+      kinds([
+        "ls test",
+        "cat check",
+        "pnpm install",
+        "pnpm exec vp build",
+        "npx",
+        "node server.ts --lint",
+        "for f in *; do test $f; done",
+      ]),
+    ),
+  ).toEqual(new Set(["command"]));
+  expect(commandKind("git status", "powershell")).toBe("command");
 });

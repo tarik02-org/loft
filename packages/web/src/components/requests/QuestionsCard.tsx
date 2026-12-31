@@ -6,8 +6,8 @@ import { Button } from "@loft/ui/button";
 import { useNow } from "@loft/ui/useNow";
 import { useContext, useEffect, useId, useRef } from "react";
 
-import { useThreadLook } from "#/appearance/appearance.ts";
 import { HandedOn } from "#/components/cite/HandedOn.tsx";
+import { useAsksLook } from "#/components/requests/asksLook.ts";
 import { QuestionFields } from "#/components/requests/QuestionFields.tsx";
 import { QuestionTabs } from "#/components/requests/QuestionTabs.tsx";
 import { CutQuestionText, partsOfQuestion, QuestionTitle } from "#/components/requests/QuestionText.tsx";
@@ -25,7 +25,7 @@ export function QuestionsCard({ ask, ...card }: CardProps & { readonly ask: AskO
   const { request, isAsked = false } = card;
   const { questions, isAwaited } = ask;
   const state = useRequest(request);
-  const look = useThreadLook();
+  const look = useAsksLook();
   const isList = questions.length > 1 && (ask.layout ?? look.questions) === "list";
   const isByThumb = useContext(ThumbContext);
   /** Where there are no keys, all choices have their circles. */

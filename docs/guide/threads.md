@@ -56,6 +56,29 @@ If a provider's **limit** is reached, you can continue right away with another m
 
 Only the conversation goes back. Files, environments and anything sent elsewhere stay as they are. A fork shares its project, and so its files and sandboxes.
 
+## Choose what you see
+
+The view says what of an agent's work is in sight. Once the agent is done, its work is folded. Under the answer you see how long it took, such as **26s · 14 steps**, and a press on that unfolds it. What you have turned off isn't there either: beside it stands how much that is, such as **3 hidden**, and a press on it shows that too.
+
+Press the button with the sliders above a thread, and change the view while you look at the thread. The turn before you shows how it is without what you have chosen, and then with it: several steps, and then the one line that they become. It stays as it is then. What is there only during a turn is shown as if the agent still worked, and right after that as it is once the turn is over. What you point at lights up. If this thread has none of it yet, the card says so. On a phone, the card is behind the title of the thread, under **More**.
+
+- **Calm**, **Normal** and **Full** are where to begin. Calm shows only messages, answers and the files that were edited. Full shows every step.
+- **Each kind of work has a switch**: thinking, commands, what the agent reads, file changes, messages and others. The arrow beside a name shows what is in it, such as Git, or tests and checks. Each of these can always be in sight, or always be folded, whatever you choose for the rest.
+- **Expand content** unfolds what is in the steps for you: never, during the turn, or always. With always, the step stays in sight once the turn is folded, too. Pictures that the agent looks at are open during the turn at first.
+- **Turn** has the rest: whether steps in a row are one line, whether the work folds once it's done, a list of the edited files, the price, and whether the time worked has a line of its own, above or below the turn.
+
+You also find it in the menu of a step: **Always show Git commands**, for example.
+
+**It holds for all threads.** **Settings → Thread view** has the same, with a picture of a thread. There you also choose how answers and questions look, and the picture shows it:
+
+- **Answers** come **by word**, **by paragraph** or **whole**. By paragraph, points of a list and rows of a table come one at a time, and long code in parts.
+- **Questions** of an agent are there **one at a time** or **all at once**, unless the agent says how.
+- **Answered questions** look like your message or like a row.
+
+Your messages, answers, errors and whatever waits for you are always in sight. At first, so are pull requests, comments and messages to chats that the agent wrote.
+
+**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
+
 ## Long threads
 
 A model can only read so much at once. When a thread gets long, Loft **compacts** it: a summary takes the place of the older part for the model. You still see and can search everything.

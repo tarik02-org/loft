@@ -4,8 +4,8 @@ import { ModelId, NOTHING_KNOWN } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
 import { ProfileId } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
-import { USUAL } from "@loft/domain/Theme";
 import type * as Thread from "@loft/domain/Thread";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import { rowOf } from "#/message/sent.ts";
@@ -64,7 +64,15 @@ const shown = (
   sent: ReadonlyArray<typeof SENT> = [],
 ) => {
   const running = turns.at(-1)?.state === "running";
-  const rows = timelineRows({ turns, live, running, children: [], requests: [], look: USUAL, expanded: new Set() });
+  const rows = timelineRows({
+    turns,
+    live,
+    running,
+    children: [],
+    requests: [],
+    look: USUAL_LOOK,
+    expanded: new Set(),
+  });
   return withPending(rows, { turns, sent, live, running, handover: pendingHandover(preview, live, turns) });
 };
 const kinds = (...of: Parameters<typeof shown>) => shown(...of).map(({ kind }) => kind);

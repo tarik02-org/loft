@@ -87,6 +87,13 @@ it("goes to the nearest row when that one is gone", () => {
   expect(anchorAt(rowsOf([]), 0)).toBeUndefined();
 });
 
+it("has what is next to one that is gone where that began, if it is held further down", () => {
+  const anchor = anchorAt(rowsOf(FIVE), 50, 210);
+  expect(anchor).toMatchObject({ id: "c", offset: 150 });
+  const scrolled = (ids: string) => anchor && scrollTopOf(anchor, rowsOf(FIVE.filter(([id]) => ids.includes(id))));
+  expect([scrolled("abde"), scrolled("ab")]).toEqual([50, 50]);
+});
+
 it("holds a paragraph of a long row, and as much of it when lines break elsewhere", () => {
   const anchor = held(
     rowsOf([

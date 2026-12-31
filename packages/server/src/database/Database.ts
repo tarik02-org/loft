@@ -43,6 +43,7 @@ import ThreadsSettle from "./migrations/0021_ThreadsSettle.ts";
 import MayAsk from "./migrations/0022_MayAsk.ts";
 import QueuedMachines from "./migrations/0023_QueuedMachines.ts";
 import Tags from "./migrations/0024_Tags.ts";
+import ViewOfThreads from "./migrations/0025_ViewOfThreads.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -69,6 +70,7 @@ export const migrations = {
   "0022_MayAsk": MayAsk,
   "0023_QueuedMachines": QueuedMachines,
   "0024_Tags": Tags,
+  "0025_ViewOfThreads": ViewOfThreads,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

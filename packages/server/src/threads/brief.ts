@@ -1,5 +1,5 @@
 import { isList, isObject } from "@loft/domain/itemParts";
-import type * as Thread from "@loft/domain/Thread";
+import * as Thread from "@loft/domain/Thread";
 import * as JsonText from "@loft/utils/JsonText";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -73,7 +73,12 @@ function brief(item: Thread.ItemHead): Thread.ItemHead {
     const thinking = cutText(content.thinking, LINE);
     const toolCalls = content.toolCalls.map((call) => {
       const given = cutArguments(call.arguments);
-      return given === call.arguments ? call : { ...call, arguments: given };
+      if (given === call.arguments) {
+        return call;
+      }
+      const changed =
+        call.changed ?? (call.name === "edit" || call.name === "write" ? Thread.editLinesOf(call) : undefined);
+      return { ...call, arguments: given, ...(changed === undefined ? {} : { changed }) };
     });
     return thinking === content.thinking && toolCalls.every((call, index) => call === content.toolCalls[index])
       ? item

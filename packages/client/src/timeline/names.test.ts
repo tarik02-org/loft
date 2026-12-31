@@ -1,6 +1,6 @@
 import { CallId } from "@loft/domain/CallId";
-import { USUAL } from "@loft/domain/Theme";
 import type * as Thread from "@loft/domain/Thread";
+import { lookWith } from "#/testing/looks.ts";
 import { expect, it } from "vite-plus/test";
 
 import { makeNames, renamed } from "#/timeline/names.ts";
@@ -29,7 +29,7 @@ const rowsOf = (items: Items, partial: Thread.AssistantItem | null, state: Threa
     running: state === "running",
     children: [],
     requests: [],
-    look: USUAL,
+    look: lookWith({}),
     expanded: new Set(),
   });
 

@@ -5,10 +5,10 @@ import { PluginItemKind } from "@loft/domain/Plugin";
 import { EngineId } from "@loft/domain/Engine";
 import { RequestId } from "@loft/domain/Request";
 import type { Answer, Request } from "@loft/domain/Request";
-import { USUAL } from "@loft/domain/Theme";
-import type { ThreadLook } from "@loft/domain/Theme";
+import type { ThreadLook } from "@loft/domain/ThreadView";
 import * as Thread from "@loft/domain/Thread";
 import { ProjectId } from "@loft/domain/Project";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import { commandsIn, leftIn } from "#/thread/running.ts";
@@ -17,6 +17,7 @@ import { makeTimeline, timelineRows } from "#/timeline/makeTimeline.ts";
 import { openIn } from "#/timeline/openNames.ts";
 import type { Row, WorkUnder } from "#/timeline/row.ts";
 import { bash, headOf, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
+import { EACH as EACH_STEP, lookWith } from "@loft/client/testing/looks";
 
 const NOTHING_LIVE: Thread.Live = { partial: null, tools: [] };
 const child = Thread.ThreadId.make("child");
@@ -53,7 +54,7 @@ const rowsOfTurns = (turns: ReadonlyArray<Thread.Turn>, options: Options = {}) =
     running: false,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set(),
     ...options,
   });
@@ -73,6 +74,8 @@ const brief = (row: Row): string => {
       return `group: ${row.summary}`;
     case "thinking":
       return `thinking: ${row.label}`;
+    case "changed":
+      return `changed: ${row.files.map(({ path }) => path).join(", ")}`;
     case "files":
       return `files: ${(row.along.attachments ?? []).map(({ name }) => name).join(", ")}`;
     case "cards":
@@ -118,7 +121,7 @@ const finished = [
 
 it("folds a finished turn over its answer", () => {
   const rows = rowsFor(finished);
-  expect(rows.map(brief)).toEqual(["user: go", "fold: Worked for 6s", "answer: Done."]);
+  expect(rows.map(brief)).toEqual(["user: go", "fold: Worked for 6s", "answer: Done.", "changed: x.ts"]);
 });
 
 it("keeps in sight what the agent has sent to somebody in a service on its way", () => {
@@ -137,10 +140,10 @@ it("keeps in sight what the agent has sent to somebody in a service on its way",
   expect(said.map(brief)).toEqual([`text: ${sent}\n\nFirst the log.`, "answer: Done."]);
 });
 
-const NO_LINE = { ...USUAL, workLine: "hidden" } as const;
+const NO_LINE = lookWith({ line: "hidden" });
 /** The line of the turn, by where it is drawn, and the work in the row under each answer. */
 const workIn = (rows: ReadonlyArray<Row>) =>
-  rows.flatMap((row): ReadonlyArray<WorkUnder | ThreadLook["workLine"]> =>
+  rows.flatMap((row): ReadonlyArray<WorkUnder | ThreadLook["view"]["line"]> =>
     row.kind === "turn-fold" || row.kind === "working"
       ? [row.place]
       : row.kind === "assistant" && row.work !== undefined
@@ -152,9 +155,9 @@ it("has the work of a turn in the row under its answer where the line is hidden"
   const rows = rowsFor(finished, { look: NO_LINE });
   const work = { expanded: false, took: "6s", steps: 3, activeAgents: 0 };
   expect(workIn(rows)).toMatchObject(["hidden", work]);
-  const name = rows.find((row) => row.kind === "turn-fold")?.toggles ?? "";
-  expect(workIn(rows)[1]).toMatchObject({ toggles: name });
-  const open = rowsFor(finished, { look: NO_LINE, expanded: new Set([name]) });
+  const names = rows.find((row) => row.kind === "turn-fold")?.toggles;
+  expect(workIn(rows)[1]).toMatchObject({ toggles: names });
+  const open = rowsFor(finished, { look: NO_LINE, expanded: new Set(names) });
   expect(workIn(open)).toMatchObject(["hidden", { ...work, expanded: true }]);
   expect(open.length).toBeGreaterThan(rows.length);
 });
@@ -175,7 +178,7 @@ it("has the work under the answer also where the turn failed after it", () => {
 it("keeps the line of a turn without an answer, however it is to stand", () => {
   const silent = [userAt(1, "go"), itemAt(2, says("", [bash("a")])), resultAt(3, "a")];
   expect(workIn(rowsFor(silent, { look: NO_LINE }))).toEqual(["above"]);
-  expect(workIn(rowsFor(silent, { look: { ...USUAL, workLine: "below" } }))).toEqual(["below"]);
+  expect(workIn(rowsFor(silent, { look: lookWith({ line: "below" }) }))).toEqual(["below"]);
 });
 
 it("says nothing of a turn that goes on where the line is hidden, but of what it had folded before", () => {
@@ -214,6 +217,7 @@ it("groups neighboring calls of an opened turn", () => {
     "text: Looking.",
     "group: Ran 2 commands and changed 1 file",
     "answer: Done.",
+    "changed: x.ts",
   ]);
 });
 
@@ -458,10 +462,10 @@ it("shows what the agent did after a message as a group where it did that, and f
 
 const kinds = (rows: ReadonlyArray<Row>) => rows.map(({ kind }) => kind);
 
-it("has what goes on under a message that was just sent, before and after the agent has it", () => {
+it("keeps a waiting message at the end above the composer until the agent takes it", () => {
   const sent = rowsFor([userAt(9, "and?")]).slice(0, 1);
   const working = rowsFor(asked.slice(0, 2), { running: true });
-  expect(kinds(withSent(working, sent))).toEqual(["user", "working", "user", "work-live"]);
+  expect(kinds(withSent(working, sent))).toEqual(["user", "working", "work-live", "user"]);
   const taken = rowsFor(asked.slice(0, 4), { running: true });
   expect(kinds(taken)).toEqual(["user", "working", "work-toggle", "user", "thinking"]);
   expect(taken.at(-1)?.id).toBe(working.at(-1)?.id);
@@ -470,9 +474,9 @@ it("has what goes on under a message that was just sent, before and after the ag
   expect(kinds(withSent(rowsFor(asked.slice(0, 2), { running: true, expanded: open }), sent))).toEqual([
     "user",
     "working",
-    "user",
     "work-live",
     "work-group",
+    "user",
   ]);
   expect(kinds(withSent(rowsFor([userAt(1, "go"), itemAt(2, says("Yes."))]), sent))).toEqual([
     "user",
@@ -672,13 +676,19 @@ it("shows questions of the agent in the place of the call that asks them", () =>
 
 it("folds leave with the work that it was for, and keeps what a person answered to questions", () => {
   const leave = rowsFor(finished, { requests: [request("r", "a", { _tag: "Declined" })] });
-  expect(leave.map(brief)).toEqual(["user: go", "fold: Worked for 6s", "answer: Done."]);
+  expect(leave.map(brief)).toEqual(["user: go", "fold: Worked for 6s", "answer: Done.", "changed: x.ts"]);
   const questions: Request = {
     ...request("q", "a", { _tag: "Said", said: [] }),
     ask: { _tag: "Questions", questions: [], isAwaited: true },
   };
   const said = rowsFor(finished, { requests: [questions] });
-  expect(said.map(brief)).toEqual(["user: go", "fold: Worked for 6s", "answered: Said", "answer: Done."]);
+  expect(said.map(brief)).toEqual([
+    "user: go",
+    "fold: Worked for 6s",
+    "answered: Said",
+    "answer: Done.",
+    "changed: x.ts",
+  ]);
 });
 
 it("has what an approver allowed at its call, so that the steps stay together", () => {
@@ -873,7 +883,7 @@ it("shows what is not read as a gap, and of a turn in parts the line over it onl
     running: false,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set<string>(),
   };
   expect(kinds(makeTimeline()({ ...input, turns: [part, end], gaps }))).toEqual(shown);
@@ -904,7 +914,7 @@ it("draws only rows again in which something has changed", () => {
     running: true,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set<string>(),
   };
   const before = rowsOf(input);
@@ -988,7 +998,7 @@ const noteOf = (more: Partial<Thread.HandoverItem>) => {
     running: false,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set(),
   });
   return rows.flatMap((row) => (row.kind === "note" ? [row.label] : []));
@@ -1038,7 +1048,7 @@ const leftRows = (
     running: false,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded,
   });
 const GOES_ON = [{ callId: CallId.make("one"), name: "bash", output: "1 passed", calls: [], isLeft: true as const }];
@@ -1108,7 +1118,7 @@ it("calls what has ended by what was asked, once the turn with that is loaded", 
       running: false,
       children: [],
       requests: [],
-      look: USUAL,
+      look: USUAL_LOOK,
       expanded: new Set(["fold:1:end", "group:one"]),
     }).flatMap((row) => (row.kind === "note" ? [row.label] : []));
   expect(notes([later])).not.toEqual(["pnpm test · done"]);
@@ -1149,9 +1159,9 @@ const thoughtful = [
   resultAt(4, "b"),
   itemAt(5, says("Done.")),
 ];
-const EACH = { ...USUAL, toolCalls: "each" } as const;
-const HIDDEN = { ...USUAL, thinking: "hidden" } as const;
-const WHOLE = { ...USUAL, answers: "whole" } as const;
+const EACH = lookWith(EACH_STEP);
+const HIDDEN = lookWith({ "shows.thinking": false });
+const WHOLE: ThreadLook = { ...USUAL_LOOK, answers: "whole" };
 const worked = (rows: ReadonlyArray<Row>) => rows.flatMap((row) => (row.kind === "work" ? [row.id] : []));
 
 it("has a line for each call where a person wants that, until they fold the turn", () => {
@@ -1159,7 +1169,7 @@ it("has a line for each call where a person wants that, until they fold the turn
   expect(worked(rows)).toEqual(["2:thought", "a", "b"]);
   const head = rows.find((row) => row.kind === "turn-fold");
   expect(head).toMatchObject({ expanded: true });
-  const folded = rowsFor(thoughtful, { look: EACH, expanded: new Set([head?.toggles ?? ""]) });
+  const folded = rowsFor(thoughtful, { look: EACH, expanded: new Set(head?.toggles) });
   expect(folded.map(brief)).toEqual(["user: go", "fold: Worked for 4s", "answer: Done."]);
 });
 
@@ -1198,7 +1208,10 @@ it("has a thought whole while it comes, and in a line of its own after that, but
 });
 
 it("leaves out thoughts where a person wants none, and only says that there is one", () => {
-  expect(worked(rowsFor(thoughtful, { look: { ...EACH, thinking: "hidden" } }))).toEqual(["a", "b"]);
+  expect(worked(rowsFor(thoughtful, { look: lookWith({ ...EACH_STEP, "shows.thinking": false }) }))).toEqual([
+    "a",
+    "b",
+  ]);
   const thinking = { partial: says("", [], "Secret plan"), tools: [] };
   const [first] = thoughtful;
   const alone = rowsFor(first === undefined ? [] : [first], { look: HIDDEN, running: true, live: thinking });
@@ -1221,6 +1234,22 @@ it("says that the agent writes, and has the answer once it is whole", () => {
   expect(stored.map(brief)).toContain("answer: There was no index.");
 });
 
+it("has each paragraph of an answer once it is whole, where a person wants that, and says that more is written", () => {
+  const look: ThreadLook = { ...USUAL_LOOK, answers: "paragraphs" };
+  const rowsWith = (text: string, calls: ReadonlyArray<Thread.ToolCall> = []) =>
+    rowsFor([userAt(1, "go")], { look, running: true, live: { partial: says(text, calls), tools: [] } });
+  const after = (...rows: Parameters<typeof rowsWith>) =>
+    rowsWith(...rows)
+      .map(brief)
+      .slice(2);
+  expect(after("There was no")).toEqual(["thinking: Writing"]);
+  expect(after("There was no index.\n\nNow th")).toEqual(["text: There was no index.\n", "thinking: Writing"]);
+  // With a call after it, all of it is here.
+  expect(after("There was no index.\n\nI add one.", [bash("a")])[0]).toBe("text: There was no index.\n\nI add one.");
+  const stored = rowsFor([userAt(1, "go"), itemAt(2, says("There was no index.\n\nNow there is."))], { look });
+  expect(stored.map(brief)).toContain("answer: There was no index.\n\nNow there is.");
+});
+
 it("asks at once what waits for the person, also while answers wait until they are whole", () => {
   const items = [userAt(1, "go"), itemAt(2, says("One question.", [bash("c")]))];
   const rows = rowsFor(items, { look: WHOLE, running: true, requests: [request("r", "c")] });
@@ -1237,6 +1266,6 @@ it("makes the rows of a turn anew once another look is chosen", () => {
     requests: [],
     expanded: new Set<string>(),
   };
-  expect(worked(rowsOf({ ...input, look: USUAL }))).toEqual([]);
+  expect(worked(rowsOf({ ...input, look: USUAL_LOOK }))).toEqual([]);
   expect(worked(rowsOf({ ...input, look: EACH }))).toEqual(["2:thought", "a", "b"]);
 });

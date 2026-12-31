@@ -31,6 +31,7 @@ export const SettingsPageName = Schema.Literals([
   "approvals",
   "permissions",
   "appearance",
+  "view",
   "panels",
   "shortcuts",
   "plugins",

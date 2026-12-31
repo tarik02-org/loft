@@ -20,7 +20,6 @@ export function anchorOf(input: TimelineInput, place: ItemPlace): string | undef
   const id = RowId.item(place.position);
   const turn = turnAt(input.turns, place.position);
   const item = turn?.items.find(({ position }) => position === place.position);
-  const isHidden = place._tag === "Thought" && input.look.thinking === "hidden";
   if (turn === undefined || item === undefined) {
     return undefined;
   }
@@ -33,12 +32,7 @@ export function anchorOf(input: TimelineInput, place: ItemPlace): string | undef
     case "Happening":
       return RowId.happening(place.position, place.index);
     case "Thought":
-      // What the agent said or did with it is there.
-      return isHidden && item.content._tag === "Assistant"
-        ? item.content.text.trim() === ""
-          ? item.content.toolCalls[0]?.callId
-          : RowId.part(id, "text")
-        : RowId.part(id, "thought");
+      return RowId.part(id, "thought");
     case "Error":
       return RowId.part(id, "error");
     case "Text": {
@@ -73,14 +67,28 @@ export function openingsFor(input: TimelineInput, id: string, position: number):
     ("holds" in row && row.holds.includes(id)) ||
     (row.kind === "subagents" && row.subagents.some((one) => one.id === id));
   const own = turn === undefined ? [] : [turn];
-  const some = timelineRows({ ...input, expanded }, own).some(isThere) ? own : input.turns;
+  const { hasEvents } = input.look.view;
+  const withEvents = (one: TimelineInput): TimelineInput =>
+    hasEvents ? one : { ...one, look: { ...one.look, view: { ...one.look.view, hasEvents: true } } };
+  const some = timelineRows(withEvents({ ...input, expanded }), own).some(isThere) ? own : input.turns;
+  // What nobody wants to see may have no row that says it is there.
+  const ofTurn = turn === undefined ? [] : [RowId.fold(turn.first), RowId.whole(turn.first)];
   for (;;) {
     const rows = timelineRows({ ...input, expanded }, some);
-    const hiding = rows.find((row) => "holds" in row && !row.expanded && row.holds.includes(id));
+    const hiding =
+      rows.find((row) => "holds" in row && !row.expanded && row.holds.includes(id)) ??
+      (hasEvents || rows.some(isThere)
+        ? undefined
+        : timelineRows(withEvents({ ...input, expanded }), some).find(
+            (row) => row.kind === "news" && !row.expanded && row.holds.includes(id),
+          ));
+    const rest = rows.flatMap((row) =>
+      "rest" in row && row.rest?.expanded === false && row.rest.holds.includes(id) ? [row.rest.toggles] : [],
+    )[0];
     const list = rows.find((row) => row.kind === "subagents" && row.subagents.some((one) => one.id === id));
     const name =
       hiding === undefined
-        ? list?.id
+        ? (rest ?? list?.id ?? (rows.some(isThere) ? undefined : ofTurn.find((one) => !opened.has(one))))
         : "opens" in hiding
           ? hiding.opens
           : "groupId" in hiding
@@ -158,6 +166,9 @@ function placeOf(turns: ReadonlyArray<Thread.Turn>, name: RowId.RowId): number {
 
 /** Where in the thread something on the page is, by its ID; the end for what is not stored yet. */
 export const positionOf = (turns: ReadonlyArray<Thread.Turn>, id: string): number => placeOf(turns, RowId.parse(id));
+/** The turn that a row is of; nothing while that is not loaded. */
+export const turnOfRow = (turns: ReadonlyArray<Thread.Turn>, id: string): Thread.Turn | undefined =>
+  turnAt(turns, positionOf(turns, id));
 
 /** Where somebody was: at the end, or at a row, with those that came after it. */
 type Reached =

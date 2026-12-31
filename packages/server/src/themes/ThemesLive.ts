@@ -21,8 +21,7 @@ export const makeThemes = Effect.fn("makeThemes")(function* () {
   /** In one statement, so that what it says belongs together. */
   const appearance = sql`
     SELECT revision, json_build_object('mode', mode, 'light', light, 'dark', dark, 'motion', motion,
-        'closeButtons', close_buttons, 'closeOnIcon', close_on_icon, 'toolCalls', tool_calls, 'thinking', thinking,
-        'answers', answers, 'workLine', work_line, 'questions', questions,
+        'closeButtons', close_buttons, 'closeOnIcon', close_on_icon, 'answers', answers, 'questions', questions,
         'answeredQuestions', answered_questions) AS chosen,
       (
         SELECT coalesce(json_agg(json_build_object('id', id, 'name', name, 'base', base, 'look', look)
@@ -43,16 +42,15 @@ export const makeThemes = Effect.fn("makeThemes")(function* () {
     `);
   });
   const choose = Effect.fnUntraced(function* (wanted: Chosen) {
-    const { mode, light, dark, motion, closeButtons, closeOnIcon, toolCalls, thinking, answers, workLine } = wanted;
-    const { questions, answeredQuestions } = wanted;
+    const { mode, light, dark, motion, closeButtons, closeOnIcon, answers, questions, answeredQuestions } = wanted;
     const { themes, chosen } = yield* appearance;
     const ifThere = (id: ThemeId, otherwise: ThemeId) =>
       isBuiltIn(id) || themes.some((theme) => theme.id === id) ? id : otherwise;
     yield* query(sql`
       UPDATE appearance SET mode = ${mode}, light = ${ifThere(light, chosen.light)},
         dark = ${ifThere(dark, chosen.dark)}, motion = ${motion}, close_buttons = ${closeButtons},
-        close_on_icon = ${closeOnIcon}, tool_calls = ${toolCalls}, thinking = ${thinking}, answers = ${answers},
-        work_line = ${workLine}, questions = ${questions}, answered_questions = ${answeredQuestions}
+        close_on_icon = ${closeOnIcon}, answers = ${answers}, questions = ${questions},
+        answered_questions = ${answeredQuestions}
     `);
   });
   const remove = Effect.fnUntraced(function* (id: OwnThemeId) {

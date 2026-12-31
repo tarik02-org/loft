@@ -110,6 +110,12 @@ const OWN = {
   },
   "glance.toggle": { title: `Show or hide ${GLANCE}`, group: MESSAGES, keys: ["Mod+Shift+B"], where: "elsewhere" },
   "glance.arrange": { title: `Arrange ${GLANCE}…`, group: MESSAGES, keys: [] },
+  "thread.view": {
+    title: "Choose what threads show…",
+    group: MESSAGES,
+    words: "view look calm full hide fold steps tool calls thinking price files",
+    keys: [],
+  },
   "thread.compact": {
     title: "Compact the thread now",
     group: MESSAGES,

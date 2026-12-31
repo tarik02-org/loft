@@ -16,12 +16,22 @@ export const happening = (position: number, index: number): string => `${positio
 export const fold = (turn: number): string => `fold:${turn}:end`;
 /** Where a turn is open until somebody folds it: that they did, and that it is open all the same for what is in it. */
 export const foldedByHand = (turn: number): string => `folded:${turn}`;
-export const openedFor = (turn: number): string => `unfolded:${turn}`;
+/** That all of an open turn is there, also what a person does not want to see. */
+export const whole = (turn: number): string => `unfolded:${turn}`;
+/** All names that say how far a turn is open. */
+export const ofTurn = (turn: number): ReadonlyArray<string> => [fold(turn), foldedByHand(turn), whole(turn)];
 export const working = (turn: number): string => `${turn}:working`;
 export const stopped = (turn: number): string => `${turn}:stopped`;
+/** The files that a turn has changed. */
+export const changed = (turn: number): string => `${turn}:changed`;
+/** What it took, in the row of its answer. */
+export const price = (turn: number): string => `${turn}:price`;
+/** That somebody has shut what is open by itself. */
+export const shut = (of: string): string => `${of}:shut`;
 
 /** Work that stands together, by the first of it. */
 export const group = (first: string): string => `group:${first}`;
+export const isGroup = (name: string): boolean => name.startsWith("group:");
 export const groupToggle = (of: string): string => `${of}:toggle`;
 export const groupContent = (of: string): string => `${of}:content`;
 export const subagents = (first: string): string => `subagents:${first}`;
@@ -62,9 +72,9 @@ export type RowId =
 const AROUND = [
   /^group:(?<first>.+):(?:toggle|content)$/s,
   /^(?:group|subagents|news):(?<first>.+)$/s,
-  /^(?<first>.+):(?:full|request|before|command)$/s,
+  /^(?<first>.+):(?:full|request|before|command|shut)$/s,
 ];
-const TURN = /^(?:fold:(?<folded>\d+)(?::end)?|(?<position>\d+):(?:working|stopped))$/;
+const TURN = /^(?:fold:(?<folded>\d+)(?::end)?|(?<position>\d+):(?:working|stopped|changed))$/;
 const ITEM = /^(?<position>\d+)(?::(?:(?<index>\d+)|(?<part>text|thought|error|files|cards)))?$/;
 const isPart = (name: string | undefined): name is Part =>
   name === "text" || name === "thought" || name === "error" || name === "files" || name === "cards";

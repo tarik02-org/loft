@@ -27,14 +27,17 @@ interface OfOne {
   readonly steps: Array<{ readonly came: Array<News>; did?: QuietTurn }>;
 }
 
-function rowsOfOne({ all, steps }: OfOne, expanded: Expanded): ReadonlyArray<Row> {
+function rowsOfOne({ all, steps }: OfOne, expanded: Expanded, hasEvents: boolean): ReadonlyArray<Row> {
   const [first, ...later] = all;
   const did = steps.flatMap((step) => (step.did === undefined || step.did.rows.length === 0 ? [] : [step.did]));
   const isAlone = later.length === 0;
+  const isOpen = all.some(({ id }) => expanded.has(id));
+  if (!hasEvents && !isOpen) {
+    return [];
+  }
   if (isAlone && did.length === 0) {
     return [first];
   }
-  const isOpen = all.some(({ id }) => expanded.has(id));
   const news: Row = {
     kind: "news",
     id: RowId.news(first.id),
@@ -56,15 +59,20 @@ function rowsOfOne({ all, steps }: OfOne, expanded: Expanded): ReadonlyArray<Row
 /**
  * With quiet turns that follow each other as one: all that woke the agent, each thing once and where it came first, so
  * that nothing moves as more comes. What woke it for a turn that goes on, or has something to tell, stays with that.
+ * Without `hasEvents` there are only those that somebody was led to.
  */
-export function withQuiet(rows: ReadonlyArray<Row | QuietTurn>, expanded: Expanded): ReadonlyArray<Row> {
+export function withQuiet(
+  rows: ReadonlyArray<Row | QuietTurn>,
+  expanded: Expanded,
+  hasEvents: boolean,
+): ReadonlyArray<Row> {
   const all: Array<Row> = [];
   let things = new Map<string, OfOne>();
   let last: OfOne | undefined;
   /** What came since the last turn. */
   let came: Array<News> = [];
   const close = () => {
-    all.push(...[...things.values()].flatMap((one) => rowsOfOne(one, expanded)), ...came);
+    all.push(...[...things.values()].flatMap((one) => rowsOfOne(one, expanded, hasEvents)), ...came);
     [things, last, came] = [new Map(), undefined, []];
   };
   for (const row of rows) {

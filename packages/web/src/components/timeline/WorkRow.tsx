@@ -27,12 +27,21 @@ import { isInWorkspace, textIn, threadOf } from "@loft/client/timeline/toolCalls
 import { useTitleOf } from "@loft/client/queries/broughtThreads";
 import { isRefused, kindOf, workLabel } from "@loft/client/timeline/toolLabels";
 import { lookOf } from "@loft/client/timeline/toolLooks";
+import * as RowId from "@loft/client/timeline/rowId";
+import { viewEntries } from "#/components/view/viewEntries.ts";
+import { ViewContext } from "#/components/view/viewHere.ts";
 import { LogRow, RowChevron } from "@loft/ui/LogRow";
 
+interface WorkRowProps {
+  readonly work: Work;
+  /** Whether it is open by itself, until somebody shuts it. */
+  readonly isOpen?: boolean | undefined;
+}
+
 /** One call or thought, and under it what an approver said to it. */
-export const WorkRow = ({ work }: { readonly work: Work }) => (
+export const WorkRow = ({ work, isOpen = false }: WorkRowProps) => (
   <>
-    <OneWork work={work} />
+    <OneWork work={work} isOpen={isOpen} />
     {leavesIn(work.answered).map(
       (leave) =>
         leave.answer.approver !== undefined && (
@@ -73,11 +82,13 @@ export function useCallAction(target: PluginTarget | undefined) {
 }
 
 /** It opens on what it did. */
-function OneWork({ work }: { readonly work: Work }) {
+function OneWork({ work, isOpen = false }: WorkRowProps) {
   const { hasEnvironments, open, openTerminal, selected: selectedParts } = useContext(TimelineContext);
   const element = useRef<HTMLDivElement>(null);
   const refer = useReferring();
-  const expanded = open.has(work.id);
+  const toggles = isOpen ? RowId.shut(work.id) : work.id;
+  const expanded = open.has(toggles) !== isOpen;
+  const viewHere = useContext(ViewContext);
   const label = workLabel(work, useTitleOf(threadOf(work)));
   const thought = work.content._tag === "Thought";
   const failed = work.status === "failed";
@@ -117,7 +128,12 @@ function OneWork({ work }: { readonly work: Work }) {
   };
   const entries = (): ReadonlyArray<MenuEntry> => {
     if (content._tag === "Thought") {
-      return [...selectionEntries(), copyEntry("Copy thought", thoughtIn)];
+      return [
+        ...selectionEntries(),
+        copyEntry("Copy thought", thoughtIn),
+        "separator",
+        ...viewEntries(work, viewHere.getState()),
+      ];
     }
     const { command, path, code } = content.call.arguments;
     const output = outputIn(content);
@@ -161,6 +177,8 @@ function OneWork({ work }: { readonly work: Work }) {
             openTerminal(content.call.callId);
           },
         },
+      "separator",
+      ...viewEntries(work, viewHere.getState()),
     ];
   };
   return (
@@ -169,7 +187,7 @@ function OneWork({ work }: { readonly work: Work }) {
         name={failed && !refused ? `${label}, tool call failed` : label}
         expanded={expanded}
         onPress={() => {
-          open.toggle(work.id);
+          open.toggle(toggles);
         }}
         icon={<RowIcon name={refused ? "ban" : kindOf(work).icon} failed={failed} />}
         label={

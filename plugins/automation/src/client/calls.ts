@@ -10,6 +10,7 @@ const always =
 /** What an agent did with its schedule, in words. */
 export const CALLS: CallLooks = {
   icon: "wrench",
+  kind: "wait",
   together: (count) => (count === 1 ? "Used its schedule" : `Used its schedule ${count} times`),
   labels: {
     schedule: callLabel(

@@ -2,7 +2,7 @@ import { useStart } from "@loft/plugin/client/start";
 import { withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { useBringAround } from "@loft/client/queries/broughtThreads";
 import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
-import { useThreadLook } from "#/appearance/appearance.ts";
+import { useChosen } from "#/appearance/appearance.ts";
 import { NotReadYet } from "#/components/frame/Away.tsx";
 import type { EquipmentWord } from "@loft/domain/Equipment";
 import { useThreadRequests } from "@loft/client/queries/requests";
@@ -14,7 +14,7 @@ import type * as Project from "@loft/domain/Project";
 import type { Request } from "@loft/domain/Request";
 import type { TerminalId } from "@loft/domain/Terminal";
 import type * as Thread from "@loft/domain/Thread";
-import { useViewRef } from "@loft/plugin/client/view";
+import { useViewRef, useViewSet } from "@loft/plugin/client/view";
 import { useWanted } from "@loft/plugin/client/wanted";
 import type { AnchoredScrollHandle } from "@loft/ui/AnchoredScroll";
 import { OpenMentionContext } from "@loft/ui/MentionChip";
@@ -23,7 +23,7 @@ import type { Toggles } from "@loft/ui/kept";
 import { cn } from "@loft/ui/utils";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { useContext, useLayoutEffect, useRef } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 
 import { CiteButton } from "#/components/cite/CiteButton.tsx";
 import { useCiting } from "#/components/cite/useCiting.ts";
@@ -41,6 +41,9 @@ import { AsksSigns } from "#/components/plugins/AsksElsewhere.tsx";
 import { PluginsOfThread } from "#/components/plugins/PluginControls.tsx";
 import { FIELD_ROOM } from "#/components/thread/fieldLook.ts";
 import { ThreadComposer } from "#/components/thread/ThreadComposer.tsx";
+import { ThreadViewCard } from "#/components/view/ThreadViewCard.tsx";
+import { useViewing } from "#/components/view/useViewing.ts";
+import { ViewContext } from "#/components/view/viewHere.ts";
 import { ThreadOutline } from "#/components/thread/ThreadOutline.tsx";
 import { useSeen } from "#/components/thread/useSeen.ts";
 import { useThreadCommands } from "@loft/client/thread/useThreadCommands";
@@ -133,13 +136,14 @@ function Page({ thread, project, words }: PageProps) {
   const rows = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const glance = useGlance(page);
-  const field = useRef<HTMLDivElement>(null);
   const isPhone = useIsPhone();
-  const under = useOver(page, field, isPhone);
+  const kept = useViewSet("open");
+  const field = useRef<HTMLDivElement>(null);
+  const [viewSheet, setViewSheet] = useState<HTMLDivElement | null>(null);
+  const under = useOver(page, field, viewSheet, isPhone);
   const compact = useCompact(thread.id);
   const known = useThreadRequests(thread.id);
   const requests = known ?? NO_REQUESTS;
-  const look = useThreadLook();
   const { sightOf, report, lookAgain } = useSight();
   useSeen(thread, project, requests);
   useBringAround(thread.id);
@@ -150,6 +154,24 @@ function Page({ thread, project, words }: PageProps) {
     forkedFrom: threads.find(({ id }) => id === thread.forkedFrom?.threadId),
     subagents: threads.filter((other) => other.parent?.threadId === thread.id),
   }));
+  const viewing = useViewing({
+    inputNow: () => {
+      const { gaps, later, live } = open.view.getState();
+      return { turns, gaps, later, live, running: isRunning, children: subagents, requests };
+    },
+    open: kept,
+    root: rows,
+    scroll: timeline,
+  });
+  const { answers } = useChosen();
+  const look = { view: viewing.view, answers, now: viewing.now };
+  // They stand in the same place.
+  const leaveView = () => {
+    viewing.setIsOpen(false);
+    if (!glance.isOpen) {
+      glance.toggle();
+    }
+  };
   /** Whose agent it works for. */
   const asker = parent ?? startedBy;
   const cameFrom = parent ?? forkedFrom;
@@ -176,7 +198,19 @@ function Page({ thread, project, words }: PageProps) {
     isCutOff: isRead && (state === "failed" || turns.at(-1)?.state === "stopped" || thread.held !== undefined),
     offered,
   });
-  useThreadCommands({ stop: run.stop, goOn: run.goOn, usage, compact, cameFrom, opening, tell: TOASTS, isInSight });
+  useThreadCommands({
+    stop: run.stop,
+    goOn: run.goOn,
+    usage,
+    compact,
+    cameFrom,
+    opening,
+    toggleView: () => {
+      viewing.setIsOpen(!viewing.isOpen);
+    },
+    tell: TOASTS,
+    isInSight,
+  });
   const { changes, editing, asking, troubles } = useVersions({
     thread,
     open,
@@ -189,6 +223,7 @@ function Page({ thread, project, words }: PageProps) {
   // The agent was stopped before it had the message, so there is no row to go back from.
   const untaken = state === "running" ? undefined : changes.versions.get(undefined);
   const find = useFind({
+    kept,
     threadId: thread.id,
     thread: open,
     turns,
@@ -267,33 +302,47 @@ function Page({ thread, project, words }: PageProps) {
         // It goes there with the card, but not while the window gets another size.
         glance.isMoving &&
           "**:data-beside-glance:transition-[padding] **:data-beside-glance:duration-(--fold-duration) **:data-beside-glance:ease-(--fold-ease) motion-reduce:**:data-beside-glance:transition-none",
-        glance.isBeside && glance.isOpen && BESIDE_GLANCE,
+        (viewing.isOpen ? glance.isViewBeside : glance.isBeside && glance.isOpen) && BESIDE_GLANCE,
       )}
     >
-      <Glance state={glance} thread={thread} project={project} about={beside} isBelowBar={find.bar !== undefined} />
+      <Glance
+        state={viewing.isOpen ? { ...glance, isOpen: false, toggle: leaveView } : glance}
+        thread={thread}
+        project={project}
+        about={beside}
+        isBelowBar={find.bar !== undefined}
+      />
+      <ThreadViewCard
+        viewing={viewing}
+        isBeside={glance.isViewBeside}
+        isBelowBar={find.bar !== undefined}
+        sheet={setViewSheet}
+      />
       <TimelineContext value={actions}>
         <SightContext value={{ report, asked: asked?.id, under, isOpening: () => !open.isUpToDate() }}>
           <ThreadIdContext value={thread.id}>
             {isRead ? (
               <ThumbContext value={isPhone}>
-                <Timeline
-                  thread={open}
-                  turns={turns}
-                  running={isRunning}
-                  isStill={isKept || isUnsure}
-                  ended={thread.endedCalls}
-                  subagents={subagents}
-                  requests={requests}
-                  expanded={find.open.names}
-                  look={look}
-                  goal={find.goal}
-                  saidBelow={state === "failed" ? failureIn(turns)?.row : undefined}
-                  bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
-                  outline={<Outline thread={open} root={rows} />}
-                  root={rows}
-                  handle={timeline}
-                  hasMissed={ofUnseen !== undefined}
-                />
+                <ViewContext value={viewing.here}>
+                  <Timeline
+                    thread={open}
+                    turns={turns}
+                    running={isRunning}
+                    isStill={isKept || isUnsure}
+                    ended={thread.endedCalls}
+                    subagents={subagents}
+                    requests={requests}
+                    expanded={find.open.names}
+                    look={look}
+                    goal={find.goal}
+                    saidBelow={state === "failed" ? failureIn(turns)?.row : undefined}
+                    bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
+                    outline={<Outline thread={open} root={rows} />}
+                    root={rows}
+                    handle={timeline}
+                    hasMissed={ofUnseen !== undefined}
+                  />
+                </ViewContext>
               </ThumbContext>
             ) : isMissed ? (
               <NotReadYet what="thread" />

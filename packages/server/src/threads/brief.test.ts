@@ -81,3 +81,47 @@ it("does not say of what is all there that there is more", () => {
   expect(sent({ _tag: "User", text: LONG })).toMatchObject({ content: { text: LONG } });
   expect(sent({ _tag: "User", text: LONG })?.isBrief).toBeUndefined();
 });
+
+it("keeps line counts of shortened write and edit calls", () => {
+  const written = sent({
+    _tag: "Assistant",
+    text: "",
+    thinking: "",
+    toolCalls: [
+      {
+        callId,
+        name: "write",
+        arguments: {
+          path: "a.ts",
+          content: Array.from({ length: 20 }, (_, i) => `line ${i} ${"x".repeat(15)}`).join("\n"),
+        },
+      },
+    ],
+    error: null,
+  });
+  const shared = "a".repeat(50);
+  const edited = sent({
+    _tag: "Assistant",
+    text: "",
+    thinking: "",
+    toolCalls: [
+      {
+        callId,
+        name: "edit",
+        arguments: {
+          path: "a.ts",
+          edits: [{ oldText: `${shared} old\nsecond`, newText: `${shared} new\nsecond\nthird` }],
+        },
+      },
+    ],
+    error: null,
+  });
+  expect(written?.content._tag === "Assistant" ? written.content.toolCalls[0]?.changed : undefined).toEqual({
+    added: 20,
+    removed: 0,
+  });
+  expect(edited?.content._tag === "Assistant" ? edited.content.toolCalls[0]?.changed : undefined).toEqual({
+    added: 2,
+    removed: 1,
+  });
+});
