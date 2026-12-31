@@ -33,7 +33,7 @@ const RawFallback = ({ text }: { readonly text: string }) => (
   <pre
     data-find=""
     data-answer=""
-    className={cn(MONO, "max-h-80 overflow-auto overscroll-contain text-muted-foreground")}
+    className={cn(MONO, "max-h-80 overflow-auto overscroll-y-contain text-muted-foreground")}
   >
     {showHidden(text)}
   </pre>
@@ -171,7 +171,7 @@ function PullDiffView({ call, answer, isDone, isError, isCleaned }: CallViewProp
     return <RawFallback text={answer} />;
   }
   return (
-    <div className={cn(MONO, "my-1 max-h-96 space-y-2 overflow-auto overscroll-contain")}>
+    <div className={cn(MONO, "my-1 max-h-96 space-y-2 overflow-auto overscroll-y-contain")}>
       <FilterChips chips={files} />
       {segments.map((segment) =>
         segment._tag === "Omitted" ? (
@@ -242,7 +242,7 @@ function PullListView({ call, answer, isError, isCleaned }: CallViewProps) {
     ...(call.arguments["awaitsMe"] === true ? ["Awaits review"] : []),
   ];
   return (
-    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-y-contain text-xs select-text">
       <FilterChips chips={chips} />
       {items.length === 0 ? (
         <p data-find="" data-answer="" className="text-muted-foreground">
@@ -326,7 +326,7 @@ function IssueListView({ call, answer, isError, isCleaned }: CallViewProps) {
   const state = textIn(call, "state") === "closed" ? "closed" : "open";
   const chips = [...(state === "closed" ? ["closed"] : []), ...(call.arguments["isMine"] === true ? ["Mine"] : [])];
   return (
-    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-y-contain text-xs select-text">
       <FilterChips chips={chips} />
       {items.length === 0 ? (
         <p data-find="" data-answer="" className="text-muted-foreground">
@@ -601,7 +601,7 @@ function PullReadView({ answer, isError, isCleaned, wraps }: CallViewProps) {
   const look = lookOf({ kind: "pull" }, pull.state);
   const body = readable(pull.text);
   return (
-    <article className="my-1 max-h-96 overflow-auto overscroll-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
+    <article className="my-1 max-h-96 overflow-auto overscroll-y-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
       <header className="space-y-1.5 px-3 py-2">
         <div className="flex min-w-0 items-start gap-2">
           <StateIcon look={look} className="mt-0.5 size-4" />
@@ -684,7 +684,7 @@ function IssueReadView({ answer, isError, isCleaned, wraps }: CallViewProps) {
   const look = lookOf({ kind: "issue" }, issue.state);
   const body = readable(issue.text);
   return (
-    <article className="my-1 max-h-96 overflow-auto overscroll-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
+    <article className="my-1 max-h-96 overflow-auto overscroll-y-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
       <header className="space-y-1.5 px-3 py-2">
         <div className="flex min-w-0 items-start gap-2">
           <StateIcon look={look} className="mt-0.5 size-4" />

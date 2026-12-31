@@ -21,7 +21,7 @@ const RawFallback = ({ text }: { readonly text: string }) => (
   <pre
     data-find=""
     data-answer=""
-    className={cn(MONO, "max-h-80 overflow-auto overscroll-contain text-muted-foreground")}
+    className={cn(MONO, "max-h-80 overflow-auto overscroll-y-contain text-muted-foreground")}
   >
     {showHidden(text)}
   </pre>
@@ -109,7 +109,7 @@ function MemorySearchView({ call, answer, isError, isCleaned }: CallViewProps) {
     ...(offset !== undefined && offset > 0 ? [`offset ${offset}`] : []),
   ];
   return (
-    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-80 space-y-1.5 overflow-auto overscroll-y-contain text-xs select-text">
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {chips.map((chip) => (
@@ -266,7 +266,7 @@ function MemoryGetView({ answer, isError, isCleaned, wraps }: CallViewProps) {
     return <RawFallback text={answer} />;
   }
   return (
-    <div className="my-1 max-h-96 space-y-2 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-96 space-y-2 overflow-auto overscroll-y-contain text-xs select-text">
       {parsed.memories.map((memory) => (
         <article
           key={`${memory.scope}:${memory.name}`}
@@ -359,7 +359,7 @@ function MemorySaveView({ call, answer, isError, isCleaned, wraps }: CallViewPro
   }
   return (
     <div className="my-1 space-y-1.5">
-      <article className="max-h-96 overflow-auto overscroll-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
+      <article className="max-h-96 overflow-auto overscroll-y-contain rounded-md border border-border/70 bg-muted/45 text-xs select-text">
         {(action !== undefined ||
           shownName !== undefined ||
           type !== undefined ||

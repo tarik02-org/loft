@@ -286,7 +286,7 @@ function SearchThreadsView({ content }: { readonly content: Call }) {
     );
   }
   return (
-    <div className="my-1 max-h-80 space-y-2 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-80 space-y-2 overflow-auto overscroll-y-contain text-xs select-text">
       {who !== undefined && (
         <div className="flex flex-wrap gap-1">
           <Badge data-find="" variant="secondary" size="sm" className="h-auto py-0.5 sm:h-auto">
@@ -375,7 +375,7 @@ function ReadThreadView({ content, wraps }: { readonly content: Call; readonly w
   const target = threadHref === undefined ? undefined : parseMentionHref(threadHref.trim());
   const linkedId = target !== undefined && target.plugin === undefined && target.kind === "thread" ? target.id : null;
   return (
-    <div className="my-1 max-h-96 space-y-2 overflow-auto overscroll-contain text-xs select-text">
+    <div className="my-1 max-h-96 space-y-2 overflow-auto overscroll-y-contain text-xs select-text">
       <section className="overflow-hidden rounded-md border border-border/70 bg-muted/45">
         <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/60 px-2.5 py-1.5">
           {linkedId !== null ? (
