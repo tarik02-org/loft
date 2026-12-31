@@ -18,6 +18,12 @@ export const orAway = <A, E, R>(
   request: Effect.Effect<A, E | RpcClientError, R>,
 ): Effect.Effect<A, E | ServerAway, R> => Effect.catchIf(request, isLost, (cause) => Effect.fail(away(cause)));
 
+/** A suspense query always runs, so it takes no `skipToken`. */
+export const askingAlways =
+  <A, E>(request: () => Effect.Effect<A, E>) =>
+  () =>
+    Effect.runPromise(request());
+
 /**
  * What a query asks, for the `queryFn` of `useQuery` and `useQueries`, which wait for a promise. Nothing else in a plugin
  * does.
@@ -28,7 +34,4 @@ export const orAway = <A, E, R>(
  * It never answers `skipToken`. But where a call answers nothing but a function, TypeScript looks into that only after the
  * other options, and `refetchInterval` would not know what the data is.
  */
-export const asking =
-  <A, E>(request: () => Effect.Effect<A, E>): (() => Promise<A>) | SkipToken =>
-  () =>
-    Effect.runPromise(request());
+export const asking: <A, E>(request: () => Effect.Effect<A, E>) => (() => Promise<A>) | SkipToken = askingAlways;

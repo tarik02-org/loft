@@ -62,19 +62,17 @@ export const makeTaskScheduler = Effect.fn("makeTaskScheduler")(function* (place
   const whoami = ChildProcess.make(path.join(windows, "System32", "whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
     stdin: "ignore",
   });
-  const user = sidIn(yield* checked("whoami", spawner.spawn(whoami)));
+  const user = sidIn(yield* spawner.spawn(whoami).pipe(checked("whoami")));
   if (user === undefined) {
     return yield* new ServiceProblem({ words: "Windows doesn't say who is signed in" });
   }
-  const schtasks = (...args: ReadonlyArray<string>) =>
-    checked(
-      `schtasks ${args.join(" ")}`,
-      spawner.spawn(ChildProcess.make(path.join(windows, "System32", "schtasks.exe"), args, { stdin: "ignore" })),
-    );
+  const schtasks = path.join(windows, "System32", "schtasks.exe");
+  const options = { stdin: "ignore" } as const;
   const name = `loft-server${place.suffix}`;
   /** Windows writes a task in its own way, so what was asked for is kept beside the program. */
   const file = path.join(place.bin, "task.xml");
-  const isThere = Effect.isSuccess(schtasks("/Query", "/TN", name));
+  const query = ChildProcess.make(schtasks, ["/Query", "/TN", name], options);
+  const isThere = spawner.spawn(query).pipe(checked("schtasks", query), Effect.isSuccess);
   const unwritten = unchanged(file);
   return ServiceManager.of({
     put: Effect.gen(function* () {
@@ -86,19 +84,24 @@ export const makeTaskScheduler = Effect.fn("makeTaskScheduler")(function* (place
       yield* fs.writeFile(file, utf16(text));
       return true;
     }).pipe(unwritten),
-    start: Effect.asVoid(
-      Effect.andThen(schtasks("/Create", "/F", "/TN", name, "/XML", file), schtasks("/Run", "/TN", name)),
-    ),
+    start: Effect.gen(function* () {
+      const create = ChildProcess.make(schtasks, ["/Create", "/F", "/TN", name, "/XML", file], options);
+      yield* spawner.spawn(create).pipe(checked("schtasks", create));
+      const start = ChildProcess.make(schtasks, ["/Run", "/TN", name], options);
+      yield* spawner.spawn(start).pipe(checked("schtasks", start));
+    }),
     // It ends the task alone, and not the program that this has started: that is told by the launcher's own way.
     halt: Effect.gen(function* () {
       if (yield* isThere) {
-        yield* schtasks("/Change", "/TN", name, "/DISABLE");
+        const disable = ChildProcess.make(schtasks, ["/Change", "/TN", name, "/DISABLE"], options);
+        yield* spawner.spawn(disable).pipe(checked("schtasks", disable));
       }
       return false;
     }),
     remove: Effect.gen(function* () {
       if (yield* isThere) {
-        yield* schtasks("/Delete", "/F", "/TN", name);
+        const remove = ChildProcess.make(schtasks, ["/Delete", "/F", "/TN", name], options);
+        yield* spawner.spawn(remove).pipe(checked("schtasks", remove));
       }
       yield* fs.remove(file, { force: true });
     }).pipe(unwritten),

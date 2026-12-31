@@ -21,10 +21,10 @@ beforeAll(async () => {
   await app.until("the project", () => head() !== null);
 });
 
-it("has the project name only in a tip before the tabs, with a sign of what needs an answer", () => {
+it("has the project name only in a tip before the tabs, without repeating the status", () => {
   expect(head()?.textContent).toBe("");
   expect(head()?.getAttribute("data-tip")).toContain("tides");
-  expect(head()?.querySelector("[aria-label^='Needs you']")).toBeTruthy();
+  expect(head()?.querySelector("[role=img]")).toBeNull();
 });
 
 const take = async () => {

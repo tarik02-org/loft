@@ -90,4 +90,4 @@ Only one process can open it. So an update stops the old server first.
 
 ## Secrets
 
-`secrets.key` in the data folder encrypts everything secret: credentials, keys of files, secrets of plugins. `keychain/sealed.ts` lists every column that has such bytes, and a test fails for one that isn't listed.
+The [key](credentials.md#where-they-are) that `secrets.key` holds or points to encrypts everything secret: credentials, keys of files, secrets of plugins. `keychain/sealed.ts` lists every column that has such bytes, and a test fails for one that isn't listed.

@@ -23,10 +23,10 @@ import { BundleAbout, NAME } from "./site/BundleAbout.ts";
 import { DataDirectory } from "./site/DataDirectory.ts";
 import { DataDirectoryLive } from "./site/DataDirectoryLive.ts";
 import { serveControl } from "./service/control.ts";
-import { makePlace, systemOf } from "./service/place.ts";
+import { makePlace } from "./service/place.ts";
 import { swapProgram } from "./service/swapProgram.ts";
 import { VERSIONS } from "./site/launching.ts";
-import { serviceFolder } from "./site/ownComputer.ts";
+import { serviceFolder, systemOf } from "./site/ownComputer.ts";
 import { entryOf } from "./telemetry/logEntry.ts";
 import { lineOf, logFormat } from "./telemetry/logLine.ts";
 

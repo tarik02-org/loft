@@ -18,7 +18,7 @@ Get the desktop app for your Mac with Apple silicon or for Windows on x64 from t
 
 - **It runs apart from the app**, from when you sign in to the computer. Agents continue while the app is closed, moved or deleted. It never runs as an administrator.
 - **You need no password.** The app signs you in, because it can read your files. Other users of the computer, and web pages, can't get in. To use Loft in a browser too, set a password in **Settings → Sign-in**.
-- **Agents work as you**, in the environment `local`, beginning in your home folder. No sandbox is around them: they can read and change whatever you can, including your SSH keys, and `secrets.key`, which protects the credentials you save in Loft. Your [permission level](../guide/permissions.md) decides when they ask you first. If that is too much, use [Loft Link](../guide/your-computer.md) with a Loft elsewhere: it has a sandbox and only the folders you choose.
+- **Agents work as you**, in the environment `local`, beginning in your home folder. No sandbox is around them: they can read and change whatever you can, including your SSH keys. The [system keychain](backup.md#on-your-own-computer) protects saved credentials from a copy of the data folder, not from programs running as you. Your [permission level](../guide/permissions.md) decides when they ask you first. If that is too much, use [Loft Link](../guide/your-computer.md) with a Loft elsewhere: it has a sandbox and only the folders you choose.
 - **Only this computer reaches it.** It isn't there for your phone.
 
 **To remove it**, open the list of servers in the app, and choose **×** beside **This computer**. Your data stays, and is there again if you use Loft here later. Do that before you delete the app. Deleting the app alone leaves Loft running.
@@ -41,7 +41,7 @@ The [single file](#run-the-single-file) can do the same without the app, also on
 | Linux   | `~/.local/share/loft-server`                | `loft-server.service` of your systemd |
 | Windows | `%LOCALAPPDATA%\Loft Server`                | the scheduled task `loft-server`      |
 
-In there, `data` is what to [back up](backup.md), and `logs/server.log` says what went wrong. The variables of a server don't count here.
+In there, [back up `data` along with your system keychain](backup.md#on-your-own-computer), and `logs/server.log` says what went wrong. The variables of a server don't count here.
 
 On Linux, Loft ends when you sign out, unless an administrator runs `loginctl enable-linger` for you.
 

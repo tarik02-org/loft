@@ -4,7 +4,11 @@ How Loft keeps secrets, and lets agents use them without seeing them. For people
 
 ## Where they are
 
-`credentials/OwnStore.ts` keeps them in the database, encrypted with `secrets.key` and bound to their name and kind. One copied to another row doesn't open. The key is a file beside the database, so a dump alone is worth nothing.
+`credentials/OwnStore.ts` keeps them in the database, encrypted with `secrets.key` and bound to their name and kind. One copied to another row doesn't open. The key is separate from the database, so a dump alone is worth nothing.
+
+On a deployed server `secrets.key` holds the key itself. Only `loft service` moves it into the [system keychain](../server/backup.md#on-your-own-computer). `secrets/masterKey.ts` replaces the file with a reference or a DPAPI blob after checking that it opens to the same bytes. This also protects the TLS private key: `OwnTlsLive` already seals it in `own_tls`. The public pin stays in the data folder. Nothing is added to the system's trusted certificates.
+
+On macOS each build has a different ad-hoc signature. The signed system tool `/usr/bin/security` creates and reads the entry, so the Keychain need not approve a new Loft on every update. The login keychain must be unlocked. Another program running as the same user can ask the tool too. On every system the service passes the key to its helper through a pipe, never as an argument.
 
 A value goes in once, and never into a log, a draft or an error. It comes out in two ways only: [to the person](#to-the-person) after a proof, or to an agent that they allow to see it with `reveal_credential`. The second one puts it into the thread.
 
