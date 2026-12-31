@@ -74,7 +74,7 @@ export function Sheet({
               <Drawer.Content
                 className={cn(
                   "min-h-0 flex-1 pb-[max(var(--safe-bottom,0px),--spacing(3))]",
-                  isWhole || isClear ? "flex flex-col" : "overflow-x-hidden overflow-y-auto overscroll-contain",
+                  isWhole || isClear ? "flex flex-col" : "overflow-x-hidden overflow-y-auto overscroll-y-contain",
                 )}
               >
                 {children}

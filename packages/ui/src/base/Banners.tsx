@@ -39,7 +39,7 @@ const TONES: Readonly<Record<BannerTone, string>> = {
   error: "before:border-error/32 before:from-error/8 before:to-error/8",
 };
 const WHOLE =
-  "max-h-[min(16rem,30cqh)] overflow-y-auto overscroll-contain wrap-anywhere whitespace-pre-wrap select-text";
+  "max-h-[min(16rem,30cqh)] overflow-y-auto overscroll-y-contain wrap-anywhere whitespace-pre-wrap select-text";
 const ICONS: Readonly<Record<BannerTone, string>> = {
   plain: "text-muted-foreground",
   info: "text-info-foreground",

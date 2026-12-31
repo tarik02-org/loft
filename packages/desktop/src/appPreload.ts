@@ -14,6 +14,7 @@ import {
   KEEPS_CLEAR,
   LOCAL_ARGUMENT,
   MENU,
+  NO_SWIPE_ARGUMENT,
   REFUSED,
   SERVER_ARGUMENT,
   TAKE_BACK,
@@ -46,6 +47,7 @@ if (window.location.origin === server) {
     ...(process.argv.includes(LOCAL_ARGUMENT) ? { signsInHere: true } : {}),
     asksBeforeLeaving: true,
     hasLicenses: true,
+    swipesHistory: !process.argv.includes(NO_SWIPE_ARGUMENT),
     heedRefusals: (heed) => {
       const hear = (_event: IpcRendererEvent, why: string) => {
         heed(why);

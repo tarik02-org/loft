@@ -239,7 +239,7 @@ function PartView({ threadId, row: { title, detail, tokens = 0 }, part, onBack }
         text={data}
         back={{ label: "Back to all parts", onBack }}
       />
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-y-contain p-3">
         <ReadPart data={data} error={error}>
           {(read) =>
             part.place === "tools" ? (
@@ -326,7 +326,7 @@ export function ContextPanel({ threadId, shown }: ContextPanelProps) {
         >
           <nav
             aria-label="Parts of the context"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-3 select-none"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1 pb-3 select-none"
           >
             {!context.parts.some(({ place }) => place === "instructions") && (
               <p className="px-2 pt-3 text-xs text-muted-foreground">

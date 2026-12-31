@@ -113,6 +113,23 @@ export function goOn(): void {
   }
 }
 
+/** Steps one entry back or forward if the window has somewhere to go; answers whether it did. */
+export function stepHistory(direction: -1 | 1): boolean {
+  const { at, first, last } = reach.getState();
+  if (direction === -1) {
+    if (at <= first) {
+      return false;
+    }
+    window.history.back();
+    return true;
+  }
+  if (at >= last) {
+    return false;
+  }
+  window.history.forward();
+  return true;
+}
+
 /** The ways there are to go; the browser goes them. */
 export function useSteps() {
   const canGoBack = useStore(reach, ({ at, first }) => at > first);

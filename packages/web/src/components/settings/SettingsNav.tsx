@@ -252,7 +252,7 @@ export function SettingsNav({
         <div
           {...{ [KEEPS_SCROLL]: "settings-list" }}
           data-coming={arePluginsHere ? undefined : ""}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 pt-3 max-md:pb-32"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain p-2 pt-3 max-md:pb-32"
         >
           {isPhone && projectId === undefined && <PagesOfPhone />}
           {groups.map(({ title: heading, pages }) => (

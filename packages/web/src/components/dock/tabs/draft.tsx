@@ -22,7 +22,7 @@ function DraftPanel(props: PanelProps) {
   return (
     <PanelBody {...props}>
       <InDock dock={props.dock}>
-        <div className="flex size-full overflow-y-auto overscroll-contain">
+        <div className="flex size-full overflow-y-auto overscroll-y-contain">
           <HomeBeside
             key={id}
             id={id}

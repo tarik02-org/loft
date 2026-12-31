@@ -196,7 +196,7 @@ function All({ onClose, ...opening }: Opening & { readonly onClose: () => void }
                 <TrustOffer error={problem} />
               </div>
             )}
-            <div key={page} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
+            <div key={page} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2 pb-2">
               {isFirst && beside.length > 0 && (
                 <section aria-label="Open">
                   <h2 className={HEADING}>Open</h2>

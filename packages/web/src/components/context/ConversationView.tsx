@@ -113,7 +113,7 @@ function ReadView({ threadId, entry, piece, takesFocus, onGo, onBack }: ReadProp
       <div
         ref={text}
         tabIndex={-1}
-        className="grid min-h-0 flex-1 content-start gap-3 overflow-auto overscroll-contain p-3 outline-none"
+        className="grid min-h-0 flex-1 content-start gap-3 overflow-auto overscroll-y-contain p-3 outline-none"
       >
         <ReadPart data={data} error={error}>
           {(read) => (
@@ -347,7 +347,7 @@ export function SummaryView({ row, part, ...props }: SummaryViewProps) {
         back={{ label: "Back to all parts", onBack: props.onBack }}
       />
       <Toolbar>{sides}</Toolbar>
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-3">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-y-contain p-3">
         <ReadPart data={data} error={error}>
           {(read) => <Words>{read}</Words>}
         </ReadPart>

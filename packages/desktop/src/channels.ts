@@ -41,3 +41,5 @@ export const SERVER_ARGUMENT = "--loft-server=";
 export const ADDRESS_ARGUMENT = "--loft-address=";
 /** Says that this server is on this computer, where the shell signs its person in. */
 export const LOCAL_ARGUMENT = "--loft-local";
+/** Says that the system has turned off two-finger swipe navigation between pages (macOS). */
+export const NO_SWIPE_ARGUMENT = "--loft-no-swipe";

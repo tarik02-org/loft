@@ -194,7 +194,7 @@ export function EntryList({ label, entries, from, whole, isMixed, onGo, onRead }
   }, [focused, drawn]);
 
   return (
-    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-1">
+    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1 py-1">
       <ul aria-label={label} className="relative" style={{ height: shown.length * ROW }}>
         {shown.map((entry, index) =>
           isNear(index) || entry.key === focused ? (

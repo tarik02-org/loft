@@ -65,6 +65,11 @@
   --diffs-code-grid: var(--diffs-grid-number-column-width) minmax(0, 1fr);
 }
 
+/* Unwrapped diffs scroll horizontally, so reaching an edge does not trigger back/forward. */
+[data-overflow="scroll"] [data-code] {
+  overscroll-behavior-x: contain;
+}
+
 /* What stands for the lines between changes, and shows them: some from above, some from below, or all. */
 [data-separator] {
   height: 24px;

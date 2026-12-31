@@ -342,7 +342,7 @@ export function ChangesView({
         containerRef={focusable}
         selectedLines={selection}
         onSelectedLinesChange={onSelect}
-        className="h-full min-h-0 overflow-auto overscroll-contain outline-none [--code-background:var(--background)] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+        className="h-full min-h-0 overflow-auto overscroll-y-contain outline-none [--code-background:var(--background)] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
         options={{
           diffStyle: split ? "split" : "unified",
           lineDiffType: "none",

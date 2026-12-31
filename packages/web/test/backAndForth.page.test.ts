@@ -1,5 +1,7 @@
 import { openApp } from "./app.ts";
 
+import { stepHistory } from "#/components/frame/steps.ts";
+import { followSwipeSteps } from "#/components/frame/swipeSteps.ts";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 // The arrows beside the button of the sidebar, which go through the browser's own history.
@@ -100,4 +102,51 @@ it("passes by what is gone", async () => {
   await go("Back", "tides");
   await go("Forward", "charts");
   expect(app.tabs()).not.toContain("buoys");
+});
+
+it("goes back and forward by trackpad swipe, keeping the arrows in sync, and leaves horizontal scrollers alone", async () => {
+  await goTo("tides");
+  await goTo("charts");
+  let time = 1000;
+  const stop = followSwipeSteps({ step: stepHistory, now: () => time });
+  const swipe = (target: EventTarget, deltas: ReadonlyArray<number>) => {
+    for (const deltaX of deltas) {
+      time += 16;
+      target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaX }));
+    }
+  };
+  try {
+    const main = document.querySelector("main") ?? document.body;
+    swipe(main, [-30, -40, -45, -25, -15]);
+    await comesTo("tides");
+    expect(canGo()).toEqual({ back: true, forward: true });
+
+    // Horizontal scroller inside the page does not trigger navigation.
+    time += 500;
+    const wide = main.appendChild(document.createElement("div"));
+    wide.style.overflowX = "auto";
+    Object.defineProperties(wide, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    swipe(wide, [-30, -40, -45]);
+    wide.remove();
+    expect(window.location.pathname).toBe("/threads/tides");
+
+    // Swipe left goes forward again.
+    time += 500;
+    swipe(main, [30, 40, 45]);
+    await comesTo("charts");
+    await app.until("no way forward", () => !canGo().forward);
+  } finally {
+    stop();
+  }
+});
+
+it("does not block horizontal overscroll on vertical-only page scrollers", async () => {
+  await app.touch("Settings");
+  await app.until("the settings", () => document.querySelector("[role=dialog] [class*=overflow-y-auto]") !== null);
+  const blocked = [...document.querySelectorAll("[class*=overscroll-contain]")]
+    .filter((element) => element.classList.contains("overflow-y-auto"))
+    .map((element) => element.className);
+  await app.press("Close settings");
+  await app.until("the thread", () => inSettings() === null);
+  expect(blocked).toEqual([]);
 });

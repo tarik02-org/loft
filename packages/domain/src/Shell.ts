@@ -134,6 +134,8 @@ export interface ShellBridge {
   readonly heedRefusals?: (heed: (why: string) => void) => () => void;
   /** Draws the menus of fields itself, until what it answers is called. An older one has only the system's. */
   readonly heedMenus?: (heed: (menu: ShellMenu) => void) => () => void;
+  /** Whether the page should turn two-finger trackpad swipes into history steps; `false` only when macOS turns it off. */
+  readonly swipesHistory?: boolean;
 }
 /** The window of a page that runs in the shell has it before the page begins. */
 export interface ShellWindow {
