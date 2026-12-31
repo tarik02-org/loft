@@ -5,12 +5,14 @@ import { expect, layer } from "@effect/vitest";
 
 import { makeDelivery } from "../src/agent/delivery.ts";
 import type { Delivery } from "../src/agent/delivery.ts";
+import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import type { NewMessage } from "../src/threads/Threads.ts";
-import { thread } from "./support/loft/acting.ts";
+import { attach, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { PIXEL } from "./support/plain.ts";
 
 type Session = Parameters<Delivery["deliver"]>[1];
 
@@ -29,6 +31,7 @@ const played = (options: {
   const { steer = true, configured = "now", beside = {}, untold } = options;
   const done: Array<string> = [];
   const texts: Array<string> = [];
+  const submitted: Array<Parameters<Session["submit"]>[0]> = [];
   const note = (what: string) =>
     Effect.sync(() => {
       done.push(what);
@@ -53,17 +56,18 @@ const played = (options: {
     settled: note("settled"),
     sumUpFirst: note("summed up"),
     givenBack: new Set(),
-    submit: ({ text }) =>
+    submit: (message) =>
       Effect.sync(() => {
         done.push("submitted");
-        texts.push(text);
+        texts.push(message.text);
+        submitted.push(message);
       }),
     context: {
       instructed: () => Effect.void,
       news: () => Effect.succeed({ text: beside.context, told: note(`told ${beside.context ?? "nothing"}`) }),
     },
   };
-  return { session, done, texts };
+  return { session, done, texts, submitted };
 };
 
 /** Hands messages over to a session, and answers with how many still wait. Nobody else runs the thread meanwhile. */
@@ -223,6 +227,54 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         [expect.stringContaining("after the change"), true],
       ]);
       expect(waiting).toEqual([1, 0]);
+    }),
+  );
+
+  it.effect("omits corrupt image attachments from prompt images and keeps them as plain files with a note", () =>
+    Effect.gen(function* () {
+      const { session, submitted } = played({});
+      const rows = new Uint8Array(8 * (1 + 8 * 4));
+      for (let index = 0; index < rows.length; index += 1) {
+        rows[index] = index % 33 === 0 ? 0 : (index * 37) & 0xff;
+      }
+      const packed = yield* Effect.promise(() =>
+        new Response(new Blob([rows]).stream().pipeThrough(new CompressionStream("deflate"))).bytes(),
+      );
+      const crc = (bytes: Uint8Array): number => {
+        let sum = 0xff_ff_ff_ff;
+        for (const byte of bytes) {
+          sum ^= byte;
+          for (let bit = 0; bit < 8; bit += 1) {
+            sum = (sum >>> 1) ^ (sum & 1 ? 0xed_b8_83_20 : 0);
+          }
+        }
+        return (sum ^ 0xff_ff_ff_ff) >>> 0;
+      };
+      const u32 = (...values: ReadonlyArray<number>) => {
+        const view = new DataView(new ArrayBuffer(values.length * 4));
+        values.forEach((value, index) => view.setUint32(index * 4, value));
+        return new Uint8Array(view.buffer);
+      };
+      const chunk = (type: string, data: Uint8Array) => {
+        const named = Buffer.concat([new TextEncoder().encode(type), data]);
+        return Buffer.concat([u32(data.length), named, u32(crc(named))]);
+      };
+      const corrupt8x8 = new Uint8Array(
+        Buffer.concat([
+          Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+          chunk("IHDR", Buffer.concat([u32(8, 8), Uint8Array.of(8, 6, 0, 0, 0)])),
+          chunk("IDAT", packed.subarray(0, 6)),
+          chunk("IEND", new Uint8Array()),
+        ]),
+      );
+      const corrupt = yield* attach("corrupt.png", corrupt8x8, "image/png");
+      const valid = yield* attach("pixel.png", PIXEL, "image/png");
+      yield* handOver(session, { source: "user", text: "check these", attachmentIds: [corrupt.id, valid.id] });
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]?.images).toEqual([{ mimeType: "image/png", bytes: PIXEL }]);
+      expect(submitted[0]?.text).toContain("/attachments/corrupt.png");
+      expect(submitted[0]?.text).toContain(UNDECODABLE_IMAGE_NOTE);
+      expect(submitted[0]?.text).toContain("/attachments/pixel.png");
     }),
   );
 });

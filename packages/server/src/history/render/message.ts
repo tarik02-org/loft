@@ -26,6 +26,8 @@ export interface RenderOptions {
   readonly paths: ReadonlyMap<AttachmentId, string>;
   /** Set where the model is shown images right with it. */
   readonly images?: ImageNumbers;
+  /** Image attachments that could not be decoded and so fall back to plain files. */
+  readonly undecodable?: ReadonlySet<AttachmentId>;
 }
 const NO_IMAGES: ImageNumbers = new Map();
 
@@ -45,7 +47,7 @@ const placedIn = (attachments: ReadonlyArray<Attachment>, paths: RenderOptions["
 /** What a message says to an agent, and what comes behind that. */
 export function partsOfMessage(
   message: Thread.MessageItem,
-  { boundary, paths, images = NO_IMAGES }: RenderOptions,
+  { boundary, paths, images = NO_IMAGES, undecodable }: RenderOptions,
 ): { readonly text: string; readonly beside: ReadonlyArray<Beside> } {
   switch (message._tag) {
     case "User": {
@@ -128,7 +130,10 @@ export function partsOfMessage(
                 {
                   kind: "files" as const,
                   count: files.length,
-                  text: renderAttached(files, isAny ? { images } : undefined),
+                  text: renderAttached(files, {
+                    ...(isAny ? { images } : {}),
+                    ...(undecodable === undefined ? {} : { undecodable }),
+                  }),
                 },
               ]),
           ...(folders.length === 0
@@ -167,7 +172,10 @@ export function partsOfMessage(
                 {
                   kind: "files" as const,
                   count: files.length,
-                  text: renderAttached(files, isAny ? { images } : undefined),
+                  text: renderAttached(files, {
+                    ...(isAny ? { images } : {}),
+                    ...(undecodable === undefined ? {} : { undecodable }),
+                  }),
                 },
               ]),
         ],

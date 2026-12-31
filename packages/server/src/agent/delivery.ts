@@ -13,6 +13,7 @@ import type { Access } from "../access/Access.ts";
 import { instructionsOf } from "../context/part.ts";
 import type { Engines } from "../engines/Engines.ts";
 import type { ComputerStore } from "../environments/ComputerStore.ts";
+import { makeImages } from "../environments/fileTools.ts";
 import { allowedFrom, HOUR } from "../events/wakeLimits.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
@@ -97,6 +98,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   const providers = yield* Providers;
   const projects = yield* Projects;
   const attachments = yield* Attachments;
+  const imageProcessor = yield* makeImages;
   const history = yield* History;
   const skills = yield* Skills;
   const services = yield* Effect.context<
@@ -246,15 +248,21 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       const { before, after } = aroundMessage(hasOthers || attaches ? yield* threads.toldWith(messageId) : []);
       const together = [...before, { id: messageId, message }, ...after];
       // The message may have waited for longer than files are kept.
-      const images = yield* shownImages(
+      const { images, undecodable } = yield* shownImages(
         attachments,
+        imageProcessor,
         together.flatMap((one) => picturesOf(one.message)),
       );
       const paths = together.some((one) => hasFiles(one.message)) ? yield* filePaths : NO_PATHS;
       const own = together
         .filter((one) => !isEmpty(one.message))
         .map((one) =>
-          renderMessage(one.message, { boundary: boundaryOf(one.id), paths, images: imageNumbers(images) }),
+          renderMessage(one.message, {
+            boundary: boundaryOf(one.id),
+            paths,
+            images: imageNumbers(images),
+            undecodable,
+          }),
         );
       if (!session.engine.can.steer) {
         yield* session.settled;
