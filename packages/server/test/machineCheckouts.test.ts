@@ -80,7 +80,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("checkou
       yield* run("touch local");
       yield* check;
       expect(yield* left).toEqual(clean);
-      yield* Effect.scoped(machines.use(box));
+      yield* machines.touch(box);
+      expect(yield* left).toBeNull();
+      yield* Effect.scoped(Effect.andThen(machines.inUseOnSettle(Effect.succeed([box.id])), check));
       expect(yield* left).toBeNull();
       yield* check;
       expect(yield* left).toEqual([{ path, hasChanges: true, commits: [] }]);

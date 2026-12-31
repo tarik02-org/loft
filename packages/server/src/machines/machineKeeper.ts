@@ -85,6 +85,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     if (provider === undefined || provider.away !== undefined) {
       return;
     }
+    holds.beforeCheck(id);
     const left = yield* steps.check(record, provider, ref);
     // Even an unsuccessful look counts as an attempt. Missing paths still hold the project.
     yield* records.change(id, (latest) =>

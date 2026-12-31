@@ -32,7 +32,7 @@ export class Machines extends Context.Service<
     readonly checkOnSettle: (id: EnvironmentId) => Effect.Effect<void>;
     readonly restOnSettle: (
       projectIds: ReadonlyArray<ProjectId>,
-      byOutcome?: ReadonlyArray<ProjectId>,
+      byOutcome?: ReadonlyMap<ProjectId, number>,
     ) => Effect.Effect<void>;
     /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
     readonly inUseOnSettle: (

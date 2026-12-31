@@ -48,7 +48,7 @@ const settleMachines = Effect.gen(function* () {
     if (newly.length > 0) {
       yield* machines.restOnSettle(
         newly.map(([id]) => id),
-        [...byOutcome.keys()],
+        byOutcome,
       );
       for (const [id, at] of newly) {
         rested.set(id, at);

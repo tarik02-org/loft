@@ -490,8 +490,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
     }),
-    checkOnSettle: keeper.checkOnSettle,
-    ...(yield* makeRestOnSettle(holds, keeper.stir)),
+    ...(yield* makeRestOnSettle(holds, keeper)),
     watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
       const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
       if (record !== undefined) {

@@ -37,6 +37,8 @@ const Loft = LoftTest({ plugins: [codingPlugin, app.plugin] }).pipe(
 );
 const COMMIT = "git -c user.name=a -c user.email=a@b.example -c commit.gpgsign=false commit -q --allow-empty -m first";
 
+const PUSHED = "git update-ref refs/remotes/origin/main HEAD";
+
 const finished = Effect.fnUntraced(function* (hours: number, extra: string) {
   const of = yield* folders();
   yield* bringProvider(of);
@@ -62,7 +64,7 @@ const finished = Effect.fnUntraced(function* (hours: number, extra: string) {
     all.filter((one) => one.projectId === projectId).map((one) => one.because),
   );
   const read = (yield* Threads).update(id, { unread: false });
-  return { box, projectId, run, reasons, read };
+  return { box, projectId, run, reasons, read, at };
 });
 
 // With a whole Loft, as what the folders of projects say has to come together with what is known of machines.
@@ -102,13 +104,18 @@ layer(Loft, { excludeTestServices: true, timeout: "1 minute" })("a project with 
   );
   it.effect("checks before a five-minute wait ends, then sleeps when the wait is set to zero", () =>
     Effect.gen(function* () {
-      const { box, projectId, read, reasons } = yield* finished(5 / 60, "git update-ref refs/remotes/origin/main HEAD");
+      const { box, projectId, read, reasons, at } = yield* finished(5 / 60, PUSHED);
       expect(yield* reasons).toContain("sandbox not checked yet");
       yield* read;
       yield* reasons.pipe(waitUntil("a clean checkout while awake", (all) => all.length === 1));
       expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot" });
       yield* configure(projectId, { settings: { settleDoneAfterHours: 0 } });
       expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      const machines = yield* Machines;
+      yield* machines.update(box.id, { wanted: "hot" });
+      yield* arrived(box.id, "hot");
+      yield* machines.restOnSettle([projectId], new Map([[projectId, at]]));
+      expect(yield* machine(box.id)).toMatchObject({ wanted: "hot" });
     }),
   );
 
@@ -120,7 +127,7 @@ layer(Loft, { excludeTestServices: true, timeout: "1 minute" })("a project with 
       yield* using(box, run("rm local"));
       yield* reasons.pipe(waitUntil("unpushed commit", (all) => all.includes("commits not pushed")));
       expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot" });
-      yield* using(box, run("git update-ref refs/remotes/origin/main HEAD"));
+      yield* using(box, run(PUSHED));
       expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
       expect(yield* reasons).toEqual(["#1 merged"]);
     }),
