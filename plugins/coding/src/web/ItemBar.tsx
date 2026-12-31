@@ -20,7 +20,14 @@ import {
 import { Spinner } from "@loft/ui/spinner";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
-import { EllipsisIcon, ExternalLinkIcon, LinkIcon, RefreshCwIcon, SquarePenIcon } from "lucide-react";
+import {
+  EllipsisIcon,
+  ExternalLinkIcon,
+  LinkIcon,
+  MessageSquareShareIcon,
+  RefreshCwIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
 import { useForgeOf, useLink, useLinksIn, useWatch } from "../client/coding.ts";
@@ -116,7 +123,7 @@ export function ItemMenu({
           {isFetching ? <Spinner size="sm" /> : <RefreshCwIcon />}
           Refresh
         </MenuItem>
-        {project === undefined && <NewThreadRow item={item} />}
+        <MessageRows item={item} />
         <ThreadRows item={item} project={project} />
         {/^https?:\/\//.test(url) && (
           <>
@@ -155,21 +162,31 @@ export function ItemMenu({
   );
 }
 
-/** Where there is no project that it is seen in, and so no thread to write about it to. */
-function NewThreadRow({ item: { ref } }: Pick<ItemBarProps, "item">) {
+function MessageRows({ item: { ref } }: Pick<ItemBarProps, "item">) {
   const { account } = useForgeOf(ref);
   const mention = useItemMention(ref);
   const goTo = useGoTo();
   const start = useStart();
+
   return (
-    <MenuItem
-      onClick={() => {
-        start(goTo.newThread(mention, account?.credential));
-      }}
-    >
-      <SquarePenIcon />
-      New thread
-    </MenuItem>
+    <>
+      <MenuItem
+        onClick={() => {
+          start(goTo.newThread(mention, account?.credential));
+        }}
+      >
+        <SquarePenIcon />
+        New thread
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          start(goTo.sendToThread(mention, account?.credential));
+        }}
+      >
+        <MessageSquareShareIcon />
+        Send to thread…
+      </MenuItem>
+    </>
   );
 }
 

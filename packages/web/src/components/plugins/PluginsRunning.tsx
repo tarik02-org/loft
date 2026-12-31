@@ -1,3 +1,5 @@
+import type { CredentialRef } from "@loft/domain/Credential";
+import type { Zones } from "@loft/domain/Zones";
 import { useFork } from "@loft/plugin/client/effects";
 import { EnvironmentNotice } from "#/components/environments/TrustOffer.tsx";
 import { About } from "#/components/plugins/About.tsx";
@@ -8,13 +10,15 @@ import { LoftProvider } from "@loft/plugin/host/LoftProvider";
 import { Services } from "@loft/plugin/host/services";
 import { GoTo } from "@loft/plugin/client/GoTo";
 import { Message } from "@loft/plugin/client/Message";
+import { DialogPresence } from "@loft/ui/dialogs";
 import { later } from "@loft/ui/later";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import type { About as MessageAbout } from "@loft/client/drafts/beginAbout";
 import { beginAbout } from "@loft/client/drafts/beginAbout";
 import { useCredentials } from "@loft/client/queries/lists";
 import { knownNow } from "@loft/client/queries/together";
@@ -52,6 +56,7 @@ const ModelOptionRow = later(() =>
 );
 const TextOptionRow = later(() => import("#/components/plugins/TextOptionRow.tsx").then((part) => part.TextOptionRow));
 const PathField = later(() => import("#/components/folders/PathField.tsx").then((part) => part.PathField));
+const SendToThread = later(() => import("#/components/plugins/SendToThread.tsx").then((part) => part.SendToThread));
 const ThreadField = later(() => import("#/components/plugins/ThreadField.tsx").then((part) => part.ThreadField));
 const MayAskFor = later(() => import("#/components/permissions/MayAskFor.tsx").then((part) => part.MayAskFor));
 const loadWork = () => import("#/components/plugins/WorkFields.tsx");
@@ -77,16 +82,19 @@ const PARTS: DrawnByApp = {
   WorkFields,
 };
 
-function useGoing(): GoTo["Service"] {
+function useGoing(choose: (about: MessageAbout) => void): GoTo["Service"] {
   const navigate = useNavigate();
   const openSettings = useOpenSettings();
   const drafts = useDraftStore();
   const credentials = useCredentials();
+  const zonesOf = (needs?: CredentialRef | Zones) =>
+    typeof needs === "string" ? credentials.find(({ ref }) => ref === needs)?.zones : needs;
+
   return {
+    sendToThread: (mention, needs) => Effect.sync(() => choose({ mention, zones: zonesOf(needs) })),
     newThread: (mention, needs) =>
       Effect.sync(() => {
-        const zones = typeof needs === "string" ? credentials.find(({ ref }) => ref === needs)?.zones : needs;
-        const draft = beginAbout(drafts, { mention, zones }, knownNow(), zoneForNewNow());
+        const draft = beginAbout(drafts, { mention, zones: zonesOf(needs) }, knownNow(), zoneForNewNow());
         void navigate({ to: "/", search: { settings: undefined, draft } });
       }),
     thread: (threadId) =>
@@ -144,12 +152,18 @@ function useMessageAnywhere(): Message["Service"] {
 /** Runs plugins while the app is open, and gives them what they work with. */
 export function PluginsRunning({ children }: { readonly children: ReactNode }) {
   useFork(() => runPlugins, []);
-  const goTo = useGoing();
+  const [about, choose] = useState<MessageAbout>();
+  const goTo = useGoing(choose);
   const message = useMessageAnywhere();
   const services = useMemo(() => Context.make(GoTo, goTo).pipe(Context.add(Message, message)), [goTo, message]);
   return (
     <Services add={services}>
-      <GivenToPlugins>{children}</GivenToPlugins>
+      <GivenToPlugins>
+        {children}
+        <DialogPresence>
+          {about === undefined ? undefined : <SendToThread {...about} onClose={() => choose(undefined)} />}
+        </DialogPresence>
+      </GivenToPlugins>
     </Services>
   );
 }

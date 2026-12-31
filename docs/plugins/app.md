@@ -45,6 +45,8 @@ Three services work both in an effect, `yield* Tabs`, and in a component, `useTa
 | `GoTo`    | leads to a thread, a new one about something, a project, a page of the settings, or a tab as a page                  |
 | `Message` | puts a quote, a mention or a picture into the message being written                                                  |
 
+`GoTo.newThread(mention, needs)` starts a draft. `GoTo.sendToThread(mention, needs)` lets the person choose an open thread and adds the mention to its draft. Neither sends a message. `needs` can be a credential or the zones that can use what is mentioned.
+
 What the app knows is asked for piece by piece, from `@loft/plugin/client/known`: `useThreads`, `useProjects`, `useZones`, `useEnvironments` and others. The list of threads has only recent ones. If you hold an ID, use `useThread(id)`.
 
 `packages/plugin/src/kit` has larger parts, each in a file of its own, such as `@loft/plugin/kit/SignIn`: `useCredentialField`, `SignInDialog`, `WorkFields` for a model and environments, `ThreadField` for a thread that is found by its title, `TerminalScreen`, `ListSearch` for a page that is a long list, `PageApart` for HTML that somebody else wrote.
