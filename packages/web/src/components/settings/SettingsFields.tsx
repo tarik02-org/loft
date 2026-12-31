@@ -9,7 +9,6 @@ import {
   EVENT_WAKES_PER_HOUR,
   EVENT_WAKES_PER_MINUTE,
   SETTLE_DAYS,
-  SETTLE_DONE_HOURS,
   STARTED_AT_ONCE,
   USUALLY_STARTED_AT_ONCE,
   WAKES,
@@ -25,7 +24,6 @@ import { isIn } from "@loft/domain/Zones";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { useIsOff } from "@loft/plugin/kit/TurnedOff";
 import { Select } from "@loft/ui/select";
-import type { SelectOption } from "@loft/ui/select";
 import { useKeptField } from "@loft/ui/keptField";
 import { NumberSetting } from "@loft/ui/NumberSetting";
 import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
@@ -33,6 +31,7 @@ import { Switch } from "@loft/ui/switch";
 import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
 
+import { SettleWait } from "#/components/settings/SettleWait.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
@@ -53,14 +52,6 @@ import { offeredBy } from "@loft/client/models/modelChoice";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { SETTLE_AFTER_DAYS, SETTLE_AFTER_HOURS } from "@loft/domain/settling";
-
-/** When a project settles whose work is done, by the hours after that. */
-const SETTLES: ReadonlyArray<SelectOption> = [
-  ["0", "At once"],
-  ["1", "After an hour"],
-  ["24", "After a day"],
-  ["never", "Never"],
-];
 
 /** What can be said in general, of a zone and of a project. */
 export const PLACE = settingsParts({
@@ -104,7 +95,7 @@ export const PLACE = settingsParts({
   settleWhenDone: {
     title: "Settle when the work is done",
     description: "When all its pull requests are merged or closed, and nothing else happens there.",
-    words: "archive close done finished automatically at once hour day never pr mr merge request outcome",
+    words: "archive close done finished automatically at once minute hour day custom never pr mr merge request outcome",
   },
   minuteWakes: {
     title: "Wake-ups per minute",
@@ -406,18 +397,15 @@ export function SettingsFields({
             },
           )}
           control={
-            <Select
-              aria-label={PLACE.settleWhenDone.title}
-              value={
+            <SettleWait
+              title={PLACE.settleWhenDone.title}
+              hours={
                 (value.settleWhenDone ?? inherited.settleWhenDone?.value) === false
-                  ? "never"
-                  : String(value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
+                  ? undefined
+                  : (value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
               }
-              options={SETTLES}
-              onChange={(chosen) => {
-                const hours = SETTLE_DONE_HOURS.find((one) => String(one) === chosen);
-                change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours });
-              }}
+              onChange={(hours) => change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours })}
+              onSave={(hours) => keep({ settleWhenDone: true, settleDoneAfterHours: hours })}
             />
           }
         />

@@ -36,7 +36,6 @@ export type ImageMaker = typeof ImageMaker.Type;
 /** The most that can be said for a number of wakes. */
 export const MOST_WAKES = 1000;
 export const WAKES = { min: 1, max: MOST_WAKES } as const;
-export const SETTLE_DONE_HOURS = [0, 1, 24] as const;
 export const SETTLE_DAYS = { min: 0, max: 365 } as const;
 export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
 
@@ -80,7 +79,12 @@ export const Settings = Schema.Struct({
   /** Whether a project settles once its work is done, as plugins say it. */
   settleWhenDone: Schema.optionalKey(Schema.Boolean),
   /** After how many hours without anything new it does. */
-  settleDoneAfterHours: Schema.optionalKey(Schema.Literals(SETTLE_DONE_HOURS)),
+  settleDoneAfterHours: Schema.optionalKey(
+    Schema.Finite.check(
+      Schema.isBetween({ minimum: 0, maximum: SETTLE_DAYS.max * 24 }),
+      Schema.makeFilter((hours) => Math.round(hours * 60) / 60 === hours || "Choose a whole number of minutes"),
+    ),
+  ),
   /** How far agents go: `Level.ts`. */
   level: Schema.optionalKey(LevelId),
   commits: Schema.optionalKey(CommitSettings),
