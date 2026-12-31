@@ -1,4 +1,5 @@
 import type { EngineId } from "@loft/domain/Engine";
+import type { EnvironmentId } from "@loft/domain/Environment";
 import type { Harness, HarnessKind, SaveHarness } from "@loft/domain/Harness";
 import type { ModelId, Model } from "@loft/domain/Model";
 import type { NotFound, Rejected } from "@loft/domain/error";
@@ -29,6 +30,9 @@ export class Harnesses extends Context.Service<
   Harnesses,
   {
     readonly list: Effect.Effect<ReadonlyArray<Harness>>;
+    readonly shell: (
+      name: string,
+    ) => Effect.Effect<ReturnType<HarnessProgram["shell"]> & { readonly environmentId: EnvironmentId }, NotFound>;
     readonly kinds: Effect.Effect<ReadonlyArray<HarnessKind>>;
     /** Adds one or changes it, and asks it how it does. */
     readonly save: (harness: SaveHarness) => Effect.Effect<Harness, NotFound | Rejected>;

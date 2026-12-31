@@ -1,7 +1,7 @@
 import { HarnessKindId } from "@loft/domain/Harness";
 import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
-import { isOlder, typed } from "@loft/plugin/server/HarnessHome";
+import { isOlder } from "@loft/plugin/server/HarnessHome";
 import type { HarnessHome, HarnessRelease } from "@loft/plugin/server/HarnessHome";
 import type { HarnessPlace, HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as Effect from "effect/Effect";
@@ -85,11 +85,7 @@ export const makeProgram = ({
   home: "https://antigravity.google/docs/cli",
   mark: NAME,
   newest,
-  // The home last: a shell finds `~` by it.
-  signIn: ({ folder, ...place }) =>
-    `${Object.entries(OWN)
-      .map(([name, value]) => `${name}=${value}`)
-      .join(" ")} HOME=${typed(`${folder}/home`)} ${typed(programOf({ folder, ...place }))} login --no-browser`,
+  shell: (place) => ({ program: programOf(place), env: variablesOf(place.folder) }),
   look: Effect.fn("Antigravity.look")(function* (place) {
     const where = yield* whereabouts(place);
     if (where._tag === "Elsewhere") {

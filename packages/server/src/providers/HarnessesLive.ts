@@ -66,11 +66,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   const atomically = yield* makeAtomically;
   const running = new Map<HarnessKindId, { readonly program: HarnessProgram; readonly engine: EngineId }>();
 
-  const described = ({ chosen, ...one }: StoredHarness): Harness => {
-    const kind = running.get(one.kind)?.program;
-    const signIn = kind?.signIn({ folder: one.folder, ...programOf(repositories, kind, { ...one, chosen }) });
-    return { ...one, signIn: signIn ?? null };
-  };
+  const described = ({ chosen: _chosen, ...one }: StoredHarness): Harness => ({
+    ...one,
+    hasPlugin: running.has(one.kind),
+  });
   const find = Effect.fnUntraced(function* (name: string) {
     const one = (yield* asked(store.list)).find((harness) => harness.name === name);
     return one ?? (yield* new NotFound({ entity: "Provider", id: name }));
@@ -179,6 +178,17 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     updates: newerOnes.all,
     check: newerOnes.check,
     list: orDieAway(Effect.map(asked(store.list), (all) => all.map(described))),
+    shell: Effect.fn("Harnesses.shell")(function* (name) {
+      const one = yield* find(name);
+      const kind = running.get(one.kind)?.program;
+      if (one.environmentId === null || kind === undefined) {
+        return yield* new NotFound({ entity: "Provider", id: name });
+      }
+      return {
+        environmentId: one.environmentId,
+        ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one) }),
+      };
+    }, orDieAway),
     kinds: Effect.sync(() =>
       [...running.values()].map(({ program }) => Struct.pick(program, ["id", "name", "version", "home", "mark"])),
     ),

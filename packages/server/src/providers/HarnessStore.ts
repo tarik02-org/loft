@@ -7,7 +7,7 @@ import * as Struct from "effect/Struct";
 import type * as SqlError from "effect/sql/SqlError";
 
 export const StoredHarness = Schema.Struct({
-  ...Struct.omit(Harness.fields, ["signIn"]),
+  ...Struct.omit(Harness.fields, ["hasPlugin"]),
   /** The version that a person has chosen over the one that Loft brings. It holds until Loft brings a newer one. */
   chosen: Schema.NullOr(Schema.String),
 });
