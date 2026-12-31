@@ -9,7 +9,7 @@ import {
   useSettings,
   useThreads,
 } from "@loft/client/queries/lists";
-import { useSaidByHand, useTakeBack } from "@loft/client/queries/requests";
+import { useMayAsk, useSaidByHand, useTakeBack } from "@loft/client/queries/requests";
 import { endInWords } from "@loft/client/requests/longer";
 import { describeThing } from "@loft/domain/accessWords";
 import type { ByHand } from "@loft/domain/ByHand";
@@ -39,6 +39,7 @@ import type { OwnPage } from "#/components/frame/page.ts";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
 import { ApproverInstructions, PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
 import { Levels } from "#/components/permissions/Levels.tsx";
+import { MayAskList } from "#/components/permissions/MayAskFor.tsx";
 import { BASIC_POLICY, Policies } from "#/components/permissions/Policies.tsx";
 import { PART as UNANSWERED, UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { NOBODY, useApprovers, useHasApprover } from "#/components/permissions/useApprovers.ts";
@@ -73,6 +74,11 @@ const PARTS = settingsParts({
     description: "What you chose when an agent asked.",
     words: "allowed by hand revoke approvals always here allowed take back",
   },
+  mayAsk: {
+    title: "Others may ask for",
+    description: "Agents do this for them without asking you. Add more in Contacts.",
+    words: "people bots colleagues contacts deploy leave revoke chat slack telegram",
+  },
   given: {
     title: "Credentials given to threads",
     description: "Agents in these threads use them without asking.",
@@ -93,6 +99,9 @@ function Permissions() {
       </OnlyEverywhere>
       <Policies part={PARTS.policies} zone={zone} />
       <ByHandList zoneId={zone?.id} />
+      <OnlyEverywhere>
+        <MayAskList part={PARTS.mayAsk} />
+      </OnlyEverywhere>
       <GivenList zoneId={zone?.id} />
       <SameInAllZones what={hasApprovers ? "Approver and levels" : "Levels"} />
     </>
@@ -310,7 +319,7 @@ export const permissionsPage: OwnPage = {
   icon: StampIcon,
   words: "access allowed allow ask",
   formerly: { approvals: PARTS.byHand.id },
-  // That of secrets is there only once some were given, and that of approvers while there are any: they are listed then.
+  // Those of secrets and of others are there only once there are some, and that of approvers while there are any.
   parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand],
   Things: thingsOf(
     () => ({
@@ -318,14 +327,17 @@ export const permissionsPage: OwnPage = {
       policies: usePolicies(),
       said: useSaidByHand().data,
       given: useGivenSecrets().data,
+      mayAsk: useMayAsk().data,
       approvers: useApprovers(),
       hasApprover: useHasApprover(),
     }),
-    ({ levels, policies, said = [], given = [], approvers, hasApprover }) => [
+    ({ levels, policies, said = [], given = [], mayAsk = [], approvers, hasApprover }) => [
       ...(approvers.length === 0 ? [] : [{ ...PARTS.approver, key: PARTS.approver.id }]),
       ...(hasApprover ? [{ ...INSTRUCTIONS, key: INSTRUCTIONS.id }] : []),
       ...[...choosable(levels), BASIC_POLICY, ...policies].map(({ id, name }) => ({ key: id, title: name })),
       ...said.map(({ id, thing }) => ({ key: id, title: showHidden(describeThing(thing, calledServer)) })),
+      ...(mayAsk.length === 0 ? [] : [{ ...PARTS.mayAsk, key: PARTS.mayAsk.id }]),
+      ...mayAsk.map(({ id, name, words }) => ({ key: id, title: `${name}: ${words}` })),
       ...(given.length === 0 ? [] : [{ ...PARTS.given, key: PARTS.given.id }]),
     ],
   ),

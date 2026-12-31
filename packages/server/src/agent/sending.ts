@@ -30,6 +30,8 @@ const CHANGED = Tool.failed(
 
 /** What a tool says itself that it is about to do. */
 interface OwnWord extends Pick<PluginAction, "kind"> {
+  /** As `PluginTool` has it. */
+  readonly mayBeForOthers?: true | undefined;
   readonly of: (input: Input, isForOutside: boolean) => Effect.Effect<ReadonlyArray<Intent>, Tool.ToolFailure>;
 }
 
@@ -68,7 +70,14 @@ export const makeSending = Effect.fn("makeSending")(function* (threadId: ThreadI
   const askAbout = Effect.fnUntraced(function* (
     id: SentCallId,
     input: Input,
-    { target: tool, category, mayBeUsual, kind, of }: Pick<Meant, "target" | "category" | "mayBeUsual"> & OwnWord,
+    {
+      target: tool,
+      category,
+      mayBeUsual,
+      kind,
+      mayBeForOthers,
+      of,
+    }: Pick<Meant, "target" | "category" | "mayBeUsual"> & OwnWord,
   ) {
     const intended = Effect.flatMap(ceilings.of(id), (ceiling) => of(input, ceiling !== undefined));
     const intents = yield* intended;
@@ -90,6 +99,8 @@ export const makeSending = Effect.fn("makeSending")(function* (threadId: ThreadI
           category: own = category,
         }) => ({
           kind,
+          // An approver has to see all of it.
+          mayBeForOthers: detail.length > each ? undefined : mayBeForOthers,
           target,
           ...(does === undefined ? {} : { does }),
           detail: Excerpt.counted(detail, each),

@@ -37,6 +37,8 @@ export interface Intended extends Action {
   readonly of?: OfTool | undefined;
   /** Whether people may be offered to allow it for good, though its tool is dangerous: the word of who offers that. */
   readonly mayBeUsual?: true | undefined;
+  /** Whether the person may let others ask for it, though its kind is a plugin's own: the word of who offers that. */
+  readonly mayBeForOthers?: true | undefined;
   /** Of files and commands. */
   readonly place?: { readonly isWholeComputer: boolean };
   /** What it is about, in a line, where the detail does not say it. */

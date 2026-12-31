@@ -13,6 +13,7 @@ import { History } from "../history/History.ts";
 import { Approving } from "./Approving.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
+import { makeAskedByOthers } from "./askedByOthers.ts";
 import { Requests } from "./Requests.ts";
 import { standingIn } from "./standing.ts";
 import { makeStepsBack, nameOf, placeOfCited } from "./stepsBack.ts";
@@ -29,6 +30,18 @@ const putIn = <Key, Thing>(all: Map<Key, Thing>, key: Key, thing: Thing) =>
       () => Effect.sync(() => all.delete(key)),
     ),
   );
+
+/** Leaves it to the person where an approver is slow or breaks. */
+const orAsk =
+  (plugin: PluginId) =>
+  <A>(deciding: Effect.Effect<A>) =>
+    deciding.pipe(
+      Effect.timeoutOrElse({
+        duration: LONGEST,
+        orElse: () => Effect.as(Effect.logWarning("An approver took too long", { plugin }), ASK),
+      }),
+      Effect.catchDefect((defect) => Effect.as(Effect.logError("An approver broke", { plugin, defect }), ASK)),
+    );
 
 export const makeApproving = Effect.fn("makeApproving")(function* () {
   const catalog = yield* Catalog;
@@ -56,6 +69,16 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     return one.said;
   });
 
+  const whoIs = Effect.fnUntraced(function* (account: Parameters<WhoIsOfPlugin["of"]>[0]) {
+    for (const { of } of known.values()) {
+      const found = yield* of(account);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  });
+  const askedByOthers = yield* makeAskedByOthers(whoIs);
   const stepsBack = yield* makeStepsBack(
     Effect.fnUntraced(function* (threadId, key) {
       if (key !== null) {
@@ -70,15 +93,7 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
       }
       return undefined;
     }),
-    Effect.fnUntraced(function* (account) {
-      for (const { of } of known.values()) {
-        const found = yield* of(account);
-        if (found !== undefined) {
-          return found;
-        }
-      }
-      return undefined;
-    }),
+    whoIs,
   );
 
   /** What the person has written for approvers, where a thread is and where its work was begun. */
@@ -87,6 +102,10 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     const places = yield* Effect.forEach(projectIds, (projectId) => projects.equipped(projectId));
     return standingIn(places.map(({ settings }) => settings.approverInstructions));
   }, Effect.orDie);
+
+  const chosen = Effect.map(catalog.settings, ({ approver }) =>
+    approver === NOBODY ? undefined : [...approvers].find(([plugin]) => approver === undefined || plugin === approver),
+  );
 
   return Approving.of({
     register: (plugin, approver) => putIn(approvers, plugin, approver),
@@ -98,9 +117,8 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     goesBy,
     titleOf: (plugin) => approvers.get(plugin)?.title,
     decide: Effect.fn("Approving.decide")(function* (one) {
-      const { approver: chosen } = yield* catalog.settings;
-      const found = [...approvers].find(([plugin]) => chosen === undefined || plugin === chosen);
-      if (chosen === NOBODY || found === undefined) {
+      const found = yield* chosen;
+      if (found === undefined) {
         return undefined;
       }
       const [plugin, { title, decide }] = found;
@@ -134,13 +152,7 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
       const unanswered = open.map(({ action, about }) => (about === null ? { action } : { action, about }));
       const standing = yield* standingFor(one.threadId);
       const steps = [...standing.map(({ word }) => word), ...back.steps];
-      const decided = yield* Effect.suspend(() => decide({ ...one, steps, unanswered })).pipe(
-        Effect.timeoutOrElse({
-          duration: LONGEST,
-          orElse: () => Effect.as(Effect.logWarning("An approver took too long", { plugin }), ASK),
-        }),
-        Effect.catchDefect((defect) => Effect.as(Effect.logError("An approver broke", { plugin, defect }), ASK)),
-      );
+      const decided = yield* Effect.suspend(() => decide({ ...one, steps, unanswered })).pipe(orAsk(plugin));
       if (decided._tag === "Ask") {
         return { name: title, approval: decided, by: undefined, standing: undefined };
       }
@@ -163,6 +175,17 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
         by: isGood && set === undefined ? back.placeOf(index) : undefined,
         standing: isGood ? set?.source : undefined,
       };
+    }),
+    decideForOthers: Effect.fn("Approving.decideForOthers")(function* (one) {
+      const [plugin, { title: name = "", decideForOthers } = {}] = (yield* chosen) ?? [];
+      if (plugin === undefined || decideForOthers === undefined) {
+        return undefined;
+      }
+      const standing = (yield* standingFor(one.threadId)).map(({ word }) => word);
+      const decided = yield* askedByOthers(one, (asked) =>
+        Effect.suspend(() => decideForOthers({ ...asked, standing })).pipe(orAsk(plugin)),
+      );
+      return decided && { name, ...decided };
     }),
   });
 });

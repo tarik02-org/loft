@@ -20,7 +20,7 @@ const LONGEST_DETAIL = 500;
 const withoutName = (mention: Mention, link: string): string => (isAttached(mention) ? `[${mention.kind}]` : link);
 
 /** Without what somebody else wrote there: nothing that it quotes, and no title of a page or name of a file. */
-const own = (text: string): string =>
+export const own = (text: string): string =>
   replaceMentions(text, (mention, link) =>
     // Its label is what somebody wrote there.
     mention.plugin === undefined && mention.kind === "message"

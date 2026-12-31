@@ -68,6 +68,11 @@ interface Asks<Input> {
   /** Set where the targets are names of the plugin's equipment. Who writes a policy finds the tool for each, and for groups. */
   readonly areInstances?: true;
   /**
+   * Set where the person may let others in a service ask for it, by words of theirs that an approver goes by. What is said
+   * of each has to show all that matters of it. Leave it out of what speaks for the person, or what stays theirs to decide.
+   */
+  readonly mayBeForOthers?: true;
+  /**
    * What this call would do. The person is asked once about all of it that is left to them, and none of it is done if
    * one is refused. Without any, nobody is asked: so say all that a person may want to decide about, and look at
    * what cannot be anyway, so that they are not asked about that. It is asked again once they have agreed, as days may

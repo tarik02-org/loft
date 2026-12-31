@@ -7,9 +7,11 @@ import { ByHand, ByHandId } from "./ByHand.ts";
 import { CredentialRef } from "./Credential.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { SentCredential } from "./MessageCredential.ts";
+import { MayAsk, MayAskId, SaveMayAsk } from "./MayAsk.ts";
 import { Thing } from "./Permission.ts";
 import { ProjectId } from "./Project.ts";
 import { Answer, Repeated, Request, RequestId } from "./Request.ts";
+import { SessionNeeded } from "./Secret.ts";
 import { ThreadId } from "./Thread.ts";
 
 export class RequestRpcs extends RpcGroup.make(
@@ -46,4 +48,8 @@ export class RequestRpcs extends RpcGroup.make(
     payload: { projectId: ProjectId, thing: Thing, keep: Schema.Boolean },
     error: Schema.Union([NotFound, Rejected]),
   }),
+  /** What others may ask agents for, by the word of the person. Only somebody who is signed in changes it. */
+  Rpc.make("mayAsk", { success: Schema.Array(MayAsk) }),
+  Rpc.make("letAsk", { payload: SaveMayAsk, error: Schema.Union([NotFound, Rejected, SessionNeeded]) }),
+  Rpc.make("endMayAsk", { payload: { id: MayAskId }, error: SessionNeeded }),
 ).prefix("requests.") {}

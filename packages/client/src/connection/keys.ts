@@ -43,6 +43,7 @@ const TOLD = {
   handover: ["handover"],
   requests: ["requests"],
   byHand: ["byHand"],
+  mayAsk: ["may-ask"],
   allowOffer: ["allow-offer"],
   subscriptions: ["subscriptions"],
   files: ["files"],
@@ -118,7 +119,7 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   // When an environment goes to sleep is said by the settings of all places.
   zones: [TOLD.zones, TOLD.machines, TOLD.secrets],
   settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables],
-  policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer],
+  policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk],
   environments: [TOLD.environments, TOLD.environmentStatus, TOLD.equipment, TOLD.secrets, TOLD.fileStates],
   // What they say of their models is said of those too.
   providers: [TOLD.providers, TOLD.models, TOLD.threadUsage, TOLD.secrets, TOLD.updatables],
@@ -155,7 +156,7 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   projects: [TOLD.projects, TOLD.folders, TOLD.machines, TOLD.secrets],
   threads: [TOLD.threads, TOLD.threadCard, TOLD.threadContext, TOLD.handover, TOLD.waits],
   waits: [TOLD.waits],
-  requests: [TOLD.requests, TOLD.byHand, TOLD.waits, TOLD.allowOffer],
+  requests: [TOLD.requests, TOLD.byHand, TOLD.waits, TOLD.allowOffer, TOLD.mayAsk],
   subscriptions: [TOLD.subscriptions, TOLD.secrets, TOLD.waits],
   // What is in the checkouts of an environment that sleeps is a part of what is known of a project.
   folders: [TOLD.folders, TOLD.outcomes],

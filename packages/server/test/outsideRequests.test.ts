@@ -1,6 +1,7 @@
 // @module-tag database
 import { TokenId } from "@loft/domain/Auth";
 import { AttachmentId } from "@loft/domain/Attachment";
+import { MayAskId } from "@loft/domain/MayAsk";
 import { ModelId } from "@loft/domain/Model";
 import type { News } from "@loft/domain/Change";
 import { LoftRpcs } from "@loft/domain/LoftRpcs";
@@ -419,6 +420,32 @@ it.live("lets only a person take the limit of an access off a turn", () =>
     expect(yield* Effect.flip(scripted["threads.lift"](asked))).toMatchObject({ _tag: "SessionNeeded" });
     // It has no hand in it.
     expect(yield* Effect.flip(owner["threads.lift"](asked))).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+  }),
+);
+
+it.live("has only a person say what others may ask for, and nobody take a place that is gone for everywhere", () =>
+  Effect.gen(function* () {
+    const one = {
+      id: MayAskId.make(crypto.randomUUID()),
+      words: "a deploy to staging",
+      name: "Anna",
+      accounts: [{ service: "quay", place: "harbour", id: "7", name: "Anna K" }],
+      projectId: mine.projectId,
+    };
+    const scripted = yield* client((yield* token(null)).bearer);
+    expect(yield* Effect.flip(scripted["requests.letAsk"](one))).toMatchObject({ _tag: "SessionNeeded" });
+    const gone = { ...one, projectId: ProjectId.make("no project") };
+    expect(yield* Effect.flip(owner["requests.letAsk"](gone))).toMatchObject({ _tag: "NotFound" });
+    expect(yield* owner["requests.mayAsk"]()).toEqual([]);
+    yield* owner["requests.letAsk"](one);
+    yield* owner["requests.letAsk"]({ ...one, words: "a deploy to production" });
+    const kept = yield* owner["requests.mayAsk"]();
+    // Names change, and are not what it goes by.
+    expect(kept).toMatchObject([{ words: "a deploy to production", projectId: mine.projectId, used: 0 }]);
+    expect(kept[0]?.accounts).toEqual([{ service: "quay", place: "harbour", id: "7" }]);
+    expect(yield* Effect.flip(scripted["requests.endMayAsk"]({ id: one.id }))).toMatchObject({ _tag: "SessionNeeded" });
+    yield* owner["requests.endMayAsk"]({ id: one.id });
+    expect(yield* owner["requests.mayAsk"]()).toEqual([]);
   }),
 );
 

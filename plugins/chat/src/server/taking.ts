@@ -25,7 +25,7 @@ import { lineAnswered, noteLine, ofLoft } from "./ownLines.ts";
 import { makePlacing } from "./placing.ts";
 import { isPointing, MOST_IN_CHANNEL, pointedAt } from "./pointing.ts";
 import { sentAsOf } from "./sentAs.ts";
-import { makeTurnedAway } from "./turnedAway.ts";
+import { IN_ROW_WITHIN, makeTurnedAway, MOST_IN_ROW } from "./turnedAway.ts";
 import { makeWaited } from "./waited.ts";
 import type { ChatConnection } from "../contract/Connections.ts";
 
@@ -311,6 +311,15 @@ export const makeTaking = Effect.fn("makeTaking")(function* ({ connections, deci
       yield* decided.isOwner ? Effect.void : tellOwner(connection, owner, decided.somebody, event, decided.called.name);
       yield* ask(store.messages.done(id));
       return false;
+    }
+    const { isOwner, somebody, channel, called } = decided;
+    if (!isOwner && somebody.known.isBot === true) {
+      const since = (yield* Clock.currentTimeMillis) - IN_ROW_WITHIN;
+      if (yield* ask(store.marks.areOfBots(connection.id, ChatThread.toString(channel), MOST_IN_ROW, since))) {
+        yield* tellOwner(connection, owner, somebody, event, called.name, true);
+        yield* ask(store.messages.done(id));
+        return false;
+      }
     }
     const looked = yield* heard.again === null
       ? lookAt(connection, event, decided)

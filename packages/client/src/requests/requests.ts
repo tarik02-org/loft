@@ -181,7 +181,7 @@ export function describeLeave(
   const lasting = answer.longer === undefined ? "" : `, ${lastingInWords(answer.longer, projectNamed)}`;
   return {
     title: isOfCall && label !== undefined ? `${word} · ${label}` : `${word} to ${leaveInWords(ask, actions)}`,
-    by: `by ${deciderIn(answer)}${isLate ? " later" : ""}${lasting}`,
+    by: `${answer.approver?.asked === undefined ? "" : `for ${answer.approver.asked.name} `}by ${deciderIn(answer)}${isLate ? " later" : ""}${lasting}`,
   };
 }
 

@@ -28,8 +28,16 @@ export const ME = "u-me";
 export const ANNA = "u-anna";
 /** Let in to some places only. */
 export const GUEST = "u-guest";
+/** A program with an account of its own. */
+export const CI = "u-ci";
 export const ROBIN = "u-robin";
-const NAMES: Readonly<Record<string, string>> = { [ME]: "Mira", [ANNA]: "Anna", [GUEST]: "Gil", [ROBIN]: "Robin" };
+const NAMES: Readonly<Record<string, string>> = {
+  [ME]: "Mira",
+  [ANNA]: "Anna",
+  [GUEST]: "Gil",
+  [ROBIN]: "Robin",
+  [CI]: "Pier CI",
+};
 export const QUAY = ConnectionId.make("quay:harbour");
 
 /** What the service shows of an agent is there so long after it was sent. */
@@ -180,8 +188,14 @@ export const makeQuay = Effect.fn("makeQuay")(function* ({
     adapter,
     who: (id) =>
       Effect.succeed({
-        known: { service: platform, place: "harbour", id, name: NAMES[id] ?? id },
-        kind: id === GUEST ? "guest" : "member",
+        known: {
+          service: platform,
+          place: "harbour",
+          id,
+          name: NAMES[id] ?? id,
+          ...(id === CI ? { isBot: true } : {}),
+        },
+        kind: id === GUEST ? "guest" : id === CI ? "bot" : "member",
       }),
     // Also in a thread below one of the messages there.
     aloneWith: ({ id }) => Effect.sync(() => alone.get(id) ?? alone.get(id.split("/")[0] ?? "") ?? null),

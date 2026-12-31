@@ -13,6 +13,7 @@ import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeApproving } from "./ApprovingLive.ts";
+import { MayAsks } from "./MayAsks.ts";
 import { Requests } from "./Requests.ts";
 
 const ID = ThreadId.make("00000000-0000-4000-8000-000000000001");
@@ -34,6 +35,7 @@ it.effect("asks an approver again about what is left open only once the agent na
           Effect.succeed(isOfAgents ? [] : [{ said, sentAt: 1, key: null, after: [], isAfterOthers: false }]),
         itemsAround: () => Effect.succeed([said]),
       }),
+      Layer.mock(MayAsks, {}),
       Layer.mock(Projects, { equipped: () => Effect.succeed({ settings: { approverInstructions: [] } } as never) }),
       Layer.mock(Requests, {
         ofThread: () => Effect.succeed([]),

@@ -503,6 +503,17 @@ const makeChatStoreTest = Effect.sync((): Store => {
               return tie?.connectionId === id && places.includes(tie.place);
             }),
         ),
+      areOfBots: (id, channel, most, since) =>
+        Effect.sync(() => {
+          const last = marks
+            .where(({ tieId, heardId, madeAt }) => {
+              const tie = ties.get(tieId);
+              return heardId !== undefined && madeAt > since && tie?.connectionId === id && tie.channel === channel;
+            })
+            .slice(-most);
+          const isOfBot = ({ heardId = "" }: (typeof last)[number]) => messages.get(heardId)?.asker?.who.isBot === true;
+          return last.length === most && last.every(isOfBot);
+        }),
       toldIn: ({ connectionId, channel, threadId }, ids) =>
         Effect.sync(() => {
           const there = new Set(

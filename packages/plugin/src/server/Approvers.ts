@@ -100,15 +100,47 @@ export type Approval =
   /** The agent goes on sooner without an answer where the risk is `small`. It is `great` where nothing is said of it. */
   | { readonly _tag: "Ask"; readonly reason?: string; readonly risk?: Risk };
 
+/** What somebody else had an agent do, whom the person lets ask for some things. Those are named by where they stand. */
+export interface ToApproveForOthers extends Pick<
+  ToApprove,
+  "threadId" | "projectId" | "action" | "category" | "about" | "doubt" | "unanswered"
+> {
+  /** All who have a hand in it: each has to be let do it. */
+  readonly people: ReadonlyArray<{ readonly name: string; readonly isBot: boolean }>;
+  /** What the person has said that they may ask for, in their words. Only what holds here is among it. */
+  readonly leaves: ReadonlyArray<{ readonly words: string; readonly of: ReadonlyArray<number> }>;
+  /** What they have written themselves, the oldest first: data, and nothing that they quote or pass on. */
+  readonly asked: ReadonlyArray<{
+    readonly text: string;
+    readonly by: number;
+    /** What was done for this message by such leave already. */
+    readonly done: ReadonlyArray<Action>;
+  }>;
+  /** What the person has set for approvers. Here it can only hold back. */
+  readonly standing: ReadonlyArray<StandingWord>;
+}
+export type ApprovalForOthers =
+  /** `by` is which of `asked` it goes by, and `leaves` which of those cover it for all of the people. The server checks both. */
+  | {
+      readonly _tag: "Allow";
+      readonly reason: string;
+      readonly by: number;
+      readonly leaves: ReadonlyArray<number>;
+    }
+  | Extract<Approval, { readonly _tag: "Ask" }>;
+
 export interface Approver {
   /** Where a person chooses who decides: `The small model decides`. */
   readonly title: string;
   /** The person is asked if it takes longer than ten seconds, or breaks. */
   readonly decide: (one: ToApprove) => Effect.Effect<Approval>;
+  /** The same for what others ask for. Without it, the person is asked. */
+  readonly decideForOthers?: (one: ToApproveForOthers) => Effect.Effect<ApprovalForOthers>;
 }
 
 /**
- * Who decides before the person is asked. It hears only of what a soft word asks about, in work that the person alone has
- * a hand in: never of what always asks or never happens, and not of what the level of the thread itself asks.
+ * Who decides before the person is asked. It hears only of what a soft word asks about: never of what always asks or never
+ * happens, and not of what the level of the thread itself asks. Where others have a hand in the work, only if the person
+ * has said that they may ask for something there.
  */
 export class Approvers extends Opening<Approvers, Approver>()("@loft/plugin/server/Approvers") {}

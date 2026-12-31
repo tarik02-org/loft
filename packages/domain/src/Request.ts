@@ -13,6 +13,7 @@ import { Along, Citation } from "./Citation.ts";
 import { CredentialRef, StoreName } from "./Credential.ts";
 import { CredentialAsk } from "./CredentialAsk.ts";
 import { KeyAsk } from "./KeyUse.ts";
+import { MayAskId } from "./MayAsk.ts";
 import { MessageCredential } from "./MessageCredential.ts";
 import { EnvironmentId } from "./EnvironmentId.ts";
 import { FileAddress } from "./FilePlace.ts";
@@ -310,6 +311,10 @@ const through = {
       reason: Schema.String,
       by: Schema.optionalKey(WordsPlace),
       standing: Schema.optionalKey(Source),
+      /** Set where somebody else had asked for it, as the person has said that they may: who, where, and by which word. */
+      asked: Schema.optionalKey(
+        Schema.Struct({ mayAskId: MayAskId, words: Schema.String, name: Schema.String, message: WordsPlace }),
+      ),
     }),
   ),
 };

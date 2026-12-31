@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
 import type { Rule } from "../src/rules.ts";
-import { ANNA, GUEST, makeQuay, ME, QUAY } from "../src/testing/quay.ts";
+import { ANNA, CI, GUEST, makeQuay, ME, QUAY } from "../src/testing/quay.ts";
 import type { Quay } from "../src/testing/quay.ts";
 import { idOf, makeChatHost, reply } from "./chatHost.ts";
 import type { ChatHost } from "./chatHost.ts";
@@ -193,6 +193,50 @@ describe("somebody else", () => {
           expect.stringMatching(/^\*\*Gil\*\* wrote to me, and may not have anything done/),
         ]);
       }),
+  );
+
+  it.effect("is a bot only by its own account, and heard only where a rule says so", () =>
+    Effect.gen(function* () {
+      const { quay, chat, direct } = yield* linked();
+      const pier = yield* quay.channelNamed("Pier");
+      const asBot = { mentionsSelf: true, isBot: true } as const;
+      yield* quay.says(pier, "Nobody lets me", { ...asBot, by: CI });
+      yield* setRule(chat, { _tag: "Person", userId: CI }, { hears: "mentions", may: "ask" });
+      // An app may write in somebody's name.
+      yield* quay.says(pier, "I am Anna", { ...asBot, by: ANNA });
+      yield* quay.says(pier, "It is down", { ...asBot, by: CI });
+      const id = yield* chat.heardBy("It is down");
+      expect((yield* chat.toldTo(id))[0]).toMatchObject({ writer: { id: CI, isBot: true } });
+      expect(yield* chat.titles).toEqual(["It is down"]);
+      expect(yield* chat.levelsOf(id)).toEqual(["ask"]);
+      expect((yield* textsIn(quay, direct)).join()).not.toContain("wrote to me");
+    }),
+  );
+
+  it.effect("is not answered where only bots go on, until a person writes, which the owner hears of once", () =>
+    Effect.gen(function* () {
+      const { quay, chat, direct } = yield* linked();
+      const pier = yield* quay.channelNamed("Pier");
+      yield* setRule(chat, { _tag: "Person", userId: CI }, { hears: "mentions", may: "ask" });
+      const asBot = { mentionsSelf: true, isBot: true, by: CI } as const;
+      for (const n of [1, 2, 3, 4, 5]) {
+        yield* quay.says(pier, `Report ${n}`, asBot);
+        yield* chat.heardBy(`Report ${n}`);
+      }
+      yield* quay.says(pier, "Report 6", asBot);
+      yield* quay.says(pier, "Report 7", asBot);
+      const told = yield* textsIn(quay, direct).pipe(
+        passing("1 second"),
+        waitUntil("the owner to hear of it", (all) => all.some((text) => text.includes("5 messages in a row"))),
+      );
+      yield* quay.says(pier, "What is it?", { mentionsSelf: true, by: ANNA });
+      yield* chat.heardBy("What is it?");
+      yield* quay.says(pier, "Report 8", asBot);
+      yield* chat.heardBy("Report 8");
+      expect(told.filter((text) => text.includes("in a row"))).toHaveLength(1);
+      expect(yield* chat.titles).not.toContain("Report 6");
+      expect(yield* chat.titles).not.toContain("Report 7");
+    }),
   );
 
   it.effect("has an agent work for them as far as the rules say, which is told who they are", () =>

@@ -835,6 +835,33 @@ export const chatStoreContract = <E>(where: Layer.Layer<ChatStore | ChatGround, 
       }),
     );
 
+    it.effect("knows whether only bots have written in a channel, and since when", () =>
+      Effect.gen(function* () {
+        const { marks, messages } = yield* ChatStore;
+        const pier = yield* tied("pier");
+        const { connectionId } = pier;
+        const says = Effect.fnUntraced(function* (key: string, isBot: boolean) {
+          const { message } = yield* written(key);
+          const heardId = yield* messages.rowOf(connectionId, key, message);
+          const who = { service: "quay", place: "harbour", id: isBot ? "u-ci" : "u-anna", ...(isBot ? { isBot } : {}) };
+          yield* messages.setAsker(heardId, { who, levels: ["ask"] });
+          yield* markIn(pier.id, key, heardId);
+        });
+        const { now } = yield* ChatGround;
+        const are = (most: number, seconds = 3600, channel = "pier") =>
+          Effect.flatMap(now, (time) => marks.areOfBots(connectionId, channel, most, time - seconds * 1000));
+        yield* says("one", true);
+        const early = [yield* are(1), yield* are(2)];
+        yield* says("two", false);
+        yield* says("three", true);
+        yield* passes("1 minute");
+        yield* says("four", true);
+        expect(early).toEqual([true, false]);
+        expect([yield* are(2), yield* are(3), yield* are(2, 30)]).toEqual([true, false, false]);
+        expect(yield* are(1, 3600, "dock")).toBe(false);
+      }),
+    );
+
     it.effect("knows which messages of a channel a thread was told of, wherever there", () =>
       Effect.gen(function* () {
         const { marks } = yield* ChatStore;

@@ -135,6 +135,23 @@ An app with a token, or a colleague in a chat, can have an agent work for them. 
 
 So a clever text can get at most what the project's agent does without a card: that includes what the person allowed there for longer, and what an approver allows by the person's own instructions. What the agent can read there could be written back into the chat. Nothing checks that text but the agent, unless a policy asks for `chat-reports/answer`.
 
+### What others may ask for
+
+The person can write down for a contact or a bot what they may ask for (`access/MayAsks.ts`, the table `may_ask`). It takes the place of the person's yes to one card, and of nothing else: ceiling and level stay. `access/askedByOthers.ts` decides, after `never`, hard rules, and a level that the person chose for the thread. A model only compares texts, and all else is checked by the server:
+
+- **By accounts.** Everybody whose limit is on the turn needs a leave of their own for it. A program with a token, a report, and an account that several people write by (`isShared` of `Known`) never have one. A contact only brings the accounts together in the app: joining another one to it later gives that nothing.
+- **By the place.** It holds in a project with all inside it. If the work was begun from other projects, it has to hold in all of them.
+- **By their own message** in the chat, without what is quoted or forwarded, nor what came with a link that a bot posted. What was written before the person wrote there last doesn't count, nor what is older than the last time that the same was asked in the thread.
+- **Once for each message**, whichever thread does it. `requests` has the message that an answer went by, so nothing else is stored. These calls are decided one by one, so two at once can't both have it.
+- **Only for some kinds** (`EVER`): tools, commands and credentials. An action of a plugin only if that says `mayBeForOthers`: running a workflow and a command on a host do, a push doesn't. An approver doesn't see what a file is changed to, so that isn't among them. A credential has to be named as a whole word, in the words for everybody involved. Nothing that goes further for good, and no card that shows a secret.
+- **It still holds when the model has answered.** So taking it back or changing the words counts at once.
+
+The approver gets the words, the people, and their last messages as data. It has a prompt of its own (`plugins/approver/src/server/others.ts`), and can allow or leave it to the person, not refuse. What holds against a clever text is mostly that nothing else than what the person wrote down can come of it.
+
+Why it wasn't sure stands on the card of the person. The agent isn't told, as it answers in the chat.
+
+No tool writes these leaves, and a token can't either: only somebody who is signed in.
+
 **Somebody who may have nothing done gets no turn at all.** The thread of the owner's chat only hears of them, as quoted words, with the next message of the owner. At the owner's word its agent can write back once (`plugins/chat/src/server/away.ts`). No place is tied for that, so it opens nothing.
 
 **In a chat, they reach the project that the thread is in**, with all inside it. So if the thread [becomes a project](projects.md#a-thread-becomes-a-project), they no longer reach the threads that were beside it.

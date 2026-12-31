@@ -62,6 +62,13 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
     of: Effect.fn("Ceilings.of")(function* (place) {
       return yield* under(yield* ask(marks.of(place)));
     }),
+    askers: Effect.fn("Ceilings.askers")(function* (place) {
+      const mark = yield* ask(marks.of(place));
+      const outsiders = limitingIn(mark) ?? [];
+      const people = outsiders.flatMap(({ person }) => person?.who ?? []);
+      const isReported = mark?.some(({ isReport }) => isReport === true) === true;
+      return isReported || people.length < outsiders.length ? [] : people;
+    }),
     lowers: Effect.fn("Ceilings.lowers")(function* (place, to) {
       const mark = yield* threads.markSent(place, to.id);
       if (isOfOthers(mark)) {

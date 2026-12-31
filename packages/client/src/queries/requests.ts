@@ -2,6 +2,7 @@ import type { ByHandId } from "@loft/domain/ByHand";
 import type { AttachmentId } from "@loft/domain/Attachment";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { SentCredential } from "@loft/domain/MessageCredential";
+import type { MayAskId, SaveMayAsk } from "@loft/domain/MayAsk";
 import type { Thing } from "@loft/domain/Permission";
 import type { ProjectId } from "@loft/domain/Project";
 import type * as Request from "@loft/domain/Request";
@@ -71,6 +72,12 @@ export const useSaidByHand = (isWanted = true) =>
 
 export const useTakeBack = () =>
   useChange((byHandId: ByHandId) => loft["requests.takeBack"]({ byHandId }), { reads: [KEYS.byHand] });
+
+/** What others may ask agents for. */
+export const useMayAsk = () => useQuery({ ...toldBy(KEYS.mayAsk), queryFn: () => ask(loft["requests.mayAsk"]()) });
+export const useLetAsk = () => useChange((one: SaveMayAsk) => loft["requests.letAsk"](one), { reads: [KEYS.mayAsk] });
+export const useEndMayAsk = () =>
+  useChange((id: MayAskId) => loft["requests.endMayAsk"]({ id }), { reads: [KEYS.mayAsk] });
 
 /** What may always be allowed from now on in what the project of a thread is inside of; nothing for one at the top. */
 export const useAllowOffer = (threadId: Thread.ThreadId, hasParent: boolean) =>

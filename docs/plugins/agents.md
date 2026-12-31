@@ -72,6 +72,7 @@ PluginTool.make({
 - `does` is the sentence for this one call, after "Allow the agent to", if that of the action says too little: "push 2 commits to main of acme/app".
 - `of` runs again after the answer, which may take days. If the call would do something else by then, it fails.
 - `isForPerson` means that only the person can allow it: no level and no approver.
+- `mayBeForOthers` beside `action` means that the person may let others ask for it in a chat. Without it, the person is always asked then.
 - To send something in the person's name, give the target a `letter`. The card then shows the text as it will be sent, and the person can change it. `run` gets the result as `call.letter`.
 - `isForOutside` tells you that somebody other than the person has a hand in the call. Then say everything it does, and refuse to send anything in the person's name.
 
@@ -222,6 +223,8 @@ const { answer } = yield * models.ask({ of: { threadId }, task: TASK, instructio
 ## Answer in place of the person
 
 `Approvers` takes a plugin that is asked before the person is, where no level or hard rule asks, and nobody else has a hand in the work. It gets what the agent wants to do and `steps`: what the person has set for approvers, what they have said, what agents have passed on between, and what others said that the request goes by. It allows, refuses, or leaves it to them. To allow or refuse, it names the step it goes by. If that isn't the person's own word, or was set for a project that not all of the work is in, they are asked all the same. `plugins/approver` does this with a small model.
+
+`decideForOthers` is the same for what others ask an agent for, where the person lets them. It gets what is about to be done, the people, their messages and what the person lets each of them ask for. It allows or leaves it to the person, and never refuses. To allow, it names the message and the leaves it goes by. Loft checks both and asks the person if they don't fit. Without `decideForOthers`, the person is asked.
 
 If your plugin sends messages into threads with `Work`, `Origins` says what they go back to: the call of an agent that wanted it, or the time when the person last said so. Then an approver gets the person's words from there, too. Say nothing for a message you don't know anymore. `plugins/automation` does this for reminders.
 

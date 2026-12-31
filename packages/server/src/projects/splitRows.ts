@@ -34,6 +34,8 @@ export const WHAT_BECOMES = {
   equipment_declined: "copied",
   machine_waits: "goes",
   machines: "stays",
+  // What others may ask for in the old one holds in all inside it.
+  may_ask: "stays",
   policy_places: "stays",
   project_environments: "copied",
   project_equipment: "copied",

@@ -348,6 +348,7 @@ export const repoTools = Tools.addMade(
           output: RunStarted,
           asks: {
             action: RUN,
+            mayBeForOthers: true,
             of: Effect.fnUntraced(function* ({ repository, account, workflow, ref, inputs = {}, variables = {} }) {
               const { repository: name, workflow: file } = yield* asking({ repository, account }, (repos, at) =>
                 repos.runOf(at, workflow),
@@ -357,7 +358,7 @@ export const repoTools = Tools.addMade(
                   target: file === undefined ? name : `${name}:${file}`,
                   does: `run ${file ?? "the pipeline"} of ${name}`,
                   about: `On ${ref ?? "the main branch"}`,
-                  detail: Object.entries({ ...inputs, ...variables })
+                  detail: [...Object.entries(inputs), ...Object.entries(variables)]
                     .map(([key, value]) => `${key}: ${value}`)
                     .join("\n"),
                 },

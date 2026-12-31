@@ -40,6 +40,7 @@ import LevelChosenAt from "./migrations/0018_LevelChosenAt.ts";
 import Shells from "./migrations/0019_Shells.ts";
 import LeftRequests from "./migrations/0020_LeftRequests.ts";
 import ThreadsSettle from "./migrations/0021_ThreadsSettle.ts";
+import MayAsk from "./migrations/0022_MayAsk.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -63,6 +64,7 @@ export const migrations = {
   "0019_Shells": Shells,
   "0020_LeftRequests": LeftRequests,
   "0021_ThreadsSettle": ThreadsSettle,
+  "0022_MayAsk": MayAsk,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

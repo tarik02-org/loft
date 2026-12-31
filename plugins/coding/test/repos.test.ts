@@ -103,6 +103,10 @@ it.effect("runs a workflow, and says what came of it once it is over, though the
       workflow: "release.yml",
       inputs: { dry: true },
     });
+    const isForOthers = yield* Effect.forEach(["repos__run_workflow", "repos__push", "repos__create"], (name) =>
+      coding.isForOthers(thread, name),
+    );
+    expect(isForOthers).toEqual([true, false, false]);
     const ran = yield* coding.use(thread, "repos__run_workflow", { workflow: "release.yml", inputs: { dry: true } });
     const now = yield* coding.use(thread, "repos__read_run", { run: 1 });
     tokens.set(FORGE_TOKEN, "unknown");
