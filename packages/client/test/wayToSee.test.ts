@@ -293,3 +293,16 @@ it("previews one active command and folds it again when the example ends", () =>
   expect(way?.rest?.goes.has(`${busy.first} command 2`)).toBe(true);
   expect(opened(rest)).toEqual([]);
 });
+
+it("uses a visible command even if the last one is folded", () => {
+  const visible = { "shows.commands": false, "only.git": "shown" } as const;
+  const way = wayFrom({ "content.commands": "active" }, NOBODY, visible);
+  expect(way?.now?.step).toBe(`${busy.first} git 2`);
+});
+
+it("previews active words during work without hiding them in an unfolded finished turn", () => {
+  const { way, after, rest } = seenBy({ "content.words": "active" });
+  expect(way?.now?.turn).toBe(busy.first);
+  expect(after.some((row) => row.kind === "assistant" && row.text === "First I look around.")).toBe(false);
+  expect(rest.some((row) => row.kind === "assistant" && row.text === "First I look around.")).toBe(true);
+});

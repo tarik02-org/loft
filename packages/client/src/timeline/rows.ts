@@ -295,7 +295,7 @@ function offIn(
   answers: ReadonlyArray<ReadonlyArray<Message>>,
   now?: ThreadLook["now"],
 ) {
-  const foldsWords = view["content.words"] === "active";
+  const foldsWords = now !== undefined && view["content.words"] === "active";
   if (showsAll(view) && !foldsWords) {
     return new Set<Entry>();
   }

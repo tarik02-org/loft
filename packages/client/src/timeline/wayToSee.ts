@@ -196,8 +196,16 @@ export function wayToSee(
   const looks = { before: { ...input.look, view: before }, after: { ...input.look, view: after } };
   const seenIn = ({ turn, open, isNow }: Tried): Seen => {
     const rowsOf = apart(turn);
+    const active = isNow && (before[key] === "active" || after[key] === "active");
+    const about = active ? idsAbout([turn], keys, before) : undefined;
     const steps =
-      isNow && (before[key] === "active" || after[key] === "active") ? [...idsAbout([turn], keys, before)] : [];
+      about === undefined
+        ? []
+        : rowsOf({ expanded: open.before, look: looks.before })
+            .flatMap((row) =>
+              row.kind === "work-toggle" ? row.holds : row.kind === "work" || row.kind === "assistant" ? [row.id] : [],
+            )
+            .filter((id) => about.has(id));
     // With just one step, the difference from “during the turn” is seen once the agent has gone on.
     const step = steps.length === 1 && (before[key] === "turn" || after[key] === "turn") ? undefined : steps.at(-1);
     const now = isNow ? { turn: turn.first, step } : undefined;
