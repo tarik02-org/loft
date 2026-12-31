@@ -52,6 +52,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("signin
       const prints = (id: Effect.Success<ReturnType<typeof signInToHarness>>, words: string) =>
         terminals.text(id).pipe(waitUntil(words, (all) => all.includes(words)));
       const id = yield* signInToHarness(NAME);
+      yield* terminals.text(id).pipe(waitUntil("the shell prompt", (text) => text.length > 0));
       const [harness] = yield* (yield* Harnesses).list;
       expect(yield* signInToHarness(NAME)).toBe(id);
       expect(yield* Effect.flip(terminals.get(id))).toMatchObject({ _tag: "NotFound" });
@@ -64,6 +65,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("signin
       yield* prints(id, "ran login with");
       yield* terminals.own(id).pipe(waitUntil("its end", (now) => now?.state === "exited"));
       const next = yield* signInToHarness(NAME);
+      yield* terminals.text(next).pipe(waitUntil("the new shell prompt", (text) => text.length > 0));
       yield* terminals.write(next, { _tag: "Input", data: "oars status\r" });
       expect(yield* prints(next, "ran status with")).not.toContain("ran login");
 
