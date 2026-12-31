@@ -110,10 +110,13 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
 
       // It is handed over while the agent still speaks, which takes it only after that.
       yield* start(id, `= ${"Still at it. ".repeat(20_000)}`);
-      yield* threads.get(id).pipe(waitUntil("the agent to work", ({ state }) => state === "running"));
+      const handedOver = threads
+        .pending(id)
+        .pipe(waitUntil("the message to be handed over", (all) => all.length === 0));
+      yield* handedOver;
       yield* merge(8);
       yield* start(id, "And this?");
-      yield* threads.pending(id).pipe(waitUntil("the message to be handed over", (all) => all.length === 0));
+      yield* handedOver;
       yield* runner.stop(id);
       expect((yield* threads.get(id)).held).toBe(1);
       yield* threads.get(id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
