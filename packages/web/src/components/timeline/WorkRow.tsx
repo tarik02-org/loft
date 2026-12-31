@@ -206,7 +206,7 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
                 <SilentFor silence={content.silence} />
               </span>
             )}
-            <RowTimestamp at={work.at} className="leading-6" />
+            <RowTimestamp at={work.at} className={cn("leading-6", preview !== undefined && "pointer-events-none!")} />
             {button}
             <span
               aria-hidden
