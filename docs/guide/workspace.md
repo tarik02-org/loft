@@ -108,4 +108,4 @@ To install Loft on a phone, open it in the browser and add it to the home screen
 
 ## Appearance
 
-**Settings → Appearance** has themes for light and dark, fonts and density, and how threads look: whether tool calls and thoughts are shown, answers appear word by word, and what you answered to questions is a message or a row. Changing a built-in theme makes a copy of your own. It's the same on all your devices.
+**Settings → Appearance** has themes for light and dark, fonts and density. Changing a built-in theme makes a copy of your own. It's the same on all your devices. How much threads show is their [view](threads.md#choose-what-you-see).

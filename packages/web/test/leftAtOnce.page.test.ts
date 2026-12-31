@@ -12,7 +12,7 @@ it("opens as it was left, also when it was left right after a press", async () =
   before.say("tides", "idle", [user("Go"), calls("a", "tide", {}), agent("At noon")]);
   await before.open("tides");
   await before.sees("At noon");
-  await before.until("the line of the turn", () => before.buttonsSaying("Worked for").length === 1);
+  await before.until("the line of the turn", () => before.buttonsSaying(" step").length === 1);
   leave();
   await keptAs(
     "the thread on this device, and how it was looked at",
@@ -21,12 +21,12 @@ it("opens as it was left, also when it was left right after a press", async () =
 
   // The page is gone before the server has answered.
   before.server.withhold("views.save");
-  before.buttonsSaying("Worked for").at(-1)?.click();
+  before.buttonsSaying(" step").at(-1)?.click();
   leave();
 
   const app = await openAway(NAMES);
   await app.open("tides");
   await app.sees("At noon");
-  await app.until("the line of the turn", () => app.buttonsSaying("Worked for").length === 1);
-  expect(app.buttonsSaying("Worked for").at(-1)?.getAttribute("aria-expanded")).toBe("true");
+  await app.until("the line of the turn", () => app.buttonsSaying(" step").length === 1);
+  expect(app.buttonsSaying(" step").at(-1)?.getAttribute("aria-expanded")).toBe("true");
 });

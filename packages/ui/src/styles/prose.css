@@ -261,14 +261,43 @@
     font-weight: 600;
   }
 
-  /* What is written just now comes block by block, and each comes to light. The attribute is there only while somebody
-     writes, so a text that is drawn again is there at once. */
-  &[data-streaming] > * {
+  /* Balanced lines would be others with each word that comes, and words would go from one to another and back. So it stays
+     when all of it is here. */
+  &.prose-written :is(p, h1, h2, h3, h4, h5, h6, td, th) {
+    text-wrap: wrap;
+  }
+
+  /* What is written just now comes to light: each block, point of a list and row of a table, and of code the last lines.
+     The attribute is there only while somebody writes, so a text that is drawn again is there at once. */
+  &[data-comes="paragraphs"] > *,
+  /* Its words do so themselves. */
+  &[data-comes="written"] > :not(p, h1, h2, h3, h4, h5, h6),
+  &[data-comes] :is(li, tr, .prose-code code > :nth-last-child(-n + 12)) {
     transition: opacity var(--arrive-duration) ease-out;
 
     @starting-style {
       opacity: 0;
     }
+  }
+
+  /* By their color: letters that the graphics card fades have other edges, and would jump at its end. */
+  .comes-word {
+    animation: comes-word calc(var(--arrive-duration) * 0.75) ease-out;
+  }
+  .comes-whole {
+    animation: comes-whole calc(var(--arrive-duration) * 0.75) ease-out;
+  }
+}
+
+@keyframes comes-word {
+  from {
+    color: transparent;
+  }
+}
+
+@keyframes comes-whole {
+  from {
+    opacity: 0;
   }
 }
 

@@ -1,4 +1,5 @@
 import type * as Thread from "@loft/domain/Thread";
+import type { CallKind } from "@loft/domain/ThreadView";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Plural from "@loft/utils/Plural";
 
@@ -22,6 +23,18 @@ export function kindOf({ content }: Work): { readonly action: Action; readonly i
     : skillRead(content) === undefined
       ? lookOf(content.call.name)
       : { action: "skill", icon: "book" };
+}
+
+const kinds = new WeakMap<Thread.ToolCall, CallKind>();
+/** What a call is for. */
+export function callKindOf(call: Thread.ToolCall): CallKind {
+  const { kind } = lookOf(call.name);
+  if (typeof kind === "string") {
+    return kind;
+  }
+  const own = kinds.get(call) ?? kind(call);
+  kinds.set(call, own);
+  return own;
 }
 
 const HEADLINE = /^\s*(?:\*\*(?<bold>[^*]+)\*\*|#{1,6}\s+(?<title>.+?))\s*$/;

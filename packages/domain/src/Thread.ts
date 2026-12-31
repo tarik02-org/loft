@@ -1,5 +1,6 @@
 import { EquipmentWord } from "./Equipment.ts";
 import { CallId } from "./CallId.ts";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Attachment, AttachmentId } from "./Attachment.ts";
@@ -270,12 +271,55 @@ export const UpdateThread = Schema.Struct({
 });
 export type UpdateThread = typeof UpdateThread.Type;
 
+export const ChangedLines = Schema.Struct({
+  added: Schema.Finite,
+  removed: Schema.Finite,
+});
+export type ChangedLines = typeof ChangedLines.Type;
+
 export const ToolCall = Schema.Struct({
   callId: CallId,
   name: Schema.String,
   arguments: Schema.Record(Schema.String, Schema.Json),
+  /** Line counts of an `edit` or `write` call before its arguments are shortened in brief turns. */
+  changed: Schema.optionalKey(ChangedLines),
 });
 export type ToolCall = typeof ToolCall.Type;
+
+const Edits = Schema.Array(Schema.Struct({ oldText: Schema.String, newText: Schema.String }));
+const decodeEdits = Schema.decodeUnknownOption(Edits);
+
+/** How many lines of one text are not in the other, each as often as it is there. */
+function linesWithout(text: string, other: string): number {
+  if (text === "") {
+    return 0;
+  }
+  const left = new Map<string, number>();
+  for (const line of other.split("\n")) {
+    left.set(line, (left.get(line) ?? 0) + 1);
+  }
+  return text
+    .replace(/\n$/, "")
+    .split("\n")
+    .filter((line) => {
+      const count = left.get(line) ?? 0;
+      left.set(line, count - 1);
+      return count <= 0;
+    }).length;
+}
+
+/** What an `edit` or `write` call puts in and takes out, in lines. */
+export function editLinesOf(call: ToolCall): ChangedLines {
+  const { content, edits, oldText, newText } = call.arguments;
+  const changes =
+    typeof content === "string"
+      ? [{ oldText: "", newText: content }]
+      : Option.getOrElse(decodeEdits(edits ?? [{ oldText, newText }]), () => []);
+  return {
+    added: changes.reduce((sum, change) => sum + linesWithout(change.newText, change.oldText), 0),
+    removed: changes.reduce((sum, change) => sum + linesWithout(change.oldText, change.newText), 0),
+  };
+}
 
 /** An HTTP request from outside, as far as an agent is told of it, or what else has sent a message without a person. */
 export const OutsideRequest = Schema.Struct({

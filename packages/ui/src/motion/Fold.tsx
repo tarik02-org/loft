@@ -46,6 +46,8 @@ export function Fold({
     };
   }, []);
   const isLeaving = !open && leaving !== undefined;
+  /** Whether the next motion is what it began with, which nobody has pressed. */
+  const isByItself = useRef(isLeaving);
   const [last, setLast] = useState({
     open: open || isLeaving,
     children: isLeaving ? leaving : children,
@@ -66,10 +68,12 @@ export function Fold({
       isOpening: open,
       folded: folded ?? "0px",
       lies,
+      isByItself: isByItself.current && !open,
       onEnd: () => {
         flushSync(end);
       },
     });
+    isByItself.current = false;
     if (!isMoving) {
       end();
     }

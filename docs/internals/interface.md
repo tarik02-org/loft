@@ -121,15 +121,22 @@ A popup, a dialog or anything else that covers a part of the page has `isolate`,
 ## Threads
 
 - **Rows keep their name** when live text becomes a stored item, so nothing blinks. Names are made in `timeline/rowId.ts` alone and never change, because the server stores them.
+- **What is in sight is the view** (`domain/src/ThreadView.ts`), a setting for everywhere. Its values are flat, such as `shows.commands`, so that each is said by itself, and only what differs from the look, such as Calm, is said. A tool says what its calls are for: Loft's own in `toolLooks.ts`, those of plugins with `kind`. A new kind needs a line in `KINDS` and one in `view/words.ts`.
+- **The view decides about rows in `timeline/rows.ts` alone**, by the rules in `inSight.ts`. Some are never hidden: messages, answers, errors, and what waits. What is hidden is in what the line of the turn holds, or in its `rest` where the turn is open, so the search finds and opens it.
+- **A change of the view glides** (`view/glide.ts`). Rows are measured, the change is drawn at once, and then each goes from where it was to where it is. Meanwhile, nothing else moves (`holdStill`), or a row would be in two motions. Who measures a row on its way takes off `leftToGlide`, as the scroll does.
+- **Each change of the view is seen** (`client/src/timeline/wayToSee.ts`). A person sees how a turn is without what they have chosen, and then with it. `timeline/scenes.ts` says how the turn is meanwhile, value by value: a step is there before what is in it unfolds, what is always in sight is shown in a folded turn, and lines of steps are shut. The turn in sight is taken first. The page opens it like that, brings what is about to change to the middle, or the place where something is to come, and then changes it (`view/useFollowedView.ts`, `view/aim.ts`). All above the first change stays where it is. Steps go into their line and come out of it, and what unfolds does so as fast as what is below makes room (`view/glide.ts`). A test goes through each value of each look, and names those that can make no difference.
 - **Text that streams** arrives in lumps. `ui/src/text/pace.ts` shows it evenly, at most 300 ms late. It stands on the page in short pieces (`pieces.ts`), so a selection in it stays while more is written.
 - **The end is followed** by `holdAnchor.ts`, which lets go as soon as somebody scrolls up or selects something. Whatever scrolls a thread goes through it.
-- **What is in sight goes one way** while the end is followed: up, as more comes. What is last stays where it is, whatever folds or comes above it (`lastMark.ts`). A row that gets another height has to do so softly, with `easeHeight`: the scroll goes along with it, and glides after anything that comes at once.
+- **What is in sight goes one way** while the end is followed: up, as more comes. What is last stays where it is, whatever folds or comes above it (`lastMark.ts`). A row that gets another height has to do so softly, with `easeHeight`: the scroll goes along with it, and glides after anything that comes at once. What nobody has pressed takes longer than a press does (`isByItself`, `ui/src/motion/softly.ts`): a paragraph that comes, work that folds as its turn ends, the list of files. All of these go by one curve, so what comes and goes at once is one motion, and a paragraph that comes while the one before is on its way goes on at its speed.
+- **The picture in the settings is drawn by `DrawnRows`**, as a thread is, so it moves as one does
 - **Nothing stays empty under the last row.** What gets shorter at the end takes the rest down with it, such as a card that was answered, or a thought that becomes one line. Where that happens at once there's room for a moment (`room.ts`), until all has gone down softly.
 - **A thread is opened as it is now.** If the lists say that more has happened in it than this device has, the page waits for the server, up to 0.4 seconds, and shows all of it in one go, with the cards of what waits in it. What still comes right after that was there before, so it's put in its place at once.
 
 - **A question of an agent is Markdown.** Its first paragraph is the title, and the rest is cut or folded with a button that says so (`QuestionText.tsx`). It's drawn with `showsHidden`, so characters that nobody sees stand there as signs, also those written as `&#8203;`. Labels of choices are plain text.
 
 ## Glance
+
+The settings of the view stand in the same place, and one takes the other's.
 
 The card is made of blocks, from the app and from plugins. A block with nothing to say isn't there. One that breaks says so in its place, and the others stay.
 

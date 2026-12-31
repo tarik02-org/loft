@@ -176,6 +176,7 @@ export function factsOf(
     files: UNMOVED,
     updates: UNMOVED,
     approver: UNMOVED,
+    view: UNMOVED,
     glance: UNMOVED,
     panels: UNMOVED,
   } satisfies Record<keyof Settings, ReadonlyArray<Fact>>;

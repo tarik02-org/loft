@@ -108,18 +108,20 @@ export function scrollTopOf(anchor: RowAnchor, rows: Rows): number | undefined {
     const scale = rows.width === anchor.width || anchor.height === 0 || anchor.offset > 0 ? 1 : height / anchor.height;
     return top - anchor.offset * scale;
   }
+  // What is next to one that is gone comes to where that began.
+  const above = Math.max(0, anchor.offset);
   for (let distance = 0; distance < Math.max(anchor.after.length, anchor.before.length); distance += 1) {
     const next = rows.indexOf(anchor.after[distance] ?? "");
     if (next !== undefined) {
-      return placeIn(rows, next).top;
+      return placeIn(rows, next).top - above;
     }
     const previous = rows.indexOf(anchor.before[distance] ?? "");
     if (previous !== undefined) {
       const { top, height } = placeIn(rows, previous);
-      return top + height;
+      return top + height - above;
     }
   }
-  return placeIn(rows, Math.min(anchor.index, rows.count - 1)).top;
+  return placeIn(rows, Math.min(anchor.index, rows.count - 1)).top - above;
 }
 
 /** Whether two say the same, as far as a person sees it. */

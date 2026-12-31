@@ -23,6 +23,7 @@ const searched: CallLabel = ({ call }) => {
 /** What an agent did with its memory, in words. */
 export const CALLS: CallLooks = {
   icon: "book",
+  kind: "knowledge",
   together: (count) => (count === 1 ? "Used its memory" : `Used its memory ${count} times`),
   labels: {
     memory_search: searched,

@@ -11,6 +11,7 @@ const on = (verbs: CallVerbs, argument: string, joint = "on") =>
 /** What an agent did on hosts, in words. */
 export const CALLS: CallLooks = {
   icon: "terminal",
+  kind: "host",
   together: (count) => (count === 1 ? "Worked on a host" : `Worked on hosts ${count} times`),
   labels: {
     ssh__hosts: () => "Looked at its hosts",

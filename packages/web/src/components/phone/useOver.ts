@@ -3,10 +3,16 @@ import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
 
 /**
- * On a phone the message field lies over the end of the conversation: says on the page how much of it, so that the last
- * row can be scrolled up from under it, and answers with that, in pixels.
+ * On a phone the message field lies over the end of the conversation, and a sheet may lie over more of it: says on the
+ * page how much of it, so that the last row can be scrolled up from under them. Answers with what the field takes, in
+ * pixels.
  */
-export function useOver(page: RefObject<HTMLElement | null>, field: RefObject<HTMLElement | null>, isPhone: boolean) {
+export function useOver(
+  page: RefObject<HTMLElement | null>,
+  field: RefObject<HTMLElement | null>,
+  sheet: HTMLElement | null,
+  isPhone: boolean,
+) {
   const [over, setOver] = useState(0);
   useLayoutEffect(() => {
     const [outer, inner] = [page.current, field.current];
@@ -14,17 +20,20 @@ export function useOver(page: RefObject<HTMLElement | null>, field: RefObject<HT
       return undefined;
     }
     const look = () => {
-      const height = inner.offsetHeight;
-      outer.style.setProperty("--over-bottom", `${height}px`);
-      setOver(height);
+      outer.style.setProperty("--over-bottom", `${Math.max(inner.offsetHeight, sheet?.offsetHeight ?? 0)}px`);
+      setOver(inner.offsetHeight);
     };
     look();
-    const stop = onResize([inner], look);
-    return () => {
-      stop();
-      outer.style.removeProperty("--over-bottom");
-      setOver(0);
-    };
-  }, [page, field, isPhone]);
+    return onResize(sheet === null ? [inner] : [inner, sheet], look);
+  }, [page, field, sheet, isPhone]);
+  useLayoutEffect(() => {
+    const outer = page.current;
+    return isPhone
+      ? () => {
+          outer?.style.removeProperty("--over-bottom");
+          setOver(0);
+        }
+      : undefined;
+  }, [page, isPhone]);
   return over;
 }

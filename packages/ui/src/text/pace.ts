@@ -55,6 +55,79 @@ export function makePace(first: number, start: number): Pace {
   };
 }
 
+/** A word that is longer is not waited for, as in languages that write no ends of them. */
+const LONGEST_WORD = 24;
+/** Where the last word ends that is whole by then, without the room after it: that comes with the next one. */
+function endOfWord(text: string, length: number): number {
+  const isRoom = (at: number) => /\s/.test(text[at] ?? "");
+  let end = length;
+  while (end > 0 && !isRoom(end)) {
+    end -= 1;
+    if (length - end > LONGEST_WORD) {
+      return length;
+    }
+  }
+  while (end > 0 && isRoom(end - 1)) {
+    end -= 1;
+  }
+  return end;
+}
+/** So long the end of a text waits for the rest of its last word, in milliseconds: nothing more may come for a while. */
+const WAITS = 200;
+
+/** Of a text that is shown up to a letter, how much there is of it in whole words. */
+export function makeWords(first: number) {
+  let shown = first;
+  /** `waited` is for how long nothing more has come. */
+  return (text: string, length: number, waited: number): number => {
+    const isAll = length >= text.length && waited >= WAITS;
+    shown = isAll ? text.length : Math.max(endOfWord(text, length), Math.min(shown, length));
+    return shown;
+  };
+}
+
+/** So long a word is on its way to light, in milliseconds. `prose.css` has the same. */
+export const COMES = 450;
+/** What has come is told in lots of so many letters: with each one the end of the text is read again. */
+const LOT = 48;
+/** So many letters are on their way at most: each word takes some of every frame, and of a fast answer nobody reads it. */
+const MOST = 320;
+
+interface Coming {
+  /** Tells how much of the text is on the page by now. */
+  readonly showed: (length: number, now: number) => void;
+  /** How much of it has been there for so long that nothing of it still comes. */
+  readonly cameAt: (now: number) => number;
+}
+
+/** Of a text that grows, up to where it is new. What is there at first is not. */
+export function makeComing(first: number): Coming {
+  let shown = first;
+  let came = first;
+  let steps: ReadonlyArray<{ readonly length: number; readonly at: number }> = [];
+  return {
+    showed: (length, now) => {
+      if (length < shown) {
+        // An answer may begin again.
+        came = Math.min(came, length);
+        steps = [];
+      } else if (length > shown) {
+        steps = [...steps, { length, at: now }];
+      }
+      shown = length;
+    },
+    cameAt: (now) => {
+      const over = steps.filter(({ at }) => at + COMES <= now);
+      const { length } = over.at(-1) ?? { length: came };
+      if (length - came >= LOT || length === shown) {
+        came = length;
+        steps = steps.slice(over.length);
+      }
+      return Math.max(came, shown - MOST);
+    },
+  };
+}
+
 /** The least time from one step to the next, in milliseconds. A screen may have 240 frames a second, and nobody sees as many steps. */
 const STEP = 11;
 /** All steps together take no more than this part of the time: a long list is read again with each, and the rest of the page has things to do too. */
@@ -70,11 +143,11 @@ interface Steps {
 }
 
 /** When a text that grows is drawn again. */
-export function makeSteps(): Steps {
+export function makeSteps(least = STEP): Steps {
   let last = -Infinity;
   let usual = 0;
   return {
-    isDue: (now) => now - last >= Math.min(LONGEST_STEP, Math.max(STEP, usual / SHARE)),
+    isDue: (now) => now - last >= Math.min(LONGEST_STEP, Math.max(least, usual / SHARE)),
     took: (at, milliseconds) => {
       last = at;
       // One that took long by chance is not to hold up the next ones.

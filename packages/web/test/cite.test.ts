@@ -1,4 +1,4 @@
-import { USUAL } from "@loft/domain/Theme";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { CallId } from "@loft/domain/CallId";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -97,7 +97,7 @@ it("knows where the texts of a row are from, the other way than it finds rows", 
     running: false,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set<string>(),
   };
   for (const id of ["1", "2:text", "2:thought", "a"]) {

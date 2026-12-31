@@ -72,6 +72,15 @@ const commenting: CallLabel = (shown) => {
 /** What an agent did with pull requests, in words. */
 export const PULLS: CallLooks = {
   icon: "git-pull-request",
+  kind: "online",
+  kinds: {
+    pulls__open: "pull",
+    pulls__update: "pull",
+    pulls__merge: "pull",
+    pulls__rerun_checks: "pull",
+    pulls__comment: "comment",
+    pulls__review: "comment",
+  },
   together: (count) => (count === 1 ? "Used a pull request" : `Used pull requests ${count} times`),
   labels: {
     pulls__list: callLabel(LOOK_FOR, found("pull requests")),
@@ -95,6 +104,14 @@ export const PULLS: CallLooks = {
 /** The same with issues. */
 export const ISSUES: CallLooks = {
   icon: "circle-dot",
+  kind: "online",
+  kinds: {
+    issues__create: "service",
+    issues__update: "service",
+    issues__move: "service",
+    issues__assign: "service",
+    issues__comment: "comment",
+  },
   together: (count) => (count === 1 ? "Used an issue" : `Used issues ${count} times`),
   labels: {
     issues__list: callLabel(LOOK_FOR, found("issues")),
@@ -119,6 +136,17 @@ export const ISSUES: CallLooks = {
 /** The same with repositories. */
 export const REPOS: CallLooks = {
   icon: "wrench",
+  kind: "online",
+  kinds: {
+    repos__clone: "git",
+    repos__pull: "git",
+    repos__push: "push",
+    repos__read_picture: "picture",
+    repos__create: "service",
+    repos__fork: "service",
+    repos__create_release: "service",
+    repos__run_workflow: "service",
+  },
   together: (count) => (count === 1 ? "Used an account for code" : `Used an account for code ${count} times`),
   labels: {
     repos__clone: callLabel(callVerbs("Cloning", "Cloned", "Didn't clone", "cloning"), (call) =>

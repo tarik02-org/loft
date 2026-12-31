@@ -1,5 +1,4 @@
-import { makeSteps } from "#/motion/foldMotion.ts";
-import { isCalm } from "#/page/appearance.ts";
+import { isAtOnce, makeSteps } from "#/motion/foldMotion.ts";
 import type { Rows } from "#/scroll/anchor.ts";
 import { makeEndGlide } from "#/scroll/endGlide.ts";
 import { makeLastMark } from "#/scroll/lastMark.ts";
@@ -67,7 +66,7 @@ export function makeEndFollow({ scroller, content, place, rows, room, isOpening,
       height = place.height();
       const { grown, isShrinking } = steps();
       const moved = mark.moved();
-      if (isNew || moved === undefined || isCalm()) {
+      if (isNew || moved === undefined || isAtOnce()) {
         toEnd();
         return;
       }
