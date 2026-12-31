@@ -109,7 +109,7 @@ export function useComposerHandle({
       show: reveal,
     };
     return made;
-  }, [reveal, fileOf, add, change, edit, editor, onCited]);
+  }, [reveal, fileOf, add, change, edit, editor, onCited, beforeCitation]);
   useEffect(() => (isHere ? composers.register(handle) : undefined), [handle, isHere]);
   // What is said of lines in another tab is for the conversation that one came from.
   useEffect(() => {
