@@ -49,7 +49,7 @@ export const isImage = <File extends Pick<Attachment, "mimeType">>(
 export const MAX_SIZE = 2 * 1024 * 1024 * 1024;
 
 /** The largest image that a model is shown with its message. A larger one is a file like others to it. */
-const MAX_IMAGE_SIZE = 50 * 1024 * 1024;
+export const MAX_IMAGE_SIZE = 50 * 1024 * 1024;
 export const isShownToModels = <File extends Pick<Attachment, "mimeType" | "size">>(
   file: File,
 ): file is File & { readonly mimeType: ImageType } => isImage(file) && file.size <= MAX_IMAGE_SIZE;

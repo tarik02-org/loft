@@ -12,42 +12,11 @@ import { Attachments } from "../src/files/Attachments.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { bytesOf, isSame, MB } from "./support/kits/bytesHere.ts";
+import { makePng } from "./support/kits/png.ts";
 import { attach, attached, environment, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { toldBy } from "./support/toldBy.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { PIXEL, call, resultOf, texts, utf8 } from "./support/plain.ts";
-
-const crc = (bytes: Uint8Array): number => {
-  let sum = 0xff_ff_ff_ff;
-  for (const byte of bytes) {
-    sum ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      sum = (sum >>> 1) ^ (sum & 1 ? 0xed_b8_83_20 : 0);
-    }
-  }
-  return (sum ^ 0xff_ff_ff_ff) >>> 0;
-};
-const numbers = (...values: ReadonlyArray<number>) => {
-  const view = new DataView(new ArrayBuffer(values.length * 4));
-  values.forEach((value, index) => {
-    view.setUint32(index * 4, value);
-  });
-  return new Uint8Array(view.buffer);
-};
-const chunk = (type: string, data: Uint8Array) => {
-  const named = Buffer.concat([utf8(type), data]);
-  return Buffer.concat([numbers(data.length), named, numbers(crc(named))]);
-};
-/** A black picture. */
-const picture = Effect.fnUntraced(function* (width: number, height: number) {
-  const lines = new Blob([new Uint8Array(height * (1 + width))]).stream();
-  const packed = yield* Effect.promise(() => new Response(lines.pipeThrough(new CompressionStream("deflate"))).bytes());
-  const header = Buffer.concat([numbers(width, height), Uint8Array.of(8, 0, 0, 0, 0)]);
-  const signature = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-  return new Uint8Array(
-    Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", packed), chunk("IEND", new Uint8Array())]),
-  );
-});
 
 // What becomes of files without an agent is in `savedFiles.test.ts`.
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
@@ -84,17 +53,23 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("leaves out an image that is broken or gone, instead of breaking the thread", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const truncated = yield* makePng({ width: 8, height: 8, colorType: 0, varied: true, sliceIdat: 6 });
       const files = [
         yield* attach("broken.png", utf8("not an image"), "image/png"),
+        yield* attach("truncated.png", truncated, "image/png"),
         yield* attach("gone.png", PIXEL, "image/png"),
       ];
-      const { id } = yield* thread();
+      const { id, projectId } = yield* thread();
       const attachmentIds = files.map((file) => file.id);
       yield* (yield* Threads).enqueue(id, { source: "user", text: "look", attachmentIds });
       yield* sql`UPDATE attachments SET file_id = NULL WHERE name = 'gone.png'`;
       yield* (yield* AgentRunner).wake(id);
       const answer = texts(yield* settled(id, 2)).at(-1);
       expect(answer).toContain("I see 0 of them");
+      // The truncated file stays available in /attachments for inspection.
+      expect(Uint8Array.from(yield* (yield* WorkspaceFiles).read(projectId, "/attachments/truncated.png"))).toEqual(
+        truncated,
+      );
     }),
   );
 
@@ -241,7 +216,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("gives an agent the picture that it reads, made smaller if models do not take it so large", () =>
     Effect.gen(function* () {
-      const photo = yield* picture(4000, 1000);
+      const photo = yield* makePng({ width: 4000, height: 1000, colorType: 0 });
       const env = yield* environment((yield* zone).id);
       yield* (yield* FileSystem.FileSystem).writeFile(`${env.cwd}/photo.png`, photo);
       const { id } = yield* thread([env]);

@@ -1,6 +1,7 @@
+import { useIsUnsure } from "@loft/client/connection/connection";
 import { ofDone, ofProject } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isPressing, standWords } from "@loft/client/projects/standing";
+import { isFailedWorking, isPressing, standWords, whileUnsure } from "@loft/client/projects/standing";
 import { isEmpty, isUnfolded, pathOf } from "@loft/client/projects/threadList";
 import type { Branch, End } from "@loft/client/projects/threadList";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
@@ -121,6 +122,7 @@ export function BranchRows({
   const alone = aloneIn(branch);
   const name = nameOf(branch);
   const own = standIn(branch, {}, now);
+  const shown = useIsUnsure() ? whileUnsure(own) : own;
   const below = isOpen ? undefined : standAmong(children, {}, now);
   const draw = (one: Branch) => (
     <BranchRows key={one.project.id} branch={one} now={now} level={level + 1} above={above} />
@@ -175,9 +177,16 @@ export function BranchRows({
             <>
               {isApart && within.length > 0 && <span className={GIVES_WAY}>{pathOf(within)}</span>}
               <SaidOf end={branch} />
-              {own !== undefined && own.state !== "working" && own.state !== "finished" && (
-                <span className={cn("min-w-0 truncate", own.state === "needsYou" && "text-warning-foreground")}>
-                  {standWords(own, now)}
+              {shown !== undefined && shown.state !== "working" && shown.state !== "finished" && (
+                <span
+                  className={cn(
+                    "min-w-0 truncate",
+                    isFailedWorking(shown)
+                      ? "text-destructive-foreground"
+                      : shown.state === "needsYou" && "text-warning-foreground",
+                  )}
+                >
+                  {standWords(shown, now)}
                 </span>
               )}
               {threads.length > 1 && <span className="shrink-0">{threads.length} threads</span>}

@@ -22,6 +22,7 @@ export const renderOutcome = (
   { call, name: tool, state, text, byPerson, byAccess }: Thread.OutcomeItem,
   boundary: string,
   saved: ReadonlyArray<string>,
+  undecodable: ReadonlyArray<string> = [],
 ): string =>
   bounded(
     "outcome",
@@ -43,6 +44,9 @@ export const renderOutcome = (
               ]),
         // On the first line, which is always Loft's, as the text may say anything.
         ...(saved.length === 0 ? [] : [`Files of it are saved: ${escaped(JsonText.of(saved))}`]),
+        ...(undecodable.length === 0
+          ? []
+          : [`Images that couldn't be decoded are saved as files: ${escaped(JsonText.of(undecodable))}`]),
       ].join(" "),
       text,
     ],

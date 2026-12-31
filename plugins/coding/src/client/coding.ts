@@ -433,11 +433,11 @@ export function useRepositories(projectId: ProjectId, shown: boolean) {
     refetchInterval: LATER,
   });
 }
-export function usePulls(of: RepositoryRef, state: ItemList, shown: boolean) {
+export function usePulls(of: RepositoryRef | undefined, state: ItemList, shown: boolean) {
   const { client } = useCoding();
   return useQuery({
     queryKey: [ALL, "pulls", of, state],
-    queryFn: asking(() => client.pulls({ ...of, state })),
+    queryFn: of === undefined ? skipToken : asking(() => client.pulls({ ...of, state })),
     enabled: shown,
     refetchInterval: LATER,
   });
@@ -469,11 +469,11 @@ export function useLookAtMine() {
     refetchInterval: LATER,
   });
 }
-export function useIssues(of: RepositoryRef, state: ItemList, shown: boolean) {
+export function useIssues(of: RepositoryRef | undefined, state: ItemList, shown: boolean) {
   const { client } = useCoding();
   return useQuery({
     queryKey: [ALL, "issues", of, state],
-    queryFn: asking(() => client.issues({ ...of, state })),
+    queryFn: of === undefined ? skipToken : asking(() => client.issues({ ...of, state })),
     enabled: shown,
     refetchInterval: LATER,
   });

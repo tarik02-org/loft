@@ -87,7 +87,7 @@ function ThreadLine({
         <span className="-mx-0.75 flex">
           <Marker mark={sign} awaited={awaited} />
         </span>
-      ) : sign === "needsYou" || sign === "asks" || sign === "awaits" ? (
+      ) : sign === "needsYou" || sign === "asks" || sign === "awaits" || sign === "failedRunning" ? (
         <span className="-mx-0.75 flex">
           <Marker mark={sign} awaited={awaited} />
         </span>

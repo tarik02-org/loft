@@ -1,5 +1,6 @@
 import { EnvironmentId } from "@loft/domain/Environment";
 import { AttachmentId } from "@loft/domain/Attachment";
+import { CallId } from "@loft/domain/CallId";
 import type { Capture } from "@loft/domain/Capture";
 import type { Citation } from "@loft/domain/Citation";
 import type { LineComment } from "@loft/domain/LineComment";
@@ -10,6 +11,7 @@ import * as Thread from "@loft/domain/Thread";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
+import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
 import { quotingSetOff } from "../src/history/render/citations.ts";
 import { renderMessage } from "../src/history/render/message.ts";
 import { newsOf } from "../src/history/render/news.ts";
@@ -145,6 +147,85 @@ describe("a text that speaks of what came with it", () => {
       { number: 1, id: "a1" },
       { number: 2, id: "b2", shownAs: "image 1 of this message" },
     ]);
+  });
+
+  it("marks undecodable images with a fallback note, with or without inline mentions", () => {
+    const undecodable = new Set([good.id]);
+    const paths = new Map([
+      [good.id, "/attachments/broken.png"],
+      [bad.id, "/attachments/ok.png"],
+    ]);
+    const plain = renderMessage(user("Look", { attachments: [good, bad] }), {
+      boundary,
+      paths,
+      images: new Map([[bad.id, 1]]),
+      undecodable,
+    });
+    expect(listed(plain)).toEqual([
+      {
+        id: "a1",
+        name: "image.png",
+        mimeType: "image/png",
+        size: 1,
+        path: "/attachments/broken.png",
+        note: UNDECODABLE_IMAGE_NOTE,
+      },
+      { id: "b2", name: "image.png", mimeType: "image/png", size: 1, path: "/attachments/ok.png" },
+    ]);
+
+    const mentioned = renderMessage(
+      user(`Check ${mentionOf("attachment", "a1", "image.png")} and ${mentionOf("attachment", "b2", "image.png")}`, {
+        attachments: [good, bad],
+      }),
+      {
+        boundary,
+        paths,
+        images: new Map([[bad.id, 1]]),
+        undecodable,
+      },
+    );
+    expect(listed(mentioned)).toEqual([
+      {
+        number: 1,
+        id: "a1",
+        name: "image.png",
+        mimeType: "image/png",
+        size: 1,
+        path: "/attachments/broken.png",
+        note: UNDECODABLE_IMAGE_NOTE,
+      },
+      {
+        number: 2,
+        id: "b2",
+        name: "image.png",
+        mimeType: "image/png",
+        size: 1,
+        path: "/attachments/ok.png",
+        shownAs: "image 1 of this message",
+      },
+    ]);
+  });
+
+  it("includes file paths for undecodable images of an outcome", () => {
+    const broken = pictureOf("out1", "corrupt.png");
+    const text = renderMessage(
+      {
+        _tag: "Outcome",
+        callId: CallId.make("c1"),
+        call: "call-1",
+        name: "read",
+        state: "done",
+        text: "[Image]",
+        images: [broken],
+      },
+      {
+        boundary,
+        paths: new Map([[broken.id, "/attachments/seen/2026-12-31/corrupt.png"]]),
+        undecodable: new Set([broken.id]),
+      },
+    );
+    expect(text).toContain("/attachments/seen/2026-12-31/corrupt.png");
+    expect(text).toContain("couldn't be decoded");
   });
 
   it("has them in what is said of a quotation and of lines, and in words that were handed on", () => {

@@ -38,10 +38,13 @@ interface ThreadCardProps {
 export function ThreadCard({ thread, isTitled, unfolding, isStill = false, onDone }: ThreadCardProps) {
   const now = useNow();
   const { threadId } = useParams({ strict: false });
-  const { state, says, next, mark, awaited, leadsTo, isKnown, project, awake, facts } = useCardOfThread(thread, {
-    now,
-    isOpen: thread.id === threadId,
-  });
+  const { state, says, next, mark, worksBelow, awaited, leadsTo, isKnown, project, awake, facts } = useCardOfThread(
+    thread,
+    {
+      now,
+      isOpen: thread.id === threadId,
+    },
+  );
   if (project === undefined) {
     return null;
   }
@@ -52,7 +55,7 @@ export function ThreadCard({ thread, isTitled, unfolding, isStill = false, onDon
       className={cn("flex gap-1.5 text-muted-foreground", (state === "needsYou" || state === "failed") && SAYS[state])}
     >
       <span className="flex h-[1lh] items-center">
-        <Marker mark={mark} awaited={awaited} />
+        <Marker mark={mark} awaited={awaited} worksBelow={worksBelow} />
       </span>
       <span className={cn("min-w-0 wrap-anywhere", isCut && "line-clamp-4")}>{says}</span>
     </p>

@@ -550,6 +550,8 @@ interface MarkdownProps {
   readonly showsHidden?: boolean;
   /** Only web links, without embedded pictures or mentions. */
   readonly externalOnly?: boolean;
+  /** Whether this text is part of a tool call's answer, for citing and find-in-thread. */
+  readonly isAnswer?: boolean;
   readonly wraps: Toggles;
 }
 
@@ -565,6 +567,7 @@ export function Markdown({
   isLine = false,
   showsHidden = false,
   externalOnly = false,
+  isAnswer = false,
   wraps,
 }: MarkdownProps) {
   const [isWritten] = useState(streaming !== false || isBrokenOff);
@@ -584,6 +587,7 @@ export function Markdown({
       // Its paragraphs tell where somebody was in a long text.
       data-anchor-parts=""
       data-find=""
+      data-answer={isAnswer ? "" : undefined}
     >
       <WrapsContext value={wraps}>
         <HostPicturesContext value={pictures}>
