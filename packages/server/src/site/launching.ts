@@ -19,6 +19,8 @@ export const FromServer = Schema.Union([
 ]);
 export type FromServer = typeof FromServer.Type;
 
+/** Older launchers ignore a request to start the same version. */
+export const RESTARTABLE = "LOFT_RESTARTABLE";
 /** `true` for a server that is started while the one before still works. */
 export const BESIDE = "LOFT_BESIDE";
 export const isBeside = Config.Boolean(BESIDE).pipe(Config.withDefault(false));
