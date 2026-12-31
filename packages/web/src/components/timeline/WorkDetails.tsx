@@ -12,6 +12,7 @@ import { CallDetails } from "#/components/timeline/details/CallDetails.tsx";
 import { ChangeDetails } from "#/components/timeline/details/ChangeDetails.tsx";
 import { CommandDetails } from "#/components/timeline/details/CommandDetails.tsx";
 import { FileDetails } from "#/components/timeline/details/FileDetails.tsx";
+import { LookDetails } from "#/components/timeline/details/LookDetails.tsx";
 import { ScriptDetails } from "#/components/timeline/details/ScriptDetails.tsx";
 import { ServerDetails } from "#/components/timeline/details/ServerCallDetails.tsx";
 import { SeenImages } from "#/components/timeline/details/SeenImages.tsx";
@@ -32,6 +33,7 @@ interface DetailsProps {
 const DETAILS: Readonly<Record<Details, ComponentType<DetailsProps>>> = {
   command: CommandDetails,
   script: ScriptDetails,
+  look: LookDetails,
   file: FileDetails,
   change: ChangeDetails,
   project: StartedProject,
