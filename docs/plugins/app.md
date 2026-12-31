@@ -11,7 +11,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
-| `Connections`                                                       | an account or server, under **Connections** in Settings                  |
+| `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
 

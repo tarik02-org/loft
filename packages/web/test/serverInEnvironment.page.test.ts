@@ -73,7 +73,7 @@ beforeEach(async () => {
   app.server.tell("changes.watch", [["mcpServers"]]);
   await app.until("no settings", () => front() === undefined);
   window.history.pushState(null, "", "/?settings=mcp");
-  await app.until("the page", () => document.querySelector("[role=dialog]") !== null);
+  await app.until("the page", () => document.querySelector("[data-anchor=connections]") !== null);
   await app.press("Connect MCP server");
   await app.until("the form", () => says().includes("New MCP server"));
   await fill("Tracker", "Припливи");
@@ -103,7 +103,12 @@ it("adds a command with its folder and variables, also one that does not work ye
   await app.until("the server", () => servers.length === 1);
   expect(tried).toEqual([at]);
   expect(servers[0]?.at).toEqual(at);
-  await app.until("its row", () => says().includes("node dist/server.js in studio"));
+  await app.until(
+    "its row",
+    () =>
+      document.querySelector("[data-anchor=connections]")?.textContent.includes("node dist/server.js in studio") ===
+      true,
+  );
 });
 
 it("makes the name of the title, until somebody writes another one", async () => {
@@ -116,7 +121,10 @@ it("makes the name of the title, until somebody writes another one", async () =>
   submit();
   await app.until("the server", () => servers.length === 1);
   expect(servers[0]).toMatchObject({ name: "tides", title: "Припливи й відпливи" });
-  await app.until("its row", () => says().includes("Припливи й відпливи"));
+  await app.until(
+    "its row",
+    () => document.querySelector("[data-anchor=connections]")?.textContent.includes("Припливи й відпливи") === true,
+  );
 });
 
 it("adds an address there", async () => {

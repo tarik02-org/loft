@@ -163,55 +163,55 @@ const heard = () => document.querySelector("nav[aria-label=Pages] p[role=status]
 const PULLS = "Pull requests. 2 waiting for you";
 
 it("shows a few and unfolds the others in place, with the page that one is on in any case", async () => {
-  await shows("Projects", PULLS, "Issues", "Environments", "Show more");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show more");
   click("Show more");
-  await shows("Projects", PULLS, "Issues", "Environments", "Show less", "Sandboxes", "Usage");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show less", "Sandboxes", "Usage");
   expect(rowOf("Show less")?.getAttribute("aria-expanded")).toBe("true");
   click("Usage");
   await app.until("the page", () => document.querySelector("main h1")?.textContent === "Usage");
   expect(window.location.pathname).toBe("/pages/usage");
   click("Show less");
-  await shows("Projects", PULLS, "Issues", "Environments", "Show more", "Usage");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show more", "Usage");
   await app.open("tides");
-  await shows("Projects", PULLS, "Issues", "Environments", "Show more");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show more");
 });
 
 it("says behind “Show more” what waits there", async () => {
   await choose("Pull requests", "Behind “Show more”");
-  await shows("Projects", "Issues", "Environments", "Show more. 2 waiting for you");
+  await shows("Projects", "Issues", "Environments", "Connections", "Show more. 2 waiting for you");
   click("Show more");
-  await shows("Projects", "Issues", "Environments", "Show less", PULLS, "Sandboxes", "Usage");
+  await shows("Projects", "Issues", "Environments", "Connections", "Show less", PULLS, "Sandboxes", "Usage");
   // The row says it itself now.
   expect(rows().filter((name) => name.includes("waiting for you"))).toEqual([PULLS]);
   click("Show less");
-  await shows("Projects", "Issues", "Environments", "Show more. 2 waiting for you");
+  await shows("Projects", "Issues", "Environments", "Connections", "Show more. 2 waiting for you");
 });
 
 it("hides a row, which the list of commands still leads to and arranges again", async () => {
   await choose("Environments", "Hidden");
-  await shows("Projects", "Issues", "Show more. 2 waiting for you");
+  await shows("Projects", "Issues", "Connections", "Show more. 2 waiting for you");
   app.key("P", { ctrlKey: true, shiftKey: true, code: "KeyP" });
   await app.fill("Search threads", "> Go to Env");
   await app.until("the command", () => document.querySelector("[role=option]")?.textContent === "Go to Environments");
   app.key("Enter");
   await app.until("the page", () => window.location.pathname === "/environments");
-  await shows("Projects", "Issues", "Show more. 2 waiting for you", "Environments");
+  await shows("Projects", "Issues", "Connections", "Show more. 2 waiting for you", "Environments");
 
   await bringBack("Keychain", "Show more");
-  expect(heard()).toBe("Keychain: Always shown, 3 of 3");
+  expect(heard()).toBe("Keychain: Always shown, 4 of 4");
   await bringBack("Environments", "Issues");
-  await shows("Projects", "Issues", "Environments", "Keychain", "Show more. 2 waiting for you");
+  await shows("Projects", "Issues", "Environments", "Connections", "Keychain", "Show more. 2 waiting for you");
   await choose("Show more", "Reset the pages");
-  await shows("Projects", PULLS, "Issues", "Environments", "Show more");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show more");
   expect(await entriesOf("Show more")).toEqual(["Show a hidden page"]);
 });
 
 it("has a menu that does all of it with the keyboard, and says where the row is then", async () => {
   await choose("Issues", "Move up");
-  await shows("Projects", "Issues", PULLS, "Environments", "Show more");
-  expect(heard()).toBe("Issues: Always shown, 2 of 4");
+  await shows("Projects", "Issues", PULLS, "Environments", "Connections", "Show more");
+  expect(heard()).toBe("Issues: Always shown, 2 of 5");
   await choose("Issues", "Move up");
-  await shows("Issues", "Projects", PULLS, "Environments", "Show more");
+  await shows("Issues", "Projects", PULLS, "Environments", "Connections", "Show more");
   expect(await entriesOf("Issues")).toEqual([
     "Always shown, chosen",
     "Behind “Show more”",
@@ -224,7 +224,7 @@ it("has a menu that does all of it with the keyboard, and says where the row is 
   await choose("Issues", "Behind “Show more”");
   expect(heard()).toBe("Issues: Behind “Show more”, 1 of 3");
   await choose("Projects", "Reset the pages");
-  await shows("Projects", PULLS, "Issues", "Environments", "Show more");
+  await shows("Projects", PULLS, "Issues", "Environments", "Connections", "Show more");
 });
 
 it("counts only what is of the zone that is shown, and nothing that it does not know for sure", async () => {
@@ -239,13 +239,13 @@ it("counts only what is of the zone that is shown, and nothing that it does not 
       ?.click();
   };
   await goTo("work");
-  await shows("Projects", "Pull requests. 1 waiting for you", "Issues", "Environments", "Show more");
+  await shows("Projects", "Pull requests. 1 waiting for you", "Issues", "Environments", "Connections", "Show more");
   mine = [annHas, { ...botHas, isCurrent: false }];
   app.server.tell("changes.watch", [[PluginTopic.make("coding/mine")]]);
-  await shows("Projects", "Pull requests", "Issues", "Environments", "Show more");
+  await shows("Projects", "Pull requests", "Issues", "Environments", "Connections", "Show more");
   expect(rowOf("Pull requests")?.textContent).toBe("Pull requests");
   await goTo("personal");
-  await shows("Projects", "Pull requests. 1 waiting for you", "Issues", "Environments", "Show more");
+  await shows("Projects", "Pull requests. 1 waiting for you", "Issues", "Environments", "Connections", "Show more");
 });
 
 const nav = () => document.querySelector("nav[aria-label=Pages]");
@@ -289,7 +289,7 @@ it("puts a page where it is dragged, and opens it by a press as before", async (
   await app.until("the others to give way", () => givesWay("Issues"));
   expect(nav()?.textContent).not.toContain("/projects");
   await drop(middleAt(2));
-  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Environments", "Show more");
+  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Environments", "Connections", "Show more");
   expect(window.location.pathname).toBe(at);
   // A hand that slips a little still presses.
   say("mousedown", 50, middleAt(1), rowOf("Issues"));
@@ -297,7 +297,7 @@ it("puts a page where it is dragged, and opens it by a press as before", async (
   letGo(53, middleAt(1) + 3);
   click("Issues");
   await app.until("the page", () => window.location.pathname === "/tabs/coding/issues");
-  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Environments", "Show more");
+  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Environments", "Connections", "Show more");
 });
 
 const touch = (type: string) => {
@@ -315,20 +315,21 @@ it("leaves a page where it is under a finger, which opens its menu", async () =>
 
 it("puts a page behind “Show more”, which unfolds only for as long as it is dragged", async () => {
   await takePage("Environments");
-  moveTo(60, middleAt(4));
+  moveTo(60, middleAt(5));
   await app.until("“Show more” to give way", () => givesWay("Show more"));
   expect(rows()).not.toContain("Usage");
   await app.until("what is behind it", () => rows().includes("Usage"));
   expect(rows()).toContain("Show less");
-  moveTo(60, middleAt(6));
+  moveTo(60, middleAt(7));
   await app.until("it to give way", () => givesWay("Usage"));
-  await drop(middleAt(6));
-  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Show more");
+  await drop(middleAt(7));
+  await shows("Pull requests. 1 waiting for you", "Issues", "Projects", "Connections", "Show more");
   click("Show more");
   await shows(
     "Pull requests. 1 waiting for you",
     "Issues",
     "Projects",
+    "Connections",
     "Show less",
     "Sandboxes",
     "Usage",
@@ -347,6 +348,7 @@ it("brings a page out from behind “Show more”, which stays as the person has
     "Issues",
     "Projects",
     "Environments",
+    "Connections",
     "Show less",
     "Sandboxes",
     "Usage",

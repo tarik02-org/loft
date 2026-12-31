@@ -142,12 +142,15 @@ beforeEach(async () => {
   zones = ALL;
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["credentials", "zones"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 /** The names of the rows of a page, as they are called in their menus. */
 const listed = () =>
-  [...document.querySelectorAll("[role=dialog] [aria-label^='More for ']")].map((one) =>
+  [...document.querySelectorAll(":is([role=dialog], [data-anchor=connections]) [aria-label^='More for ']")].map((one) =>
     one.getAttribute("aria-label")?.slice("More for ".length),
   );
 const lists = (names: ReadonlyArray<string>) =>
@@ -168,12 +171,12 @@ it("lists for a zone the accounts that it can use, those of all zones too, above
   look("browsers", WORK.id);
   await lists(["both", "work"].map(rowOf));
   await app.sees("loft/work · Work");
-  const text = document.querySelector("[role=dialog]")?.textContent ?? "";
+  const text = document.querySelector("[data-anchor=connections]")?.textContent ?? "";
   expect(text.indexOf(rowOf("work"))).toBeLessThan(text.indexOf("Page size"));
 
   // It is the same account as everywhere.
   await app.press(rowOf("work"));
-  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 2);
+  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 1);
   expect([...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent).toContain(
     "Bot of work · aperture.example",
   );
@@ -190,6 +193,7 @@ it("says so where a zone can use none", async () => {
 it("begins with the zone in what is added there", async () => {
   look("browsers", WORK.id);
   await app.press("Add…");
+  await app.until("a dialog", () => document.querySelector("[role=dialog]") !== null);
   await app.until("a field for the zones", () => chip("Work") !== undefined);
   expect(["Home", "Work", "Empty"].map((name) => chip(name)?.getAttribute("aria-pressed"))).toEqual([
     "false",
@@ -214,10 +218,12 @@ it("lists for a zone the providers whose models it may use", async () => {
 
 /** Whose the page says that it is, if one can choose that there. */
 const shownFor = () => document.querySelector("[aria-label^='Settings of: ']")?.getAttribute("aria-label")?.slice(13);
-const text = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+const text = () => document.querySelector("[data-anchor=connections]")?.textContent ?? "";
 /** By the list of the pages. */
 const goTo = (page: string) =>
-  document.querySelector<HTMLElement>(`[role=dialog] nav a[href*="settings=${page}"]`)?.click();
+  [...document.querySelectorAll<HTMLButtonElement>("nav[aria-label='Connection categories'] button")]
+    .find((item) => item.textContent.toLowerCase().startsWith(page))
+    ?.click();
 const place = () => new URLSearchParams(window.location.search).get("place");
 
 it("goes on with the zone from one kind of connections to another, whatever says for whom it is", async () => {
@@ -228,15 +234,14 @@ it("goes on with the zone from one kind of connections to another, whatever says
   expect(shownFor()).toBe("Work");
 
   goTo("chats");
-  await app.sees("@work_bot");
-  await app.sees("Harbour");
+  await app.until("the bots in Work", () => text().includes("@work_bot") && text().includes("Harbour"));
   expect(text()).not.toContain("@home_bot");
   expect(place()).toBe(WORK.id);
 
   look("telegram", HOME.id);
-  await lists(["@home_bot"]);
+  await app.until("only home", () => text().includes("@home_bot") && !text().includes("@work_bot"));
   look("telegram");
-  await lists(["@home_bot", "@work_bot"]);
+  await app.until("both bots", () => text().includes("@home_bot") && text().includes("@work_bot"));
 });
 
 it("says of each kind that a zone has none", async () => {
@@ -260,12 +265,15 @@ it("has no choice where there is only one zone, and lists all", async () => {
 it("finds what another zone has, and shows it where all are", async () => {
   look("mcp", WORK.id);
   await lists(["tides"]);
+  look("general", WORK.id);
+  await app.until("search", () => document.querySelector("[aria-label='Search settings']") !== null);
   const field = document.querySelector<HTMLInputElement>("[aria-label='Search settings']");
   if (field !== null) {
     typeInto(field, "cellar");
   }
   await app.until("the server", () => listed().includes("cellar"));
   app.key("Enter", { on: field });
+  await app.until("back in connections", () => window.location.pathname === "/connections");
   await lists(["tides", "cellar"]);
   expect([shownFor(), place()]).toEqual(["Everywhere", null]);
 });

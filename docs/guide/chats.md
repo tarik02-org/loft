@@ -8,7 +8,7 @@ Both work behind a router, as Loft calls the service.
 
 **Slack**
 
-1. In **Settings → Chats**, add **Slack**, and choose **Create app**. Slack's page opens with everything filled in.
+1. In **Connections → Chats**, add **Slack**, and choose **Create app**. Slack's page opens with everything filled in.
 2. Install the app in your workspace. An administrator may have to approve it.
 3. Copy the bot token into Loft. Also create an app-level token, under **Basic Information** in Slack, with the scope `connections:write`.
 
@@ -16,7 +16,7 @@ If your Loft has a public address, Slack can also send to it directly. Then you 
 
 **Telegram**
 
-1. Write `/newbot` to [@BotFather](https://t.me/BotFather), and copy the token it gives you into **Settings → Chats**.
+1. Write `/newbot` to [@BotFather](https://t.me/BotFather), and copy the token it gives you into **Connections → Chats**.
 2. For use in groups, turn off **Group Privacy** with `/setprivacy`. Otherwise the bot doesn't hear when it is mentioned.
 
 ## Link your account
@@ -45,7 +45,13 @@ At first, members of your Slack workspace have the level **Colleague**. For them
 
 If you want one of them to get an answer, say so in your chat with the bot: "tell her I'm back on Monday". The agent there knows who wrote and what, and writes back once. That gives them nothing else: the next time they write, you are told again.
 
-Once your account is linked, **Rules…** in the menu of the connection changes this for everywhere, a channel, a kind of person, or one person:
+In **Connections**, choose your bot under **Chat bots**. On a phone, use **Back** to return to the list.
+
+- **Chats & channels**: answer requests from new groups and change what the bot hears in a chat.
+- **People & access**: set limits for a kind of person or for one person.
+- **Defaults & setup**: change what applies everywhere and manage the linked account.
+
+Choose a person and a chat in the preview to see which rules apply. Changes to a rule are saved as you make them:
 
 | Rule                 | Says                                                                        |
 | -------------------- | --------------------------------------------------------------------------- |

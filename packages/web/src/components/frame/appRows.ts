@@ -9,8 +9,9 @@ import { Pages } from "@loft/plugin/web/Pages";
 import { TabKinds } from "@loft/plugin/web/Tab";
 import type { Icon, WaitingCount } from "@loft/plugin/web/Tab";
 import * as UrlPath from "@loft/utils/UrlPath";
-import { BoxesIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import { BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
+import { ConnectionsCount } from "#/components/connections/ConnectionsCount.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { pageOf, pathOf } from "#/components/plugins/tabPages.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
@@ -25,7 +26,10 @@ const pageOfTab = (address: Parameters<typeof pageOf>[0]) => {
   return { ...page, search: { ...toSettings(undefined), ...page.search } };
 };
 type PageLink =
-  | { readonly to: "/projects" | "/environments" | "/sandboxes"; readonly search: ReturnType<typeof toSettings> }
+  | {
+      readonly to: "/projects" | "/environments" | "/connections" | "/sandboxes";
+      readonly search: ReturnType<typeof toSettings>;
+    }
   | ReturnType<typeof pageOfPlugin>
   | ReturnType<typeof pageOfTab>;
 
@@ -72,6 +76,17 @@ const OWN: ReadonlyArray<AppRow> = [
     place: "shown",
     isTab: false,
     link: { to: "/environments", search: toSettings(undefined) },
+  },
+  {
+    _tag: "Page",
+    id: "/connections",
+    title: "Connections",
+    icon: CableIcon,
+    order: 425,
+    place: "shown",
+    isTab: false,
+    Count: ConnectionsCount,
+    link: { to: "/connections", search: toSettings(undefined) },
   },
   {
     _tag: "Page",

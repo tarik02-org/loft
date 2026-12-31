@@ -1,5 +1,6 @@
 import { WELL } from "@loft/domain/ConnectionStatus";
 import { useIsUsableHere } from "@loft/plugin/kit/usableHere";
+import { OpenConnectionItemContext } from "@loft/plugin/web/Connections";
 import type { Connected, ConnectedFor } from "@loft/plugin/web/Connections";
 import { Button } from "@loft/ui/button";
 import { ConnectionMark } from "@loft/ui/ConnectionStatus";
@@ -30,18 +31,23 @@ interface RowProps {
   readonly one: Connected;
 }
 
-function Row({ service, one: { key, title, detail, state = WELL, icon } }: RowProps) {
+function Row({ service, one: { key, title, name, detail, state = WELL, icon } }: RowProps) {
   const openSettings = useOpenSettings();
+  const openItem = useContext(OpenConnectionItemContext);
   const place = useContext(PlaceContext);
   return (
     <SettingsRow
       id={null}
-      title={title}
+      title={name ?? title}
       icon={icon ?? service.icon}
       description={detail}
       state={<ConnectionMark state={state} />}
       onOpen={() => {
-        openSettings(service.name, key, place);
+        if (service.Item !== undefined && openItem !== undefined) {
+          openItem(key);
+        } else {
+          openSettings(service.name, key, place);
+        }
       }}
     />
   );
@@ -69,7 +75,7 @@ interface ChoicesProps {
 }
 
 /** All that can be connected for something. */
-const Choices = ({ title, known, onChoose }: ChoicesProps) => (
+export const Choices = ({ title, known, onChoose }: ChoicesProps) => (
   <SettingsSection id={null} title={title}>
     {offersOf(known).map(({ service, key, title: name, icon }) => (
       <SettingsRow

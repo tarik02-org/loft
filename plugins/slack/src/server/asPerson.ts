@@ -92,7 +92,7 @@ const unreadable = () => problem("Slack answered with something that Loft cannot
 /** What Slack says that it does not do, in words for the person and their agent. */
 const REFUSED: Readonly<Record<string, string>> = {
   missing_scope:
-    "The app in Slack may not do this. Its manifest of today is in Settings, under Slack: the person puts it into the app and installs it again",
+    "The app in Slack may not do this. Its manifest of today is in Connections, under Slack: the person puts it into the app and installs it again",
   channel_not_found: "There is no such place in Slack, or the person does not see it",
   user_not_found: "There is no such person in Slack",
   thread_not_found: "There is no such thread in Slack",

@@ -58,12 +58,16 @@ beforeEach(async () => {
   asked = 0;
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["turnedOff"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 const rowOf = (name: string) =>
-  document.querySelector(`[role=dialog] [aria-label="More for ${name}"]`)?.closest("[data-setting]")?.textContent ?? "";
-const needsYou = () => document.querySelector("[role=dialog] [aria-label='Needs you']") !== null;
+  document.querySelector(`[data-anchor=connections] [aria-label="More for ${name}"]`)?.closest("[data-setting]")
+    ?.textContent ?? "";
+const needsYou = () => document.querySelector("nav [aria-label='Needs you']") !== null;
 const ONE = "Bot one on aperture.example";
 const TWO = "Bot two on aperture.example";
 
@@ -95,7 +99,7 @@ it("asks an MCP server that is off for nothing", async () => {
   // The page may have been drawn before it knew that.
   asked = 0;
   await app.press(DOCS);
-  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 2);
+  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 1);
   expect([...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent).toContain("Turned off");
   expect(asked).toBe(0);
 

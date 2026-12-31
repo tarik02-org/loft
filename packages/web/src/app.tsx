@@ -131,6 +131,9 @@ const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx")
 const EnvironmentsPage = later(() =>
   import("#/components/settings/pagesOfApp.tsx").then((part) => part.EnvironmentsPage),
 );
+const ConnectionsPage = later(() =>
+  import("#/components/connections/ConnectionsPage.tsx").then((part) => part.ConnectionsPage),
+);
 
 const PluginPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.PluginPage));
 
@@ -246,7 +249,17 @@ const LISTS_OF_PLACES: ReadonlySet<string> = new Set(["zones", "access"]);
 
 function SettingsOverPage() {
   // A server is what a sign-in to it came back to.
-  const { settings, place, mcp, row = mcp, projectSettings, projectPage } = root.useSearch();
+  const {
+    settings,
+    place,
+    mcp,
+    signIn,
+    signedIn,
+    connection,
+    row = mcp,
+    projectSettings,
+    projectPage,
+  } = root.useSearch();
   const legacy = about.useMatch({ shouldThrow: false });
   const linked = project.useMatch({ shouldThrow: false });
   const isWork = projectSettings === undefined && legacy !== undefined && legacy.search.view === undefined;
@@ -258,7 +271,7 @@ function SettingsOverPage() {
   const projects = useProjects();
   const { contributed } = usePlugins();
   const selected = settings === undefined ? projects.find(({ id }) => id === target) : undefined;
-  const moved = settings === undefined ? undefined : movedTo(settings, row, projects, contributed);
+  const moved = settings === undefined ? undefined : movedTo(settings, row, projects, contributed, place);
   const places = useZones();
   // Links to a zone were to its row in the list of them.
   const isPlace = settings !== undefined && LISTS_OF_PLACES.has(settings) && places.some(({ id }) => id === row);
@@ -289,7 +302,13 @@ function SettingsOverPage() {
   };
   return (
     <>
-      {moved !== undefined && <Navigate replace {...moved} search={{ ...toSettings(undefined), ...moved.search }} />}
+      {moved !== undefined && (
+        <Navigate
+          replace
+          {...moved}
+          search={{ ...toSettings(undefined), ...moved.search, mcp, signIn, signedIn, connection }}
+        />
+      )}
       {isPlace && (
         <Navigate replace to="." search={(search) => ({ ...search, ...toSettings("general", undefined, row) })} />
       )}
@@ -372,6 +391,21 @@ const environments = createRoute({
   getParentRoute: () => root,
   path: "/environments",
   component: EnvironmentsPage,
+});
+const decodeConnectionsSearch = Schema.decodeUnknownSync(
+  Schema.Struct({
+    section: Schema.optional(Schema.String),
+    bot: Schema.optional(Schema.String),
+  }),
+);
+const connections = createRoute({
+  getParentRoute: () => root,
+  path: "/connections",
+  validateSearch: (search) => decodeConnectionsSearch(search),
+  component: function ConnectionsRoute() {
+    const { section, bot } = connections.useSearch();
+    return <ConnectionsPage section={section} bot={bot} />;
+  },
 });
 const sandboxes = createRoute({
   getParentRoute: () => root,
@@ -542,6 +576,7 @@ const router = createRouter({
     threadsPage,
     allProjects,
     environments,
+    connections,
     sandboxes,
     pluginPage,
     tabPage,
