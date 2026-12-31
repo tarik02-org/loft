@@ -8,6 +8,7 @@ import { expect, it } from "@effect/vitest";
 
 import { watchTopics } from "../src/changes/watchedTables.ts";
 import TakesAndMakes from "../src/database/migrations/0011_TakesAndMakes.ts";
+import ViewOfThreads from "../src/database/migrations/0024_ViewOfThreads.ts";
 import { migrate, migrations } from "../src/database/Database.ts";
 import { threadRow } from "./support/loft/threadRow.ts";
 
@@ -78,6 +79,32 @@ it.live("keeps what a person has said of images, now that a model takes and make
       return rows.map(({ own }) => own);
     }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
     expect(said).toEqual([{ name: "Blind", takes: ["text"] }, { isOffered: true }, { takes: ["text", "image"] }]);
+  }),
+);
+
+it.live("keeps how a person wanted threads to look, and says nothing for who never chose", () =>
+  Effect.gen(function* () {
+    const said = yield* Effect.gen(function* () {
+      yield* migrate;
+      const sql = yield* SqlClient.SqlClient;
+      const settings = Effect.map(
+        sql<{ settings: unknown }>`SELECT settings FROM global_settings`,
+        ([row]) => row?.settings,
+      );
+      yield* sql`UPDATE global_settings SET settings = '{"instructions": "Be brief."}'`;
+      yield* ViewOfThreads;
+      const usual = yield* settings;
+      yield* sql`UPDATE appearance SET tool_calls = 'each', thinking = 'hidden', work_line = 'below'`;
+      yield* ViewOfThreads;
+      return { usual, chosen: yield* settings };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(said).toEqual({
+      usual: { instructions: "Be brief." },
+      chosen: {
+        instructions: "Be brief.",
+        view: { isTogether: false, folds: false, "shows.thinking": false, line: "below" },
+      },
+    });
   }),
 );
 

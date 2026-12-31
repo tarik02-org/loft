@@ -4,6 +4,7 @@ import type { CallLooks } from "@loft/plugin/client/Calls";
 /** What an agent did with portals, in words. */
 export const CALLS: CallLooks = {
   icon: "plug",
+  kind: "service",
   together: (count) => (count === 1 ? "Used a portal" : `Used portals ${count} times`),
   labels: {
     portal__open: callLabel(

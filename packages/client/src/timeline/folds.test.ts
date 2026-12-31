@@ -1,6 +1,6 @@
 import { CallId } from "@loft/domain/CallId";
-import { USUAL } from "@loft/domain/Theme";
 import type * as Thread from "@loft/domain/Thread";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import { arranged, foldsIn, makeFolds } from "#/timeline/folds.ts";
@@ -9,6 +9,7 @@ import { withSent } from "#/timeline/rows.ts";
 import { timelineRows } from "#/timeline/makeTimeline.ts";
 import type { Row } from "#/timeline/row.ts";
 import { turnOf, itemAt, says, bash } from "#/testing/turns.ts";
+import { lookWith } from "#/testing/looks.ts";
 
 /** With calls of these names. */
 const saysWith = (text: string, calls: ReadonlyArray<string> = []) =>
@@ -25,7 +26,7 @@ const worked = turnOf([
   itemAt(3, saysWith("Half of it", ["three"])),
   itemAt(4, saysWith("Done")),
 ]);
-const rowsWith = (open: ReadonlyArray<string>, turn = worked, look = USUAL): ReadonlyArray<Row> =>
+const rowsWith = (open: ReadonlyArray<string>, turn = worked, look = USUAL_LOOK): ReadonlyArray<Row> =>
   timelineRows({
     turns: [turn],
     live: { partial: null, tools: [] },
@@ -60,7 +61,7 @@ it("has what goes on now beside what folds, also before there is anything in tha
     running: true,
     children: [],
     requests: [],
-    look: USUAL,
+    look: USUAL_LOOK,
     expanded: new Set(),
   });
   expect(drawn(foldsIn(begun))).toBe("user working [] thinking []");
@@ -88,8 +89,8 @@ it("does not take what a person said in the middle into what folds before it", (
   expect(drawn(foldsIn(rowsWith(folds, steered)))).toBe("user turn-fold [work] user [] work [] assistant []");
 });
 
-const BELOW = { ...USUAL, workLine: "below" } as const;
-const HIDDEN = { ...USUAL, workLine: "hidden" } as const;
+const BELOW = lookWith({ line: "below" });
+const HIDDEN = lookWith({ line: "hidden" });
 
 it("draws the line of a turn under its answer, and what it unfolds where it happened", () => {
   const next = [...rowsWith([], worked, BELOW), ...rowsWith([TURN], worked, BELOW)];
@@ -125,7 +126,7 @@ const liveRows = timelineRows({
   running: true,
   children: [],
   requests: [],
-  look: USUAL,
+  look: USUAL_LOOK,
   expanded: new Set(),
 });
 const leavingIn = (parts: ReadonlyArray<Part>) =>
@@ -136,6 +137,11 @@ it("has what a turn did fold away when it ends by itself", () => {
   expect(leavingIn(foldsOf(liveRows))).toEqual([]);
   const ended = foldsOf(rowsWith([]));
   expect(leavingIn(ended)).toEqual(["work-toggle [] assistant work"]);
+  // Each has the row after it that it had, by which it had its room below.
+  const [leaving] = ended.flatMap((part) => (part.kind === "fold" && part.leaving !== undefined ? [part.leaving] : []));
+  const [last] = leaving?.toReversed().flatMap((part) => (part.kind === "row" ? [part] : [])) ?? [];
+  expect(last?.next).toBe(liveRows[liveRows.findIndex((row) => row === last?.row) + 1]);
+  expect(last?.next).toBeDefined();
   // For as long as the place is there, as it may be drawn more than once.
   expect(leavingIn(foldsOf(rowsWith([])))).toEqual(leavingIn(ended));
 });
@@ -156,7 +162,7 @@ it("folds away what stood there where it stood, and of a turn that went on only 
       running: isRunning,
       children: [],
       requests: [],
-      look: USUAL,
+      look: USUAL_LOOK,
       expanded: new Set(),
     });
   const foldsOf = makeFolds();

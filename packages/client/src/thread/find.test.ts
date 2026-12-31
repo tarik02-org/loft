@@ -1,8 +1,8 @@
 import { CallId } from "@loft/domain/CallId";
 import type { ItemPlace } from "@loft/domain/Search";
 import { RequestId } from "@loft/domain/Request";
-import { USUAL } from "@loft/domain/Theme";
 import * as Thread from "@loft/domain/Thread";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -21,6 +21,7 @@ import type { Row, TimelineInput } from "#/timeline/row.ts";
 import * as RowId from "#/timeline/rowId.ts";
 import { bash as bashWith, turnOf, itemAt, userAt, resultAt, says } from "#/testing/turns.ts";
 import { threadOf } from "@loft/domain/testing/threads";
+import { EACH, lookWith } from "#/testing/looks.ts";
 
 const bash = (callId: string) => bashWith(callId, callId);
 /** A turn with a message that steered it: its work is in two folds, and in groups within these. */
@@ -42,7 +43,7 @@ const inputOf = (expanded: ReadonlySet<string> = new Set()): TimelineInput => ({
   running: false,
   children: [],
   requests: [],
-  look: USUAL,
+  look: USUAL_LOOK,
   expanded,
 });
 const idsOn = (rows: ReadonlyArray<Row>) =>
@@ -154,22 +155,29 @@ it("says how far back to read to show where somebody was, which a fold does not 
   expect(startOf(turns, { _tag: "End" })).toBeUndefined();
 });
 
-it("leads to what stands beside a thought where those are hidden", () => {
-  const input = { ...inputOf(), look: { ...USUAL, thinking: "hidden" as const } };
-  expect(anchorOf(inputOf(), { _tag: "Thought", position: 2 })).toBe("2:thought");
-  expect(anchorOf(input, { _tag: "Thought", position: 2 })).toBe("2:text");
+it("opens a thought that nobody wants to see, also where no row says that there is one", () => {
+  const look = lookWith({ "shows.thinking": false });
+  const alone = [turnOf([userAt(1, "go"), itemAt(2, says("Yes.", [], "Easy"))])];
+  const input = { ...inputOf(), turns: alone, look };
+  const id = anchorOf(input, { _tag: "Thought", position: 2 }) ?? "";
+  expect(id).toBe("2:thought");
+  expect(idsOn(timelineRows(input))).toEqual(["1", "2:text"]);
+  expect(idsOn(timelineRows({ ...input, expanded: openingsFor(input, id, 2) }))).toContain("2:thought");
 });
 
 it("opens a turn that somebody folded where each call has a line", () => {
-  const look = { ...USUAL, toolCalls: "each" as const };
+  const look = lookWith(EACH);
   const head = timelineRows({ ...inputOf(), look }).find((row) => row.kind === "turn-fold");
-  const folded = { ...inputOf(new Set([head?.toggles ?? ""])), look };
+  const folded = { ...inputOf(new Set(head?.toggles)), look };
   expect(idsOn(timelineRows(folded))).not.toContain("a");
-  const expanded = new Set([head?.toggles ?? "", ...openingsFor(folded, "a", 2)]);
+  const expanded = new Set([...(head?.toggles ?? []), ...openingsFor(folded, "a", 2)]);
   const opened = timelineRows({ ...folded, expanded });
   expect(idsOn(opened)).toContain("a");
   // Pressed again, it is folded.
-  const again = opened.find((row) => row.kind === "turn-fold")?.toggles ?? "";
-  const without = new Set([...expanded].filter((name) => name !== again));
+  const again = opened.find((row) => row.kind === "turn-fold")?.toggles ?? [];
+  const without = new Set([
+    ...[...expanded].filter((name) => !again.includes(name)),
+    ...again.filter((name) => !expanded.has(name)),
+  ]);
   expect(idsOn(timelineRows({ ...folded, expanded: without }))).not.toContain("a");
 });

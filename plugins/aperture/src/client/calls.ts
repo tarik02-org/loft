@@ -13,6 +13,7 @@ const portOf = ({ arguments: { port } }: Call) => (typeof port === "number" ? `p
 /** What an agent did in browsers, in words. */
 export const CALLS: CallLooks = {
   icon: "globe",
+  kind: "page",
   together: (count) => (count === 1 ? "Used a browser" : `Used a browser ${count} times`),
   labels: {
     aperture__open_browser: callLabel(

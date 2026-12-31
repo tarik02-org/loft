@@ -1,4 +1,4 @@
-import { USUAL } from "@loft/domain/Theme";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import { failureIn } from "#/timeline/failure.ts";
@@ -37,7 +37,7 @@ it("shows a reason once: not while it is said below, nor for each time that the 
   const rows = (saidBelow: string | undefined, ...open: ReadonlyArray<string>) => {
     const expanded = new Set(open);
     const live = { partial: null, tools: [] };
-    const all = timelineRows({ turns, live, running: false, children: [], requests: [], look: USUAL, expanded });
+    const all = timelineRows({ turns, live, running: false, children: [], requests: [], look: USUAL_LOOK, expanded });
     return eachReasonOnce(all, saidBelow, expanded).flatMap(({ kind, id }) => (kind === "error" ? [id] : []));
   };
   expect(rows(undefined)).toEqual(["3:error", "5:error"]);

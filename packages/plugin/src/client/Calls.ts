@@ -1,4 +1,5 @@
 import type { ToolCall } from "@loft/domain/Thread";
+import type { CallKind } from "@loft/domain/ThreadView";
 
 import { Opening } from "../Opening.ts";
 
@@ -53,6 +54,10 @@ export const textIn = ({ arguments: given }: ShownCall["call"], name: string): s
 /** How the calls of a plugin's tools look in a thread, or of some that are about the same. */
 export interface CallLooks {
   readonly icon: CallIcon;
+  /** What the calls are for: by that a person chooses what of an agent's work is in sight. */
+  readonly kind: CallKind;
+  /** The same of those that are for something else, by their names. */
+  readonly kinds?: Readonly<Record<string, CallKind>>;
   /** What a line says that stands for several of them and for other work: `Used its notes 3 times`. */
   readonly together: (count: number) => string;
   /** By the names that agents call the tools by, such as `notes__add`, or `notes_add` with `areNamedPlainly`. */

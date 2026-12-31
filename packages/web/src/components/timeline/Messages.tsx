@@ -62,6 +62,8 @@ import {
   VersionSwitch,
 } from "#/components/timeline/MessageActions.tsx";
 import { WorkBelow } from "#/components/timeline/TurnFold.tsx";
+import { NAMED } from "#/components/view/aim.ts";
+import { useMark } from "#/components/view/viewHere.ts";
 import { Markdown } from "@loft/ui/Markdown";
 import { CopyButton, exactly, Timestamp } from "@loft/ui/parts";
 import { Button } from "@loft/ui/button";
@@ -753,8 +755,9 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
 }
 
 /** What the turn took that ends with an answer. */
-function TurnCost({ usage, isShared }: Pick<Thread.Turn, "usage" | "isShared">) {
+function TurnCost({ first, usage, isShared }: NonNullable<RowOf<"assistant">["spent"]>) {
   const spent = spentOf(usage);
+  const mark = useMark((ids) => ids.has(RowId.price(first)));
   if (tokensOf(spent) === 0) {
     return null;
   }
@@ -764,7 +767,15 @@ function TurnCost({ usage, isShared }: Pick<Thread.Turn, "usage" | "isShared">) 
         "\n",
       )}
     >
-      <span className={cn("whitespace-nowrap text-muted-foreground peer-focus-within/actions:opacity-100", POINTED_AT)}>
+      <span
+        {...{ [NAMED]: RowId.price(first) }}
+        data-mark={mark}
+        className={cn(
+          "rounded-sm whitespace-nowrap text-muted-foreground transition-[opacity,background-color] peer-focus-within/actions:opacity-100",
+          POINTED_AT,
+          mark !== undefined && "bg-primary/16 opacity-100 ring-3 ring-primary/16",
+        )}
+      >
         {spentLabel(spent)}
       </span>
     </Tip>

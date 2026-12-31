@@ -1,3 +1,5 @@
+import { softly } from "#/motion/softly.ts";
+import type { Softly } from "#/motion/softly.ts";
 import { isCalm } from "#/page/appearance.ts";
 import { onResize } from "#/page/onResize.ts";
 
@@ -51,6 +53,11 @@ export function makeSteps(within: Element) {
 }
 
 const canSize = () => CSS.supports("height", "calc-size(auto, size)");
+/** Stops an animation without its rejected `finished` promise going unheard. */
+const cancel = (animation: Animation | undefined) => {
+  animation?.finished.catch(() => {});
+  animation?.cancel();
+};
 
 /** From the upper end of what is in an element to the lower one, wherever that keeps to while it is cut off. */
 function extentOf(element: HTMLElement): number {
@@ -100,6 +107,23 @@ function animateSized(
   return animation;
 }
 
+/** How many need nothing to move by itself now. */
+let holding = 0;
+/**
+ * Has what folds, gets another height or follows an end be there at once, until what it answers is called: for who moves
+ * all of it in one go. Not by a mark on the page: its styles would be worked out anew, twice.
+ */
+export function holdStill(): () => void {
+  holding += 1;
+  let isOver = false;
+  return () => {
+    holding -= isOver ? 0 : 1;
+    isOver = true;
+  };
+}
+/** Whether that is so now, or a person wants nothing to move that need not. */
+export const isAtOnce = (): boolean => holding > 0 || isCalm();
+
 let isStill = false;
 
 /** What folds until the next frame is there at once: for going to a place, where nobody has seen the way there. */
@@ -116,6 +140,8 @@ interface FoldMotion {
   readonly folded: string;
   /** Whether it only appears and goes, as what lies over other things: nothing makes room for it. */
   readonly lies: boolean;
+  /** Whether nobody has pressed it: it folds as a turn ends. */
+  readonly isByItself?: boolean;
   readonly onEnd: () => void;
 }
 
@@ -161,7 +187,10 @@ const milliseconds = (written: string) => Number.parseFloat(written) * (/[\d.]s$
  * Moves an element between folded and all of its height, from where it is by now if it moves already. Answers
  * whether it does, as it may also be there at once.
  */
-export function moveFold(element: HTMLElement, { isOpening, folded, lies, onEnd }: FoldMotion): boolean {
+export function moveFold(
+  element: HTMLElement,
+  { isOpening, folded, lies, isByItself = false, onEnd }: FoldMotion,
+): boolean {
   const { top, height } = element.getBoundingClientRect();
   const isMoving = moving.has(element);
   const style = getComputedStyle(element);
@@ -169,15 +198,16 @@ export function moveFold(element: HTMLElement, { isOpening, folded, lies, onEnd 
   stopFold(element);
   // What is out of sight does not move: of something long only the part down to the edge of the window does.
   const room = window.innerHeight - top;
-  if (isStill || room <= 0 || !element.checkVisibility() || isCalm()) {
+  if (isStill || room <= 0 || !element.checkVisibility() || isAtOnce()) {
     return false;
   }
-  const { duration: longest, easing } = motionOf(element);
-  if (longest === 0) {
+  const usual = motionOf(element);
+  if (usual.duration === 0) {
     return false;
   }
+  const { duration: longest, easing } = isByItself ? softly(0) : usual;
   // What goes away is not waited for.
-  const duration = isOpening ? longest : longest * 0.8;
+  const duration = isOpening || isByItself ? longest : longest * 0.8;
   element.setAttribute(FOLDING, "");
   const sizing = lies
     ? element.animate({ translate: isOpening ? ["0 -0.25rem", "0 0"] : ["0 0", "0 -0.25rem"] }, { duration, easing })
@@ -194,14 +224,14 @@ export function moveFold(element: HTMLElement, { isOpening, folded, lies, onEnd 
   const fading = isGoing
     ? element.animate(
         { opacity: [isMoving ? opacity : isOpening ? "0" : "1", isOpening ? "1" : "0"] },
-        { duration: duration * 0.75, easing: "ease-out", fill: "forwards" },
+        { duration: duration * (isByItself ? 0.5 : 0.75), easing: "ease-out", fill: "forwards" },
       )
     : undefined;
   const end = (told: Element | null) => {
     moving.delete(element);
     sizing.onfinish = null;
-    sizing.cancel();
-    fading?.cancel();
+    cancel(sizing);
+    cancel(fading);
     element.removeAttribute(FOLDING);
     told?.dispatchEvent(new Event(FOLD_END, { bubbles: true }));
   };
@@ -252,7 +282,7 @@ export function growSoftly(element: HTMLElement, content: HTMLElement): () => vo
   const writing = new MutationObserver(() => {
     const now = content.offsetHeight;
     if (now > height) {
-      easeHeight(element, height);
+      easeHeight(element, height, { isByItself: true });
     }
     height = now;
   });
@@ -266,28 +296,44 @@ interface Easing {
   readonly animation: Animation;
   /** How high it was as it was drawn last. More may have come into it since, of which it would have a part at once. */
   readonly drawn: () => number;
+  /** How fast it gets higher, in pixels a second. */
+  readonly speed: () => number;
 }
 const easing = new WeakMap<Element, Easing>();
+
+interface EaseOptions {
+  readonly fades?: boolean;
+  /** Whether nobody has done anything for it: more is written, or something comes and goes as an agent works. */
+  readonly isByItself?: boolean;
+}
 
 /**
  * Lets what has another height by now go there from the one it had. Only for what moves nothing that somebody pressed:
  * nobody is told of it.
  */
-export function easeHeight(element: HTMLElement, before: number, { fades = false } = {}) {
+export function easeHeight(
+  element: HTMLElement,
+  before: number,
+  { fades = false, isByItself = false }: EaseOptions = {},
+) {
   const last = easing.get(element);
-  // One that is still on its way goes on from where it is.
-  const from = last?.animation.playState === "running" ? last.drawn() : before;
-  last?.animation.cancel();
-  if (isCalm() || document.hidden || !element.checkVisibility()) {
+  // One that is still on its way goes on from where it is, and as fast.
+  const isMoving = last?.animation.playState === "running";
+  const [from, speed] = isMoving ? [last.drawn(), last.speed()] : [before, 0];
+  cancel(last?.animation);
+  if (isAtOnce() || document.hidden || !element.checkVisibility()) {
     return;
   }
-  const { duration, easing: ease } = motionOf(element);
+  const usual = motionOf(element);
+  const soft: Softly | undefined =
+    isByItself && usual.duration > 0 ? softly(element.getBoundingClientRect().height - from, speed) : undefined;
+  const { duration, easing: ease } = soft ?? usual;
   const animation = animateSized(
     element,
     (size) => ({
       height: [`${from}px`, size()],
       overflowY: ["clip", "clip"],
-      ...(fades ? { opacity: ["0", "1"] } : {}),
+      ...(fades ? { opacity: soft === undefined ? ["0", "1"] : ["0", "1", "1"] } : {}),
     }),
     { duration, easing: ease },
   );
@@ -297,5 +343,9 @@ export function easeHeight(element: HTMLElement, before: number, { fades = false
     drawn = element.getBoundingClientRect().height;
   });
   Object.assign(animation, { onfinish: stop, oncancel: stop });
-  easing.set(element, { animation, drawn: () => drawn });
+  easing.set(element, {
+    animation,
+    drawn: () => drawn,
+    speed: () => soft?.speedAt(Number(animation.currentTime)) ?? 0,
+  });
 }

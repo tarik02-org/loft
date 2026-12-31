@@ -160,6 +160,7 @@ Items.add(
 
 Calls.add({
   icon: "book",
+  kind: "online",
   together: (count) => (count === 1 ? "Looked up launch windows" : `Looked up launch windows ${count} times`),
   labels: {
     launches__read: callLabel(callVerbs("Looking up", "Looked up", "Didn't look up", "looking up"), (call) =>
@@ -170,6 +171,21 @@ Calls.add({
 ```
 
 Without them, an item shows its plain text and a call the name of its tool.
+
+**`kind` says what the calls are for.** By it, people choose [what of an agent's work they see](../guide/threads.md#choose-what-you-see). If some tools are for something else, `kinds` says so by their names. Be honest about what others see: pull requests, comments and messages stay in sight at first.
+
+| Kind                                       | For a call that                                          |
+| ------------------------------------------ | -------------------------------------------------------- |
+| `command`, `git`, `test`, `script`, `host` | runs something                                           |
+| `file`, `knowledge`, `online`              | only reads: files, what Loft knows, or another service   |
+| `edit`                                     | changes files                                            |
+| `picture`, `page`, `craft`                 | looks at or shows a picture, a page in a browser, a file |
+| `subagent`, `thread`                       | starts or stops an agent                                 |
+| `agentMessage`, `chat`, `comment`          | writes to an agent, to a chat, or under something        |
+| `push`, `pull`, `service`                  | changes something in another service                     |
+| `loft`, `wait`, `server`                   | is about Loft itself, waits, or calls an MCP server      |
+
+If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 
 ## Mentions
 

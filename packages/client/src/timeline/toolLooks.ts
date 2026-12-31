@@ -4,6 +4,7 @@ import { ownCall } from "@loft/domain/OwnTool";
 import type { ArgumentName, OwnTool, ReadArguments } from "@loft/domain/OwnTool";
 import { MANIFEST } from "@loft/domain/Skill";
 import type { ToolCall } from "@loft/domain/Thread";
+import type { CallKind } from "@loft/domain/ThreadView";
 import { typedWords } from "@loft/domain/TypedStep";
 import { callLabel, callVerbs } from "@loft/plugin/client/Calls";
 import type { CallIcon, CallVerbs } from "@loft/plugin/client/Calls";
@@ -11,7 +12,7 @@ import * as Excerpt from "@loft/utils/Excerpt";
 import * as Plural from "@loft/utils/Plural";
 import * as PosixPath from "@loft/utils/PosixPath";
 
-import { shownCommand } from "#/timeline/commandProgram.ts";
+import { commandKind, shownCommand } from "#/timeline/commandProgram.ts";
 import { pluginCallOf } from "#/timeline/pluginCalls.ts";
 import type { Work } from "#/timeline/row.ts";
 import { serverCall, skillAt, skillLinked, textIn } from "#/timeline/toolCalls.ts";
@@ -55,6 +56,8 @@ const askedWork = (call: ToolCall): string => {
 
 interface ToolLook {
   readonly action: Action;
+  /** What a call is for, where the tool alone does not say it. */
+  readonly kind: CallKind | ((call: ToolCall) => CallKind);
   readonly icon: WorkIcon;
   readonly details: Details;
   /** Nothing while the arguments do not say what it is about. */
@@ -168,11 +171,19 @@ const FINISH = words("Finishing", "Finished", "Hasn't finished yet", "finishing"
 const LOOK = words("Looking at", "Looked at", "Didn't look at", "looking at");
 const MUTE = words("Muting", "Muted", "Didn't mute", "muting");
 
-const other = (label: ToolLook["label"]): ToolLook => ({ action: "other", icon: "wrench", details: "call", label });
+const other = (label: ToolLook["label"], kind: CallKind = "loft"): ToolLook => ({
+  action: "other",
+  kind,
+  icon: "wrench",
+  details: "call",
+  label,
+});
+const PICTURE = /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i;
 
 const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   bash: {
     action: "command",
+    kind: (call) => commandKind(textIn(call, "command") ?? "", textIn(call, "shell")),
     icon: "terminal",
     details: "command",
     // What the command is for if the agent said it, and the command otherwise.
@@ -188,22 +199,31 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     saysMore: (call) => textIn(call, "description") !== undefined,
     hasTerminal: true,
   },
-  codemode: { action: "script", icon: "code", details: "script", label: scriptLabel },
+  codemode: { action: "script", kind: "script", icon: "code", details: "script", label: scriptLabel },
   read: {
     action: "read",
+    kind: (call) =>
+      skillAt(call) !== undefined ? "knowledge" : PICTURE.test(textIn(call, "path") ?? "") ? "picture" : "file",
     icon: "eye",
     details: "file",
     label: readLabel(skillAt, the("path")),
     skill: skillAt,
   },
   look: {
-    ...other(did(words("Looking for", "Looked for", "Didn't look for", "looking for"), lookedFor)),
+    ...other(did(words("Looking for", "Looked for", "Didn't look for", "looking for"), lookedFor), "file"),
     action: "read",
     icon: "eye",
   },
-  read_mention: { ...other(readLabel(skillLinked, () => undefined)), skill: skillLinked },
+  read_mention: {
+    ...other(
+      readLabel(skillLinked, () => undefined),
+      "knowledge",
+    ),
+    skill: skillLinked,
+  },
   write: {
     action: "edit",
+    kind: "edit",
     icon: "square-pen",
     details: "change",
     label: did(words("Creating", "Created", "Failed to create"), the("path")),
@@ -211,12 +231,13 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   },
   edit: {
     action: "edit",
+    kind: "edit",
     icon: "square-pen",
     details: "change",
     label: did(words("Editing", "Edited", "Failed to edit"), the("path")),
     saysMore: () => true,
   },
-  copy: other(did(words("Copying", "Copied", "Failed to copy", "copying"), copied)),
+  copy: other(did(words("Copying", "Copied", "Failed to copy", "copying"), copied), "edit"),
   folder: other(folderLabel),
 
   ask_person: {
@@ -259,7 +280,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   run_build: other(did(words("Asking to run", "Runs", "Didn't run", "asking to run"), () => "its build of Loft")),
   read_docs: other(always("Looked into the documentation of Loft")),
   goes_by: other(always("Said what its requests go by")),
-  start_options: other(always("Looked at what it can start")),
+  start_options: other(always("Looked at what it can start"), "thread"),
   start_project: {
     ...other(
       did(words("Asking to start", "Started", "Didn't start", "asking to start"), (call) => {
@@ -268,6 +289,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
       }),
     ),
     details: "project",
+    kind: "thread",
   },
 
   list_credentials: other(always("Looked at which credentials there are")),
@@ -332,11 +354,12 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
       const event = textIn(call, "event");
       return event === undefined ? undefined : `${calledServer(textIn(call, "server") ?? "")}/${event}`;
     }),
+    "wait",
   ),
-  list_events: other(always("Looked at which events there are")),
-  list_subscriptions: other(always("Looked at what it is waiting for")),
-  change_subscription: other(always("Changed a subscription")),
-  end_subscription: other(always("Ended a subscription")),
+  list_events: other(always("Looked at which events there are"), "wait"),
+  list_subscriptions: other(always("Looked at what it is waiting for"), "wait"),
+  change_subscription: other(always("Changed a subscription"), "wait"),
+  end_subscription: other(always("Ended a subscription"), "wait"),
 
   tell_thread: {
     ...other(({ call, status, thread = "another thread" }) => {
@@ -346,6 +369,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     }),
     icon: "messages",
     details: "thread",
+    kind: "agentMessage",
   },
   start_thread: {
     ...other(
@@ -356,15 +380,18 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     ),
     icon: "messages",
     details: "thread",
+    kind: "thread",
   },
   wait_for_threads: {
     ...other(always("Waiting for other threads")),
     icon: "messages",
+    kind: "subagent",
   },
   stop_thread: {
     ...other(({ status, thread = "another thread" }) => `${STOP[status]} ${thread}`),
     icon: "messages",
     details: "thread",
+    kind: "thread",
   },
   search_threads: {
     ...other(
@@ -379,6 +406,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
       ),
     ),
     icon: "messages",
+    kind: "knowledge",
   },
   read_thread: {
     ...other(
@@ -386,10 +414,12 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
         `${READ[status]} ${textIn(call, "thread") === undefined ? "back in this thread" : thread}`,
     ),
     icon: "messages",
+    kind: "knowledge",
   },
   // Its row is that of the subagent, once there is one.
   delegate: other(
     did(words("Giving a subagent", "Gave a subagent", "Didn't give a subagent", "giving a subagent"), lineOf("title")),
+    "subagent",
   ),
 
   save_attachment: other(
@@ -397,17 +427,20 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
       const path = textIn(call, "path");
       return textIn(call, "name") ?? (path === undefined ? undefined : PosixPath.name(path));
     }),
+    "craft",
   ),
   generate_image: other(
     did(words("Making the image", "Made the image", "Didn't make the image", "making the image"), (call) => {
       const title = lineOf("title")(call);
       return title === undefined ? undefined : `${title}${askedWork(call)}`;
     }),
+    "picture",
   ),
-  see_terminal: { ...other(always("Looked at a terminal")), icon: "terminal" },
+  see_terminal: { ...other(always("Looked at a terminal"), "command"), icon: "terminal" },
   type_in_terminal: {
     ...other(did(words("Typing", "Typed", "Didn't type", "typing"), typedIn)),
     icon: "terminal",
+    kind: "command",
   },
   finish: other(({ status }) => FINISH[status]),
   left_call: other(({ call: { name, arguments: given }, status }) => {
@@ -415,7 +448,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     return call?.tool === "left_call"
       ? `${{ stop: STOP, look: LOOK, mute: MUTE }[call.given.do][status]} ${call.given.call}`
       : undefined;
-  }),
+  }, "wait"),
 };
 
 /** Of tools that are not Loft's own, or not any more: threads from before have them. */
@@ -429,15 +462,16 @@ const OTHERS: Readonly<Record<string, ToolLook>> = {
     did(words("Asking to work on", "Attached", "Didn't attach", "asking to work on"), the("name")),
   ),
   // They are `stop_thread` and `tell_thread` now.
-  stop_subagent: other(always("Stopped a subagent")),
+  stop_subagent: other(always("Stopped a subagent"), "subagent"),
   tell_subagent: other(({ call }) => {
     const message = messageIn(call);
     return message === undefined ? undefined : `Told a subagent: ${message}`;
-  }),
+  }, "agentMessage"),
 };
 
 const OF_SERVER: ToolLook = {
   action: "server",
+  kind: "server",
   icon: "plug",
   details: "server",
   label: ({ call: { name }, status }) => {
@@ -453,7 +487,7 @@ const ofPlugin = (name: string): ToolLook | undefined => {
   const call = pluginCallOf(name);
   return call === undefined
     ? undefined
-    : { action: `plugin ${call.of}`, icon: call.looks.icon, details: "call", label: call.label };
+    : { action: `plugin ${call.of}`, kind: call.kind, icon: call.looks.icon, details: "call", label: call.label };
 };
 
 const looks = new Map([...Object.entries(OWN), ...Object.entries(OTHERS)]);

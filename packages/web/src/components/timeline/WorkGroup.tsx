@@ -6,12 +6,15 @@ import { RowTimestamp } from "@loft/ui/parts";
 import { onResize } from "@loft/ui/onResize";
 import { cn } from "@loft/ui/utils";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { RowIcon } from "@loft/ui/RowIcon";
 import { WorkDetails } from "#/components/timeline/WorkDetails.tsx";
 import { LogButton, LogGroup } from "@loft/ui/LogRow";
 import { WorkRow } from "#/components/timeline/WorkRow.tsx";
 import { TimelineContext } from "#/components/timeline/context.ts";
+import { STEP } from "#/components/view/glide.ts";
+import { MARKED, useMark } from "#/components/view/viewHere.ts";
 import type { RowOf, Work } from "@loft/client/timeline/row";
 
 /** What several calls in a row came to: `Ran 3 commands and changed 2 files`. */
@@ -28,6 +31,24 @@ export function WorkToggle({ row }: { readonly row: RowOf<"work-toggle"> }) {
       label={<span className="block truncate">{row.summary}</span>}
       trailing={<RowTimestamp at={row.at} />}
     />
+  );
+}
+
+/** One of a group, which goes by its own ID as it would by itself. */
+function Step({
+  id,
+  className,
+  children,
+}: {
+  readonly id: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const mark = useMark((ids) => ids.has(id));
+  return (
+    <div data-anchor={id} data-mark={mark} className={cn(STEP, MARKED, className)}>
+      {children}
+    </div>
   );
 }
 
@@ -57,9 +78,9 @@ export function WorkGroup({ id, works }: { readonly id: string; readonly works: 
   }, []);
   if (works.every(({ content }) => content._tag === "Thought")) {
     return works.map((work) => (
-      <div key={work.id} data-anchor={work.id}>
+      <Step key={work.id} id={work.id}>
         <WorkDetails work={work} />
-      </div>
+      </Step>
     ));
   }
   return (
@@ -82,9 +103,9 @@ export function WorkGroup({ id, works }: { readonly id: string; readonly works: 
             }}
           >
             {works.map((work) => (
-              <div key={work.id} data-anchor={work.id} className="min-h-7">
+              <Step key={work.id} id={work.id} className="min-h-7">
                 <WorkRow work={work} />
-              </div>
+              </Step>
             ))}
           </AnchoredScroll>
         </Fold>

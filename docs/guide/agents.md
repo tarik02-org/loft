@@ -53,7 +53,7 @@ An agent can ask you several questions at once, with choices for each. You can a
 
 Some questions don't stop the agent: the card says what it does if you don't answer.
 
-What you answered stays in the thread as your message, with each question quoted above its answer. If you'd rather have one row that opens on the questions and their choices, choose **As a row** under **Settings → Appearance → Answered questions**. This also changes earlier answers.
+What you answered stays in the thread as your message, with each question quoted above its answer. If you'd rather have one row that opens on the questions and their choices, choose **As a row** under **Settings → Thread view → Answered questions**. This also changes earlier answers.
 
 ## Scripts
 

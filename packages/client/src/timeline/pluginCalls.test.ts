@@ -26,6 +26,7 @@ const show = () => {
       plugin: PluginId.make("notes"),
       thing: {
         icon: "book",
+        kind: "knowledge",
         together: (count) => (count === 1 ? "Used its notes" : `Used its notes ${count} times`),
         labels: {
           notes_add: callLabel(callVerbs("Writing down", "Wrote down", "Did not write down", "writing down"), (one) =>

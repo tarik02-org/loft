@@ -50,6 +50,43 @@ export function partsOf(text: string): ReadonlyArray<Part> {
   return [...parts, { start, text: text.slice(start) }];
 }
 
+/** What ends the paragraph before it: a heading, a point of a list, a row of a table, a quote or a fence. */
+const ENDS_BEFORE = /^\s*(?:#{1,6}\s|[-+*]\s|\d{1,9}[.)]\s|\||>|`{3}|~{3})/;
+/** So many lines of code are held back at most, where none of them is empty. */
+const HELD_LINES = 12;
+
+/**
+ * As much of a text that is being written as will stay as it is: whole paragraphs, points of a list and rows of a table.
+ * Of code it is what is before its last empty line, as nobody wants to wait for all of a long one.
+ */
+export function endedOf(text: string): string {
+  const lines = text.split("\n");
+  let ended = 0;
+  let endedLine = 0;
+  let at = 0;
+  let fence: string | undefined;
+  for (const [index, line] of lines.entries()) {
+    const next = at + line.length + 1;
+    // Of the last one nobody knows yet what it will be, but for what it begins with.
+    const isWhole = index < lines.length - 1;
+    const after = fenceAfter(fence, line);
+    const endsHere =
+      fence === undefined ? (isWhole && line.trim() === "") || ENDS_BEFORE.test(line) : line.trim() === "" && isWhole;
+    if (endsHere || (fence !== undefined && index - endedLine >= HELD_LINES)) {
+      ended = at;
+      endedLine = index;
+    }
+    // Right behind it: the end of a fence, and a heading.
+    if (isWhole && ((fence !== undefined && after === undefined) || (fence === undefined && /^#{1,6}\s/.test(line)))) {
+      ended = next;
+      endedLine = index + 1;
+    }
+    fence = after;
+    at = next;
+  }
+  return text.slice(0, ended);
+}
+
 /** A line that is only the beginning of something, such as of a list, a heading or a rule. */
 const BEGINS =
   /^\s*(?:(?:[-+*>]\s*|\d{1,9}[.)]\s+)*(?:[-+*>]|\d{1,9}[.)]?|#{1,6}|`{1,2}|~{1,2}|\[[ xX]?\]?)|[-=*_\s]{2,}|\|)\s*$/;

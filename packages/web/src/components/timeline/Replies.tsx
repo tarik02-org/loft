@@ -6,6 +6,7 @@ import type { ItemHead } from "@loft/domain/Thread";
 import type { Known } from "@loft/domain/Who";
 import { useThreadId } from "@loft/client/thread/longParts";
 import { Markdown } from "@loft/ui/Markdown";
+import type { Streaming } from "@loft/ui/Markdown";
 import { CalledContext, mentionChip } from "@loft/ui/MentionChip";
 import { MentionLink } from "@loft/ui/MentionLink";
 import { within } from "@loft/ui/kept";
@@ -25,7 +26,7 @@ interface SaidTextProps {
   readonly text: string;
   /** None for what is still being said. */
   readonly position: number | undefined;
-  readonly streaming: boolean;
+  readonly streaming: Streaming;
   readonly isBrokenOff: boolean;
   /** Whether all of the text is there. */
   readonly isWhole: boolean;
@@ -34,7 +35,7 @@ interface SaidTextProps {
 /** What an agent wrote, with what of it goes to somebody outside set apart. */
 export function SaidText({ id, text, position, streaming, isBrokenOff, isWhole }: SaidTextProps) {
   const { open } = useContext(TimelineContext);
-  const parts = repliesIn(text, isWhole && !streaming);
+  const parts = repliesIn(text, isWhole && streaming === false);
   const lastReply = parts.findLastIndex(({ _tag }) => _tag === "Reply");
   if (lastReply === -1) {
     return <Markdown text={text} streaming={streaming} isBrokenOff={isBrokenOff} wraps={within(open, id)} />;
@@ -44,8 +45,10 @@ export function SaidText({ id, text, position, streaming, isBrokenOff, isWhole }
     const isLast = index === parts.length - 1;
     const words = (
       <Markdown
-        text={one._tag === "Reply" ? withMentionLinks(one.text, one.isClosed || (isWhole && !streaming)) : one.text}
-        streaming={streaming && isLast}
+        text={
+          one._tag === "Reply" ? withMentionLinks(one.text, one.isClosed || (isWhole && streaming === false)) : one.text
+        }
+        streaming={isLast && streaming}
         isBrokenOff={isBrokenOff && isLast}
         wraps={within(open, `${id} ${one.start}`)}
       />
