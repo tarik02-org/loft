@@ -104,6 +104,19 @@ export function sandboxesOf({ environments, machines, projects, templates, provi
     );
 }
 
+/** In which order each group of the list is. */
+export const SANDBOX_ORDERS = [
+  ["name", "By project"],
+  ["size", "Largest first"],
+] as const;
+export type SandboxOrder = (typeof SANDBOX_ORDERS)[number][0];
+export const inOrder = (all: ReadonlyArray<Sandbox>, order: SandboxOrder): ReadonlyArray<Sandbox> =>
+  order === "name"
+    ? all
+    : all.toSorted(
+        (one, other) => placeOf(one) - placeOf(other) || (other.machine?.takes ?? 0) - (one.machine?.takes ?? 0),
+      );
+
 const UPDATES = [
   { id: "changed", name: "Template has changed" },
   { id: "same", name: "Up to date" },

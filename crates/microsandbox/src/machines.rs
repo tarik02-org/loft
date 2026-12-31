@@ -132,6 +132,8 @@ impl Size {
 
 pub struct Machines<L> {
     pub library: L,
+    /// Where microsandbox has the disk of each, in a folder by its name.
+    disks: PathBuf,
     asleep: PathBuf,
     idle: PathBuf,
     sizes: PathBuf,
@@ -169,6 +171,7 @@ impl<L: Library> Machines<L> {
         }
         Ok(Self {
             library,
+            disks: folder.join("sandboxes"),
             asleep,
             idle,
             sizes,
@@ -358,6 +361,11 @@ impl<L: Library> Machines<L> {
             found.insert(id.to_owned(), state);
         }
         Ok(found)
+    }
+
+    /// How much of the disk one takes, awake or asleep, in bytes.
+    pub fn takes(&self, id: &MachineId) -> u64 {
+        weight(&self.disks.join(name_of(id))) + taken(&self.file(id)).unwrap_or(0)
     }
 
     pub async fn create(&self, new: &NewMachine) -> Result<()> {

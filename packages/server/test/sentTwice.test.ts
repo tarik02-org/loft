@@ -125,6 +125,8 @@ const cases: Readonly<Record<Once, Case | "elsewhere">> = {
       Effect.sync(() => ({ name: "there", target: { _tag: "Ssh", host: "nimbus" }, zones: onlyIn(zone.id) })),
     count: listed("environments.list"),
   },
+  // It is about what becomes of a machine in between: `manyMachines.test.ts`.
+  "machines.changeMany": "elsewhere",
   "machines.create": {
     payload: Effect.fnUntraced(function* () {
       return {

@@ -301,8 +301,10 @@ impl Rpcs for Answers {
     async fn list(&self) -> Result<Having> {
         let all = self.machines.list().await?.into_iter();
         let machines = all.map(|(id, state)| {
+            let id = id.parse().map_err(unavailable)?;
             Ok(Machine {
-                id: id.parse().map_err(unavailable)?,
+                takes: self.machines.takes(&id).try_into().ok(),
+                id,
                 state,
             })
         });

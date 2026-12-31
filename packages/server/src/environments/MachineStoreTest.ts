@@ -41,6 +41,8 @@ export const newMachine = ({ id, spec, projectId, kept, by }: AddMachine, now: n
   tryAt: null,
   archive: null,
   checkouts: null,
+  queued: null,
+  askedBy: null,
   worker: null,
   workerUntil: null,
 });

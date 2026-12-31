@@ -66,6 +66,13 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 - **A thread waits for one thing**, the last that it was refused. The row goes when the agent gets it, is done or was stopped, or when the sandbox or the thread is gone.
 - **A provider that is `away`** stays registered with the reason. Nothing but `destroy` is asked of it, and time stands still for its machines.
 
+**What is asked of many** (`machineQueue.ts`) is noted at each machine as `queued`, so it survives a restart and nobody has to stay on the page. Three are taken at a time, as an archive starts the machine first. A place is free again once the machine is where it should be or has a problem, which the rounds then try again as always.
+
+- **When its turn comes**, a machine is changed as if a person had asked only for this one, by the same rules. The change that begins it also takes it out of the queue, so nothing comes between. If that is refused, the reason stays in `queued`.
+- **Whoever wakes a machine takes it out of the queue.** The person was told that it sleeps, and nobody has looked at the work that is new in it.
+- **The app sends a request again** if the connection was lost before the answer. Each machine keeps the ID of the last request (`asked_by`), so it is asked once, also if it was woken since or Loft was restarted.
+- **An update has a limit on what it may cost.** If the template changes again before the turn, nothing is made anew that wasn't said to be.
+
 An archive has the folders of the machine's spec that are there, encrypted in parts of 8 MB. The bytes go through Loft, so the environment never gets a key to the storage.
 
 **A template that follows a tag** has its image by the digest of the index, which is good for all processors, and beside it the tag of that build if the label `org.opencontainers.image.version` names one. `TemplateImagesLive.ts` asks for the digest alone, by `HEAD`, which Docker Hub counts as no download. What a registry has said is only in memory. If it doesn't answer or refuses the login, the list of updates says that, and not that there is nothing newer.
@@ -87,6 +94,7 @@ The program in `crates/microsandbox` runs sandboxes on a person's server with [m
 - **Loft fetches `msb` and `libkrunfw`** from microsandbox's release, checks them, and passes them on. They aren't in Loft's own files, as `libkrunfw` contains a Linux kernel under the GPL.
 - **Its version** is that of the Loft it was built with. An older one works as long as both speak the same `PROTOCOL`.
 - **Sizes change while a sandbox runs**, as each is started with room for all that its server has: empty places for processors and memory, which cost almost nothing. On Windows only for processors, as memory would be reserved at once. Below what it was started with, and for one from before, it's started anew. `sizes/<name>` says what each was started with, and what one that sleeps gets as it wakes.
+- **What each takes of the disk** is said with each list: a few files per machine are asked for their size, and none is read. An older program doesn't say it.
 - **Access to a private registry** is only in memory while the machine is made. Logins of the server's own user are never used.
 
 It signs in and renews its key like [Loft Link](loft-link.md#how-it-calls).

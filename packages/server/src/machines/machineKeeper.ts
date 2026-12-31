@@ -127,6 +127,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     /** Does what is due, and compares all with what providers have. */
     look: Effect.andThen(round, comparing.compareAll(true)),
     standingOf: comparing.standingOf,
+    takenBy: comparing.takenBy,
     alone: work.alone,
   };
 });
