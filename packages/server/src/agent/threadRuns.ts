@@ -56,9 +56,10 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   /** Hands over what waits, and sees it through. Whoever stored a message has written already that its thread works. */
   const attempt = Effect.fnUntraced(function* (id: Thread.ThreadId, isShown: boolean) {
-    let stops = 0;
+    const stops = yield* sessions.stops(id);
+    let before = 0;
     /** Since before the session was asked for: a person's stop holds what waits, though it was read here before. */
-    const isStopped = () => sessions.stops(id) !== stops;
+    const isStopped = () => stops() !== before;
     yield* withFreshSession(
       id,
       Effect.fnUntraced(function* (session) {
@@ -79,11 +80,11 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       Effect.andThen(
         unlessStopping,
         Effect.sync(() => {
-          stops = sessions.stops(id);
+          before = stops();
         }),
       ),
     );
-  });
+  }, Effect.scoped);
 
   /** Whether the session of a run that failed is as good as before, with all that goes on there. */
   const staysOpen = Effect.fnUntraced(function* (

@@ -18,18 +18,9 @@ runs:
       shell: bash
       run: pnpm install-claude
 
-    # The machine knows the packages of some days ago, and mostly that will do. The manual pages of each would take longer.
-    - name: Install a sandbox, an SSH server and an editor
-      shell: bash
-      run: |
-        sudo rm --force /var/lib/man-db/auto-update
-        install() { sudo apt-get install -qq --no-install-recommends bubblewrap openssh-server vim-tiny; }
-        install || { sudo apt-get update -qq && install; }
-
-    # Ubuntu keeps namespaces from programs that it does not know, and the sandbox is made of them.
-    - name: Allow the sandbox
-      shell: bash
-      run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+    - uses: ./.github/actions/setup-sandbox
+      with:
+        extra: vim-tiny
 
     # Tests bring one of their own, and look whether it is found.
     - name: Take PowerShell away
