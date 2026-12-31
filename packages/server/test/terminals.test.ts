@@ -644,6 +644,11 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("termi
       }).pipe(Effect.provideContext(one));
       const follower = Effect.sync(() => rows.followers.get(id)?.server);
       const before = yield* follower;
+      // What is typed before the shell asks for it is printed twice.
+      yield* Effect.flatMap(Terminals, ({ text }) => text(id)).pipe(
+        Effect.provideContext(one),
+        waitUntil("the shell to ask", (text) => text !== ""),
+      );
       yield* Effect.flatMap(Terminals, ({ write }) => write(id, typed(`echo typed > ${here.cwd}/log\r`))).pipe(
         Effect.provideContext(other),
       );
