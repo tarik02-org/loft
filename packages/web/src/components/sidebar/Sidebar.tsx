@@ -48,6 +48,7 @@ import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
 import { needsPerson } from "@loft/client/timeline/awaited";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
 import { useShownZone } from "@loft/client/finding/shownZone";
+import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
@@ -114,7 +115,8 @@ export function Sidebar() {
             <AppRows within={pages} />
           </div>
           <Projects />
-          <div className="p-2">
+          <div className="space-y-1.5 p-2">
+            <ResumeTourChip />
             <SettingsLink
               section={ALL_SETTINGS}
               title={withKeys("Settings", labelOf("settings.open"))}

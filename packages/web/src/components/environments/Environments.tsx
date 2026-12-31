@@ -159,78 +159,80 @@ function Environments() {
   return (
     <VitalsContext value={vitals}>
       <WaitingComputers />
-      <Things
-        id={null}
-        title="Environments"
-        description="Where agents run commands and find files."
-        learnMore="Your servers and computers, and sandboxes that Loft makes from templates. A sandbox sleeps when nothing runs in it, and wakes for the next command."
-        first={<ThisComputer />}
-        last={sandboxes > 0 && <ToSandboxes count={sandboxes} />}
-        empty={sandboxes > 0 ? "No servers or computers yet." : "No environments yet."}
-        // Once there are sandboxes, others are made beside these.
-        ways={[...(sandboxes === 0 ? newSandboxes : []), "separator", ...wayEntries(setAdding)]}
-        things={environments.filter((one) => isShownIn(zone, one.zones) && !isSandbox(one))}
-        keyOf={({ id }) => id}
-        nameOf={({ name }) => name}
-        detail={(environment) =>
-          [
-            ...reachedBy(environment),
-            ...whereOf(lists, refOf(ENV, environment.name)),
-            ...zonesInRow(environment.zones, zones),
-            describeVisits(visits, environment),
-          ]
-            .filter((part) => part !== "")
-            .join(" · ")
-        }
-        wordsOf={({ name }) => refOf(ENV, name)}
-        iconOf={({ target }) => (target._tag === "Computer" ? LaptopIcon : ServerIcon)}
-        state={(environment) => (
-          <>
-            {stateOf(environment)}
-            <VitalsLine of={environment.isTurnedOff === true ? undefined : environment.id} />
-          </>
-        )}
-        entries={(environment) => [
-          environment.target._tag === "Computer" && {
-            label: "Change…",
-            icon: PencilIcon,
-            onSelect: () => {
-              setChanging(environment);
-            },
-          },
-          computerOf(environment)?.state === "Connected" && {
-            label: "New key…",
-            icon: KeyRoundIcon,
-            onSelect: () => {
-              setRenewing(environment);
-            },
-          },
-          environment.target._tag === "Ssh" &&
-            // The key of one that follows a host is looked at there.
-            environment.target.follows === undefined &&
-            environment.isTurnedOff !== true && {
-              label: "Check key and connection…",
-              icon: ShieldQuestionIcon,
+      <div data-onboarding-target="environments">
+        <Things
+          id={null}
+          title="Environments"
+          description="Where agents run commands and find files."
+          learnMore="Your servers and computers, and sandboxes that Loft makes from templates. A sandbox sleeps when nothing runs in it, and wakes for the next command."
+          first={<ThisComputer />}
+          last={sandboxes > 0 && <ToSandboxes count={sandboxes} />}
+          empty={sandboxes > 0 ? "No servers or computers yet." : "No environments yet."}
+          // Once there are sandboxes, others are made beside these.
+          ways={[...(sandboxes === 0 ? newSandboxes : []), "separator", ...wayEntries(setAdding)]}
+          things={environments.filter((one) => isShownIn(zone, one.zones) && !isSandbox(one))}
+          keyOf={({ id }) => id}
+          nameOf={({ name }) => name}
+          detail={(environment) =>
+            [
+              ...reachedBy(environment),
+              ...whereOf(lists, refOf(ENV, environment.name)),
+              ...zonesInRow(environment.zones, zones),
+              describeVisits(visits, environment),
+            ]
+              .filter((part) => part !== "")
+              .join(" · ")
+          }
+          wordsOf={({ name }) => refOf(ENV, name)}
+          iconOf={({ target }) => (target._tag === "Computer" ? LaptopIcon : ServerIcon)}
+          state={(environment) => (
+            <>
+              {stateOf(environment)}
+              <VitalsLine of={environment.isTurnedOff === true ? undefined : environment.id} />
+            </>
+          )}
+          entries={(environment) => [
+            environment.target._tag === "Computer" && {
+              label: "Change…",
+              icon: PencilIcon,
               onSelect: () => {
-                setTrusting(environment);
+                setChanging(environment);
               },
             },
-          ...placeEntries({ environment }),
-          // A computer has a rest of its own: it is paused.
-          environment.target._tag === "Ssh" && turning(environment.id),
-        ]}
-        opens={({ target }) => (target._tag === "Computer" ? "look" : "change")}
-        isLasting={({ target, isTurnedOff }) => target._tag === "Local" && isTurnedOff !== true}
-        dialog={(environment, onClose) => {
-          const computer = environment === undefined ? undefined : computerOf(environment);
-          return environment !== undefined && computer !== undefined ? (
-            <ComputerDialog environment={environment} computer={computer} onClose={onClose} />
-          ) : (
-            <EnvironmentDialog {...(environment === undefined ? {} : { environment })} onClose={onClose} />
-          );
-        }}
-        removal={(environment, onClose) => <RemoveEnvironmentDialog environment={environment} onClose={onClose} />}
-      />
+            computerOf(environment)?.state === "Connected" && {
+              label: "New key…",
+              icon: KeyRoundIcon,
+              onSelect: () => {
+                setRenewing(environment);
+              },
+            },
+            environment.target._tag === "Ssh" &&
+              // The key of one that follows a host is looked at there.
+              environment.target.follows === undefined &&
+              environment.isTurnedOff !== true && {
+                label: "Check key and connection…",
+                icon: ShieldQuestionIcon,
+                onSelect: () => {
+                  setTrusting(environment);
+                },
+              },
+            ...placeEntries({ environment }),
+            // A computer has a rest of its own: it is paused.
+            environment.target._tag === "Ssh" && turning(environment.id),
+          ]}
+          opens={({ target }) => (target._tag === "Computer" ? "look" : "change")}
+          isLasting={({ target, isTurnedOff }) => target._tag === "Local" && isTurnedOff !== true}
+          dialog={(environment, onClose) => {
+            const computer = environment === undefined ? undefined : computerOf(environment);
+            return environment !== undefined && computer !== undefined ? (
+              <ComputerDialog environment={environment} computer={computer} onClose={onClose} />
+            ) : (
+              <EnvironmentDialog {...(environment === undefined ? {} : { environment })} onClose={onClose} />
+            );
+          }}
+          removal={(environment, onClose) => <RemoveEnvironmentDialog environment={environment} onClose={onClose} />}
+        />
+      </div>
       <DialogPresence>
         {adding === undefined ? undefined : (
           <NewEnvironmentDialog

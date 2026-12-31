@@ -14,7 +14,7 @@ import { useNewThread } from "@loft/client/drafts/useNewThread";
 import { MESSAGE } from "@loft/client/drafts/threadDrafts";
 import { useOtherThread } from "@loft/client/drafts/useThreadDrafts";
 import { BookmarkIcon, BoxesIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { InDraft } from "@loft/client/drafts/InDraft";
@@ -33,6 +33,8 @@ import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { PhoneTour } from "#/components/onboarding/state.ts";
+import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { NewHead } from "#/components/phone/NewHead.tsx";
@@ -177,6 +179,7 @@ function StartPage({
   const leavingMessage = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLDivElement>(null);
+  const tour = useContext(PhoneTour);
   const composer = useRef<Pick<EditorHandle, "element">>(null);
   const [leaving, setLeaving] = useState<Sent>();
   const isPhone = useIsPhone();
@@ -187,6 +190,8 @@ function StartPage({
       className={isPhone ? "flex size-full min-h-0 flex-col" : "m-auto w-full px-(--workspace-gutter) pb-28"}
     >
       {isPhone && isWithoutTabs && <NewHead draft={id} />}
+      {isPhone && isWithoutTabs && <ResumeTourChip className="mx-3 mt-2" />}
+      {isPhone && tour}
       {leaving !== undefined && (
         <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
       )}
@@ -196,6 +201,7 @@ function StartPage({
       </h1>
       <div
         ref={field}
+        data-onboarding-target="composer"
         inert={isStarting}
         className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
       >

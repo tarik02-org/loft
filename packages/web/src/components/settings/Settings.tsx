@@ -1,3 +1,4 @@
+import { SettingsTour } from "#/components/onboarding/state.ts";
 import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { Group, Page } from "#/components/settings/pages.ts";
@@ -8,7 +9,7 @@ import { UnsavedAsked, useDialogPresence } from "@loft/ui/dialogs";
 import { UnsavedContext, useUnsavedWithin } from "@loft/ui/unsaved";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { cn } from "@loft/ui/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -134,6 +135,7 @@ export function SettingsWindow({
   const isList = section === ALL_SETTINGS;
   const openSettings = useOpenSettings();
   const openProject = useOpenProjectSettings();
+  const tour = useContext(SettingsTour);
   const popup = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const [visit, setVisit] = useState(0);
@@ -299,6 +301,7 @@ export function SettingsWindow({
               </LeavingContext>
               <UnsavedAsked />
             </UnsavedContext>
+            {project === undefined && tour}
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>

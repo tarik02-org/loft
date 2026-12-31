@@ -56,6 +56,7 @@ import { SettingsToCome } from "#/components/settings/SettingsToCome.tsx";
 import { movedTo } from "#/components/settings/movedTo.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { Frame } from "#/components/frame/Frame.tsx";
+import { Onboarding } from "#/components/onboarding/Onboarding.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { followSteps } from "#/components/frame/steps.ts";
@@ -161,14 +162,16 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
         <ListsHeld>
           <PluginsRunning>
             <CommandsRunning>
-              <ProjectDialogs>
-                <Frame>
-                  <Outlet />
-                  <Docks />
-                </Frame>
-                <KeptTabs />
-              </ProjectDialogs>
-              <SettingsOverPage />
+              <Onboarding>
+                <ProjectDialogs>
+                  <Frame>
+                    <Outlet />
+                    <Docks />
+                  </Frame>
+                  <KeptTabs />
+                </ProjectDialogs>
+                <SettingsOverPage />
+              </Onboarding>
               <WaysHeld />
               <UnsavedAsked />
               <SignInBeside />

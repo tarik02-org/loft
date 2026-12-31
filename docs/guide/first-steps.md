@@ -8,6 +8,8 @@ If Loft is on your own computer, the desktop app signs you in, and you can go on
 
 Add a passkey in **Settings → Sign-in**, and you won't type that password often. A passkey belongs to the address you made it on: one made on `localhost` isn't offered on your public address.
 
+On a new Loft, choose the plugins you want. Switches and presets take effect immediately. **Start guided tour** points out where to add a model, connect an environment and start a thread. Skip at any time and choose **Resume setup tour** above Settings (on a phone, on Threads or New). The × on that reminder dismisses it for good.
+
 ## 2. Add a model provider
 
 In **Settings → Models**, add where your models come from: an API key of Anthropic, OpenAI or a gateway. A thread can also run in your own Claude Code, OpenCode or Antigravity on a server ([how](models.md#use-claude-code-opencode-or-antigravity)).

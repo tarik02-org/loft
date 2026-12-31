@@ -1,3 +1,4 @@
+import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { offerOf } from "@loft/client/commands/offers";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import { homesIn, SETTLED, SNOOZED } from "@loft/client/projects/homes";
@@ -109,6 +110,7 @@ export function ThreadsPage() {
                   <SearchIcon className="size-5" />
                 </Button>
               </header>
+              <ResumeTourChip className="mx-2 mb-2" />
               <Chips narrowing={narrowing} onSelect={begin} />
               {waiting.length > 0 && (
                 <Section title="Needs you">
@@ -153,6 +155,7 @@ export function ThreadsPage() {
                   {isAll ? "None" : "All"}
                 </Button>
               </header>
+              <ResumeTourChip className="mx-2 mb-2" />
               {pinned.length > 0 && (
                 <Section title="Pinned">
                   <Choosing branches={pinned} now={now} />
