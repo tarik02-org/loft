@@ -49,7 +49,8 @@ const press = (found: HTMLElement | null | undefined) => {
     found?.click();
   });
 };
-const image = () => dialog()?.querySelector<HTMLInputElement>("input[name=image]") ?? undefined;
+const inputOf = (name: string) => dialog()?.querySelector<HTMLInputElement>(`input[name="${name}"]`) ?? undefined;
+const image = () => inputOf("image");
 const follow = () => dialog()?.querySelector<HTMLElement>("label:has([role=switch])");
 const openTemplate = async () => {
   await app.until("the template", () => document.querySelector('[data-setting="box"]') !== null);
@@ -85,4 +86,18 @@ it("has a template follow the tag of its image, shows the build it has, and stay
   const said = await save();
   expect(said).toMatchObject({ image: PINNED });
   expect(said).not.toHaveProperty("followsTag");
+});
+
+it("keeps how far agents may grow its sandboxes, and shows that again", async () => {
+  await openTemplate();
+  const memory = inputOf("most-memory");
+  if (memory === undefined) {
+    throw new Error("There is no field for it");
+  }
+  flushSync(() => {
+    typeInto(memory, "8");
+  });
+  expect(await save()).toMatchObject({ memoryMb: 2048, growsTo: { memoryMb: 8192 } });
+  await openTemplate();
+  expect([inputOf("most-cpus")?.value, inputOf("most-memory")?.value]).toEqual(["", "8"]);
 });

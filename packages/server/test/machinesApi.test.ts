@@ -47,6 +47,9 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
       headers,
       body: { tag: "machines.createTemplate", payload: { ...wanted, name: "other", image: "--privileged" } },
     });
+    const small = yield* Effect.flip(
+      loft["machines.createTemplate"]({ ...wanted, name: "small", growsTo: { cpus: 2, memoryMb: 256 } }),
+    );
     const made = yield* loft["machines.create"]({ templateId: template.id, projectId: null });
     const awake = yield* until("hot");
     const { id: environmentId, ...saved } = made;
@@ -71,6 +74,7 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
     expect(twice).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
     expect(JSON.parse(wrong.text)).toMatchObject({ exit: { _tag: "Failure" } });
     expect(wrong.text).toContain("image");
+    expect(small).toMatchObject({ _tag: "Rejected", detail: expect.stringContaining("less memory than it has") });
     expect(made.name).toMatch(/^node-[0-9a-f]{4}$/);
     // Nobody's thread would take it along.
     expect(awake).toMatchObject({ state: "hot", wanted: "hot", kept: true, keepsPrograms: true });

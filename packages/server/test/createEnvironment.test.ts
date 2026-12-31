@@ -141,6 +141,22 @@ layer(
     ),
   );
 
+  it.effect("tells the agent how far a template and what was made of it may grow without asking", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { of } = yield* chat();
+        const { id: zoneId } = yield* zone;
+        const { id: projectId } = yield* projectIn(zoneId);
+        const box = yield* template(of, [zoneId], { growsTo: { cpus: 4, memoryMb: 8192 } });
+        const { name } = yield* (yield* Machines).create({ templateId: box.id, projectId });
+        const told = yield* describeMade(projectId, yield* (yield* Projects).equipped(projectId));
+        const growth = "up to 4 CPU and 8 GB of memory without asking";
+        expect(told).toContain(`${name} (keeps \`~/work\`; ${growth})`);
+        expect(told).toContain(`${box.name} (debian, 1 CPU, 512 MB, ${growth})`);
+      }),
+    ),
+  );
+
   it.effect("tells the agent why a machine was not made, and leaves none behind", () =>
     onServer(
       Effect.gen(function* () {

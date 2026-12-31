@@ -41,7 +41,17 @@ The next command wakes a sandbox. To keep it, choose **Keep awake** for a while 
 
 **If its template has changed**, its row has a mark. A sandbox stays as it is until you choose **Update to the template…** in its menu. For another image or setup script, it's made anew: only the folders to archive stay, both those it had and those the template names now, and the dialog says so before. If only the folders have changed, nothing is made anew: its next archive takes the new ones. Loft doesn't create them in it, so do that yourself if they aren't there. What you changed of this one sandbox, such as its memory, stays too.
 
-**Agents can ask for both**, for a sandbox of their thread: more memory when a build runs out, or the newest template. You get a card with the numbers, as for other risky things. If it would stop what another thread or you run there, the agent has to say that it means it, and the card shows that.
+**Agents can ask for both**, for a sandbox of their thread: more memory when a build runs out, or the newest template. You get a card with the numbers, as for other risky things, unless the template lets them [grow it without asking](#let-agents-grow-a-sandbox). If it would stop what another thread or you run there, the agent has to say that it means it, and the card shows that.
+
+### Let agents grow a sandbox
+
+To be asked less, enter in the template under **Agents can grow it to** how many processors and how much memory and disk they may give a sandbox by themselves. Up to there, they don't ask you, and they know that from the start. You still get a card
+
+- for more than that, and for anything you left empty,
+- if the sandbox has to restart, or is to get what its template says by now,
+- wherever you'd be asked [about a new sandbox](permissions.md#levels) from this template, such as on **Ask first**, or while somebody else is involved.
+
+A rule for **Change sandboxes** counts before this. What you enter holds at once, also for sandboxes that are there already, until you delete the template.
 
 ### Find a sandbox
 

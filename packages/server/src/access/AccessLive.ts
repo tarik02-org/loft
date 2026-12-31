@@ -362,8 +362,19 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     intended: Meant,
     { hear, isPersonsAlone, toolWords }: Heard,
   ) {
-    const { kind, target, of, place, isAnswer = false, isOwnLook = isAnswer, isNeverInSandbox, installs } = intended;
-    const usual = isAnswer ? "allow" : intended.usual;
+    const {
+      kind,
+      target,
+      of,
+      place,
+      isAnswer = false,
+      isOwnLook = isAnswer,
+      isNeverInSandbox,
+      installs,
+      like,
+    } = intended;
+    const isAsLike = like !== undefined && hear(chainOf(like)).word === "allow";
+    const usual = isAnswer || isAsLike ? "allow" : intended.usual;
     const isAlwaysAsked = intended.isAlwaysAsked === true || (installs !== undefined && !isPersonsAlone);
     const [itself, ...wider] = chainOf({ kind, target }, of === undefined ? undefined : asSaid(toolWords, of));
     const chain: Chain = [itself, ...(isOwnLook ? wider.filter(({ _tag }) => _tag !== "Tools") : wider)];
