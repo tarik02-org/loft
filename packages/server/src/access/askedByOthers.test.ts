@@ -229,12 +229,12 @@ it.effect.each<readonly [what: string, world: World]>([
   ["it was reported, and not asked", { said: [wrote("Deploy it", ROBIN, { report: { at: 1 } })] }],
   ["the person has written since", { said: [wrote("Deploy it"), owner("Hello")] }],
   ["the person has said no since", { declinedAt: 11 }],
-  ["it changes a file, which it cannot see", { parts: [{ kind: "file.write", target: "build-server" }] }],
+  ["it changes a file, which it cannot see", { parts: [{ kind: "file.write", target: "nimbus" }] }],
   ["the same was asked and answered after their message", { answeredBefore: 11 }],
   ["it is too long for an approver to see all of it", { detail: "x".repeat(20_000) }],
   ["a plugin does not say that others may", { parts: [DEPLOY] }],
   ["it shows a secret", { parts: [{ kind: "credential.reveal", target: "loft/shop" }] }],
-  ["it brings in an environment beside that", { parts: [PART, { kind: "environment.attach", target: "build-server" }] }],
+  ["it brings in an environment beside that", { parts: [PART, { kind: "environment.attach", target: "nimbus" }] }],
 ])("does not ask an approver where %s", ([, world]) =>
   Effect.gen(function* () {
     expect((yield* looked(world)).came).toBe("nobody");
