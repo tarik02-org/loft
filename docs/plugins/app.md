@@ -8,7 +8,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `TabKinds`                                                          | a kind of tab                                                            |
 | `Entries`                                                           | something to do in the menu of a project, thread, message, file or place |
 | `Commands`                                                          | a command with keys, and a `/word`                                       |
-| `Blocks`                                                            | something drawn beside a thread, on a project's page or over the app     |
+| `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
 | `Connections`                                                       | an account or server, under **Connections** in Settings                  |
@@ -78,7 +78,7 @@ function LaunchesWaiting({ children }: ComponentProps<WaitingCount>) {
 
 - **`Count`** of a page draws a number beside it in the list of the settings, too, for what waits for the person there.
 - **A setting for each zone and project** is one of `PlaceOptions`. Loft resolves it like all others, and your server half reads it with `option` of `Projects`.
-- **A section on a project's page** is a block `at: "project"`.
+- **A section in Project settings → Work** is a block `at: "project"` after Events, or `at: "project.byItself"` before it.
 - **A row beside a thread** is a `GlanceRow` in a block `at: "glance"`. With `onCarry={carrying(mention)}` from `@loft/plugin/kit/carried` it can be dragged into a message, for a kind that you have in `Mentions`.
 
 ## Tabs

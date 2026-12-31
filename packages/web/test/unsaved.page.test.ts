@@ -43,7 +43,7 @@ const type = async (name: string, text: string) => {
 /** The settings of a project, from a thread of another one: a step further, as the router counts them. */
 const openProjectSettings = async () => {
   await app.open("Charts");
-  window.history.pushState({ __TSR_index: 1 }, "", `${about}?view=settings`);
+  window.history.pushState({ __TSR_index: 1 }, "", `${about}?view=settings&row=part:instructions`);
   await app.until("the settings of the project", () => field("Instructions") !== undefined);
 };
 /** Presses the row of the thread in the sidebar. */
@@ -106,13 +106,14 @@ it("stays where it could not be saved, with what was typed", async () => {
 
 it("asks before a form is closed by its cross or a key, and not by its own button", async () => {
   await openProjectSettings();
+  await app.touch("Where it works");
   const openForm = async () => {
     await app.press("Add to Repositories");
     await app.until("the form", () => field("Address") !== undefined);
   };
   await openForm();
   app.key("Escape", { on: field("Address") ?? null });
-  await app.until("the form to be closed", () => top() === undefined);
+  await app.until("the form to be closed", () => field("Address") === undefined);
   await openForm();
   await type("Address", "https://github.com/acme/tides");
   app.key("Escape", { on: field("Address") ?? null });
@@ -120,11 +121,11 @@ it("asks before a form is closed by its cross or a key, and not by its own butto
   expect(field("Address")?.value).toBe("https://github.com/acme/tides");
   app.key("Escape", { on: field("Address") ?? null });
   await answer("Don't save");
-  await app.until("the form to be closed", () => top() === undefined);
+  await app.until("the form to be closed", () => field("Address") === undefined);
   await openForm();
   await type("Address", "https://github.com/acme/tides");
   await app.press("Cancel");
-  await app.until("the form to be closed", () => top() === undefined);
+  await app.until("the form to be closed", () => field("Address") === undefined);
 });
 
 it("saves a field of the settings as they are closed, and asks nobody", async () => {

@@ -21,20 +21,14 @@ const app = await openApp(["Harbour"], (server) => {
 const goTo = (path: string) => {
   window.history.pushState(null, "", path);
 };
-const dialog = () => oneHere("[role=dialog]");
+const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 const field = () => dialog()?.querySelector<HTMLInputElement>("input[name=name]") ?? null;
 const asksFor = (title: string) => app.until(title, () => dialog()?.querySelector("h2")?.textContent === title);
 const taken = () => dialog()?.textContent.includes("There is one with this name already") === true;
 const made = () => app.server.asked("projects.create").at(-1);
-/** The page of a project, by its heading, without anything over it. */
+/** The project dialog, without the form over it. */
 const comesToPageOf = (name: string) =>
-  app.until(
-    `the page of ${name}`,
-    () =>
-      dialog() === null &&
-      document.querySelector("main h1")?.textContent === name &&
-      window.location.pathname.endsWith("/about"),
-  );
+  app.until(`the page of ${name}`, () => dialog()?.getAttribute("aria-label") === `Project settings: ${name}`);
 
 it("is made by its name with Enter, in the zone that is chosen, and shows its page with nothing in it", async () => {
   await app.open("Harbour");
@@ -50,7 +44,7 @@ it("is made by its name with Enter, in the zone that is chosen, and shows its pa
   field()?.form?.requestSubmit();
   await comesToPageOf("Buoys");
   expect(made()).toMatchObject({ parentId: null, name: "Buoys", zoneId: PERSONAL, settings: {} });
-  await app.sees("No threads yet.");
+  await app.until("no threads yet", () => dialog()?.textContent.includes("No threads yet.") === true);
   await app.until(
     "its row in the sidebar",
     () => document.querySelector("nav[aria-label=Projects]")?.textContent.includes("Buoys") === true,
@@ -62,11 +56,11 @@ it("is made by its name with Enter, in the zone that is chosen, and shows its pa
 });
 
 it("is inside of the project where it was asked for, in the zone of that, and says that a name is taken", async () => {
-  goTo(`/projects/${encodeURIComponent(HARBOUR)}/about`);
+  goTo(`/projects/${encodeURIComponent(HARBOUR)}/about?view=settings`);
   await app.press("New project inside");
   await asksFor("New project");
   expect(oneHere("[role=dialog] [aria-label='In: Harbour']")).not.toBeNull();
-  expect(oneHere("[role=dialog] [aria-label=Zone]")).toBeNull();
+  expect(dialog()?.querySelector("[aria-label=Zone]")).toBeNull();
   await app.fill("Name", "Moorings");
   expect(taken()).toBe(false);
   await app.fill("Name", "harbour ");
