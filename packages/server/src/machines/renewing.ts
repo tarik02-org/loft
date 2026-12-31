@@ -11,10 +11,13 @@ import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
 import { AFRESH } from "./machineSteps.ts";
+import type { StillWaits } from "./machineQueue.ts";
 import type { Resizing } from "./resizing.ts";
 import { checkRoom } from "./room.ts";
 
 const COSTS: ReadonlyArray<RenewCost> = ["live", "restart", "anew"];
+/** Whether nothing was done, as it costs more than it may. */
+export const isTooMuch = (cost: RenewCost, may: RenewCost) => COSTS.indexOf(cost) > COSTS.indexOf(may);
 /** Without the name of the template, and its zones. */
 const specIn = Schema.decodeUnknownSync(MachineSpec);
 
@@ -29,6 +32,7 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
     record: MachineRecord,
     template: Template,
     { may }: RenewMachine,
+    isStill: StillWaits = () => true,
   ): Effect.fn.Return<RenewCost, Rejected> {
     const { id, name, ref } = record;
     const fromTemplate = specIn(template);
@@ -43,14 +47,14 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
     const isMade = ref !== null;
     const cost: RenewCost =
       isAnew && isMade ? "anew" : isMade ? yield* resize(record, provider, { size: sizeOf(spec), may: "ask" }) : "live";
-    if (may === "ask" || COSTS.indexOf(cost) > COSTS.indexOf(may)) {
+    if (may === "ask" || isTooMuch(cost, may)) {
       return cost;
     }
     if (cost !== "anew" && isMade) {
       yield* resize(record, provider, { size: sizeOf(spec), may: cost });
     }
     const isDone = yield* records.change(id, (now) => {
-      if (now.wanted === "deleted" || (now.ref !== null) !== isMade) {
+      if (!isStill(now) || now.wanted === "deleted" || (now.ref !== null) !== isMade) {
         return undefined;
       }
       // What it is by now may be more than was read before.
@@ -58,11 +62,12 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
       return cost === "anew"
         ? {
             ...AFRESH,
+            queued: null,
             wanted: "archived",
             renewing: { spec: latest, fromTemplate, wakes: now.wanted === "hot" },
           }
         : // One that could not be made before may be by this.
-          { spec: latest, fromTemplate, ...(isMade ? {} : AFRESH) };
+          { spec: latest, fromTemplate, queued: null, ...(isMade ? {} : AFRESH) };
     });
     if (!isDone) {
       return yield* new Rejected({ reason: "InUse", detail: `${name} is changing right now. Try again soon` });

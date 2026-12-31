@@ -6,6 +6,7 @@ import { made } from "./newId.ts";
 import { Environment, EnvironmentId } from "./Environment.ts";
 import { NotFound, Rejected } from "./error.ts";
 import {
+  ChangeMany,
   ShownProvider,
   Machine,
   NewMachine,
@@ -44,6 +45,10 @@ export class MachineRpcs extends RpcGroup.make(
   }),
   /** With all that is in it, and its archive. */
   Rpc.make("remove", { payload: one, error: NotFound }),
+  /** Answers once it is noted. Why one was not changed stands in `queued` of that one. */
+  Rpc.make("changeMany", { payload: { ...made, ...ChangeMany.fields } }),
+  /** What has not begun does not begin any more, and why others were not changed is forgotten. */
+  Rpc.make("stopMany", { payload: { environmentIds: Schema.Array(EnvironmentId) } }),
   Rpc.make("providers", { success: Schema.Array(ShownProvider) }),
   Rpc.make("templates", { success: Schema.Array(Template) }),
   Rpc.make("createTemplate", {

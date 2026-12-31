@@ -77,7 +77,12 @@ export type Program = typeof Program.Type;
 const MachineState = Schema.Literals(["awake", "asleep", "stopped"]).annotate({ identifier: "MachineState" });
 type MachineState = typeof MachineState.Type;
 
-const Machine = Schema.Struct({ id: MachineId, state: MachineState }).annotate({ identifier: "Machine" });
+const Machine = Schema.Struct({
+  id: MachineId,
+  state: MachineState,
+  /** How much of the disk it takes, in bytes. An older program does not say it. */
+  takes: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+}).annotate({ identifier: "Machine" });
 type Machine = typeof Machine.Type;
 
 /** What a server has of this Loft. */

@@ -21,7 +21,7 @@ Loft is your own server where agents work for you, with an app to talk to them: 
 
 - Agents run with Pi, on models from the providers you add, or in a Claude Code, OpenCode or Antigravity on your server, which you sign in to from the settings.
 - You choose the model, how much it thinks and how much context it gets, for a thread, a project or everywhere. If a provider fails, the next one takes over, and the page Usage shows what is left of your plan.
-- Agents can give work to subagents, start threads and projects, and write scripts that call their tools. What you or others said goes along as a quotation with its files, there and back, and in answers and questions too: with who said it, where and when. With your next message, an agent knows what you have merged, closed or settled meanwhile. You set how many threads and projects of one agent work at the same time. Others wait for their turn.
+- Agents can give work to subagents, start threads and projects, and write scripts that call their tools. What you or others said goes along as a quotation with its files, there and back, and in answers and questions too: with who said it, where and when. With your next message, an agent knows what you have merged, closed or settled meanwhile, and after a break how long it was and what time it is. You set how many threads and projects of one agent work at the same time. Others wait for their turn.
 - Agents report what gets in their way in Loft. You answer it on the page Problems, or have an agent go through it, and the next one that meets the same knows.
 - They use terminals like you do, including REPLs, menus and editors, in Bash or in any other shell that is there, such as PowerShell on Windows. You choose the shell of your own terminals. Your passwords stay hidden from them, and you hear within seconds when a command waits for you to type.
 - Skills come from Git repositories, MCP servers or you. Agents remember facts for a project, a repository, a zone or everywhere.
@@ -36,7 +36,7 @@ Loft is your own server where agents work for you, with an app to talk to them: 
 - Clone a repository into any folder you choose, from your accounts or any address.
 - Agents clone, pull and push with your account, without seeing its token. You are asked before they push to the main branch, replace commits or delete a branch.
 - Loft also connects to your SSH hosts, with a terminal and their files, and installs nothing there. Agents follow your rules on them.
-- A page has all sandboxes, by their projects, with a search and filters.
+- A page has all sandboxes, by their projects, with a search and filters. It shows how much room each takes, and archives, deletes or updates many at once.
 - You and your agents share the same browsers. They run on an Aperture server, and can use a proxy or one of your computers to reach the internet. Loft fills in logins, so agents never see passwords.
 - Portal gives a dev server its own address, for you, anyone with the link, or everyone. It needs a domain.
 

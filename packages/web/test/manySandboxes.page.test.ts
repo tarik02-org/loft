@@ -1,0 +1,232 @@
+import { openApp } from "./app.ts";
+import { typeInto } from "./draw.ts";
+
+import { EnvironmentId, EnvironmentName } from "@loft/domain/Environment";
+import type { Machine } from "@loft/domain/Machine";
+import { ProjectId } from "@loft/domain/Project";
+import { ProviderId, TemplateId, TemplateName } from "@loft/domain/Template";
+import type { Template } from "@loft/domain/Template";
+import { ALL_ZONES } from "@loft/domain/Zones";
+import { flushSync } from "react-dom";
+import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
+
+// Choosing several sandboxes on their page, and what is said and asked before something is done to them.
+
+const GB = 1024 ** 3;
+const template: Template = {
+  provider: ProviderId.make("microsandbox:1"),
+  image: "node:26",
+  cpus: 2,
+  memoryMb: 2048,
+  setup: "",
+  folders: ["~/work"],
+  retention: {},
+  id: TemplateId.make("node"),
+  name: TemplateName.make("node"),
+  zones: ALL_ZONES,
+};
+const { id: _id, name: _name, zones: _zones, ...spec } = template;
+const machineOf = (name: string, change: Partial<Machine> = {}): Machine => ({
+  environmentId: EnvironmentId.make(`id-${name}`),
+  spec,
+  projectId: ProjectId.make("project of tides"),
+  kept: false,
+  state: "cold",
+  wanted: "cold",
+  keepsPrograms: true,
+  isAway: false,
+  problem: null,
+  heldUntil: null,
+  archive: null,
+  next: null,
+  unsaved: [],
+  takes: GB,
+  ...change,
+});
+const FIRST: ReadonlyArray<Machine> = [
+  machineOf("node-1", { state: "hot", wanted: "hot" }),
+  machineOf("node-2", { unsaved: [{ path: "~/work/app", hasChanges: false, unpushed: 1 }] }),
+  machineOf("node-3", { takes: 37 * GB }),
+  machineOf("node-4"),
+  machineOf("node-5", { state: "archived", wanted: "archived" }),
+];
+let all = FIRST;
+const asked: Array<unknown> = [];
+
+let app: Awaited<ReturnType<typeof openApp>>;
+const tell = () => {
+  app.server.tell("changes.watch", [["machines", "environments"]]);
+};
+beforeAll(async () => {
+  app = await openApp(["tides"], (loft) => {
+    loft.answer("computers.waiting", () => []);
+    loft.answer("environments.vitals", () => [[]]);
+    loft.answer("environments.list", () =>
+      all.map(({ environmentId }) => ({
+        id: environmentId,
+        name: EnvironmentName.make(environmentId.slice(3)),
+        target: { _tag: "Made", templateId: template.id },
+        zones: ALL_ZONES,
+      })),
+    );
+    loft.answer("machines.list", () => all);
+    loft.answer("machines.templates", () => [template]);
+    loft.answer("machines.providers", () => []);
+    loft.answer("machines.changeMany", (change) => {
+      asked.push(change);
+      const { environmentIds, to } = change;
+      all = all.map((one) =>
+        environmentIds.includes(one.environmentId) && to !== "kept" && to !== "released"
+          ? { ...one, queued: { to, refused: null } }
+          : one,
+      );
+    });
+    loft.answer("machines.stopMany", ({ environmentIds }) => {
+      all = all.map(({ queued, ...one }) =>
+        queued === undefined || environmentIds.includes(one.environmentId) ? one : { ...one, queued },
+      );
+    });
+  });
+  window.history.pushState(null, "", "/sandboxes");
+  await app.until("the list", () => rowOf("node-1") !== null);
+});
+beforeEach(async () => {
+  asked.length = 0;
+  const clear = document.querySelector<HTMLElement>("[aria-label='Clear selection']");
+  flushSync(() => {
+    clear?.click();
+  });
+  all = FIRST;
+  tell();
+  await app.until("the first list", () => rowOf("node-3") !== null && !bar().includes("waiting"));
+});
+
+const rowOf = (name: string) => document.querySelector<HTMLElement>(`main [data-setting="id-${name}"]`);
+const bodyOf = (name: string) => rowOf(name)?.querySelector<HTMLElement>("button:not([role])");
+const boxOf = (name: string) => rowOf(name)?.querySelector<HTMLElement>("[role=checkbox]");
+const press = (on: HTMLElement | null | undefined, keys: MouseEventInit = {}) => {
+  flushSync(() => {
+    on?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+  });
+};
+const key = (name: string, keys: KeyboardEventInit = {}) => {
+  flushSync(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...keys }),
+    );
+  });
+};
+const setWords = async (words: string) => {
+  const field = document.querySelector<HTMLInputElement>('main input[aria-label="Search sandboxes"]');
+  if (field !== null) {
+    flushSync(() => {
+      typeInto(field, words);
+    });
+  }
+  await app.until("the search", () => field?.value === words);
+};
+const chosen = () =>
+  [...document.querySelectorAll("main [role=checkbox][aria-checked=true]")].map((one) =>
+    one.getAttribute("aria-label")?.replace("Select ", ""),
+  );
+const bar = () => document.querySelector("main [aria-label='Sandboxes']")?.lastElementChild?.textContent ?? "";
+const dialog = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+
+it("chooses with the pointer, a range with Shift, and all that is shown", () => {
+  press(boxOf("node-2"));
+  expect(chosen()).toEqual(["node-2"]);
+  press(bodyOf("node-4"), { shiftKey: true });
+  expect(chosen()).toEqual(["node-2", "node-3", "node-4"]);
+  expect(bar()).toContain("3 selected · 39 GB");
+  // While some are chosen, a press on a row does not open it.
+  press(bodyOf("node-3"));
+  expect(chosen()).toEqual(["node-2", "node-4"]);
+  expect(dialog()).toBe("");
+  press([...document.querySelectorAll<HTMLElement>("main button")].find((one) => one.textContent === "Select all 5"));
+  expect(chosen()).toHaveLength(5);
+  expect(bar()).toContain("Archive 4 of 5");
+});
+
+it("chooses by the keyboard", () => {
+  bodyOf("node-2")?.focus();
+  key(" ");
+  expect(chosen()).toEqual(["node-2"]);
+  key("Escape");
+  expect(chosen()).toEqual([]);
+  key("ArrowDown", { shiftKey: true });
+  key("ArrowDown", { shiftKey: true });
+  expect(chosen()).toEqual(["node-2", "node-3", "node-4"]);
+  key("ArrowUp", { shiftKey: true });
+  expect(chosen()).toEqual(["node-2", "node-3"]);
+  key("a", { ctrlKey: true });
+  expect(chosen()).toHaveLength(5);
+});
+
+const hold = (pointerType: string) =>
+  new PointerEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, pointerType });
+it("chooses by holding on a phone, where the right button of a mouse still brings the menu", async () => {
+  // As `selecting.css` says of what is pressed.
+  rowOf("node-2")?.style.setProperty("user-select", "none");
+  flushSync(() => {
+    bodyOf("node-2")?.dispatchEvent(hold("touch"));
+  });
+  expect(chosen()).toEqual(["node-2"]);
+  expect(document.querySelector("[role=menu]")).toBeNull();
+  flushSync(() => {
+    bodyOf("node-3")?.dispatchEvent(hold("mouse"));
+  });
+  await app.until("the menu", () => document.querySelector("[role=menu]")?.textContent.includes("Copy name") === true);
+  expect(chosen()).toEqual(["node-2"]);
+  await app.press("Copy name");
+  await app.until("no menu", () => document.querySelector("[role=menu]") === null);
+});
+
+it("lets go of what the list does not show any more", async () => {
+  press(boxOf("node-1"));
+  press(boxOf("node-3"));
+  all = FIRST.filter(({ environmentId }) => environmentId !== "id-node-3");
+  tell();
+  await app.until("one less", () => rowOf("node-3") === null);
+  expect(chosen()).toEqual(["node-1"]);
+});
+
+it("does nothing to one that is not shown any more as the question stands there", async () => {
+  press(boxOf("node-3"));
+  press(boxOf("node-4"));
+  await app.press("Archive");
+  await app.until("the question", () => dialog().includes("Archive 2 sandboxes?"));
+  await setWords("node-4");
+  await app.until("one less", () => dialog().includes("Archive 1 sandbox?"));
+  expect(chosen()).toEqual(["node-4"]);
+  await app.press("Cancel");
+  await app.until("it closed", () => dialog() === "");
+  await setWords("");
+});
+
+it("says what is lost before it archives them, and has the server do it", async () => {
+  bodyOf("node-1")?.focus();
+  key("a", { ctrlKey: true });
+  await app.press("Archive 4 of 5");
+  await app.until("the question", () => dialog().includes("Archive 4 sandboxes?"));
+  expect(dialog()).toContain("Only ~/work is kept of each");
+  expect(dialog()).toMatch(/isn't committed or pushed 1tides · node-2 · ~\/work\/app: 1 branch not pushed/);
+  expect(dialog()).toMatch(/Awake now.*1tides · node-1/);
+  expect(asked).toEqual([]);
+  await app.press("Archive");
+  await app.until("it closed", () => dialog() === "");
+  const environmentIds = ["id-node-1", "id-node-2", "id-node-3", "id-node-4"];
+  expect(asked).toEqual([{ environmentIds, to: "archived", newId: expect.any(String) }]);
+  expect(chosen()).toEqual([]);
+  await app.until("those that wait", () => bar().includes("4 waiting"));
+  expect(rowOf("node-3")?.textContent).toContain("Waiting to be archived");
+  all = [
+    ...all.filter(({ environmentId }) => environmentId !== "id-node-3"),
+    machineOf("node-3", { queued: { to: "archived", refused: "It was woken" } }),
+  ];
+  tell();
+  await app.until("one that was refused", () => bar().includes("1 not changed"));
+  expect(rowOf("node-3")?.textContent).toContain("Not archived: It was woken");
+  await app.press("Stop");
+  await app.until("none waits", () => !bar().includes("waiting"));
+  expect(bar()).toContain("1 not changed");
+});

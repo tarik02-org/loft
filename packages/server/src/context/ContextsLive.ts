@@ -1,5 +1,6 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { oncePerMoment } from "@loft/database/Moment";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound } from "@loft/domain/error";
 import type { ContextPart } from "@loft/domain/ThreadContext";
@@ -101,6 +102,9 @@ export const makeContexts = Effect.fn("makeContexts")(function* () {
     return (yield* ask(store.lastPosition(id))) ?? (yield* new NotFound({ entity: "Thread", id }));
   });
 
+  /** As several are told by it before a message. */
+  const lastSaid = oncePerMoment((id: ThreadId) => Effect.map(ask(store.lastSaid(id)), (at) => ({ at })));
+
   const write = (change: Effect.Effect<void, SqlError.SqlError>) => orDieAway(atomically(change));
 
   return Contexts.of({
@@ -129,7 +133,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* () {
         ),
       };
     }),
-    lastSaid: (id) => ask(store.lastSaid(id)),
+    lastSaid: (id) => Effect.map(lastSaid(id), ({ at }) => at),
     lost: (sessionId, position) => ask(store.forgetFrom(sessionId, position)),
     inherited: (inherited) => write(Effect.andThen(sessions.inherit(inherited), store.inherit(inherited))),
     thread: Effect.fn("Contexts.thread")(function* (id) {

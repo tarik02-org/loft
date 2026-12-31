@@ -40,6 +40,8 @@ export interface SeenMachine {
   /** What it was made with. */
   readonly label: EnvironmentId;
   readonly state: "hot" | "cold";
+  /** How much of its disk it takes there, in bytes, where that is known without a search. */
+  readonly takes?: number;
 }
 
 /** A login for a registry. */

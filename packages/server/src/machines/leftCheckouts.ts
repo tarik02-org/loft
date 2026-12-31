@@ -58,8 +58,7 @@ const lookAt = Effect.fnUntraced(function* (at: Workplace, path: string) {
   }
   const remotes = yield* git("remote");
   if (remotes.exitCode === 0 && remotes.text === "") {
-    // There is nowhere to push to.
-    return nothing;
+    return [{ path, hasChanges: false, commits: [], hasNoRemote: true as const }];
   }
   const { exitCode, text } = yield* git(...LISTING);
   const isWhole = exitCode === 0 && text.split("\n").length <= MOST_COMMITS;

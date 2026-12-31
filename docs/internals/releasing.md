@@ -32,9 +32,9 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 
 [Changesets](https://github.com/changesets/changesets) keeps them. Four things have a version: Loft (`@loft/server`), Claude Agent, the program `loft` (`@loft/cli`), and the desktop app. The program's version moves only when `crates/` changes.
 
-**Until the first release**, `.changeset` has one description for each part. Edit it when your change makes it wrong or incomplete. Add no new file.
+**Until the first release**, no pull request touches `.changeset`. It has a draft for each part, which also says that a release waits. Whoever makes that release writes them anew from the documentation.
 
-**After that**, `pnpm changeset` asks what people will notice, and writes a file for the pull request.
+**After that**, each pull request that people notice brings a file of its own: `pnpm changeset` asks what they will notice, and writes it.
 
 ## Make a release
 

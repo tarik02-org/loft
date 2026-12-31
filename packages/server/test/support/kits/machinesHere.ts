@@ -163,6 +163,7 @@ const setUpHere = (
           templates.set(id, template);
           return template;
         }),
+      remove: (id) => Effect.sync(() => void templates.delete(id)),
     }),
     Layer.mock(Instances, { register: () => Effect.void }),
     Layer.mock(MarkStore, { of: () => Effect.succeed(null) }),

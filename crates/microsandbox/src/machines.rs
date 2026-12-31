@@ -14,6 +14,7 @@ use loft_resident::vitals;
 use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
 
+use crate::folders::Folders;
 use crate::library::{Change, DISK, Library, Most, Result, Status, fitting, missing, unavailable};
 use crate::protocol::{Cost, Kept, MachineId, MachineProblemEncoded, MachineState, NewMachine, Reason, Together};
 use crate::system::taken;
@@ -132,11 +133,10 @@ impl Size {
 
 pub struct Machines<L> {
     pub library: L,
-    asleep: PathBuf,
+    pub folders: Folders,
     idle: PathBuf,
     sizes: PathBuf,
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    home: PathBuf,
     /// Nothing on a server, whose machines may have all of it.
     bounds: Option<Bounds>,
     /// What a person has said for all of them.
@@ -147,33 +147,42 @@ pub struct Machines<L> {
 }
 
 impl<L: Library> Machines<L> {
-    /// In the folder of microsandbox, without what an end in the middle has left there.
-    pub async fn new(library: L, folder: PathBuf, bounds: Option<Bounds>) -> Result<Self> {
-        let (asleep, idle, sizes) = (folder.join("asleep"), folder.join("idle"), folder.join("sizes"));
-        for own in [&asleep, &idle, &sizes] {
-            std::fs::create_dir_all(own).map_err(unavailable)?;
-        }
-        for file in std::fs::read_dir(&asleep).map_err(unavailable)? {
-            let file = file.map_err(unavailable)?;
-            if file.file_name().to_string_lossy().contains(".tmp.") {
-                removed(std::fs::remove_file(file.path()))?;
+    /// Without what an end in the middle has left there.
+    pub async fn new(library: L, folders: Folders, bounds: Option<Bounds>) -> Result<Self> {
+        let Folders {
+            home,
+            sandboxes,
+            asleep,
+            ..
+        } = &folders;
+        let (idle, sizes) = (home.join("idle"), home.join("sizes"));
+        for own in [sandboxes, asleep, &idle, &sizes] {
+            if own.starts_with(home) {
+                std::fs::create_dir_all(own).map_err(unavailable)?;
             }
         }
-        for name in library
-            .names()
-            .await?
-            .iter()
-            .filter(|name| name.starts_with("archive-stage-"))
-        {
-            library.destroy(name).await?;
+        if folders.away().is_none() {
+            for file in std::fs::read_dir(asleep).map_err(unavailable)? {
+                let file = file.map_err(unavailable)?;
+                if file.file_name().to_string_lossy().contains(".tmp.") {
+                    removed(std::fs::remove_file(file.path()))?;
+                }
+            }
+            for name in library
+                .names()
+                .await?
+                .iter()
+                .filter(|name| name.starts_with("archive-stage-"))
+            {
+                library.destroy(name).await?;
+            }
         }
         Ok(Self {
             library,
-            asleep,
+            folders,
             idle,
             sizes,
             turns: Mutex::default(),
-            home: folder,
             bounds,
             together: Mutex::default(),
             coming: Mutex::default(),
@@ -249,8 +258,23 @@ impl<L: Library> Machines<L> {
         }))
     }
 
+    /// Of the drive where sandboxes are awake. One that wakes comes to be there too.
     fn free(&self) -> u64 {
-        vitals::free(&self.home).unwrap_or(u64::MAX)
+        vitals::free(&self.folders.sandboxes).unwrap_or(u64::MAX)
+    }
+
+    fn used(&self) -> u64 {
+        self.folders.all().map(weight).sum()
+    }
+
+    /// Nothing is certain without its folders.
+    fn is_there(&self) -> Result<()> {
+        self.folders.away().map_or(Ok(()), |folder| {
+            Err(unavailable(format!(
+                "The folder {} isn't there, and the sandboxes need it. Check that its drive is connected",
+                folder.display()
+            )))
+        })
     }
 
     /// Whether there is room for a new one. It takes next to nothing at first, so this is about what is there already.
@@ -264,7 +288,7 @@ impl<L: Library> Machines<L> {
                 bounds.keeps_free / GB
             )));
         }
-        if let Some(most) = most.disk_gb.filter(|most| weight(&self.home) >= bytes(*most)) {
+        if let Some(most) = most.disk_gb.filter(|most| self.used() >= bytes(*most)) {
             return Err(refuse(format!(
                 "Its sandboxes take all of the {most} GB that they may have on its disk. Delete some that you no longer need"
             )));
@@ -283,8 +307,14 @@ impl<L: Library> Machines<L> {
                 bounds.keeps_free / GB
             ));
         }
+        if let Some(free) = vitals::free(&self.folders.asleep).filter(|free| *free < bounds.keeps_free) {
+            return Some(format!(
+                "The drive for sleeping sandboxes is almost full: {} GB are free. Once it is full, a sandbox that goes to sleep loses its running programs",
+                free / GB
+            ));
+        }
         if let Some(most) = most.disk_gb {
-            let used = weight(&self.home);
+            let used = self.used();
             if used >= bytes(most) / 10 * 9 {
                 return Some(format!(
                     "Its sandboxes take {} of the {most} GB that they may have on its disk",
@@ -316,30 +346,28 @@ impl<L: Library> Machines<L> {
     }
 
     /// Whoever does something with a machine waits for who did so before.
-    async fn turn(&self, id: &MachineId) -> OwnedMutexGuard<()> {
+    async fn turn(&self, id: &MachineId) -> Result<OwnedMutexGuard<()>> {
         let turn = {
             let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
             // Only who has a turn or waits for one has a copy.
             turns.retain(|_, turn| Arc::strong_count(turn) > 1);
             turns.entry(id.to_string()).or_default().clone()
         };
-        turn.lock_owned().await
+        let turn = turn.lock_owned().await;
+        self.is_there()?;
+        Ok(turn)
     }
 
     fn file(&self, id: &MachineId) -> PathBuf {
-        self.asleep.join(format!("{}.msb", name_of(id)))
-    }
-
-    /// Where the disks of all of them are.
-    pub fn folder(&self) -> &Path {
-        &self.asleep
+        self.folders.asleep.join(format!("{}.msb", name_of(id)))
     }
 
     /// Fails if it is not certain, as Loft gives up a machine that is gone.
     pub async fn list(&self) -> Result<BTreeMap<String, MachineState>> {
+        self.is_there()?;
         // The files first: one that wakes meanwhile is seen twice, and never missed.
         let mut found = BTreeMap::new();
-        for file in std::fs::read_dir(&self.asleep).map_err(unavailable)? {
+        for file in std::fs::read_dir(&self.folders.asleep).map_err(unavailable)? {
             let name = file.map_err(unavailable)?.file_name();
             let id = name
                 .to_str()
@@ -360,8 +388,13 @@ impl<L: Library> Machines<L> {
         Ok(found)
     }
 
+    /// How much of the disk one takes, awake or asleep, in bytes.
+    pub fn takes(&self, id: &MachineId) -> u64 {
+        weight(&self.folders.sandboxes.join(name_of(id))) + taken(&self.file(id)).unwrap_or(0)
+    }
+
     pub async fn create(&self, new: &NewMachine) -> Result<()> {
-        let _turn = self.turn(&new.id).await;
+        let _turn = self.turn(&new.id).await?;
         let name = name_of(&new.id);
         // Loft asks once more if it did not hear the answer.
         match self.library.status(&name).await? {
@@ -388,7 +421,7 @@ impl<L: Library> Machines<L> {
 
     /// Answers what that costs. If it is more than it may, nothing is changed.
     pub async fn resize(&self, id: &MachineId, mut change: Change, may: May) -> Result<Cost> {
-        let _turn = self.turn(id).await;
+        let _turn = self.turn(id).await?;
         let name = name_of(id);
         let status = self.library.status(&name).await?;
         if status.is_none() && !self.file(id).exists() {
@@ -457,7 +490,7 @@ impl<L: Library> Machines<L> {
     }
 
     pub async fn wake(&self, id: &MachineId) -> Result<()> {
-        let _turn = self.turn(id).await;
+        let _turn = self.turn(id).await?;
         let (name, file) = (name_of(id), self.file(id));
         let status = self.library.status(&name).await?;
         let Size { cpus, memory, .. } = self.size_of(&name);
@@ -502,7 +535,7 @@ impl<L: Library> Machines<L> {
     /// It is paused first, so nothing happens in it that the file does not have. If its memory cannot be saved, it is
     /// stopped as a computer is.
     pub async fn sleep(&self, id: &MachineId) -> Result<Kept> {
-        let _turn = self.turn(id).await;
+        let _turn = self.turn(id).await?;
         let (name, file) = (name_of(id), self.file(id));
         match self.library.status(&name).await? {
             None if file.exists() => return Ok(Kept::Programs),
@@ -531,8 +564,18 @@ impl<L: Library> Machines<L> {
         Ok(kept)
     }
 
+    /// Of a server that is removed, whose folders go after that. So it goes on where one of them is away.
+    pub async fn destroy_all(&self) -> Result<()> {
+        for name in self.library.names().await? {
+            if name.starts_with(PREFIX) {
+                self.library.destroy(&name).await?;
+            }
+        }
+        Ok(())
+    }
+
     pub async fn destroy(&self, id: &MachineId) -> Result<()> {
-        let _turn = self.turn(id).await;
+        let _turn = self.turn(id).await?;
         let name = name_of(id);
         if self.library.status(&name).await?.is_some() {
             self.library.destroy(&name).await?;

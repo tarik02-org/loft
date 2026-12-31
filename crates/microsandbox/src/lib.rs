@@ -1,5 +1,6 @@
 pub mod answers;
 pub mod calls;
+pub mod folders;
 pub mod given;
 pub mod library;
 pub mod machines;

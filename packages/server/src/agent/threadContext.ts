@@ -163,7 +163,12 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
       all,
       (one) => {
         const last = changes.get(`${one.plugin}/${one.id}`);
-        const since = { known: last?.known, isForgotten: last?.isForgotten === true, isForOutside: isOutside };
+        const since = {
+          known: last?.known,
+          isForgotten: last?.isForgotten === true,
+          isForOutside: isOutside,
+          lastSaid: contexts.lastSaid(threadId),
+        };
         return Effect.map(
           hear(one, one.tellSince(since), ({ text }) => text),
           ({ about, part, told }): Part | LeftOut | undefined =>

@@ -1,12 +1,13 @@
 import type { Environment, EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { Rejected } from "@loft/domain/error";
-import { scriptDownload } from "@loft/domain/ownTls";
+import { scriptDownload, shellWith } from "@loft/domain/ownTls";
 import { printedText, runToEnd } from "@loft/plugin/server/EnvironmentProvider";
 import { Environments } from "@loft/plugin/server/Environments";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-import { ScriptFailed } from "../Server.ts";
+import { ScriptFailed, variablesOf } from "../Server.ts";
+import type { Folders } from "../Server.ts";
 import MISSING from "./missing.sh" with { type: "text" };
 import { Servers } from "./Servers.ts";
 
@@ -57,12 +58,12 @@ export const makeOnEnvironments = Effect.gen(function* () {
       // Where there is no such shell, it is another system.
       return exitCode === 0 ? text.split("\n").filter((line) => line !== "") : ["Linux"];
     }),
-    add: Effect.fn("OnEnvironments.add")(function* (id: EnvironmentId, origin: string) {
+    add: Effect.fn("OnEnvironments.add")(function* (id: EnvironmentId, origin: string, folders: Folders) {
       const environment = yield* environments.get(id);
       const invitation = yield* servers.invite;
       // What went wrong is to come after all before it. And the script is not from a pipe, as in the command: nobody is
       // there to see that it did not come.
-      const script = `exec 2>&1\n${RUNTIME}\nscript=$(${scriptDownload(origin, invitation)}) && sh -c "$script"`;
+      const script = `exec 2>&1\n${RUNTIME}\nscript=$(${scriptDownload(origin, invitation)}) && ${shellWith(variablesOf(folders))} -c "$script"`;
       const { exitCode, text } = yield* run(environment, script, RUNNING);
       const providerId = yield* servers.calledBy(invitation);
       if (exitCode !== 0 || providerId === undefined) {

@@ -26,6 +26,17 @@ export const Renewing = Schema.Struct({
 });
 export type Renewing = typeof Renewing.Type;
 
+/** What a person has asked of it together with others. */
+export const Queued = Schema.Struct({
+  to: Machine.QueuedTo,
+  may: Machine.ChangeMany.fields.may,
+  /** When it was asked, by which they come to their turns. */
+  at: Schema.Finite,
+  /** Why it was not done as its turn came. Without it, it still waits for that. */
+  refused: Schema.NullOr(Schema.String),
+});
+export type Queued = typeof Queued.Type;
+
 /** What is known of a machine. Times are in milliseconds since the epoch. */
 export const MachineRecord = Schema.Struct({
   id: EnvironmentId,
@@ -62,6 +73,9 @@ export const MachineRecord = Schema.Struct({
   archive: Schema.NullOr(Archive),
   /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
   checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
+  queued: Schema.NullOr(Queued),
+  /** The last request for many that reached it, so that it is done once however often it is sent. */
+  askedBy: Schema.NullOr(Schema.String),
 });
 export type MachineRecord = typeof MachineRecord.Type;
 
@@ -84,6 +98,8 @@ export interface MachineChange extends Partial<
     | "spec"
     | "fromTemplate"
     | "renewing"
+    | "queued"
+    | "askedBy"
   >
 > {
   readonly since?: "now";

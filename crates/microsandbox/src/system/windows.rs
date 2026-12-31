@@ -28,6 +28,7 @@ use crate::protocol::Together;
 
 /// Longer ones leave too little of the 260 letters that a path may have.
 pub const LONGEST_FOLDER: usize = 120;
+pub const LONGEST_ELSEWHERE: usize = 130;
 /// Without the first, Linux takes the clock of the processor for a wrong one at about every third start, and goes by one
 /// that stands still while nothing happens. `clock` in `library.rs` looks whether it is heard.
 pub const ENVIRONMENT: &[(&str, &str)] = &[("MSB_KRUN_KERNEL_CMDLINE", "tsc=reliable")];
