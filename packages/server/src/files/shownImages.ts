@@ -37,30 +37,50 @@ const declaredDimensions = (bytes: Uint8Array): { readonly width: number; readon
  */
 const hasCompletePngZlib = (bytes: Uint8Array, maxDecodedBytes: number): Effect.Effect<boolean> => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const parts: Array<Uint8Array<ArrayBuffer>> = [];
   let offset = PNG_HEADER_BYTES;
+  let hasIdat = false;
+  let hasIend = false;
   while (offset + 12 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = view.getUint32(offset + 4);
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + length;
-    const nextOffset = dataEnd + 4;
+    const nextOffset = offset + 12 + length;
     if (nextOffset > bytes.length) {
       return Effect.succeed(false);
     }
     if (type === PNG_IDAT) {
-      parts.push(bytes.slice(dataStart, dataEnd));
+      hasIdat = true;
     }
     if (type === PNG_IEND) {
+      hasIend = true;
       break;
     }
     offset = nextOffset;
   }
-  if (parts.length === 0) {
+  if (!hasIdat || !hasIend) {
     return Effect.succeed(false);
   }
   return Stream.fromReadableStream({
-    evaluate: () => new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate")),
+    evaluate: () => {
+      let pos = PNG_HEADER_BYTES;
+      return new ReadableStream<Uint8Array<ArrayBuffer>>({
+        pull(controller) {
+          while (pos + 12 <= bytes.length) {
+            const length = view.getUint32(pos);
+            const type = view.getUint32(pos + 4);
+            const dataStart = pos + 8;
+            pos += 12 + length;
+            if (type === PNG_IDAT && length > 0) {
+              controller.enqueue(bytes.slice(dataStart, dataStart + length));
+              return;
+            }
+            if (type === PNG_IEND) {
+              break;
+            }
+          }
+          controller.close();
+        },
+      }).pipeThrough(new DecompressionStream("deflate"));
+    },
     onError: () => "invalid" as const,
   }).pipe(
     Stream.runFoldEffect(
@@ -71,7 +91,7 @@ const hasCompletePngZlib = (bytes: Uint8Array, maxDecodedBytes: number): Effect.
       },
     ),
     Effect.as(true),
-    Effect.catch(() => Effect.succeed(false)),
+    Effect.orElseSucceed(() => false),
   );
 };
 

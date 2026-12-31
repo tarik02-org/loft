@@ -1,4 +1,5 @@
 // @module-tag database
+import { CallId } from "@loft/domain/CallId";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
@@ -243,6 +244,28 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(submitted[0]?.text).toContain("/attachments/corrupt.png");
       expect(submitted[0]?.text).toContain(UNDECODABLE_IMAGE_NOTE);
       expect(submitted[0]?.text).toContain("/attachments/pixel.png");
+    }),
+  );
+
+  it.effect("resolves the saved path when an image-only outcome carries a corrupt image", () =>
+    Effect.gen(function* () {
+      const { session, submitted } = played({});
+      const corrupt = yield* attach("corrupt-outcome.png", yield* makePng({ varied: true, sliceIdat: 6 }), "image/png");
+      yield* handOver(session, {
+        source: "call",
+        outcome: {
+          callId: CallId.make("c1"),
+          call: "call-1",
+          name: "read",
+          state: "done",
+          text: "[Image]",
+          images: [corrupt],
+        },
+      });
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]?.images).toEqual([]);
+      expect(submitted[0]?.text).toContain("/attachments/corrupt-outcome.png");
+      expect(submitted[0]?.text).toContain("couldn't be decoded");
     }),
   );
 });
