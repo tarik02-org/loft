@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -145,7 +146,7 @@ export function SettingsWindow({
         wanted !== undefined &&
         popup.current?.querySelector(`[data-only-everywhere] [data-setting="${CSS.escape(wanted)}"]`) !== null;
       if (project !== undefined) {
-        void openProject(project.id, name, wanted);
+        unheard(openProject(project.id, name, wanted));
       } else {
         openSettings(name, wanted, isEverywhere ? EVERYWHERE : chosen);
       }

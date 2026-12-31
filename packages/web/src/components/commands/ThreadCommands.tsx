@@ -80,7 +80,7 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
       copyText(link);
     },
     "project.open": () => {
-      void openProject(project.id);
+      unheard(openProject(project.id));
     },
     "project.newInside": () => {
       ask({ kind: "new", parentId: project.id });

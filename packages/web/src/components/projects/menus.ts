@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { threadNow } from "@loft/client/queries/broughtThreads";
 import { knownNow } from "@loft/client/queries/together";
@@ -182,7 +183,7 @@ function useMenuWays(): MenuWays<Icon> {
       ask({ kind: "new", parentId: id });
     },
     openSettings: (id) => {
-      void openProject(id);
+      unheard(openProject(id));
     },
     entriesOfThread,
     setUpOfThread,

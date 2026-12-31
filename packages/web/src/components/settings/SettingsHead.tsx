@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { ReactNode } from "react";
 import {
@@ -79,7 +80,7 @@ function Back({
     if (project === undefined) {
       openSettings(to);
     } else {
-      void openProject(project.id, to);
+      unheard(openProject(project.id, to));
     }
   });
   return (

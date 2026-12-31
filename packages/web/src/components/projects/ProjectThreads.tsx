@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import { useDraftHere, useDraftRow } from "#/components/sidebar/DraftRows.tsx";
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
@@ -173,7 +174,7 @@ export function ProjectThreads({ branch, now, at, replaces = false, carry, onDon
         name="Project settings"
         onPress={() => {
           onDone();
-          void openProject(project.id);
+          unheard(openProject(project.id));
         }}
       />
       <PlainRow sign={<SquarePenIcon aria-hidden className="size-4" />} name="New thread" onPress={write(true)} />

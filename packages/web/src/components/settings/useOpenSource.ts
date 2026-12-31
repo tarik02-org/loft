@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import { useOpenProjectSettings, EVERYWHERE, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { ProjectId } from "@loft/domain/Project";
 import type { Source } from "@loft/domain/Settings";
@@ -9,7 +10,7 @@ export function useOpenSource(page: SettingsPageName = "general") {
   const openSettings = useOpenSettings();
   return ({ kind, id }: Source, row?: string) => {
     if (kind === "project" && id !== null) {
-      void openProject(ProjectId.make(id), undefined, row);
+      unheard(openProject(ProjectId.make(id), undefined, row));
     } else if (kind !== "thread") {
       openSettings(page, row, id ?? EVERYWHERE);
     }

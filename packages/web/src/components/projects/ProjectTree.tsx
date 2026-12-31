@@ -1,3 +1,4 @@
+import { unheard } from "@loft/utils/answering";
 import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { useZones } from "@loft/client/queries/lists";
 import { useAlong } from "@loft/client/queries/projects";
@@ -122,7 +123,7 @@ function TreeRow({
               )
             }
             onOpen={() => {
-              void openProject(project.id);
+              unheard(openProject(project.id));
             }}
           />
         </div>
