@@ -40,11 +40,6 @@ jobs:
           install_args: cargo-deny github:EmbarkStudios/cargo-about
           working_directory: crates
 
-      - name: Keep the sources of the crates
-        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-        with:
-          workspaces: crates
-
       - name: Format
         run: cargo fmt --check
 
@@ -86,15 +81,18 @@ jobs:
           sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Keep what is compiled
-        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
         with:
-          workspaces: crates
+          working-directory: crates
+          cache-key: rust-${{ matrix.system }}-${{ github.sha }}
+          restore-keys: rust-${{ matrix.system }}-
+          save-on-pull-request: true
 
       - name: Lint
-        run: cargo clippy --locked --all-targets -- --deny warnings
+        run: mbx clippy --locked --all-targets -- --deny warnings
 
       - name: Test
-        run: cargo test --locked --no-fail-fast ${{ matrix.only }}
+        run: mbx test --locked --no-fail-fast ${{ matrix.only }}
         env:
           LOFT_TEST_PI_ENV: ${{ github.workspace }}/packages/server/node_modules/@earendil-works/pi-env/bin/pi-env-${{ matrix.pi-env }}
 
@@ -111,14 +109,17 @@ jobs:
           part: rust
 
       - name: Keep what is compiled
-        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
         with:
-          workspaces: crates
+          working-directory: crates
+          cache-key: rust-client-${{ github.sha }}
+          restore-keys: rust-client-
+          save-on-pull-request: true
 
       - name: Build the program loft, and a stand-in that has no machines
         run: |
-          cargo build --locked --package loft-cli
-          cargo build --locked --package loft-microsandbox --example stand-in
+          mbx build --locked --package loft-cli
+          mbx build --locked --package loft-microsandbox --example stand-in
 
       - name: Test
         run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts plugins/microsandbox/src/server/programClient.test.ts
