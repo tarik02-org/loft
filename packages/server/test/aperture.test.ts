@@ -17,6 +17,7 @@ import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
+import { makeThreadPlugins } from "../src/agent/threadPlugins.ts";
 import { Connections } from "../src/credentials/Connections.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { Equipment } from "../src/equipment/Equipment.ts";
@@ -26,6 +27,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { saveZone } from "./support/saidSettings.ts";
+import { ofTool, projectSays } from "./support/policies.ts";
 import { hastened } from "./support/hastened.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { toldBy } from "./support/toldBy.ts";
@@ -79,6 +81,44 @@ layer(LoftTest({ plugins: [aperturePlugin, app.plugin], clock: hastened("5 secon
   excludeTestServices: true,
   timeout: "1 minute",
 })((it) => {
+  it.effect("offers session tools on open and resume without changing instructions or bypassing policies", () =>
+    Effect.gen(function* () {
+      const { id, projectId, browsers } = yield* working;
+      aperture.workshop.tools.push({
+        name: "snapshot",
+        inputSchema: { type: "object", properties: { tab: { type: ["integer", "string"] } } },
+      });
+      const { offer } = yield* makeThreadPlugins({ id, projectId, parent: null }, Effect.void);
+      const before = yield* offer;
+      const script = call("codemode", {
+        code: `return [/\\bsnapshot\\b/.test(await api("aperture")), await tools.aperture__snapshot({tab:1})]`,
+      });
+      const afterCall = Effect.fnUntraced(function* (tool: string) {
+        const items = yield* say(id, `${call(tool, {})}\nthen ${script}`);
+        return resultOf(items.filter(({ content }) => content._tag === "ToolResult" && content.name === "codemode"))
+          ?.text;
+      });
+      const browser = yield* browsers.create(projectId);
+      yield* browsers.suspend(browser.id);
+      expect(yield* afterCall("aperture__screenshot")).toBe('[true,"called snapshot"]');
+      const after = yield* offer;
+      expect(after.map((one) => one.instructions)).toEqual(before.map((one) => one.instructions));
+      const snapshot = after
+        .flatMap((one) => one.toolsets)
+        .filter((set) => set.isDeferred)
+        .flatMap((set) => set.tools)
+        .find((tool) => tool.name === "aperture__snapshot");
+      expect(snapshot?.parameters).toMatchObject({
+        properties: { browser: { type: "string" }, tab: { anyOf: [{ type: "integer" }, { type: "string" }] } },
+      });
+      yield* browsers.remove(browser.id);
+      expect(yield* afterCall("aperture__open_browser")).toBe('[true,"called snapshot"]');
+      yield* projectSays(projectId, ofTool("aperture/snapshot", "never"));
+      expect(resultOf(yield* say(id, script))?.text).toContain("do not allow this");
+      expect(aperture.workshop.calls.filter((one) => one.startsWith("snapshot "))).toHaveLength(2);
+    }),
+  );
+
   it.effect("keeps the browser and the tab each call used, even where neither was named", () =>
     Effect.gen(function* () {
       const { id, projectId, browsers } = yield* working;

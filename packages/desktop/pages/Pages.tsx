@@ -1,23 +1,32 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { useState } from "react";
 
 import type { Server } from "../src/address.ts";
-import { Connect, Forget } from "../src/contract.ts";
+import { ChooseWhere, Connect, Forget, Look } from "../src/contract.ts";
 import type { Shown } from "../src/contract.ts";
 import { ConnectPage } from "./ConnectPage.tsx";
+import { LocalPage, showLog } from "./LocalPage.tsx";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { nameOf } from "./problems.ts";
 import { askShell } from "./shell.ts";
 import type { ShellSilent } from "./shell.ts";
+import { WherePage } from "./WherePage.tsx";
+
+class NotRemoved extends Schema.TaggedError<NotRemoved>()("NotRemoved", { message: Schema.String }) {}
 
 /** What the shell shows while there is no app: once a server is open, it closes this window. */
-export function Pages({ first }: { readonly first: Shown }) {
+export function Pages({ first: asOpened }: { readonly first: Shown }) {
+  const [first, setFirst] = useState(asOpened);
   const [servers, setServers] = useState(first.servers);
   const [failed, setFailed] = useState(first.failed);
   const [asked, setAsked] = useState<Server>();
   const [isChoosing, setIsChoosing] = useState(first.failed === null);
   /** What was asked of the shell and did not work. */
   const [trouble, setTrouble] = useState<string>();
+  /** What was chosen in the step on where Loft runs. */
+  const [where, setWhere] = useState(first.onboarding?.chosen ?? null);
+  const [isBringing, setIsBringing] = useState(first.isBringing);
 
   const run = (asking: Effect.Effect<void, ShellSilent>, says: string) => {
     setTrouble(undefined);
@@ -52,17 +61,84 @@ export function Pages({ first }: { readonly first: Shown }) {
       `Couldn't open ${nameOf(server)}. Try again.`,
     );
   };
-  const forget = (server: Server) => {
-    run(
-      Effect.map(askShell(Forget, server), () => {
-        setServers((before) => before.filter((other) => other !== server));
+  /** What there is without that server. Without any, it is as at the first start. */
+  const forgotten = (server: Server) =>
+    askShell(Forget, server).pipe(
+      Effect.andThen(askShell(Look, null)),
+      Effect.map((now) => {
+        setFirst(now);
+        setServers(now.servers);
+        setWhere(now.onboarding?.chosen ?? null);
       }),
-      `Couldn't remove ${nameOf(server)}, and you may still be signed in there. Try again.`,
     );
+  const forget = (server: Server) => {
+    run(forgotten(server), `Couldn't remove ${nameOf(server)}, and you may still be signed in there. Try again.`);
   };
 
+  const removeLocal = () =>
+    first.local === null
+      ? Promise.resolve()
+      : forgotten(first.local).pipe(
+          Effect.catchTag("ShellSilent", () =>
+            Effect.fail(new NotRemoved({ message: "Couldn't remove Loft from this computer. Try again." })),
+          ),
+          Effect.runPromise,
+        );
+  const choose = (chosen: "here" | "there" | null) => {
+    run(
+      Effect.map(askShell(ChooseWhere, chosen), () => {
+        setWhere(chosen);
+      }),
+      "The app didn't save your choice. Try again.",
+    );
+  };
+  const leave = {
+    name: "Open another server",
+    onAct: () => {
+      setIsBringing(false);
+      setFailed(null);
+      setIsChoosing(true);
+    },
+  };
+
+  if (isBringing) {
+    return <LocalPage leave={leave} />;
+  }
+  if (first.onboarding !== null && where === "here") {
+    return (
+      <LocalPage
+        leave={{
+          name: "Back",
+          onAct: () => {
+            choose(null);
+          },
+        }}
+      />
+    );
+  }
+  if (first.onboarding !== null && where === null) {
+    return (
+      <WherePage
+        trouble={trouble}
+        onHere={() => {
+          choose("here");
+        }}
+        onThere={() => {
+          choose("there");
+        }}
+      />
+    );
+  }
   return isChoosing || failed === null ? (
     <ConnectPage
+      local={first.local}
+      onBack={
+        first.onboarding === null
+          ? undefined
+          : () => {
+              choose(null);
+            }
+      }
       offered={first.offered}
       servers={servers}
       asked={asked}
@@ -74,6 +150,7 @@ export function Pages({ first }: { readonly first: Shown }) {
       }}
       onConnect={connect}
       onForget={forget}
+      onRemoveLocal={removeLocal}
     />
   ) : (
     <ProblemPage
@@ -81,10 +158,7 @@ export function Pages({ first }: { readonly first: Shown }) {
       onTryAgain={() => {
         connect(failed.server);
       }}
-      onLeave={() => {
-        setFailed(null);
-        setIsChoosing(true);
-      }}
+      others={failed.problem.reason === "local" ? [showLog, leave] : [leave]}
     />
   );
 }

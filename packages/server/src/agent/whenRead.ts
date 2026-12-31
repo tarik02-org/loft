@@ -160,5 +160,6 @@ export const makeWhenRead = Effect.gen(function* () {
   };
 });
 
+export const WITHOUT_WAKING = "Left without waking the thread, for the current or next turn it can join.";
 /** In place of the line before, where that is so. */
 export const APART = "It is at work for somebody else, and reads this in a turn of its own after that.";

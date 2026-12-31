@@ -7,9 +7,11 @@ import * as Plural from "@loft/utils/Plural";
 import * as TerminalText from "@loft/utils/TerminalText";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 
 import { nameOfLeft } from "../threads/outcomes.ts";
 
@@ -110,6 +112,10 @@ export const mayLeave = ({ isLeavable, waits }: Pick<HeldCall, "isLeavable" | "w
 /** How somebody ended it, if anybody did. An agent that waits for one ends it with itself. */
 export const endingOf = ({ state }: Pick<HeldCall, "state">): Ending | undefined =>
   state._tag === "Awaited" ? undefined : state.ending;
+export const awaitsOutcome = (one: HeldCall | undefined): boolean => {
+  const ending = one && endingOf(one);
+  return ending === undefined || ending._tag === "Now";
+};
 
 /**
  * The first who ends one says who hears of it. An agent ends none that is over: it would be told that nothing more
@@ -124,13 +130,13 @@ export const endBy = (one: HeldCall, ending: Ending): void => {
   }
 };
 
-/** Ends it, and returns once nothing of it goes on. */
+export const TIME_TO_STOP = Duration.seconds(5);
+
+/** Requests interruption and waits only briefly for cleanup and the recorded outcome. */
 export const endCall = Effect.fnUntraced(function* (one: HeldCall, ending: Ending) {
   endBy(one, ending);
-  if (one.fiber !== undefined) {
-    yield* Fiber.interrupt(one.fiber);
-  }
-  yield* Deferred.await(one.over);
+  const stop = one.fiber === undefined ? Effect.void : Fiber.interrupt(one.fiber);
+  return Option.isSome(yield* Effect.timeoutOption(Effect.andThen(stop, Deferred.await(one.over)), TIME_TO_STOP));
 });
 
 /** What it printed until now, with the line that has no end yet. */

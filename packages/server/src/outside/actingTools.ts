@@ -7,8 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { startedText } from "../agent/startThread.ts";
 import { stoppedText } from "../agent/stopThread.ts";
-import { sentTo } from "../agent/tellThread.ts";
-import { APART, makeWhenRead } from "../agent/whenRead.ts";
+import { sentTo, Wake } from "../agent/tellThread.ts";
+import { APART, makeWhenRead, WITHOUT_WAKING } from "../agent/whenRead.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -24,8 +24,8 @@ import { Outside } from "./Outside.ts";
 const TELL = Tool.describe({
   name: "tell_thread",
   description:
-    "Write to the agent of a thread: more to do, a question to one that knows something, or news that it needs. It remembers its own conversation and knows nothing of yours. The person sees the message there, with the name of your access. To get its answer, `wait_for_threads`. To only see how it stands or what was said there, `read_mention` is enough.",
-  input: Schema.Struct({ thread: THREAD_LINK, message: Schema.NonEmptyString }),
+    "Write to the agent of a thread: more to do, a question to one that knows something, or news that it needs. It remembers its own conversation and knows nothing of yours. The person sees the message there, with the name of your access. With `wake: false` you leave a note instead of asking for an answer. Otherwise, `wait_for_threads` gets its answer. To only see how it stands or what was said there, `read_mention` is enough.",
+  input: Schema.Struct({ thread: THREAD_LINK, message: Schema.NonEmptyString, wake: Wake }),
 });
 const START = Tool.describe({
   name: "start_thread",
@@ -135,23 +135,27 @@ export const makeActingTools = Effect.gen(function* () {
         }),
       ),
       tell: TELL(
-        Effect.fnUntraced(function* ({ thread: name, message: text }) {
+        Effect.fnUntraced(function* ({ thread: name, message: text, wake = true }) {
           const id = idIn(name) ?? (yield* gone);
           const thread = yield* found(id);
           const read =
-            thread === undefined
+            !wake || thread === undefined
               ? undefined
               : yield* whenRead
                   .before(thread, { by: "outside", isToldOf: false })
                   .pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
           yield* outside
-            .tell(who, id, text)
+            .tell(who, id, text, { wake })
             .pipe(Effect.mapError((error) => (error._tag === "NotFound" ? gone : Tool.failed(error.message))));
+          const target = { id, title: thread?.title ?? "the thread" };
+          if (!wake) {
+            return sentTo(target, WITHOUT_WAKING);
+          }
           const isApart = yield* whenRead.isApart(
             id,
             (message) => message._tag === "User" && message.from === "outside" && message.text === text,
           );
-          return sentTo({ id, title: thread?.title ?? "the thread" }, isApart ? APART : read);
+          return sentTo(target, isApart ? APART : read);
         }),
       ),
       start: START(

@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import { Apps } from "./Apps.ts";
 import {
   ChooseFolder,
+  ChooseWhere,
   Connect,
   Follows,
   Forget,
@@ -17,10 +18,13 @@ import {
   KeepsClear,
   Look,
   LookAtComputer,
+  LocalStep,
   LookAtLicenses,
   OpenChromium,
+  OpenLocal,
   RemoveComputer,
   SaveComputer,
+  ShowLocalLog,
   TakeBack,
   Tell,
 } from "./contract.ts";
@@ -29,9 +33,12 @@ import { AppEvent, ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronIpc } from "./electron/ElectronIpc.ts";
 import { ElectronMenu } from "./electron/ElectronMenu.ts";
 import type { Sender } from "./hearing.ts";
+import type { Server } from "./address.ts";
+import { withWhere } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, linkAmong, readLink } from "./link.ts";
+import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import { PAGES_SCHEME } from "./pages.ts";
 import { Servers } from "./Servers.ts";
@@ -46,16 +53,55 @@ const answerPage = Effect.fnUntraced(function* () {
   const ipc = yield* ElectronIpc;
   const page = yield* OwnPage;
   const servers = yield* Servers;
+  const kept = yield* KeptStore;
+  const local = yield* LocalServer;
   const shownTo = Effect.fnUntraced(function* ({ contents }: Sender) {
     const shown = yield* page.shownTo(contents);
     return Option.isSome(shown) ? shown.value : yield* new NotAsked();
   });
 
+  /** Opens a server that is known by now, in the place of the page. */
+  const enter = Effect.fnUntraced(function* (server: Server) {
+    const next = yield* page.nextIn(server);
+    if (yield* servers.needsRestart(server)) {
+      yield* apps.choose(server);
+      yield* servers.restart(next);
+    } else {
+      yield* apps.change(server, next?.path);
+    }
+  });
+  const enterLocal = local
+    .bring((step) =>
+      Effect.flatMap(
+        page.window,
+        Option.match({ onNone: () => Effect.void, onSome: (window) => window.tell(LocalStep, step) }),
+      ),
+    )
+    .pipe(
+      Effect.flatMap(enter),
+      Effect.as(null),
+      Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),
+    );
+
   yield* ipc.answer(Look, (_input, sender) => shownTo(sender));
+  yield* ipc.answer(ChooseWhere, (where, sender) =>
+    Effect.andThen(
+      shownTo(sender),
+      Effect.as(
+        kept.change((now) => withWhere(now, { _tag: where === null ? "Asking" : where === "here" ? "Here" : "There" })),
+        null,
+      ),
+    ),
+  );
+  yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal));
+  yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
   yield* ipc.answer(
     Forget,
     Effect.fnUntraced(function* (server, sender) {
       yield* shownTo(sender);
+      if (server === (yield* kept.now).local) {
+        yield* local.remove;
+      }
       yield* apps.close(server);
       yield* servers.forget(server);
       return null;
@@ -65,18 +111,12 @@ const answerPage = Effect.fnUntraced(function* () {
     Connect,
     Effect.fnUntraced(function* ({ server, isOpenWell }, sender) {
       yield* shownTo(sender);
+      if (server === (yield* kept.now).local) {
+        return yield* enterLocal;
+      }
       const problem = yield* servers.check(server, isOpenWell);
-      if (problem !== null) {
-        return problem;
-      }
-      const next = yield* page.nextIn(server);
-      if (yield* servers.needsRestart(server)) {
-        yield* apps.choose(server);
-        yield* servers.restart(next);
-      } else {
-        yield* apps.change(server, next?.path);
-      }
-      return null;
+      yield* problem === null ? enter(server) : Effect.void;
+      return problem;
     }),
   );
 });

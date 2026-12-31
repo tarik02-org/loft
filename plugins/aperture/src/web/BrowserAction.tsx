@@ -1,10 +1,10 @@
-import { asking } from "@loft/plugin/client/ask";
+import { askingAlways } from "@loft/plugin/client/ask";
 import { Button } from "@loft/ui/button";
-import { cn } from "@loft/ui/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Option from "effect/Option";
 import { AppWindowIcon } from "lucide-react";
-import { useState } from "react";
 
 import type { TabRef } from "../Browser.ts";
 import type { Aperture } from "./aperture.ts";
@@ -12,42 +12,25 @@ import type { Aperture } from "./aperture.ts";
 const OPEN = "Open browser tab";
 const BROWSER = "Open browser";
 
+const thumbnail = Effect.fnUntraced(function* (client: Aperture["client"], id: TabRef["id"], tab: number) {
+  const { image } = yield* client.shoot({ id, tab, width: 320 });
+  const thumb = new Image();
+  thumb.src = `data:image/png;base64,${Base64.encode(image)}`;
+  yield* Effect.tryPromise(() => thumb.decode());
+  return { src: thumb.src, width: thumb.naturalWidth, height: thumb.naturalHeight };
+}, Effect.option);
+
 function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
-  const [image, setImage] = useState<"loading" | "ready" | "broken">("loading");
-  const { data, isError } = useQuery({
+  const { data } = useSuspenseQuery({
     queryKey: ["aperture-preview", id, tab],
-    queryFn: asking(() => client.shoot({ id, tab, width: 320 })),
-    retry: false,
-    gcTime: 0,
+    queryFn: askingAlways(() => thumbnail(client, id, tab)),
+    staleTime: Infinity,
+    gcTime: 1000,
   });
-  if (isError || image === "broken") {
-    return <div className="px-1.5 py-0.5">{OPEN}</div>;
+  if (Option.isNone(data)) {
+    return <div className="px-2 py-1">{OPEN}</div>;
   }
-  return (
-    <div className="w-72 max-w-full">
-      <div className="aspect-video overflow-hidden rounded-md bg-muted">
-        <div
-          className={cn(
-            "size-full transition-opacity duration-150 motion-reduce:transition-none",
-            image !== "ready" && "opacity-0",
-          )}
-        >
-          {data !== undefined && (
-            <img
-              className="size-full object-contain"
-              alt=""
-              src={`data:image/png;base64,${Base64.encode(data.image)}`}
-              onLoad={() => setImage("ready")}
-              onError={() => setImage("broken")}
-            />
-          )}
-        </div>
-      </div>
-      <div className="mt-0.5 mb-px h-lh truncate px-1.5">
-        {data === undefined ? null : data.title || data.url || OPEN}
-      </div>
-    </div>
-  );
+  return <img {...data.value} className="max-h-[60vh] w-auto" alt="" />;
 }
 
 interface Props {
@@ -55,11 +38,7 @@ interface Props {
 }
 
 export function BrowserPreview({ of: { id, tab }, client }: Props & Pick<Aperture, "client">) {
-  return tab === undefined ? (
-    <div className="px-1.5 py-0.5">{BROWSER}</div>
-  ) : (
-    <Preview client={client} id={id} tab={tab} />
-  );
+  return tab === undefined ? <div className="px-2 py-1">{BROWSER}</div> : <Preview client={client} id={id} tab={tab} />;
 }
 
 export function BrowserAction({ of: { tab }, open }: Props & { readonly open: () => void }) {

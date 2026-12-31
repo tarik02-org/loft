@@ -12,7 +12,7 @@ interface Told {
   readonly passes: boolean;
 }
 
-export function tell({ reason }: Problem, server: string): Told {
+export function tell({ reason, detail }: Problem, server: string): Told {
   const name = nameOf(server);
   switch (reason) {
     case "unreachable":
@@ -33,6 +33,8 @@ export function tell({ reason }: Problem, server: string): Told {
         says: "This connection isn't encrypted, so others on the same network can read everything",
         passes: false,
       };
+    case "local":
+      return { kind: "broken", says: detail.split("\n")[0] ?? "", passes: false };
     case "notLoft":
       return { kind: "missing", says: `There's no Loft at ${name}, or its version is too old`, passes: false };
   }

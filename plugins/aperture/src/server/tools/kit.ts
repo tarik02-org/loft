@@ -26,7 +26,8 @@ export const cut = (text: string) => Excerpt.counted(text, LONGEST, "ask for les
 export const failing = <A, R>(effect: Effect.Effect<A, ApertureProblem | Tool.ToolFailure, R>) =>
   Effect.catchTag(effect, "ApertureProblem", (problem) => Effect.fail(Tool.toFailure(problem)));
 
-const BROWSER = "Its `browser` from `open_browser` or `list_browsers`. Without it, the one that was used last here.";
+export const BROWSER =
+  "Its `browser` from `open_browser` or `list_browsers`. Without it, the one that was used last here.";
 export const Chosen = { browser: Schema.optionalKey(Schema.String.annotate({ description: BROWSER })) };
 export const tabsOf = (targets: ReadonlyArray<Pick<Target, "tab" | "title" | "url">>) =>
   targets.map(({ tab, title, url }) => ({ tab, title, url }));
@@ -71,8 +72,8 @@ export const makeKit = Effect.gen(function* () {
   });
   /** A running session, which the person is shown. */
   const working = Effect.fnUntraced(function* (browser: Browser, tab?: number) {
-    const { threadId } = yield* Caller;
-    const routes = yield* browsers.reach(browser, { threadId, resume: true });
+    const { threadId, refreshTools } = yield* Caller;
+    const routes = yield* browsers.reach(browser, { threadId, resume: true, onResume: refreshTools });
     yield* browsers.use(browser, tab, threadId);
     // Most pages need none, and a page that does says so itself.
     yield* Effect.ignore(tunnels.use(browser));

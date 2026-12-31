@@ -31,6 +31,8 @@ export interface InsteadOfLogin {
 /** Tools, however they are named. */
 export interface SomeTools {
   readonly tools: ReadonlyArray<PluginTool>;
+  /** Extra tools discovered for this thread, in the same set. */
+  readonly moreTools?: Effect.Effect<ReadonlyArray<PluginTool>, never, Caller>;
   /** What agents are told when they have the tools: when to use them, in a sentence or two. */
   readonly instructions: string;
   /** Asked before each message. Without it, agents always have the tools. */

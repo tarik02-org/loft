@@ -28,6 +28,7 @@ import { makeEndings, untilOver } from "./endings.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftWork } from "./leftWork.ts";
+import { onSettle } from "./onSettle.ts";
 import { makeStartQueue } from "./startQueue.ts";
 import { Subagents } from "./Subagents.ts";
 import { makeThreadOrders } from "./threadOrders.ts";
@@ -131,6 +132,10 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         return Effect.asVoid(leftCalls.endOne(id, order.callId, { _tag: order.isAwaited ? "Now" : "Later" }));
     }
   };
+  yield* onSettle((id, callId) => {
+    const order = { _tag: "EndCall", callId, isAwaited: false } as const;
+    return orders.ask(id, order, obey(order, id));
+  });
   yield* Effect.forkScoped(left.watch);
   /** One that takes long holds up no other. */
   const obeyAll = (id: Thread.ThreadId) =>

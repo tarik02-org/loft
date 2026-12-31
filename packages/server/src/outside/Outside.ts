@@ -84,13 +84,13 @@ export class Outside extends Context.Service<
 
     /**
      * Writes to the agent of a thread, which knows who does: it is no word of the person. It is told with the turn that
-     * goes on, or begins one as soon as the thread may be woken again. With the same `newId` again it is told once.
+     * goes on, or begins one unless `wake` is false. With the same `newId` again it is told once.
      */
     readonly tell: (
       who: Outsider,
       id: Thread.ThreadId,
       text: string,
-      newId?: string,
+      options?: { readonly newId?: string | undefined; readonly wake?: boolean },
     ) => Effect.Effect<void, NotFound | Rejected>;
     readonly start: (who: Outsider, input: StartFromOutside) => Effect.Effect<Thread.Thread, NotFound | Rejected>;
     /** Refused where the person has said that they are asked first: `projectRefusal`. */

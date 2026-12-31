@@ -35,6 +35,8 @@ const SERVER: Layers = [
   ["outside"],
   // `binary` and `launcher` are programs of their own, which start the server. `adapters` is what the machine does for services of ours:
   // only what starts the server, or a test, takes one of those.
+  // `service` has the system start it on somebody's own computer.
+  ["service"],
   ["adapters", "binary", "http", "launcher"],
 ];
 /** All that is drawn is in `components`, so nothing else goes by how something looks. */

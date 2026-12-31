@@ -77,6 +77,7 @@ export const messageOf = (message: NewMessage, files: ReadonlyArray<Attachment.A
         _tag: "User",
         text: saidIn({ ...message, text: withoutCitations(message.text) }),
         from: "agent",
+        ...(message.wake === false ? { wake: false } : {}),
         ...(message.by === undefined ? {} : { by: message.by }),
         ...attachments,
         ...capturesOf(message.handed?.captures ?? []),
@@ -117,7 +118,13 @@ export const messageOf = (message: NewMessage, files: ReadonlyArray<Attachment.A
       };
     }
     case "outside":
-      return { _tag: "User", text: message.text, from: "outside", access: message.access.name };
+      return {
+        _tag: "User",
+        text: message.text,
+        from: "outside",
+        access: message.access.name,
+        ...(message.wake === false ? { wake: false } : {}),
+      };
     case "report": {
       const { text, before, via, at } = message;
       return { _tag: "User", text, from: "outside", via, ...asBefore(before), report: { at }, ...attachments };

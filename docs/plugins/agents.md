@@ -30,6 +30,8 @@ Agents call it `launches__read`. [Policies](../guide/permissions.md#policies) kn
 
 **Keep descriptions short.** They are part of every request to a model. Say once in `instructions` what several tools have in common, and put rare cases into the error that occurs then. A tool that few threads need gets `rareFor: "work for later"`. Agents then see only its name, and look it up when they need it.
 
+**Tools discovered at work.** `moreTools` in `Tools.add` gives extra tools for the calling thread, in the same set. Keep their names distinct from the fixed tools and reuse the tool objects until something changes. Loft asks before each message. If a call makes new tools available, `yield* (yield* Caller).refreshTools ?? Effect.void` offers them for the next step too.
+
 **After a restart**, Loft runs a call again only if the tool reads, or says `mayRepeat`. Use `mayRepeat` if you recognize a call by its `callId` and don't do it twice. For all others, the agent is told that nobody knows how far the call got.
 
 | Option                              | For                                                                                                     |

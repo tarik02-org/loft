@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 
+import { authQuery, queryClient } from "@loft/client/connection/client";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { CredentialRef, OWN_STORE } from "@loft/domain/Credential";
 import type { UpdateState } from "@loft/domain/UpdateState";
@@ -13,6 +14,7 @@ import { expect, it } from "vite-plus/test";
 
 let state: UpdateState = {
   version: "0.1.0-nightly.20261226.c0ffee1",
+  restartableServer: "first",
   canUpdate: true,
   newer: "0.1.0-nightly.20261227.1234567",
   isUpdating: false,
@@ -63,6 +65,7 @@ const app = await openApp(["Tidewatch"], (server) => {
   server.answer("updates.say", ({ kind, mode }) => {
     become({ kinds: all.kinds.map((one) => (one.id === kind ? Object.assign({}, one, { mode }) : one)) });
   });
+  server.answer("updates.restart", () => undefined);
   server.answer("updates.goBack", () => undefined);
   server.answer("settings.change", () => undefined);
   server.answer("credentials.list", () => ({
@@ -109,6 +112,26 @@ const show = async (next: Partial<Updatables> = {}) => {
 it("says beside the settings that there is something newer", async () => {
   await app.until("the mark", () => mark() !== null);
   expect(mark()).not.toBeNull();
+});
+
+it("asks before restarting and offers no restart without a launcher", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  await inSettings("button", "Channel");
+  expect(row("part:restart")).toContain("Restart server");
+  await press("button", "Restart server");
+  await press("button", "Cancel");
+  expect(app.server.asked("updates.restart")).toEqual([]);
+  await press("button", "Restart server");
+  await press("button", "Restart now");
+  await app.until("the restart", () => app.server.asked("updates.restart").length > 0);
+  expect(app.server.asked("updates.restart")).toEqual([{ server: "first" }]);
+  const before = state;
+  state = { ...state, restartableServer: undefined, canUpdate: false };
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("no launcher", () => page().includes("without its launcher"));
+  expect(row("part:restart")).toBeUndefined();
+  state = before;
+  app.server.tell("changes.watch", [["updates"]]);
 });
 
 it("takes the connection to GitHub for where newer versions are from, and nothing to type", async () => {
@@ -178,6 +201,20 @@ it("shows at the settings that developer mode is on, and asks who it is before i
   state = { ...state, isDeveloperMode: false };
   app.server.tell("changes.watch", [["updates"]]);
   await app.until("no mark", () => !isMarked());
+});
+
+it("does not ask for a password that has never been set on this computer", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  const status = queryClient.getQueryData(authQuery.queryKey);
+  queryClient.setQueryData(authQuery.queryKey, { ...status, state: "signedIn", passkeys: false, hasNoPassword: true });
+  try {
+    await press("[role=switch]", "Developer mode");
+    await app.until("the way to set a password", () => document.body.textContent.includes("Settings → Sign-in"));
+    expect(document.querySelector('[name="loft-password"]')).toBeNull();
+    await press("button", "Cancel");
+  } finally {
+    queryClient.setQueryData(authQuery.queryKey, status);
+  }
 });
 
 it("has all that is newer in one list, and the rest out of the way", async () => {

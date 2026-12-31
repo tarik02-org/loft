@@ -1,9 +1,14 @@
+import { SessionNeeded } from "@loft/domain/Secret";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
 import { Caller, outsiderOf } from "../auth/Auth.ts";
+
+export const needsSession = Effect.flatMap(Caller, ({ identity }) =>
+  identity?._tag === "Session" ? Effect.void : Effect.fail(new SessionNeeded({})),
+);
 
 /**
  * Stands before every request over RPC: tells its handler whose it is, and refuses one of nobody, and one of an access

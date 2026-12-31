@@ -58,7 +58,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
       const next = nextOf(one);
       return next !== null && next.at <= now ? next.state : undefined;
     };
-    if (dueOf(record) === undefined) {
+    if (dueOf(record) === undefined || (record.state === "hot" && (yield* holds.inTurn(record.id, now)))) {
       return;
     }
     yield* records.change(record.id, (latest) => {

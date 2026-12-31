@@ -5,7 +5,7 @@ import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const Place = Schema.Struct({ at: Schema.optionalKey(Schema.String), path: Schema.NonEmptyString });
+export const Place = Schema.Struct({ at: Schema.optionalKey(Schema.String), path: Schema.NonEmptyString });
 export type Place = typeof Place.Type;
 
 export const To = {

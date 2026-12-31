@@ -104,7 +104,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
     leavable: true,
     inBackground: isBackgroundCommand,
     run: Effect.fnUntraced(function* (
-      { at, command, cwd, shell, timeout, interactive = false, silent = false, credentials = {} },
+      { at, command, cwd, shell, timeout, interactive = false, background = false, silent = false, credentials = {} },
       call,
     ) {
       if (command.includes("\0")) {
@@ -132,7 +132,20 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       const end = yield* Semaphore.withPermits(
         commands,
         1,
-      )(place.run({ command, cwd, shell, timeoutSeconds: timeout, isInteractive: interactive, given }, call)).pipe(
+      )(
+        place.run(
+          {
+            command,
+            cwd,
+            shell,
+            timeoutSeconds: timeout,
+            isInteractive: interactive,
+            isStand: background && silent,
+            given,
+          },
+          call,
+        ),
+      ).pipe(
         Effect.provideService(
           Tool.CallSilences,
           (silence) => (quiet) =>

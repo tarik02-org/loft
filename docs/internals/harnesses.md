@@ -38,12 +38,12 @@ A harness places a message after the calls of a step. It would then have to wait
 
 - **Only a person's message** does this at once, and what an agent tells its own subagent. Events, reports and other agents wait for up to two minutes.
 - **After ten minutes**, every long call is left, even without a message. Otherwise an agent would wait forever for a `tail -f`.
-- **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
-- **A server or watcher** started with `bash` and `background: true` can stay up while the agent answers whoever asked. The agent names it in `finish` with `keep_running: ["call-1"]`. Only that answer skips the wait: the command stays in the thread and its end still wakes the agent. `silent: true` alone never skips the wait.
+- **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it for silence alone, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
+- **A server or watcher** started with `bash` and `background: true` can stay up while the agent answers whoever asked. The agent names it in `finish` with `keep_running: ["call-1"]`. Only that answer skips the wait: the command stays in the thread and its end still wakes the agent. `silent: true` alone never skips the wait. Settling the thread or project by hand stops background commands, even ones kept this way, without waking their agents.
 - **A command that asks something** is left after 15 seconds. It counts as asking when its last line has no end and either its terminal takes a line without showing it, or the line is a known question of `git`, `ssh` or `sudo` (`terminalQuestions.ts`). Its environment is asked at most once in each silence. Anything unclear, such as a build that stops in the middle of a line, waits for the ten minutes. The agent reads the question, and the person sees that the command waits for them. If Git wants a login, plugins can say which of their tools to use instead (`insteadOfLogin` of `Tools`). Mostly Git ends with that [before it asks](credentials.md#git-with-an-account). What somebody types as a user name for Git is replaced in all that agents read.
 - **What a call waits for doesn't count:** the person's answer, or a sandbox that wakes.
-- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, are always waited for.
-- Stopping the agent stops these calls as well.
+- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, time out after eleven minutes of work. As above, time waiting for a person or a sandbox doesn't count.
+- Stopping the agent stops these calls as well. When stopping a call that was left, Loft waits up to five seconds for it to finish. Cleanup can continue after that.
 
 ## Starts that wait for their turn
 

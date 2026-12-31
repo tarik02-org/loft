@@ -6,7 +6,11 @@ import type { Ask } from "../src/contract.ts";
 declare global {
   interface Window {
     /** By the preload of these pages. */
-    readonly loftPages: { readonly ask: (name: string, input: Schema.Json) => Promise<Schema.Json> };
+    readonly loftPages: {
+      readonly ask: (name: string, input: Schema.Json) => Promise<Schema.Json>;
+      /** Hears what the shell is at as it installs Loft, until what this answers is called. */
+      readonly heedLocalStep: (heed: (step: Schema.Json) => void) => () => void;
+    };
   }
 }
 

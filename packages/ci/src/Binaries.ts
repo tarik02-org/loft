@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -28,23 +29,6 @@ const encodeReleased = Schema.encodeEffect(
     }),
   ),
 );
-
-export class ProgramFailed extends Schema.TaggedError<ProgramFailed>()("ProgramFailed", {
-  program: Schema.String,
-  exitCode: Schema.Finite,
-}) {
-  override get message(): string {
-    return `${this.program} ended with ${this.exitCode}`;
-  }
-}
-
-const run = Effect.fnUntraced(function* (program: string, args: ReadonlyArray<string>) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const exitCode = yield* spawner.exitCode(ChildProcess.make(program, args, { stdout: "inherit", stderr: "inherit" }));
-  if (exitCode !== 0) {
-    return yield* new ProgramFailed({ program, exitCode });
-  }
-});
 
 /** What the archive of each is called: by what `uname -sm` says there, so that one line gets the right one everywhere. */
 const ARCHIVES: Readonly<Record<string, string>> = {
@@ -93,6 +77,7 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(out, { recursive: true });
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const binaries = path.join(dist, "binaries");
   for (const name of (yield* fs.readDirectory(binaries)).toSorted()) {
     const file = path.join(out, yield* Effect.fromNullishOr(ARCHIVES[name]));
@@ -115,10 +100,20 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
         yield* fs.chmod(path.join(folder, "loft"), 0o755);
         if (name.includes("darwin")) {
           // With no certificate, as the desktop app: Macs with Apple's chips start nothing without a signature.
-          yield* run("rcodesign", ["sign", path.join(folder, "loft")]);
+          const sign = ChildProcess.make(
+            "rcodesign",
+            ["sign", path.join(folder, "loft")],
+            ChildProcessUtils.inheritStdio,
+          );
+          yield* spawner.spawn(sign).pipe(ChildProcessUtils.checked(sign.command), Effect.scoped);
         }
         yield* Effect.forEach(TERMS, (terms) => fs.copyFile(path.join(dist, "loft", terms), path.join(folder, terms)));
-        yield* run("tar", ["-czf", file, "-C", folder, "loft", ...TERMS]);
+        const tar = ChildProcess.make(
+          "tar",
+          ["-czf", file, "-C", folder, "loft", ...TERMS],
+          ChildProcessUtils.inheritStdio,
+        );
+        yield* spawner.spawn(tar).pipe(ChildProcessUtils.checked(tar.command), Effect.scoped);
       }),
     );
   }

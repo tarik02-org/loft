@@ -29,6 +29,16 @@ Loft looks for a newer version every five minutes, and at once when you press **
 
 The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it.
 
+## Restart the server
+
+In **Settings → Updates**, choose **Restart server** and confirm. Loft starts the same version again without a download. Threads reconnect as they do after an update. With the built-in database, Loft is away for a few seconds.
+
+If the button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
+
+## Loft on your own computer
+
+[Loft on your own computer](install.md#on-your-own-computer) updates itself in the same way. If the desktop app brings a newer version than the one that runs, it hands that over as it starts, and the version before comes back if the new one fails. An older app never replaces a newer Loft.
+
 ## Update by hand
 
 Get the new image and replace the container:

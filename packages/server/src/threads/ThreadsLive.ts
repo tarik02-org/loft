@@ -87,6 +87,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
     part: (messageIds) => (messageIds.length === 0 ? Effect.void : ask(inbox.part(messageIds))),
     wokeAt: (id, after, most) => ask(inbox.wokeAt(id, after, most)),
     setWoke: (messageId) => Effect.flatMap(Clock.currentTimeMillis, (now) => ask(inbox.setWoke(messageId, now))),
+    attachNotes: (id, notes) => ask(inbox.attachNotes(id, notes)),
     toldWith: (messageId) => ask(inbox.toldWith(messageId)),
     hold: (id) => ask(inbox.hold(id)),
     markSent: (sender, to) => sentMark(sender, to),

@@ -43,6 +43,10 @@ export class Environments extends Opening<
       id: ProjectId,
       threadId?: ThreadId,
     ) => Effect.Effect<{ readonly main: Environment | undefined; readonly all: ReadonlyArray<Environment> }>;
+    /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
+    readonly inUseOnSettle: (
+      inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     /**
      * Wakes it, if it is a machine that Loft made and that sleeps, and keeps it awake until the scope closes, as a command
      * of an agent does: nothing else here counts as work there. Not for longer than the settings let one command.

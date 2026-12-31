@@ -73,6 +73,10 @@ export const startAperture = Effect.fnUntraced(function* () {
       case "targets/2/screenshot.png":
         pictures.push(new URL(request.url).search);
         return new Response(PIXEL, { headers: { "content-type": "image/png" } });
+      case "files/recordings/take.edited.mp4":
+        return new Response(new Uint8Array([0, 255, 17]));
+      case "files/recordings/take.mkv":
+        return new Response(new Uint8Array([0, 255, 19]));
       case "mcp":
         return yield* mcpOf(session).serve(request);
       default:

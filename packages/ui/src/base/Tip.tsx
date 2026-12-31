@@ -1,5 +1,5 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { isValidElement, useEffect, useRef, useState } from "react";
+import { isValidElement, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { textOf } from "#/base/nodeText.ts";
@@ -113,9 +113,11 @@ export function Tips({ children }: { readonly children: ReactNode }) {
           payload?.says === undefined ? (
             <CloseRowTip />
           ) : (
-            <TooltipPopup row={trigger} side={payload.side}>
-              {payload.says}
-            </TooltipPopup>
+            <Suspense fallback={null}>
+              <TooltipPopup row={trigger} side={payload.side}>
+                {payload.says}
+              </TooltipPopup>
+            </Suspense>
           )
         }
       </TooltipPrimitive.Root>
@@ -144,15 +146,51 @@ export function Tip({ says, side = "top", fitRow = false, isBesideList = false, 
   // Screen readers read a text that is cut whole, and need not hear a label twice.
   const isKnown = whenCut || says === children.props["aria-label"] || says === textOf(children).trim();
   const payload: Said = { says, side, isBesideList };
+  if (fitRow) {
+    return (
+      <RowTip payload={payload} disabled={isNothing}>
+        {children}
+      </RowTip>
+    );
+  }
   return (
     <TooltipPrimitive.Trigger
-      handle={fitRow ? ROW_TIPS : TIPS}
+      handle={TIPS}
       payload={payload}
       disabled={isNothing}
       render={children}
       {...{ [SAID]: typeof says === "string" ? says : "", ...(whenCut ? { [CUT]: "" } : {}) }}
       aria-description={typeof says === "string" && !isNothing && !isKnown ? says : undefined}
     />
+  );
+}
+
+function RowTip({
+  payload,
+  disabled,
+  children,
+}: {
+  readonly payload: Said;
+  readonly disabled: boolean;
+  readonly children: TipProps["children"];
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <>
+      <TooltipPrimitive.Trigger
+        handle={ROW_TIPS}
+        payload={payload}
+        disabled={disabled}
+        render={children}
+        onPointerEnter={({ pointerType }) => setHovered(pointerType === "mouse")}
+        onPointerLeave={() => setHovered(false)}
+      />
+      {hovered && !disabled && (
+        <Suspense fallback={null}>
+          <div hidden>{payload.says}</div>
+        </Suspense>
+      )}
+    </>
   );
 }
 

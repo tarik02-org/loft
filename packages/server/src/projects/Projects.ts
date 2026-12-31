@@ -46,9 +46,17 @@ export interface BeginningWithZones extends Project.NewPlace {
   readonly instances?: ReadonlyArray<Pick<Instance, "ref" | "zones"> & { readonly isHere: boolean }>;
 }
 
+export interface Settlement {
+  readonly projectIds: ReadonlyArray<Project.ProjectId>;
+  readonly threadId?: Thread.ThreadId;
+}
+
 export class Projects extends Context.Service<
   Projects,
   {
+    /** Project or thread settlements, once the transaction has committed. */
+    readonly nextSettlement: Effect.Effect<Settlement>;
+    readonly settledThread: (thread: Pick<Thread.Thread, "id" | "projectId">) => Effect.Effect<void>;
     readonly list: Effect.Effect<ReadonlyArray<Project.Project>>;
     /** In the order of the list, without those that are gone. */
     readonly some: (ids: ReadonlyArray<Project.ProjectId>) => Effect.Effect<ReadonlyArray<Project.Project>>;
