@@ -23,7 +23,7 @@ import { ofCredential, ofOwn, ofTool } from "./support/policies.ts";
 
 const KEY = CredentialRef.make("loft/deploy-key");
 const USE: Intended = { kind: "credential.use", target: KEY, detail: "make deploy" };
-const RUN: Intended = { kind: "command.run", target: "nimbus", detail: "ls", place: { isWholeComputer: false } };
+const RUN: Intended = { kind: "command.run", target: "build-server", detail: "ls", place: { isWholeComputer: false } };
 const START: Intended = { kind: "thread.start", target: "Harbour", detail: "More" };
 const PROJECT: Intended = { kind: "project.start", target: "Pier", detail: "Go" };
 const BOIL: Intended = {
@@ -34,7 +34,7 @@ const BOIL: Intended = {
 };
 
 const SANDBOX: Intended = { kind: "environment.create", target: "node", detail: "To run the tests" };
-const EQUIP: Intended = { kind: "environment.attach", target: "nimbus", detail: "To look" };
+const EQUIP: Intended = { kind: "environment.attach", target: "build-server", detail: "To look" };
 
 const inProjects = (level: LevelId, ...projectIds: ReadonlyArray<ProjectId>): Grant => ({
   level,

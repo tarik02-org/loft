@@ -98,7 +98,7 @@ export const known = [
     },
   ]),
   answered("environments.list", KEYS.environments, [
-    { id: "env", name: "nimbus", target: { _tag: "Ssh", host: "nimbus" }, zones: onlyIn(ZoneId.make("zone")) },
+    { id: "env", name: "build-server", target: { _tag: "Ssh", host: "build-server" }, zones: onlyIn(ZoneId.make("zone")) },
   ]),
   answered("providers.models", KEYS.models, []),
   answered("licenses.list", [...KEYS.licenses, "list"], {
