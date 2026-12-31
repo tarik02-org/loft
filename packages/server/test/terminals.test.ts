@@ -341,6 +341,34 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a prog
 });
 
 layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a person's shell", (it) => {
+  it.effect("is at work while something runs in it, also behind it, and else at rest", () =>
+    Effect.gen(function* () {
+      const terminals = yield* Terminals;
+      const here = yield* localHere;
+      const { projectId } = yield* agentHere();
+      const { id } = yield* terminals.open(projectId, here);
+      const comes = (isAtWork: boolean) =>
+        terminals.isAtWork(id).pipe(waitUntil(isAtWork ? "work" : "rest", (is) => is === isAtWork));
+      yield* terminals.write(id, typed(`cd ${here.cwd}; echo > begun\r`));
+      yield* linesIn(`${here.cwd}/begun`, 1);
+      yield* comes(false);
+      yield* terminals.write(id, typed("cat > log\r"));
+      yield* terminals.write(id, typed("one\rtwo\r"));
+      // By then it writes elsewhere, and only listens to the terminal.
+      yield* linesIn(`${here.cwd}/log`, 2);
+      expect(yield* terminals.isAtWork(id)).toBe(true);
+      yield* terminals.write(id, typed("\u0004"));
+      yield* comes(false);
+      yield* terminals.write(id, typed("sleep 300 > log 2>&1 & echo > behind\r"));
+      yield* linesIn(`${here.cwd}/behind`, 1);
+      expect(yield* terminals.isAtWork(id)).toBe(true);
+      yield* terminals.write(id, typed("kill $!\r"));
+      yield* comes(false);
+      yield* terminals.close(id);
+      expect(yield* terminals.isAtWork(id)).toBe(false);
+    }),
+  );
+
   it.effect("begins where the project does or in a folder that they chose, and nowhere else", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -13,6 +13,7 @@ import { arrangeEntries, closeEntry, linkEntry, mentionEntry, useMentionTab } fr
 import { decodePluginTab } from "@loft/client/tabs/tabParams";
 import { tabOf, usePlugins, useTabOf } from "#/plugins/plugins.ts";
 import { useCloseTab } from "#/components/dock/useCloseTab.ts";
+import { useCloseTabsEntry } from "#/components/dock/useCloseTabs.ts";
 import { useReopenEntry } from "#/components/dock/useReopenTab.ts";
 import { useKept } from "#/components/dock/useKept.ts";
 import { useDock } from "#/dock/useDock.ts";
@@ -59,11 +60,12 @@ function PluginTab({ api, dock, params }: TabProps) {
   const project = useProject();
   const tab = useTabOf(address);
   const mention = useMentionTab({ api, dock });
-  const closeTab = useCloseTab(dock);
+  const { closeTab } = useCloseTab(dock);
+  const closeTabsEntry = useCloseTabsEntry(dock, api.id);
   const reopenEntry = useReopenEntry(dock);
   const { labelOf } = useShortcuts();
   const close = () => {
-    closeTab(api, params);
+    closeTab({ api, params });
   };
   const entriesWith =
     ({ entries: own = () => [], link }: Pick<TabLabel, "entries" | "link"> = {}) =>
@@ -83,9 +85,10 @@ function PluginTab({ api, dock, params }: TabProps) {
         closeForAll !== undefined && {
           label: "Close everywhere",
           onSelect: () => {
-            closeTab(api, params, closeForAll);
+            closeTab({ api, params }, closeForAll);
           },
         },
+        closeTabsEntry(),
         reopenEntry(),
       ] as const;
     };

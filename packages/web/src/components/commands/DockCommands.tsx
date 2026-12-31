@@ -21,6 +21,7 @@ import {
 import { focusPanel } from "#/dock/panel.ts";
 import { linkOf } from "#/dock/tabLinks.ts";
 import { useCloseTab } from "#/components/dock/useCloseTab.ts";
+import { tabsBeside, useCloseTabs } from "#/components/dock/useCloseTabs.ts";
 import { useReopenTab } from "#/components/dock/useReopenTab.ts";
 import { useTerminals } from "#/components/dock/useTerminals.ts";
 import { useRunOf } from "#/components/plugins/pressed.ts";
@@ -37,7 +38,8 @@ interface DockCommandsProps {
 /** What keys do with the tabs of a project, and what those of plugins do there. */
 export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
   const terminals = useTerminals(dock, project);
-  const closeTab = useCloseTab(dock);
+  const { closeTab } = useCloseTab(dock);
+  const closeTabs = useCloseTabs(dock);
   const { canReopen, reopen } = useReopenTab(dock);
   const runOf = useRunOf();
   const { contributed } = usePlugins();
@@ -117,7 +119,7 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
       "tab.close": () => {
         const { activePanel } = dock.api;
         if (activePanel !== undefined) {
-          closeTab(activePanel.api, activePanel.params);
+          closeTab(activePanel);
           // By its button, the focus stays where it was. Here it was in what is gone.
           if (dock.api.activePanel !== undefined) {
             focusPanel(dock.api.activePanel.api);
@@ -127,6 +129,16 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
     },
     { when: () => dock.api.activePanel !== undefined },
   );
+  const closing = (which: Parameters<typeof tabsBeside>[2]) => () => {
+    closeTabs(dock.api.activePanel?.id, which);
+  };
+  const canClose = (which: Parameters<typeof tabsBeside>[2]) => ({
+    when: () => tabsBeside(dock, dock.api.activePanel?.id, which).length > 0,
+  });
+  useCommands({ "tab.closeOthers": closing("others") }, canClose("others"));
+  useCommands({ "tab.closeRight": closing("right") }, canClose("right"));
+  useCommands({ "tab.closeLeft": closing("left") }, canClose("left"));
+  useCommands({ "tab.closeAll": closing("all") }, canClose("all"));
   useCommands({ "tab.reopen": reopen }, { when: canReopen });
   const goTo = (place: number) => () => {
     showTabAt(dock, place);

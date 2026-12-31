@@ -19,6 +19,8 @@ export class TerminalRpcs extends RpcGroup.make(
   Rpc.make("shells", { payload: { projectId: ProjectId }, success: Schema.Array(Terminal), error: NotFound }),
   /** All that runs in an environment, whoever began it. */
   Rpc.make("running", { payload: { environmentId: EnvironmentId }, success: Schema.Array(RunningProgram) }),
+  /** Whether something runs in a shell beside itself, or nobody can tell. */
+  Rpc.make("atWork", { payload: { terminalId: TerminalId }, success: Schema.Boolean, error: EnvironmentUnavailable }),
   Rpc.make("open", {
     payload: { ...made, projectId: ProjectId, ...OpenTerminal.fields },
     success: Terminal,

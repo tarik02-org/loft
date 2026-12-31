@@ -57,7 +57,7 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
   const following = yield* makeTerminalFollowing(output, givens, holds);
   /** Those that agents have typed into. After a restart a silent one is taken to wait for the person again. */
   const driven = new Set<Terminal.TerminalId>();
-  const { size, hidesInput } = yield* makeTerminalState(following);
+  const { size, hidesInput, isAtWork } = yield* makeTerminalState(following);
   const run = yield* makeCommandRun(output, givens, holds, following, driven, hidesInput);
 
   const get = Effect.fnUntraced(function* (id: Terminal.TerminalId) {
@@ -185,6 +185,7 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       }),
     size,
     hidesInput,
+    isAtWork,
     close: Effect.fn("Terminals.close")(function* (id) {
       const terminal = yield* get(id);
       if (terminal.state === "running") {
