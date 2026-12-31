@@ -43,7 +43,7 @@ export const configure = (folder: string, session: string): ReadonlyArray<string
   String.raw`umask 077
 config=$1/home/${OWN}/config work=$2 agent=$3
 mkdir -p "$work" "$config/agents" "$config/plugins/${PLUGIN}" || exit 1
-write() { cat > "$1.new" && mv "$1.new" "$1"; }
+write() { tmp="$1.new.$$"; cat > "$tmp" && mv "$tmp" "$1" || { rm -f "$tmp"; return 1; }; }
 { printf '%s' "$4"; cat; } | write "$config/agents/$agent.md" || exit 1
 printf '%s' "$5" | write "$config/plugins/${PLUGIN}/plugin.json" || exit 1
 printf '%s' "$6" | write "$config/plugins/${PLUGIN}/mcp_config.json"`,
