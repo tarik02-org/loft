@@ -65,6 +65,13 @@ jobs:
       - name: Test
         run: pnpm test --shard=${{ matrix.shard }}/6 --testTimeout=90000
 
+      - name: Keep compiled modules
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/vitest
+          key: vitest-test-${{ matrix.shard }}-${{ github.sha }}
+
   database:
     name: database (${{ matrix.shard }}/6)
     runs-on: ubuntu-26.04-arm
@@ -95,6 +102,13 @@ jobs:
 
       - name: Test
         run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6 --testTimeout=90000
+
+      - name: Keep compiled modules
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/vitest
+          key: vitest-database-${{ matrix.shard }}-${{ github.sha }}
 
   bundle:
     runs-on: ubuntu-26.04-arm

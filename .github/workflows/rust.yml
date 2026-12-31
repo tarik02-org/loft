@@ -1,0 +1,110 @@
+name: rust
+
+on:
+  pull_request:
+    paths: &paths
+      - crates/**
+      - .github/workflows/rust.yml
+  push:
+    branches: [master]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: crates
+
+env:
+  CARGO_TERM_COLOR: always
+  # Nobody debugs what is built here, and it makes less to compile and to keep.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  notices:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: cargo-deny github:EmbarkStudios/cargo-about
+          working_directory: crates
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Licenses and advisories
+        run: cargo deny --locked check
+
+      - name: Notices are those of the crates
+        run: |
+          for crate in cli microsandbox; do
+            (cd "$crate" && cargo about generate --locked --fail about.hbs --output-file /tmp/notices.json)
+            diff "$crate/THIRD_PARTY_NOTICES.json" /tmp/notices.json
+          done
+
+  test:
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Linux, machine: ubuntu-26.04-arm, pi-env: linux-arm64/pi-env }
+          - { system: macOS, machine: macos-26, pi-env: darwin-arm64/pi-env }
+          # Its other tests have never run there, and most fail so far.
+          - { system: Windows, machine: windows-2025, pi-env: windows-x64/pi-env.exe, only: --lib --bins }
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-tests
+        if: runner.os == 'Linux'
+        with:
+          part: rust
+
+      - uses: ./.github/actions/setup
+        if: runner.os != 'Linux'
+        with:
+          packages: --ignore-scripts --filter @loft/server
+
+      - name: Keep what is compiled
+        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
+        with:
+          working-directory: crates
+          cache-key: rust-${{ matrix.system }}-${{ github.sha }}
+          restore-keys: rust-${{ matrix.system }}-
+
+      - name: Lint
+        run: mbx clippy --locked --all-targets -- --deny warnings
+
+      - name: Test
+        run: mbx test --locked --no-fail-fast ${{ matrix.only }}
+        env:
+          LOFT_TEST_PI_ENV: ${{ github.workspace }}/packages/server/node_modules/@earendil-works/pi-env/bin/pi-env-${{ matrix.pi-env }}
+
+      # What these programs answer is asked by the client that Loft asks with.
+      - name: Build the program loft, and a stand-in that has no machines
+        if: runner.os == 'Linux'
+        run: |
+          mbx build --locked --package loft-cli
+          mbx build --locked --package loft-microsandbox --example stand-in
+
+      - name: Test them with Loft
+        if: runner.os == 'Linux'
+        run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts plugins/microsandbox/src/server/programClient.test.ts
+        working-directory: .
+        env:
+          LOFT_TEST_PROGRAM: ${{ github.workspace }}/crates/target/debug/loft
+          LOFT_MICROSANDBOX_STAND_IN: ${{ github.workspace }}/crates/target/debug/examples/stand-in
