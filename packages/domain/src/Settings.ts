@@ -17,6 +17,7 @@ import { MachineSettings, USUAL } from "./Retention.ts";
 import type { Retention } from "./Retention.ts";
 import { repositoryOf } from "./remote.ts";
 import { TemplateId } from "./TemplateId.ts";
+import { SaidView } from "./ThreadView.ts";
 import { UpdateSettings } from "./Update.ts";
 
 /** The address of a repository, as `git clone` takes it. */
@@ -121,6 +122,8 @@ export const Settings = Schema.Struct({
    * something else, or it waits for as long as it takes. Neither of them allows anything.
    */
   unanswered: Schema.optionalKey(Unanswered),
+  /** What of an agent's work threads show: `docs/internals/interface.md`. Only what is said for everywhere counts. */
+  view: Schema.optionalKey(SaidView),
   /** How the blocks beside a thread are arranged: `docs/internals/interface.md`. */
   glance: Schema.optionalKey(Arrangement),
   /** Where the kinds of tabs open, and which open by themselves: `docs/internals/interface.md`. */
@@ -268,6 +271,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     approver: replacing(said("approver")),
     approverInstructions: adding(said("approverInstructions")),
     unanswered: replacing(said("unanswered")),
+    view: replacing(said("view")),
     glance: replacing(said("glance")),
     panels: replacing(said("panels")),
   } satisfies Record<keyof Settings, unknown>;

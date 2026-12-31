@@ -91,6 +91,7 @@ export const SettingsChange = Schema.Struct({
   approverInstructions: said(fields.approverInstructions),
   unanswered: said(fields.unanswered),
   repositories: said(fields.repositories),
+  view: said(fields.view),
   glance: said(fields.glance),
   panels: said(fields.panels),
   ...named,

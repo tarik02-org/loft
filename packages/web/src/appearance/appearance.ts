@@ -1,5 +1,5 @@
 import { USUAL } from "@loft/domain/Theme";
-import type { Appearance, ThreadLook } from "@loft/domain/Theme";
+import type { Appearance, Chosen } from "@loft/domain/Theme";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -34,8 +34,8 @@ export function useAppearance(): Appearance | undefined {
   return useSyncExternalStore(appearance.subscribe, appearance.current) ?? data;
 }
 
-/** How the person wants threads to look. */
-export const useThreadLook = (): ThreadLook => useAppearance()?.chosen ?? USUAL;
+/** What is on. */
+export const useChosen = (): Chosen => useAppearance()?.chosen ?? USUAL;
 
 /** Those of the two themes, also while the page has on only what the style sheet says. */
 export function useProperties(): PageProperties {

@@ -1,9 +1,9 @@
 import { usePhraseInThread } from "@loft/client/queries/search";
 import type { Request } from "@loft/domain/Request";
 import type { ItemPlace, Match } from "@loft/domain/Search";
-import type { ThreadLook } from "@loft/domain/Theme";
+import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
-import { useViewSet } from "@loft/plugin/client/view";
+import type { useViewSet } from "@loft/plugin/client/view";
 import { MARKED_MILLISECONDS, useWanted } from "@loft/plugin/client/wanted";
 import type { AnchoredScrollHandle } from "@loft/ui/AnchoredScroll";
 import { isAnswer, makeMarks, quotesInRow, rangesIn } from "@loft/ui/findRanges";
@@ -51,11 +51,9 @@ function wantedIn(row: Element, { words, quote }: WantedInThread): ReadonlyArray
   return found === undefined ? [] : [found];
 }
 
-/** Without those in thoughts that are nowhere to be seen. */
-const shownIn = (matches: ReadonlyArray<Match>, { thinking }: ThreadLook) =>
-  thinking === "shown" ? matches : matches.filter(({ place }) => place._tag !== "Thought");
-
 interface FindOptions {
+  /** What somebody has opened. */
+  readonly kept: ReturnType<typeof useViewSet>;
   readonly threadId: Thread.ThreadId;
   readonly thread: OpenThread;
   readonly turns: ReadonlyArray<Thread.Turn>;
@@ -75,8 +73,18 @@ const elementOf = (root: Element, id: string | undefined) =>
  * What is open in a thread, with what is found in it: a phrase, or what a search over all threads led to. The server
  * says in which places a phrase is. The page reads the thread back to them, and opens, scrolls to and marks them.
  */
-export function useFind({ threadId, thread, turns, running, subagents, requests, look, scroll, root }: FindOptions) {
-  const kept = useViewSet("open");
+export function useFind({
+  kept,
+  threadId,
+  thread,
+  turns,
+  running,
+  subagents,
+  requests,
+  look,
+  scroll,
+  root,
+}: FindOptions) {
   const looking = useLooking<Occurrence>(() => positionOf(turns, scroll.current?.firstInSight() ?? ""));
   const reached = useRef<Goal["key"]>(undefined);
   const [marks] = useState(makeMarks);
@@ -84,7 +92,7 @@ export function useFind({ threadId, thread, turns, running, subagents, requests,
 
   const isSearching = looking.phrase !== "";
   const { data, error } = usePhraseInThread(threadId, looking.phrase, turns.at(-1)?.items.at(-1)?.position ?? 0);
-  const matches = !isSearching || data === undefined ? NO_MATCHES : shownIn(data.matches, look);
+  const matches = !isSearching || data === undefined ? NO_MATCHES : data.matches;
   const phrase = data?.phrase ?? "";
   const { chosen } = looking;
   const isChosen = chosen?.phrase === phrase && numberOf(matches, chosen.one) !== undefined;

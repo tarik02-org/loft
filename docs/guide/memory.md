@@ -34,6 +34,6 @@ Loft also remembers people: who wrote to you, or whom an agent met in a pull req
 
 One person often has several accounts. **Same as…** joins them, so that agents know that `anna` in Slack is `anna-k` on GitHub. Agents can suggest that, and you decide. Add a note, such as "speaks for the design team", and agents see it whenever that person comes up.
 
-Under **May ask for** you write what agents may do for that person or bot without asking you: see [Let others ask for something](permissions.md#let-others-ask-for-something). A note gives nobody any permission.
+Under **May ask for** you write what agents may do for that person or bot without asking you. With **Tags**, several people get the same: see [Let others ask for something](permissions.md#let-others-ask-for-something). A note gives nobody any permission.
 
 Contacts respect [zones](projects.md#zones): in one zone, agents don't learn who you know from another. A note is the same everywhere, so keep what's only for work in a memory of that zone.

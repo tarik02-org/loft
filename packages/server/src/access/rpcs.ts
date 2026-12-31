@@ -46,6 +46,9 @@ export const requestRpcs = RequestRpcs.middleware(SignedIn).toLayer(
       "requests.mayAsk": () => mayAsks.list,
       "requests.letAsk": (one) => Effect.andThen(needsSession, mayAsks.save(one)),
       "requests.endMayAsk": ({ id }) => Effect.andThen(needsSession, mayAsks.remove(id)),
+      "requests.tagged": () => mayAsks.tagged,
+      "requests.giveTag": (one) => Effect.andThen(needsSession, mayAsks.giveTag(one)),
+      "requests.takeTag": (one) => Effect.andThen(needsSession, mayAsks.takeTag(one)),
     });
   }),
 );

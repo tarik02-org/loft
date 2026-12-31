@@ -274,7 +274,7 @@ const foundIn = (html: string) => all(html, /data-setting="([^"]*)" data-found/g
 
 it("lists the settings in groups, in the order that was agreed", () => {
   expect(settings.all.groups.map(({ title, pages }) => [title, pages.map((page) => page.title)])).toEqual([
-    ["App", ["General", "Appearance", "Panels", "Shortcuts", "Notifications"]],
+    ["App", ["General", "Appearance", "Thread view", "Panels", "Shortcuts", "Notifications"]],
     ["Agents", ["Models", "Skills"]],
     ["Connections", ["Coding", "Chats", "Aperture", "Passwords", "MCP", "SSH", "Other"]],
     ["Access", ["Zones", "Permissions", "Keychain", "Portal"]],

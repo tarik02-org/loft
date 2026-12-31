@@ -20,6 +20,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Zone**: a boundary around **projects**: a **thread** reaches only what is in its own. _Avoid_: workspace, space
 - **All zones**, **Only**: where something may be used. All has new **zones** too, and can have exceptions ("All but Work"). _Avoid_: everywhere, global
 - **Chat**: a channel, group or direct message in a service such as Slack, and never a **thread**. _Avoid_: conversation, place
+- **View**: what of an **agent**'s work **threads** show. You set it everywhere, for a **zone** or for a **project**. _Avoid_: look, layout, detail level
 - **Stash**: messages put aside to send later. _Avoid_: drafts
 - **Problem**: something in Loft or its settings that gets in the way of **agents**. Each **thread** that tells of it adds a **report**. _Avoid_: issue, bug, feedback
 - **Craft**: a page that an **agent** has made to show you something. _Avoid_: artifact
@@ -56,6 +57,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Full access**: the **level** that asks only about what always asks. _Avoid_: Full
 - **Policy**: **rules** that always apply, in a **project**, a **zone** or everywhere. _Avoid_: permission set
 - **Rule**: one entry of a **policy** or a **level**. _Avoid_: line, word
+- **Tag**: a name that you give to **contacts**, such as "work", to let everybody who has it ask for the same. _Avoid_: group, role, label
 - **Restriction**: what can't be used with certain **models**, and only that. _Avoid_: limit, rule
 - **Approver**: the small **model** that answers for you when your own words already allow something. _Avoid_: reviewer, judge
 - **May ask for**: what a **contact** can have **agents** do without a question to you, in your words. _Avoid_: grant

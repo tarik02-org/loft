@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { makePace, makeSteps } from "./pace.ts";
+import { COMES, makeComing, makePace, makeSteps, makeWords } from "./pace.ts";
 
 const FRAME = 16;
 
@@ -68,6 +68,51 @@ it("begins again with a text that does", () => {
   expect(pace.shownAt(100)).toBe(3);
   pace.came(20, 200);
   expect(pace.shownAt(600)).toBe(20);
+});
+
+it("shows whole words, and the last one also where nothing more comes for a while", () => {
+  const text = "At the north pier";
+  const words = makeWords(0);
+  const shown = Array.from({ length: text.length + 1 }, (_, length) => text.slice(0, words(text, length, 0)));
+  expect([...new Set(shown)]).toEqual(["", "At", "At the", "At the north"]);
+  expect(words(text, text.length, 300)).toBe(text.length);
+  // It has been there, so it stays.
+  expect(words(`${text}s and`, text.length, 0)).toBe(text.length);
+});
+
+it("does not wait for the end of a word where there is none", () => {
+  const text = "潮".repeat(80);
+  const words = makeWords(0);
+  expect(words(text, 20, 0)).toBe(0);
+  expect(words(text, 40, 0)).toBe(40);
+});
+
+it("takes words for new until they have come to light, and never what was there at first", () => {
+  const coming = makeComing(100);
+  expect(coming.cameAt(0)).toBe(100);
+  for (let at = 0; at < 1000; at += 10) {
+    coming.showed(100 + at / 2, at);
+    const came = coming.cameAt(at);
+    expect(came).toBeGreaterThanOrEqual(100);
+    // As much as comes in that time, and one lot more.
+    expect(100 + at / 2 - came).toBeLessThanOrEqual(COMES / 2 + 60);
+    expect(came === 100 || 100 + at / 2 - came >= COMES / 2).toBe(true);
+  }
+  expect(coming.cameAt(1000 + COMES)).toBe(595);
+});
+
+it("has only so much on its way of an answer that comes fast", () => {
+  const coming = makeComing(0);
+  coming.showed(5000, 10);
+  expect(coming.cameAt(10)).toBe(4680);
+});
+
+it("takes all for new of an answer that begins again", () => {
+  const coming = makeComing(100);
+  coming.showed(3, 10);
+  expect(coming.cameAt(10)).toBe(3);
+  coming.showed(20, 20);
+  expect(coming.cameAt(30)).toBe(3);
 });
 
 /** At which frames there is a step in a second, on a screen with so many of them, if each takes so long to draw. */

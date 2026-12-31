@@ -2,7 +2,7 @@ import { GLANCE } from "@loft/domain/Glance";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PALETTE_RANGES, ROLES, SHAPE_RANGES } from "@loft/domain/Theme";
-import type { Appearance as State, Look, Mode, Palette, ThreadLook } from "@loft/domain/Theme";
+import type { Appearance as State, Look, Mode, Palette } from "@loft/domain/Theme";
 import { Choice } from "@loft/ui/Choice";
 import { ColorField } from "@loft/ui/ColorField";
 import { Fold } from "@loft/ui/Fold";
@@ -31,8 +31,6 @@ import { themeOf } from "@loft/client/appearance/themes";
 import type { NamedTheme } from "@loft/client/appearance/themes";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
-import { ThreadPicture } from "#/components/settings/appearance/ThreadPicture.tsx";
-import type { Moment } from "#/components/settings/appearance/ThreadPicture.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
 import { FontControl, Hard, NumberControl, Value } from "@loft/ui/values";
 
@@ -44,13 +42,6 @@ const PARTS = settingsParts({
     title: "Close buttons",
     words: "left right side x tabs dialogs windows mac in place of the tab's icon",
   },
-  threads: { title: "Threads", words: "conversation messages timeline" },
-  toolCalls: { title: "Tool calls", words: "commands steps work fold expand group each" },
-  thinking: { title: "Thinking", words: "thoughts reasoning hide show" },
-  answers: { title: "Answers", words: "streaming live words whole at once writing" },
-  workLine: { title: "Time worked", words: "working worked for line duration above below hide steps" },
-  questions: { title: "Questions", words: "ask agent tabs list layout one at a time all at once" },
-  answeredQuestions: { title: "Answered questions", words: "ask agent answers message quote row line fold" },
   values: { title: "Colors, fonts and sizes", words: "customize change theme" },
   accent: { title: "Accent", words: "color primary highlight" },
   font: { title: "Font", words: "typeface letters family" },
@@ -88,35 +79,6 @@ const CLOSE_BUTTONS = [
   { id: "right", name: "Right" },
 ] as const;
 
-const TOOL_CALLS = [
-  { id: "folded", name: "Folded" },
-  { id: "each", name: "All shown" },
-] as const;
-const THINKING = [
-  { id: "shown", name: "Shown" },
-  { id: "hidden", name: "Hidden" },
-] as const;
-const ANSWERS = [
-  { id: "written", name: "As it is written" },
-  { id: "whole", name: "Whole" },
-] as const;
-
-const WORK_LINES = [
-  { id: "above", name: "Above" },
-  { id: "below", name: "Below" },
-  { id: "hidden", name: "Hidden" },
-] as const;
-
-const QUESTIONS = [
-  { id: "tabs", name: "One at a time" },
-  { id: "list", name: "All at once" },
-] as const;
-
-const ANSWERED_QUESTIONS = [
-  { id: "message", name: "As your message" },
-  { id: "row", name: "As a row" },
-] as const;
-
 const showsApp = saidOnPage("data-shows-app");
 
 /** How the app looks, changed as one looks at it. */
@@ -134,7 +96,6 @@ function Appearance() {
         error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
       />
       <Worn now={now} />
-      <Threads look={now.chosen} />
       <Values now={now} mode={mode} />
       {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
       <ThemeList part={PARTS.themes} now={now} />
@@ -271,105 +232,6 @@ function Worn({ now }: { readonly now: State }) {
           <ArrangeList />
         </div>
       </Group>
-    </SettingsSection>
-  );
-}
-
-/** How much of a thread is there, with a picture of the moment that the last choice is about. */
-function Threads({ look }: { readonly look: ThreadLook }) {
-  const [moment, setMoment] = useState<Moment>("done");
-  const isSearched = useIsSearched();
-  const choose = (at: Moment, part: Partial<ThreadLook>) => {
-    setMoment(at);
-    appearance.choose(part);
-  };
-  return (
-    <SettingsSection {...PARTS.threads}>
-      {!isSearched && <ThreadPicture key={moment} look={look} moment={moment} />}
-      <SettingsRow
-        {...PARTS.toolCalls}
-        control={
-          <Choice
-            label="Tool calls"
-            size="sm"
-            options={TOOL_CALLS}
-            value={look.toolCalls}
-            onChange={(toolCalls) => {
-              choose("done", { toolCalls });
-            }}
-          />
-        }
-      />
-      <SettingsRow
-        {...PARTS.thinking}
-        control={
-          <Choice
-            label="Thinking"
-            size="sm"
-            options={THINKING}
-            value={look.thinking}
-            onChange={(thinking) => {
-              choose("thinking", { thinking });
-            }}
-          />
-        }
-      />
-      <SettingsRow
-        {...PARTS.answers}
-        control={
-          <Choice
-            label="Answers"
-            size="sm"
-            options={ANSWERS}
-            value={look.answers}
-            onChange={(answers) => {
-              choose("writing", { answers });
-            }}
-          />
-        }
-      />
-      <SettingsRow
-        {...PARTS.workLine}
-        control={
-          <Choice
-            label="Time worked"
-            size="sm"
-            options={WORK_LINES}
-            value={look.workLine}
-            onChange={(workLine) => {
-              choose("done", { workLine });
-            }}
-          />
-        }
-      />
-      <SettingsRow
-        {...PARTS.questions}
-        control={
-          <Choice
-            label="Questions"
-            size="sm"
-            options={QUESTIONS}
-            value={look.questions}
-            onChange={(questions) => {
-              appearance.choose({ questions });
-            }}
-          />
-        }
-      />
-      <SettingsRow
-        {...PARTS.answeredQuestions}
-        control={
-          <Choice
-            label="Answered questions"
-            size="sm"
-            options={ANSWERED_QUESTIONS}
-            value={look.answeredQuestions}
-            onChange={(answeredQuestions) => {
-              appearance.choose({ answeredQuestions });
-            }}
-          />
-        }
-      />
     </SettingsSection>
   );
 }

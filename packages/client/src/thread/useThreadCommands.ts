@@ -12,6 +12,8 @@ interface ThreadCommandsOptions extends Pick<ThreadRun, "stop" | "goOn"> {
   /** The thread that it works for or was forked from, while that is there. */
   readonly cameFrom: Thread.Thread | undefined;
   readonly opening: { readonly openContext: () => void; readonly openThread: (id: Thread.ThreadId) => void };
+  /** Shows or hides the settings of the view. */
+  readonly toggleView: () => void;
   readonly tell: Telling;
   readonly isInSight: () => boolean;
 }
@@ -24,6 +26,7 @@ export function useThreadCommands({
   compact,
   cameFrom,
   opening,
+  toggleView,
   tell,
   isInSight,
 }: ThreadCommandsOptions): void {
@@ -48,6 +51,7 @@ export function useThreadCommands({
               });
             }
           : undefined,
+      "thread.view": toggleView,
       "thread.context": usage === undefined ? undefined : opening.openContext,
       "thread.origin":
         cameFrom === undefined
