@@ -1,6 +1,6 @@
 import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId, EngineId, Usage, UsageByModel } from "@loft/domain/Engine";
-import type { Effort, Model, ModelFacts, ModelId, Price } from "@loft/domain/Model";
+import type { Effort, Speed, Model, ModelFacts, ModelId, Price } from "@loft/domain/Model";
 import type { Protocol } from "@loft/domain/Provider";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -179,6 +179,7 @@ export interface SessionSettings {
   readonly model: ChosenModel;
   /** The model's default without one. */
   readonly effort: Effort | null;
+  readonly speed?: Speed;
   /** From how many tokens on the conversation is summed up. Without it, only once the model takes no more. */
   readonly compactAt: number | null;
   /** After how many rounds of tool calls a turn ends as failed; never without it. */
@@ -219,7 +220,10 @@ export interface Aside {
 }
 
 /** One question to a model, which no session hears of. */
-export interface EngineQuestion extends Pick<SessionSettings, "model" | "effort" | "options" | "instructions"> {
+export interface EngineQuestion extends Pick<
+  SessionSettings,
+  "model" | "effort" | "speed" | "options" | "instructions"
+> {
   readonly text: string;
   /**
    * The JSON Schema of the answer, for a provider that can hold a model to one. The instructions have it too, so nothing
@@ -310,6 +314,7 @@ export interface Engine {
    * model. People are offered no other on this engine.
    */
   readonly effortsOf?: (model: string, efforts: ReadonlyArray<Effort>) => ReadonlyArray<Effort>;
+  readonly speedsOf?: (model: ModelFacts & { readonly protocol: Protocol }) => ReadonlyArray<Speed>;
   /**
    * For how long it can ask the provider to keep what the model has read, in minutes, the shortest first. People choose
    * where there are several.

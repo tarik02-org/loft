@@ -2,10 +2,13 @@ import { EngineSessionId, EngineId } from "@loft/domain/Engine";
 import type { Stored } from "@loft/database/Store";
 import { BranchId, ThreadId } from "@loft/domain/Thread";
 import { ModelId, Effort } from "@loft/domain/Model";
+import type { Speed } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import { Setup } from "@loft/domain/Profile";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
+
+import { StoredSpeed } from "./StoredSpeed.ts";
 
 const session = {
   id: EngineSessionId,
@@ -34,6 +37,7 @@ export const StoredSession = Schema.Struct({
   ...session,
   model: Schema.NullOr(ModelId),
   effort: Schema.NullOr(Effort),
+  speed: StoredSpeed,
   setup: Schema.NullOr(Setup),
   /** Of one of no thread: nobody needs it after that. In milliseconds since the epoch. */
   keptUntil: Schema.NullOr(Schema.Finite),
@@ -63,6 +67,7 @@ export const LastSaid = Schema.Struct({
   /** What was chosen for it, and the name of the profile that this was by. */
   model: Schema.NullOr(ModelId),
   effort: Schema.NullOr(Effort),
+  speed: StoredSpeed,
   profile: Schema.NullOr(Schema.String),
 });
 /** The last thing that was said or done in a branch, by whom, and where another session can take that up. */
@@ -84,6 +89,7 @@ export const Choice = Schema.Struct({
   /** None if nothing was chosen before. */
   model: Schema.NullOr(ModelId),
   effort: Schema.NullOr(Effort),
+  speed: StoredSpeed,
   /** Whether all else of the profile is as the one that was asked about. */
   isSetSo: Schema.Boolean,
 });
@@ -166,7 +172,12 @@ export class SessionStore extends Context.Service<
     readonly choice: (id: EngineSessionId, setup: Setup | null) => Stored<Choice | undefined>;
     readonly setChoice: (
       id: EngineSessionId,
-      choice: { readonly model: ModelId; readonly effort: Effort | null; readonly setup: Setup | null },
+      choice: {
+        readonly model: ModelId;
+        readonly effort: Effort | null;
+        readonly speed?: Speed;
+        readonly setup: Setup | null;
+      },
     ) => Stored<void>;
   }
 >()("@loft/server/history/SessionStore") {}

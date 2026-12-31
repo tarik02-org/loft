@@ -73,6 +73,7 @@ export function lookUp(catalogs: Iterable<ModelCatalog>, baseUrl: string, id: st
       takes: values.takes?.known.takes ?? null,
       makes: values.makes?.known.makes ?? makesByName(id),
       price: values.price?.known.price ?? null,
+      ...(values.price?.known.speedPrices === undefined ? {} : { speedPrices: values.price.known.speedPrices }),
     },
     spoken: values.protocol?.known.spoken ?? null,
     isOfService: ofService.length > 0,

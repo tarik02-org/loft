@@ -28,7 +28,7 @@ beforeAll(async () => {
     answerAccesses(server);
     server.answer("providers.models", () => [
       MODEL,
-      maker("Sonar", { efforts: ["low", "high"], defaultEffort: "low" }),
+      maker("Sonar", { efforts: ["low", "high"], defaultEffort: "low", speeds: ["normal", "fast"] }),
       maker("Beacon", { superseded: true, lifetimes: [5, 60] }),
       maker("Foghorn"),
     ]);
@@ -43,6 +43,8 @@ beforeAll(async () => {
 const sheet = () => document.querySelector("[role=dialog]");
 const sees = (text: string) => app.until(text, () => sheet()?.textContent.includes(text) === true);
 const lastUpdate = () => app.server.asked("threads.update").at(-1);
+
+const speeds = () => allHere("[role=menuitemradio]");
 
 it("has the models of each maker, and goes on to how the chosen one works", async () => {
   await app.touch("Model: Echo, permission level Standard");
@@ -64,6 +66,18 @@ it("has the models of each maker, and goes on to how the chosen one works", asyn
   expect(sheet()?.querySelector("h2")?.textContent).toBe("Favorites");
 });
 
+it("shows only the speeds the model supports and keeps the choice under the message", async () => {
+  await app.touch("Speed: Normal");
+  await app.until("the speeds", () => speeds().length > 0);
+  expect(speeds()).toHaveLength(2);
+  speeds()
+    .find(({ textContent }) => textContent === "Fast")
+    ?.click();
+  await app.until("the speed", () => lastUpdate()?.speed === "fast");
+  await sees("SpeedFast");
+  expect(oneHere('main [data-model][aria-label*="Fast"]')).not.toBeNull();
+});
+
 it("finds a model of any maker, and says who forbids one", async () => {
   await app.fill("Search models", "fog");
   await sees("Not allowed here by the general settings");
@@ -75,7 +89,9 @@ it("finds a model of any maker, and says who forbids one", async () => {
   await app.touch("Beacon");
   await app.until("the model", () => lastUpdate()?.model === "house/beacon");
   // The options are back with the choice.
-  await sees("Options");
+  await sees("Options · Beacon");
+  expect(sheet()?.textContent).not.toContain("Speed");
+  expect(lastUpdate()?.speed).not.toBe("fast");
 });
 
 const short = () =>

@@ -128,7 +128,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     if (applied === "now") {
       yield* session.context.instructed(parts);
     }
-    yield* session.choose({ model, effort, setup });
+    yield* session.choose({ model, effort, setup, ...(settings.speed === undefined ? {} : { speed: settings.speed }) });
     return { isStale: false, news, thread };
   });
   /** Has the session work as the thread is set now, and answers whether it has to be opened again first for that. */

@@ -48,8 +48,21 @@ export function listModels(
             other.release.line === line &&
             (other.release.version > version || (other.release.version === version && dated && !other.release.dated)),
         ),
-        facts: { window, longestInput, longestAnswer, efforts: model.efforts, takes, makes, price },
+        facts: {
+          window,
+          longestInput,
+          longestAnswer,
+          efforts: model.efforts,
+          takes,
+          makes,
+          price,
+          ...(model.speedPrices === undefined ? {} : { speedPrices: model.speedPrices }),
+        },
       };
-      return made === undefined ? listed : Object.assign(listed, { made });
+      return Object.assign(
+        listed,
+        made === undefined ? {} : { made },
+        model.speeds === undefined ? {} : { speeds: model.speeds },
+      );
     });
 }

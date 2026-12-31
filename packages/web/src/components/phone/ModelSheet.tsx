@@ -2,6 +2,7 @@ import { forbiddenBy } from "@loft/client/models/forbidden";
 import { rateLabel } from "@loft/client/models/modelFacts";
 import { shortTokens } from "@loft/domain/usageWords";
 import { useModels } from "@loft/client/queries/lists";
+import { priceAt } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
 import type { LimitOf } from "@loft/plugin/client/ModelLimits";
 import { MakerMark } from "@loft/ui/MakerMark";
@@ -16,7 +17,7 @@ import type { ReactNode } from "react";
 import { LevelPicker } from "#/components/levels/LevelPicker.tsx";
 import type { LevelChoice } from "@loft/client/choosing/levelNow";
 import { LimitsOfModels, nearlyUsed } from "#/components/models/LimitsOfModels.tsx";
-import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
+import { EngineMark, ProfileSpeed, ProviderMark, speedMarks } from "#/components/models/marks.tsx";
 import { useModelOptions } from "@loft/client/choosing/modelOptions";
 import { useLastModels } from "@loft/client/choosing/useModelChoice";
 import { FAVORITES, PROFILES, rowOf, USUALLY, usePicking } from "@loft/client/choosing/picking";
@@ -89,10 +90,10 @@ function Models({ footer, level, opened, limitOf, onLeave, ...picked }: ModelsPr
   };
   /** Whose it is, where one could wonder, and what it takes, where it is one of many. */
   const about = (model: Model) => {
-    const {
-      facts: { window, price },
-      provider,
-    } = model;
+    const selected = picking.isChosen(model) && current !== undefined;
+    const { facts, provider } = selected ? current : model;
+    const { window } = facts;
+    const price = priceAt(facts, selected ? (picked.byHand.speed ?? "normal") : "normal");
     const own = severalProviders && providersOf(model).size === 1 ? [provider] : [];
     const isAmongMany = searching || (group !== FAVORITES && group !== LAST);
     return [
@@ -155,6 +156,7 @@ function Models({ footer, level, opened, limitOf, onLeave, ...picked }: ModelsPr
               <Row
                 key={rowOf(one)}
                 mark={<SlidersHorizontalIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
+                speed={<ProfileSpeed model={picking.modelOf(one)} speed={one.speed} />}
                 name={one.name}
                 about={picking.modelOf(one)?.name ?? one.model}
                 isChosen={picking.isChosen(one)}
@@ -200,7 +202,7 @@ function Models({ footer, level, opened, limitOf, onLeave, ...picked }: ModelsPr
             )}
           </ul>
           {!isFinding && (
-            <section aria-label="Options" className="shrink-0 pe-1">
+            <section aria-label="Options" className="max-h-2/3 shrink-0 overflow-y-auto overscroll-contain pe-1">
               <h2 className="truncate px-1 pt-2 pb-1.5 text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground">Options</span>
                 {(profile ?? current) !== undefined && ` · ${(profile ?? current)?.name ?? ""}`}
@@ -275,13 +277,14 @@ interface OptionsProps extends Picked {
 }
 
 function Options({ picking, isAtAgent, ...picked }: OptionsProps) {
-  const { effort, context, cache, engine, provider } = useModelOptions(picked, picking);
+  const { effort, speed, context, cache, engine, provider } = useModelOptions(picked, picking);
   if (picked.profile !== undefined) {
     return null;
   }
   return (
     <>
       {effort !== undefined && effort.options.length > 1 && <OptionRow {...effort} />}
+      {speed !== undefined && <OptionRow {...speed} {...speedMarks(speed)} />}
       {context !== undefined && <OptionRow {...context} />}
       {cache !== undefined && <OptionRow {...cache} />}
       {engine !== undefined && (
@@ -322,6 +325,7 @@ const RailButton = ({ label, isHere, onPress, children }: RailButtonProps) => (
 interface RowProps {
   readonly mark: ReactNode;
   readonly name: string;
+  readonly speed?: ReactNode;
   readonly about: string;
   /** How much of its limit is used, where that is nearly all. */
   readonly nearlyUsed?: string | undefined;
@@ -336,6 +340,7 @@ interface RowProps {
 const Row = ({
   mark,
   name,
+  speed,
   about,
   nearlyUsed: used,
   isOlder = false,
@@ -356,6 +361,7 @@ const Row = ({
       <span className="min-w-0 flex-1">
         <span className={cn("flex items-center gap-2 text-base", isMissing && "text-faint-foreground")}>
           <span className="min-w-0 truncate">{name}</span>
+          {speed}
           {isOlder && (
             <span className="shrink-0 rounded-(--control-radius) bg-secondary px-1.5 text-xs leading-5 text-muted-foreground">
               Older

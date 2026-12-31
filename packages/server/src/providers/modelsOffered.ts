@@ -24,6 +24,7 @@ const provided = (baseUrl: string, { id, usual, own }: Provider.ProviderModel, {
     efforts: own.efforts ?? usual.efforts,
     takes: own.takes ?? usual.takes,
     makes: own.makes ?? usual.makes,
+    ...(usual.speedPrices === undefined ? {} : { speedPrices: usual.speedPrices }),
     price: own.price === undefined ? usual.price : { ...own.price, tiers: [] },
   };
   return model;

@@ -1,7 +1,7 @@
 import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import type { EngineId } from "@loft/domain/Engine";
-import type { Effort, Model, ModelId } from "@loft/domain/Model";
+import type { Effort, Model, ModelId, Speed } from "@loft/domain/Model";
 import type { Profile } from "@loft/domain/Profile";
 import type { Resolved } from "@loft/domain/Settings";
 import { contextsOf } from "@loft/domain/howModelsWork";
@@ -44,6 +44,7 @@ export interface Picked {
   /** How it works there. */
   readonly work: ReturnType<typeof workFor> | undefined;
   readonly byHand: {
+    readonly speed?: Speed;
     readonly effort: Effort | null;
     readonly context: number | null;
     readonly cache: number | null;
@@ -80,14 +81,21 @@ export function choosing({
   /** With the engine that was asked for, and through the provider, as far as these may run the model. */
   const plainly = (
     model: Model,
-    wanted: Pick<ModelChoice, "effort" | "context" | "cache">,
+    wanted: Pick<ModelChoice, "effort" | "speed" | "context" | "cache">,
     by?: Partial<Pick<Model, "engine" | "provider">>,
   ): ModelChoice => {
     const all = waysOf(settings, offered, model.id);
     const own = all.filter(({ engine }) => engine === by?.engine);
-    const { id, engine } = own.find(({ provider }) => provider === by?.provider) ?? own[0] ?? all[0] ?? model;
+    const route = own.find(({ provider }) => provider === by?.provider) ?? own[0] ?? all[0] ?? model;
+    const { id, engine } = route;
     return {
       model: id,
+      ...(wanted.speed !== undefined &&
+      id === current?.id &&
+      engine === current.engine &&
+      route.speeds?.includes(wanted.speed)
+        ? { speed: wanted.speed }
+        : {}),
       effort: wanted.effort,
       ...(contexts ? { context: wanted.context ?? null, cache: wanted.cache ?? null } : {}),
       ...(agents ? { engine } : {}),
@@ -99,9 +107,17 @@ export function choosing({
     ...(current === undefined ? {} : { provider: current.provider }),
   };
   /** What was chosen by hand for the one that is there. A profile has an effort of its own. */
-  const own = { effort: profile === undefined ? byHand.effort : null, context: byHand.context, cache: byHand.cache };
+  const own = {
+    ...(profile === undefined && byHand.speed !== undefined && byHand.speed !== "normal"
+      ? { speed: byHand.speed }
+      : {}),
+    effort: profile === undefined ? byHand.effort : null,
+    context: byHand.context,
+    cache: byHand.cache,
+  };
   /** Of that, what another model or engine has too. */
   const kept = (model: Model) => ({
+    ...(own.speed === undefined ? {} : { speed: own.speed }),
     effort: own.effort !== null && model.efforts.includes(own.effort) ? own.effort : null,
     context: own.context !== null && contextsOf(model.facts, undefined).includes(own.context) ? own.context : null,
     cache: own.cache !== null && model.lifetimes?.includes(own.cache) === true ? own.cache : null,
@@ -221,6 +237,11 @@ export function usePicking({
       onChange(plainly(running, { ...own, context: size === work?.usualContext ? null : size }, asIs));
     }
   };
+  const chooseSpeed = (speed: Speed) => {
+    if (running !== undefined) {
+      onChange(plainly(running, { ...own, speed }, asIs));
+    }
+  };
   const chooseCache = (minutes: number) => {
     if (running !== undefined) {
       onChange(plainly(running, { ...own, cache: minutes === work?.usualCache ? null : minutes }, asIs));
@@ -266,6 +287,7 @@ export function usePicking({
     shown,
     pick,
     chooseEffort,
+    chooseSpeed,
     chooseContext,
     chooseCache,
     chooseAgent,
