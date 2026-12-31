@@ -25,7 +25,10 @@ const nameOf = ({ isProject, projectId, project, threadId, title }: BegunWork): 
     : renderMention({ kind: "thread", id: threadId, label: title });
 
 /** What an agent does not know yet of what it has started. */
-export function startedNews(begun: ReadonlyArray<BegunWork>, { known, isForOutside }: ToldLast): Changed {
+export function startedNews(
+  begun: ReadonlyArray<BegunWork>,
+  { known, isForOutside }: Pick<ToldLast, "known" | "isForOutside">,
+): Changed {
   const before = known === undefined ? undefined : Option.getOrUndefined(readKnown(known));
   const now = Object.fromEntries(
     begun.flatMap(({ threadId, fate }) => (fate === "goesOn" ? [] : [[threadId, fate] as const])),

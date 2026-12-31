@@ -65,7 +65,12 @@ const later = ({ itemsOf }: Coding, thread: Thread) => itemsOf(thread).pipe(pass
 const shown = <A, E, R>({ links }: Coding, effect: Effect.Effect<A, E, R>) =>
   Effect.scoped(Effect.andThen(links.shown, effect));
 
-const UNTOLD: ToldLast = { known: undefined, isForgotten: false, isForOutside: false };
+const UNTOLD: ToldLast = {
+  known: undefined,
+  lastSaid: Effect.undefined,
+  isForgotten: false,
+  isForOutside: false,
+};
 
 it.effect("finds the pull request of the branch an agent worked on, which its tools then mean without a name", () =>
   Effect.gen(function* () {
@@ -134,7 +139,7 @@ it.effect("tells an agent once what became of what it started and spoke of, and 
     coding.spoken.push({ address: account.address, repository: "Acme/App", kind: "pull", number: 25 });
     let known: Schema.Json | undefined;
     const tells = (isForOutside = false) =>
-      Effect.map(coding.toldSince(thread, "links", { known, isForgotten: false, isForOutside }), (changed) => {
+      Effect.map(coding.toldSince(thread, "links", { ...UNTOLD, known, isForOutside }), (changed) => {
         known = changed?.known;
         return changed?.text;
       });

@@ -32,6 +32,7 @@
     "@loft/plugin-automation": "workspace:^",
     "@loft/plugin-bitwarden": "workspace:^",
     "@loft/plugin-chat": "workspace:^",
+    "@loft/plugin-clock": "workspace:^",
     "@loft/plugin-coding": "workspace:^",
     "@loft/plugin-compaction": "workspace:^",
     "@loft/plugin-contacts": "workspace:^",
