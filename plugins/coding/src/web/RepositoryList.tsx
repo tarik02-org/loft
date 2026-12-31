@@ -64,7 +64,9 @@ export function RepositoryList({ choice, picker, shown, ...props }: RepositoryLi
               aria-busy={list.isFetching}
               disabled={of === undefined}
               onClick={() => {
-                if (!list.isFetching) void list.refetch({ cancelRefetch: false });
+                if (!list.isFetching) {
+                  void list.refetch({ cancelRefetch: false });
+                }
               }}
             >
               {list.isFetching ? <Spinner aria-label="Refreshing" /> : <RefreshCwIcon aria-hidden />}
