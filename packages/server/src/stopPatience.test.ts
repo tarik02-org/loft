@@ -3,9 +3,10 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Latch from "effect/Latch";
 import * as TestClock from "effect/testing/TestClock";
 
-import { waitedEnough } from "./stopPatience.ts";
+import { waitForRest, waitedEnough } from "./stopPatience.ts";
 
 /** After how many seconds a server waits no longer that has another one beside it at these times, in seconds. */
 const waits = Effect.fnUntraced(function* (isThere: (second: number) => boolean, alone: Duration.Input = "1 minute") {
@@ -46,5 +47,30 @@ it.effect("counts from when the other one was there last", () =>
 it.effect("is longer once another one comes while it waits", () =>
   Effect.gen(function* () {
     expect(yield* waits((second) => second >= 40)).toBe(30 * 60);
+  }),
+);
+
+it.effect.each(["look", "pause", "shutdown"] as const)("ends even if %s never finishes", (stuck) =>
+  Effect.gen(function* () {
+    const closed = yield* Latch.make();
+    const exited = yield* Latch.make();
+    const hangs = Effect.uninterruptible(closed.await);
+    const stop = waitForRest({
+      alone: Duration.minutes(1),
+      look: stuck === "look" ? Effect.as(hangs, true) : Effect.succeed(true),
+      pause:
+        stuck === "pause" ? Effect.ensuring(Effect.never, hangs) : stuck === "shutdown" ? Effect.void : Effect.never,
+      sentAgain: Effect.never,
+      exit: Effect.asVoid(exited.open),
+    }).pipe(Effect.ensuring(hangs));
+    yield* Effect.forkChild(stop, { startImmediately: true });
+    yield* Effect.gen(function* () {
+      if (stuck !== "shutdown") {
+        yield* TestClock.adjust("30 minutes");
+      }
+      expect(exited.isOpen()).toBe(false);
+      yield* TestClock.adjust("30 seconds");
+      expect(exited.isOpen()).toBe(true);
+    }).pipe(Effect.ensuring(closed.open));
   }),
 );

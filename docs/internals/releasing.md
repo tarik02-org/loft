@@ -65,6 +65,8 @@ There is none yet, and no workflow for it: only nightlies are published. What it
 
 Another version is a bundle in `versions/<version>` of the data folder. The launcher starts it beside the old one, or after it with PGlite. Once it's well, the old one finishes its work and ends. If the new one isn't well within two minutes, or ends within ten, the last good version continues, and `failed.json` says why. `chosen.json` remembers the choice, until the image or file itself is another one. The folder of a version stays until its server has ended, which may be half an hour later: it still reads from there, such as QuickJS for each script.
 
+After `GiveOver`, the old server has half an hour for agents and thirty seconds to close. If it still runs, the launcher sends `SIGTERM` and, ten seconds later, `SIGKILL`. Thread leases that the server couldn't give back expire within thirty seconds of the last renewal.
+
 ### On somebody's own computer
 
 `loft service` of the single file installs it for its user: LaunchAgent, `systemd --user`, or a scheduled task. What they start is the copy in `bin`, never the one in the app. Three things are different there, all by `LOFT_SERVICE_DIR`, which only that service sets:

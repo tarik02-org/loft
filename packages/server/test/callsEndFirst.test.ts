@@ -115,7 +115,9 @@ const givingOver = Effect.gen(function* () {
   // Also after a test that failed halfway: the next one begins with a first server that is there.
   yield* Effect.addFinalizer(() => restart(WITH_KILN));
   const { id } = yield* onServer(thread());
-  const giving = yield* Effect.forkChild(Effect.andThen(onServer(atRest), stopServer), { startImmediately: true });
+  const giving = yield* Effect.forkChild(Effect.andThen(onServer(atRest(Effect.void)), stopServer), {
+    startImmediately: true,
+  });
   yield* onSecond(sendMessage(id, { text: "to the next one", attachmentIds: [] }));
   yield* onSecond(rested(id, 2));
   return giving;

@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 
 import { isOwnBuild } from "@loft/domain/Update";
 import { BESIDE, FromServer, GiveOver, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
+import { BESIDE_ANOTHER, TO_CLOSE } from "../stopPatience.ts";
 import type { Desk, Wanted } from "./desk.ts";
 import type { Version, Versions } from "./versions.ts";
 
@@ -119,6 +120,18 @@ export const launching = Effect.fn("launching")(function* ({
     yield* versions.failed(server.version, why, yield* server.log);
   });
 
+  const endOld = Effect.fnUntraced(function* (server: Server) {
+    const ended = Deferred.await(server.ended);
+    if (Option.isSome(yield* Effect.timeoutOption(ended, Duration.sum(BESIDE_ANOTHER, TO_CLOSE)))) {
+      return;
+    }
+    yield* Effect.logWarning(`Loft ${server.version.name} did not end after giving over`);
+    server.kill("SIGTERM");
+    if (Option.isNone(yield* Effect.timeoutOption(ended, "10 seconds"))) {
+      server.kill("SIGKILL");
+    }
+  });
+
   /** What there is after another version was to take the place of this one. */
   const change = Effect.fn("change")(function* ({ server: before, instead }: Running, name: string) {
     const version = versions.at(name, before.version);
@@ -131,6 +144,7 @@ export const launching = Effect.fn("launching")(function* ({
       came = yield* outcome(next);
     } else if (came === undefined) {
       before.tell(GiveOver.make({}));
+      yield* Effect.forkDetach(endOld(before), { startImmediately: true });
     }
     if (came !== undefined) {
       // One that ends only after this has ended as at any other time.
