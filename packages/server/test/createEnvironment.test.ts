@@ -87,11 +87,14 @@ layer(
       }),
   );
 
-  it.effect("makes one without a question where nobody says anything", () =>
+  it.effect("uses the only template on offer without a name or a configured default", () =>
     onServer(
       Effect.gen(function* () {
         const { of, box, started } = yield* chat();
-        expect(resultOf(yield* say(started.id, create(box.name)))).toMatchObject({ isError: false });
+        const createOnly = call("create_environment", { reason: "To run the tests" });
+        const result = resultOf(yield* say(started.id, createOnly));
+
+        expect(result).toMatchObject({ isError: false, text: expect.stringContaining(`${box.name}-`) });
         expect(yield* (yield* Requests).ofThread(started.id)).toEqual([]);
         expect(yield* made(of)).toHaveLength(1);
       }),
@@ -114,6 +117,7 @@ layer(
           refusal: resultOf(yield* say(started.id, create(elsewhere.name))),
         };
         expect(seen.told).toContain(`${seen.names[0]} (debian, 1 CPU, 512 MB)`);
+        expect(seen.told).toContain(`Where you name none, it is ${box.name}.`);
         expect(seen.told).not.toContain(seen.names[1]);
         expect(seen.toDenied).toBe("");
         expect(seen.refusal).toMatchObject({ isError: true, text: expect.stringContaining("There is no template") });

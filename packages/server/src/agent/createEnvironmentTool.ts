@@ -2,7 +2,7 @@ import * as Tool from "@loft/engine/Tool";
 import type { ActionKind } from "@loft/domain/Access";
 import { chainOf } from "@loft/domain/Permission";
 import { heardIn } from "@loft/domain/Policy";
-import type { MachineSpec, Template } from "@loft/domain/Template";
+import type { MachineSpec, Template, TemplateId } from "@loft/domain/Template";
 import type * as Thread from "@loft/domain/Thread";
 import type * as Project from "@loft/domain/Project";
 import { isIn } from "@loft/domain/Zones";
@@ -51,13 +51,16 @@ const offered = Effect.fnUntraced(function* (projectId: Project.ProjectId) {
   );
 });
 
+const defaultTemplate = (templates: ReadonlyArray<Template>, configured: TemplateId | undefined) =>
+  configured === undefined && templates.length === 1 ? templates[0] : templates.find(({ id }) => id === configured);
+
 /** What the agent is told of environments that Loft makes; nothing if there are none, nor could be. */
 export const describeMade = Effect.fnUntraced(function* (
   projectId: Project.ProjectId,
   { environments, settings }: Pick<Equipped, "environments" | "settings">,
 ) {
   const templates = yield* offered(projectId);
-  const usual = templates.find(({ id }) => id === settings.template?.value);
+  const usual = defaultTemplate(templates, settings.template?.value);
   const attached = new Map(environments.map((one) => [one.id, one]));
   const made = (yield* (yield* Machines).list).flatMap(({ environmentId, spec, kept }) => {
     const { name, target } = attached.get(environmentId) ?? {};
@@ -115,9 +118,10 @@ export const makeCreateTool = Effect.fn("makeCreateTool")(function* (
     run: Effect.fnUntraced(function* ({ template: asked, reason }, { callId }) {
       const templates = yield* Effect.provideContext(offered(projectId), services);
       const { settings } = yield* Effect.orDie(projects.equipped(projectId));
-      const template = templates.find((candidate): candidate is Template =>
-        asked === undefined ? candidate.id === settings.template?.value : candidate.name === asked,
-      );
+      const template =
+        asked === undefined
+          ? defaultTemplate(templates, settings.template?.value)
+          : templates.find(({ name }) => name === asked);
       if (template === undefined) {
         return yield* Tool.failed(
           `${asked === undefined ? "No template is usual here, so name one." : `There is no template "${asked}" for this conversation.`} ${templates.length === 0 ? "There are none at all: the person adds them in Settings, under Templates." : `There are: ${templates.map((one) => one.name).join(", ")}`}`,
