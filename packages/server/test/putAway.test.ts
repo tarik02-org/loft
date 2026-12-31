@@ -28,7 +28,7 @@ import {
   zone,
 } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
-import { call, make, untilMade } from "./support/plain.ts";
+import { call, linesIn, make, untilMade } from "./support/plain.ts";
 import { linkTo } from "./support/threads.ts";
 
 const settle = (id: ProjectId, settled = true) => Effect.flatMap(Projects, ({ update }) => update(id, { settled }));
@@ -141,14 +141,16 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("who is pu
     }),
   );
 
-  it.effect("is woken by the end of its own command, and its project is back with it", () =>
+  it.effect("is woken by the end of a foreground command left for a message, and its project is back with it", () =>
     Effect.gen(function* () {
       const env = yield* environment((yield* zone).id);
       const { id, projectId } = yield* thread([env]);
       const file = `${env.cwd}/go`;
-      yield* start(id, call("bash", { command: untilMade(file), background: true }));
+      const began = `${env.cwd}/began`;
+      yield* start(id, call("bash", { command: `echo ready > ${began}; ${untilMade(file)}` }));
+      yield* linesIn(began, 1);
+      yield* say(id, "What is running?");
       yield* leftCall(id);
-      yield* (yield* Threads).get(id).pipe(waitUntil("it to rest", ({ state }) => state === "idle"));
       yield* settle(projectId);
       expect(yield* away({ id })).toEqual(["project"]);
       yield* make(file);

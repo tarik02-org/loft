@@ -37,6 +37,7 @@ export interface RunCommand {
   readonly timeoutSeconds?: number | undefined;
   /** Whether it reads what is typed. */
   readonly isInteractive: boolean;
+  readonly isStand?: boolean;
   /** What a new command gets of credentials. One that goes on has what it was given then. */
   readonly given: Given;
   /** Gets the readable output as it comes. */

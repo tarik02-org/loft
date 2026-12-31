@@ -22,6 +22,7 @@ export interface Command {
   readonly timeoutSeconds?: number | undefined;
   /** Whether a person is to type into it. Nobody can in what the project keeps on the server. */
   readonly isInteractive: boolean;
+  readonly isStand?: boolean;
   readonly given: Given;
 }
 

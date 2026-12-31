@@ -6,7 +6,17 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { DOOR, Portals } from "../src/server/Portals.ts";
 import { PortalStore } from "../src/server/PortalStore.ts";
-import { ASLEEP, craftOf, DOMAIN, isDeleted, PortalsHere, shown as crafts, STUDIO, wanted } from "./portalHost.ts";
+import {
+  ASLEEP,
+  craftOf,
+  DOMAIN,
+  inUse,
+  isDeleted,
+  PortalsHere,
+  shown as crafts,
+  STUDIO,
+  wanted,
+} from "./portalHost.ts";
 
 const opened = Effect.fnUntraced(function* (more: Parameters<typeof wanted>[0] = {}) {
   const portals = yield* Portals;
@@ -17,6 +27,15 @@ const opened = Effect.fnUntraced(function* (more: Parameters<typeof wanted>[0] =
 });
 
 layer(PortalsHere)("portals", (it) => {
+  it.effect("keep an environment in use on settle only while a portal leads there", () =>
+    Effect.gen(function* () {
+      const { portals, portal } = yield* opened({ target: { _tag: "Port", environmentId: ASLEEP.id, port: 5173 } });
+      expect(yield* inUse).toContain(ASLEEP.id);
+      yield* portals.close(portal.id);
+      expect(yield* inUse).not.toContain(ASLEEP.id);
+    }),
+  );
+
   it.effect("cannot be opened without a domain", () =>
     Effect.gen(function* () {
       const portals = yield* Portals;
