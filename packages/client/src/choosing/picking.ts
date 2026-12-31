@@ -1,3 +1,4 @@
+import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Effort, Model, ModelId } from "@loft/domain/Model";
@@ -166,8 +167,7 @@ export function usePicking({
   };
   const vendors = [...new Set(models.map(({ vendor }) => vendor))].toSorted((one, other) => one.localeCompare(other));
   const severalProviders = new Set(offered.map(({ provider }) => provider)).size > 1;
-  const modelOf = ({ model, engine }: Profile) =>
-    offered.find((one) => one.id === model && one.engine === engine) ?? offered.find(({ id }) => id === model);
+  const modelOf = ({ model, engine }: Profile) => modelFor(offered, model, engine);
   const [group, setGroup] = useState(() =>
     profile !== undefined ? PROFILES : models.some(isFavorite) || current === undefined ? FAVORITES : current.vendor,
   );

@@ -941,7 +941,7 @@ it("says with which model or profile a thread goes on, after what was said befor
   ]);
   const labels = rows.flatMap((row) => (row.kind === "note" ? [row.label] : []));
   expect(labels).toEqual([
-    "Continues with gpt-6-sol, effort low",
+    "Continues with gpt-6-sol · Low reasoning",
     "Continues with the profile “Careful” as it is now: gpt-6-sol",
   ]);
 });
@@ -974,14 +974,61 @@ it("says in one line that a provider could not go on, and what does instead", ()
       row.kind === "error" ? ["error"] : row.kind === "note" ? [`${row.label} (${row.text ?? ""})`] : [],
     );
   expect(rowsAfter({ limit: { resetsAt: 5 } })).toEqual([
-    "harbor has reached its limit · Continues with gpt-6-sol through lighthouse (Busy)",
+    "harbor has reached its limit · gpt-6-sol (harbor → lighthouse) (Busy)",
   ]);
   expect(rowsAfter({ error: "Your credit balance is too low" })).toEqual([
-    "harbor has no usage left · Continues with gpt-6-sol through lighthouse (Your credit balance is too low)",
+    "harbor has no usage left · gpt-6-sol (harbor → lighthouse) (Your credit balance is too low)",
   ]);
-  expect(rowsAfter({})).toEqual(["harbor couldn't answer · Continues with gpt-6-sol through lighthouse (Busy)"]);
+  expect(rowsAfter({})).toEqual(["harbor couldn't answer · gpt-6-sol (harbor → lighthouse) (Busy)"]);
   // Where a person had to do something, it is an error.
   expect(rowsAfter({}, false)).toContain("error");
+});
+
+const choiceAt = (position: number, model: string) =>
+  itemAt(position, { _tag: "Choice", model: ModelId.make(model), engine: EngineId.make("pi"), effort: null });
+
+it("keeps the previous harness and names the new profile on fallback", () => {
+  const insteadOf = ModelId.make("harbor/one");
+  const engine = EngineId.make("other");
+  const model = ModelId.make("bay/two");
+  const failed = [
+    userAt(4),
+    itemAt(5, { ...says(""), error: "Busy" }),
+    itemAt(6, { _tag: "Handover", engine: "Other", because: "engine", how: "Record", way: "record" }),
+    itemAt(7, { _tag: "Choice", engine, model, effort: null, profile: "Careful" }),
+  ];
+  const rows = rowsOfTurns([
+    turnOf([userAt(1), itemAt(2, says("Yes")), choiceAt(3, insteadOf)]),
+    turnOf(failed, { ordinal: 2 }),
+    turnOf([itemAt(8, { _tag: "Restart", calls: [], said: [], insteadOf }), itemAt(9, says("Done"))], { ordinal: 3 }),
+  ]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toContain(
+    "one (harbor · pi) → two (bay · Other) · profile “Careful”",
+  );
+});
+
+it("uses the model that answered the turn, then follows choices but not across a gap", () => {
+  const used = { input: 20, output: 4, cacheRead: 0, cacheWrite: 0, cost: null };
+  const first = turnOf([userAt(1), itemAt(2, says("Yes")), choiceAt(3, "a/two")], { usage: { "a/one": used } });
+  const next = turnOf([userAt(7), itemAt(8, says("Yes")), choiceAt(9, "b/three")], { ordinal: 3 });
+  const labels = (options: Options) =>
+    rowsOfTurns([first, next], options).flatMap((row) => (row.kind === "note" ? [row.label] : []));
+  expect(labels({})).toEqual(["one → two", "two (a) → three (b)"]);
+  expect(labels({ gaps: [{ after: 3, upTo: 6 }] })).toEqual(["one → two", "Continues with three"]);
+});
+
+it("keeps the handoff and its new model together, apart from the request to continue", () => {
+  const rows = rowsFor([
+    userAt(1, "go"),
+    itemAt(2, says("Yes")),
+    itemAt(3, { _tag: "Handover", engine: "Pi", because: "engine", how: "Record", way: "record", instead: "Summary" }),
+    itemAt(4, { _tag: "Choice", engine: EngineId.make("pi"), model: ModelId.make("cpa/gone"), effort: "xhigh" }),
+    itemAt(5, { _tag: "Restart", calls: [], said: [], after: "failed" }),
+  ]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual([
+    "Continues with gone (Pi) · Extra high reasoning · Summary didn't work",
+    "You asked the agent to continue",
+  ]);
 });
 
 const noteOf = (more: Partial<Thread.HandoverItem>) => {

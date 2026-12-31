@@ -102,6 +102,8 @@ export function makeTimeline() {
         before.turn === turn &&
         before.isLatest === isLatest &&
         before.live === live &&
+        before.around.previous === beside.previous &&
+        before.around.models === beside.models &&
         before.around.insteadOf === beside.insteadOf &&
         before.look === input.look &&
         isEach(before.around.children, beside.children) &&

@@ -1,11 +1,15 @@
+import type { EngineId } from "@loft/domain/Engine";
 import type { HandoverOption } from "@loft/domain/Handover";
-import { partsOf } from "@loft/domain/Model";
-import type { ModelId } from "@loft/domain/Model";
+import { partsOf, vendorOf } from "@loft/domain/Model";
+import type { Model, ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { spentOf, tokensOf } from "@loft/domain/Usage";
 
 import { dollars, shortTokens, spentLabel } from "@loft/domain/usageWords";
 import { hasNothingLeft, inWords } from "@loft/domain/providerWords";
+import { EFFORTS } from "#/models/efforts.ts";
+import { modelFor } from "#/models/modelChoice.ts";
+import type { Around } from "#/timeline/surroundings.ts";
 import type { PendingHandover } from "#/timeline/row.ts";
 
 /** `~12K tokens, about $0.04` */
@@ -49,10 +53,69 @@ export const couldNot = (model: ModelId, failed: Thread.ItemContent, why: string
       : `${provider} couldn't answer`;
 };
 
-/** Said where it counts from: with the message after it. */
-export const chosenAnew = ({ model, effort, profile, through }: Thread.ChoiceItem) => {
-  const plain = `${partsOf(model).name}${through === undefined ? "" : ` through ${through}`}${effort === null ? "" : `, effort ${effort}`}`;
-  return profile === undefined
-    ? `Continues with ${plain}`
-    : `Continues with the profile “${profile}” as it is now: ${plain}`;
-};
+export type ChoiceWord =
+  | string
+  | { readonly _tag: "Model"; readonly side: "from" | "to"; readonly name: string; readonly vendor: string }
+  | { readonly _tag: "Provider"; readonly name: string }
+  | { readonly _tag: "Harness"; readonly side: "from" | "to"; readonly name: string; readonly engine: EngineId };
+
+export const choiceLabel = (words: ReadonlyArray<ChoiceWord>) =>
+  words.map((word) => (typeof word === "string" ? word : word.name)).join("");
+
+const provider = (name: string): ChoiceWord => ({ _tag: "Provider", name });
+
+export function chosenAnew(
+  { model, engine, effort, profile, through }: Thread.ChoiceItem,
+  previous: Around["previous"],
+  models: ReadonlyArray<Model> = [],
+  handoff?: Thread.HandoverItem,
+): ReadonlyArray<ChoiceWord> {
+  const from = typeof previous === "object" ? previous.model : previous;
+  const via = from === undefined ? undefined : partsOf(from);
+  const next = partsOf(model);
+  const changesProvider =
+    via !== undefined && via.provider !== next.provider && via.provider !== "" && next.provider !== "";
+  const changesHarness = handoff?.because === "engine";
+  const onlyProvider = changesProvider && via.name === next.name && !changesHarness;
+  const words: Array<ChoiceWord> = [];
+  const show = (side: "from" | "to", id: ModelId, agent: EngineId | undefined) => {
+    const { name, provider: route } = partsOf(id);
+    const known = modelFor(models, id, agent);
+    words.push({ _tag: "Model", side, name: known?.name ?? name, vendor: known?.vendor ?? vendorOf({ id }) });
+    const details: Array<ChoiceWord> = [];
+    if (changesProvider && !onlyProvider) {
+      details.push(provider(route));
+    }
+    if (agent !== undefined && handoff !== undefined && (changesHarness || side === "to")) {
+      if (details.length > 0) {
+        details.push(" · ");
+      }
+      details.push({ _tag: "Harness", side, engine: agent, name: side === "to" ? handoff.engine : agent });
+    }
+    if (details.length > 0) {
+      words.push(" (", ...details, ")");
+    }
+  };
+  const switches = from !== undefined && (from !== model || changesHarness);
+  if (switches && !onlyProvider) {
+    const routes = models.filter(({ id }) => id === from);
+    const agent = typeof previous === "object" ? previous.engine : routes.length === 1 ? routes[0]?.engine : undefined;
+    show("from", from, agent);
+    words.push(" → ");
+  } else if (!switches) {
+    words.push(profile === undefined ? "Continues with " : `Continues with the profile “${profile}” as it is now: `);
+  }
+  show("to", model, engine);
+  if (onlyProvider) {
+    words.push(" (", provider(via.provider), " → ", provider(next.provider), ")");
+  } else if (!changesProvider && through !== undefined) {
+    words.push(" through ", provider(through));
+  }
+  if (switches && profile !== undefined) {
+    words.push(` · profile “${profile}”`);
+  }
+  if (effort !== null) {
+    words.push(` · ${EFFORTS[effort]} reasoning`);
+  }
+  return words;
+}
