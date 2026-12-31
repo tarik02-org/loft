@@ -5,12 +5,16 @@ import { expect, it } from "vite-plus/test";
 import { readerOf } from "./readable.ts";
 
 const anna: ChatPerson = { known: { service: "slack", place: "T0AC", id: "U0ANNA", name: "Anna K" }, kind: "member" };
-const read = (text: string) =>
+const read = (text: string, asked: Array<string> = []) =>
   Effect.runSync(
     Effect.map(
       readerOf(text, {
         self: "U0LOFT",
         who: (id) => (id === "U0ANNA" ? Effect.succeed(anna) : Effect.fail("nobody")),
+        channel: (id) => {
+          asked.push(id);
+          return id === "C0D0X767FGF" ? Effect.succeed("qa-loft-test") : Effect.fail("no_channel");
+        },
       }),
       ({ own }) => own(text),
     ),
@@ -34,4 +38,13 @@ it("undoes what Slack writes as signs of its own", () => {
 it("leaves code as it is, but for what Slack has to write so", () => {
   expect(read("`a *b* &lt;c&gt;` and *d*")).toBe("`a *b* <c>` and **d**");
   expect(read("```\nif (a  &lt;  b) { *p = ~q~; }\n```")).toBe("```\nif (a  <  b) { *p = ~q~; }\n```");
+});
+
+it("resolves channel mentions without a label, keeps explicit labels, and falls back on lookup failure", () => {
+  const asked: Array<string> = [];
+  expect(read("See <#C0TIDE|tides>, <#C0D0X767FGF|>, <#C0D0X767FGF> and <#C0GONE|>", asked)).toBe(
+    "See #tides, #qa-loft-test, #qa-loft-test and #C0GONE",
+  );
+  // Explicit labels are not looked up, and duplicate channel IDs are only asked once.
+  expect(asked).toEqual(["C0D0X767FGF", "C0GONE"]);
 });

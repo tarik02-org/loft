@@ -218,6 +218,13 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
     KEPT_FOR,
   );
 
+  const channelName = (id: string) =>
+    Cache.get(known, id).pipe(
+      Effect.flatMap((place) =>
+        !place.isDirect && place.name.startsWith("#") ? Effect.succeed(place.name.slice(1)) : Effect.fail(unreadable()),
+      ),
+    );
+
   const saidIn = Effect.fnUntraced(function* (raw: unknown) {
     const fields = fieldsOf(raw);
     const [ts = "", user, bot, text = "", name] = ["ts", "user", "bot_id", "text", "username"].map((one) =>
@@ -230,7 +237,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
       isOwn: user === userId,
       text: yield* readMessage(
         { text, blocks: fields["blocks"], attachments: fields["attachments"], isOfPerson: bot === undefined },
-        { self: "", who },
+        { self: "", who, channel: channelName },
       ),
       replies: Option.getOrElse(asCount(fields["reply_count"]), () => 0),
       files: allIn(fields["files"]).map((file) => textIn(file, "name") ?? "a file"),
