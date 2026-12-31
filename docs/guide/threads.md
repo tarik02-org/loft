@@ -77,6 +77,8 @@ You also find it in the menu of a step: **Always show Git commands**, for exampl
 
 Your messages, answers, errors and whatever waits for you are always in sight. At first, so are pull requests, comments and messages to chats that the agent wrote.
 
+Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took.
+
 **The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads
@@ -91,7 +93,7 @@ A model can only read so much at once. When a thread gets long, Loft **compacts*
 
 ## Change the model or harness
 
-Choose another model at any time. If it runs on another [harness](models.md#harnesses), such as Claude Agent in place of Pi, the thread is handed off: the new agent gets a record of what was said and done. The model picker says beforehand how, and what it costs.
+Choose another model at any time. If it runs on another [harness](models.md#harnesses), such as Claude Agent in place of Pi, the thread is handed off: the new agent gets a record of what was said and done. The model picker says beforehand how, and what it costs. One line in the thread shows which model you switched from and to, with the providers and harnesses if they changed. If the earlier model is unknown, only the new one appears.
 
 ## Settle a thread
 

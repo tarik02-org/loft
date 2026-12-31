@@ -1,3 +1,4 @@
+import type { ChoiceWord } from "#/timeline/handoverWords.ts";
 import type { Along } from "@loft/domain/Citation";
 import type { CredentialCard } from "@loft/domain/CredentialCard";
 import type { Request } from "@loft/domain/Request";
@@ -53,6 +54,7 @@ export type Entry =
   /** What happened to the conversation itself. */
   | {
       readonly _tag: "Note";
+      readonly choice?: ReadonlyArray<ChoiceWord> | undefined;
       readonly id: string;
       readonly at: number;
       readonly label: string;

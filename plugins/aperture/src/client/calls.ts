@@ -2,6 +2,7 @@ import { purposeOf } from "@loft/domain/callName";
 import { callLabel, callVerbs, textIn } from "@loft/plugin/client/Calls";
 import type { CallLooks } from "@loft/plugin/client/Calls";
 import * as Excerpt from "@loft/utils/Excerpt";
+import * as Schema from "effect/Schema";
 
 type Call = Parameters<Parameters<typeof callLabel>[1]>[0];
 const lineIn = (call: Call, name: string) => {
@@ -10,11 +11,21 @@ const lineIn = (call: Call, name: string) => {
 };
 const portOf = ({ arguments: { port } }: Call) => (typeof port === "number" ? `port ${port}` : "a port");
 
+const isFile = Schema.is(Schema.Struct({ at: Schema.optionalKey(Schema.String), path: Schema.String }));
+
 /** What an agent did in browsers, in words. */
 export const CALLS: CallLooks = {
   icon: "globe",
   kind: "page",
   together: (count) => (count === 1 ? "Used a browser" : `Used a browser ${count} times`),
+  scripts: {
+    aperture__execute: ({ arguments: { tab, browser, to, timeout } }) => [
+      ...(typeof tab === "number" ? [`Tab ${tab}`] : []),
+      ...(typeof browser === "string" ? [`Browser ${browser}`] : []),
+      ...(isFile(to) ? [`To ${to.at === undefined ? to.path : `${to.at}:${to.path}`}`] : []),
+      ...(typeof timeout === "number" ? [`Timeout ${timeout}s`] : []),
+    ],
+  },
   labels: {
     aperture__open_browser: callLabel(
       callVerbs("Opening", "Opened", "Didn't open", "opening"),

@@ -1,6 +1,6 @@
 import { EngineId } from "@loft/domain/Engine";
 import { Effort } from "@loft/domain/Model";
-import type { Model } from "@loft/domain/Model";
+import type { Model, ModelId } from "@loft/domain/Model";
 import { Chosen } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
 import { resolve } from "@loft/domain/Settings";
@@ -22,6 +22,9 @@ export const ModelChoice = Schema.Struct({
   engine: Schema.optionalKey(EngineId),
 });
 export type ModelChoice = typeof ModelChoice.Type;
+
+export const modelFor = (models: ReadonlyArray<Model>, id: ModelId | undefined, engine: EngineId | undefined) =>
+  models.find((one) => one.id === id && one.engine === engine) ?? models.find((one) => one.id === id);
 
 /** What can be chosen somewhere. */
 export interface Offered {

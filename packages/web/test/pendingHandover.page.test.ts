@@ -1,4 +1,4 @@
-import { agent, openApp, user } from "./app.ts";
+import { agent, openApp, user, wordsOf } from "./app.ts";
 
 import { EngineId } from "@loft/domain/Engine";
 import type { HandoverPreview } from "@loft/domain/Handover";
@@ -18,11 +18,11 @@ const PREVIEW: HandoverPreview = {
   missing: null,
 };
 
-const app = await openApp(["switched", "same"], (server) => {
+const app = await openApp(["switched", "same", "changed"], (server) => {
   server.answer("handover.preview", ({ threadId }) => (threadId === "switched" ? PREVIEW : null));
   server.answer("providers.models", () => [
     MODEL,
-    { ...MODEL, id: ModelId.make("pi/one"), engine: EngineId.make("pi") },
+    { ...MODEL, id: ModelId.make("pi/one"), name: "One", provider: "pi", engine: EngineId.make("pi") },
   ]);
 });
 
@@ -51,4 +51,24 @@ it("says nothing where nothing is handed over", async () => {
     app.server.asked("handover.preview").some(({ threadId }) => threadId === "same"),
   );
   expect(app.count("→")).toBe(0);
+});
+
+it("shows the harness and the model from the picker in one line", async () => {
+  app.say("changed", "idle", [
+    user("Start."),
+    agent("Ready."),
+    { _tag: "Choice", engine: MODEL.engine, model: MODEL.id, effort: null },
+    user("First."),
+    agent("First answer."),
+    { _tag: "Handover", engine: "Pi", because: "engine", how: "Record", way: "record" },
+    { _tag: "Choice", engine: EngineId.make("pi"), model: ModelId.make("pi/one"), effort: "high" },
+    user("Next."),
+    agent("Next answer."),
+  ]);
+  await app.open("changed");
+  await app.sees("Next answer.");
+  const row = app.rowSaying("High reasoning");
+  expect(row && wordsOf(row)).toContain("Echo (demo · Demo) → One (pi · Pi) · High reasoning");
+  expect(row?.querySelectorAll("svg")).toHaveLength(6);
+  expect(app.count("Pi continues from this thread")).toBe(0);
 });
