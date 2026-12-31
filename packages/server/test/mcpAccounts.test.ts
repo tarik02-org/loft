@@ -135,7 +135,7 @@ it.live("tries an account before a server is signed in with it, and says what it
       mcpServer: { ...named("wanting"), url },
     });
     expect(more.asked).toBe("read write mcp");
-    expect(yield* more.finish()).toEqual({ settings: "mcp", mcp: "wanting", signedIn: "done", connection: ann });
+    expect(yield* more.finish()).toEqual({ section: "mcp", row: "wanting", signedIn: "done", connection: ann });
     expect(yield* signInOf("wanting")).toEqual({ _tag: "Credential", ref: ann });
     expect(yield* loft["mcp.status"](named("wanting"))).toMatchObject({
       problem: null,
@@ -183,7 +183,7 @@ it.live("tells the token of an account to no other server than the one that it w
       zones: NO_ZONE,
     });
     // The account is there all the same.
-    expect(yield* finish()).toMatchObject({ signedIn: "done", mcp: "moving" });
+    expect(yield* finish()).toMatchObject({ signedIn: "done", row: "moving" });
     expect(yield* signInOf("moving")).toEqual({ _tag: "OAuth", ref: null });
   }),
 );

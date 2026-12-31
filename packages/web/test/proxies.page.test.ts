@@ -97,7 +97,7 @@ const press = (name: string | RegExp) => {
 };
 
 it("adds a proxy that was tried, and has new browsers go out through what there is", async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.sees("No proxies yet.");
   flushSync(() => {
     proxiesPart()?.querySelector("button")?.click();

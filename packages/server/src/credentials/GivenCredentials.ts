@@ -3,7 +3,6 @@ import type { CredentialGrant } from "@loft/domain/CredentialGrant";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { MessageCredential, SentCredential } from "@loft/domain/MessageCredential";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
-import type { Zones } from "@loft/domain/Zones";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -29,10 +28,5 @@ export class GivenCredentials extends Context.Service<
     readonly all: Effect.Effect<ReadonlyArray<CredentialGrant>>;
     /** Agents ask again from then on. One that is only for the thread is gone. */
     readonly takeBack: (threadId: ThreadId, ref: CredentialRef) => Effect.Effect<void, NotFound | Rejected>;
-    /** Has the keychain keep one that was only for a thread. */
-    readonly keep: (
-      ref: CredentialRef,
-      kept: { readonly description: string; readonly zones: Zones },
-    ) => Effect.Effect<void, NotFound | Rejected>;
   }
 >()("@loft/server/credentials/GivenCredentials") {}

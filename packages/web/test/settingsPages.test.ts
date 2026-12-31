@@ -1,7 +1,5 @@
 import { ZoneId } from "@loft/domain/Zone";
 import type { PluginInfo } from "@loft/domain/Plugin";
-import { ProjectId } from "@loft/domain/Project";
-import { SettingsPageName } from "@loft/domain/SettingsPlace";
 import type { Plugin } from "@loft/plugin/Plugin";
 import type { ListedStore, ViewStore } from "@loft/plugin/client/view";
 import { LoftProvider } from "@loft/plugin/host/LoftProvider";
@@ -174,25 +172,21 @@ const load = async () => {
   const [
     { queryClient },
     { pageFor, settingsPages },
-    { movedTo },
     { PageParts },
     { ProjectDialogs },
     { listedPages, SettingsEntries },
     { CommandsRunning },
     { sources },
     { useProjects, useZones },
-    { pageOfRow },
   ] = await Promise.all([
     import("@loft/client/connection/client"),
     import("../src/components/settings/pages.ts"),
-    import("../src/components/settings/movedTo.ts"),
     import("../src/components/frame/PageParts.tsx"),
     import("../src/components/projects/ProjectDialogs.tsx"),
     import("../src/components/settings/SettingsEntries.tsx"),
     import("../src/components/commands/CommandsRunning.tsx"),
     import("virtual:plugin-sources"),
     import("@loft/client/queries/lists"),
-    import("../src/components/settings/formerRow.ts"),
   ]);
   for (const { queryKey, data } of known) {
     queryClient.setQueryData(queryKey, data);
@@ -259,7 +253,7 @@ const load = async () => {
       ),
     );
   };
-  return { all, entries, drawn, pages, pageFor, pageOfRow, movedTo, search };
+  return { all, entries, drawn, pages, pageFor, search };
 };
 let settings: Awaited<ReturnType<typeof load>>;
 beforeAll(async () => {
@@ -368,27 +362,6 @@ it("has the model of dreams beside Dream, and not a second time on General", () 
   expect(drawnOf("general")).not.toContain("The model that tidies up memories");
 });
 
-it("leads old links to where things are now", () => {
-  const html = settings.drawn.find((one) => one.name === "models")?.html ?? "";
-  for (const old of ["apis", "profiles", "models-dev"]) {
-    const { page, row } = settings.pageFor(settings.all, old, undefined);
-    expect([old, page.name]).toEqual([old, "models"]);
-    expect(html).toContain(`data-setting="${row}"`);
-    expect(settings.pageFor(settings.all, old, "some row").row).toBe("some row");
-  }
-  const cut = [
-    ["access", undefined, "zones"],
-    ["access", "page:approvals", "permissions"],
-    ["approvals", undefined, "permissions"],
-    ["approvals", "approval", "permissions"],
-    ["policies", undefined, "permissions"],
-    ["general", "part:instructions", "general"],
-    ["server", undefined, "files"],
-    ["server", "page:diagnostics", "diagnostics"],
-  ] as const;
-  expect(cut.map(([name, row]) => [name, row, settings.pageFor(settings.all, name, row).page.name])).toEqual(cut);
-});
-
 it("leads to the page of a plugin by its ID, also where it has nothing to set, and by its purpose where it has that", () => {
   const cut = [
     ["plugins", undefined, "plugins"],
@@ -400,9 +373,7 @@ it("leads to the page of a plugin by its ID, also where it has nothing to set, a
     ["plugin.gone", undefined, "plugins"],
   ] as const;
   expect(cut.map(([name, row]) => [name, row, settings.pageFor(settings.all, name, row).page.name])).toEqual(cut);
-  expect(goesTo("plugins", "part:bitwarden/releases")).toBe("plugin.bitwarden");
   // Whom a person trusts is with all plugins still.
-  expect(goesTo("plugins", "SHA256:mira")).toBeUndefined();
   expect(drawnOf("plugins")).toContain('data-setting="SHA256:mira"');
 });
 
@@ -419,85 +390,11 @@ it("has levels and policies beside what was allowed by hand, and nothing of them
   expect(places.join()).toBe(
     "part:unanswered,part:level,read,ask,colleague,work,full,part:policies,basics,part:byHand,approval,part:mayAsk,00000000-0000-4000-8000-000000000001",
   );
-  expect(settings.pageFor(settings.all, "approvals", undefined).row).toBe("part:byHand");
   for (const gone of ["part:level", "part:usage"]) {
     expect(drawnOf("general")).not.toContain(`data-setting="${gone}"`);
   }
 
   expect(drawnOf("diagnostics")).toMatch(/data-setting="part:version".*Loft 1\.0\.0/s);
-});
-
-/** Where an old link goes on to, once what is on all pages is known. */
-const goesTo = (name: string, row: string) => {
-  const { page, isFormer } = settings.pageFor(settings.all, name, row);
-  return isFormer ? settings.pageOfRow(settings.entries, { page: page.name, row }) : "stays";
-};
-
-it("finds the row of an old link on the page that has it now", () => {
-  expect(goesTo("access", "zone")).toBeUndefined();
-
-  expect(goesTo("server", "part:tokens")).toBe("security");
-  expect(goesTo("zones", "zone")).toBe("stays");
-});
-
-it("has a place for each name that a link may have", () => {
-  const lost = SettingsPageName.literals.filter(
-    (name) =>
-      name !== "general" &&
-      // Only present in the desktop shell (`host.desktop !== undefined`), not in browser tests.
-      name !== "desktop" &&
-      settings.movedTo(name, undefined, [], contributed) === undefined &&
-      settings.pageFor(settings.all, name, undefined).page.name === "general",
-  );
-  expect(lost).toEqual([]);
-});
-
-it("leads links to what was a setting once to its page of the app", () => {
-  const projects = [{ id: ProjectId.make("project") }];
-  const movedTo = (section: string, row?: string) => settings.movedTo(section, row, projects, contributed);
-  for (const [name, row, section] of [
-    ["connections", "page:mcp", "mcp"],
-    ["connections", "page:coding", "coding"],
-    ["connections", undefined, undefined],
-    ["coding", undefined, "coding"],
-    ["issues", undefined, "coding"],
-    // With more than one service for chats, each has a page of its own.
-    ["slack", undefined, "slack"],
-    ["browsers", undefined, "browsers"],
-    ["aperture", undefined, "browsers"],
-    ["chat", undefined, "chats"],
-    ["bitwarden", undefined, "passwords"],
-  ] as const) {
-    expect(movedTo(name, row)).toEqual({ to: "/connections", search: { section } });
-  }
-  expect(movedTo("connections", "tracker")).toEqual({ to: "/connections", search: { row: "tracker" } });
-  expect(movedTo("telegram", "telegram:7")).toEqual({
-    to: "/connections",
-    search: { section: "telegram", row: "telegram:7" },
-  });
-  expect(movedTo("environments", "env")).toEqual({ to: "/environments", search: { row: "env" } });
-  expect(movedTo("sandboxes", "env")).toEqual({ to: "/sandboxes", search: { row: "env" } });
-  expect(movedTo("templates")).toEqual({ to: "/environments", search: { row: "page:templates" } });
-  const servers = { to: "/environments", search: { row: "page:environment-providers" } };
-  for (const old of ["environment-providers", "other-environments", "microsandbox"]) {
-    expect(movedTo(old)).toEqual(servers);
-    expect(movedTo(old, "server")).toEqual({ to: "/environments", search: { row: "server" } });
-  }
-  expect(movedTo("plugins", "page:environment-providers")).toEqual(servers);
-  expect(movedTo("plugins", "microsandbox")).toBeUndefined();
-  expect(movedTo("projects", "project")?.to).toBe("/projects/$projectId/about");
-  expect(movedTo("projects")?.to).toBe("/projects");
-  expect(movedTo("automations", "one")).toEqual({
-    to: "/projects",
-    search: { view: "automations", row: "one" },
-  });
-  expect(movedTo("events")?.search).toEqual({ view: "automations", row: "part:events" });
-  expect(movedTo("general")).toBeUndefined();
-  for (const plugin of ["contacts", "memory", "problems", "usage"]) {
-    expect(movedTo(plugin, "row")).toEqual({ to: "/pages/$plugin", params: { plugin }, search: { row: "row" } });
-  }
-  // The plugin itself is still set there.
-  expect(movedTo("plugin.memory")).toBeUndefined();
 });
 
 it("has something on every page, and each place on it only once", () => {

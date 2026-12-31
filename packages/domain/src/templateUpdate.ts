@@ -31,7 +31,7 @@ export const foldersThatStay = (
 interface FromTemplate {
   readonly spec: MachineSpec;
   /** What its template said when it was made, or updated last. */
-  readonly fromTemplate?: MachineSpec | null;
+  readonly fromTemplate: MachineSpec;
 }
 
 /**
@@ -42,8 +42,7 @@ export function templateUpdate(
   { spec, fromTemplate }: FromTemplate,
   template: MachineSpec,
 ): TemplateUpdate | undefined {
-  const before = fromTemplate ?? spec;
-  const parts = PARTS.filter((part) => !isSame(part, template, before) && isSame(part, spec, before));
+  const parts = PARTS.filter((part) => !isSame(part, template, fromTemplate) && isSame(part, spec, fromTemplate));
   if (parts.length === 0) {
     return undefined;
   }

@@ -318,7 +318,6 @@ export const permissionsPage: OwnPage = {
   isByPlace: true,
   icon: StampIcon,
   words: "access allowed allow ask",
-  formerly: { approvals: PARTS.byHand.id },
   // Those of secrets are there only once there are some, and that of approvers while there are any.
   parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand, PARTS.mayAsk],
   Things: thingsOf(

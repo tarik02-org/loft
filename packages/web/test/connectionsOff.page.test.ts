@@ -72,7 +72,7 @@ const ONE = "Bot one on aperture.example";
 const TWO = "Bot two on aperture.example";
 
 it("turns one off and on in its menu, and leaves the others as they are", async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.until("what is wrong with it", () => rowOf(ONE).includes("Sign in again"));
   await app.until("the page to need the person", needsYou);
   expect(asked).toBe(0);
@@ -95,7 +95,7 @@ it("turns one off and on in its menu, and leaves the others as they are", async 
 it("asks an MCP server that is off for nothing", async () => {
   off = [{ page: "mcp", row: DOCS }];
   app.server.tell("changes.watch", [["turnedOff"]]);
-  window.history.pushState(null, "", "/?settings=mcp");
+  window.history.pushState(null, "", "/connections?section=mcp");
   await app.until("it to be off", () => rowOf(DOCS).includes("Turned off"));
   // The page may have been drawn before it knew that.
   asked = 0;

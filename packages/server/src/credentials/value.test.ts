@@ -25,12 +25,16 @@ const ORIGIN = {
   scope: null,
   resource: null,
 };
-/** As they are sealed since there are credentials: other versions of Loft read them too. */
 const KEPT = {
-  "of nobody": { _tag: "OAuth", ...TOKENS },
-  "of a service": { _tag: "OAuth", ...TOKENS, grant: GRANT },
-  "of a service, which is over": { _tag: "OAuth", ...TOKENS, refreshToken: null, grant: GRANT, over: "Sign in again." },
-  "of an MCP server": { _tag: "OAuth", ...TOKENS, origin: ORIGIN },
+  "of nobody": { _tag: "OAuth", ...TOKENS, renewal: { _tag: "Nobody" } },
+  "of a service": { _tag: "OAuth", ...TOKENS, renewal: { _tag: "Service", grant: GRANT, over: null } },
+  "of a service, which is over": {
+    _tag: "OAuth",
+    ...TOKENS,
+    refreshToken: null,
+    renewal: { _tag: "Service", grant: GRANT, over: "Sign in again." },
+  },
+  "of an MCP server": { _tag: "OAuth", ...TOKENS, renewal: { _tag: "McpServer", origin: ORIGIN } },
   "a secret": { _tag: "Secret", value: "v" },
   "a login": { _tag: "Login", username: "u", password: "p" },
   "an SSH key": { _tag: "Ssh", privateKey: "k", publicKey: "p" },
@@ -38,7 +42,7 @@ const KEPT = {
   "a GPG key": { _tag: "Gpg", privateKey: "k", publicKey: "p", fingerprint: "f" },
 };
 
-it("keeps values as they have always been kept, and knows who renews a token", () => {
+it("keeps each value with who renews a token", () => {
   const read = Object.entries(KEPT).map(([name, kept]) => [name, decodeValue(kept)] as const);
   expect(Object.fromEntries(read.map(([name, value]) => [name, encodeValue(value)]))).toStrictEqual(KEPT);
   expect(read.flatMap(([, value]) => (value._tag === "OAuth" ? [value.renewal] : []))).toEqual([

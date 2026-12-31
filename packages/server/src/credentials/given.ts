@@ -12,8 +12,6 @@ export const Given = Schema.Struct({
   env: Schema.Record(Schema.String, Secret),
   /** What its output must not show. */
   hidden: Schema.Array(Secret),
-  /** Private keys that a version before this let it sign anything with, for a command that runs since then. */
-  keys: Schema.Array(Secret),
   /** Private keys that it may ask to sign with: each time somebody decides. They stay on the server. */
   signers: Schema.Array(Schema.Struct({ ref: CredentialRef, key: Secret })).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
@@ -61,7 +59,6 @@ export type GivenCommits = NonNullable<Given["commits"]>;
 export const NOTHING_GIVEN: Given = {
   env: {},
   hidden: [],
-  keys: [],
   signers: [],
   openers: [],
   gpg: [],
@@ -117,7 +114,6 @@ export const givenOf = (values: ReadonlyArray<GivenValue>): Given => {
   return {
     env: Object.fromEntries(all.flatMap(({ env }) => Object.entries(env))),
     hidden: all.flatMap(({ hidden = [] }) => hidden),
-    keys: [],
     signers: all.flatMap(({ signers = [] }) => signers),
     openers: all.flatMap(({ openers = [] }) => openers),
     gpg: all.flatMap(({ gpg = [] }) => gpg),

@@ -1,4 +1,5 @@
 import type { PluginId } from "@loft/domain/Plugin";
+import type { ProjectId } from "@loft/domain/Project";
 import { credentialNameOf } from "@loft/domain/Credential";
 import type { Credential, CredentialRef } from "@loft/domain/Credential";
 
@@ -17,6 +18,9 @@ export const passkeyPlace = (ref: CredentialRef) => `credential-passkey:${creden
 
 /** What the key of a stored file is sealed for. */
 export const storedFilePlace = (id: string) => `stored-file:${id}`;
+
+/** What the key of a project's workspace files is sealed for. */
+export const workspaceKeyPlace = (id: ProjectId) => `workspace-key:${id}`;
 
 /** What a plugin seals is for itself: no place of Loft's own begins with the ID of one. */
 export const pluginPlace = (plugin: PluginId, name: string) => `${plugin}:${name}`;

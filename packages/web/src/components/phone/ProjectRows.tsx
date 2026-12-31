@@ -14,6 +14,7 @@ import { Spinner } from "@loft/ui/spinner";
 import { SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 
+import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { cardOfProject, cardOfThread } from "#/components/cards/PhoneCard.tsx";
 import { PhoneRow, ShortRow, toThread } from "#/components/phone/ThreadRow.tsx";
 import { useDoings } from "#/components/phone/useDoings.ts";
@@ -120,11 +121,9 @@ export function BranchRows({
           to={
             lead !== undefined
               ? toThread({ id: lead })
-              : {
-                  to: isEmpty(branch) ? "/projects/$projectId/about" : "/projects/$projectId",
-                  params: { projectId: id },
-                  search: {},
-                }
+              : isEmpty(branch)
+                ? projectWork(id)
+                : { to: "/projects/$projectId", params: { projectId: id }, search: {} }
           }
           fold={
             canFold && (

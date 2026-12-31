@@ -159,8 +159,6 @@ export const OlderInProject = Schema.Struct({
   lastAt: Schema.Finite,
   /** The first that a person has not settled; none where they have settled all. */
   leadsTo: Schema.NullOr(ThreadId),
-  /** The one that the project is called as; none once it has another name. */
-  namesake: Schema.NullOr(ThreadId),
 });
 export type OlderInProject = typeof OlderInProject.Type;
 

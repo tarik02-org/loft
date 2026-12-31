@@ -1,6 +1,6 @@
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
-import { isPluginPageId, isSettingsPageName, pluginPageId } from "@loft/domain/SettingsPlace";
-import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
+import { isPluginPageId, pluginPageId } from "@loft/domain/SettingsPlace";
+import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { Pages } from "@loft/plugin/web/Pages";
 import type { SettingsGroup, SettingsPage, SettingsTopic } from "@loft/plugin/web/SettingsPage";
@@ -53,7 +53,7 @@ export interface PagePart {
   /** What links call it. It may be the name of its page. */
   readonly name: SettingsPageId;
   readonly plugin?: PluginId;
-  readonly page: SettingsPage & Pick<OwnPage, "formerly" | "isByPlace" | "isUsedInZones">;
+  readonly page: SettingsPage & Pick<OwnPage, "isByPlace" | "isUsedInZones">;
 }
 
 export interface Page {
@@ -147,7 +147,7 @@ export const pageOf = ({ name, title, icon, own }: OwnPages, ofPlugins: Readonly
   parts: [...own.map((page) => ({ name: page.name, page })), ...ofPlugins],
 });
 
-/** A page of the app, made as those of the settings are. `movedTo.ts` has its address. */
+/** A page of the app, made as those of the settings are. */
 export const environments = (contributed: ReadonlyArray<Contributed>): Page =>
   pageOf({
     name: "environments",
@@ -307,20 +307,9 @@ export const ofPhone = ({ groups: all, ...others }: SettingsPages): SettingsPage
   return { ...others, groups, pages: groups.flatMap(({ pages }) => pages) };
 };
 
-/** Names of pages that are no more, with the one that has what was on them, or the first of several. */
-const GONE: Readonly<Record<string, SettingsPageName>> = {
-  access: "zones",
-  policies: "permissions",
-  server: "files",
-};
-/** Those on which a row may be meant that is on another page by now. */
-const FORMER = new Set([...Object.keys(GONE), "plugins"]);
-
 interface ShownPage {
   readonly page: Page;
   readonly row: string | undefined;
-  /** Whether the row may be on another page, as links to it are from before the pages were as they are. */
-  readonly isFormer: boolean;
   /** Whether none is called so: it is that of the plugin of this name itself, or only the first one there is. */
   readonly isInstead?: true;
 }
@@ -334,61 +323,37 @@ export const TO_COME: ShownPage = {
     parts: [{ name: "plugins", page: { title: "", icon: PuzzleIcon, body: SettingsOutline } }],
   },
   row: undefined,
-  isFormer: false,
 };
 
-/** Where a name stands within a page: that of a part of it, or of a page that was one. */
-const partCalled = (name: string, pages: ReadonlyArray<Page>) =>
-  pages
-    .flatMap((page) =>
-      page.parts.flatMap((one) => {
-        const row =
-          one.name === name ? partKey(name) : isSettingsPageName(name) ? one.page.formerly?.[name] : undefined;
-        return row === undefined ? [] : [{ page, row }];
-      }),
-    )
-    .at(0);
-
-/** What a link means, also one to what is a part of a page by now, or a page that was one. */
+/** A link to a page or one of its parts, such as the providers on Models. */
 export function pageFor(known: SettingsPages, name: string, row: string | undefined): ShownPage {
   const all = known.pages;
   const ofPlugin = (id: string) => [...known.pages, ...known.bare].find((page) => page.name === `plugin.${id}`);
   const own = name === "plugins" && row !== undefined ? ofPlugin(row) : undefined;
   if (own !== undefined) {
-    return { page: own, row: undefined, isFormer: false };
+    return { page: own, row: undefined };
   }
-  const called = (wanted: string) => all.find((page) => page.name === wanted);
-  const bare = known.bare.find((page) => page.name === name);
-  // It is there no more, or nobody knows yet which there are.
-  const whole =
-    bare ??
-    called(isPluginPageId(name) ? name : (GONE[name] ?? name)) ??
-    (isPluginPageId(name) ? called("plugins") : undefined);
-  const isFormer = row !== undefined && (FORMER.has(name) || (whole !== undefined && whole.name !== name));
-  // What was a part of the page that the link names may be a page now.
-  const [, part] = /^page:(.+)$/.exec(row ?? "") ?? [];
-  const partPage = part === undefined || !isFormer ? undefined : called(part);
-  if (partPage !== undefined) {
-    return { page: partPage, row: undefined, isFormer: false };
-  }
-  const partWithin = part === undefined || !isFormer ? undefined : partCalled(part, all);
-  if (partWithin !== undefined) {
-    return { ...partWithin, isFormer: false };
-  }
+  const whole = [...all, ...known.bare].find((page) => page.name === name);
   if (whole !== undefined) {
-    return { page: whole, row, isFormer };
+    return { page: whole, row };
   }
-  const within = partCalled(name, all);
+  const within = all.find((page) => page.parts.some((part) => part.name === name));
   if (within !== undefined) {
-    return { page: within.page, row: row ?? within.row, isFormer: false };
+    return { page: within, row: row ?? partKey(name) };
+  }
+  if (isPluginPageId(name)) {
+    const plugins = all.find((page) => page.name === "plugins");
+    if (plugins !== undefined) {
+      return { page: plugins, row };
+    }
   }
   const itself = ofPlugin(name);
   if (itself !== undefined) {
-    return { page: itself, row, isFormer: false, isInstead: true };
+    return { page: itself, row, isInstead: true };
   }
   const first = all[0];
   if (first === undefined) {
     throw new Error("The settings have no page");
   }
-  return { page: first, row, isFormer, isInstead: true };
+  return { page: first, row, isInstead: true };
 }

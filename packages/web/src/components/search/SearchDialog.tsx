@@ -29,7 +29,7 @@ import { lookAhead } from "#/dock/lookAhead.ts";
 import { SearchResults } from "#/components/search/SearchResults.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { SettingsEntries } from "#/components/settings/SettingsEntries.tsx";
-import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { titled, useAllFound, useSearching } from "@loft/client/finding/searching";
 import type { Result, SearchFilters } from "@loft/client/search/search";
 import type { SettingsEntry } from "#/components/search/settingsEntry.ts";
@@ -210,11 +210,7 @@ function Search({ entries, commands, isForCommands, onClose }: SearchProps) {
   const onChoose = (target: Target<SettingsEntry>) => {
     switch (target._tag) {
       case "Project":
-        void navigate({
-          to: "/projects/$projectId/about",
-          params: { projectId: target.found.project.id },
-          search: {},
-        });
+        void navigate(projectWork(target.found.project.id));
         break;
       case "Thread":
         openThread(target.thread);

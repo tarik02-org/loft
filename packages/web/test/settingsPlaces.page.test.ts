@@ -140,15 +140,11 @@ it("goes with the place from page to page, and leads to what is the same in all"
   await isShownFor("Everywhere");
 });
 
-it("leads from the list of zones, and from links to one there, to its settings", async () => {
+it("leads from the list of zones to its settings", async () => {
   window.history.pushState(null, "", "/?settings=zones");
   await app.press("Work");
   await isShownFor("Work");
   expect(address().get("settings")).toBe("general");
-
-  window.history.pushState(null, "", `/?settings=access&row=${HOME}`);
-  await isShownFor("Home");
-  expect(Object.fromEntries(address())).toMatchObject({ settings: "general", place: HOME });
 });
 
 it("goes to the settings of a zone that was just made", async () => {
