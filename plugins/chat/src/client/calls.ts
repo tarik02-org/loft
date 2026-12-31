@@ -8,6 +8,8 @@ const ANSWER = callVerbs("Answering", "Answered", "Didn't answer", "answering");
 /** What an agent did in chats by a tool, in words. */
 export const CALLS: CallLooks = {
   icon: "messages",
+  kind: "chat",
+  kinds: { chat__fetch_files: "online", "chat-rules__change": "loft", "chat-rules__write_to_person": "loft" },
   together: (count) => (count === 1 ? "Used a chat" : `Used chats ${count} times`),
   labels: {
     chat__send_files: callLabel(callVerbs("Sending", "Sent", "Didn't send", "sending"), (call) => {

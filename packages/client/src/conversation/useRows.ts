@@ -1,6 +1,6 @@
 import { useFork } from "@loft/plugin/client/effects";
 import type { Request } from "@loft/domain/Request";
-import type { ThreadLook } from "@loft/domain/Theme";
+import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -110,7 +110,7 @@ export function useRows(
   // What somebody reads of a turn stays open when the rest of it is here too.
   const joined = joinedOf(turns)
     .map(RowId.fold)
-    .filter((name) => look.toolCalls === "folded" && !expanded.has(name));
+    .filter((name) => look.view.folds && !expanded.has(name));
   const isOther = moved.length + joined.length > 0;
   const open = isOther ? new Set([...expanded, ...moved.map(([, to]) => to), ...joined]) : expanded;
   const rows = isOther ? rowsWith(open) : found;

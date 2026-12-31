@@ -10,6 +10,10 @@ const placeIn = (text: string | undefined): string => (text?.startsWith("#") ===
 /** What an agent did in Slack as the person, in words. */
 export const CALLS: CallLooks = {
   icon: "messages",
+  kind: "online",
+  kinds: {
+    slack__send: "chat",
+  },
   together: (count) => (count === 1 ? "Was in Slack" : `Was in Slack ${count} times`),
   labels: {
     slack__search: callLabel(

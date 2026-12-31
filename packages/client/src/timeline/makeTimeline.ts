@@ -1,5 +1,5 @@
 import type { CallId } from "@loft/domain/CallId";
-import type { ThreadLook } from "@loft/domain/Theme";
+import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import * as Arr from "effect/Array";
@@ -23,6 +23,17 @@ const liveIn = (turn: Thread.Turn, isLatest: boolean, { running, live }: Timelin
 const keyOf = ({ first, items, goesOn }: LoadedTurn) =>
   goesOn === true ? `${first} from ${items[0]?.position}` : `${first}`;
 
+/** The rows of one turn after another, by what is open and by a look that may be others than now. */
+export function turnsApart(input: TimelineInput) {
+  const around = surroundings(input);
+  const callOf = callIn(input.turns);
+  return (turn: LoadedTurn) => {
+    const isLatest = turn === input.turns.at(-1);
+    const shown = shownTurn(turn, around(turn), liveIn(turn, isLatest, input), callOf);
+    return (view: Pick<TimelineInput, "expanded" | "look">) => turnRows(shown, isLatest, view, turn.goesOn);
+  };
+}
+
 /** The rows of turns with the gaps between them. */
 function withGaps(
   { gaps = [] }: Pick<TimelineInput, "gaps">,
@@ -44,17 +55,13 @@ function withGaps(
 
 /** The rows of some of the turns, as they are among the others, and of all where one of them stands together with others. */
 export function timelineRows(input: TimelineInput, some: ReadonlyArray<Thread.Turn> = input.turns): ReadonlyArray<Row> {
-  const around = surroundings(input);
-  const callOf = callIn(input.turns);
-  const rowsOfTurn = (turn: LoadedTurn) => {
-    const isLatest = turn === input.turns.at(-1);
-    return turnRows(shownTurn(turn, around(turn), liveIn(turn, isLatest, input), callOf), isLatest, input, turn.goesOn);
-  };
+  const apart = turnsApart(input);
+  const rowsOfTurn = (turn: LoadedTurn) => apart(turn)(input);
   const rows = some === input.turns ? withGaps(input, some, rowsOfTurn) : some.flatMap(rowsOfTurn);
   // A quiet one is behind what stands in the turns before it.
   return some !== input.turns && rows.some(({ kind }) => kind === "quiet")
     ? timelineRows(input)
-    : withQuiet(rows, input.expanded);
+    : withQuiet(rows, input.expanded, input.look.view.hasEvents);
 }
 
 const isEach = Arr.makeEquivalence(Equivalence.strictEqual<unknown>());
@@ -145,6 +152,7 @@ export function makeTimeline() {
     const rows = withQuiet(
       withGaps(input, input.turns, (turn) => next.get(keyOf(turn))?.rows ?? []),
       input.expanded,
+      input.look.view.hasEvents,
     ).map((row) => (row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row));
     news = new Map(rows.flatMap((row) => (row.kind === "news" ? [[row.id, row]] : [])));
     return rows;

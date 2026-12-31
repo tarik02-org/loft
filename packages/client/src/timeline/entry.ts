@@ -26,6 +26,8 @@ export interface Message extends Said {
   readonly id: string;
   readonly at: number;
   readonly streaming: boolean;
+  /** All of it is here, though its item goes on: with calls. */
+  readonly isSaid?: boolean;
 }
 
 export type Entry =
@@ -94,5 +96,5 @@ export interface Shown {
   /** Who else than the person had a hand in it, by name. */
   readonly askedBy: ReadonlyArray<string> | undefined;
   readonly endedAt: number;
-  readonly spent: Pick<Thread.Turn, "usage" | "isShared">;
+  readonly spent: Pick<Thread.Turn, "first" | "usage" | "isShared">;
 }

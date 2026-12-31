@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { END } from "../src/scroll/anchor.ts";
 import type { Anchor, Rows } from "../src/scroll/anchor.ts";
 import { FOLD_END, FOLD_START } from "../src/motion/foldMotion.ts";
+import type * as FoldMotion from "../src/motion/foldMotion.ts";
 import { holdAnchor } from "../src/scroll/holdAnchor.ts";
 
 const { observed, motion } = vi.hoisted(() => ({
@@ -18,11 +19,9 @@ vi.mock("../src/page/onResize.ts", () => ({
 }));
 
 /** What moves by itself in it, step by step. */
-vi.mock("../src/motion/foldMotion.ts", () => ({
-  FOLD_START: "fold start",
-  FOLD_END: "fold end",
-  makeSteps: () => () => motion,
-}));
+vi.mock("../src/motion/foldMotion.ts", (original) =>
+  original<typeof FoldMotion>().then((all) => ({ ...all, makeSteps: () => () => motion })),
+);
 
 const FRAME = 16;
 const WINDOW = 600;

@@ -1,4 +1,5 @@
 import type { PluginId } from "@loft/domain/Plugin";
+import type { CallKind } from "@loft/domain/ThreadView";
 import type { CallLabel, CallLooks } from "@loft/plugin/client/Calls";
 import { createStore, useStore } from "zustand";
 
@@ -7,6 +8,7 @@ interface PluginCall {
   /** What these looks go by: a plugin may have several. */
   readonly of: string;
   readonly looks: CallLooks;
+  readonly kind: CallKind;
   readonly label: CallLabel;
 }
 type PluginCalls = ReadonlyMap<string, PluginCall>;
@@ -24,7 +26,10 @@ export function showCallsOf(all: ReadonlyArray<{ readonly plugin: PluginId; read
   calls.setState(
     new Map(
       all.flatMap(({ plugin, thing }, index) =>
-        Object.entries(thing.labels).map(([tool, label]) => [tool, { of: `${plugin} ${index}`, looks: thing, label }]),
+        Object.entries(thing.labels).map(([tool, label]) => [
+          tool,
+          { of: `${plugin} ${index}`, looks: thing, kind: thing.kinds?.[tool] ?? thing.kind, label },
+        ]),
       ),
     ),
     true,

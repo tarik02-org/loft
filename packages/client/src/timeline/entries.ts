@@ -79,6 +79,7 @@ const answerOf = (
       at,
       text: content.text,
       streaming: item === undefined,
+      isSaid: content.toolCalls.length > 0,
       item,
       goesOn,
     });
@@ -265,6 +266,6 @@ export function shownTurn(
     quietAt: isQuiet ? answer?.position : undefined,
     saidNothing: state === "done" && isNothingToTell(answer?.content),
     endedAt: endedAt ?? last,
-    spent: { usage, isShared },
+    spent: { first, usage, isShared },
   };
 }

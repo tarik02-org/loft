@@ -124,6 +124,8 @@ export function probableHeight(row: Row): number {
       return row.ask._tag === "Questions" && row.answer._tag === "Said" ? row.ask.questions.length * 64 + 40 : 36;
     case "files":
       return 80;
+    case "changed":
+      return row.files.length * 28 + 24;
     case "cards":
       return row.cards.reduce((height, { credentials }) => height + credentials.length * 88 + 16, 0);
     case "error":

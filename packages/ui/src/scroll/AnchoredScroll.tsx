@@ -5,6 +5,9 @@ import { anchorAt } from "#/scroll/anchor.ts";
 import type { Anchor, Place, Rows } from "#/scroll/anchor.ts";
 import { holdAnchor } from "#/scroll/holdAnchor.ts";
 import type { Hold, HoldOptions } from "#/scroll/holdAnchor.ts";
+import { overTop, placeOnPage, ROOM_ABOVE, showWithin, topFor } from "#/scroll/intoSight.ts";
+import type { Part } from "#/scroll/intoSight.ts";
+import { leftToGlide } from "#/motion/glideRow.ts";
 import type { Kept } from "#/page/kept.ts";
 import { cn } from "#/base/utils.ts";
 
@@ -20,7 +23,7 @@ function rowsIn(scroller: HTMLElement, content: HTMLElement): Rows {
   const start = scroller.getBoundingClientRect().top - scroller.scrollTop;
   const placeOf = (element: Element): Place => {
     const { top, height } = element.getBoundingClientRect();
-    return { top: top - start, height };
+    return { top: top - start - leftToGlide(element), height };
   };
   const idAt = (index: number) => elements[index]?.dataset["anchor"] ?? "";
   return {
@@ -47,32 +50,12 @@ function rowsIn(scroller: HTMLElement, content: HTMLElement): Rows {
   };
 }
 
-/** How near an edge something is not well in sight, as other things may lie over it. */
-const MARGIN = 64;
-/** The room above what is brought to the top. */
-export const ROOM_ABOVE = 12;
-/** What always lies over the top edge, as the page says it in the way that is there for that. */
-const overTop = (scroller: Element): number => Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
-
-const scrolls = (element: Element) =>
-  element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(element).overflowY);
-
-/** How far to scroll an element so that a part of it is in its middle; nothing when it is well in sight. */
-function topFor(scroller: Element, target: Element | Range): number | undefined {
-  const [outer, inner] = [scroller.getBoundingClientRect(), target.getBoundingClientRect()];
-  const top = inner.top - outer.top - scroller.clientTop;
-  const margin = Math.min(MARGIN, scroller.clientHeight / 4) + overTop(scroller);
-  if (top >= margin && top + Math.min(inner.height, scroller.clientHeight / 2) <= scroller.clientHeight - margin) {
-    return undefined;
-  }
-  // What is higher than there is room for is shown from its beginning.
-  return scroller.scrollTop + top - Math.max(margin, (scroller.clientHeight - inner.height) / 2);
-}
-
 export interface AnchoredScrollHandle extends Pick<Hold, "toEnd" | "settle"> {
   /** Brings something in it into sight, through boxes that scroll by themselves. Answers whether it could: a tab in the
    * back has no sizes. */
   readonly show: (target: Element | Range) => boolean;
+  /** Goes down by so many pixels, or up, and stays there at something, whatever comes and goes around that. */
+  readonly goBy: (by: number, held: Element, part: Part) => void;
   /** Brings something to the top edge, or what is so far below its beginning. Answers as `show` does. */
   readonly showTop: (target: Element, below?: number) => boolean;
   /** Stays at what is in sight now, also at the end, whatever comes below. */
@@ -147,16 +130,19 @@ export function AnchoredScroll({
         if (outer === null || outer.clientHeight === 0) {
           return false;
         }
-        const start = target instanceof Range ? target.startContainer.parentElement : target.parentElement;
-        for (let box = start; box !== null && box !== outer; box = box.parentElement) {
-          const top = scrolls(box) ? topFor(box, target) : undefined;
-          if (top !== undefined) {
-            box.scrollTop = top;
-          }
-        }
+        showWithin(outer, target);
         const line = target.getBoundingClientRect().top - outer.getBoundingClientRect().top + outer.scrollTop;
         held.current?.goTo(topFor(outer, target) ?? outer.scrollTop, line);
         return true;
+      },
+      goBy: (by, element, part) => {
+        const outer = scroller.current;
+        if (outer !== null && outer.clientHeight > 0) {
+          const { top } = placeOnPage(element, part);
+          // The end of a row is a part of it, and where the next one begins is none.
+          const line = top - (part === "end" ? 1 : 0) - outer.getBoundingClientRect().top + outer.scrollTop;
+          held.current?.goTo(outer.scrollTop + by, line);
+        }
       },
       showTop: (target, below = 0) => {
         const outer = scroller.current;

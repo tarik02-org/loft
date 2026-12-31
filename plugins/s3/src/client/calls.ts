@@ -19,6 +19,12 @@ const deleted = ({ arguments: given }: ShownCall["call"]): string | undefined =>
 /** What an agent did with buckets, in words. */
 export const CALLS: CallLooks = {
   icon: "book",
+  kind: "online",
+  kinds: {
+    s3__upload: "service",
+    s3__delete: "service",
+    s3__link: "service",
+  },
   together: (count) => (count === 1 ? "Worked with an S3 bucket" : `Worked with S3 buckets ${count} times`),
   labels: {
     s3__buckets: () => "Looked at its S3 buckets",

@@ -29,6 +29,7 @@ import { useStore } from "zustand";
 
 import { Answered, RequestInTimeline } from "#/components/requests/RequestInTimeline.tsx";
 import { CONVERSATION } from "#/dock/selectingIn.ts";
+import { ChangedFiles } from "#/components/timeline/ChangedFiles.tsx";
 import { CredentialsCard } from "#/components/timeline/CredentialsCard.tsx";
 import { HandedOn } from "#/components/cite/HandedOn.tsx";
 import { GapRoom } from "#/components/timeline/gaps.tsx";
@@ -69,6 +70,8 @@ import { readText, useThreadId } from "@loft/client/thread/longParts";
 import { gapAt } from "@loft/client/thread/threadView";
 import type { OpenThread } from "@loft/client/thread/openThread";
 import { goesOnNow, isWork } from "@loft/client/timeline/row";
+import { isAmong } from "@loft/client/timeline/rowsAbout";
+import { MARKED, useMark } from "#/components/view/viewHere.ts";
 import type { Row, RowOf, WorkKind } from "@loft/client/timeline/row";
 
 /** How long somebody stays in a gap before what is there is read, in milliseconds. */
@@ -139,6 +142,7 @@ export function Timeline({ isStill, bar, outline, root, handle, hasMissed, ...ro
       stay: () => scroll.current?.stay(),
       toStart: () => scroll.current?.toStart(),
       show: (target) => scroll.current?.show(target) === true,
+      goBy: (by, held, part) => scroll.current?.goBy(by, held, part),
       showTop: (target, below) => scroll.current?.showTop(target, below) === true,
       firstInSight: () => scroll.current?.firstInSight(),
     }),
@@ -342,7 +346,7 @@ export function Timeline({ isStill, bar, outline, root, handle, hasMissed, ...ro
           isOpening={() => !thread.isUpToDate()}
           onEnd={setAtEnd}
           handle={scroll}
-          className="[container-type:size] h-full scroll-pt-(--over-top) overflow-x-hidden overflow-y-auto overscroll-y-contain ps-(--workspace-gutter) pe-[calc(var(--workspace-gutter)+var(--glance-inset,0px))]"
+          className="[container-type:size] h-full scroll-pt-(--over-top) scroll-pb-(--over-bottom) overflow-x-hidden overflow-y-auto overscroll-y-contain ps-(--workspace-gutter) pe-[calc(var(--workspace-gutter)+var(--glance-inset,0px))]"
           // Room for the bar over the first row, which cannot be scrolled down from under it.
           contentClassName={cn(
             "mx-auto max-w-(--chat-content-max-width) pb-[calc(--spacing(8)+var(--over-bottom,0px))]",
@@ -389,10 +393,9 @@ const Rows = memo(function Rows({
   readonly rooms: Rooms;
   readonly shownRef: RefObject<ReadonlyMap<string, Row>>;
 }) {
-  const [foldsOf] = useState(makeFolds);
   const { toggle } = useContext(TimelineContext).open;
-  const { rows, open, nameOf, arriving, gone } = useRows(options, toggle, () => !document.hidden);
-  const openOf = openIn(open);
+  const drawn = useRows(options, toggle, () => !document.hidden);
+  const { rows } = drawn;
   useLayoutEffect(() => {
     shownRef.current = new Map(rows.map((row) => [row.id, row]));
     const index = goal === undefined ? -1 : rows.findIndex((row) => idsIn(row).includes(goal));
@@ -402,6 +405,27 @@ const Rows = memo(function Rows({
   });
   // Before anything folds: where somebody goes to is there at once, with all that opens for it.
   useInsertionEffect(foldAtOnce, [goal]);
+  return (
+    <DrawnRows
+      {...drawn}
+      near={near}
+      isAtEnd={isAtEnd}
+      drawGap={(row) => <GapRoom key={row.id} row={row} pitch={pitch} rooms={rooms} />}
+    />
+  );
+});
+
+interface DrawnRowsProps extends ReturnType<typeof useRows> {
+  readonly near: NearRows;
+  /** Whether somebody is at the end, and sees what goes there. */
+  readonly isAtEnd: boolean;
+  readonly drawGap?: (row: RowOf<"gap">) => ReactNode;
+}
+
+/** Rows with all that they do as they come, change and go. */
+export function DrawnRows({ rows, open, nameOf, arriving, gone, near, isAtEnd, drawGap }: DrawnRowsProps) {
+  const [foldsOf] = useState(makeFolds);
+  const openOf = openIn(open);
   const drawGone = ({ name, row }: Gone): ReactNode => (
     <Fold key={`${name}:gone`} open={false} leaving={isAtEnd ? drawRow(row, name, undefined) : undefined}>
       {null}
@@ -430,7 +454,7 @@ const Rows = memo(function Rows({
         {part.parts.map(draw)}
       </Fold>
     ) : part.row.kind === "gap" ? (
-      <GapRoom key={part.row.id} row={part.row} pitch={pitch} rooms={rooms} />
+      drawGap?.(part.row)
     ) : (
       drawRow(part.row, nameOf(part.row.id), part.next)
     );
@@ -441,7 +465,10 @@ const Rows = memo(function Rows({
       ? [draw(part)]
       : [draw(part), <Fragment key={`${name}:after`}>{left.map(drawGone)}</Fragment>];
   });
-});
+}
+
+/** How long, in milliseconds, an answer may still get higher that nothing more is written in. */
+const ENDS = 1000;
 
 /** A row, or the room for it while it is far away. It is drawn again only if it, or what is open in it, is another. */
 const RowPlace = memo(function RowPlace({
@@ -502,6 +529,7 @@ const RowPlace = memo(function RowPlace({
       // What goes on now only says something else then, and is there all the time.
       easeHeight(place, from?.height ?? 0, {
         fades: row.kind !== "user" && (!goesOnNow(row) || from === undefined),
+        isByItself: true,
       });
     }
   }, [row, isNear, arrives]);
@@ -516,17 +544,25 @@ const RowPlace = memo(function RowPlace({
           }
         });
   }, [isLive, isNear]);
-  const isWritten = isAbove && row.kind === "assistant" && row.streaming;
+  const isWritten = isAbove && row.kind === "assistant" && row.streaming !== false;
   useLayoutEffect(() => {
     const place = element.current;
     const inner = place?.firstElementChild;
-    return isWritten && isNear && place !== null && inner instanceof HTMLElement ? growSoftly(place, inner) : undefined;
+    if (!isWritten || !isNear || place === null || !(inner instanceof HTMLElement)) {
+      return undefined;
+    }
+    const stop = growSoftly(place, inner);
+    // What stands under it comes only as it is over.
+    return () => {
+      window.setTimeout(stop, ENDS);
+    };
   }, [isWritten, isNear]);
   const actions = useContext(TimelineContext);
+  const mark = useMark((ids) => isAmong(row, ids));
   const names = new Set(open.split("\n"));
   const own = { ...actions, open: { has: (name: string) => names.has(name), toggle: actions.open.toggle } };
   return isNear ? (
-    <div ref={element} data-anchor={row.id} data-anchor-was={was} className={ROW}>
+    <div ref={element} data-anchor={row.id} data-anchor-was={was} data-mark={mark} className={cn(ROW, MARKED)}>
       <TimelineContext value={own}>
         <TimelineRow row={row} continues={continues} />
       </TimelineContext>
@@ -612,6 +648,12 @@ export function TimelineRow({ row, continues }: { readonly row: Row; readonly co
           <HandedOn along={row.along} />
         </div>
       );
+    case "changed":
+      return (
+        <div className="pb-4">
+          <ChangedFiles row={row} />
+        </div>
+      );
     case "cards":
       return (
         <div className="grid gap-2 pb-4">
@@ -662,7 +704,7 @@ function roomBelow(row: LoggedRow): string {
 function WorkContent({ row }: { readonly row: LoggedRow }) {
   switch (row.kind) {
     case "work":
-      return <WorkRow work={row.work} />;
+      return <WorkRow work={row.work} isOpen={row.isOpen} />;
     case "work-live":
       return <LiveWork row={row} />;
     case "work-toggle":

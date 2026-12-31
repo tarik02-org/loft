@@ -1,6 +1,6 @@
 import { CallId } from "@loft/domain/CallId";
-import { USUAL } from "@loft/domain/Theme";
 import type * as Thread from "@loft/domain/Thread";
+import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
 
 import { rowOf } from "#/message/sent.ts";
@@ -35,7 +35,15 @@ interface Shown {
   readonly running?: boolean;
 }
 const shown = ({ turns = [SPOKEN], live = NOTHING_LIVE, sent = [], running = false }: Shown) => {
-  const rows = timelineRows({ turns, live, running, children: [], requests: [], look: USUAL, expanded: new Set() });
+  const rows = timelineRows({
+    turns,
+    live,
+    running,
+    children: [],
+    requests: [],
+    look: USUAL_LOOK,
+    expanded: new Set(),
+  });
   return withPending(rows, { turns, sent, live, running, handover: undefined });
 };
 

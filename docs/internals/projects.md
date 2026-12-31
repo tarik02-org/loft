@@ -14,6 +14,7 @@ Places are asked from wide to narrow: everywhere, the zone, each parent, the pro
 | Equipment                         | see [Equipment](equipment.md)                              |
 | Limits and restrictions of models | those of all places count                                  |
 | Everything else                   | the narrowest one that says something wins, value by value |
+| The view of threads               | the same, and a look such as Calm says all values at once  |
 | Memories                          | those of all parents are seen                              |
 | Credentials                       | those of all parents and of the zone can be asked for      |
 

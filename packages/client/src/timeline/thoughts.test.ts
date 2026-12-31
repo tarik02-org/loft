@@ -1,12 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
 import type * as Thread from "@loft/domain/Thread";
-import { USUAL } from "@loft/domain/Theme";
+import type { ThreadView } from "@loft/domain/ThreadView";
 
 import { bash, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import { timelineRows } from "#/timeline/makeTimeline.ts";
 import { lastLines, makeLastLines, partsOfLine } from "#/timeline/thoughts.ts";
+import { lookWith } from "#/testing/looks.ts";
 
 const textsOf = (thought: string) => lastLines(thought).map(({ text }) => text);
 /** Bold in brackets. */
@@ -58,7 +59,7 @@ it("draws the model's own headings in bold, also before their end is there", () 
 
 const thoughtIn = (
   items: ReadonlyArray<Thread.Item>,
-  more: { readonly thinking?: "hidden"; readonly partial?: string } = {},
+  more: { readonly view?: Partial<ThreadView>; readonly partial?: string } = {},
 ) => {
   const rows = timelineRows({
     turns: [turnOf([userAt(0), ...items], { state: "running" })],
@@ -66,7 +67,7 @@ const thoughtIn = (
     running: true,
     children: [],
     requests: [],
-    look: { ...USUAL, ...(more.thinking === undefined ? {} : { thinking: more.thinking }) },
+    look: lookWith(more.view ?? {}),
     expanded: new Set(),
   });
   const row = rows.find(goesOnNow);
@@ -81,5 +82,5 @@ it("keeps the last thought with what the agent does by it, until it thinks or sa
   expect(thoughtIn([thinks, resultAt(2, "a", { isError: true })])).toBe("I look there");
   expect(thoughtIn([thinks, resultAt(2, "a")], { partial: "Not there" })).toBe("Not there");
   expect(thoughtIn([thinks, resultAt(2, "a"), itemAt(3, says("It is not there", [bash("b")]))])).toBeUndefined();
-  expect(thoughtIn([thinks], { thinking: "hidden" })).toBeUndefined();
+  expect(thoughtIn([thinks], { view: { "shows.thinking": false } })).toBeUndefined();
 });

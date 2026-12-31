@@ -12,7 +12,7 @@ import { usePaced } from "@loft/ui/usePaced";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Plural from "@loft/utils/Plural";
-import { useThreadLook } from "#/appearance/appearance.ts";
+import { useViewHere } from "#/components/view/viewHere.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { RowIcon } from "@loft/ui/RowIcon";
 import { LogRow } from "@loft/ui/LogRow";
@@ -71,8 +71,8 @@ function LastThought({ thought }: { readonly thought: Work }) {
   const { work, isPartial } = useWholeWork(thought, true);
   const text = usePaced(work.content._tag === "Thought" ? work.content.text : "", isComing);
   // With a line for each call those before it have their own.
-  const { toolCalls } = useThreadLook();
-  const [linesOf] = useState(() => makeLastLines(toolCalls === "folded"));
+  const isTogether = useViewHere(({ view }) => view.isTogether);
+  const [linesOf] = useState(() => makeLastLines(isTogether));
   const lines = linesOf(text);
   // What was cut has only its beginning here at first.
   const isReady = lines.length > 0 && (isComing || !isPartial);

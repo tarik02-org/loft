@@ -1,0 +1,85 @@
+import { allHere, openApp } from "./app.ts";
+
+import type { Settings } from "@loft/domain/Settings";
+import { changedBy } from "@loft/domain/SettingsChange";
+import { bash, says } from "@loft/client/testing/turns";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+
+const EACH = { isTogether: false, folds: false } as const;
+let settings: Settings = {};
+const app = await openApp(["tides"], (server) => {
+  server.answer("settings.get", () => settings);
+  server.answer("settings.change", (change) => {
+    settings = changedBy(settings, change);
+    return settings;
+  });
+});
+app.say("tides", "idle", [
+  { _tag: "User", text: "When is high water?" },
+  says("Let me look.", [bash("table", "cat tides.txt"), bash("checked", "git status")]),
+  says("At noon."),
+]);
+beforeEach(async () => {
+  settings = { view: EACH };
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.open("tides");
+  await app.sees("cat tides.txt");
+});
+
+afterEach(async () => {
+  app.key("Escape");
+  await app.until("the card is gone", () => allHere("[role=dialog]").length === 0);
+});
+
+/** Presses something in the menu of a step. */
+const choose = async (step: string, entry: string) => {
+  const row = await app.button(step);
+  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+  await app.press(entry);
+};
+/** Turns something on or off by its name. */
+const turn = async (name: string) => {
+  const line = () => allHere("label").find((one) => one.textContent === name);
+  await app.until(`the line of ${name}`, () => line() !== undefined);
+  line()?.click();
+};
+
+it("folds what is turned off, marks where it is now, and says so everywhere", async () => {
+  await choose("cat tides.txt", "View…");
+  await turn("Commands");
+  // What is gone is counted in the line of its turn.
+  await app.until("the mark", () => document.querySelector("[data-mark=changed]")?.textContent === "2 hidden");
+  expect(app.count("cat tides.txt")).toBe(0);
+  await app.sees("At noon.");
+  expect(settings.view).toEqual({ ...EACH, "shows.commands": false });
+  // It stays there, or all below it would move.
+  expect((await app.button("Expand content of commands: never")).matches(":disabled")).toBe(true);
+  await app.press("Reset");
+  await app.until("nothing that is said there", () => settings.view === undefined);
+});
+
+it("keeps one kind in sight from the menu of a step, whatever becomes of its group", async () => {
+  await choose("git status", "Always show Git commands");
+  await app.until("what is said", () => settings.view?.["only.git"] === "shown");
+  await app.until("the mark", () => document.querySelector("[data-mark=changed]") !== null);
+  // Nothing folds under the hand that chose it.
+  expect(app.count("cat tides.txt")).toBe(1);
+  settings = { view: { "only.git": "shown" } };
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.until("the turn is folded", () => app.count("cat tides.txt") === 0);
+  expect(app.count("git status")).toBe(1);
+});
+
+it("opens a folded turn to show what a switch does, leaves it open, and says there what is hidden", async () => {
+  await choose("cat tides.txt", "View…");
+  settings = {};
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.until("the turn is folded", () => app.count("cat tides.txt") === 0);
+  await turn("Commands");
+  await app.sees("2 hidden");
+  await app.sees("Let me look.");
+  app.key("Escape");
+  await app.press("Show 2 hidden");
+  await app.sees("Ran 2 commands");
+  expect(app.count("Let me look.")).toBe(1);
+});

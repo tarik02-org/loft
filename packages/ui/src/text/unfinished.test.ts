@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expect, it } from "vite-plus/test";
 
-import { asWritten, partsOf as cut } from "@loft/utils/unfinishedMarkdown";
+import { asWritten, endedOf, partsOf as cut } from "@loft/utils/unfinishedMarkdown";
 
 const drawn = (text: string) =>
   renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, text));
@@ -67,4 +67,52 @@ it("shows an address once it is all there, as a longer one may lead elsewhere", 
   expect(seen(asWritten("See (https://github.com/acme/app/pull/3"))).toBe("See(");
   expect(seen(asWritten("See https://github.com/acme/app/pull/361 now"))).toContain("/pull/361now");
   expect(asWritten("Run `curl https://example.com")).toContain("https://example.com");
+});
+
+/** All that is there after one another while a text is written by paragraph. */
+const endings = (text: string): ReadonlyArray<string> => [
+  ...new Set(Array.from({ length: text.length + 1 }, (_, length) => endedOf(text.slice(0, length)))),
+];
+
+it.each(Object.entries(TEXTS))("shows only what has ended, and more of it each time: %s", (_name, text) => {
+  const steps = endings(text);
+  for (const step of steps) {
+    expect(text.startsWith(step)).toBe(true);
+    // Nothing is cut off within its line.
+    expect(step === "" || step.endsWith("\n")).toBe(true);
+    expect(seen(text).startsWith(seen(asWritten(step)))).toBe(true);
+  }
+  expect(steps).toEqual(steps.toSorted((one, other) => one.length - other.length));
+});
+
+it("ends with each paragraph, heading, point of a list and row of a table", () => {
+  const text =
+    "# Tides\nThey come\ntwice a day.\n\n- In the morning\n- At night\n  and late\n- Never\n\nThat is all.\n";
+  expect(endings(text).map((step) => step.split("\n").at(-2))).toEqual([
+    undefined,
+    "# Tides",
+    "twice a day.",
+    "",
+    "- In the morning",
+    "  and late",
+    "- Never",
+  ]);
+  const table = endings("| Pier | Tide |\n| --- | --- |\n| North | High |\n| South | Low |\n\nSo.");
+  expect(table.map((step) => step.split("\n").length - 1)).toEqual([0, 1, 2, 3, 4]);
+});
+
+it("has code up to its last empty line, and a long one without any in lots", () => {
+  const code = "Look:\n\n```ts\nconst north = 1;\nconst south = 2;\n\nconst west = 3;\n```\nSo.\n\nEnd";
+  expect(endings(code)).toEqual([
+    "",
+    "Look:\n",
+    "Look:\n\n",
+    "Look:\n\n```ts\nconst north = 1;\nconst south = 2;\n",
+    "Look:\n\n```ts\nconst north = 1;\nconst south = 2;\n\nconst west = 3;\n```\n",
+    "Look:\n\n```ts\nconst north = 1;\nconst south = 2;\n\nconst west = 3;\n```\nSo.\n",
+  ]);
+  const long = `\`\`\`\n${"line\n".repeat(60)}`;
+  const held = endings(long).map((step) => step.split("\n").length);
+  expect(Math.max(...held.slice(1).map((lines, index) => lines - (held[index] ?? 0)))).toBeLessThanOrEqual(12);
+  expect(held.at(-1)).toBeGreaterThan(48);
 });

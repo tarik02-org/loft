@@ -11,7 +11,7 @@ import type { NewLineComment } from "@loft/domain/LineComment";
 import type { Model } from "@loft/domain/Model";
 import type { MessageCredential } from "@loft/domain/MessageCredential";
 import type { Ending, Request } from "@loft/domain/Request";
-import type { ThreadLook } from "@loft/domain/Theme";
+import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 
 import type { Gap, LoadedTurn } from "#/thread/threadView.ts";
@@ -106,12 +106,23 @@ export interface PendingHandover {
   readonly preview: HandoverPreview | undefined;
 }
 
-/** What says how long a turn took, or takes, and unfolds it. */
+/** What an open turn has that the person does not want to see. */
+export interface Rest {
+  /** The name that changes as somebody wants to see it, or no more. */
+  readonly toggles: string;
+  readonly expanded: boolean;
+  /** By their IDs. */
+  readonly holds: ReadonlyArray<string>;
+}
+
 /** The work of a turn, for the row under its answer: it unfolds it where no line does. */
 export interface WorkUnder {
-  /** The name that changes as somebody presses it; none where all of it is in sight. */
-  readonly toggles: string | undefined;
+  /** That of the line which is not there. */
+  readonly id: string;
+  /** The names that change as somebody presses it; none where all of it is in sight. */
+  readonly toggles: ReadonlyArray<string>;
   readonly expanded: boolean;
+  readonly rest: Rest | undefined;
   /** How long it took, and whether it was stopped; nothing while the turn goes on. */
   readonly took: string | undefined;
   /** How many calls and subagents are folded. */
@@ -119,6 +130,15 @@ export interface WorkUnder {
   readonly activeAgents: number;
   /** Who asked for it, where that is not only the person. */
   readonly askedBy: string | undefined;
+}
+
+/** A file that a turn has edited. */
+export interface ChangedFile {
+  readonly path: string;
+  /** The environment, as far as the calls say it. */
+  readonly at?: string;
+  readonly added: number;
+  readonly removed: number;
 }
 
 /** Something that wakes an agent, and that nobody wrote. */
@@ -129,12 +149,14 @@ interface Header {
   readonly expanded: boolean;
   /** What it hides while it is folded, by their IDs. */
   readonly holds: ReadonlyArray<string>;
-  /** The name that changes as somebody presses it. */
-  readonly toggles: string;
+  /** The names that change as somebody presses it. */
+  readonly toggles: ReadonlyArray<string>;
   /** The name that opens it, whatever else is. */
   readonly opens: string;
+  /** Set while it is open. */
+  readonly rest: Rest | undefined;
   /** Where it is drawn. Among the rows it is always above what it holds. */
-  readonly place: ThreadLook["workLine"];
+  readonly place: ThreadLook["view"]["line"];
 }
 
 export type Row =
@@ -174,13 +196,14 @@ export type Row =
       readonly id: string;
       readonly at: number;
       readonly text: string;
-      readonly streaming: boolean;
+      /** How more of it comes, while it does: word by word, or in larger parts. */
+      readonly streaming: "written" | "paragraphs" | false;
       /** The end of an answer: it can be copied. */
       readonly final: boolean;
       /** The turn goes on after that answer, as somebody wrote meanwhile. */
       readonly isWithin: boolean;
-      /** What the turn took that it ends. */
-      readonly spent: Pick<Thread.Turn, "usage" | "isShared"> | undefined;
+      /** What the turn took that it ends, where that is to be seen. */
+      readonly spent: Pick<Thread.Turn, "first" | "usage" | "isShared"> | undefined;
       /** Set where the line of the turn is hidden. */
       readonly work?: WorkUnder;
       /** All of the answer that it ends, as an engine may tell one in several items. */
@@ -217,7 +240,13 @@ export type Row =
       /** As with `work-live`. */
       readonly thought?: Work | undefined;
     }
-  | { readonly kind: "work"; readonly id: string; readonly work: Work }
+  | {
+      readonly kind: "work";
+      readonly id: string;
+      readonly work: Work;
+      /** Whether it is open by itself, until somebody shuts it. */
+      readonly isOpen?: true;
+    }
   | {
       readonly kind: "work-live";
       readonly id: string;
@@ -291,6 +320,8 @@ export type Row =
   | { readonly kind: "request"; readonly id: string; readonly request: Request; readonly by: string | undefined }
   | ({ readonly kind: "answered" } & Answered)
   | { readonly kind: "files"; readonly id: string; readonly along: Along }
+  /** What a turn has edited, file by file. */
+  | { readonly kind: "changed"; readonly id: string; readonly files: ReadonlyArray<ChangedFile> }
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";
@@ -344,6 +375,7 @@ const IS_WORK = {
   request: false,
   answered: true,
   files: false,
+  changed: false,
   cards: false,
   note: true,
   error: false,

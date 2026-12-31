@@ -187,6 +187,10 @@ export type Theme = typeof Theme.Type;
 export const QuestionLayout = Schema.Literals(["tabs", "list"]);
 export type QuestionLayout = typeof QuestionLayout.Type;
 
+/** How an answer comes: word by word, a paragraph at a time, or once it is whole. */
+export const Answers = Schema.Literals(["written", "paragraphs", "whole"]);
+export type Answers = typeof Answers.Type;
+
 /** What is on, on all devices of the person. */
 export const Chosen = Schema.Struct({
   mode: Schema.Literals(["system", "light", "dark"]),
@@ -197,24 +201,13 @@ export const Chosen = Schema.Struct({
   closeButtons: Schema.Literals(["system", "left", "right"]),
   /** Whether a tab has that button in the place of its icon. Only where it is on the left. */
   closeOnIcon: Schema.Boolean,
-  /** Whether tool calls are folded into one line, or have one each. */
-  toolCalls: Schema.Literals(["folded", "each"]),
-  thinking: Schema.Literals(["shown", "hidden"]),
-  /** Whether an answer is there word by word, or once it is whole. */
-  answers: Schema.Literals(["written", "whole"]),
-  /** Where the line stands that says how long a turn took, and unfolds its work. */
-  workLine: Schema.Literals(["above", "below", "hidden"]),
+  answers: Answers,
   /** How several questions of an agent are shown that says nothing of that. */
   questions: QuestionLayout,
   /** Whether answered questions are a message of the person, or a row such as those of work. */
   answeredQuestions: Schema.Literals(["message", "row"]),
 });
 export type Chosen = typeof Chosen.Type;
-/** What of that is about threads. */
-export type ThreadLook = Pick<
-  Chosen,
-  "toolCalls" | "thinking" | "answers" | "workLine" | "questions" | "answeredQuestions"
->;
 
 /** All there is to the appearance. Each change makes the number larger, so that nobody takes an older one for news. */
 export const Appearance = Schema.Struct({
@@ -243,10 +236,7 @@ export const USUAL: Chosen = {
   motion: "system",
   closeButtons: "system",
   closeOnIcon: false,
-  toolCalls: "folded",
-  thinking: "shown",
   answers: "written",
-  workLine: "above",
   questions: "tabs",
   answeredQuestions: "message",
 };
