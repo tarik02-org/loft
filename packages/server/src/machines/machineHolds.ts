@@ -64,6 +64,8 @@ export const makeMachineHolds = Effect.fn("makeMachineHolds")(function* () {
     isInUse,
     inTurn,
     touchAwake,
+    /** The next touch must invalidate a checkout check even within one beat. */
+    beforeCheck: (id: EnvironmentId) => beats.delete(id),
     touch: Effect.fnUntraced(function* (environment: Environment) {
       if (!isMade(environment)) {
         return;

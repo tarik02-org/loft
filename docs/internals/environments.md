@@ -40,7 +40,7 @@ In the code, a **machine** is what a provider makes, behind an environment. Peop
 ```mermaid
 stateDiagram-v2
   [*] --> awake: created
-  awake --> asleep: 15 minutes without activity or settled by hand
+  awake --> asleep: 15 minutes without activity or settled by hand or by outcome
   asleep --> awake: a command
   asleep --> archived: 3 days
   archived --> awake: a command, in a new machine
@@ -52,6 +52,7 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 **Loft has the clock, not the provider.** A provider only does what it's told, so the same rules hold for each.
 
 - **Settling by hand** lets a sandbox sleep early. After commit, `onSettle` stops background `bash` calls in the settled threads and their subagents. Then `restOnSettle` checks every project that has it, even through a single thread. All must be settled or have all their threads settled. A running terminal, an SSH visit, an open portal or a hold prevents early sleep. A server stopped during suspend is ended on wake. The idle timeout is unchanged.
+- **Settling by outcome** asks `restOnSettle` for the same check, but doesn’t stop commands. `SettleMachinesLive` listens for changes and looks again at the next deadline. It remembers which outcomes it has handled so waking a sandbox doesn’t put it straight back to sleep.
 - **Activity** is a running command, for four hours at most, a person typing, an open `loft ssh`, traffic through a portal or Aperture, or **Keep awake**. For a `bash` command started with both `background` and `silent`, only a turn in its project (up to the same limit) or terminal input or output counts. An open terminal in the app or a look isn't.
 - **Who uses one** writes that into its row every 20 seconds. Two servers decide by that, and only one changes a machine at a time. The app isn't told: it asks again only while somebody reads when a sandbox goes to sleep (`useSleepTimes`).
 - **Before a machine leaves**, the database says so. If a server dies halfway, the next one continues, and nobody finds a machine half asleep.
