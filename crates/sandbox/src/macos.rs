@@ -100,7 +100,7 @@ pub fn direct(spec: &Run<'_>) -> Result<Command> {
         Network::None => NetworkMode::None,
         Network::Open => NetworkMode::Open,
     };
-    let text = profile_for(&folders, spec.tmp, mode, spec.read_only, &extra_sockets, true)?;
+    let text = profile_for(&folders, spec.tmp, mode, spec.read_only, &extra_sockets)?;
     let tmp_str = spec.tmp.display().to_string();
     let mut env: Vec<(&str, &str)> = spec
         .env
@@ -128,7 +128,7 @@ fn by(sandbox: &Sandbox<'_>, port: Option<u16>, begins_in: &Path) -> Result<Comm
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
         .arg("-p")
-        .arg(profile_for(&places, sandbox.tmp, mode, port.is_none(), &[], false)?)
+        .arg(profile_for(&places, sandbox.tmp, mode, port.is_none(), &[])?)
         .current_dir(begins_in)
         .env_clear()
         .envs(environment(sandbox, sandbox.tmp, port, "en_US.UTF-8"));
@@ -168,7 +168,6 @@ fn profile_for(
     mode: NetworkMode<'_>,
     read_only: bool,
     extra_sockets: &[PathBuf],
-    allow_system_tmp: bool,
 ) -> Result<String> {
     let keeps = !read_only;
     let real = |path: &Path| std::fs::canonicalize(path).map_err(|error| Problem::at(path, error));
@@ -187,9 +186,6 @@ fn profile_for(
         })
         .collect();
     chosen.push((tmp.clone(), Access::Write));
-    if allow_system_tmp && keeps && Path::new("/private/tmp").exists() {
-        chosen.push((PathBuf::from("/private/tmp"), Access::Write));
-    }
     // By where they really are, as the rules go by that.
     chosen.sort_by(|(one, _), (other, _)| one.cmp(other));
     for (path, access) in chosen {
@@ -331,7 +327,7 @@ mod tests {
         let real_work = std::fs::canonicalize(&work).unwrap();
         let real_secret = std::fs::canonicalize(&secret).unwrap();
 
-        let open = profile_for(&places, &tmp, NetworkMode::Open, false, &[], true).unwrap();
+        let open = profile_for(&places, &tmp, NetworkMode::Open, false, &[]).unwrap();
         assert!(open.contains("(allow network-outbound (remote ip))"), "{open}");
         assert!(
             open.contains(&format!(
@@ -347,8 +343,9 @@ mod tests {
             )),
             "{open}"
         );
+        assert!(!open.contains("\"/private/tmp\""), "{open}");
 
-        let ro = profile_for(&places, &tmp, NetworkMode::None, true, &[], true).unwrap();
+        let ro = profile_for(&places, &tmp, NetworkMode::None, true, &[]).unwrap();
         assert!(!ro.contains("(allow network-outbound (remote ip))"), "{ro}");
         assert!(
             ro.contains(&format!(

@@ -90,7 +90,13 @@ export const makeGpgHomes = Effect.fn("makeGpgHomes")(function* () {
       [must(["gpgconf", "--list-dirs", "agent-socket"]), must(["gpg", "--version"])],
       { concurrency: 2 },
     );
-    yield* forwarding.write(environment, socket, `%Assuan%\nsocket=${folder}/agent.sock\n`);
+    const redirect = `%Assuan%\nsocket=${folder}/agent.sock\n`;
+    yield* forwarding.write(environment, socket, redirect);
+    // Inside a sandbox that masks `/run`, `gpg` looks for `S.gpg-agent` directly in `GNUPGHOME`.
+    const inHome = `${home}/S.gpg-agent`;
+    if (socket !== inHome) {
+      yield* forwarding.write(environment, inHome, redirect);
+    }
     const [, version] = /^gpg .*?(\d+(?:\.\d+)+)/m.exec(said) ?? [];
     return version === undefined
       ? yield* unavailable(environment, "Unreachable", "commands there cannot be given GPG keys: gpg has no version")

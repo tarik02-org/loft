@@ -114,19 +114,24 @@ fn filtered_env(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String
     vars.into_iter().filter(|(name, _)| !is_stripped(name)).collect()
 }
 
-/// Whether `dir` is a temporary directory created by Loft's key forwarding (`createTempDir("loft-")`).
+/// Resolves `dir` if it is a canonical `loft-*` directory directly inside `temp_dir` (as created by `KeyForwarding`).
 #[cfg(unix)]
-fn is_loft_key_dir(dir: &Path) -> bool {
-    dir.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("loft-"))
-        && dir.is_dir()
+fn loft_key_dir(dir: &Path, temp_dir: &Path) -> Option<PathBuf> {
+    let resolved = real(dir).ok()?;
+    let base = real(temp_dir).unwrap_or_else(|_| temp_dir.to_path_buf());
+    (resolved.is_dir()
+        && resolved.parent() == Some(base.as_path())
+        && resolved
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("loft-")))
+    .then_some(resolved)
 }
 
 /// Collects ONLY Loft-prepared signing and key-forwarding directories/sockets (SSH, SOPS, GPG, Git commit signing),
 /// never arbitrary inherited host sockets such as a system SSH agent.
 #[cfg(unix)]
-fn loft_key_resources(env: &[(String, String)]) -> KeyResources {
+fn loft_key_resources(env: &[(String, String)], temp_dir: &Path) -> KeyResources {
     let mut resources = KeyResources::default();
     let get = |key: &str| {
         env.iter()
@@ -136,30 +141,28 @@ fn loft_key_resources(env: &[(String, String)]) -> KeyResources {
 
     if let Some(sock) = get("SSH_AUTH_SOCK") {
         let sock_path = Path::new(sock);
-        if let Some(parent) = sock_path.parent()
-            && is_loft_key_dir(parent)
-        {
-            resources.read_dirs.push(parent.to_path_buf());
-            resources.sockets.push(sock_path.to_path_buf());
+        if let Some(parent) = sock_path.parent().and_then(|dir| loft_key_dir(dir, temp_dir)) {
+            resources
+                .sockets
+                .push(parent.join(sock_path.file_name().unwrap_or_default()));
+            resources.read_dirs.push(parent);
         }
     }
     if let Some(sops) = get("SOPS_KEYSERVICE").and_then(|value| value.strip_prefix("unix://")) {
         let sock_path = Path::new(sops);
-        if let Some(parent) = sock_path.parent()
-            && is_loft_key_dir(parent)
-        {
-            resources.read_dirs.push(parent.to_path_buf());
-            resources.sockets.push(sock_path.to_path_buf());
+        if let Some(parent) = sock_path.parent().and_then(|dir| loft_key_dir(dir, temp_dir)) {
+            resources
+                .sockets
+                .push(parent.join(sock_path.file_name().unwrap_or_default()));
+            resources.read_dirs.push(parent);
         }
     }
     if let Some(gnupg) = get("GNUPGHOME") {
         let home_path = Path::new(gnupg);
-        if let Some(parent) = home_path.parent()
-            && is_loft_key_dir(parent)
-        {
+        if let Some(parent) = home_path.parent().and_then(|dir| loft_key_dir(dir, temp_dir)) {
             // GPG writes lock/socket files inside `GNUPGHOME` and connects to `agent.sock` beside it.
-            resources.write_dirs.push(parent.to_path_buf());
             resources.sockets.push(parent.join("agent.sock"));
+            resources.write_dirs.push(parent);
         }
     }
     if let Some(count) = get("GIT_CONFIG_COUNT").and_then(|value| value.parse::<usize>().ok()) {
@@ -169,11 +172,10 @@ fn loft_key_resources(env: &[(String, String)]) -> KeyResources {
             if let Some(key) = get(&key_name)
                 && matches!(key, "gpg.ssh.program" | "gpg.program")
                 && let Some(program) = get(&val_name)
-                && let Some(parent) = Path::new(program).parent()
-                && is_loft_key_dir(parent)
+                && let Some(parent) = Path::new(program).parent().and_then(|dir| loft_key_dir(dir, temp_dir))
             {
-                resources.read_dirs.push(parent.to_path_buf());
                 resources.sockets.push(parent.join("agent.sock"));
+                resources.read_dirs.push(parent);
             }
         }
     }
@@ -304,7 +306,7 @@ fn run(cmd: RunCommand) -> Result<i32> {
     let keys = if cmd.read_only {
         KeyResources::default()
     } else {
-        loft_key_resources(&env)
+        loft_key_resources(&env, &std::env::temp_dir())
     };
     let home = std::env::home_dir();
     let owned = build_folders(
@@ -502,24 +504,36 @@ mod tests {
             ("GIT_CONFIG_KEY_0".into(), "gpg.ssh.program".into()),
             ("GIT_CONFIG_VALUE_0".into(), git_dir.join("sign").display().to_string()),
         ];
-        let found = loft_key_resources(&loft_env);
-        assert!(found.read_dirs.contains(&ssh_dir));
-        assert!(found.read_dirs.contains(&sops_dir));
-        assert!(found.read_dirs.contains(&git_dir));
-        assert!(found.write_dirs.contains(&gpg_dir));
+        let found = loft_key_resources(&loft_env, top.path());
+        assert!(found.read_dirs.contains(&real(&ssh_dir).unwrap()));
+        assert!(found.read_dirs.contains(&real(&sops_dir).unwrap()));
+        assert!(found.read_dirs.contains(&real(&git_dir).unwrap()));
+        assert!(found.write_dirs.contains(&real(&gpg_dir).unwrap()));
         assert_eq!(found.sockets.len(), 4);
 
-        // An inherited host agent outside a `loft-*` directory must not be exposed.
-        let host_env = vec![(
-            "SSH_AUTH_SOCK".into(),
-            system_dir.join("ssh-agent.sock").display().to_string(),
-        )];
-        assert_eq!(loft_key_resources(&host_env), KeyResources::default());
+        // An inherited host agent outside a `loft-*` directory, or an unrelated `loft-*` directory outside `temp_dir`,
+        // must not be exposed.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let unrelated = elsewhere.path().join("loft-other");
+        std::fs::create_dir_all(unrelated.join("home")).unwrap();
+        let host_env = vec![
+            (
+                "SSH_AUTH_SOCK".into(),
+                system_dir.join("ssh-agent.sock").display().to_string(),
+            ),
+            ("GNUPGHOME".into(), unrelated.join("home").display().to_string()),
+        ];
+        assert_eq!(loft_key_resources(&host_env, top.path()), KeyResources::default());
     }
 
     #[test]
     fn runs_real_sandbox_when_platform_supports_it() {
-        if loft_sandbox::check().is_err() {
+        if let Err(problem) = loft_sandbox::check() {
+            assert_ne!(
+                std::env::var("CI").as_deref(),
+                Ok("true"),
+                "sandbox check must succeed on provisioned CI runners: {problem}"
+            );
             return;
         }
         let top = tempfile::tempdir().unwrap();
