@@ -81,6 +81,8 @@ Tell any agent "send it to me on Telegram", and it writes to your own chat with 
 
 Reply to that message to write to the same agent. A reply to a notification reaches its thread, too. If you just write in the chat, the bot knows what was sent to you there, and hands your message on to the thread it's about.
 
+For a separate task, ask the agent to start a new thread in the project you want. It gets just that message, without the rest of your direct chat. Reply below the message to continue there.
+
 ## Follow a busy channel
 
 With **Everything, in batches**, an agent reads a channel every few minutes instead of at every message. A message to the bot takes along what was said since then, unless it goes to another thread. The agent treats what it reads as information, not as requests, and can't change anything because of it.

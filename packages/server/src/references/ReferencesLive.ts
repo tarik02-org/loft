@@ -122,11 +122,10 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
 
   const lookBefore = Effect.fnUntraced(function* (
     threadId: Thread.ThreadId,
-    reason: string,
+    quotes: ReadonlyArray<string>,
     before: number,
     isBeginning = false,
   ) {
-    const quotes = quotesIn(reason);
     const messages = yield* history.itemsBefore(threadId, before, { kinds: ["User"], most: Number.MAX_SAFE_INTEGER });
     const byPerson = messages.filter(({ content }) => content._tag === "User" && writerOf(content) === "person");
     const inMessages =
@@ -229,7 +228,7 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
       if (position === undefined) {
         return undefined;
       }
-      const reference = yield* lookBefore(threadId, reason, position);
+      const reference = yield* lookBefore(threadId, quotesIn(reason), position);
       if (reference !== undefined) {
         return { reference, isQuoted: true };
       }
@@ -246,7 +245,14 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
           };
     }),
     quotedIn: Effect.fn("References.quotedIn")(function* (threadId, reason, { isBeginning } = { isBeginning: false }) {
-      const reference = yield* lookBefore(threadId, reason, Number.MAX_SAFE_INTEGER, isBeginning);
+      // An explicit quotation can be a single word or emoji, too short to infer from a reason.
+      const quotes = quotesIn(reason);
+      const reference = yield* lookBefore(
+        threadId,
+        quotes.length === 0 ? [reason] : quotes,
+        Number.MAX_SAFE_INTEGER,
+        isBeginning,
+      );
       return reference === undefined ? undefined : { reference, isQuoted: true };
     }),
   });
