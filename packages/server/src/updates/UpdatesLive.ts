@@ -6,6 +6,7 @@ import type { UpdateSource } from "@loft/domain/Update";
 import { bySha256, getWhole } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,7 +21,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
-import { COMING, SERVER_FILE } from "../site/launching.ts";
+import { COMING, RESTARTABLE, SERVER_FILE } from "../site/launching.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { unpackBundle } from "../site/unpackBundle.ts";
 import { loftVersion } from "../site/version.ts";
@@ -49,6 +50,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   const newest = yield* makeReleases();
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
+  const canRestart = isLaunched && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
   const looksInTurn = yield* Semaphore.make(1);
 
   let newer: Found | undefined;
@@ -178,6 +180,24 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   );
 
   return Updates.of({
+    restart: Effect.fn("Updates.restart")(
+      function* (server) {
+        if (!canRestart) {
+          return yield* new Rejected({
+            reason: "Unavailable",
+            detail: "Start Loft with a launcher that supports restarts.",
+          });
+        }
+        if (server !== changes.server || stopping.isStopping() || (yield* going) !== undefined) {
+          return;
+        }
+        yield* fs
+          .makeDirectory(folder, { recursive: true })
+          .pipe(Effect.mapError(({ message }) => new Rejected({ reason: "Unavailable", detail: message })));
+        yield* start(version);
+      },
+      Semaphore.withPermits(inTurn, 1),
+    ),
     state: Effect.gen(function* () {
       const last = yield* failed;
       const build = yield* builds.running;
@@ -185,16 +205,19 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
       const isGoing = (yield* going) !== undefined;
       return {
         version,
+        restartableServer: canRestart ? changes.server : undefined,
         canUpdate: isLaunched && own !== undefined,
         newer: newer?.version ?? null,
         notes: newer?.notes,
         isUpdating: getting !== undefined || isGoing,
         checkedAt,
         problem:
-          problem ??
-          (!isGoing && last !== undefined && wanted.includes(last.version)
-            ? didNotWork("Starting the new version", last.why)
-            : null),
+          !isGoing && last?.version === version
+            ? `Restart failed. ${last.why}`
+            : (problem ??
+              (!isGoing && last !== undefined && wanted.includes(last.version)
+                ? didNotWork("Starting the new version", last.why)
+                : null)),
         build,
         isDeveloperMode: yield* isDeveloperMode,
       };
@@ -204,7 +227,11 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
         ? getting
         : // The new one is there from then on, and takes over once this one has ended.
           {
-            step: stopping.isStopping() ? "Waiting for agents to finish a step" : "Starting the new version",
+            step: stopping.isStopping()
+              ? "Waiting for agents to finish a step"
+              : next === version
+                ? "Restarting the server"
+                : "Starting the new version",
             part: null,
           },
     ),

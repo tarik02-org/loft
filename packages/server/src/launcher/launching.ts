@@ -5,7 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 
-import { BESIDE, FromServer, GiveOver, NOT_ALONE } from "../site/launching.ts";
+import { BESIDE, FromServer, GiveOver, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
 import type { Version, Versions } from "./versions.ts";
 
 /** So long a version may take until it answers. */
@@ -35,12 +35,12 @@ interface Server {
   readonly ended: Deferred.Deferred<number>;
 }
 
-/** Of one that runs: that it has ended, that another one is wanted, that it has lasted for long enough, or is alone. */
-type News =
-  | { readonly code: number }
-  | { readonly name: string }
-  | { readonly hasLasted: true }
-  | { readonly isAlone: true };
+interface Wanted {
+  readonly name: string;
+  readonly from: Server;
+}
+
+type News = { readonly code: number } | Wanted | { readonly hasLasted: true } | { readonly isAlone: true };
 
 interface Running {
   readonly server: Server;
@@ -63,7 +63,7 @@ export const launching = Effect.fn("launching")(function* ({
   readonly versions: Versions;
   readonly signals: Queue.Dequeue<Signal>;
 }) {
-  const wanted = yield* Queue.unbounded<string>();
+  const wanted = yield* Queue.unbounded<Wanted>();
   /** Those of them that nobody has started yet. */
   const waiting = new Set<string>();
   const running = new Set<Server>();
@@ -74,7 +74,7 @@ export const launching = Effect.fn("launching")(function* ({
       const ended = Deferred.makeUnsafe<number>();
       const { tell, kill, log } = start(
         version.file,
-        { ...version.env, [BESIDE]: String(isBeside) },
+        { ...version.env, [BESIDE]: String(isBeside), [RESTARTABLE]: "true" },
         {
           hear: (message) => {
             if (!isFromServer(message)) {
@@ -84,7 +84,7 @@ export const launching = Effect.fn("launching")(function* ({
               Deferred.doneUnsafe(well, Effect.void);
             } else {
               waiting.add(message.version);
-              Queue.offerUnsafe(wanted, message.version);
+              Queue.offerUnsafe(wanted, { name: message.version, from: server });
             }
           },
           end: (code) => {
@@ -156,12 +156,14 @@ export const launching = Effect.fn("launching")(function* ({
         Effect.map(Deferred.await(server.ended), (code) => ({ code })),
         ...(isTidy ? [] : [Effect.as(othersEnded(server), { isAlone: true as const })]),
         // Also while it is on trial: whoever wants another one has found out how this one does.
-        Effect.map(Effect.andThen(othersEnded(server), Queue.take(wanted)), (name) => ({ name })),
+        Effect.andThen(othersEnded(server), Queue.take(wanted)),
         ...(instead === undefined ? [] : [Effect.as(Effect.sleep(TRIED_FOR), { hasLasted: true as const })]),
       ]);
       if ("name" in news) {
         waiting.delete(news.name);
-        now = news.name === server.version.name ? now : yield* change(now, news.name);
+        if (news.from === server || news.name !== server.version.name) {
+          now = yield* change(now, news.name);
+        }
       } else if ("hasLasted" in news) {
         yield* versions.choose(server.version);
         yield* versions.tidy(server.version, isNeeded);
