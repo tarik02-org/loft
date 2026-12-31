@@ -119,8 +119,8 @@ export const makeMachine = Effect.gen(function* () {
         Layer.provide(
           Layer.succeed(SystemKey, {
             system: "linux",
-            protect: () => new KeyUnavailable(),
-            recover: () => new KeyUnavailable(),
+            protect: () => new KeyUnavailable({ reason: "No keyring." }),
+            recover: () => new KeyUnavailable({ reason: "No keyring." }),
           }),
         ),
         Layer.provide(TelemetryLive),

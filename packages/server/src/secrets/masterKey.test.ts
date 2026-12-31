@@ -107,7 +107,9 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
         expect(Redacted.value(yield* again.open(sealed, OWN_TLS_PLACE))).toBe("private");
         expect(kept.size).toBe(1);
         kept.clear();
-        expect(yield* Effect.flip(restart)).toBeInstanceOf(KeyUnavailable);
+        const missing = yield* Effect.flip(restart);
+        expect(missing).toBeInstanceOf(KeyUnavailable);
+        expect(missing.message).toContain("exited with 1");
         expect(yield* fs.readFile(file)).toEqual(stored);
       }),
     );
@@ -119,8 +121,8 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
       const headless = start(true).pipe(
         Effect.provideService(SystemKey, {
           system: "linux",
-          protect: () => new KeyUnavailable(),
-          recover: () => new KeyUnavailable(),
+          protect: () => new KeyUnavailable({ reason: "No keyring." }),
+          recover: () => new KeyUnavailable({ reason: "No keyring." }),
         }),
       );
       const before = yield* headless;
@@ -132,7 +134,8 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
         protect: () => Effect.succeed("entry"),
         recover: () => Effect.succeed(Base64.encode(new Uint8Array(32))),
       } as const;
-      expect(yield* Effect.flip(Effect.provideService(start(true), SystemKey, broken))).toBeInstanceOf(KeyUnavailable);
+      const mismatch = yield* Effect.flip(Effect.provideService(start(true), SystemKey, broken));
+      expect(mismatch.message).toContain("different key");
       expect(yield* fs.readFile(file)).toEqual(original);
       const available = { ...broken, recover: () => Effect.succeed(Base64.encode(original)) };
       const local = yield* Effect.provideService(start(true), SystemKey, available);

@@ -1,7 +1,7 @@
 import * as Bytes from "effect/Bytes";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Aead from "effect/crypto/Aead";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -31,16 +31,21 @@ export const masterKey = Effect.fn("masterKey")(function* (file: string) {
       Effect.flatMap((text) => Effect.fromResult(Base64.decode(text))),
       Effect.filterOrFail(
         (raw) => raw.length === size,
-        () => new KeyUnavailable(),
+        () => new KeyUnavailable({ reason: "The recovered key has the wrong length." }),
       ),
-      Effect.catchTag("EncodingError", () => new KeyUnavailable()),
+      Effect.catchTag("EncodingError", () => new KeyUnavailable({ reason: "The recovered key is not valid Base64." })),
     );
   if (existing !== undefined && existing.length !== size) {
     const { system, reference } = yield* decode(new TextDecoder().decode(existing)).pipe(
-      Effect.catchTag("SchemaError", () => new KeyUnavailable()),
+      Effect.catchTag(
+        "SchemaError",
+        () => new KeyUnavailable({ reason: "The key reference in secrets.key is invalid." }),
+      ),
     );
     if (!local || system !== store.system) {
-      return yield* new KeyUnavailable();
+      return yield* new KeyUnavailable({
+        reason: "This key belongs to a local service on another system or requires local mode.",
+      });
     }
     return { raw: yield* recover(reference), stored: existing };
   }
@@ -50,15 +55,15 @@ export const masterKey = Effect.fn("masterKey")(function* (file: string) {
   const write = (bytes: Uint8Array, name = file) => fs.writeFile(name, bytes, { mode: 0o600, flag: "wx" });
   if (local) {
     const saving = store.protect(Base64.encode(raw));
-    const saved = yield* store.system === "linux" ? Effect.option(saving) : Effect.asSome(saving);
-    if (Option.isSome(saved)) {
-      const reference = saved.value;
+    const saved = yield* store.system === "linux" ? Effect.result(saving) : Effect.map(saving, Result.succeed);
+    if (Result.isSuccess(saved)) {
+      const reference = saved.success;
       if (!Bytes.Equivalence(yield* recover(reference), raw)) {
-        return yield* new KeyUnavailable();
+        return yield* new KeyUnavailable({ reason: "The keychain returned a different key." });
       }
       const stored = new TextEncoder().encode(
         yield* encode({ system: store.system, reference }).pipe(
-          Effect.catchTag("SchemaError", () => new KeyUnavailable()),
+          Effect.catchTag("SchemaError", () => new KeyUnavailable({ reason: "Could not encode the key reference." })),
         ),
       );
       if (existing === undefined) {
@@ -72,7 +77,7 @@ export const masterKey = Effect.fn("masterKey")(function* (file: string) {
       return { raw, stored };
     }
     yield* Effect.logWarning(
-      "Secret Service is unavailable. Loft keeps its key in secrets.key until secret-tool and an unlocked keyring are available at startup.",
+      `Secret Service is unavailable. ${saved.failure.reason} Loft keeps its key in secrets.key until secret-tool and an unlocked keyring are available at startup.`,
     );
   }
   if (existing === undefined) {

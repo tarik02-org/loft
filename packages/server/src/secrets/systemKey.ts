@@ -10,9 +10,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { systemOf } from "../site/ownComputer.ts";
 import type { System } from "../site/ownComputer.ts";
 
-export class KeyUnavailable extends Schema.TaggedError<KeyUnavailable>()("KeyUnavailable", {}) {
+export class KeyUnavailable extends Schema.TaggedError<KeyUnavailable>()("KeyUnavailable", { reason: Schema.String }) {
   override get message(): string {
-    return "Loft couldn't open its key. Sign in as the user who installed Loft, unlock the system keychain and restart Loft.";
+    return `Loft couldn't open its key. ${this.reason} Sign in as the user who installed Loft, unlock the system keychain and restart Loft.`;
   }
 }
 
@@ -23,14 +23,18 @@ const checked = Effect.fnUntraced(
   function* (spawned: ReturnType<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>) {
     const process = yield* spawned;
     const text = yield* Stream.mkString(Stream.decodeText(process.stdout));
-    if ((yield* process.exitCode) !== 0) {
-      return yield* new KeyUnavailable();
+    const code = yield* process.exitCode;
+    if (code !== 0) {
+      return yield* new KeyUnavailable({ reason: `The keychain command exited with ${code}.` });
     }
     return text.trim();
   },
   Effect.scoped,
   Effect.timeout("15 seconds"),
-  Effect.catchTags({ PlatformError: () => new KeyUnavailable(), TimeoutError: () => new KeyUnavailable() }),
+  Effect.catchTags({
+    PlatformError: ({ reason }) => new KeyUnavailable({ reason: `The keychain command failed: ${reason._tag}.` }),
+    TimeoutError: () => new KeyUnavailable({ reason: "The keychain command timed out." }),
+  }),
 );
 
 const SECURITY = "/usr/bin/security";
@@ -39,7 +43,7 @@ const SERVICE = "Loft Server";
 const windows = Config.String("SystemRoot").pipe(
   Config.withDefault("C:\\Windows"),
   Config.map((root) => `${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`),
-  Effect.catchTag("ConfigError", () => new KeyUnavailable()),
+  Effect.catchTag("ConfigError", () => new KeyUnavailable({ reason: "Could not locate Windows PowerShell." })),
 );
 const dpapi = (operation: "Protect" | "Unprotect") => [
   "-NoProfile",
