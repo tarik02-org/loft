@@ -3,7 +3,6 @@ import { Rejected } from "@loft/domain/error";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import { isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
 import type { UpdateSource } from "@loft/domain/Update";
-import type { UpdateState } from "@loft/domain/UpdateState";
 import { bySha256, getWhole } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as Clock from "effect/Clock";
@@ -184,10 +183,11 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
       const build = yield* builds.running;
       const wanted = [newer?.version, build?.published];
       const isGoing = (yield* going) !== undefined;
-      const state: UpdateState = {
+      return {
         version,
         canUpdate: isLaunched && own !== undefined,
         newer: newer?.version ?? null,
+        notes: newer?.notes,
         isUpdating: getting !== undefined || isGoing,
         checkedAt,
         problem:
@@ -198,7 +198,6 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
         build,
         isDeveloperMode: yield* isDeveloperMode,
       };
-      return state;
     }),
     step: Effect.map(going, (next): UpdateStep | undefined =>
       getting !== undefined || next === undefined

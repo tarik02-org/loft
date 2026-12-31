@@ -2,6 +2,7 @@
 
 **Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
 
+- **What's new** opens the release notes where the update comes with them. Use **View release** to open the release page when there is one.
 - **An update waits** until no agent would lose something by it, and the row says so. **Update now** doesn't wait.
 - **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. Loft comes last.
 - **A harness** such as Claude Code comes in the version that Loft was tested with. A newer one of its maker is offered with that remark, never installs by itself, and isn't part of **Update all**. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.

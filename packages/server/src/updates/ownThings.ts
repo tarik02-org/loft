@@ -23,12 +23,13 @@ const itself = Effect.gen(function* () {
   return {
     id: LOFT_ITSELF,
     title: "Loft",
-    all: Effect.zipWith(updates.state, updates.step, ({ version, newer, problem }, step) => [
+    all: Effect.zipWith(updates.state, updates.step, ({ version, newer, notes, problem }, step) => [
       {
         id: LOFT_ITSELF,
         name: "Loft",
         version,
         newer: newer ?? undefined,
+        notes,
         doing: step === undefined ? undefined : { _tag: "Going", ...step },
         problem: problem ?? undefined,
         update: () => Effect.mapError(updates.update, ({ detail }) => new UpdateFailed({ detail })),
@@ -99,12 +100,13 @@ const harnesses = Effect.gen(function* () {
     title: "Harnesses",
     isByHand: true,
     all: Effect.map(own.updates, (all) =>
-      all.map(({ name, title, at, version, newer, engine, update }): UpdatableThing => ({
+      all.map(({ name, title, at, version, newer, notes, engine, update }): UpdatableThing => ({
         id: name,
         name: title,
         at,
         version,
         newer,
+        notes,
         isUntested: true,
         place: { page: "models", row: name },
         agents: engines.atWork(engine),

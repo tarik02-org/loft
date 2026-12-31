@@ -334,13 +334,14 @@ it.effect("has the program of a repository in the release that was the newest, a
     yield* harnesses.check;
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.0.0", newer: undefined }]);
 
-    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0") });
+    const notes = { changes: "New oars", page: "https://gitlab.example.com/boats/rower/-/releases/v1.1.0" };
+    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0"), notes });
     // That it is saved again as it was changes nothing of its version.
     yield* save();
     expect(placed.at(-1)?.version).toBe(first?.version);
     yield* harnesses.check;
     const [update] = yield* harnesses.updates;
-    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0" });
+    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0", notes });
     yield* (yield* Effect.fromNullishOr(update)).update(() => Effect.void);
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.1.0", newer: undefined }]);
     expect((yield* harnesses.there)[0]?.version).toMatch(/^v1\.1\.0-/);
