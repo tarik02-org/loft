@@ -34,7 +34,7 @@ Even with Full access, it asks before it sends something in your name, unless yo
 
 - **Allow** is for this one time.
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
-- **Decline…** takes a note for the agent. You can also say **Never** there.
+- **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
 The thread shows at each call what was allowed, by whom and for how long, and you can revoke it there.
 

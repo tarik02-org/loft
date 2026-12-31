@@ -22,6 +22,8 @@ export interface PersonsWord {
    * They only tell what those of the person are an answer to.
    */
   readonly answering?: string;
+  /** When they declined a card with a note, this is their answer to `answering` and `text` is the note alone. */
+  readonly declined?: "no" | "never";
   /** What they quote and say this of, if that is not from the agent there: data, as `Heard` is. */
   readonly quoting?: { readonly heard: string; readonly by: Author };
   /** Set where the agent says that its request goes by this. */
