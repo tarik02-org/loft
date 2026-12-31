@@ -108,7 +108,10 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
   const page =
     pages.find(({ name }) => name === linked?.service.name) ??
     pages.find(({ name }) => name === (section ?? linked?.service.for));
-  const title = selected?.item.name ?? page?.title ?? "Overview";
+  const title =
+    selected?.item.name ??
+    page?.title ??
+    (bot === undefined && (section === undefined || section === "overview") ? "Overview" : undefined);
   const atRoot = section === undefined && bot === undefined && row === undefined;
   const go = (next: Destination) => {
     void navigate({ to: "/connections", search: { place, ...next } });
@@ -214,7 +217,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
                   Connections
                 </button>
                 <span className="text-icon-muted max-md:hidden">/</span>
-                <span className="truncate">{title}</span>
+                <h2 className="truncate">{title}</h2>
               </div>
             }
             actions={
