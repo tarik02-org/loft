@@ -31,7 +31,7 @@ mac:
       to: cli/loft
     - from: ../server/dist/binaries/loft-darwin-${arch}
       to: server/loft
-  target: dmg
+  target: dir
   category: public.app-category.developer-tools
   # Signed by nobody, but Macs with Apple's chips start nothing without a signature.
   identity: "-"
@@ -53,5 +53,4 @@ linux:
       to: server/loft
   # By itself it would be called after the package, with an @.
   executableName: loft
-  target: AppImage
-  category: Development
+  target: dir

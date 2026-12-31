@@ -5,10 +5,10 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { readAddress } from "./address.ts";
 import type { Server } from "./address.ts";
-import { checkServer, keepsClear } from "./checkServer.ts";
+import { checkServer } from "./checkServer.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
-import { pinOf, withFrameless, withoutServer, withPin } from "./Kept.ts";
+import { pinOf, withoutServer, withPin } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { linkAmong, writeLink } from "./link.ts";
 import { isPermitted } from "./navigation.ts";
@@ -53,16 +53,10 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     if (pin !== undefined) {
       yield* session.trust(partition, { pin, from: server, to: origin, onNext: () => Effect.void });
     }
-    yield* checkServer(origin).pipe(
-      Effect.andThen(keepsClear(origin)),
-      Effect.flatMap((isFrameless) =>
-        kept.change((now) => {
-          const seen = withFrameless(now, server, isFrameless);
-          return pin === undefined || pinOf(now, server) !== undefined ? seen : withPin(seen, server, pin);
-        }),
-      ),
-      Effect.provide(askingAs(partition)),
-    );
+    yield* checkServer(origin).pipe(Effect.provide(askingAs(partition)));
+    if (pin !== undefined) {
+      yield* kept.change((now) => (pinOf(now, server) === undefined ? withPin(now, server, pin) : now));
+    }
   });
   const problemOf = Effect.fnUntraced(function* (server: Server, { reason, detail }: Problem) {
     const isKnown = pinOf(yield* kept.now, server) !== undefined;
