@@ -111,6 +111,7 @@ export function makeCallEntries(
           call,
           index,
           result,
+          callLink: result?.callLink ?? tool?.callLink,
           answer: answer?.item,
           output: tool?.output ?? "",
           calls,

@@ -41,6 +41,8 @@ export interface ToolCall {
   readonly callId: CallId;
   /** Whether a script made it, which takes what the call answers as a value and shows the agent only what it returns. */
   readonly inScript: boolean;
+  /** The mention to open from the call, as soon as the tool knows which one it is. */
+  readonly linkTo?: (target: NonNullable<ToolFacts["callLink"]>) => void;
   /** Shows output while the call runs. Loft hears of it itself, so an engine need not. */
   readonly output: (text: string, unfinished?: () => string) => void;
   /** Why the call is interrupted: a stopped one is over, one the server's end cut off runs again later. */

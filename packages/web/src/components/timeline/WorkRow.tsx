@@ -1,3 +1,7 @@
+import type { PluginTarget } from "@loft/domain/Mention";
+import { OpenMentionContext } from "@loft/ui/MentionChip";
+import { mentionOf, usePlugins } from "#/plugins/plugins.ts";
+import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import * as Effect from "effect/Effect";
 import { CopyIcon, SquareIcon, TerminalIcon } from "lucide-react";
 import { useContext, useRef } from "react";
@@ -49,6 +53,22 @@ export const WorkRow = ({ work, isOpen = false }: WorkRowProps) => (
   </>
 );
 
+function CallAction({ target }: { readonly target: PluginTarget }) {
+  const open = useContext(OpenMentionContext);
+  const { contributed } = usePlugins();
+  const Action = mentionOf(contributed, target)?.CallAction;
+  return open === undefined || Action === undefined ? null : (
+    <PluginBoundary plugin={target.plugin} instead={null}>
+      <Action
+        id={target.id}
+        open={() => {
+          open(target);
+        }}
+      />
+    </PluginBoundary>
+  );
+}
+
 /** It opens on what it did. */
 function OneWork({ work, isOpen = false }: WorkRowProps) {
   const { hasEnvironments, open, openTerminal, selected: selectedParts } = useContext(TimelineContext);
@@ -62,6 +82,7 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
   const failed = work.status === "failed";
   const refused = failed && isRefused(work.content);
   const { content } = work;
+  const target = content._tag === "Call" ? content.callLink : undefined;
   const threadId = useThreadId();
   const end = useEndCall(threadId);
   /** Something of it, once all of that is here. */
@@ -164,6 +185,7 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
             </span>
           </p>
         }
+        hasAction={target !== undefined}
         trailing={
           <>
             {content._tag === "Call" && content.silence !== undefined && (
@@ -172,6 +194,7 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
               </span>
             )}
             <RowTimestamp at={work.at} className="leading-6" />
+            {target !== undefined && <CallAction target={target} />}
             <span
               aria-hidden
               className={cn(

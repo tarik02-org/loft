@@ -6,7 +6,11 @@ import { lastWatched, pictureOf, targetsOf } from "./session.ts";
 import type { SessionRoutes } from "./session.ts";
 
 /** A picture of a tab, with what it is of. */
-export const shownTab = Effect.fnUntraced(function* (routes: SessionRoutes, wanted: number | undefined) {
+export const shownTab = Effect.fnUntraced(function* (
+  routes: SessionRoutes,
+  wanted: number | undefined,
+  onTab?: (tab: number) => void,
+) {
   const targets = yield* targetsOf(routes);
   const target = wanted === undefined ? lastWatched(targets) : targets.find(({ tab }) => tab === wanted);
   if (target === undefined) {
@@ -15,6 +19,7 @@ export const shownTab = Effect.fnUntraced(function* (routes: SessionRoutes, want
     });
   }
   const { tab, title, url, width } = target;
+  onTab?.(tab);
   return {
     shown: { tab, title, url },
     // Each more pixel costs the model, and says no more of the page.

@@ -26,8 +26,8 @@ export interface TimelineActions {
   readonly toEnd: () => void;
   /** Cites something of the conversation in the message being written. */
   readonly cite: (parts: ReadonlyArray<CitedPart>) => void;
-  /** What is selected in the conversation now. */
-  readonly selected: () => ReadonlyArray<CitedPart>;
+  /** What is selected in the conversation now, or what a range has of it. */
+  readonly selected: (range?: Range) => ReadonlyArray<CitedPart>;
   /** Asks the person where these are to go. */
   readonly forward: (places: ReadonlyArray<Reference>) => void;
   /** Asks the person what is to be done with these words. */

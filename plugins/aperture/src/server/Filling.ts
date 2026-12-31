@@ -42,6 +42,7 @@ interface FillWanted {
   readonly tab?: number | undefined;
   readonly login?: CredentialRef | undefined;
   readonly why: string;
+  readonly onTab?: (tab: number) => void;
 }
 
 /** Puts logins into the fields that a page has now. Opening it, sending it and going on is for whoever asks. */
@@ -68,11 +69,15 @@ const makeFilling = Effect.fn("makeFilling")(function* () {
     );
 
   /** The page of a tab, with what it has for a login. */
-  const lookAt = Effect.fnUntraced(function* (browser: Browser, { routes, tab }: Pick<FillWanted, "routes" | "tab">) {
+  const lookAt = Effect.fnUntraced(function* (
+    browser: Browser,
+    { routes, tab, onTab }: Pick<FillWanted, "routes" | "tab" | "onTab">,
+  ) {
     const target = yield* tabOf(routes, tab);
     if (target === undefined || !/^https?:/.test(target.url)) {
       return yield* failed("This is no page of a site. Open the one with the form first.");
     }
+    onTab?.(target.tab);
     const seen = yield* run(routes, target.tab, {});
     return { target, seen, page: yield* placeOf(browser, seen.url) };
   });
@@ -80,7 +85,7 @@ const makeFilling = Effect.fn("makeFilling")(function* () {
   /** Finds the fields, has the login opened for the page that has them, and fills them in. */
   const fill = Effect.fnUntraced(function* <E>(
     browser: Browser,
-    where: Pick<FillWanted, "routes" | "tab">,
+    where: Pick<FillWanted, "routes" | "tab" | "onTab">,
     {
       hasPasskey,
       open,

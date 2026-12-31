@@ -15,9 +15,9 @@ import { PLACES } from "../catalog/InstanceNamesLive.ts";
 import { MachineTemplates } from "./MachineTemplates.ts";
 
 const ZONED = { table: "machine_templates", id: "id", named: "machine_template_zones", whose: "template_id" };
-const { id: templateId, name, zones, follows } = Template.fields;
+const { id: templateId, name, zones, growsTo, follows } = Template.fields;
 /** An older version of Loft writes no `follows`, and so a template that it changes does not follow any more. */
-const Kept = Schema.Struct({ ...MachineSpec.fields, follows });
+const Kept = Schema.Struct({ ...MachineSpec.fields, growsTo, follows });
 const asTemplates = rows(Schema.Struct({ id: templateId, name, zones, spec: Kept }));
 const asIds = rows(Schema.Struct({ id: templateId }));
 const encodeSpec = Schema.encodeEffect(Schema.fromJsonString(Kept));

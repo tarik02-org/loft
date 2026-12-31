@@ -32,7 +32,7 @@ import {
 } from "./support/kits/machinery.ts";
 import { LoftWithMachines } from "./support/loft/loftWithMachines.ts";
 import type { Folders } from "./support/kits/machinery.ts";
-import { askedFor, removeProject, say, thread, unasked, zone } from "./support/loft/acting.ts";
+import { askedFor, removeProject, say, settled, thread, unasked, zone } from "./support/loft/acting.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { FREE_CREDENTIALS, ofOwn, ofTools, projectSays, zoneSays } from "./support/policies.ts";
 
@@ -137,7 +137,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
 layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
   "an agent that needs more of a machine",
   (it) => {
-    const workplace = Effect.gen(function* () {
+    const workplace = Effect.fnUntraced(function* (said: Parameters<typeof template>[2] = {}) {
       const of = yield* folders({ suspend: true, keepsDisk: true, resize: ["cpus", "memoryMb", "diskGb"] });
       // More CPUs cost a restart.
       yield* bringProvider(of, (provider) => ({
@@ -145,7 +145,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
         resize: (_ref, { cpus }) => Effect.succeed(cpus === undefined ? "live" : "restart"),
       }));
       const { id: zoneId } = yield* zone;
-      const { id: templateId } = yield* template(of, [zoneId]);
+      const { id: templateId } = yield* template(of, [zoneId], said);
       const created = yield* thread([], null, zoneId);
       const box = yield* (yield* Machines).create({ templateId, projectId: created.projectId });
       yield* arrived(box.id, "hot");
@@ -154,7 +154,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
 
     it.effect("asks the person with the numbers, and gets it once they agree", () =>
       Effect.gen(function* () {
-        const { created, box } = yield* workplace;
+        const { created, box } = yield* workplace();
         const asked = yield* askedFor(created.id, change({ memory_gb: 2 }));
         expect(asked.ask).toMatchObject({
           action: { detail: `The build runs out of memory\n\n${box.name}: memory 0.5 → 2 GB, while it runs` },
@@ -165,9 +165,41 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
       }),
     );
 
+    it.effect("grows unasked as far as its template says by now, unless that costs a restart", () =>
+      Effect.gen(function* () {
+        const { created, box, templateId } = yield* workplace({ growsTo: { cpus: 4, memoryMb: 2048 } });
+        const grown = resultOf(yield* say(created.id, change({ memory_gb: 2 })));
+        expect(grown).toMatchObject({ isError: false, text: expect.stringContaining("memory 0.5 → 2 GB") });
+        expect(yield* machine(box.id)).toMatchObject({ spec: { memoryMb: 2048 } });
+
+        const templates = yield* MachineTemplates;
+        const { id: _id, ...said } = yield* templates.get(templateId);
+        yield* templates.update(templateId, { ...said, growsTo: { cpus: 4, memoryMb: 4096 } });
+        expect(resultOf(yield* say(created.id, change({ to_template: true })))).toMatchObject({
+          text: `${box.name} is as its template says already.`,
+        });
+        expect(resultOf(yield* say(created.id, change({ memory_gb: 4 })))).toMatchObject({ isError: false });
+
+        const declined = Effect.fnUntraced(function* (input: object) {
+          const asked = yield* askedFor(created.id, change(input));
+          yield* (yield* Requests).answer(asked.id, { _tag: "Declined" });
+          yield* settled(created.id, 0);
+          return asked.ask._tag === "Approval" ? asked.ask.action.detail : undefined;
+        });
+        expect(yield* declined({ memory_gb: 5 })).toContain("memory 4 → 5 GB");
+        expect(yield* declined({ memory_gb: 3, disk_gb: 64 })).toContain("disk 32 → 64 GB");
+        expect(yield* declined({ cpus: 2 })).toContain("with a restart");
+        yield* templates.update(templateId, { ...said, folders: ["~/data"], growsTo: { cpus: 4, memoryMb: 4096 } });
+        expect(yield* declined({ to_template: true })).toContain("folders to archive: ~/data");
+        yield* templates.remove(templateId);
+        expect(yield* declined({ memory_gb: 3 })).toContain("memory 4 → 3 GB");
+        expect(yield* machine(box.id)).toMatchObject({ spec: { cpus: 1, memoryMb: 4096 } });
+      }),
+    );
+
     it.effect("is told who else works there before a restart, which it can force", () =>
       Effect.gen(function* () {
-        const { created, box, zoneId } = yield* workplace;
+        const { created, box, zoneId } = yield* workplace();
         yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
         const { id: otherId } = yield* (yield* Threads).start({
           place: { projectId: created.projectId },
@@ -194,7 +226,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
 
     it.effect("gets what the template says by now", () =>
       Effect.gen(function* () {
-        const { created, box, zoneId, templateId } = yield* workplace;
+        const { created, box, zoneId, templateId } = yield* workplace();
         yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
         expect(resultOf(yield* say(created.id, change({ to_template: true })))).toMatchObject({
           isError: true,

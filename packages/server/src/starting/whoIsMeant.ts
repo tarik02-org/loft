@@ -26,11 +26,14 @@ export interface Offers {
 
 const optional = (description: string) => Schema.optionalKey(Schema.String.annotate({ description }));
 /** What a tool that starts something takes, as the picker has it. What each is, the instructions of an agent say. */
-export const WORK = {
+export const MODEL_CHOICE = {
   model: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
   effort: Schema.optionalKey(Effort),
   profile: Schema.optionalKey(Schema.String),
+};
+export const WORK = {
+  ...MODEL_CHOICE,
   level: Schema.optionalKey(Schema.String),
 };
 /** The same for a program outside, which has only the tool. */

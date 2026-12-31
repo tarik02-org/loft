@@ -860,6 +860,7 @@ export const CallSilence = Schema.Struct({
 export type CallSilence = typeof CallSilence.Type;
 
 export const RunningTool = Schema.Struct({
+  callLink: ToolFacts.fields.callLink,
   callId: CallId,
   name: Schema.String,
   output: Schema.String,

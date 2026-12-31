@@ -187,6 +187,8 @@ Without them, an item shows its plain text and a call the name of its tool.
 
 If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 
+A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab.
+
 ## Mentions
 
 A mention is a link `loft:launches/pad/<id>`. The server half says what agents read of it, with `Mentions` there. The web half says how it looks and which tab it opens. `Suggestions` offers things behind `@`.

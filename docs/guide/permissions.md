@@ -22,6 +22,8 @@ New threads start on **Standard**. There, an agent asks before it
 
 It makes [sandboxes](environments.md#sandboxes) by itself, as they reach nothing of yours. To be asked, add the rule **New sandboxes**: **Ask**, or one for a single template, to a policy or a project.
 
+It asks before it changes the size of a sandbox, except [as far as its template allows](environments.md#let-agents-grow-a-sandbox). The rule **Change sandboxes** counts before what the template says: **Allow** has no upper limit, and with **Ask**, **Always ask** or **Never** nothing grows without you.
+
 You can choose another default in **Settings → Permissions**, also for a zone. A project has its own under **Permission level** on its page. To make a level of your own, copy one and change its rules.
 
 On every level except Full access, Loft also asks before it uses an SSH key on a host it doesn't know, even if you've allowed the key elsewhere.
@@ -82,7 +84,7 @@ With **Read only**, agents can still run commands such as a type check or a test
 
 ## When others are involved
 
-If somebody writes to an agent from a [chat](chats.md), or an [app](apps-and-scripts.md) does, they have a level too. The strictest one counts, and only you can answer what the agent asks. While they are involved, it asks before it makes a sandbox, unless a rule allows that.
+If somebody writes to an agent from a [chat](chats.md), or an [app](apps-and-scripts.md) does, they have a level too. The strictest one counts, and only you can answer what the agent asks. While they are involved, it asks before it makes or grows a sandbox, unless a rule allows that.
 
 While an agent works for them, the list of levels says so under **In this turn**. Press their name to see or change how far they get.
 

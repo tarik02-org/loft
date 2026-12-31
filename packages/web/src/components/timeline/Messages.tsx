@@ -34,7 +34,7 @@ import { probableHeight } from "#/components/timeline/nearRows.ts";
 import { citedBlocks } from "#/components/cite/Citation.tsx";
 import { CaptureOf } from "#/components/cite/HandedOn.tsx";
 import { CitedContext, OfPersonContext } from "@loft/client/thread/cited";
-import { SAID } from "#/components/cite/CiteButton.tsx";
+import { ItemReply } from "#/components/cite/ItemReply.tsx";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { SaidBefore } from "@loft/ui/SaidBefore";
 import { MessageMarks } from "#/components/timeline/MessageMarks.tsx";
@@ -718,7 +718,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
         long={long}
         more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
       >
-        <div {...{ [SAID]: "" }}>
+        <ItemReply isOff={position === undefined}>
           <CitedContext value={citedIn(row)}>
             <SaidText
               id={row.id}
@@ -729,7 +729,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
               isWhole={!isPartial}
             />
           </CitedContext>
-        </div>
+        </ItemReply>
       </MessageMenu>
       {position !== undefined && <MessageMarks position={position} className="float-end mt-1.5" />}
       {row.final && (

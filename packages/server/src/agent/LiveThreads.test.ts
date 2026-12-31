@@ -1,3 +1,4 @@
+import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
 import { ThreadId } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
@@ -146,5 +147,20 @@ it.effect("shows what is silent for long, but not where its agent has said that 
       [undefined],
       [{ since: 1000, isInteractive: true }],
     ]);
+  }),
+);
+
+it.effect("shows the link of the running call, not that of the last call of the same tool", () =>
+  Effect.gen(function* () {
+    const { live, going, tools } = yield* make;
+    const name = "notes__read";
+    const callId = CallId.make("one");
+    const call = makeHeldCall({ callId, name, input: {}, isLeavable: false, since: 0, calls: () => [] });
+    going.runs(ID, call);
+    const tool = { name, callId, output: "", calls: [] };
+    yield* live.told(ID, { partial: null, tools: [tool, { ...tool, callId: CallId.make("two") }] });
+    call.callLink = { plugin: PluginId.make("notes"), kind: "note", id: "3" };
+    yield* live.show(ID);
+    expect(tools().map((one) => one.callLink)).toEqual([call.callLink, undefined]);
   }),
 );

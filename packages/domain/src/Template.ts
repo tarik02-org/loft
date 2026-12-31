@@ -66,11 +66,21 @@ export const MostSize = Schema.Struct({
   diskGb: Schema.optionalKey(MachineSize.fields.diskGb),
 });
 export type MostSize = typeof MostSize.Type;
+const SIZE_PARTS = ["cpus", "memoryMb", "diskGb"] as const satisfies ReadonlyArray<keyof MachineSize>;
+/** Whether all that changes of a size is within what somebody has said. What they said nothing of is not. */
+export const isChangeWithin = (before: MachineSize, after: MachineSize, most: MostSize = {}): boolean =>
+  SIZE_PARTS.every((part) => after[part] === before[part] || after[part] <= (most[part] ?? 0));
+/** What may be no more than this, and is more already. */
+export const partsOver = (size: MachineSize, most: MostSize = {}): ReadonlyArray<keyof MachineSize> =>
+  SIZE_PARTS.filter((part) => size[part] > (most[part] ?? Infinity));
 export const sizeOf = ({ cpus, memoryMb, diskGb = USUAL_DISK_GB }: MachineSpec): MachineSize => ({
   cpus,
   memoryMb,
   diskGb,
 });
+
+/** How large agents may make its sandboxes without asking. It counts as the template says it now, so it is no part of them. */
+const growsTo = Schema.optionalKey(MostSize);
 
 export const Template = Schema.Struct({
   id: TemplateId,
@@ -78,6 +88,7 @@ export const Template = Schema.Struct({
   /** The zones whose threads may make environments from it. */
   zones: Zones,
   ...MachineSpec.fields,
+  growsTo,
   /** The tag whose newer builds are offered as updates. The image is one of them, by its digest. */
   follows: Schema.optionalKey(Schema.NonEmptyString),
 });
@@ -88,6 +99,7 @@ export const SaveTemplate = Schema.Struct({
   name: TemplateName,
   zones: Zones,
   ...MachineSpec.fields,
+  growsTo,
   /** Whether it is to follow the tag of its image. */
   followsTag: Schema.optionalKey(Schema.Literal(true)),
 });

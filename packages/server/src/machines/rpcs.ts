@@ -1,6 +1,7 @@
 import { MachineRpcs } from "@loft/domain/MachineRpcs";
-import { sizeOf } from "@loft/domain/Template";
-import type { MachineSpec } from "@loft/domain/Template";
+import { Rejected } from "@loft/domain/error";
+import { partsOver, sizeOf } from "@loft/domain/Template";
+import type { MachineSpec, SaveTemplate } from "@loft/domain/Template";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
@@ -11,6 +12,8 @@ import { MachineTemplates } from "./MachineTemplates.ts";
 import { checkRoom } from "./room.ts";
 import { TemplateImages } from "./TemplateImages.ts";
 
+const CALLED = { cpus: "CPU", memoryMb: "memory", diskGb: "disk" } as const;
+
 export const machineRpcs = MachineRpcs.toLayer(
   Effect.gen(function* () {
     const { environments } = yield* Catalog;
@@ -19,11 +22,17 @@ export const machineRpcs = MachineRpcs.toLayer(
     const { pinned } = yield* TemplateImages;
     const providers = yield* EnvironmentProviders;
     /** Sandboxes would only be refused later. One whose provider is away is looked at then. */
-    const mustFit = Effect.fnUntraced(function* (spec: MachineSpec, before?: MachineSpec) {
+    const mustFit = Effect.fnUntraced(function* (spec: SaveTemplate, before?: MachineSpec) {
+      const [over] = partsOver(sizeOf(spec), spec.growsTo);
+      if (over !== undefined) {
+        const detail = `Agents can't grow it to less ${CALLED[over]} than it has. Enter more, or leave that empty`;
+        return yield* new Rejected({ reason: "Invalid", detail });
+      }
       const provider = (yield* providers.all).find(({ id }) => id === spec.provider);
       if (provider !== undefined) {
         yield* checkRoom(provider, sizeOf(spec), before?.provider === spec.provider ? sizeOf(before) : undefined);
       }
+      return undefined;
     });
     return MachineRpcs.of({
       "machines.list": () => machines.list,

@@ -97,6 +97,9 @@ function useLoginField({ image, zones, before }: LoginFieldOptions) {
   };
 }
 
+/** What a field has that may be empty. */
+const numberIn = (form: FormData, name: string) => (text(form, name) === "" ? undefined : Number(text(form, name)));
+
 interface TemplateFormProps extends Omit<TemplateDialogProps, "draftId"> {
   readonly kept: KeptForm | undefined;
 }
@@ -141,6 +144,11 @@ function TemplateForm({ template, kept, onClose }: TemplateFormProps) {
           .split(/[\n,]/)
           .flatMap((one) => one.trim() || []);
         const diskGb = Number(text(form, "disk"));
+        const [mostCpus, mostMemory, mostDiskGb] = [
+          numberIn(form, "most-cpus"),
+          numberIn(form, "most-memory"),
+          numberIn(form, "most-disk"),
+        ];
         const saved = login.save(form, (chosen) =>
           save.run({
             id: template?.id,
@@ -150,6 +158,11 @@ function TemplateForm({ template, kept, onClose }: TemplateFormProps) {
             cpus: Number(text(form, "cpus")),
             memoryMb: Math.round(Number(text(form, "memory")) * 1024),
             ...(diskGb === USUAL_DISK_GB ? {} : { diskGb }),
+            growsTo: {
+              ...(mostCpus === undefined ? {} : { cpus: mostCpus }),
+              ...(mostMemory === undefined ? {} : { memoryMb: Math.round(mostMemory * 1024) }),
+              ...(mostDiskGb === undefined ? {} : { diskGb: mostDiskGb }),
+            },
             setup: text(form, "setup"),
             folders: [first, ...others],
             retention: Object.fromEntries(
@@ -243,6 +256,38 @@ function TemplateForm({ template, kept, onClose }: TemplateFormProps) {
           defaultValue={template === undefined ? (typed["disk"] ?? USUAL_DISK_GB) : (template.diskGb ?? USUAL_DISK_GB)}
         />
       </div>
+      <FieldGroup
+        label="Agents can grow it to"
+        hint="They ask you for more, for anything that is empty, and before a restart."
+      >
+        <div className="grid grid-cols-3 gap-3">
+          <Field
+            label="CPU"
+            name="most-cpus"
+            type="number"
+            {...CPUS}
+            defaultValue={template?.growsTo?.cpus ?? typed["most-cpus"]}
+          />
+          <Field
+            label="Memory, GB"
+            name="most-memory"
+            type="number"
+            min={MEMORY_MB.min / 1024}
+            max={MEMORY_MB.max / 1024}
+            step={0.25}
+            defaultValue={
+              template?.growsTo?.memoryMb === undefined ? typed["most-memory"] : template.growsTo.memoryMb / 1024
+            }
+          />
+          <Field
+            label="Disk, GB"
+            name="most-disk"
+            type="number"
+            {...DISK_GB}
+            defaultValue={template?.growsTo?.diskGb ?? typed["most-disk"]}
+          />
+        </div>
+      </FieldGroup>
       <Labeled label="Setup script" hint="Runs in bash in each new sandbox, and in one restored from the archive.">
         <Textarea
           name="setup"

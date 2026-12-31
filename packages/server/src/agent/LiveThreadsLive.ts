@@ -26,6 +26,7 @@ const asLive = (one: HeldCall): Thread.Live["tools"][number] => {
     name,
     output: outputUntilNow(one),
     calls: calls(),
+    ...(one.callLink === undefined ? {} : { callLink: one.callLink }),
     isLeft: true,
     ...(silent === undefined ? {} : { silence: { since: silent.since, isInteractive: silent.isInteractive } }),
   };
@@ -46,7 +47,13 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
     const told: ToldLive = lives.get(id) ?? NOTHING_LIVE;
     const { tools, isSummingUp = false, isStarting = false, ...live } = told;
     const left = going.of(id).map(asLive);
-    const others = tools.filter(({ callId }) => !left.some((one) => one.callId === callId));
+    const running = going.awaited(id);
+    const others = tools
+      .filter(({ callId }) => !left.some((one) => one.callId === callId))
+      .map((tool) => {
+        const link = running.find((one) => one.callId === tool.callId)?.callLink;
+        return link === undefined ? tool : Object.assign({}, tool, { callLink: link });
+      });
     if (!isSummingUp && !summed.message.has(id) && (atWork.has(id) || !summed.asked.has(id))) {
       summingSince.delete(id);
     } else if (!summingSince.has(id)) {
