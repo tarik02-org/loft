@@ -46,11 +46,17 @@ const computer = (os: "linux" | "windows", programs: Programs) =>
       const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       yield* fs.makeDirectory(`${folder}/bin`);
       yield* Effect.forEach(Object.entries(programs(folder)), ([name, what]) => add(`${folder}/${name}`, what));
+      // A pnpm patch puts `=` in the path, which `env` takes for another assignment.
+      yield* fs.symlink(localDaemon(), `${folder}/pi-env`);
       const connection = yield* Effect.acquireRelease(
         Effect.sync(
           () =>
             new Connection({
-              command: ["/usr/bin/env", `PATH=${folder}/bin${os === "linux" ? ":/usr/bin:/bin" : ""}`, localDaemon()],
+              command: [
+                "/usr/bin/env",
+                `PATH=${folder}/bin${os === "linux" ? ":/usr/bin:/bin" : ""}`,
+                `${folder}/pi-env`,
+              ],
             }),
         ),
         (made) => Effect.promise(() => made.close()),

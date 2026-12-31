@@ -4,6 +4,8 @@ import { TerminalId } from "@loft/domain/Terminal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { EnvironmentConnections } from "../src/environments/EnvironmentConnections.ts";
 import { EnvironmentPrograms } from "../src/environments/EnvironmentPrograms.ts";
@@ -44,8 +46,28 @@ const commandIn = Effect.fnUntraced(function* (box: Environment, command: string
 }, Effect.scoped);
 
 layer(Layer.provideMerge(EnvironmentTerminalsLive, MachinesHere), { excludeTestServices: true, timeout: "1 minute" })(
-  "a sandbox whose daemon was deleted",
+  "the daemon in a sandbox",
   (it) => {
+    it.effect("shows only the public sync marker in ps, also after reconnecting", () =>
+      Effect.gen(function* () {
+        const of = yield* folders();
+        yield* bringProvider(of);
+        const { box } = yield* awake(of);
+        const connections = yield* EnvironmentConnections;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+        const check = Effect.gen(function* () {
+          const { pid } = yield* connections.ask(box, (connection) => connection.info());
+          const command = yield* spawner.string(ChildProcess.make("ps", ["-ww", "-o", "args=", "-p", String(pid)]));
+          expect(command.trim().endsWith(" serve --token 0")).toBe(true);
+        });
+
+        yield* check;
+        yield* connections.forget(box.id);
+        yield* check;
+      }),
+    );
+
     it.effect("runs the next command, and loses nothing that ran", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
