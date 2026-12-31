@@ -47,7 +47,7 @@ export const PullOfProject = Schema.Struct({
 });
 export type PullOfProject = typeof PullOfProject.Type;
 
-/** One that a thread waits for, and since when. */
+/** One that a thread waits for, and when it last asked to watch it. A renewed watch belongs to the new task. */
 export const WatchedLink = Schema.Struct({
   ...Struct.pick(Link.fields, ["id", "threadId", "ref"]),
   since: Schema.Finite,
