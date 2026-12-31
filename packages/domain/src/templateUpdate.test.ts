@@ -16,7 +16,7 @@ const BEFORE: MachineSpec = {
 
 it("is none where the template says the same, also of a disk that is as large as usual", () => {
   expect(templateUpdate({ spec: BEFORE, fromTemplate: BEFORE }, { ...BEFORE, folders: ["~/work"] })).toBeUndefined();
-  expect(templateUpdate({ spec: BEFORE, fromTemplate: null }, { ...BEFORE, diskGb: 32 })).toBeUndefined();
+  expect(templateUpdate({ spec: BEFORE, fromTemplate: BEFORE }, { ...BEFORE, diskGb: 32 })).toBeUndefined();
 });
 
 it("has all that the template says by now, and is only made anew for what it is made with", () => {
@@ -26,7 +26,7 @@ it("has all that the template says by now, and is only made anew for what it is 
     folders: ["~/work", "~/data"] as const,
     retention: { coolAfterMinutes: 5 },
   };
-  expect(templateUpdate({ spec: BEFORE, fromTemplate: null }, larger)).toEqual({
+  expect(templateUpdate({ spec: BEFORE, fromTemplate: BEFORE }, larger)).toEqual({
     spec: larger,
     parts: ["memoryMb", "folders", "retention"],
     isAnew: false,
@@ -42,7 +42,7 @@ it("has all that the template says by now, and is only made anew for what it is 
       parts: Object.keys(change),
     });
   }
-  expect(templateUpdate({ spec: BEFORE }, { ...BEFORE, diskGb: 64 })?.isAnew).toBe(false);
+  expect(templateUpdate({ spec: BEFORE, fromTemplate: BEFORE }, { ...BEFORE, diskGb: 64 })?.isAnew).toBe(false);
 });
 
 it("leaves what a person has changed of this one alone, and takes back what the template no longer says", () => {

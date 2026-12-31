@@ -422,7 +422,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           return {
             environmentId,
             spec,
-            ...(record.fromTemplate === null ? {} : { fromTemplate: record.fromTemplate }),
+            fromTemplate: record.fromTemplate,
             ...(record.renewing === null ? {} : { isRenewing: true as const }),
             projectId,
             kept,

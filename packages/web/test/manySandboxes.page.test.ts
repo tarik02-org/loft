@@ -30,6 +30,7 @@ const { id: _id, name: _name, zones: _zones, ...spec } = template;
 const machineOf = (name: string, change: Partial<Machine> = {}): Machine => ({
   environmentId: EnvironmentId.make(`id-${name}`),
   spec,
+  fromTemplate: spec,
   projectId: ProjectId.make("project of tides"),
   kept: false,
   state: "cold",

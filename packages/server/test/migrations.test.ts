@@ -1,5 +1,6 @@
 // @module-tag database
 import { runMigrations } from "@loft/database/migrating";
+import * as ErrorText from "@loft/utils/ErrorText";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { unwatched } from "@loft/database/unwatched";
 import * as Effect from "effect/Effect";
@@ -85,8 +86,9 @@ it.live("keeps what a person has said of images, now that a model takes and make
 it.live("keeps how a person wanted threads to look, and says nothing for who never chose", () =>
   Effect.gen(function* () {
     const said = yield* Effect.gen(function* () {
-      yield* migrate;
       const sql = yield* SqlClient.SqlClient;
+      const before = Object.fromEntries(Object.entries(migrations).filter(([key]) => key < "0025_"));
+      yield* runMigrations("effect_sql_migrations", unwatched(null, before));
       const settings = Effect.map(
         sql<{ settings: unknown }>`SELECT settings FROM global_settings`,
         ([row]) => row?.settings,
@@ -177,5 +179,72 @@ it.live("does not settle a thread by what its work had come to before a person l
       return { written: Number(of(written)), quiet: of(quiet) };
     }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
     expect(seen).toEqual({ written: Date.UTC(2026, 11, 30, 12), quiet: null });
+  }),
+);
+
+it.live("drops old appearance columns and backfills machines.from_template before making it required", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const before = Object.fromEntries(Object.entries(migrations).filter(([key]) => key < "0029_"));
+      yield* runMigrations("effect_sql_migrations", unwatched(null, before));
+
+      const [legacyEnv] = yield* sql<{ id: string }>`
+        INSERT INTO environments (name, target) VALUES ('old-box', '{"_tag":"Made","templateId":"t"}') RETURNING id::text
+      `;
+      const [resizedEnv] = yield* sql<{ id: string }>`
+        INSERT INTO environments (name, target) VALUES ('resized-box', '{"_tag":"Made","templateId":"t"}') RETURNING id::text
+      `;
+      const specOld =
+        '{"provider":"p","image":"node:24","cpus":2,"memoryMb":4096,"setup":"","folders":["~/work"],"retention":{}}';
+      const specResized =
+        '{"provider":"p","image":"node:24","cpus":4,"memoryMb":8192,"setup":"","folders":["~/work"],"retention":{}}';
+      const now = "2026-12-31T00:00:00Z";
+      yield* sql`
+        INSERT INTO machines (environment_id, spec, from_template, kept, created_at, since, last_active_at) VALUES
+          (${legacyEnv?.id ?? ""}::uuid, ${specOld}::jsonb, NULL, false, ${now}, ${now}, ${now}),
+          (${resizedEnv?.id ?? ""}::uuid, ${specResized}::jsonb, ${specOld}::jsonb, false, ${now}, ${now}, ${now})
+      `;
+
+      yield* migrate;
+
+      const dropped = yield* sql<{ name: string }>`
+        SELECT column_name AS name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'appearance'
+          AND column_name IN ('tool_calls', 'thinking', 'work_line')
+      `;
+      const machines = yield* sql<{ name: string; spec: { cpus: number }; fromTemplate: { cpus: number } }>`
+        SELECT e.name, m.spec, m.from_template AS "fromTemplate"
+        FROM machines m JOIN environments e ON e.id = m.environment_id
+        ORDER BY e.name
+      `;
+      const nullUpdate = yield* Effect.flip(
+        sql`UPDATE machines SET from_template = NULL WHERE environment_id = ${legacyEnv?.id ?? ""}::uuid`,
+      );
+      const pgError = ErrorText.causesOf(nullUpdate).find(
+        (cause): cause is Error & { readonly code?: string; readonly table?: string; readonly column?: string } =>
+          "code" in cause,
+      );
+      return {
+        dropped,
+        machines,
+        nullViolation: { code: pgError?.code, table: pgError?.table, column: pgError?.column },
+      };
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+
+    expect(seen.dropped).toEqual([]);
+    expect(seen.machines).toEqual([
+      {
+        name: "old-box",
+        spec: expect.objectContaining({ cpus: 2 }),
+        fromTemplate: expect.objectContaining({ cpus: 2 }),
+      },
+      {
+        name: "resized-box",
+        spec: expect.objectContaining({ cpus: 4 }),
+        fromTemplate: expect.objectContaining({ cpus: 2 }),
+      },
+    ]);
+    expect(seen.nullViolation).toEqual({ code: "23502", table: "machines", column: "from_template" });
   }),
 );

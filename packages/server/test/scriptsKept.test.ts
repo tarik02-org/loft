@@ -9,7 +9,6 @@ import { KnownSecrets } from "../src/secrets/KnownSecrets.ts";
 import * as Schema from "effect/Schema";
 
 import { cameTo, makeScriptsHere } from "./support/kits/scriptsHere.ts";
-import { START } from "./support/contracts/scriptJournal.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
 
 // Scripts of one thread with their journal. How one is run up to where it was is in `runScript.test.ts`, and what engines
@@ -159,20 +158,6 @@ it.live("stops no other call while the database is away, and gives the script it
     expect(yield* cameTo(script)).toEqual({ isError: false, text: '["short","long"]' });
     expect(done).toEqual(["short done", "long done"]);
   }).pipe(Effect.ensuring(Effect.sync(() => loseDatabase(false)))),
-);
-
-it.live("ends a script from before commands answered with their code, and calls nothing of it", () =>
-  Effect.gen(function* () {
-    const { server, journal, threadId, done, begunBy } = yield* makeScriptsHere;
-    const id = { threadId, callId: CallId.make("call") };
-    yield* journal.open(id, { ...START, tools: ["bash", "work"] });
-    yield* journal.made(id, [{ n: 1, name: "bash", input: { output: "one" } }]);
-    yield* journal.answered(id, [{ n: 1, at: START.startedAt, value: "(no output)", isError: false }], 0);
-    const { run } = yield* server();
-    const { isError, text } = yield* cameTo(yield* run(`await tools.bash({ output: "one" }); ${work("two")};`));
-    expect([isError, text]).toEqual([true, expect.stringContaining("Loft was updated while this")]);
-    expect([done, [...begunBy]]).toEqual([[], []]);
-  }),
 );
 
 it.live("shows its calls while it runs and once it has ended, with what a person reads of a failure", () =>

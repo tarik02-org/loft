@@ -81,8 +81,8 @@ const Ground = Layer.effect(
             WITH environment AS (
               INSERT INTO environments (name, target) VALUES (${name}, '{"_tag":"Made","templateId":"t"}') RETURNING id
             )
-            INSERT INTO machines (environment_id, spec, kept, archive, since, last_active_at, created_at)
-            SELECT id, '{}', true, ${archive === null ? null : JSON.stringify(archive)}::text::jsonb, ${time}, ${time}, ${time} FROM environment
+            INSERT INTO machines (environment_id, spec, from_template, kept, archive, since, last_active_at, created_at)
+            SELECT id, '{}', '{}', true, ${archive === null ? null : JSON.stringify(archive)}::text::jsonb, ${time}, ${time}, ${time} FROM environment
             RETURNING environment_id::text AS id
           `.pipe(
             asEnvironments,

@@ -63,6 +63,7 @@ const spec: MachineSpec = {
 const machine: Machine = {
   environmentId: builder,
   spec,
+  fromTemplate: spec,
   projectId: null,
   kept: true,
   state: "hot",
