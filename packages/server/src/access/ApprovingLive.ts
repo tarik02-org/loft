@@ -14,6 +14,7 @@ import { Approving } from "./Approving.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeAskedByOthers } from "./askedByOthers.ts";
+import { makeRecent } from "./recent.ts";
 import { Requests } from "./Requests.ts";
 import { standingIn } from "./standing.ts";
 import { makeStepsBack, nameOf, placeOfCited } from "./stepsBack.ts";
@@ -55,7 +56,7 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
   /** What agents say that they go by. In the memory of the process: after a restart the person is asked without it. */
   const named = new Map<ThreadId, { readonly turn: string | undefined; readonly said: ReadonlyArray<Citation> }>();
   /** What an approver has looked at with something named. The same once more is no reason to ask it again. */
-  const looked = new Set<string>();
+  const looked = makeRecent();
 
   const goesBy = Effect.fnUntraced(function* (threadId: ThreadId) {
     const one = named.get(threadId);
