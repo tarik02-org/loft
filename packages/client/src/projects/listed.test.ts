@@ -7,7 +7,7 @@ import type { Thread } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
 import { leadOfRow, nameOf, standAmong, standIn } from "#/projects/listed.ts";
-import { standOf } from "#/projects/standing.ts";
+import { isFailedWorking, standOf, standWords, whileUnsure } from "#/projects/standing.ts";
 import { treesOf } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 
@@ -115,13 +115,71 @@ it("does not tell of what the person looks at", () => {
 });
 
 const says = (known: Parameters<typeof standOf>[0]) => standOf(known)?.state;
-it("says one of four things", () => {
+it("says one of five things", () => {
   expect(says({ mark: "failed" })).toBe("needsYou");
   expect(says({ mark: "hasFailed" })).toBeUndefined();
   expect(says({ listening: "cannot" })).toBe("needsYou");
   expect(says({ mark: "unread", listening: "hears" })).toBe("finished");
+  expect(says({ mark: "failedRunning" })).toBe("failedWorking");
   expect(says({ mark: "running" })).toBe("working");
   expect(says({ listening: "hears" })).toBe("waiting");
   expect(says({ mark: "asks" })).toBeUndefined();
   expect(says({})).toBeUndefined();
+});
+
+it("surfaces a failed thread with a running subagent on standalone and project rows", () => {
+  const sub = (id: string, parentId: string, state: Thread["state"], projectId = "shop") =>
+    thread(id, projectId, { parent: { threadId: ThreadId.make(parentId), callId: CallId.make("c") }, state });
+
+  // Standalone thread row: failed + running subagent (unseen vs seen vs open).
+  const alone = [projectOf("solo", { name: "solo" })];
+  const unseenRow = only(
+    listed(alone, [
+      thread("lead", "solo", { state: "failed", unread: true }),
+      sub("helper", "lead", "running", "solo"),
+    ]),
+  );
+  const unseenStand = standIn(unseenRow, {}, 1);
+  expect(unseenStand?.state).toBe("needsYou");
+  expect(isFailedWorking(unseenStand)).toBe(true);
+  expect(unseenStand && standWords(unseenStand, 1)).toBe("Needs you: the last turn failed, subagent still working");
+
+  // While viewing the failed thread, it still shows failedWorking rather than healthy working.
+  const openStand = standIn(unseenRow, { threadId: "lead" }, 1);
+  expect(openStand?.state).toBe("failedWorking");
+  expect(isFailedWorking(openStand)).toBe(true);
+  expect(openStand && standWords(openStand, 1)).toBe("The last turn failed, subagent still working");
+
+  // Seen failure with nested running subagent.
+  const seenRow = only(
+    listed(alone, [
+      thread("lead", "solo", { state: "failed", unread: false }),
+      sub("mid", "lead", "idle", "solo"),
+      sub("deep", "mid", "running", "solo"),
+    ]),
+  );
+  const seenStand = standIn(seenRow, {}, 1);
+  expect(seenStand?.state).toBe("failedWorking");
+  expect(isFailedWorking(seenStand)).toBe(true);
+
+  // Project row: a failed thread with a running subagent wins over a healthy running thread.
+  const projectRow = only(
+    listed(shop, [
+      ...threads.filter(({ id }) => id !== "plan" && id !== "map"),
+      thread("plan", "shop", { state: "running" }),
+      thread("map", "shop", { state: "failed", unread: false }),
+      sub("map-sub", "map", "running"),
+    ]),
+  );
+  const projectStand = standIn(projectRow, {}, 1);
+  expect(projectStand?.state).toBe("failedWorking");
+  expect(isFailedWorking(projectStand)).toBe(true);
+
+  // While offline/unsure, live subagent work is withheld: unseen failure falls back to plain failed, seen hides.
+  const offlineUnseen = whileUnsure(unseenStand);
+  expect(offlineUnseen?.state).toBe("needsYou");
+  expect(isFailedWorking(offlineUnseen)).toBe(false);
+  expect(offlineUnseen && standWords(offlineUnseen, 1)).toBe("Needs you: the last turn failed");
+  expect(whileUnsure(seenStand)).toBeUndefined();
+  expect(whileUnsure(standOf({ mark: "running" }))).toBeUndefined();
 });

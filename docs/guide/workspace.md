@@ -21,6 +21,7 @@ A row's mark tells you what's going on in it:
 | Mark                | Means                                                   |
 | ------------------- | ------------------------------------------------------- |
 | Amber question mark | it needs you: an agent waits for your answer, or failed |
+| Red spinner         | the last turn failed while a subagent is still working  |
 | Spinner             | an agent is working                                     |
 | Colored dot         | an agent finished, and you haven't looked               |
 | Gray hourglass      | it waits for something and continues by itself          |
