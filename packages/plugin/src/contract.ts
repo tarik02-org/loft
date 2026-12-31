@@ -71,6 +71,7 @@ export const CONTRACT = {
     "Skill",
     "Speaker",
     "Storage",
+    "Room",
     "Template",
     "Terminal",
     "Thread",

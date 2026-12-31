@@ -45,6 +45,7 @@ import { MarkStore } from "../../../src/history/MarkStore.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { makeMachines } from "../../../src/machines/MachinesLive.ts";
 import { MachineTemplates } from "../../../src/machines/MachineTemplates.ts";
+import { AtWork } from "../../../src/projects/AtWork.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { makeFolderRows } from "../../../src/folders/FolderStoreTest.ts";
 import { checkoutStoreTest } from "../../../src/repositories/CheckoutStoreTest.ts";
@@ -66,6 +67,8 @@ const setUpHere = (
   news: PubSub.PubSub<ReadonlyArray<News>>,
   /** What a person has turned off, by the page and the row. */
   off: Set<string>,
+  /** Projects whose threads work, or will soon. */
+  busy: ReadonlySet<ProjectId>,
 ) => {
   const shown = ({ isRetired: _isRetired, ...environment }: EnvironmentInMemory) =>
     environment.target._tag === "Ssh" && off.has(`${ENVIRONMENTS} ${environment.id}`)
@@ -131,7 +134,9 @@ const setUpHere = (
           changeIn(environments, id, () => true, { isRetired: true });
         }),
     }),
+    Layer.succeed(AtWork, { projects: Effect.sync(() => busy) }),
     Layer.mock(Projects, {
+      list: Effect.sync(() => [...projects.values()]),
       make: ({ name, zoneId = [...zones.keys()][0], settings: own }) =>
         Effect.sync(() => {
           const project = projectOf(crypto.randomUUID(), {
@@ -210,7 +215,9 @@ const makePlace = Effect.gen(function* () {
   const checkouts = makeFolderRows();
   const news = yield* PubSub.unbounded<ReadonlyArray<News>>();
   const off = new Set<string>();
+  const busy = new Set<ProjectId>();
   return {
+    busy,
     rows,
     checkouts,
     bucket,
@@ -226,7 +233,7 @@ const makePlace = Effect.gen(function* () {
       Layer.provideMerge(SshIdentitiesLive),
       Layer.provideMerge(EnvironmentProvidersLive),
       Layer.provideMerge(Layer.provideMerge(ComputerLinksLive, ProgramFilesLive)),
-      Layer.provideMerge(Layer.merge(setUpHere(rows.environments, computers, news, off), StoppingLive)),
+      Layer.provideMerge(Layer.merge(setUpHere(rows.environments, computers, news, off, busy), StoppingLive)),
       Layer.provideMerge(server),
     ),
   };
@@ -264,5 +271,7 @@ export const seesCheckout = (projectId: ProjectId, environmentId: EnvironmentId,
     });
     seen.push({ projectId, environmentId, path, remote: null });
   });
+/** Projects whose threads work, or will soon. */
+export const busyHere = Effect.map(Place, ({ busy }) => busy);
 /** What the tables would say. */
 export const rowsHere = Effect.map(Place, ({ rows }) => rows);

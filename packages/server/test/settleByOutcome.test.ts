@@ -50,7 +50,9 @@ layer(Loft, { excludeTestServices: true, timeout: "1 minute" })("a project with 
       yield* later("16 minutes");
       yield* arrived(box.id, "cold");
       expect(yield* known).toEqual({
-        checkouts: [{ ...checkout, left: { path, hasChanges: false, commits: [commit] } }],
+        checkouts: [
+          { ...checkout, left: { path, hasChanges: false, commits: [commit], place: { path, folders: [] } } },
+        ],
         outcomes: ["commits not pushed"],
       });
     }),

@@ -150,4 +150,5 @@ The database notes each change of a thread's state in `notices`, with triggers, 
 - **What a plugin wants the person for** (`Wants`) is told as a question of the agent is, until somebody writes in the thread. If the agent has a question as well, that is told.
 - **A thread counts as seen** if its tab is in front in a visible window, and somebody did something in that window within two minutes. An open page alone isn't somebody.
 - **Web Push** is encrypted for the browser. The push service learns the address of this Loft, which the standard wants for contact, and that two messages belong to the same thread, by a keyed hash.
+- **What is of no thread** (`Notifications.tell`), such as a server whose disk is full, is sent once, and not tried again. Who can't be reached then finds it in the app.
 - **There are no silent messages.** Safari stops notifying for a page that shows nothing. So a notification is taken away on other devices only when their page is open, or with the next one.

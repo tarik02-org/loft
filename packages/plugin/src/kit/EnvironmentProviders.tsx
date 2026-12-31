@@ -2,13 +2,18 @@ import type { ConnectionStatus } from "@loft/domain/ConnectionStatus";
 import { OFF, WELL } from "@loft/domain/ConnectionStatus";
 import type { ShownProvider } from "@loft/domain/Machine";
 import { ConnectionDialog, ConnectionMark } from "@loft/ui/ConnectionStatus";
+import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { SettingsRow } from "@loft/ui/settingsLayout";
+import { useNow } from "@loft/ui/useNow";
 import * as Plural from "@loft/utils/Plural";
 import { useContext, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useGoTo } from "../client/GoTo.ts";
+import { useStart } from "../client/start.ts";
 import type { Icon } from "../web/Tab.tsx";
+import { roomMade, withRoom } from "./roomWords.ts";
 import { VitalsContext, VitalsDetails, VitalsLine } from "./Vitals.tsx";
 
 const sleepOf = ({ can }: ShownProvider): string =>
@@ -34,6 +39,21 @@ export const providerStatus = ({ isOff, problem, since }: ShownProvider): Connec
           facts: since === null ? [] : [{ name: "Server", value: { _tag: "Text", text: "Not responding", since } }],
         };
 
+function ToSandboxes({ onGo }: { readonly onGo: () => void }) {
+  const goTo = useGoTo();
+  const start = useStart();
+  return (
+    <Button
+      onClick={() => {
+        onGo();
+        start(goTo.settings("sandboxes"));
+      }}
+    >
+      Show sandboxes
+    </Button>
+  );
+}
+
 interface ProviderRowProps {
   readonly provider: ShownProvider;
   readonly icon?: Icon | undefined;
@@ -46,14 +66,26 @@ interface ProviderRowProps {
 }
 
 /** Something that makes environments: what it can, how many it has, and how it does. */
-export function ProviderRow({ provider, icon, detail, status = providerStatus(provider), control }: ProviderRowProps) {
+export function ProviderRow({
+  provider,
+  icon,
+  detail,
+  status: known = providerStatus(provider),
+  control,
+}: ProviderRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const now = useNow();
+  const status = withRoom(known, provider.room);
+  const made = roomMade(provider.room, now);
   const isMeasured = useContext(VitalsContext).has(provider.id) && provider.isOff !== true;
   const about = [
     Plural.count(provider.made, "environment"),
     sleepOf(provider),
-    ...(detail === undefined ? [] : [detail]),
+    ...[detail, made].filter((part) => part !== undefined),
   ].join(" · ");
+  const close = () => {
+    setIsOpen(false);
+  };
   return (
     <>
       <SettingsRow
@@ -78,9 +110,8 @@ export function ProviderRow({ provider, icon, detail, status = providerStatus(pr
             title={provider.name}
             detail={about}
             status={status}
-            onClose={() => {
-              setIsOpen(false);
-            }}
+            actions={(provider.room?.stuck ?? null) !== null && <ToSandboxes onGo={close} />}
+            onClose={close}
           >
             {isMeasured && <VitalsDetails of={provider.id} />}
           </ConnectionDialog>

@@ -169,7 +169,8 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   programs: [TOLD.waitingPrograms],
   visits: [TOLD.visits],
   machineTemplates: [TOLD.machineTemplates, TOLD.secrets],
-  environmentProviders: [TOLD.environmentProviders, TOLD.machines],
+  // One whose disk is full is told of outside of the app.
+  environmentProviders: [TOLD.environmentProviders, TOLD.machines, TOLD.told],
   storages: [TOLD.storages, TOLD.secrets],
   notifications: [TOLD.devices, TOLD.channels, TOLD.told],
   updates: [TOLD.updateState, TOLD.updatables],

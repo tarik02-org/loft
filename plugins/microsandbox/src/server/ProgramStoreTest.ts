@@ -15,6 +15,9 @@ const UNLIMITED: Most = {
   togetherCpus: null,
   togetherMemoryMb: null,
   togetherDiskGb: null,
+  keepsRoom: true,
+  roomBelowGb: null,
+  roomUntilGb: null,
 };
 
 /** `ProgramStore` over rows in memory, in the order they came. */

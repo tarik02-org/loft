@@ -110,6 +110,20 @@ A sandbox can have all the processors and memory its server has. To allow less, 
 
 The limits hold for templates, for new sandboxes, and when somebody changes a size. A sandbox that already has more keeps it.
 
+**Before the disk is full**, Loft archives sandboxes there that are asleep, one after another, until there is enough room again. The one that wasn't used for longest goes first, and those with work that isn't committed or pushed go last. If such work is in a folder that isn't among the **Folders to archive**, the sandbox isn't taken at all. The same goes for a repository there without a remote, and for one that Loft couldn't check. It also never takes one that is awake, that you **keep for good**, or that is never to be archived. And it leaves out those of a project where an agent works, or continues by itself within hours.
+
+By default, that starts when less than a twentieth of the disk is free, but at least 25 GB and at most 50 GB, and stops at one and a half times as much. On a disk under 125 GB, it starts at a fifth. **Limits…** has both numbers, and turns it off.
+
+To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has. So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again.
+
+The server's row says when Loft makes room, and when it needs you. You're also notified, once:
+
+- for half an hour, nothing was left that may go, or that fits into the room there is. If all that is left would lose work, the notification says how many sandboxes that are,
+- three sandboxes were archived, and there is hardly more room than before. Something else fills the disk, or keeps what was deleted, as snapshots of ZFS do. Loft tries again after a day,
+- sandboxes couldn't be archived, for example because the storage for archives is full. They sleep on, and Loft tries again after an hour.
+
+The program on the server has to be of this version or newer.
+
 On a Mac or a computer with Windows, the same dialog says what all sandboxes may have together. When the drive or that share is almost full, the server's row says so.
 
 ## Update or remove a server

@@ -1,7 +1,7 @@
 import { apart, makeFitting, millisOf, RowBroken, rows, uuid } from "@loft/database/Store";
 import { databaseNow, now, timeOf } from "@loft/database/time";
 import { EnvironmentId } from "@loft/domain/Environment";
-import { MachineSpec } from "@loft/domain/Template";
+import { MachineSpec, ProviderId } from "@loft/domain/Template";
 import { ENVIRONMENT_ZONES } from "../catalog/zonedTables.ts";
 import { zonesOf } from "@loft/database/zones";
 import * as Effect from "effect/Effect";
@@ -14,6 +14,7 @@ import type * as Statement from "effect/sql/Statement";
 import { jsonOfMark } from "../history/Mark.ts";
 import { LeftCheckout } from "./LeftCheckout.ts";
 import { Archive } from "./MachineArchive.ts";
+import { MakingRoom } from "./MakingRoom.ts";
 import { MachineRecord, MachineStore, MachineWait, Queued, Renewing } from "./MachineStore.ts";
 import type { MachineChange } from "./MachineStore.ts";
 
@@ -22,11 +23,13 @@ const COUNT_LOCK = "loft-machines";
 const asRecords = rows(MachineRecord);
 const asWaits = rows(MachineWait);
 const recordsApart = apart(MachineRecord);
+const RoomRow = Schema.Struct({ provider: ProviderId, state: MakingRoom });
 const asIds = rows(Schema.Struct({ id: EnvironmentId }));
 const encodeArchive = Schema.encodeEffect(Schema.fromJsonString(Archive));
 const encodeCheckouts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(LeftCheckout)));
 const encodeRenewing = Schema.encodeEffect(Schema.fromJsonString(Renewing));
 const encodeQueued = Schema.encodeEffect(Schema.fromJsonString(Queued));
+const encodeRoom = Schema.encodeEffect(Schema.fromJsonString(MakingRoom));
 const encodeSpec = Schema.encodeEffect(Schema.fromJsonString(MachineSpec));
 
 /** The columns of what can be changed, and is written as it is. */
@@ -40,6 +43,7 @@ const COLUMNS = {
   attempts: "attempts",
   kept: "kept",
   askedBy: "asked_by",
+  archivedEarly: "archived_early",
 } as const satisfies {
   readonly [
     Name in Exclude<
@@ -60,12 +64,14 @@ const COLUMNS = {
 
 export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("machines", MachineRecord);
+  const makeFor = yield* makeFitting;
+  const fitting = makeFor("machines", MachineRecord);
+  const fittingRooms = makeFor("making_room", RoomRow, "provider");
 
   const records = (condition: Statement.Fragment, locking: Statement.Fragment = sql``) =>
     sql`
       SELECT m.environment_id::text AS id, e.name, m.spec, m.from_template AS "fromTemplate", m.renewing, m.ref, m.project_id::text AS "projectId", m.kept, m.state,
-        m.wanted, m.leaving, m.keeps_programs AS "keepsPrograms", m.problem, m.attempts, m.archive, m.checkouts, m.queued, m.asked_by::text AS "askedBy",
+        m.wanted, m.leaving, m.keeps_programs AS "keepsPrograms", m.problem, m.attempts, m.archive, m.checkouts, m.queued, m.asked_by::text AS "askedBy", m.archived_early AS "archivedEarly",
         ${millisOf(sql, "m.since")} AS since, ${millisOf(sql, "m.last_active_at")} AS "lastActiveAt",
         ${millisOf(sql, "m.held_until")} AS "heldUntil", ${millisOf(sql, "m.away_since")} AS "awaySince",
         ${millisOf(sql, "m.try_at")} AS "tryAt", ${zonesOf(sql, ENVIRONMENT_ZONES, "e")} AS zones
@@ -118,6 +124,11 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
       ...(lastActiveAt === undefined ? [] : [sql`last_active_at = ${time}`]),
     ];
   });
+
+  const rooms = (condition: Statement.Fragment, locking: Statement.Fragment = sql``) =>
+    fittingRooms(sql`SELECT provider, state FROM making_room WHERE ${condition} ORDER BY provider ${locking}`).pipe(
+      Effect.map((found) => found.map(({ state }) => state)),
+    );
 
   return MachineStore.of({
     all: asRecords(records(sql`true`)),
@@ -195,6 +206,18 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
       yield* sql`UPDATE machine_waits SET told_at = ${yield* now} WHERE thread_id = ${id}`;
     }),
     endWait: (id) => Effect.asVoid(sql`DELETE FROM machine_waits WHERE thread_id = ${id}`),
+    rooms: rooms(sql`true`),
+    changeRoom: Effect.fn("MachineStore.changeRoom")(function* (provider, decide) {
+      const [before] = yield* rooms(sql`provider = ${provider}`, sql`FOR UPDATE`);
+      const room = decide(before);
+      if (room !== undefined) {
+        const json = sql`${yield* Effect.orDie(encodeRoom(room))}::text::jsonb`;
+        yield* sql`
+          INSERT INTO making_room (provider, state) VALUES (${provider}, ${json})
+          ON CONFLICT (provider) DO UPDATE SET state = excluded.state
+        `;
+      }
+    }, sql.withTransaction),
     archivedIn: (storage) =>
       Effect.map(
         asIds(sql`SELECT environment_id::text AS id FROM machines WHERE archive_in = ${uuid(storage)}`),

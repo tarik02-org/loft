@@ -33,6 +33,8 @@ You can create a sandbox from a thread: press a template in the list of environm
 | **Archived** | after 3 days asleep                               | the folders its template keeps            |
 | **Deleted**  | after 30 days in the archive, or with its project | nothing                                   |
 
+**If the disk of their server is almost full**, sandboxes are archived earlier than that, [the longest unused first](../server/sandboxes.md#limits-of-a-server). The row of a sandbox says so.
+
 **If too many are awake**, or the server that runs them is away, agents are told why and wait: a line above the message field says for which sandbox. Loft wakes them one after another once there is one again, and whoever asked first comes first. You never wait behind them.
 
 The next command wakes a sandbox. To keep it, choose **Keep awake** for a while or **Keep for good** in its menu. Change the times in Settings, or in its template.

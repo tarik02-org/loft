@@ -40,6 +40,7 @@ export const newMachine = ({ id, spec, projectId, kept, by }: AddMachine, now: n
   attempts: 0,
   tryAt: null,
   archive: null,
+  archivedEarly: false,
   checkouts: null,
   queued: null,
   askedBy: null,
@@ -56,7 +57,7 @@ const written = ({ since, lastActiveAt, ...change }: MachineChange, now: number)
 /** `MachineStore` over rows in memory. */
 export const machineStoreTest = (rows: StoredRows) =>
   Layer.sync(MachineStore, () => {
-    const { environments, machines, machineWaits } = rows;
+    const { environments, machines, machineWaits, makingRoom } = rows;
     const shown = ({ by: _by, worker: _worker, workerUntil: _workerUntil, ...machine }: MachineInMemory) => {
       const { name = "", zones = NO_ZONE } = environments.get(machine.id) ?? {};
       return { ...machine, name, zones } satisfies MachineRecord;
@@ -129,6 +130,14 @@ export const machineStoreTest = (rows: StoredRows) =>
           changeIn(machineWaits, id, () => true, { toldAt });
         }),
       endWait: (id) => Effect.sync(() => void machineWaits.delete(id)),
+      rooms: Effect.sync(() => [...makingRoom.values()]),
+      changeRoom: (provider, decide) =>
+        Effect.sync(() => {
+          const room = decide(makingRoom.get(provider));
+          if (room !== undefined) {
+            makingRoom.set(provider, room);
+          }
+        }),
       archivedIn: (storage) => idsOf(({ archive }) => archive?.storage === storage),
       archivesStrewn: idsOf(
         ({ archive }) => archive?.alsoIn !== undefined && !isGoing(rows, archive.storage, archive.alsoIn),
