@@ -57,7 +57,7 @@ export interface RowToCome extends PlacedRow {
   readonly _tag: "ToCome";
 }
 
-const ownRows = (place?: string): ReadonlyArray<AppRow> => [
+const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
   {
     _tag: "Page",
     id: "/projects",
@@ -87,7 +87,7 @@ const ownRows = (place?: string): ReadonlyArray<AppRow> => [
     place: "shown",
     isTab: false,
     Count: ConnectionsCount,
-    link: { to: "/connections", search: toSettings(undefined, undefined, place) },
+    link: { to: "/connections", search: toSettings(undefined, undefined, zoneId) },
   },
   {
     _tag: "Page",
@@ -127,8 +127,8 @@ const defaultOf = (id: string): Default => DEFAULTS.get(id) ?? OTHERS;
 const pathOfPage = (plugin: PluginId): string => UrlPath.make`/pages/${plugin}`;
 
 /** All that there are, each where it is by default. */
-export const appRows = (contributed: ReadonlyArray<Contributed>, place?: string): ReadonlyArray<AppRow> => [
-  ...ownRows(place),
+export const appRows = (contributed: ReadonlyArray<Contributed>, zoneId?: string): ReadonlyArray<AppRow> => [
+  ...ownRows(zoneId),
   ...addedTo(contributed, TabKinds).flatMap(({ plugin, thing: { bar } }): ReadonlyArray<AppRow> => {
     if (bar === undefined) {
       return [];
