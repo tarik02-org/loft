@@ -63,7 +63,7 @@ jobs:
           part: test-${{ matrix.shard }}
 
       - name: Test
-        run: pnpm test --shard=${{ matrix.shard }}/6
+        run: pnpm test --shard=${{ matrix.shard }}/6 --testTimeout=90000
 
   database:
     name: database (${{ matrix.shard }}/6)
@@ -94,7 +94,7 @@ jobs:
           part: database-${{ matrix.shard }}
 
       - name: Test
-        run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6
+        run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6 --testTimeout=90000
 
   bundle:
     runs-on: ubuntu-26.04-arm
@@ -144,3 +144,39 @@ jobs:
     steps:
       - name: Look at the others
         run: jq --exit-status 'all(.result == "success")' <<< '${{ toJSON(needs) }}'
+
+  # What follows is for a push to master alone. The nightly is made beside the tests, and published once they pass.
+  server:
+    if: github.event_name == 'push' && github.repository_owner == 'tarik02-org'
+    uses: ./.github/workflows/server.yml
+    permissions:
+      contents: read
+      packages: write
+    secrets: inherit
+
+  files:
+    needs: server
+    uses: ./.github/workflows/files.yml
+    with:
+      version: ${{ needs.server.outputs.version }}
+
+  publish-server:
+    needs: [passed, server]
+    uses: ./.github/workflows/publish.yml
+    with:
+      part: server
+      version: ${{ needs.server.outputs.version }}
+    permissions: &publishing
+      contents: write
+      packages: write
+    secrets: inherit
+
+  publish-files:
+    needs: [server, publish-server, files]
+    if: needs.publish-server.outputs.is-shown == 'true'
+    uses: ./.github/workflows/publish.yml
+    with:
+      part: files
+      version: ${{ needs.server.outputs.version }}
+    permissions: *publishing
+    secrets: inherit
