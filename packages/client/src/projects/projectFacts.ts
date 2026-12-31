@@ -40,6 +40,18 @@ interface Names {
   >;
 }
 
+export const settleWait = (hours: number) => {
+  if (hours % 24 === 0) {
+    const days = hours / 24;
+    return { amount: days, unit: "days", text: `${days} ${days === 1 ? "day" : "days"}` } as const;
+  }
+  if (Number.isInteger(hours)) {
+    return { amount: hours, unit: "hours", text: `${hours} ${hours === 1 ? "hour" : "hours"}` } as const;
+  }
+  const minutes = Math.round(hours * 60);
+  return { amount: minutes, unit: "minutes", text: `${minutes} min` } as const;
+};
+
 const TITLES = {
   instructions: "Instructions",
   model: "Model",
@@ -50,7 +62,7 @@ const TITLES = {
   handover: "Handoff",
   settleAfterDays: "Settle after, days",
   settleWhenDone: "Settle when the work is done",
-  settleDoneAfterHours: "Settle after the work is done, hours",
+  settleDoneAfterHours: "Settle after the work is done",
   eventWakesPerMinute: "Wake-ups per minute",
   eventWakesPerHour: "Wake-ups per hour",
   startedAtOnce: "Started work at once",
@@ -160,6 +172,11 @@ export function describeFact(
       return { title: TITLES.imageModel, value: fact.value === NO_IMAGES ? "Nothing" : fact.value };
     case "commits":
       return { title: OF_COMMITS[fact.name], value: fact.value === NOT_SIGNED ? "Nothing" : fact.value };
+    case "settleDoneAfterHours":
+      return {
+        title: TITLES[fact.setting],
+        value: fact.value === 0 ? "At once" : settleWait(fact.value).text,
+      };
     case "isQuiet":
     case "settleWhenDone":
       return { title: TITLES[fact.setting], value: onOrOff(fact.value) };
@@ -167,7 +184,6 @@ export function describeFact(
     case "approverInstructions":
     case "effort":
     case "settleAfterDays":
-    case "settleDoneAfterHours":
     case "eventWakesPerMinute":
     case "eventWakesPerHour":
     case "startedAtOnce":
