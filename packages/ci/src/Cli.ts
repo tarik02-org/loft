@@ -2,17 +2,18 @@ import { LOFT_KEYS } from "@loft/domain/Signed";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
+import * as Image from "./Image.ts";
 import * as ImageVersions from "./ImageVersions.ts";
 import * as Night from "./Night.ts";
 import * as Nightly from "./Nightly.ts";
 import * as Passed from "./Passed.ts";
+import * as Preview from "./Preview.ts";
 import * as Registry from "./Registry.ts";
 import * as Release from "./Release.ts";
 import * as Server from "./Server.ts";
@@ -21,6 +22,8 @@ import * as VersionDeletion from "./VersionDeletion.ts";
 
 const RELEASE_FILES = "release";
 const SIGNED_FILES = "signed";
+/** With a file for each image that was pushed, called by its digest. */
+const IMAGES = "image";
 
 /** For the commands that look at images. Built when one runs, so the others and `--help` need no token. */
 const images = Layer.mergeAll(GitHub.layer, Registry.layer);
@@ -32,25 +35,30 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 
 const pullRequestFlag = Flag.Int("pr").pipe(Flag.withDescription("The pull request's number"));
 
-const deletePreviews = Command.make(
-  "delete-previews",
+const publishPreview = Command.make(
+  "publish-preview",
   {
-    pullRequest: pullRequestFlag,
-    keep: Flag.String("keep").pipe(
-      Flag.withDescription("The digest of a preview to keep: the one just pushed"),
-      Flag.optional,
-    ),
-    dryRun: dryRunFlag,
+    pull: pullRequestFlag,
+    version: Flag.String("version"),
+    commit: Flag.String("commit").pipe(Flag.withDescription("What it was built from")),
+    base: Flag.String("base").pipe(Flag.withDescription("A commit of the default branch, for the tag")),
   },
-  ({ pullRequest, keep, dryRun }) =>
-    VersionDeletion.run(
-      (versions) => Effect.succeed(ImageVersions.previews(versions, pullRequest, Option.getOrUndefined(keep))),
-      { dryRun },
-    ),
+  ({ base, ...tried }) => Preview.publish(tried, base, RELEASE_FILES, IMAGES),
 ).pipe(
-  Command.withDescription("Delete a pull request's preview images (:pr-<number>, :pr-<number>-<commit>)"),
+  Command.withDescription("Put a preview of a pull request into an image and a prerelease, and say so in a comment"),
+  Command.provide(GitHub.layer),
+);
+
+const deletePreview = Command.make("delete-preview", { pull: pullRequestFlag }, ({ pull }) =>
+  Preview.remove(pull),
+).pipe(
+  Command.withDescription("Delete the images, the prerelease and the comment of the preview of a pull request"),
   Command.provide(images),
 );
+
+const tagImage = Command.make("tag-image", { tags: Argument.String("tag").pipe(Argument.variadic()) }, ({ tags }) =>
+  Image.join(IMAGES, tags),
+).pipe(Command.withDescription("Make one image of those for each kind of machine, with these tags"));
 
 const deleteClosedPreviews = Command.make("delete-closed-previews", { dryRun: dryRunFlag }, ({ dryRun }) =>
   VersionDeletion.run(
@@ -217,7 +225,9 @@ export const command = Command.make("ci").pipe(
     nightlyVersion,
     renewNightly,
     leftToDo,
-    deletePreviews,
+    publishPreview,
+    deletePreview,
+    tagImage,
     deleteClosedPreviews,
     pruneNightlies,
     tellOfNight,

@@ -72,6 +72,7 @@ const gitHubOver = (routes: Record<string, (body: Schema.Json | undefined) => Re
 };
 
 const file = (name: string) => ({ name, bytes: new Uint8Array() });
+const missing = () => new Response(null, { status: 404 });
 
 describe("GitHub", () => {
   it.effect("reads every page of an organization's package versions", () => {
@@ -129,6 +130,60 @@ describe("GitHub", () => {
     return Effect.gen(function* () {
       const { packageVersions } = yield* GitHub.GitHub;
       expect(yield* Effect.flip(packageVersions)).toBeInstanceOf(GitHub.GitHubError);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps one comment of its own on a pull request, and leaves those of others", () => {
+    const mark = "<!-- preview -->";
+    const comments = new Map([[1, `I read "${mark}"`]]);
+    const all = `${api}/repos/acme/widget/issues/7/comments`;
+    const write = (id: number) => (body: Schema.Json | undefined) => {
+      const text = patch(body).body ?? "";
+      comments.set(id, text);
+      return Response.json({ id, body: text });
+    };
+    const { layer } = gitHubOver({
+      [`GET ${all}?per_page=100`]: () => Response.json([...comments].map(([id, body]) => ({ id, body }))),
+      [`POST ${all}`]: write(2),
+      [`PATCH ${api}/repos/acme/widget/issues/comments/2`]: write(2),
+      [`DELETE ${api}/repos/acme/widget/issues/comments/2`]: () => {
+        comments.delete(2);
+        return new Response(null, { status: 204 });
+      },
+    });
+    return Effect.gen(function* () {
+      const github = yield* GitHub.GitHub;
+      yield* github.renewComment(7, mark, "one");
+      yield* github.renewComment(7, mark, "two");
+      expect([...comments.values()]).toEqual([`I read "${mark}"`, `${mark}\ntwo`]);
+      yield* github.deleteComment(7, mark);
+      yield* github.deleteComment(7, mark);
+      expect([...comments.keys()]).toEqual([1]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("deletes a release with its tag, and what is left of one", () => {
+    const isThere = { release: true, tag: true };
+    const gone = (what: keyof typeof isThere) => () => {
+      isThere[what] = false;
+      return new Response(null, { status: 204 });
+    };
+    const { layer } = gitHubOver({
+      [`GET ${api}/repos/acme/widget/releases/tags/pr-7`]: () =>
+        isThere.release ? Response.json({ id: 5, upload_url: "", body: "" }) : missing(),
+      [`GET ${api}/repos/acme/widget/git/ref/tags/pr-7`]: () =>
+        isThere.tag ? Response.json({ ref: "refs/tags/pr-7" }) : missing(),
+      [`DELETE ${api}/repos/acme/widget/releases/5`]: gone("release"),
+      [`DELETE ${api}/repos/acme/widget/git/refs/tags/pr-7`]: gone("tag"),
+    });
+    return Effect.gen(function* () {
+      const github = yield* GitHub.GitHub;
+      yield* github.deleteRelease("pr-7");
+      expect(isThere).toEqual({ release: false, tag: false });
+      isThere.tag = true;
+      yield* github.deleteRelease("pr-7");
+      expect(isThere.tag).toBe(false);
+      yield* github.deleteRelease("pr-7");
     }).pipe(Effect.provide(layer));
   });
 

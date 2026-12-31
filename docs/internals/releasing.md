@@ -4,29 +4,29 @@ What is published, how a version comes about, and how it is signed.
 
 ## What is published
 
-| Tag of the image                                 | Made by                                                                       | Workflow       |
-| ------------------------------------------------ | ----------------------------------------------------------------------------- | -------------- |
-| `:nightly`, `:<version>-nightly.<date>.<commit>` | each push to `master` whose tests pass, unless it changed only docs or crates | `nightly.yml`  |
-| `:<version>`, `:<major>.<minor>`, `:latest`      | merging `chore: release <version>`                                            | `release.yml`  |
-| `:pr-<number>`                                   | a pull request with the label `build-artifacts`                               | `preview.yml`  |
-| `:deployed`                                      | a person, for the nightly that is rolled out                                  | `deployed.yml` |
+| Tag of the image                                 | Made by                                      | Workflow       |
+| ------------------------------------------------ | -------------------------------------------- | -------------- |
+| `:nightly`, `:<version>-nightly.<date>.<commit>` | each push to `master`, once all checks pass  | `ci.yml`       |
+| `:pr-<number>`                                   | a pull request with the label `preview`      | `preview.yml`  |
+| `:deployed`                                      | a person, for the nightly that is rolled out | `deployed.yml` |
 
-A release on GitHub also has the single files for Linux, macOS and Windows, the bundle, the desktop app, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`. In a nightly, that covers all but the bundle and Claude Agent: `bundle.json` has the checksum of the bundle. Nightlies replace each other. Give one that is in use the tag `deployed`, or it is deleted later:
+The release `nightly` also has the single files for Linux, macOS and Windows, the bundle, the desktop app, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`, which covers all but the bundle and Claude Agent: `bundle.json` has the checksum of the bundle. Nightlies replace each other. Give one that is in use the tag `deployed`, or it is deleted later:
 
 ```sh
 gh workflow run deployed.yml -f version=<version>
 ```
 
-While one push is published, later ones wait, and only the newest is taken. So not every commit has a nightly. A run that finds a newer push waiting as it begins leaves all to that one. A change of only docs comes with the next one, as every Loft [has them in it](web-app.md#the-documentation).
-
 ### How a nightly comes about
 
-1. `ci.yml` looks what is left to do. What has passed for the very same files isn't tested again: each job that passed leaves an artifact named after the tree of Git, `passed-test-<tree>`. A squash of a branch that is in line with `master` has the tree of that branch. So **start `ci.yml` and `tests.yml` for the branch after you bring it in line, and merge once both pass**: then it is published in some minutes.
-2. `server.yml` makes and tries the bundle and the image beside the tests. The image waits as `:candidate-<version>`.
-3. Once all has passed, `nightly.yml` signs the bundle and puts it into the release, and the image gets its tags. From then on, a Loft can update itself.
-4. `nightly-files.yml` makes the single files and the desktop app in a run of its own, and takes [the documentation](web-app.md#the-documentation) out of the bundle. The next push doesn't wait for it. Until it's done, the release has those of the nightly before. The description of the release says which version each part has.
+1. `server.yml` makes and starts the bundle and the image beside the tests. The image is made for each kind of machine on one of that kind, and has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
+2. Once all has passed, `publish.yml` signs the bundle and puts it into the release, and the image gets its tags. From then on, a Loft can update itself.
+3. `files.yml` has made the single files and the desktop app meanwhile. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
 
-A file of the release is uploaded as `<name>.new`, and then takes the place of the one before.
+A push that is ready later than a newer one is left out. A file of the release is uploaded as `<name>.new`, and then takes the place of the one before.
+
+### Try a pull request
+
+Give it the label `preview`. Then it has an image and a prerelease `pr-<number>` with all files, and a comment says how to start them. Each push renews them, and they go once it's closed or loses the label. They aren't signed, as only `master` has the key, so no Loft updates itself to one. Pull requests from forks have none.
 
 ## Versions and changelogs
 
@@ -38,14 +38,7 @@ A file of the release is uploaded as `<name>.new`, and then takes the place of t
 
 ## Make a release
 
-1. `release.yml` keeps the pull request `chore: release <version>` up to date.
-2. Merge it. The workflow tags the commit, publishes everything, and writes the changelog into the release.
-
-If a job fails after the tag exists, run it again. A release is a draft until all its files are there. If it failed halfway, delete the draft first.
-
-Claude Agent has releases of its own, `claude-agent-v<version>`, since the SDK moves at another pace.
-
-**To turn releases on:** allow GitHub Actions to create pull requests, make the label `build-artifacts`, run `gh variable set PUBLISH --body true`, and `gh workflow enable preview.yml`. For others to pull the image, make the package public.
+There is none yet, and no workflow for it: only nightlies are published. What it needs is in `packages/ci`: `release-title`, `tag-release` and `publish-release`.
 
 ## The bundle
 
@@ -93,17 +86,16 @@ Everything that is released is signed with one Ed25519 key, in the format of `ss
 | the program `loft` | each computer                                                        |
 | `SHA256SUMS`       | [whoever checks a download](../server/install.md#check-the-download) |
 
-Signing comes once everything is built and tested: by `sign.yml` for a release, and by `nightly.yml` and `nightly-files.yml` for a nightly. Only the programs for computers are signed earlier, as their signatures go into the bundle. All of it runs at GitHub, not on our own runners, where other jobs could read the key. The key is in the environment `signing`, which only `master` can use, and in the owner's vault. A signature means that something came through CI. It doesn't mean that it is good.
+Signing comes once everything is built and tested, by `publish.yml`. Only the programs for computers are signed earlier, as their signatures go into the bundle. All of it runs at GitHub, not on our own runners, where other jobs could read the key. The key is in the environment `signing`, which only `master` can use, and in the owner's vault. A signature means that something came through CI. It doesn't mean that it is good.
 
-A workflow that calls `sign.yml` needs `secrets: inherit`. Otherwise the key is silently empty.
+A workflow that calls `publish.yml` or `programs.yml` needs `secrets: inherit`. Otherwise the key is silently empty.
 
 ### If the key is lost
 
-Copy it from the vault to GitHub again, and check it:
+Copy it from the vault to GitHub again. The next nightly fails if it is not the one that Loft knows:
 
 ```sh
 pbpaste | gh secret set LOFT_SIGNING_KEY --env signing --repo tarik02-org/loft
-gh workflow run sign.yml --repo tarik02-org/loft --ref master
 ```
 
 If it isn't in the vault either, treat it as stolen.
