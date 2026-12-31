@@ -288,6 +288,7 @@ it("opens Connections from the sidebar in the shown zone", async () => {
 });
 
 it("keeps the zone chosen in Settings when opening a plugin's connections", async () => {
+  keepZone(HOME.id, "/");
   window.history.pushState(null, "", `/?settings=plugin.aperture&place=${WORK.id}`);
   await app.press("Aperture");
   await app.until("connections", () => window.location.pathname === "/connections");
