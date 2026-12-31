@@ -3,9 +3,13 @@
 use std::path::Path;
 use std::process::Command;
 
+use loft_resident::files::gone;
 use loft_resident::problem::{Problem, Result};
 use rustix::io::Errno;
 use rustix::shm;
+
+/// Of the path of a folder with nothing in it but files.
+pub const LONGEST_ELSEWHERE: usize = 800;
 
 /// Has another program take the place of this process. Answers only if that does not go.
 pub fn become_(command: &mut Command) -> Problem {
@@ -28,7 +32,7 @@ pub fn make_private(_folder: &Path) -> Result<()> {
 }
 
 pub fn delete(home: &Path) -> Result<()> {
-    std::fs::remove_dir_all(home).map_err(|error| Problem::at(home, error))
+    gone(std::fs::remove_dir_all(home)).map_err(|error| Problem::at(home, error))
 }
 
 /// Takes away the shared memory with how busy the machines are.

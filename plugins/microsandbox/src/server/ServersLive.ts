@@ -423,6 +423,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           const { providerId, version } = server;
           const now = yield* having(providerId).pipe(
             Effect.timeout(LOOK),
+            Effect.catchTag("MachineProblem", ({ detail }) => Effect.succeed({ ...UNKNOWN, trouble: detail })),
             Effect.orElseSucceed(() => UNKNOWN),
           );
           const facts: ReadonlyArray<ConnectionFact> = [

@@ -23,6 +23,9 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Stash**: messages put aside to send later. _Avoid_: drafts
 - **Problem**: something in Loft or its settings that gets in the way of **agents**. Each **thread** that tells of it adds a **report**. _Avoid_: issue, bug, feedback
 - **Craft**: a page that an **agent** has made to show you something. _Avoid_: artifact
+- **Memory**: a fact that **agents** keep for later **threads**. _Avoid_: note
+- **Automation**: what sends a message to an **agent** without you, at a time or when something happens. _Avoid_: job, trigger
+- **Contact**: somebody Loft remembers, with their **accounts**. _Avoid_: user, member
 
 ## Where commands run
 
@@ -32,6 +35,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Sandbox**: an **environment** that Loft makes from a **template**. _Avoid_: machine, VM
 - **Shell**: what reads commands in an **environment**, such as Bash or PowerShell. What a person opens with one is a "terminal". _Avoid_: console, command line
 - **Template**: what **sandboxes** are made from. _Avoid_: image
+- **Portal**: an address on the internet that leads to a port of an **environment** or to a **craft**. _Avoid_: tunnel
 - **Isolated**: how a command runs when it has no network and its changes are thrown away. _Avoid_: in a sandbox
 
 ## What agents can use
@@ -54,6 +58,8 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Rule**: one entry of a **policy** or a **level**. _Avoid_: line, word
 - **Tag**: a name that you give to **contacts**, such as "work", to let everybody who has it ask for the same. _Avoid_: group, role, label
 - **Restriction**: what can't be used with certain **models**, and only that. _Avoid_: limit, rule
+- **Approver**: the small **model** that answers for you when your own words already allow something. _Avoid_: reviewer, judge
+- **May ask for**: what a **contact** can have **agents** do without a question to you, in your words. _Avoid_: grant
 
 ## Accounts and credentials
 

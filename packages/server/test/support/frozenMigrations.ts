@@ -25,6 +25,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "loft/0020_LeftRequests": "e8b048d9c273",
   "loft/0021_ThreadsSettle": "d8656d6cb120",
   "loft/0022_MayAsk": "6b4e006396f4",
+  "loft/0023_QueuedMachines": "06d21fdc2295",
   "loft/0024_Tags": "c15c28ae9a06",
   "antigravity/0001_Tables": "5ce5cbf37d42",
   "aperture/0001_Tables": "fa22b1f6f1d7",

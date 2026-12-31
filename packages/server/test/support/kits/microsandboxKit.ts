@@ -89,6 +89,8 @@ export interface Says {
   readonly usual?: Together;
   /** What is wrong there though machines run. */
   readonly trouble?: string;
+  /** Why it doesn't know which machines it has. */
+  readonly lost?: string;
   /** Its key is so old that Loft should ask for another one. */
   readonly wantsNewKey?: boolean;
   /** Never hears that Loft has its next key. */
@@ -145,6 +147,7 @@ export const makeProgram = Effect.fnUntraced(function* (machines: EnvironmentPro
     system,
     usual,
     trouble,
+    lost,
   }: Says = {}) {
     const scope = yield* Effect.scope;
     const line = yield* makeLine;
@@ -227,8 +230,10 @@ export const makeProgram = Effect.fnUntraced(function* (machines: EnvironmentPro
       }),
       leave: () => Effect.andThen(heardWord("leave"), stays ? Effect.never : Effect.void),
       list: () =>
-        machines.list.pipe(
-          Effect.mapError(problem),
+        (lost === undefined
+          ? Effect.mapError(machines.list, problem)
+          : Effect.fail(new MachineProblem({ reason: "Unavailable", detail: lost }))
+        ).pipe(
           Effect.map((all) => ({
             machines: all.map(({ label, state }) => ({
               id: MachineId.make(label),

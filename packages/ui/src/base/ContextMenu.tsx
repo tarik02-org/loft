@@ -1,6 +1,6 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { CheckIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 
 import {
@@ -103,6 +103,8 @@ const Entries = ({ entries }: { readonly entries: ReadonlyArray<MenuEntry> }) =>
 interface ContextMenuProps {
   /** Asked when the menu opens, so it can tell of what is selected then. */
   readonly entries: () => ReadonlyArray<MenuEntry>;
+  /** What a finger does that stays on it, in place of bringing the menu. */
+  readonly onHold?: () => void;
   /** The element that has the menu. */
   readonly render: ReactElement<ComponentProps<"div">>;
   readonly children?: ReactNode;
@@ -134,15 +136,25 @@ function isToRead(event: Event): boolean {
 export const isForSystem = (event: MouseEvent): boolean =>
   event.shiftKey || (event instanceof PointerEvent && event.pointerType === "touch" && isToRead(event));
 
+const isByFinger = (event: Event): boolean =>
+  event.type.startsWith("touch") || (event instanceof PointerEvent && event.pointerType === "touch");
+
 /**
  * Our menu in place of the browser's, which Shift still brings. A finger that stays brings it on what is pressed, such as
  * a row. On what is read it selects, as anywhere on a phone, so what the menu has must be somewhere else too.
  */
-export function ContextMenu({ entries, render, children }: ContextMenuProps) {
+export function ContextMenu({ entries, onHold, render, children }: ContextMenuProps) {
   const [shown, setShown] = useState<ReadonlyArray<MenuEntry>>([]);
+  const isHeld = useRef(false);
   return (
     <ContextMenuPrimitive.Root
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        if (open && onHold !== undefined && isByFinger(details.event)) {
+          details.cancel();
+          isHeld.current = true;
+          onHold();
+          return;
+        }
         // What closes keeps its items until it is out of sight.
         if (open) {
           setShown(entries());
@@ -154,8 +166,15 @@ export function ContextMenu({ entries, render, children }: ContextMenuProps) {
         // The library takes the system's bubble from all that is within, also from what is read.
         className="[-webkit-touch-callout:var(--touch-callout)]!"
         onTouchStart={(event) => {
+          isHeld.current = false;
           if (isToRead(event.nativeEvent)) {
             event.preventBaseUIHandler();
+          }
+        }}
+        onTouchEnd={(event) => {
+          // The finger that is lifted would press what it was held on.
+          if (isHeld.current) {
+            event.preventDefault();
           }
         }}
         onContextMenu={(event) => {

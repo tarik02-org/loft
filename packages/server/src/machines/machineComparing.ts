@@ -79,12 +79,22 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   const providers = yield* EnvironmentProviders;
   const changes = yield* Changes;
   const seeStrangers = yield* makeStrangers;
+  /** How much each takes at its provider, as that said last. */
+  const taken = new Map<EnvironmentId, number>();
 
   /** Compares what is known of a provider's machines with what it has. */
   const compare = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
     const before = (yield* records.alive).filter(({ spec }) => spec.provider === provider.id);
     const seen = yield* provider.list;
     const byLabel = new Map<EnvironmentId, SeenMachine>(seen.map((one) => [one.label, one]));
+    for (const { id } of before) {
+      const takes = byLabel.get(id)?.takes;
+      if (takes === undefined) {
+        taken.delete(id);
+      } else {
+        taken.set(id, takes);
+      }
+    }
     for (const { id, since } of before) {
       const record = yield* work.atRest(id);
       // Only what nobody has touched since the list was asked for.
@@ -156,6 +166,7 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
       compared.delete(id);
       standings.delete(id);
     },
+    takenBy: (id: EnvironmentId) => taken.get(id),
     standingOf: (id: ProviderId) => standings.get(id) ?? NOT_ASKED,
   };
 });

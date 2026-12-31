@@ -98,6 +98,7 @@ What grows with what a person has, such as repositories, projects, people, label
 - **`PickerField`** is for a list that is more than its choices: folders to go into, or names that are asked for as one types.
 - **`OneOf`**, **`Chips`** and `Segments` show all there is, so they are only for what never grows.
 - **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues and Sandboxes are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
+- **`useSeveral`** of `@loft/client/finding/several` is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
 
 ## Themes
 

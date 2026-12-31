@@ -18,9 +18,9 @@ gh workflow run deployed.yml -f version=<version>
 
 ### How a nightly comes about
 
-1. `server.yml` makes and starts the bundle and the image beside the tests. The image is made for each kind of machine on one of that kind, and has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
+1. `server.yml` makes and starts the bundle beside the tests, and `image.yml` the image from it, for each kind of machine on one of that kind. It has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
 2. Once all has passed, `publish.yml` signs the bundle and puts it into the release, and the image gets its tags. From then on, a Loft can update itself.
-3. `files.yml` has made the single files and the desktop app meanwhile. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
+3. `files.yml` has made the single files and the desktop app from the bundle meanwhile, beside the image. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
 
 A push that is ready later than a newer one is left out. A file of the release is uploaded as `<name>.new`, and then takes the place of the one before.
 
@@ -32,9 +32,9 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 
 [Changesets](https://github.com/changesets/changesets) keeps them. Four things have a version: Loft (`@loft/server`), Claude Agent, the program `loft` (`@loft/cli`), and the desktop app. The program's version moves only when `crates/` changes.
 
-**Until the first release**, `.changeset` has one description for each part. Edit it when your change makes it wrong or incomplete. Add no new file.
+**Until the first release**, no pull request touches `.changeset`. It has a draft for each part, which also says that a release waits. Whoever makes that release writes them anew from the documentation.
 
-**After that**, `pnpm changeset` asks what people will notice, and writes a file for the pull request.
+**After that**, each pull request that people notice brings a file of its own: `pnpm changeset` asks what they will notice, and writes it.
 
 ## Make a release
 

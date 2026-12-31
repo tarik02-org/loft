@@ -38,6 +38,7 @@
     { "path": "plugins/models-dev" },
     { "path": "plugins/antigravity" },
     { "path": "plugins/cpa" },
+    { "path": "plugins/clock" },
     { "path": "plugins/openai-images" },
     { "path": "plugins/ntfy" },
     { "path": "plugins/open-in" },

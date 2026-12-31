@@ -115,7 +115,7 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 ## CI
 
-`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. **passed** is the one check that a pull request needs.
+`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. On `master`, `server.yml`, `image.yml` and `files.yml` make and start what is published in place of the last three. **passed** is the one check that a pull request needs.
 
 `rust.yml` runs if something in `crates` changes, on Linux, macOS and Windows. On Windows, that's only lint and the tests beside the code so far.
 

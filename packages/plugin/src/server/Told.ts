@@ -98,6 +98,11 @@ interface SpokenContext extends ContextAbout {
 export interface ToldLast {
   /** The `known` that went with what the agent was told last; nothing if it was not told yet. */
   readonly known: Schema.Json | undefined;
+  /**
+   * When an agent of the thread last said or did something, in milliseconds since the epoch; nothing if none has yet. It is
+   * looked up as you ask for it.
+   */
+  readonly lastSaid: Effect.Effect<number | undefined>;
   /** What it was told was summed up since, so it may have lost it. */
   readonly isForgotten: boolean;
   /** As in `At`: what is left out for that turn stays in `known` as it was, and so is told with a later one. */

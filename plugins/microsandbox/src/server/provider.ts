@@ -185,10 +185,11 @@ export const providerBy = (
     list: client.list().pipe(
       Effect.mapError(failed),
       Effect.map(({ machines }) =>
-        machines.map(({ id, state }) => ({
+        machines.map(({ id, state, takes }) => ({
           ref: id,
           label: EnvironmentId.make(id),
           state: state === "awake" ? ("hot" as const) : ("cold" as const),
+          ...(typeof takes === "number" ? { takes } : {}),
         })),
       ),
     ),

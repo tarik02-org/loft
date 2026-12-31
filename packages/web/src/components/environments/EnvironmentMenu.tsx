@@ -1,4 +1,4 @@
-import { describeMachine, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
+import { canUpdate, describeMachine, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
 import { useLinksTo } from "@loft/client/queries/files";
 import { useRemoveMachine, useSleepTimes, useUpdateMachine } from "@loft/client/queries/machines";
 import { useEnvironmentProviders, useEnvironments } from "@loft/client/queries/lists";
@@ -61,7 +61,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   const provider = useEnvironmentProviders().find(({ id }) => id === machine.spec.provider);
   const links = useLinksTo(removing ? environmentId : undefined);
   const ways = waysWith(machine, now);
-  const { state, wanted, isAway, isRenewing } = machine;
+  const { state, wanted, isAway } = machine;
   const canResize =
     (provider?.can.resize ?? []).length > 0 &&
     !isAway &&
@@ -116,10 +116,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
       },
     },
     newer !== undefined &&
-      !isAway &&
-      isRenewing !== true &&
-      wanted !== "deleted" &&
-      state !== "lost" && {
+      canUpdate(machine) && {
         label: "Update to the template…",
         icon: LayoutTemplateIcon,
         onSelect: () => {
