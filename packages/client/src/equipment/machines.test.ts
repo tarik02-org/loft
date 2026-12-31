@@ -122,6 +122,10 @@ it("tells what is left of a machine in its archive, and warns a day before nothi
   const archived = (at: number) =>
     box({ state: "archived", wanted: "archived", next: { state: "deleted", at: NOW + at } });
   expect(describeMachine(archived(HOUR), NOW)).toContain("Only ~/work, /srv is kept");
+  const early = { ...archived(HOUR), isEarly: true as const };
+  expect(describeMachine(early, NOW)).toMatch(/^Archived to make room on its server\. Only/);
+  expect(nextOf(early, NOW)).toMatch(/^Archived to make room · Will be deleted/);
+  expect(nextOf({ ...early, next: null }, NOW)).toBe("Archived to make room");
   expect(endsSoon(archived(23 * HOUR), NOW)).toBe(true);
   expect(endsSoon(archived(25 * HOUR), NOW)).toBe(false);
   expect(endsSoon(box({ next: { state: "cold", at: NOW + HOUR } }), NOW)).toBe(false);

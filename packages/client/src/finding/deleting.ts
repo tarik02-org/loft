@@ -14,10 +14,6 @@ import { knownNow } from "#/queries/together.ts";
 const allInside = (projects: ReadonlyArray<Project.Project>, all: ReadonlyArray<Project.Project>) =>
   projects.flatMap(({ id }) => insideOf(all, id));
 
-/** Whether it has to be asked first what becomes of others. */
-export const hasInside = (projects: ReadonlyArray<Project.Project>): boolean =>
-  allInside(projects, knownNow().projects).length > 0;
-
 /** Deletes projects, of which none is inside of another, and tells of it with the way back. */
 export function useDeleting() {
   const remove = useRemoveProjects();
@@ -58,7 +54,7 @@ export function useDeleting() {
   };
 }
 
-/** What is asked before projects are deleted that have others inside. */
+/** What is asked before projects are deleted, including what becomes of any inside. */
 export function useChildrenOf(removed: ReadonlyArray<Project.Project>) {
   const [first] = removed;
   const projects = useProjects();
@@ -74,12 +70,17 @@ export function useChildrenOf(removed: ReadonlyArray<Project.Project>) {
   const isOne = count === 1;
   return {
     title: `Delete ${removed.length === 1 ? `“${first?.name}”` : `${removed.length} projects`}?`,
-    label: isOne ? "The project inside" : `The ${count} projects inside`,
-    options: [
-      { id: "keep" as const, name: `${isOne ? "Goes" : "Go"} ${above}` },
-      { id: "remove" as const, name: `${isOne ? "Is" : "Are"} deleted too` },
-    ],
-    value: children,
-    onChange: setChildren,
+    inside:
+      count === 0
+        ? undefined
+        : {
+            label: isOne ? "The project inside" : `The ${count} projects inside`,
+            options: [
+              { id: "keep" as const, name: `${isOne ? "Goes" : "Go"} ${above}` },
+              { id: "remove" as const, name: `${isOne ? "Is" : "Are"} deleted too` },
+            ],
+            value: children,
+            onChange: setChildren,
+          },
   };
 }

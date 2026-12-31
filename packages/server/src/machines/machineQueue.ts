@@ -7,6 +7,8 @@ import * as Order from "effect/Order";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
+import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
+
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord, Queued } from "../environments/MachineStore.ts";
@@ -35,6 +37,7 @@ export type StillWaits = (now: Pick<MachineRecord, "queued">) => boolean;
 export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
   /** Changes a machine only if it still waits, in the same change that takes it out of the queue. */
   begin: (id: EnvironmentId, queued: Queued, stillWaits: StillWaits) => Effect.Effect<void, NotFound | Rejected>,
+  paceOf: (provider: EnvironmentProvider) => "free" | "one" | "wait" = () => "free",
 ) {
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
@@ -44,14 +47,37 @@ export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
   const taken = new Set<EnvironmentId>();
 
   const next = Effect.gen(function* () {
-    const present = new Set((yield* providers.all).flatMap(({ id, away }) => (away === undefined ? [id] : [])));
-    const [first] = (yield* records.alive)
-      .flatMap(({ id, queued, spec }) =>
+    const byId = new Map(
+      (yield* providers.all).flatMap((one) => (one.away === undefined ? [[one.id, one] as const] : [])),
+    );
+    const alive = yield* records.alive;
+    const archiving = new Set(
+      alive.flatMap(({ id, state, wanted, problem, spec }) =>
+        taken.has(id) || (wanted === "archived" && state !== "archived" && problem === null) ? [spec.provider] : [],
+      ),
+    );
+    const [first] = alive
+      .flatMap(({ id, state, queued, spec }) => {
+        if (!waits(queued) || taken.has(id)) {
+          return [];
+        }
         // One can be deleted without what made it, and all else waits until that is back.
-        waits(queued) && !taken.has(id) && (queued.to === "deleted" || present.has(spec.provider))
-          ? [{ id, queued }]
-          : [],
-      )
+        if (queued.to === "deleted") {
+          return [{ id, queued }];
+        }
+        const provider = byId.get(spec.provider);
+        if (provider === undefined) {
+          return [];
+        }
+        // On a server that is short on room, sleeping ones wait for `roomKeeper`, or go one at a time when it is stuck.
+        if (state === "cold" && (queued.to === "archived" || queued.to === "renewed")) {
+          const pace = paceOf(provider);
+          if (pace === "wait" || (pace === "one" && archiving.has(spec.provider))) {
+            return [];
+          }
+        }
+        return [{ id, queued }];
+      })
       .toSorted(byTurn);
     if (first !== undefined) {
       taken.add(first.id);

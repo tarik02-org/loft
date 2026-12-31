@@ -14,21 +14,23 @@ export interface RemoveProjectDialogProps {
   readonly onDone?: (() => void) | undefined;
 }
 
-/** Asks what is to become of the projects inside of those that are deleted. */
+/** Confirms deleting one or several projects, and asks what becomes of any inside. */
 export function RemoveProjectDialog({ projects, onClose, onDone }: RemoveProjectDialogProps) {
-  const { title, ...inside } = useChildrenOf(projects);
+  const { title, inside } = useChildrenOf(projects);
   const deleteNow = useDeleteNow();
   return (
     <ConfirmDialog
       title={title}
-      description={`You can restore ${projects.length === 1 ? "it" : "them"} for ${RESTORABLE_DAYS} days.`}
+      description={`You can restore ${projects.length === 1 ? "it" : "them"} from Recently deleted for ${RESTORABLE_DAYS} days.`}
       action="Delete"
-      onConfirm={() => Effect.map(deleteNow(projects, inside.value), () => onDone?.())}
+      onConfirm={() => Effect.map(deleteNow(projects, inside?.value), () => onDone?.())}
       onClose={onClose}
     >
-      <div className="pt-3 text-sm">
-        <OneOf {...inside} />
-      </div>
+      {inside !== undefined && (
+        <div className="pt-3 text-sm">
+          <OneOf {...inside} />
+        </div>
+      )}
     </ConfirmDialog>
   );
 }

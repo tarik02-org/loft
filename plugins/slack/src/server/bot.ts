@@ -4,6 +4,7 @@ import * as SlackChat from "@effect/chat-slack/SlackChat";
 import { SlackWebApi } from "@effect/chat-slack/SlackWebApi";
 import * as Chat from "effect/chat/Chat";
 import { Registry } from "effect/chat/ChatAdapter";
+import { ChatError, InvalidResponse } from "effect/chat/ChatError";
 import { ChatHandler, NotAccepted } from "effect/chat/ChatHandler";
 import { Late } from "effect/chat/ChatInteraction";
 import * as Cache from "effect/Cache";
@@ -39,6 +40,11 @@ import { READ_LATER, signedWith } from "./slackHttp.ts";
 const isDirect = Schema.is(
   Schema.Struct({ channel: Schema.Struct({ is_im: Schema.Literal(true), user: Schema.NonEmptyString }) }),
 );
+const decodeChannelName = Schema.decodeUnknownEffect(
+  Schema.Struct({ channel: Schema.Struct({ name: Schema.NonEmptyString }) }),
+);
+const unreadableChannel = () =>
+  new ChatError({ platform: PLUGIN, op: "channel", reason: new InvalidResponse({ detail: "unreadable_channel" }) });
 /** A page of the channels that the bot is in. */
 const decodeChannels = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -51,6 +57,8 @@ const CHANNELS_AT_ONCE = 200;
 const isLate = Schema.is(Late);
 /** Of how many direct chats it is known whose they are. */
 const MOST_DIRECT = 1000;
+const CHANNEL_KEPT_FOR = Duration.minutes(10);
+const MOST_CHANNELS = 1000;
 const ofApp = Schema.is(Schema.Struct({ api_app_id: Schema.String }));
 
 /** Speaks to Slack for one workspace, until the scope closes. */
@@ -78,6 +86,20 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
   );
 
   const who = yield* makePeople({ api, teamId, placeName: name });
+
+  /** What a channel is called, asked once in ten minutes. A failure is not kept. */
+  const channelNames = yield* Cache.makeWith(
+    Effect.fnUntraced(function* (id: string) {
+      const answer = yield* api.call("conversations.info", { channel: id });
+      const { channel: info } = yield* Effect.catchTag(decodeChannelName(answer), "SchemaError", unreadableChannel);
+      return info.name;
+    }),
+    {
+      capacity: MOST_CHANNELS,
+      timeToLive: Exit.match({ onSuccess: () => CHANNEL_KEPT_FOR, onFailure: () => Duration.zero }),
+    },
+  );
+  const channelName = (id: string) => Cache.get(channelNames, id);
 
   /** Whose a direct chat is never changes. */
   const partners = yield* Cache.makeWith(
@@ -125,8 +147,8 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
     return isLate(answer) ? yield* new NotAccepted({}) : answer;
   });
 
-  /** People are called by their names in it, and so is the bot itself where the words are somebody else's. */
-  const read = (written: Written, self: string) => readMessage(written, { self, who });
+  /** People and channels are called by their names in it, and so is the bot itself where the words are somebody else's. */
+  const read = (written: Written, self: string) => readMessage(written, { self, who, channel: channelName });
   const readable: Bot["readable"] = Effect.fnUntraced(function* ({ text, author, raw }) {
     if (author.isSelf) {
       // What the bot wrote itself is Markdown already.

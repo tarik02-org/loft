@@ -1,5 +1,6 @@
 import { ConnectionStatuses } from "@loft/domain/ConnectionStatus";
 import { EnvironmentId } from "@loft/domain/Environment";
+import { SaidRoom } from "@loft/domain/Room";
 import { MostSize, ProviderId } from "@loft/domain/Template";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as Schema from "effect/Schema";
@@ -32,11 +33,11 @@ export class MicrosandboxRpcs extends RpcGroup.make(
   Rpc.make("newKey", { payload: { providerId: ProviderId }, error: Rejected }),
   /**
    * Says the most that one sandbox there may have, and all together. What is left out has no limit but the server's own.
-   * `together` is `null` for a server that has no such limits.
+   * `together` is `null` for a server that has no such limits. `room` says how much of its disk stays free.
    */
   Rpc.make("limit", {
-    payload: { providerId: ProviderId, most: MostSize, together: Schema.NullOr(Together) },
-    error: NotFound,
+    payload: { providerId: ProviderId, most: MostSize, together: Schema.NullOr(Together), room: SaidRoom },
+    error: Schema.Union([NotFound, Rejected]),
   }),
   /** With all that its program has there; refused while it has environments. */
   Rpc.make("remove", { payload: { providerId: ProviderId }, error: Schema.Union([NotFound, Rejected]) }),

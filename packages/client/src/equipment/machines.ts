@@ -162,6 +162,7 @@ export function describeMachine(machine: Machine.Machine, now: number): string {
     next,
     heldUntil,
     archive,
+    isEarly = false,
   } = machine;
   if (isAway && whyAway !== undefined) {
     return `${whyAway}.`;
@@ -190,7 +191,7 @@ export function describeMachine(machine: Machine.Machine, now: number): string {
     case "cold":
       return `${keepsPrograms ? "Its programs continue when it wakes." : "Its files are kept, but its programs have stopped."}${next === null ? "" : ` It will be archived ${when}, keeping only ${listed(spec.folders)}.`}`;
     case "archived":
-      return `Only ${listed(spec.folders)} is kept${archive === null ? "" : `, ${sizeText(archive.size)}`}.${next === null ? "" : ` It will be deleted ${when}.`}`;
+      return `${isEarly ? "Archived to make room on its server. " : ""}Only ${listed(spec.folders)} is kept${archive === null ? "" : `, ${sizeText(archive.size)}`}.${next === null ? "" : ` It will be deleted ${when}.`}`;
     case "requested":
       return spec.setup === "" ? "Starting in a moment." : "Starting and running its setup script.";
     case "lost":
@@ -201,7 +202,7 @@ export function describeMachine(machine: Machine.Machine, now: number): string {
 
 /** The same in a few words, for a row: what becomes of it next, or what is wrong. Its state stands beside it. */
 export function nextOf(machine: Machine.Machine, now: number): string {
-  const { state, wanted, isAway, problem, heldUntil, next } = machine;
+  const { state, wanted, isAway, problem, heldUntil, next, isEarly = false } = machine;
   if (isAway || problem !== null) {
     return describeMachine(machine, now);
   }
@@ -211,8 +212,9 @@ export function nextOf(machine: Machine.Machine, now: number): string {
   if (state === "hot" && heldUntil !== null && heldUntil > now) {
     return `Kept awake until ${wakeTime(heldUntil, now)}`;
   }
+  const early = isEarly ? "Archived to make room" : "";
   if (next === null) {
-    return "";
+    return early;
   }
   const when = wakeTime(next.at, now);
   switch (next.state) {
@@ -221,7 +223,7 @@ export function nextOf(machine: Machine.Machine, now: number): string {
     case "archived":
       return state === "hot" ? `Will be archived at ${when}` : `Will be archived ${when}`;
     case "deleted":
-      return `Will be deleted ${when}`;
+      return [early, `Will be deleted ${when}`].filter((part) => part !== "").join(" · ");
   }
 }
 

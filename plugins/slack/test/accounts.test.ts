@@ -168,6 +168,18 @@ it.live("reads a thread by its link, and a channel by its name, as others' words
   }),
 );
 
+it.live("resolves empty-label channel mentions when reading messages as the person", () =>
+  Effect.gen(function* () {
+    const { slack, host, add, threadWith } = yield* desk;
+    const thread = yield* threadWith([yield* add()]);
+    slack.now.messages.set("G0CRANE", [
+      { ts: "1789143500.000100", user: "U0MIRA", text: "See <#C0TIDE|>, <#C0GONE|> and <#D0ROBIN|>" },
+    ]);
+    const read = JSON.parse((yield* host.use(thread, "slack__read", { at: "#crane" })).text);
+    expect(read.messages).toMatchObject([{ text: "See #tide-worker, #C0GONE and #D0ROBIN" }]);
+  }),
+);
+
 it.live("keeps direct chats from agents until the person lets them, however they are asked for", () =>
   Effect.gen(function* () {
     const { slack, host, accounts, add, threadWith } = yield* desk;
