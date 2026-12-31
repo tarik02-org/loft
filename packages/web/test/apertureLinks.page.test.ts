@@ -159,8 +159,15 @@ it("previews and opens the page without unfolding the browser call", async () =>
   const live = app.buttonsSaying("Working in a browser").at(-1);
   await preview(live);
   expect(live?.getAttribute("aria-expanded")).toBe("false");
-  live?.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
-  await app.until("the preview to close", () => document.querySelector("[data-slot=tooltip-viewport] img") === null);
+  app.server.tell(
+    "threads.events",
+    [{ _tag: "Live", live: { partial: null, tools: [] } }],
+    ({ threadId }) => threadId === "shore",
+  );
+  await app.until(
+    "the preview to close with the live link",
+    () => document.querySelector("[data-slot=tooltip-viewport]") === null,
+  );
   app.say("shore", "idle", [{ _tag: "ToolResult", callId, name, text: "Tide tables", isError: false, callLink }]);
   await app.sees("Worked for");
   flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());

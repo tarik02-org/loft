@@ -25,7 +25,7 @@ function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
   }
   return (
     <div className="w-72 max-w-full">
-      <div className="my-1 aspect-video overflow-hidden rounded-sm bg-muted">
+      <div className="aspect-video overflow-hidden rounded-md bg-muted">
         <div
           className={cn(
             "size-full transition-opacity duration-150 motion-reduce:transition-none",
@@ -43,7 +43,9 @@ function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
           )}
         </div>
       </div>
-      <div className="h-lh truncate">{data === undefined ? null : data.title || data.url || OPEN}</div>
+      <div className="mt-0.5 mb-px h-lh truncate px-1.5">
+        {data === undefined ? null : data.title || data.url || OPEN}
+      </div>
     </div>
   );
 }
