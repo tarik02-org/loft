@@ -18,7 +18,7 @@ export type Place = typeof Place.Type;
 
 const ServerUsed = Schema.Struct({
   server: Server,
-  at: Schema.Number,
+  at: Schema.Finite,
 });
 export type ServerUsed = typeof ServerUsed.Type;
 

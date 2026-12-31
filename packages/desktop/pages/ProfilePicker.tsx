@@ -548,8 +548,12 @@ export function ProfilePicker({
             )}
           </div>
           {servers.length > 1 && (
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <label
+              htmlFor="ask-on-launch"
+              className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+            >
               <Switch
+                id="ask-on-launch"
                 size="sm"
                 checked={askOnLaunch}
                 disabled={isAsking}

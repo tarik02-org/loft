@@ -83,7 +83,7 @@ export const Shown = Schema.Struct({
   /** Servers pinned to the top of the picker, in their dragged order. */
   pinnedServers: Schema.Array(Server),
   /** Last-opened timestamps (epoch ms) for sorting unpinned servers. */
-  lastUsed: Schema.Array(Schema.Struct({ server: Server, at: Schema.Number })),
+  lastUsed: Schema.Array(Schema.Struct({ server: Server, at: Schema.Finite })),
   /** Whether to show the picker on launch when several servers are saved. */
   askOnLaunch: Schema.Boolean,
   /** The one that could not be opened. */
