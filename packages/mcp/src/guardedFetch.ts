@@ -5,18 +5,17 @@ import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { FetchLike } from "@modelcontextprotocol/client";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
-import * as Dns from "effect/net/Dns";
-import * as NetAddress from "effect/net/NetAddress";
-import { Agent, buildConnector, fetch as undiciFetch } from "undici";
+import type * as Dns from "effect/net/Dns";
+import type * as NetAddress from "effect/net/NetAddress";
+import type * as Undici from "undici";
 
-import { McpProtocolBroken, McpUnreachable } from "./McpError.ts";
+import type { PrivateHosts } from "./addresses.ts";
+import { bare, blocked, checkHosts, publicAddresses } from "./addresses.ts";
+import { makeBunFetch } from "./bunFetch.ts";
+import { McpProtocolBroken } from "./McpError.ts";
 import { Carried } from "./sdk.ts";
 
-/**
- * Names or addresses of hosts that may be in a private network, or speak without TLS; all others must be public. `all`
- * is for a server the person trusts to know their network, such as one at home that signs in at another machine there.
- */
-export type PrivateHosts = ReadonlyArray<string> | "all";
+export type { PrivateHosts } from "./addresses.ts";
 
 interface FetchOptions {
   readonly privateHosts: PrivateHosts;
@@ -25,24 +24,11 @@ interface FetchOptions {
 /** The most bytes of the answer to a request with this body, or of one event if the answer is a stream. */
 type MaxBytesOf = (body: string | undefined) => number;
 
-const blocked = (host: string) =>
-  new Carried({ error: new McpUnreachable({ reason: "Blocked", detail: `${host} is not a public address` }) });
-
-const bare = (host: string): string => host.replace(/^\[|\]$/g, "").toLowerCase();
-
 type Lookup = (
   host: string,
   options: LookupOptions,
   done: (error: Error | null, address: string | Array<LookupAddress>, family?: number) => void,
 ) => void;
-
-/** The addresses of a name that anybody can reach, as the system finds them. */
-const publicAddresses = Effect.fnUntraced(function* (host: string, family?: NetAddress.IpFamily) {
-  const found = yield* (yield* Dns.Dns).lookup(host, family === undefined ? {} : { family });
-  return found
-    .map((address) => ({ address: NetAddress.formatIp(address), family: NetAddress.isIpv4Address(address) ? 4 : 6 }))
-    .filter(({ address }) => isPublicAddress(address));
-});
 
 const FAMILIES = new Map<LookupOptions["family"], NetAddress.IpFamily>([
   [4, "IPv4"],
@@ -61,7 +47,7 @@ const makePublicLookup = Effect.gen(function* () {
         onSuccess: (open) => {
           const [first] = open;
           if (first === undefined) {
-            done(blocked(host), []);
+            done(new Carried({ error: blocked(host) }), []);
           } else if (options.all === true) {
             done(null, open);
           } else {
@@ -77,8 +63,8 @@ const makePublicLookup = Effect.gen(function* () {
  * Checks each address right where a connection to it is opened. A check of the URL beforehand would miss redirects, and
  * names that lead elsewhere when they are asked for again.
  */
-const makeAgent = (privateHosts: PrivateHosts, publicLookup: Lookup): Agent => {
-  const known = new Set(privateHosts === "all" ? [] : privateHosts.map(bare));
+const makeAgent = ({ Agent, buildConnector }: typeof Undici, privateHosts: PrivateHosts, publicLookup: Lookup) => {
+  const check = checkHosts(privateHosts);
   const connect = buildConnector({});
   const connectPublic = buildConnector({ lookup: publicLookup });
   return new Agent({
@@ -86,20 +72,13 @@ const makeAgent = (privateHosts: PrivateHosts, publicLookup: Lookup): Agent => {
     headersTimeout: 0,
     bodyTimeout: 0,
     connect: (options, done) => {
-      const host = bare(options.hostname);
-      if (privateHosts === "all" || known.has(host)) {
+      const route = check(bare(options.hostname), options.protocol);
+      if (route === "Direct") {
         connect(options, done);
-      } else if (options.protocol !== "https:") {
-        done(
-          new Carried({
-            error: new McpUnreachable({ reason: "Blocked", detail: `${host} is not reached with https` }),
-          }),
-          null,
-        );
-      } else if (isAddress(host) && !isPublicAddress(host)) {
-        done(blocked(host), null);
-      } else {
+      } else if (route === "Resolve") {
         connectPublic(options, done);
+      } else {
+        done(new Carried({ error: route }), null);
       }
     },
   });
@@ -173,15 +152,19 @@ export const limitedFetch =
 
 /** A `fetch` for the SDK that a hostile server cannot lead into the private network, or flood. */
 export const makeGuardedFetch = Effect.fn("makeGuardedFetch")(function* (options: FetchOptions) {
+  if ("Bun" in globalThis) {
+    return limitedFetch(yield* makeBunFetch(options.privateHosts, globalThis.fetch), options.maxBytesOf);
+  }
+  const undici = yield* Effect.promise(() => import("undici"));
   const publicLookup = yield* makePublicLookup;
   const agent = yield* Effect.acquireRelease(
-    Effect.sync(() => makeAgent(options.privateHosts, publicLookup)),
+    Effect.sync(() => makeAgent(undici, options.privateHosts, publicLookup)),
     (open) => Effect.promise(() => open.destroy()),
   );
   const ask: FetchLike = (url, init) => {
     const sent = init?.body instanceof Uint8Array ? init.body : bodyOf(init);
     // The types of its `Response` are its own.
-    return undiciFetch(url, {
+    return undici.fetch(url, {
       dispatcher: agent,
       method: init?.method ?? "GET",
       headers: [...new Headers(init?.headers)],
