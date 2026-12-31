@@ -169,8 +169,8 @@ const toolbar = () =>
   main()?.querySelector<HTMLElement>('[role="toolbar"][aria-label="Actions for selected contacts"]');
 const dialog = () =>
   allHere("[role=alertdialog], [role=dialog]").findLast((one) => one.closest("[role=region]") === null);
+const trigger = () => main()?.querySelector<HTMLElement>('[role=combobox][aria-label^="Filter"]');
 const chooseFilter = async (option: string) => {
-  const trigger = () => main()?.querySelector<HTMLElement>('[role=combobox][aria-label^="Filter"]');
   flushSync(() => {
     trigger()?.click();
   });
@@ -203,7 +203,7 @@ beforeEach(async () => {
   await app.until("known contacts shown", () => rowOf(OLENA) !== null && rowOf(DMYTRO) !== null);
 });
 
-it("filters contacts by words, Who selector, and Service/Zone facets, and shows both notes and identities", async () => {
+it("finds contacts by words and service, and shows both notes and identities", async () => {
   expect(searchField()).not.toBeNull();
   // Shows Olena's note AND her services/handles at a glance.
   expect(rowOf(OLENA)?.textContent).toContain("Design lead");
@@ -223,7 +223,15 @@ it("filters contacts by words, Who selector, and Service/Zone facets, and shows 
   await app.until("all known restored", () => rowOf(OLENA) !== null && rowOf(DMYTRO) !== null);
 });
 
-it("supports bulk selection, bulk merge, and bulk delete while protecting isMe", async () => {
+it("offers only a single pair to merge and never a bot into your own account", () => {
+  press(boxOf(ME));
+  press(bodyOf(BOT));
+  expect(toolbar()?.textContent).not.toContain("Merge");
+  press(bodyOf(OLENA));
+  expect(toolbar()?.textContent).not.toContain("Merge");
+});
+
+it("merges a pair and confirms deletion without deleting yourself", async () => {
   press(boxOf(OLENA));
   press(bodyOf(DMYTRO));
   expect(chosen()).toEqual(["Olena Kovalenko", "Dmytro Savchenko"]);
@@ -233,7 +241,7 @@ it("supports bulk selection, bulk merge, and bulk delete while protecting isMe",
   press(toolbar()?.querySelector<HTMLElement>('button[aria-label="Merge selected contacts"]'));
   await app.until("merge dialog", () => dialog()?.textContent.includes("Merge 2 contacts?") === true);
   await app.press("Merge");
-  await app.until("join requested", () => joined.length === 1);
+  await app.until("merge complete", () => joined.length === 1 && dialog() === undefined && toolbar() === null);
   expect(joined).toEqual([{ contactId: DMYTRO, into: OLENA }]);
 
   // Bulk delete confirms and never deletes isMe.

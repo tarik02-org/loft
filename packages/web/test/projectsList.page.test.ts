@@ -20,14 +20,15 @@ const NOW = Date.now();
 const HARBOUR = ProjectId.make("project of harbour");
 const DOCKS = ProjectId.make("project of docks");
 const BILLING = ProjectId.make("project of billing");
+const PIER = ProjectId.make("project of pier");
 const ARCHIVE = ProjectId.make("project of archive");
 
 let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
-  app = await openApp(["harbour", "docks", "billing", "archive"], (server) => {
+  app = await openApp(["harbour", "docks", "billing", "archive", "pier"], (server) => {
     server.answer("zones.list", () => ZONES);
-    server.answer("projects.list", () => [
+    const projects = [
       projectOf(HARBOUR, { name: "Harbour", isNamed: true, zoneId: PERSONAL, touchedAt: NOW - 10_000 }),
       projectOf(DOCKS, {
         name: "Docks",
@@ -36,15 +37,26 @@ beforeAll(async () => {
         parentId: HARBOUR,
         touchedAt: NOW - 5_000,
       }),
-      projectOf(BILLING, { name: "Billing", isNamed: true, zoneId: WORK, touchedAt: NOW - 20_000 }),
-      projectOf(ARCHIVE, {
-        name: "Archive",
+      projectOf(ARCHIVE, { name: "Archive", isNamed: true, zoneId: PERSONAL, settled: true, touchedAt: NOW - 70_000 }),
+      projectOf(PIER, {
+        name: "Pier",
         isNamed: true,
-        zoneId: WORK,
+        zoneId: PERSONAL,
+        parentId: DOCKS,
         settled: true,
         touchedAt: NOW - 60_000,
       }),
-    ]);
+      projectOf(BILLING, { name: "Billing", isNamed: true, zoneId: WORK, touchedAt: NOW - 20_000 }),
+      projectOf("project of invoices", {
+        name: "Invoices",
+        isNamed: true,
+        zoneId: WORK,
+        parentId: BILLING,
+        touchedAt: NOW - 60_000,
+      }),
+    ];
+    server.answer("projects.list", () => projects);
+    server.answer("projects.some", ({ projectIds }) => projects.filter(({ id }) => projectIds.includes(id)));
   });
   window.history.pushState(null, "", "/projects");
   await app.until("projects list", () => rowOf(HARBOUR) !== null);
@@ -84,8 +96,8 @@ const toolbar = () =>
   main()?.querySelector<HTMLElement>('[role="toolbar"][aria-label="Actions for selected projects"]');
 const dialog = () =>
   allHere("[role=alertdialog], [role=dialog]").findLast((one) => one.closest("[role=region]") === null);
+const trigger = () => main()?.querySelector<HTMLElement>('[role=combobox][aria-label^="Filter"]');
 const chooseFilter = async (option: string) => {
-  const trigger = () => main()?.querySelector<HTMLElement>('[role=combobox][aria-label^="Filter"]');
   flushSync(() => {
     trigger()?.click();
   });
@@ -167,12 +179,63 @@ it("supports bulk selection with pointer and keyboard, and confirms before delet
   key(" ");
   expect(chosen()).toEqual(["Harbour"]);
   key("a", { ctrlKey: true });
-  expect(chosen()).toEqual(["Harbour", "Docks", "Billing"]);
+  expect(chosen()).toEqual(["Harbour", "Docks", "Billing", "Invoices"]);
 });
 
 it("provides a row menu button for project actions", async () => {
   await app.press("More for Billing");
   await app.sees("Rename");
-  await app.sees("Delete…");
+  expect(allHere("[role=menuitem]").map((item) => item.textContent)).toContain("Delete…");
   app.key("Escape");
+});
+
+it("unfolds nested projects inside project settings", async () => {
+  press(bodyOf(HARBOUR));
+  await app.sees("New project inside");
+  await app.press("1 done");
+  await app.until("nested done projects", () => dialog()?.textContent.includes("Pier") === true);
+  await app.fill("Search settings", "Docks");
+  await app.until("matching project", () => allHere(`[role=dialog] [data-setting="${DOCKS}"][data-found]`).length > 0);
+  expect(dialog()?.textContent).toContain("Docks");
+  window.history.pushState(null, "", "/projects");
+  await app.until("projects again", () => dialog() === undefined);
+});
+
+it("offers Reopen for a settled child even with its open parent selected", async () => {
+  await setWords("Docks");
+  press(boxOf(DOCKS));
+  press(boxOf(PIER));
+  expect(chosen()).toEqual(["Docks", "Pier"]);
+  await app.press("More for selected projects");
+  await app.sees("Move…");
+  expect(allHere("[role=menuitem]").map((item) => item.textContent)).toContain("Reopen");
+  await app.press("Reopen");
+  await app.until("child reopened", () =>
+    app.server.asked("projects.update").some(({ projectId, settled }) => projectId === PIER && settled === false),
+  );
+});
+
+it("snoozes a selected child as well as its parent", async () => {
+  press(boxOf(HARBOUR));
+  press(boxOf(DOCKS));
+  await app.press("More for selected projects");
+  await app.press("Snooze…");
+  await app.press("Save");
+  await app.until("saved", () => dialog() === undefined && toolbar() === null);
+  expect(
+    app.server
+      .asked("projects.update")
+      .filter(({ snoozedUntil }) => snoozedUntil !== undefined)
+      .map(({ projectId }) => projectId),
+  ).toEqual([HARBOUR, DOCKS]);
+});
+
+it("returns to the tree when the sidebar takes over the zone filter", async () => {
+  await chooseFilter("Personal");
+  await app.until("only Personal", () => rowOf(BILLING) === null);
+  press(document.querySelector<HTMLElement>("[data-app-sidebar] [aria-label^='Zone: ']"));
+  await app.until("zones", () => document.querySelector("[role=menuitemradio]") !== null);
+  press(allHere("[role=menuitemradio]").find(({ textContent }) => textContent.startsWith("Work")));
+  await app.until("Work", () => rowOf(HARBOUR) === null && rowOf(BILLING) !== null);
+  expect(rowOf(BILLING)?.querySelector('[aria-label="Fold Billing"]')).not.toBeNull();
 });

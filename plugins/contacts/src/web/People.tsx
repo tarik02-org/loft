@@ -66,7 +66,7 @@ const detailOf = (line: ContactLine, called: string): string =>
 
 type Asked =
   | { readonly kind: "remove"; readonly lines: ReadonlyArray<ContactLine> }
-  | { readonly kind: "merge"; readonly lines: ReadonlyArray<ContactLine> };
+  | { readonly kind: "merge"; readonly lines: readonly [ContactLine, ContactLine] };
 
 /** Everybody, on a page of the app: compact list + toolbar on its page, `Things` in global settings search. */
 export const People = () => (useIsSearched() ? <Found /> : <List />);
@@ -117,6 +117,7 @@ function List() {
   const groups = groupsOf(facets, all, chosen);
 
   const chosenLines = shown.filter(({ id }) => several.ids.has(id));
+  const [first, second] = chosenLines;
   const removable = chosenLines.filter(({ isMe }) => !isMe);
 
   if (data === undefined) {
@@ -190,19 +191,22 @@ function List() {
             onAll={several.all}
             onNone={several.none}
           >
-            {chosenLines.length >= 2 && (
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label="Merge selected contacts"
-                onClick={() => {
-                  setAsked({ kind: "merge", lines: chosenLines });
-                }}
-              >
-                <MergeIcon />
-                Merge…
-              </Button>
-            )}
+            {chosenLines.length === 2 &&
+              first !== undefined &&
+              second !== undefined &&
+              !(chosenLines.some(({ isMe }) => isMe) && chosenLines.some(({ isBot }) => isBot)) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label="Merge selected contacts"
+                  onClick={() => {
+                    setAsked({ kind: "merge", lines: [first, second] });
+                  }}
+                >
+                  <MergeIcon />
+                  Merge…
+                </Button>
+              )}
             {removable.length > 0 && (
               <Button
                 size="sm"
@@ -265,7 +269,7 @@ interface ContactRowProps {
 function ContactRow({ line, name, choice, onOpen, onAskRemove }: ContactRowProps) {
   const { isChosen, isChoosing, onTurn, onHold } = choice;
   const services = servicesOf(line);
-  const subtitle = line.note !== "" ? line.note : handlesOf(line, name);
+  const subtitle = detailOf(line, name);
   const entries = () => [
     { label: "Open", icon: EyeIcon, onSelect: onOpen },
     !line.isMe && { label: "Delete…", icon: Trash2Icon, destructive: true as const, onSelect: onAskRemove },
@@ -321,7 +325,7 @@ function ContactRow({ line, name, choice, onOpen, onAskRemove }: ContactRowProps
             {line.isMe && <Badge variant="secondary">You</Badge>}
             {line.isBot && <BotMark />}
             {line.note !== "" && services !== "" && (
-              <span className="ms-auto shrink-0 truncate text-faint-foreground max-md:text-sm md:text-xs">
+              <span className="ms-auto max-w-1/2 truncate text-faint-foreground max-md:text-sm md:text-xs">
                 {services}
               </span>
             )}
@@ -411,7 +415,7 @@ function RemoveContactsDialog({ lines, called, onDone, onClose }: RemoveContacts
 }
 
 interface MergeContactsDialogProps {
-  readonly lines: ReadonlyArray<ContactLine>;
+  readonly lines: readonly [ContactLine, ContactLine];
   readonly called: (line: ContactLine) => string;
   readonly onDone: () => void;
   readonly onClose: () => void;
@@ -419,29 +423,20 @@ interface MergeContactsDialogProps {
 
 function MergeContactsDialog({ lines, called, onDone, onClose }: MergeContactsDialogProps) {
   const join = useJoin();
-  const preferred = lines.find(({ isMe }) => isMe) ?? lines[0];
-  const [into, setInto] = useState<ContactId | undefined>(preferred?.id);
-  const target = into ?? preferred?.id;
+  const me = lines.find(({ isMe }) => isMe);
+  const [target, setInto] = useState(me?.id ?? lines[0].id);
+  const other = lines[0].id === target ? lines[1] : lines[0];
   return (
     <FormDialog
-      title={`Merge ${lines.length} contacts?`}
+      title="Merge 2 contacts?"
       description="Their handles and notes are combined into one contact. You can undo a merge from the contact's page."
       action="Merge"
       onClose={onClose}
-      onSubmit={() => {
-        if (target === undefined) {
-          return Effect.void;
-        }
-        const others = lines.filter(({ id }) => id !== target);
-        return Effect.map(
-          Effect.forEach(others, ({ id }) => join.run({ contactId: id, into: target }), { concurrency: 1 }),
-          () => {
-            onDone();
-          },
-        );
-      }}
+      onSubmit={() => Effect.map(join.run({ contactId: other.id, into: target }), onDone)}
     >
-      {target !== undefined && (
+      {me !== undefined ? (
+        <p>Merge {called(other)} into your contact.</p>
+      ) : (
         <OneOf
           label="Keep as"
           value={target}

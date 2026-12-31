@@ -13,7 +13,7 @@ import { byId, lineTo } from "@loft/domain/projectTree";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import type { Subscription } from "@loft/domain/Subscription";
 import { onlyIn } from "@loft/domain/Zones";
-import { fits, groupsOf, stillThere } from "@loft/plugin/client/facets";
+import { facetOf, fits, groupsOf, stillThere } from "@loft/plugin/client/facets";
 import type { Facet } from "@loft/plugin/client/facets";
 import { useSeveral } from "@loft/plugin/client/several";
 import { useView } from "@loft/plugin/client/view";
@@ -55,8 +55,9 @@ import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
 import { PARTS } from "#/components/projects/parts.ts";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
-import { DoneButton, FoundProjectRows, ProjectTree, visibleBranchesIn } from "#/components/projects/ProjectTree.tsx";
-import type { TreeFold } from "#/components/projects/ProjectTree.tsx";
+import { ProjectRows, visibleBranchesIn } from "#/components/projects/ProjectRows.tsx";
+import type { TreeFold } from "#/components/projects/ProjectRows.tsx";
+import { DoneButton, ProjectTree } from "#/components/projects/ProjectTree.tsx";
 import { RecentlyDeleted } from "#/components/projects/RecentlyDeleted.tsx";
 import { useDelete } from "#/components/projects/useDelete.ts";
 import type { Page } from "#/components/settings/pages.ts";
@@ -137,7 +138,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
       : []),
   ];
 
-  const chosen = stillThere(facets, filter.chosen);
+  const chosen = stillThere(facets, filter.chosen).filter((value) => facets.some(({ id }) => id === facetOf(value)));
   const isNarrowed = words.length > 0 || chosen.length > 0;
   const found = branchesWith(all, words).filter((branch) => fits(facets, branch, chosen));
   const groups = groupsOf(facets, all, chosen);
@@ -148,7 +149,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
   const toggledSet = new Set(folds.toggled);
   const doneOpenSet = new Set(folds.doneOpen);
   const fold: TreeFold = {
-    isOpen: ({ project }, level) => (toggledSet.has(project.id) ? !(level < 2) : level < 2),
+    isOpen: ({ project }, level) => (toggledSet.has(project.id) ? level >= 2 : level < 2),
     onToggle: (id) => {
       setFolds({ ...folds, toggled: toggleIn(folds.toggled, id) });
     },
@@ -172,7 +173,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
     const more = listed.length - MOST_FOUND;
     return (
       <SettingsSection id={null} title="Projects">
-        <FoundProjectRows branches={listed.slice(0, MOST_FOUND)} now={now} />
+        <ProjectTree isFlat branches={listed.slice(0, MOST_FOUND)} now={now} />
         {more > 0 && (
           <div data-found={Math.max(0, byItself.length - MOST_FOUND)} className="p-1.5 text-center">
             <Link
@@ -221,7 +222,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
   );
   const outermostProjects = outermost.map(({ project }) => project);
   const openOutermost = outermost.filter(({ isSettled }) => !isSettled);
-  const settledOutermost = outermost.filter(({ isSettled }) => isSettled);
+  const toReopen = chosenBranches.filter(({ isSettled }) => isSettled);
   const rowChoice = (id: ProjectId) => choiceOf(several, id);
 
   return (
@@ -244,11 +245,11 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
           found.length === 0 ? (
             !isAsked && <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>
           ) : (
-            <ProjectTree isFlat branches={found} now={now} choiceOf={rowChoice} />
+            <ProjectRows isFlat fold={fold} branches={found} now={now} choiceOf={rowChoice} />
           )
         ) : (
           <>
-            {open.length > 0 && <ProjectTree branches={open} now={now} fold={fold} choiceOf={rowChoice} />}
+            {open.length > 0 && <ProjectRows branches={open} now={now} fold={fold} choiceOf={rowChoice} />}
             {done.length > 0 && (
               <div className={open.length > 0 ? "pt-2" : undefined}>
                 <DoneButton
@@ -260,7 +261,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
                   {done.length} settled
                 </DoneButton>
                 <Fold open={showsSettled}>
-                  <ProjectTree branches={done} now={now} fold={fold} choiceOf={rowChoice} />
+                  <ProjectRows branches={done} now={now} fold={fold} choiceOf={rowChoice} />
                 </Fold>
               </div>
             )}
@@ -288,12 +289,12 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
             Settle
           </Button>
         ) : (
-          settledOutermost.length > 0 && (
+          toReopen.length > 0 && (
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
-                settle(settledOutermost, false);
+                settle(toReopen, false);
                 several.none();
               }}
             >
@@ -317,11 +318,11 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
           side="top"
           entries={[
             openOutermost.length > 0 &&
-              settledOutermost.length > 0 && {
+              toReopen.length > 0 && {
                 label: "Reopen",
                 icon: RotateCcwIcon,
                 onSelect: () => {
-                  settle(settledOutermost, false);
+                  settle(toReopen, false);
                   several.none();
                 },
               },
@@ -336,7 +337,11 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
               label: "Snooze…",
               icon: AlarmClockIcon,
               onSelect: () => {
-                ask({ kind: "snooze", projects: outermostProjects, onSnoozed: several.none });
+                ask({
+                  kind: "snooze",
+                  projects: chosenBranches.map(({ project }) => project),
+                  onSnoozed: several.none,
+                });
               },
             },
           ]}

@@ -2,7 +2,7 @@ import { Button } from "@loft/ui/button";
 import { STEPS } from "@loft/ui/stepAlong";
 import { cn } from "@loft/ui/utils";
 import { CircleCheckIcon, CircleIcon, XIcon } from "lucide-react";
-import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 
 import type { Several } from "../client/several.ts";
 
@@ -75,12 +75,10 @@ export const stepsChoosing = <Id,>(several: Several<Id>, idOf: (raw: string) => 
 interface RowCheckboxProps {
   readonly name: string;
   readonly choice: RowChoice;
-  readonly className?: string;
-  readonly style?: CSSProperties;
 }
 
 /** Sits over the row's leading icon when hovering, focusing, or selecting several rows. */
-export function RowCheckbox({ name, choice, className, style }: RowCheckboxProps) {
+export function RowCheckbox({ name, choice }: RowCheckboxProps) {
   const { isChosen, isChoosing } = choice;
   return (
     <button
@@ -88,12 +86,10 @@ export function RowCheckbox({ name, choice, className, style }: RowCheckboxProps
       role="checkbox"
       aria-checked={isChosen}
       aria-label={`Select ${name}`}
-      style={style}
       className={cn(
-        "absolute start-0 top-0 flex h-11 w-9 cursor-pointer items-start justify-center pt-2 outline-none md:pt-1.5",
+        "absolute start-0 top-0 flex h-11 max-h-full w-9 cursor-pointer items-start justify-center pt-2 outline-none md:pt-1.5",
         !isChoosing &&
           "opacity-0 focus-visible:opacity-100 pointer-coarse:pointer-events-none pointer-fine:group-hover/row:opacity-100",
-        className,
       )}
       onClick={(event) => {
         chooseOnClick(choice, event);
@@ -115,14 +111,13 @@ interface SelectionBarProps {
   readonly label: string;
   readonly chosenCount: number;
   readonly totalCount: number;
-  readonly detail?: ReactNode;
   readonly onAll: () => void;
   readonly onNone: () => void;
   readonly children: ReactNode;
 }
 
 /** Sticky glass action bar shown at the bottom of a compact list while rows are selected. */
-export function SelectionBar({ label, chosenCount, totalCount, detail, onAll, onNone, children }: SelectionBarProps) {
+export function SelectionBar({ label, chosenCount, totalCount, onAll, onNone, children }: SelectionBarProps) {
   if (chosenCount === 0) {
     return null;
   }
@@ -134,10 +129,7 @@ export function SelectionBar({ label, chosenCount, totalCount, detail, onAll, on
           aria-label={label}
           className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3"
         >
-          <span className="tabular-nums">
-            {chosenCount} selected
-            {detail}
-          </span>
+          <span className="tabular-nums">{chosenCount} selected</span>
           {chosenCount < totalCount && (
             <Button size="xs" variant="ghost-muted" onClick={onAll}>
               Select all {totalCount}
