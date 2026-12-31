@@ -24,7 +24,7 @@ You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.m
 
 ### Quote something
 
-Select text in an answer and choose **Cite**. For a whole paragraph or list item, point at it or the margin to its left and press the reply button beside it. The words appear below your message, with room for a comment on each. Press Enter in a comment on your computer to send the message and keep typing in the empty message field.
+Press **Reply** under your message or an agent's answer to quote the whole message. To quote only part of an answer, select text and choose **Cite**. For a whole paragraph or list item, point at it or the margin to its left and press the reply button beside it. The words appear below your message, with room for a comment on each. Press Enter in a comment on your computer to send the message and keep typing in the empty message field.
 
 To send words to another thread, choose **Forward…**, with a line of your own if you like. They keep a link to where they came from.
 
