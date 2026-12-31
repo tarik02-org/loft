@@ -131,8 +131,9 @@ Effect.gen(function* () {
     Effect.forkScoped,
   );
   yield* tellLauncher({ _tag: "Well" });
-  const exit = Effect.andThen(Effect.logWarning("Loft did not finish closing in time and exits now"), () =>
-    process.exit(0),
+  const exit = Effect.andThen(
+    Effect.logWarning("Loft did not finish closing in time and exits now"),
+    Effect.sync(() => process.exit(0)),
   );
   // In a fiber of its own: this one is interrupted by then, and could not end a wait that takes too long.
   const stop = Effect.flatMap(Effect.forkDetach(patientStop(exit)), Fiber.join).pipe(Effect.provideContext(services));
