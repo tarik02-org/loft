@@ -18,7 +18,6 @@ import { NOT_STARTED, NOT_STOPPED, TURN } from "#/projects/turnWords.ts";
 import { firstOf } from "#/projects/threadList.ts";
 import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 import { useThread } from "#/queries/broughtThreads.ts";
-import { hasInside } from "#/finding/deleting.ts";
 import { branchNow, knownNow } from "#/queries/together.ts";
 import { useContinue, useForkThread, useStop, useUpdateThread } from "#/queries/threads.ts";
 import { snoozeOptions } from "#/waking/snooze.ts";
@@ -96,7 +95,7 @@ export interface MenuWays<Icon> {
   readonly copy: (text: string) => void;
   /** Puts it into the message that is written, if one is. */
   readonly mention: (mention: Mention) => void;
-  /** Deletes these, and asks first where others are inside. */
+  /** Deletes these, after asking. */
   readonly remove: (projects: ReadonlyArray<Project.Project>) => void;
   readonly openThread: (id: Thread.ThreadId) => void;
   /** Begins a thread in a project. */
@@ -385,7 +384,7 @@ export function useProjectEntries<Icon>(
     { ...signed(changes.keep, icons), isChecked: changes.keep.isChecked },
     "separator",
     {
-      label: hasInside([project]) ? "Delete…" : "Delete",
+      label: "Delete…",
       icon: icons.remove,
       destructive: true,
       onSelect: () => {
