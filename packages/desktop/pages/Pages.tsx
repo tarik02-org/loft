@@ -119,7 +119,6 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   if (first.onboarding !== null && where === null) {
     return (
       <WherePage
-        needsGit={first.onboarding.needsGit}
         trouble={trouble}
         onHere={() => {
           choose("here");

@@ -14,7 +14,7 @@ There is no stable release yet. Every three hours, if `master` has changed, a **
 
 ## On your own computer
 
-Get the desktop app for your Mac with Apple silicon or for Windows on x64 from the [latest nightly](https://github.com/tarik02-org/loft/releases), start it, and choose **Use this computer**. On Windows you need Git for Windows. [The first start](../guide/your-computer.md#the-desktop-app) needs a confirmation, as the app isn't signed by Apple or Microsoft.
+Get the desktop app for your Mac with Apple silicon or for Windows on x64 from the [latest nightly](https://github.com/tarik02-org/loft/releases), start it, and choose **Use this computer**. On Windows, commands run in PowerShell unless you install Git for Windows for its Bash. [The first start](../guide/your-computer.md#the-desktop-app) needs a confirmation, as the app isn't signed by Apple or Microsoft.
 
 - **It runs apart from the app**, from when you sign in to the computer. Agents continue while the app is closed, moved or deleted. It never runs as an administrator.
 - **You need no password.** The app signs you in, because it can read your files. Other users of the computer, and web pages, can't get in. To use Loft in a browser too, set a password in **Settings → Sign-in**.

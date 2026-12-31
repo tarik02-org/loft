@@ -117,7 +117,7 @@ const computer = Effect.fnUntraced(function* (broken?: string) {
 layer(NodeServices.layer, { excludeTestServices: true })((it) => {
   it.effect("is installed once, however often somebody asks for it, and has what an app brings that is newer", () =>
     Effect.gen(function* () {
-      const { app, done, lasts, program } = yield* computer();
+      const { app, done, lasts, program, fs, place } = yield* computer();
       const port = yield* freePort;
       expect(yield* (yield* app("2")).install(port)).toMatchObject({ state: "running", version: "2" });
       expect(yield* (yield* app("2")).install()).toMatchObject({
@@ -134,6 +134,14 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       yield* lasts;
       yield* (yield* app("3")).install();
       expect(yield* program).toBe("3");
+
+      // A directory stands in for the file Windows still has open for the running launcher.
+      yield* fs.makeDirectory(`${place.program}.before`);
+      yield* fs.writeFileString(`${place.program}.before/running`, "2");
+      yield* (yield* app("4")).install();
+      yield* lasts;
+      yield* (yield* app("4")).install();
+      expect(yield* program).toBe("4");
     }),
   );
 

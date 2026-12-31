@@ -47,16 +47,12 @@ const NOT_MEANT = [
   "LOFT_VERSION",
   "LOFT_WEB_DIR",
 ];
-const service = makeService(about, ({ data, env, home, programs }) =>
+const service = makeService(about, ({ data, env, home }) =>
   Effect.suspend(() => {
     for (const name of NOT_MEANT) {
       delete process.env[name];
     }
     Object.assign(process.env, env);
-    if (programs.length > 0) {
-      // Only Windows has some.
-      process.env["PATH"] = [...programs, process.env["PATH"] ?? ""].join(";");
-    }
     process.chdir(home);
     return start("launcher.mjs", data);
   }).pipe(Effect.provide(NodeServices.layer)),

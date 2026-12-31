@@ -25,14 +25,13 @@ const Choice = ({ icon: Icon, title, says, children }: ChoiceProps) => (
 );
 
 interface WherePageProps {
-  readonly needsGit: boolean;
   readonly trouble: string | undefined;
   readonly onHere: () => void;
   readonly onThere: () => void;
 }
 
 /** Asks where Loft is to run. What it means to have agents on one's own computer is said before that is chosen. */
-export function WherePage({ needsGit, trouble, onHere, onThere }: WherePageProps) {
+export function WherePage({ trouble, onHere, onThere }: WherePageProps) {
   return (
     <main className="mx-auto grid min-h-svh w-full max-w-md content-center gap-4 p-6 pt-12">
       <h1 className="text-xl font-semibold tracking-tight">Where should Loft run?</h1>
@@ -45,7 +44,6 @@ export function WherePage({ needsGit, trouble, onHere, onThere }: WherePageProps
           Agents run commands as you, without a sandbox. They can read and change all your files, and read your SSH keys
           and the key to the credentials you save in Loft. Your permission level decides when they ask you first.
         </Note>
-        {needsGit && <Note tone="quiet">Install Git for Windows, or agents can't run commands.</Note>}
         <Button onClick={onHere}>Use this computer</Button>
       </Choice>
       <Choice

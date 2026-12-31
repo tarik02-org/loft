@@ -15,12 +15,12 @@ export const replaceProgram = Effect.fn("replaceProgram")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const before = `${place.program}.before`;
-  yield* fs.remove(before, { force: true });
-  // Windows lets nobody write over a program that runs, but give it another name.
-  yield* fs.rename(place.program, before);
+  // Windows cannot replace a running launcher. If it still holds the one set aside, its successor isn't running.
+  if (yield* Effect.isSuccess(fs.remove(before, { force: true }))) {
+    yield* fs.rename(place.program, before);
+  }
   yield* fs.rename(by.program, place.program);
   yield* fs.rename(by.about, place.about);
-  // There it goes with the next one.
   yield* Effect.ignore(fs.remove(before, { force: true }));
 });
 

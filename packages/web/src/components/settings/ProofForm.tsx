@@ -3,7 +3,7 @@ import { useAuthStatus } from "@loft/client/auth/entering";
 import type { Proof } from "@loft/domain/Auth";
 import { SHOWN_HERE, useSteadyMutation } from "@loft/plugin/client/change";
 import { Button } from "@loft/ui/button";
-import { ModalForm } from "@loft/ui/dialogs";
+import { ModalForm, ModalView } from "@loft/ui/dialogs";
 import { Field } from "@loft/ui/fields";
 import { Failed } from "@loft/ui/notes";
 
@@ -26,6 +26,27 @@ export function ProofForm({ title, description, action, onProof, onSaved, onCanc
     onSuccess: onSaved,
   });
   const { data: status } = useAuthStatus();
+  const passkey =
+    status?.passkeys === true && hasPasskeys ? (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={withPasskey.isPending}
+        onClick={() => {
+          withPasskey.mutate(undefined, { failed: SHOWN_HERE });
+        }}
+      >
+        Use a passkey
+      </Button>
+    ) : undefined;
+  if (status?.hasNoPassword === true) {
+    return (
+      <ModalView title={title} description={description} onClose={onCancel} closing="Cancel" actions={passkey}>
+        {passkey === undefined && <p>Set a password in Settings → Sign-in first.</p>}
+        <Failed error={withPasskey.error} />
+      </ModalView>
+    );
+  }
   return (
     <ModalForm
       title={title}
@@ -46,20 +67,7 @@ export function ProofForm({ title, description, action, onProof, onSaved, onCanc
         required
         autoFocus
       />
-      {status?.passkeys === true && hasPasskeys && (
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={withPasskey.isPending}
-            onClick={() => {
-              withPasskey.mutate(undefined, { failed: SHOWN_HERE });
-            }}
-          >
-            Use a passkey
-          </Button>
-        </div>
-      )}
+      {passkey !== undefined && <div>{passkey}</div>}
       <Failed error={withPasskey.error} />
     </ModalForm>
   );

@@ -8,7 +8,6 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
 import type { Shown } from "./contract.ts";
-import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
@@ -36,7 +35,6 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const session = yield* ElectronSession;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
-  const app = yield* ElectronApp;
   const program = yield* ServerProgram;
   const page = yield* Ref.make(Option.none<Page>());
   const files = path.join(import.meta.dirname, "../pages");
@@ -60,7 +58,6 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
           chosen: CHOSEN[stateIn(onboarding, step)._tag],
           nth: ORDER.indexOf(step) + 1,
           of: ORDER.length,
-          needsGit: app.isWindows,
         };
   });
 

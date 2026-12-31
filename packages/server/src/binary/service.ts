@@ -12,7 +12,6 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 
-import { gitBashFolders } from "../service/gitBash.ts";
 import { makeLaunchd } from "../service/launchd.ts";
 import { Brought } from "../service/Brought.ts";
 import { layerOwnServer, OwnServer } from "../service/OwnServer.ts";
@@ -73,8 +72,6 @@ export const makeService = <StartError, StartNeeds>(
     readonly data: string;
     readonly env: Readonly<Record<string, string>>;
     readonly home: string;
-    /** Folders to look for programs in before all others. */
-    readonly programs: ReadonlyArray<string>;
   }) => Effect.Effect<void, StartError, StartNeeds>,
 ) => {
   const layer = Layer.unwrap(
@@ -215,7 +212,6 @@ export const makeService = <StartError, StartNeeds>(
       return yield* start({
         data: at.data,
         home: at.home,
-        programs: at.system === "windows" ? yield* gitBashFolders : [],
         env: {
           LOFT_SERVICE_DIR: at.root,
           LOFT_DATA_DIR: at.data,

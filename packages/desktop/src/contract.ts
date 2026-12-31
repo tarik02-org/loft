@@ -87,8 +87,6 @@ export const Shown = Schema.Struct({
       /** Which one it is, and of how many. */
       nth: Schema.Int,
       of: Schema.Int,
-      /** Whether commands need a Git of their own there. */
-      needsGit: Schema.Boolean,
     }),
   ),
 });
