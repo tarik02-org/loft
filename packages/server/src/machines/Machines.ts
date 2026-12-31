@@ -29,6 +29,10 @@ export class Machines extends Context.Service<
       by?: MachineCall,
       newId?: string,
     ) => Effect.Effect<Environment, NotFound | Rejected>;
+    /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
+    readonly inUseOnSettle: (
+      inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     /**
      * Wakes the machine if it sleeps, and keeps it awake until the scope closes, but not for longer than the settings
      * let one command. Returns once it can be worked with. Nothing for an environment that Loft did not make.

@@ -13,6 +13,8 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 
 import { Catalog } from "../catalog/Catalog.ts";
@@ -31,6 +33,7 @@ import { makeZoneRules } from "./zoneRules.ts";
 class Tried extends Schema.TaggedError<Tried>()("Tried", {}) {}
 
 export const makeProjects = Effect.fn("makeProjects")(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
   const threads = yield* ThreadStore;
@@ -132,11 +135,17 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
 
   const followTitle = (id: Project.ProjectId) => ask(store.followTitle(id));
 
+  const settlements = yield* Queue.unbounded<ReadonlyArray<Project.ProjectId>>();
+  const notify = (ids: ReadonlyArray<Project.ProjectId>) =>
+    sql.afterCommit(Effect.asVoid(Queue.offer(settlements, ids)));
+
   const settle = Effect.fnUntraced(function* (id: Project.ProjectId, settled: boolean) {
     yield* store.settle(id, settled);
     if (settled) {
       // Who is done with it does not want its agents to begin again.
-      yield* threads.cancelResumesIn(yield* store.settledIn(id));
+      const ids = yield* store.settledIn(id);
+      yield* threads.cancelResumesIn(ids);
+      yield* notify(ids);
     }
   });
 
@@ -155,6 +164,8 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const { configured, equipped, saidIn } = yield* makeEquipped();
 
   return Projects.of({
+    nextSettlement: Queue.take(settlements),
+    settledThread: (id) => notify([id]),
     list: ask(store.list),
     some: (ids) => ask(store.some(ids)),
     get,

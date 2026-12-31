@@ -35,7 +35,7 @@ You can create a sandbox from a thread: press a template in the list of environm
 
 **If too many are awake**, or the server that runs them is away, agents are told why and wait: a line above the message field says for which sandbox. Loft wakes them one after another once there is one again, and whoever asked first comes first. You never wait behind them.
 
-The next command wakes a sandbox. To keep it, choose **Keep awake** for a while or **Keep for good** in its menu. Change the times in Settings, or in its template.
+When you settle a project or its last open thread, unused sandboxes [go to sleep early](../server/sandboxes.md#when-sandboxes-sleep). The next command wakes a sandbox. To keep it, choose **Keep awake** for a while or **Keep for good** in its menu. Change the times in Settings, or in its template.
 
 **To change its size**, choose **Size…** in its menu. The dialog says what that costs before you save. Mostly nothing: programs in it keep running. It has to restart if it gets less memory than it was started with, and once for a sandbox from before this was possible. A disk can only grow. A sandbox that sleeps gets its new size when it wakes.
 

@@ -49,6 +49,9 @@ export interface BeginningWithZones extends Project.NewPlace {
 export class Projects extends Context.Service<
   Projects,
   {
+    /** Project or thread settlements, once the transaction has committed. */
+    readonly nextSettlement: Effect.Effect<ReadonlyArray<Project.ProjectId>>;
+    readonly settledThread: (projectId: Project.ProjectId) => Effect.Effect<void>;
     readonly list: Effect.Effect<ReadonlyArray<Project.Project>>;
     /** In the order of the list, without those that are gone. */
     readonly some: (ids: ReadonlyArray<Project.ProjectId>) => Effect.Effect<ReadonlyArray<Project.Project>>;

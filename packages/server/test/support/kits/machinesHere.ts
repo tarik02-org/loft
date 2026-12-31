@@ -132,6 +132,7 @@ const setUpHere = (
         }),
     }),
     Layer.mock(Projects, {
+      nextSettlement: Effect.never,
       make: ({ name, zoneId = [...zones.keys()][0], settings: own }) =>
         Effect.sync(() => {
           const project = projectOf(crypto.randomUUID(), {

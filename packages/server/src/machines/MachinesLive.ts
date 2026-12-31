@@ -42,6 +42,7 @@ import { makeMachineQueue } from "./machineQueue.ts";
 import type { StillWaits } from "./machineQueue.ts";
 import { isTooMuch, makeRenewing } from "./renewing.ts";
 import { makeResizing } from "./resizing.ts";
+import { makeRestOnSettle } from "./restOnSettle.ts";
 import { restOf } from "./retention.ts";
 import { checkRoom } from "./room.ts";
 import { MachineTemplates } from "./MachineTemplates.ts";
@@ -489,6 +490,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
     }),
+    inUseOnSettle: yield* makeRestOnSettle(holds, keeper.stir),
     touch: holds.touch,
     slept: (environment) =>
       isMade(environment)

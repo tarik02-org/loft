@@ -78,7 +78,7 @@ export const makeUpdate = Effect.gen(function* () {
     if (change.settled !== undefined) {
       yield* ask(store.settle(id, change.settled));
       // It would rest on in a project that is settled.
-      yield* change.settled ? Effect.void : projects.comeBack(id);
+      yield* change.settled ? projects.settledThread(before.projectId) : projects.comeBack(id);
     }
     if (change.level !== undefined) {
       yield* ask(store.setLevel(id, change.level, by === "person"));

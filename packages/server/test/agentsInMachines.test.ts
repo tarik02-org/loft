@@ -2,9 +2,10 @@
 import { CallId } from "@loft/domain/CallId";
 import { OWN_STORE } from "@loft/domain/Credential";
 import type { Environment } from "@loft/domain/Environment";
-import { waitUntil } from "@loft/domain/testing/waiting";
+import { stays, waitUntil } from "@loft/domain/testing/waiting";
 import { onlyIn } from "@loft/domain/Zones";
 import { expect, layer } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
@@ -56,6 +57,89 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       Effect.map(say(created.id, call("bash", { command, credentials })), resultOf);
     return { thread: created, box, zoneId, output };
   });
+
+  it.effect("archives a sandbox on settling a project without threads if its provider keeps nothing", () =>
+    Effect.gen(function* () {
+      const of = yield* folders({ suspend: false, keepsDisk: false });
+      yield* bringProvider(of);
+      const { projectId, box } = yield* awake(of);
+      yield* (yield* Projects).update(projectId, { settled: true });
+      expect(yield* arrived(box.id, "archived")).toMatchObject({ state: "archived" });
+    }),
+  );
+
+  it.effect("sleeps a sandbox attached to the settled thread and wakes it on use after reopening", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { id: zoneId } = yield* zone;
+      const { id: templateId } = yield* template(of, [zoneId]);
+      const { id, projectId } = yield* thread([], null, zoneId);
+      const machines = yield* Machines;
+      const box = yield* machines.create({ templateId, projectId, threadId: id });
+      yield* arrived(box.id, "hot");
+      const threads = yield* Threads;
+      yield* threads.update(id, { settled: true });
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      yield* threads.update(id, { settled: false });
+      yield* machines.use(box);
+      expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot" });
+    }),
+  );
+
+  it.effect("leaves a project sandbox awake until the last thread settles", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { thread: first, box } = yield* workplace(of);
+      const threads = yield* Threads;
+      const other = yield* threads.start({
+        place: { projectId: first.projectId },
+        model: ModelId.make("demo/echo"),
+        effort: null,
+        message: { text: "test", attachmentIds: [] },
+      });
+      yield* (yield* AgentRunner).wake(other.id);
+      yield* settled(other.id, 0);
+      yield* threads.update(first.id, { settled: true });
+      expect(yield* machine(box.id).pipe(stays((one) => one?.wanted === "hot"))).toMatchObject({ wanted: "hot" });
+      yield* threads.update(other.id, { settled: true });
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+    }),
+  );
+
+  it.effect("sleeps only the unheld sandboxes of a settled project that no other project needs", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const { thread: first, box, zoneId } = yield* workplace(of);
+      const { projectId } = first;
+      const machines = yield* Machines;
+      const { id: templateId } = yield* template(of, [zoneId]);
+      const make = Effect.gen(function* () {
+        const made = yield* machines.create({ templateId, projectId });
+        yield* arrived(made.id, "hot");
+        return made;
+      });
+      const shared = yield* make;
+      yield* machines.update(shared.id, { kept: true });
+      const other = yield* thread([shared]);
+      const held = yield* make;
+      yield* machines.update(held.id, { heldUntil: (yield* Clock.currentTimeMillis) + 60_000 });
+      yield* machines.use(box);
+      const plugin = yield* make;
+      yield* machines.inUseOnSettle(Effect.succeed([plugin.id]));
+      const free = yield* make;
+      const projects = yield* Projects;
+      yield* projects.update(projectId, { settled: true });
+      expect(yield* arrived(free.id, "cold")).toMatchObject({ state: "cold" });
+      for (const { id } of [shared, held, box, plugin]) {
+        expect(yield* machine(id)).toMatchObject({ wanted: "hot" });
+      }
+      yield* projects.update(other.projectId, { settled: true });
+      expect(yield* arrived(shared.id, "cold")).toMatchObject({ state: "cold" });
+    }),
+  );
 
   it.effect("hears once that a folder of its project is not one that is kept, and hears nothing of others", () =>
     Effect.gen(function* () {

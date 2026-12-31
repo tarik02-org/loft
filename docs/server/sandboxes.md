@@ -75,6 +75,10 @@ A few things are different from Linux:
 - Windows reserves all of a sandbox's memory when it starts, even if the sandbox uses little. So more memory for a sandbox means a restart.
 - A larger disk means a restart, too.
 
+## When sandboxes sleep
+
+When you settle a project or its last open thread, Loft puts its sandboxes to sleep without waiting for the idle timeout. It skips any that another open project still uses, that have a running command, terminal or open portal, or that you keep awake.
+
 ## Templates
 
 A template says what a sandbox is made from. Create one on the page **Environments**:
