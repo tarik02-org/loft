@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as Binaries from "./Binaries.ts";
+import * as Processes from "./Processes.ts";
 import * as Repository from "./Repository.ts";
 
 /** The arguments of `docker` with which the images with these digests become one, for each kind of machine its own. */
@@ -21,6 +21,6 @@ export const join = Effect.fn("Image.join")(function* (folder: string, tags: Rea
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const image = `ghcr.io/${Repository.imageName(yield* Repository.config)}`;
   const args = joining(image, (yield* fs.readDirectory(folder)).toSorted(), tags);
-  const exitCode = yield* spawner.exitCode(ChildProcess.make("docker", args, { stdout: "inherit", stderr: "inherit" }));
-  return exitCode === 0 ? undefined : yield* new Binaries.ProgramFailed({ program: "docker", exitCode });
+  const docker = ChildProcess.make("docker", args, Processes.inheritStdio);
+  yield* spawner.spawn(docker).pipe(Processes.checked(docker.command), Effect.scoped);
 });

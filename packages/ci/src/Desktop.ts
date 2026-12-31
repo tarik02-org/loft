@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as Binaries from "./Binaries.ts";
+import * as Processes from "./Processes.ts";
 
 export const PLATFORMS = ["mac", "win"] as const;
 type Platform = (typeof PLATFORMS)[number];
@@ -25,29 +25,20 @@ export class PackageBroken extends Schema.TaggedError<PackageBroken>()("PackageB
     return `The package of the desktop app is broken: ${this.description}`;
   }
 }
-const broken = (description: string) => new PackageBroken({ description });
-
-const checked = (program: string) =>
-  Effect.flatMap(({ exitCode }: ChildProcessSpawner.ChildProcessHandle) =>
-    Effect.filterOrFail(
-      exitCode,
-      (code) => code === 0,
-      (code) => broken(`${program} ended with ${code}`),
-    ),
-  );
+const packageBroken = (description: string) => new PackageBroken({ description });
 
 /** Whether a package has a program in it, where there was one to take along. */
 const hasBrought = Effect.fnUntraced(function* (built: string, packed: string) {
   const fs = yield* FileSystem.FileSystem;
   if ((yield* fs.exists(built)) && !(yield* fs.exists(packed))) {
-    return yield* broken(`${built} is not in it`);
+    return yield* packageBroken(`${built} is not in it`);
   }
 });
 
 /** Electron has the terms of Chromium beside itself. They have to go along, and the shell opens them there. */
 const hasChromiumLicenses = Effect.fnUntraced(function* (folder: string) {
   if (!(yield* (yield* FileSystem.FileSystem).exists(`${folder}/LICENSES.chromium.html`))) {
-    return yield* broken("the licenses of Chromium are not in it");
+    return yield* packageBroken("the licenses of Chromium are not in it");
   }
 });
 
@@ -66,18 +57,20 @@ const checkMac = Effect.fn("Desktop.checkMac")(function* (signed: string, archiv
   const folder = yield* fs.makeTempDirectoryScoped({ prefix: "loft-desktop-" });
   yield* Effect.tryPromise({
     try: () => extract(archive, { dir: folder }),
-    catch: (cause) => broken(`${archive} cannot be unpacked: ${String(cause)}`),
+    catch: (cause) => packageBroken(`${archive} cannot be unpacked: ${String(cause)}`),
   });
   const app = path.join(folder, path.basename(signed));
   const compared = yield* spawner.string(ChildProcess.make("rcodesign", ["diff-signatures", signed, app]));
   const others = compared.split("\n").filter((line) => /^[+-]/.test(line));
   if (others.length > 0) {
-    return yield* broken(`what comes out of the archive is not what was signed:\n${others.slice(0, 20).join("\n")}`);
+    return yield* packageBroken(
+      `what comes out of the archive is not what was signed:\n${others.slice(0, 20).join("\n")}`,
+    );
   }
   for (const program of ["Contents/MacOS/Loft", LINK_IN, SERVER_IN]) {
     const file = path.join(app, program);
     if ((yield* fs.exists(file)) && ((yield* fs.stat(file)).mode & 0o111) !== 0o111) {
-      return yield* broken(`${program} cannot be started`);
+      return yield* packageBroken(`${program} cannot be started`);
     }
   }
 }, Effect.scoped);
@@ -87,7 +80,7 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const folder = path.join(DESKTOP, "release/mac-arm64");
-  const options = { ...Binaries.INHERIT_OUTPUT, cwd: folder };
+  const options = { ...Processes.inheritStdio, cwd: folder };
   const link = path.resolve(folder, "Loft.app", LINK_IN);
   const server = path.resolve(folder, "Loft.app", SERVER_IN);
   yield* hasBrought(`${LINKS}/loft-cli-macos-arm64`, link);
@@ -95,21 +88,21 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   yield* hasChromiumLicenses(path.join(folder, "Loft.app/Contents/Resources"));
   // Whoever builds may keep its files for itself. What can be started stays so, which artifacts of GitHub forget.
   const permissions = ChildProcess.make("chmod", ["-R", "u=rwX,go=rX", "Loft.app"], options);
-  yield* spawner.spawn(permissions).pipe(checked(permissions.command), Effect.scoped);
+  yield* spawner.spawn(permissions).pipe(Processes.checked(permissions.command), Effect.scoped);
   const fs = yield* FileSystem.FileSystem;
   for (const program of [link, server]) {
     if (yield* fs.exists(program)) {
-      const executable = ChildProcess.make("chmod", ["755", program], Binaries.INHERIT_OUTPUT);
-      yield* spawner.spawn(executable).pipe(checked(executable.command), Effect.scoped);
+      const executable = ChildProcess.make("chmod", ["755", program], Processes.inheritStdio);
+      yield* spawner.spawn(executable).pipe(Processes.checked(executable.command), Effect.scoped);
     }
   }
   // Loft Link, the server and all else in it that has a signature too, each with one of its own.
   const sign = ChildProcess.make("rcodesign", ["sign", "Loft.app"], options);
-  yield* spawner.spawn(sign).pipe(checked(sign.command), Effect.scoped);
+  yield* spawner.spawn(sign).pipe(Processes.checked(sign.command), Effect.scoped);
   const archive = path.join(out, `Loft-${version}-mac-arm64.zip`);
   // That of electron-builder has files in place of the links of frameworks, if it is made on Linux.
   const zip = ChildProcess.make("zip", ["-qry", path.resolve(archive), "Loft.app"], options);
-  yield* spawner.spawn(zip).pipe(checked(zip.command), Effect.scoped);
+  yield* spawner.spawn(zip).pipe(Processes.checked(zip.command), Effect.scoped);
   yield* checkMac(path.join(folder, "Loft.app"), archive);
 });
 
@@ -125,22 +118,25 @@ const finishWindows = Effect.fnUntraced(function* (version: string, out: string)
 });
 
 /** Makes the package of the desktop app for a system, from what `pnpm --dir packages/desktop build` has left. */
-export const make = Effect.fn("Desktop.make")(function* (platform: Platform, version: string, out: string) {
-  yield* (yield* FileSystem.FileSystem).makeDirectory(out, { recursive: true });
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const pack = ChildProcess.make(
-    "pnpm",
-    [
-      "--dir",
-      DESKTOP,
-      "package",
-      ...(platform === "mac" ? ["--mac", "--arm64", "--dir"] : ["--win", "--x64"]),
-      "--publish",
-      "never",
-      `--config.extraMetadata.version=${version}`,
-    ],
-    Binaries.INHERIT_OUTPUT,
-  );
-  yield* spawner.spawn(pack).pipe(checked(pack.command), Effect.scoped);
-  yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
-});
+export const make = Effect.fn("Desktop.make")(
+  function* (platform: Platform, version: string, out: string) {
+    yield* (yield* FileSystem.FileSystem).makeDirectory(out, { recursive: true });
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const pack = ChildProcess.make(
+      "pnpm",
+      [
+        "--dir",
+        DESKTOP,
+        "package",
+        ...(platform === "mac" ? ["--mac", "--arm64", "--dir"] : ["--win", "--x64"]),
+        "--publish",
+        "never",
+        `--config.extraMetadata.version=${version}`,
+      ],
+      Processes.inheritStdio,
+    );
+    yield* spawner.spawn(pack).pipe(Processes.checked(pack.command), Effect.scoped);
+    yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
+  },
+  Effect.catchTag("ProgramFailed", ({ message }) => packageBroken(message)),
+);

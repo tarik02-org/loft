@@ -10,7 +10,7 @@ import * as Zip from "effect/encoding/Zip";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-export const INHERIT_OUTPUT = { stdout: "inherit", stderr: "inherit" } as const;
+import * as Processes from "./Processes.ts";
 
 /** The terms of Loft, and of what others wrote in it. */
 const TERMS = ["LICENSE", "THIRD_PARTY_NOTICES.md"];
@@ -30,24 +30,6 @@ const encodeReleased = Schema.encodeEffect(
     }),
   ),
 );
-
-export class ProgramFailed extends Schema.TaggedError<ProgramFailed>()("ProgramFailed", {
-  program: Schema.String,
-  exitCode: Schema.Finite,
-}) {
-  override get message(): string {
-    return `${this.program} ended with ${this.exitCode}`;
-  }
-}
-
-const checked = (program: string) =>
-  Effect.flatMap(({ exitCode }: ChildProcessSpawner.ChildProcessHandle) =>
-    Effect.filterOrFail(
-      exitCode,
-      (code) => code === 0,
-      (code) => new ProgramFailed({ program, exitCode: code }),
-    ),
-  );
 
 /** What the archive of each is called: by what `uname -sm` says there, so that one line gets the right one everywhere. */
 const ARCHIVES: Readonly<Record<string, string>> = {
@@ -119,12 +101,12 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
         yield* fs.chmod(path.join(folder, "loft"), 0o755);
         if (name.includes("darwin")) {
           // With no certificate, as the desktop app: Macs with Apple's chips start nothing without a signature.
-          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], INHERIT_OUTPUT);
-          yield* spawner.spawn(sign).pipe(checked(sign.command), Effect.scoped);
+          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], Processes.inheritStdio);
+          yield* spawner.spawn(sign).pipe(Processes.checked(sign.command), Effect.scoped);
         }
         yield* Effect.forEach(TERMS, (terms) => fs.copyFile(path.join(dist, "loft", terms), path.join(folder, terms)));
-        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], INHERIT_OUTPUT);
-        yield* spawner.spawn(tar).pipe(checked(tar.command), Effect.scoped);
+        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], Processes.inheritStdio);
+        yield* spawner.spawn(tar).pipe(Processes.checked(tar.command), Effect.scoped);
       }),
     );
   }

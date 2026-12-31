@@ -7,6 +7,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as Processes from "./Processes.ts";
+
 /** A server that was tried does not do what it has to. */
 export class ServerBroken extends Schema.TaggedError<ServerBroken>()("ServerBroken", { description: Schema.String }) {
   override get message(): string {
@@ -30,7 +32,7 @@ export const tryOut = Effect.fn("Server.tryOut")(function* (program: string, arg
   const port = yield* freePort;
   const env = { LOFT_PORT: String(port) };
   const server = yield* spawner.spawn(
-    ChildProcess.make(program, args, { env, extendEnv: true, stdout: "inherit", stderr: "inherit" }),
+    ChildProcess.make(program, args, { ...Processes.inheritStdio, env, extendEnv: true }),
   );
   const at = `http://127.0.0.1:${port}`;
   const ended = Effect.flatMap(server.exitCode, (code) =>
