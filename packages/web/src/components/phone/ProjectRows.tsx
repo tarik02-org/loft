@@ -129,62 +129,62 @@ export function BranchRows({
   return (
     <>
       {!isAbove && (
-        <div className="relative">
-          <PhoneRow
-            name={ofProject(id)}
-            isLeaving={branch.ending?._tag === "Leaving"}
-            title={name}
-            isProject={branch.isProject}
-            speaksFor={alone?.id}
-            to={
-              lead !== undefined
-                ? toThread({ id: lead })
-                : {
-                    to: isEmpty(branch) ? "/projects/$projectId/about" : "/projects/$projectId",
-                    params: { projectId: id },
-                    search: {},
-                  }
-            }
-            mark={canFold ? undefined : <Sign stand={own} />}
-            after={canFold && <Sign stand={own} />}
-            time={isSnoozed ? wakeTime(project.snoozedUntil ?? now, now) : Elapsed.since(updatedAt, now)}
-            isPressing={isPressing(own)}
-            entries={entries}
-            quick={quick}
-            card={alone === undefined ? cardOfProject(project) : cardOfThread(alone)}
-            swipe={swipe}
-            aside={alone !== undefined && <PluginMarks thread={alone} project={project} />}
-            below={
-              <>
-                {isApart && within.length > 0 && <span className={GIVES_WAY}>{pathOf(within)}</span>}
-                <SaidOf end={branch} />
-                {own !== undefined && own.state !== "working" && own.state !== "finished" && (
-                  <span className={cn("min-w-0 truncate", own.state === "needsYou" && "text-warning-foreground")}>
-                    {standWords(own, now)}
-                  </span>
-                )}
-                {threads.length > 1 && <span className="shrink-0">{threads.length} threads</span>}
-                {alone !== undefined && <WorksWith thread={alone} project={project} />}
-              </>
-            }
-          />
-          {canFold && (
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-label={`${isOpen ? "Fold" : "Unfold"} ${name}${below?.state === "needsYou" ? ". Something there needs you" : ""}`}
-              className="absolute inset-y-0 start-0 flex w-9 cursor-pointer items-start justify-center rounded-(--control-radius) pt-3 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              onClick={() => {
-                setFolds((current) => ({ ...current, [id]: !isOpen }));
-              }}
-            >
-              <span className="relative -mt-1 flex size-6 items-center justify-center">
-                <FoldChevron isOpen={isOpen} className="size-4" />
-                {isPressing(below) && <ButtonDot tone={below?.state === "needsYou" ? "asks" : "new"} />}
-              </span>
-            </button>
-          )}
-        </div>
+        <PhoneRow
+          name={ofProject(id)}
+          isLeaving={branch.ending?._tag === "Leaving"}
+          title={name}
+          isProject={branch.isProject}
+          speaksFor={alone?.id}
+          to={
+            lead !== undefined
+              ? toThread({ id: lead })
+              : {
+                  to: isEmpty(branch) ? "/projects/$projectId/about" : "/projects/$projectId",
+                  params: { projectId: id },
+                  search: {},
+                }
+          }
+          mark={canFold ? undefined : <Sign stand={own} />}
+          fold={
+            canFold && (
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={`${isOpen ? "Fold" : "Unfold"} ${name}${below?.state === "needsYou" ? ". Something there needs you" : ""}`}
+                className="absolute inset-y-0 start-0 flex w-9 cursor-pointer items-start justify-center rounded-(--control-radius) pt-3 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                onClick={() => {
+                  setFolds((current) => ({ ...current, [id]: !isOpen }));
+                }}
+              >
+                <span className="relative -mt-1 flex size-6 items-center justify-center">
+                  <FoldChevron isOpen={isOpen} className="size-4" />
+                  {isPressing(below) && <ButtonDot tone={below?.state === "needsYou" ? "asks" : "new"} />}
+                </span>
+              </button>
+            )
+          }
+          after={canFold && <Sign stand={own} />}
+          time={isSnoozed ? wakeTime(project.snoozedUntil ?? now, now) : Elapsed.since(updatedAt, now)}
+          isPressing={isPressing(own)}
+          entries={entries}
+          quick={quick}
+          card={alone === undefined ? cardOfProject(project) : cardOfThread(alone)}
+          swipe={swipe}
+          aside={alone !== undefined && <PluginMarks thread={alone} project={project} />}
+          below={
+            <>
+              {isApart && within.length > 0 && <span className={GIVES_WAY}>{pathOf(within)}</span>}
+              <SaidOf end={branch} />
+              {own !== undefined && own.state !== "working" && own.state !== "finished" && (
+                <span className={cn("min-w-0 truncate", own.state === "needsYou" && "text-warning-foreground")}>
+                  {standWords(own, now)}
+                </span>
+              )}
+              {threads.length > 1 && <span className="shrink-0">{threads.length} threads</span>}
+              {alone !== undefined && <WorksWith thread={alone} project={project} />}
+            </>
+          }
+        />
       )}
       <Fold open={canFold ? isOpen : drafts.length > 0}>
         <div className="ms-4 border-s border-edge ps-1">

@@ -3,7 +3,7 @@ import { DndContext, MeasuringStrategy, useDraggable, useDroppable } from "@dnd-
 import type { CollisionDetection, DragMoveEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { mentionOfRow } from "@loft/client/message/mentionable";
-import { knownNow } from "@loft/client/queries/together";
+import { branchNow, knownNow } from "@loft/client/queries/together";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
 import { Fold } from "@loft/ui/Fold";
@@ -112,16 +112,15 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
     return found.collisions;
   };
   const onDragStart = ({ active, activatorEvent: { target } }: DragStartEvent) => {
-    const known = knownNow();
-    const mention = mentionOfRow(known, String(active.id));
+    const branch = isId(active.id) ? branchNow(active.id) : undefined;
     const handle = target instanceof Element ? target.closest("[data-drag-handle]") : null;
-    carrier.current = mention && makeCarrier(mention);
+    carrier.current = branch && makeCarrier(mentionOfRow(branch));
     setIsBeside(false);
     setIsTaken(false);
     last.current = {};
     setDragged({
       id: String(active.id),
-      project: known.projects.find(({ id }) => id === active.id),
+      project: branch?.project,
       home: handle?.getBoundingClientRect(),
       hasLeft: false,
       seenTo: list.current === null ? undefined : list.current.scrollTop + list.current.clientHeight,

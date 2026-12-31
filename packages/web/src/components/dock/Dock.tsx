@@ -23,6 +23,7 @@ import { HomeBeside } from "#/components/home/Home.tsx";
 import { ProjectHead } from "#/components/dock/ProjectHead.tsx";
 import { CornerButtons } from "#/components/dock/CornerButtons.tsx";
 import { Maximize, OutOfSight } from "#/components/dock/OutOfSight.tsx";
+import { ThreadsButton } from "#/components/phone/ThreadsButton.tsx";
 import { TabOnPhone } from "#/components/phone/TabHead.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { PluginCompanions } from "#/components/plugins/PluginCompanions.tsx";
@@ -122,9 +123,15 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
   return (
     <InDock dock={dock}>
       <div className="flex size-full flex-col overflow-y-auto overscroll-contain">
-        <div className="h-(--strip-height) shrink-0 empty:hidden max-md:hidden">
-          <ProjectHead dock={dock} group={undefined} />
-        </div>
+        {useIsPhone() ? (
+          <header className="flex h-(--strip-height) shrink-0 items-center ps-13">
+            <ThreadsButton />
+          </header>
+        ) : (
+          <div className="h-(--strip-height) shrink-0 empty:hidden">
+            <ProjectHead dock={dock} group={undefined} />
+          </div>
+        )}
         <HomeBeside
           id={id}
           project={project}
@@ -260,7 +267,6 @@ function ArrangedDock({
     },
   });
   useAddress(dock, { project, threadId, draft, file });
-  // Those that are settled are under "+", and all others in the sidebar.
   const isBringing = useBringOfProject(project.id);
   useThreadTabs(isBringing ? undefined : dock, project.id, threadId);
   useClosedShells(dock, project.id);

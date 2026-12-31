@@ -34,6 +34,7 @@ interface PhoneRowProps {
   readonly to: Pick<LinkProps, "to" | "params" | "search">;
   /** In the room before the title. */
   readonly mark?: ReactNode;
+  readonly fold?: ReactNode;
   readonly isProject?: boolean;
   /** Behind the title, where that room is taken. */
   readonly after?: ReactNode;
@@ -60,6 +61,7 @@ export function PhoneRow({
   speaksFor,
   to,
   mark,
+  fold,
   isProject = false,
   after,
   time,
@@ -102,7 +104,16 @@ export function PhoneRow({
   );
   return (
     <Holding name={name} title={title} entries={entries} quick={quick} card={card}>
-      {(open) => (swipe === undefined ? row : <SwipeRow {...swipe(open)}>{row}</SwipeRow>)}
+      {(open) =>
+        swipe === undefined ? (
+          row
+        ) : (
+          <SwipeRow {...swipe(open)}>
+            {row}
+            {fold}
+          </SwipeRow>
+        )
+      }
     </Holding>
   );
 }

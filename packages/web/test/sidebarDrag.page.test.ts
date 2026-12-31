@@ -143,18 +143,15 @@ it("leaves the first row alone until it is taken away from where it is", async (
 it("hands a row to a message, and moves nothing in the sidebar by that", async () => {
   const atRest = shown();
   const told = pinnedNow().length;
-  const dropped: Array<string> = [];
-  field()?.addEventListener("drop", (event) => {
-    if (event instanceof DragEvent) {
-      dropped.push(event.dataTransfer?.getData("text/plain") ?? "");
-    }
-  });
   await take(app, "tides");
   moveTo(FIELD.left, FIELD.top + 50);
   await listIs(atRest);
   letGo(FIELD.left, FIELD.top + 50);
   await listIs(atRest);
-  expect(dropped).toEqual(["tides"]);
+  await app.until("it in the message", () => app.written().includes("tides"));
+  app.send();
+  await app.until("the message", () => app.server.asked("threads.send").length === 1);
+  expect(app.server.asked("threads.send")[0]?.message.text.trim()).toBe("[@tides](loft:thread/tides)");
   expect(pinnedNow()).toHaveLength(told);
 });
 

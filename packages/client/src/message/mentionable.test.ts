@@ -9,6 +9,7 @@ import { expect, it } from "vite-plus/test";
 
 import { canMention, isCalledSo, mentionOfRow, suggested } from "#/message/mentionable.ts";
 import { projectOf, threadOf } from "@loft/domain/testing/threads";
+import { treesOf } from "#/projects/threadList.ts";
 import { onlyIn } from "@loft/domain/Zones";
 
 const [WORK, HOME] = [ZoneId.make("work"), ZoneId.make("home")];
@@ -38,9 +39,13 @@ const at = (id: string): Mention => ({ kind: "thread", label: "", id });
 const project = (id: string): Mention => ({ kind: "project", label: "", id });
 
 it("speaks of a row by its kind and its name", () => {
-  expect(mentionOfRow(known, "garden")).toEqual({ kind: "project", id: "garden", label: "Garden" });
-  expect(mentionOfRow(known, "roses")).toEqual({ kind: "thread", id: "roses", label: "Roses" });
-  expect(mentionOfRow(known, "gone")).toBeUndefined();
+  const { open } = treesOf({ ...known, settings: {} }, 1);
+  expect(open.map(mentionOfRow)).toEqual(
+    expect.arrayContaining([
+      { kind: "project", id: "notes", label: "Notes" },
+      { kind: "thread", id: "roses", label: "Roses" },
+    ]),
+  );
 });
 
 it("lets a message speak of what is in its zone", () => {

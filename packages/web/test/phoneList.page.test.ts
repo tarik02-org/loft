@@ -285,3 +285,31 @@ it("has the card of a thread above the menu of a row that is held", async () => 
   await app.until("what was said last", () => sheet()?.textContent.includes("High water is at six.") === true);
   expect(sheet()?.textContent).toContain("Snooze");
 });
+
+it("draws the fold button aside with the row, clear of Settle", async () => {
+  draw("piers", 90);
+  await app.button("Settle");
+  const moved = row("piers")?.closest<HTMLElement>("[style*=translate]");
+  expect(moved?.style.translate).toBe("76px");
+  expect(moved?.querySelector("[aria-label='Fold piers']")).toBeTruthy();
+});
+
+it("reaches settled threads even with no tabs open", async () => {
+  app.fork("ferries");
+  app.close("ferries");
+  app.close("fork-of-ferries");
+  await app.until("the project", () => row("ferries")?.getAttribute("href")?.startsWith("/projects/") === true);
+  const before = app.server.asked("threads.update").length;
+  await app.touch("ferries");
+  await app.touch("All threads of ferries");
+  await app.until("the list in a sheet", () => sheet()?.getAttribute("aria-label") === "All threads of ferries");
+  await app.touch("2 settled");
+  await app.touch("Fork of ferries");
+  await app.comesTo("Fork of ferries");
+  expect(
+    app.server
+      .asked("threads.update")
+      .slice(before)
+      .some(({ settled }) => settled === false),
+  ).toBe(false);
+});
