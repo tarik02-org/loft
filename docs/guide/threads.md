@@ -18,6 +18,8 @@ You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.m
 
 **Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
 
+**Videos** play right in the thread. Use the player to go full screen, or the arrow below it to download the file if your browser can't play it.
+
 **Commands** such as `/model`, `/level`, `/compact`, `/fork` and `/add` are carried out by Loft, and the agent never sees them. Files in `.claude/commands` and `.opencode/commands` of your project's folders are listed too: their text is sent as your message.
 
 **While the agent works**, a message you send reaches it between two steps. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
