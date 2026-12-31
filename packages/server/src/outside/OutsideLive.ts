@@ -380,7 +380,8 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
         );
       }),
 
-    tell: Effect.fn("Outside.tell")(function* (who, id, text, { newId, wake = true } = {}) {
+    tell: Effect.fn("Outside.tell")(function* (who, id, text, options) {
+      const { newId, wake = true } = options ?? {};
       yield* mustBeShort(text);
       yield* mustAct(who, (yield* threadOf(who, id)).projectId);
       // Whoever wrote may be gone once it is stored, and it is answered all the same.
