@@ -118,8 +118,7 @@ export function cardWord(card: OnCard): Words | undefined {
       : undefined;
   }
   const note = own(answer.note ?? "");
-  return {
-    text: `${answer.longer === undefined ? "no" : "never"}${note === "" ? "" : `. What to do instead: ${note}`}`,
-    answering: askedOn(card),
-  };
+  const declined = answer.longer === undefined ? "no" : "never";
+  const answering = askedOn(card);
+  return note === "" ? { text: declined, answering } : { declined, text: note, answering };
 }
