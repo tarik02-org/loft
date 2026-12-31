@@ -67,9 +67,11 @@ export const MostSize = Schema.Struct({
 });
 export type MostSize = typeof MostSize.Type;
 const SIZE_PARTS = ["cpus", "memoryMb", "diskGb"] as const satisfies ReadonlyArray<keyof MachineSize>;
-/** Whether all that changes of a size is within what somebody has said. What they said nothing of is not. */
+/** Whether all that changes of a size grows within what somebody has said. What they said nothing of does not. */
 export const isChangeWithin = (before: MachineSize, after: MachineSize, most: MostSize = {}): boolean =>
-  SIZE_PARTS.every((part) => after[part] === before[part] || after[part] <= (most[part] ?? 0));
+  SIZE_PARTS.every(
+    (part) => after[part] === before[part] || (after[part] > before[part] && after[part] <= (most[part] ?? 0)),
+  );
 /** What may be no more than this, and is more already. */
 export const partsOver = (size: MachineSize, most: MostSize = {}): ReadonlyArray<keyof MachineSize> =>
   SIZE_PARTS.filter((part) => size[part] > (most[part] ?? Infinity));

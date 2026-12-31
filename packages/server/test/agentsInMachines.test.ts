@@ -187,6 +187,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
           return asked.ask._tag === "Approval" ? asked.ask.action.detail : undefined;
         });
         expect(yield* declined({ memory_gb: 5 })).toContain("memory 4 → 5 GB");
+        expect(yield* declined({ memory_gb: 2 })).toContain("memory 4 → 2 GB");
         expect(yield* declined({ memory_gb: 3, disk_gb: 64 })).toContain("disk 32 → 64 GB");
         expect(yield* declined({ cpus: 2 })).toContain("with a restart");
         yield* templates.update(templateId, { ...said, folders: ["~/data"], growsTo: { cpus: 4, memoryMb: 4096 } });

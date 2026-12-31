@@ -287,6 +287,60 @@ describe("GitHub", () => {
 
   const releases = `${api}/repos/acme/widget/releases`;
   const uploads = "https://uploads.github.test/9";
+  it.effect("lists only published nightly tags, newest first across pages", () => {
+    const newest = "v0.1.0-nightly.20261226.0012345";
+    const older = "v0.1.0-nightly.20261226.fffffff";
+    const release = { draft: false, prerelease: true, published_at: "2026-12-26T14:00:00Z" };
+    const { layer } = gitHubOver({
+      [`GET ${releases}?per_page=100`]: () =>
+        Response.json(
+          [
+            { ...release, tag_name: "nightly" },
+            { ...release, tag_name: "pr-1" },
+            { ...release, tag_name: "v0.1.0-nightly.20261225.1234567-mine" },
+            { ...release, tag_name: "v0.1.0" },
+            { ...release, tag_name: newest, draft: true, published_at: null },
+            { ...release, tag_name: older, prerelease: false },
+            { ...release, tag_name: older, published_at: "2026-12-26T10:00:00Z" },
+          ],
+          { headers: { link: `<${releases}?per_page=100&page=2>; rel="next"` } },
+        ),
+      [`GET ${releases}?per_page=100&page=2`]: () => Response.json([{ ...release, tag_name: newest }]),
+    });
+    return Effect.gen(function* () {
+      const github = yield* GitHub.GitHub;
+      expect(yield* github.nightlies).toEqual([newest, older]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("targets the tested commit, not master at publication time, and never makes a nightly latest", () => {
+    const tag = "v0.1.0-nightly.20261226.c0ffee1";
+    const commit = "c0ffee1".padEnd(40, "0");
+    const sent: Array<Schema.Json | undefined> = [];
+    const { layer } = gitHubOver({
+      [`GET ${releases}?per_page=100`]: () => Response.json([{ tag_name: tag, id: 7, draft: true, prerelease: true }]),
+      [`DELETE ${releases}/7`]: () => new Response(null, { status: 204 }),
+      [`POST ${releases}`]: (body) => {
+        sent.push(body);
+        return Response.json({ id: 8, upload_url: uploads }, { status: 201 });
+      },
+      [`POST ${uploads}?name=bundle.json.sig`]: () => new Response(null, { status: 201 }),
+      [`PATCH ${releases}/8`]: (body) => {
+        sent.push(body);
+        return Response.json({});
+      },
+    });
+    return Effect.gen(function* () {
+      const github = yield* GitHub.GitHub;
+      const draft = yield* github.draftNightly(tag, commit, "Notes", [file("bundle.json.sig")]);
+      expect(sent).toMatchObject([
+        { tag_name: tag, target_commitish: commit, body: "Notes", prerelease: true, draft: true },
+      ]);
+      yield* github.publishNightly(draft);
+      expect(sent[1]).toMatchObject({ draft: false, make_latest: "false" });
+    }).pipe(Effect.provide(layer));
+  });
+
   const NIGHTLY = "Nightly (0.2.0)";
   /** The prerelease `nightly` with these files, if it is there, and what everybody finds in it after each request. */
   const nightlyWith = (names: ReadonlyArray<string> | undefined, { mayTag = true, loses = "" } = {}) => {

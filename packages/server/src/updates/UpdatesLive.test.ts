@@ -42,7 +42,9 @@ import { makeSuccessor } from "./SuccessorLive.ts";
 import { makeUpdates } from "./UpdatesLive.ts";
 
 const API = "https://api.github.com/repos/tarik02-org/loft/releases";
-const NIGHTLY = `${API}/tags/nightly`;
+const NIGHTLY = `${API}?per_page=100`;
+const TAG = "v0.1.0-nightly.20261226.1234567";
+const download = `https://github.com/tarik02-org/loft/releases/download/${TAG}`;
 const REF = CredentialRef.make("loft/github");
 const at = (hour: number) => DateTime.makeUnsafe(`2026-12-26T${hour}:00:00Z`);
 
@@ -154,7 +156,23 @@ const machineWith = Effect.fnUntraced(function* (
       there.set(`${API}/assets/1`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
       there.set(`${API}/assets/2`, archive);
       const names = ["SHA256SUMS", "bundle.json", file];
-      there.set(NIGHTLY, { id: version, assets: names.map((name, id) => ({ name, url: `${API}/assets/${id}` })) });
+      const assets = names.map((name, id) => ({
+        name,
+        url: `${API}/assets/${id}`,
+        browser_download_url: `${download}/${name}`,
+      }));
+      there.set(`${download}/bundle.json`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
+      there.set(`${download}/${file}`, archive);
+      there.set(NIGHTLY, [
+        {
+          id: version,
+          tag_name: TAG,
+          draft: false,
+          prerelease: true,
+          published_at: DateTime.formatIso(at(hour)),
+          assets,
+        },
+      ]);
     }),
     /** The launcher writes that. */
     fail: (version: string, why: string) =>
@@ -179,15 +197,42 @@ const makeSigner = Effect.gen(function* () {
       const { signature } = yield* SshSignature.sign(about, { key, namespace });
       const url = `${API}/assets/signature`;
       there.set(url, new TextEncoder().encode(signature));
-      const { id, assets } = Object(there.get(NIGHTLY));
+      const [nightly] = Object(there.get(NIGHTLY));
+      const { assets } = nightly;
       const others = Array.from<{ readonly name: string }>(assets).filter(({ name }) => name !== "bundle.json.sig");
-      there.set(NIGHTLY, { id, assets: [...others, { name: "bundle.json.sig", url }] });
+      there.set(`${download}/bundle.json.sig`, new TextEncoder().encode(signature));
+      there.set(NIGHTLY, [
+        {
+          ...nightly,
+          assets: [...others, { name: "bundle.json.sig", url, browser_download_url: `${download}/bundle.json.sig` }],
+        },
+      ]);
     }),
   };
 });
 const NOT_SIGNED = "The newest version isn't signed by Loft, so it wasn't installed";
 
 layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
+  it.effect("ignores previews, drafts, stable releases and earlier nightlies with higher hashes", () =>
+    Effect.gen(function* () {
+      const { updates, release, there, asked } = yield* machine;
+      yield* release(TAG.slice(1), 11);
+      const [latest] = Object(there.get(NIGHTLY));
+      const other = { ...latest, assets: [], published_at: DateTime.formatIso(at(12)) };
+      there.set(NIGHTLY, [
+        { ...other, tag_name: "pr-12" },
+        { ...other, tag_name: "nightly" },
+        { ...other, tag_name: "v0.1.0-nightly.20261226.aaaaaaa", draft: true, published_at: null },
+        { ...other, tag_name: "v0.1.0", prerelease: false },
+        { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
+        latest,
+      ]);
+      yield* updates.look;
+      expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
+      expect(asked).toEqual([NIGHTLY, `${download}/bundle.json`]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("tells of a newer version, and takes it once a person says so", () =>
     Effect.gen(function* () {
       const { updates, asked, started, set, release, files, read } = yield* machine;
@@ -205,7 +250,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       yield* updates.update;
       // What has not changed is not asked for again.
       expect(asked).toHaveLength(4);
-      expect(asked[2]).toMatch(/^\S+nightly Bearer a-token \S/);
+      expect(asked[2]).toMatch(/^\S+100 Bearer a-token \S/);
       expect(asked[3]).toBe(`${API}/assets/2 Bearer a-token`);
       expect(started).toEqual(["0.1.0-nightly.20261226.1234567"]);
       expect(yield* files).toEqual(started);
@@ -314,20 +359,20 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       yield* first.sign(there, NAMESPACES.plugin);
       yield* isRefused;
       yield* first.sign(there);
-      there.set(`${API}/assets/signature`, new Response(null, { status: 404 }));
+      there.set(`${download}/bundle.json.sig`, new Response(null, { status: 404 }));
       yield* isRefused;
-      there.set(`${API}/assets/signature`, new Response(null, { status: 503 }));
+      there.set(`${download}/bundle.json.sig`, new Response(null, { status: 503 }));
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: null, problem: "api.github.com answered 503" });
       yield* first.sign(there);
-      const said = there.get(`${API}/assets/1`);
-      there.set(`${API}/assets/1`, Object.assign({}, said, { file: "another.zip" }));
+      const said = there.get(`${download}/bundle.json`);
+      there.set(`${download}/bundle.json`, Object.assign({}, said, { file: "another.zip" }));
       yield* isRefused;
       // Nor is any of it fetched.
-      expect(asked).toContain(`${API}/assets/signature`);
-      expect(asked).not.toContain(`${API}/assets/2`);
+      expect(asked).toContain(`${download}/bundle.json.sig`);
+      expect(asked).not.toContain(`${download}/loft-bundle-two.zip`);
 
-      there.set(`${API}/assets/1`, Object(said));
+      there.set(`${download}/bundle.json`, Object(said));
       yield* second.sign(there);
       yield* updates.look;
       expect(started).toEqual(["two"]);

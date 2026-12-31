@@ -1,6 +1,6 @@
 import type { PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId } from "@loft/domain/Plugin";
-import { isNightly } from "@loft/domain/Update";
+import { isNightly, isNightlyTag } from "@loft/domain/Update";
 import { Rejected } from "@loft/domain/error";
 import type { NotFound } from "@loft/domain/error";
 import type { CredentialRef } from "@loft/domain/Credential";
@@ -17,9 +17,6 @@ const LARGEST = 50_000_000;
 const PATIENCE = "1 minute";
 /** What the file of a plugin is called at its end. */
 const ENDING = ".loft";
-
-/** The tag of a prerelease that is replaced with each change, as Loft has one itself. */
-const NIGHTLY = "nightly";
 
 /** Whether `loft-plugin` would call a file of this plugin so: `tides-1.0.0.loft`, and not `tides-map-1.0.0.loft`. */
 const isNamedFor = (name: string, id: PluginId) => name.startsWith(`${id}-`) && /^\d/.test(name.slice(id.length + 1));
@@ -62,9 +59,9 @@ export const makePluginPlaces = Effect.fn("makePluginPlaces")(function* () {
     credential: CredentialRef | null,
     id: PluginId | undefined,
   ) {
-    // The newest first. Those of Loft itself have no such file.
+    // The newest first.
     const out = yield* all({ _tag: "GitHub", repository }, credential);
-    const nightly = out.filter(({ tag }) => tag === NIGHTLY);
+    const nightly = out.filter(({ tag, isPrerelease }) => isPrerelease && isNightlyTag(tag));
     const proper = out.filter(({ isPrerelease }) => !isPrerelease);
     // A nightly of Loft may have another contract than the last release. Others take one only where there is nothing else.
     const files = (takesNightlies ? [...nightly, ...proper] : [...proper, ...nightly]).flatMap(

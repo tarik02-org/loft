@@ -8,7 +8,7 @@ import { expect, it } from "@effect/vitest";
 
 import { watchTopics } from "../src/changes/watchedTables.ts";
 import TakesAndMakes from "../src/database/migrations/0011_TakesAndMakes.ts";
-import ViewOfThreads from "../src/database/migrations/0024_ViewOfThreads.ts";
+import ViewOfThreads from "../src/database/migrations/0025_ViewOfThreads.ts";
 import { migrate, migrations } from "../src/database/Database.ts";
 import { threadRow } from "./support/loft/threadRow.ts";
 

@@ -8,6 +8,7 @@ import * as Issues from "@distilled.cloud/github/issues";
 import * as Packages from "@distilled.cloud/github/packages";
 import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
+import { publishedNightlies } from "@loft/domain/Update";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -84,6 +85,14 @@ export class GitHub extends Context.Service<
     readonly openPullRequests: Effect.Effect<ReadonlyArray<number>, GitHubError>;
     readonly hasTag: (tag: string) => Effect.Effect<boolean, GitHubError>;
     readonly createTag: (tag: string, commit: string) => Effect.Effect<void, GitHubError>;
+    readonly nightlies: Effect.Effect<ReadonlyArray<string>, GitHubError>;
+    readonly draftNightly: (
+      tag: string,
+      commit: string,
+      notes: string,
+      files: ReadonlyArray<ReleaseFile>,
+    ) => Effect.Effect<number, GitHubError>;
+    readonly publishNightly: (id: number) => Effect.Effect<void, GitHubError>;
     /** The GitHub release of a tag that is there, with these files. */
     readonly createRelease: (
       tag: string,
@@ -237,7 +246,13 @@ export const make = Effect.fn("GitHub.make")(function* () {
   };
   /** A draft with all files, so that nobody sees half a release. Answers with its ID. */
   const draftRelease = Effect.fnUntraced(function* (
-    said: { readonly tag_name: string; readonly name: string; readonly body: string; readonly prerelease: boolean },
+    said: {
+      readonly target_commitish?: string;
+      readonly tag_name: string;
+      readonly name: string;
+      readonly body: string;
+      readonly prerelease: boolean;
+    },
     files: ReadonlyArray<ReleaseFile>,
   ) {
     const draft = Repos.createRelease({ ...here, ...said, draft: true });
@@ -258,6 +273,30 @@ export const make = Effect.fn("GitHub.make")(function* () {
     Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
       publishDraft(draft, isLatest),
     );
+
+  const releases = ask(
+    "list the releases",
+    Repos.listReleases.items({ ...here, per_page: 100 }).pipe(Stream.runCollect),
+  );
+  const nightlies = Effect.map(releases, (all) => publishedNightlies(all).map(({ tag_name }) => tag_name));
+  const draftNightly = Effect.fnUntraced(function* (
+    tag: string,
+    commit: string,
+    notes: string,
+    files: ReadonlyArray<ReleaseFile>,
+  ) {
+    // A previous attempt may have stopped halfway through the uploads.
+    for (const release of yield* releases) {
+      if (release.draft && release.tag_name === tag && release.prerelease) {
+        yield* ask(`delete the unfinished draft of ${tag}`, Repos.deleteRelease({ ...here, release_id: release.id }));
+      }
+    }
+    return yield* draftRelease(
+      { tag_name: tag, target_commitish: commit, name: `Nightly ${tag}`, body: notes, prerelease: true },
+      files,
+    );
+  });
+  const publishNightly = (id: number) => publishDraft(id, false);
 
   const shownRelease = (tag: string) =>
     ask(
@@ -415,6 +454,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
     hasTag,
     createTag,
     createRelease,
+    nightlies,
+    draftNightly,
+    publishNightly,
     renewPrerelease,
     deleteRelease,
     renewComment,

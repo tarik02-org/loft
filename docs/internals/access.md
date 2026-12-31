@@ -148,11 +148,17 @@ The person can write down for a contact or a bot what they may ask for (`access/
 - **Only for some kinds** (`EVER`): tools, commands and credentials. An action of a plugin only if that says `mayBeForOthers`: running a workflow and a command on a host do, a push doesn't. An approver doesn't see what a file is changed to, so that isn't among them. A credential has to be named as a whole word, in the words for everybody involved. Nothing that goes further for good, and no card that shows a secret.
 - **It still holds when the model has answered.** So taking it back or changing the words counts at once.
 
+**A tag** stands for whoever has it (`tagged`). A word with a tag has no accounts of its own: `MayAsks.list` puts in those that have the tag now, and `askedByOthers` goes by these as by any others. So taking a tag away counts at once, also while a model thinks.
+
+- Tags are on accounts and not on contacts. The page of a contact gives a tag to all accounts that it has then. Accounts are joined by themselves where two services confirm the same address, or because an agent proposed it, and neither may give access.
+- They are kept by the server and not by `plugins/contacts`, as they are access. No agent is told of them.
+- There is no list of tags to look after: one is there while somebody has it or a word is for it.
+
 The approver gets the words, the people, and their last messages as data. It has a prompt of its own (`plugins/approver/src/server/others.ts`), and can allow or leave it to the person, not refuse. What holds against a clever text is mostly that nothing else than what the person wrote down can come of it.
 
 Why it wasn't sure stands on the card of the person. The agent isn't told, as it answers in the chat.
 
-No tool writes these leaves, and a token can't either: only somebody who is signed in.
+No tool writes these leaves or gives tags, and a token can't either: only somebody who is signed in.
 
 **Somebody who may have nothing done gets no turn at all.** The thread of the owner's chat only hears of them, as quoted words, with the next message of the owner. At the owner's word its agent can write back once (`plugins/chat/src/server/away.ts`). No place is tied for that, so it opens nothing.
 

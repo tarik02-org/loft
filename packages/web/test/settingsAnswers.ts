@@ -508,13 +508,16 @@ export const known = [
     {
       id: "00000000-0000-4000-8000-000000000001",
       words: "a deploy to staging of shop",
-      name: "Robin",
+      whom: { _tag: "Tag", tag: "work" },
       accounts: [{ service: "slack", place: "T0AC", id: "U8" }],
       projectId: "w",
       saidAt: TIME,
       used: 3,
       lastUsed: { at: TIME, threadId: "thread" },
     },
+  ]),
+  answered("requests.tagged", KEYS.tagged, [
+    { tag: "work", name: "Robin", who: { service: "slack", place: "T0AC", id: "U8" } },
   ]),
   kept(KEYS.sessions, Schema.Array(Auth.Session), []),
   kept(KEYS.passkeys, Schema.Array(Auth.Passkey), [

@@ -44,6 +44,7 @@ const TOLD = {
   requests: ["requests"],
   byHand: ["byHand"],
   mayAsk: ["may-ask"],
+  tagged: ["tagged"],
   allowOffer: ["allow-offer"],
   subscriptions: ["subscriptions"],
   files: ["files"],
@@ -119,7 +120,7 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   // When an environment goes to sleep is said by the settings of all places.
   zones: [TOLD.zones, TOLD.machines, TOLD.secrets],
   settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables],
-  policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk],
+  policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk, TOLD.tagged],
   environments: [TOLD.environments, TOLD.environmentStatus, TOLD.equipment, TOLD.secrets, TOLD.fileStates],
   // What they say of their models is said of those too.
   providers: [TOLD.providers, TOLD.models, TOLD.threadUsage, TOLD.secrets, TOLD.updatables],
