@@ -58,8 +58,17 @@ const reasonOf = ({ target }: Pick<Environment, "target">, error: unknown): Reas
   return target._tag === "Ssh" && isConnectionLost(error) ? reasonOfSsh(ErrorText.of(error)) : "Unreachable";
 };
 
+/** What Pi's library says of what was asked over a connection that Loft closed itself, as it puts a sandbox to sleep. */
+const CLOSED = "Connection closed";
+export const wasClosed = (error: EnvironmentUnavailable): boolean =>
+  "cause" in error &&
+  error.cause instanceof RemoteError &&
+  !isConnectionLost(error.cause) &&
+  error.cause.message === CLOSED;
+
 /** Whether the connection went while something was asked over it: nobody knows then whether that was done. */
-export const wasCut = (error: EnvironmentUnavailable): boolean => "cause" in error && isConnectionLost(error.cause);
+export const wasCut = (error: EnvironmentUnavailable): boolean =>
+  wasClosed(error) || ("cause" in error && isConnectionLost(error.cause));
 
 /** For what Pi's library fails with. */
 export const unconnected =

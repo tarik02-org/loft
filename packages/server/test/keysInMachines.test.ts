@@ -28,15 +28,18 @@ import { linesIn, make, untilMade } from "./support/plain.ts";
 
 endMachines();
 
-const { programs, sops, gpg, sshd } = await forFile(
+// Where programs in these machines are found.
+const SSH_ADD = "/usr/bin/ssh-add";
+const { programs, sops, gpg, sshd, ssh } = await forFile(
   Effect.all({
     programs: makePrograms,
     sops: programHere("sops"),
     gpg: programHere("gpg"),
     sshd: programHere(SSHD),
+    ssh: programHere(SSH_ADD),
   }),
 );
-const hasSshd = sshd !== undefined;
+const [hasSshd, hasSsh] = [sshd !== undefined, ssh !== undefined];
 const { folder, isStandIn } = programs;
 // Whether a machine answers again is looked at every five seconds.
 const soon = Effect.provideService(Clock.Clock, hastened("5 seconds"));
@@ -69,7 +72,7 @@ const looked = (publicKey: string) =>
 layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServices: true, timeout: "1 minute" })(
   "a command in a sandbox",
   (it) => {
-    it.effect("signs with the key that it was given, which stays here, and leaves no socket behind", () =>
+    it.effect.skipIf(!hasSsh)("signs with its key, which stays here, and leaves no socket behind", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { asked } = yield* keptHere;
@@ -114,7 +117,7 @@ layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServ
       }),
     );
 
-    it.effect("signs nothing that nobody lets it, and hears why", () =>
+    it.effect.skipIf(!hasSsh)("signs nothing that nobody lets it, and hears why", () =>
       Effect.gen(function* () {
         const { decide } = yield* keptHere;
         const { box } = yield* boxHere();
@@ -127,7 +130,7 @@ layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServ
       }),
     );
 
-    it.effect("has its own key alone, beside others that have theirs there", () =>
+    it.effect.skipIf(!hasSsh)("has its own key alone, beside others that have theirs there", () =>
       Effect.gen(function* () {
         const { box, home } = yield* boxHere();
         const { box: another, home: elsewhere } = yield* boxHere();
@@ -229,7 +232,7 @@ layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServ
       }),
     );
 
-    it.effect("makes signed commits, beside the key that it has there", () =>
+    it.effect.skipIf(!hasSsh)("makes signed commits, beside the key that it has there", () =>
       Effect.gen(function* () {
         const { box } = yield* boxHere();
         const { run } = yield* agentHere();
@@ -240,7 +243,7 @@ layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServ
       }),
     );
 
-    it.effect("makes commits without a signature where nothing could sign them", () =>
+    it.effect.skipIf(!hasSsh)("makes commits without a signature where nothing could sign them", () =>
       Effect.gen(function* () {
         const bin = yield* folderHere;
         yield* shHere(bin, "ln -s /usr/bin/* . && rm ssh-keygen");
@@ -261,7 +264,7 @@ layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServ
 layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestServices: true, timeout: "1 minute" })(
   "the agent of a command in a sandbox",
   (it) => {
-    it.effect("is there again after a restart, for a command that went on", () =>
+    it.effect.skipIf(!hasSsh)("is there again after a restart, for a command that went on", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const command = [
@@ -288,7 +291,7 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
       }),
     );
 
-    it.effect("is there again once the sandbox has slept", () =>
+    it.effect.skipIf(!hasSsh)("is there again once the sandbox has slept", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { box, home } = yield* boxHere();
@@ -296,7 +299,7 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
         const key = yield* newKeyHere("slept");
         const command = [
           `echo "$SSH_AUTH_SOCK" > socket; echo >> progress; ${untilMade("go")}`,
-          `until timeout 1 ssh-add -l > /dev/null 2>&1; do sleep 0.1; done; ssh-add -L > after; echo >> progress`,
+          `until timeout 1 ssh-add -l > /dev/null 2>&1; do sleep 0.1; done; ssh-add -L > after 2>&1; echo >> progress`,
         ].join("\n");
         const running = yield* Effect.forkScoped(run(box, command, { given: givenOf([{ name: "KEY", ...key }]) }));
         yield* linesIn(`${home}/progress`, 1);
@@ -308,7 +311,7 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
           Effect.gen(function* () {
             yield* make(`${home}/go`);
             yield* linesIn(`${home}/progress`, 2);
-            expect(publicKeysIn(yield* fs.readFileString(`${home}/after`))).toEqual([key.value.publicKey]);
+            expect((yield* fs.readFileString(`${home}/after`)).trim()).toBe(key.value.publicKey);
             const socket = (yield* fs.readFileString(`${home}/socket`)).trim();
             yield* fs.exists(socket).pipe(waitUntil("the socket of the agent to go", (yes) => !yes));
           }),
@@ -316,7 +319,7 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
       }).pipe(inTerminals, soon),
     );
 
-    it.effect("is there again once what led to it has ended", () =>
+    it.effect.skipIf(!hasSsh)("is there again once what led to it has ended", () =>
       Effect.gen(function* () {
         const { box } = yield* boxHere();
         const { run } = yield* agentHere();

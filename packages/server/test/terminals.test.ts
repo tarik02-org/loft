@@ -457,6 +457,63 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("what r
     }),
   );
 
+  it.effect.each([
+    { what: "goes on", isLost: false },
+    { what: "is not begun later", isLost: true },
+  ])("$what where the machine was put to sleep before it answered", ({ isLost }) =>
+    Effect.gen(function* () {
+      const terminals = yield* Terminals;
+      const of = yield* folders();
+      const command = `echo > ~/ran; ${untilMade("~/go")}; echo two`;
+      const isAsked = yield* Latch.make();
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        open: Effect.fnUntraced(function* (ref, argv, on) {
+          let isCut = false;
+          const program = yield* provider.open(ref, argv, {
+            ...on,
+            stdout: (bytes) => {
+              if (!isCut) {
+                on.stdout(bytes);
+              }
+            },
+          });
+          return {
+            ...program,
+            write: (bytes) =>
+              Effect.suspend(() => {
+                if (new TextDecoder().decode(bytes).includes(command)) {
+                  isCut = true;
+                  isAsked.openUnsafe();
+                }
+                return isCut && isLost ? Effect.void : program.write(bytes);
+              }),
+          };
+        }),
+      }));
+      const { box } = yield* awake(of);
+      const home = yield* homeOf(of, box.id);
+      const { thread, run } = yield* agentHere();
+      const running = yield* Effect.forkScoped(run(box, command));
+      yield* isLost ? isAsked.await : linesIn(`${home}/ran`, 1);
+      yield* (yield* Machines).update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      expect(yield* Fiber.join(running)).toMatchObject({
+        isError: true,
+        text: expect.stringMatching(/was put to sleep while this ran$/),
+      });
+      const { id } = yield* Effect.flatMap(terminals.commands(thread), ([one]) => Effect.fromNullishOr(one));
+      yield* make(`${home}/go`);
+      yield* (yield* Machines).update(box.id, { wanted: "hot" });
+      const { state } = yield* terminals.get(id).pipe(waitUntil("its end", (now) => now.state !== "running"));
+      expect({
+        state,
+        text: (yield* terminals.text(id)).trim(),
+        hasRun: yield* (yield* FileSystem.FileSystem).exists(`${home}/ran`),
+      }).toEqual(isLost ? { state: "lost", text: "", hasRun: false } : { state: "exited", text: "two", hasRun: true });
+    }),
+  );
+
   it.effect("was never begun where it was over before the machine answered", () =>
     Effect.gen(function* () {
       const terminals = yield* Terminals;
