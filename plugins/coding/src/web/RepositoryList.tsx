@@ -5,6 +5,7 @@ import { Tip } from "@loft/ui/Tip";
 import { Button } from "@loft/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@loft/ui/menu";
 import { Said } from "@loft/ui/parts";
+import { Spinner } from "@loft/ui/spinner";
 import { cn } from "@loft/ui/utils";
 import * as Schema from "effect/Schema";
 import { ChevronDownIcon, RefreshCwIcon } from "lucide-react";
@@ -60,13 +61,13 @@ export function RepositoryList({ choice, picker, shown, ...props }: RepositoryLi
               variant="ghost-muted"
               aria-label="Refresh"
               title="Refresh"
-              isBusy={list.isFetching}
+              aria-busy={list.isFetching}
               disabled={of === undefined}
               onClick={() => {
-                void list.refetch({ cancelRefetch: false });
+                if (!list.isFetching) void list.refetch({ cancelRefetch: false });
               }}
             >
-              <RefreshCwIcon aria-hidden />
+              {list.isFetching ? <Spinner aria-label="Refreshing" /> : <RefreshCwIcon aria-hidden />}
             </Button>
           </span>
         </div>
