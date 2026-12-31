@@ -37,7 +37,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
-      IMAGE: ghcr.io/${{ github.repository }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,10 +93,7 @@ jobs:
 
       - name: Make one image of both kinds
         if: inputs.part == 'server' && steps.renewed.outputs.is-shown == 'true'
-        run: |
-          digests=(*)
-          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:nightly" "${digests[@]/#/$IMAGE@sha256:}"
-        working-directory: image
+        run: node packages/ci/src/main.ts tag-image "$VERSION" nightly
 
       - name: Delete old images
         if: inputs.part == 'files' && steps.renewed.outputs.is-shown == 'true'
