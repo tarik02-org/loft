@@ -1,9 +1,8 @@
 import * as Effect from "effect/Effect";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as ChildProcess from "effect/process/ChildProcess";
-import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
-import * as CommandLine from "effect/process/CommandLine";
-import * as Schema from "effect/Schema";
 
 /** Why Loft could not be installed, started or asked, in words for the person. */
 export class ServiceProblem extends Schema.TaggedError<ServiceProblem>()("ServiceProblem", {
@@ -20,13 +19,15 @@ export class ServiceProblem extends Schema.TaggedError<ServiceProblem>()("Servic
 /** Keep the manager's own explanation if it refused the request. */
 export const checked = (name: string, command?: ChildProcess.StandardCommand) =>
   Effect.fnUntraced(
-    function* (process: ReturnType<ChildProcessSpawner["Service"]["spawn"]>) {
+    function* (process: ChildProcessUtils.Spawn) {
       const running = yield* process;
       const output = yield* Stream.mkString(Stream.decodeText(running.all));
       const code = yield* running.exitCode;
       if (code !== 0) {
-        const label = command === undefined ? name : CommandLine.display([name, ...command.args]);
-        return yield* new ServiceProblem({ words: `${label} ended with ${code}: ${output.trim()}` });
+        const label = command === undefined ? name : [name, ...command.args].map(String).join(" ");
+        return yield* new ServiceProblem({
+          words: `${ChildProcessUtils.broken(label, code).message}: ${output.trim()}`,
+        });
       }
       return output;
     },

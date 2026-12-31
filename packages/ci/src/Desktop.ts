@@ -1,12 +1,11 @@
 import { extract } from "@electron-internal/extract-zip";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import * as Processes from "./Processes.ts";
 
 export const PLATFORMS = ["mac", "win"] as const;
 type Platform = (typeof PLATFORMS)[number];
@@ -80,7 +79,7 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const folder = path.join(DESKTOP, "release/mac-arm64");
-  const options = { ...Processes.inheritStdio, cwd: folder };
+  const options = { ...ChildProcessUtils.inheritStdio, cwd: folder };
   const link = path.resolve(folder, "Loft.app", LINK_IN);
   const server = path.resolve(folder, "Loft.app", SERVER_IN);
   yield* hasBrought(`${LINKS}/loft-cli-macos-arm64`, link);
@@ -88,21 +87,21 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   yield* hasChromiumLicenses(path.join(folder, "Loft.app/Contents/Resources"));
   // Whoever builds may keep its files for itself. What can be started stays so, which artifacts of GitHub forget.
   const permissions = ChildProcess.make("chmod", ["-R", "u=rwX,go=rX", "Loft.app"], options);
-  yield* spawner.spawn(permissions).pipe(Processes.checked(permissions.command), Effect.scoped);
+  yield* spawner.spawn(permissions).pipe(ChildProcessUtils.checked(permissions.command), Effect.scoped);
   const fs = yield* FileSystem.FileSystem;
   for (const program of [link, server]) {
     if (yield* fs.exists(program)) {
-      const executable = ChildProcess.make("chmod", ["755", program], Processes.inheritStdio);
-      yield* spawner.spawn(executable).pipe(Processes.checked(executable.command), Effect.scoped);
+      const executable = ChildProcess.make("chmod", ["755", program], ChildProcessUtils.inheritStdio);
+      yield* spawner.spawn(executable).pipe(ChildProcessUtils.checked(executable.command), Effect.scoped);
     }
   }
   // Loft Link, the server and all else in it that has a signature too, each with one of its own.
   const sign = ChildProcess.make("rcodesign", ["sign", "Loft.app"], options);
-  yield* spawner.spawn(sign).pipe(Processes.checked(sign.command), Effect.scoped);
+  yield* spawner.spawn(sign).pipe(ChildProcessUtils.checked(sign.command), Effect.scoped);
   const archive = path.join(out, `Loft-${version}-mac-arm64.zip`);
   // That of electron-builder has files in place of the links of frameworks, if it is made on Linux.
   const zip = ChildProcess.make("zip", ["-qry", path.resolve(archive), "Loft.app"], options);
-  yield* spawner.spawn(zip).pipe(Processes.checked(zip.command), Effect.scoped);
+  yield* spawner.spawn(zip).pipe(ChildProcessUtils.checked(zip.command), Effect.scoped);
   yield* checkMac(path.join(folder, "Loft.app"), archive);
 });
 
@@ -133,9 +132,9 @@ export const make = Effect.fn("Desktop.make")(
         "never",
         `--config.extraMetadata.version=${version}`,
       ],
-      Processes.inheritStdio,
+      ChildProcessUtils.inheritStdio,
     );
-    yield* spawner.spawn(pack).pipe(Processes.checked(pack.command), Effect.scoped);
+    yield* spawner.spawn(pack).pipe(ChildProcessUtils.checked(pack.command), Effect.scoped);
     yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
   },
   Effect.catchTag("ProgramFailed", ({ message }) => packageBroken(message)),

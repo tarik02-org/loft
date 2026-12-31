@@ -1,4 +1,5 @@
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -6,8 +7,6 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import * as Processes from "./Processes.ts";
 
 /** A server that was tried does not do what it has to. */
 export class ServerBroken extends Schema.TaggedError<ServerBroken>()("ServerBroken", { description: Schema.String }) {
@@ -32,7 +31,7 @@ export const tryOut = Effect.fn("Server.tryOut")(function* (program: string, arg
   const port = yield* freePort;
   const env = { LOFT_PORT: String(port) };
   const server = yield* spawner.spawn(
-    ChildProcess.make(program, args, { ...Processes.inheritStdio, env, extendEnv: true }),
+    ChildProcess.make(program, args, { ...ChildProcessUtils.inheritStdio, env, extendEnv: true }),
   );
   const at = `http://127.0.0.1:${port}`;
   const ended = Effect.flatMap(server.exitCode, (code) =>

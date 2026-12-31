@@ -1,10 +1,10 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as Processes from "./Processes.ts";
 import * as Image from "./Image.ts";
 import * as VersionDeletion from "./VersionDeletion.ts";
 import * as GitHub from "./GitHub.ts";
@@ -88,7 +88,7 @@ export const changes = Effect.fn("Nightly.changes")(function* (cwd: string) {
   );
   const lines = yield* log.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runCollect);
   const exitCode = yield* log.exitCode;
-  return exitCode === 0 ? lines : yield* Processes.broken("git", exitCode);
+  return exitCode === 0 ? lines : yield* ChildProcessUtils.broken("git", exitCode);
 }, Effect.scoped);
 
 export const plan = Effect.flatMap(changes("."), (lines) => Workflow.setOutputs({ build: String(lines.length > 0) }));

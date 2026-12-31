@@ -2,6 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+export type Spawn = ReturnType<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>;
+
 export const inheritStdio = { stdout: "inherit", stderr: "inherit" } as const;
 
 export class ProgramFailed extends Schema.TaggedError<ProgramFailed>()("ProgramFailed", {

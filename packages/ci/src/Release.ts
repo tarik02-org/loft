@@ -1,4 +1,5 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -8,7 +9,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Changesets from "./Changesets.ts";
 import * as GitHub from "./GitHub.ts";
-import * as Processes from "./Processes.ts";
 import * as Workflow from "./Workflow.ts";
 
 /** What has a version of its own. Changesets keep that and its changelog in a package. */
@@ -89,7 +89,7 @@ export const next = Effect.scoped(
       return () => undefined;
     }
     const code = yield* spawner.exitCode(
-      ChildProcess.make("pnpm", ["changeset", "status", `--output=${file}`], Processes.inheritStdio),
+      ChildProcess.make("pnpm", ["changeset", "status", `--output=${file}`], ChildProcessUtils.inheritStdio),
     );
     if (code !== 0) {
       return yield* new NextUnknown();

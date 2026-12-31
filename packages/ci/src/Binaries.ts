@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,8 +10,6 @@ import * as Tar from "effect/encoding/Tar";
 import * as Zip from "effect/encoding/Zip";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import * as Processes from "./Processes.ts";
 
 /** The terms of Loft, and of what others wrote in it. */
 const TERMS = ["LICENSE", "THIRD_PARTY_NOTICES.md"];
@@ -101,12 +100,20 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
         yield* fs.chmod(path.join(folder, "loft"), 0o755);
         if (name.includes("darwin")) {
           // With no certificate, as the desktop app: Macs with Apple's chips start nothing without a signature.
-          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], Processes.inheritStdio);
-          yield* spawner.spawn(sign).pipe(Processes.checked(sign.command), Effect.scoped);
+          const sign = ChildProcess.make(
+            "rcodesign",
+            ["sign", path.join(folder, "loft")],
+            ChildProcessUtils.inheritStdio,
+          );
+          yield* spawner.spawn(sign).pipe(ChildProcessUtils.checked(sign.command), Effect.scoped);
         }
         yield* Effect.forEach(TERMS, (terms) => fs.copyFile(path.join(dist, "loft", terms), path.join(folder, terms)));
-        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], Processes.inheritStdio);
-        yield* spawner.spawn(tar).pipe(Processes.checked(tar.command), Effect.scoped);
+        const tar = ChildProcess.make(
+          "tar",
+          ["-czf", file, "-C", folder, "loft", ...TERMS],
+          ChildProcessUtils.inheritStdio,
+        );
+        yield* spawner.spawn(tar).pipe(ChildProcessUtils.checked(tar.command), Effect.scoped);
       }),
     );
   }
