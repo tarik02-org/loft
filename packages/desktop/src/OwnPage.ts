@@ -27,6 +27,12 @@ export class OwnPage extends Context.Service<
     readonly shownTo: (contents: number) => Effect.Effect<Option.Option<Shown>>;
     /** Where the person was going as they were asked for a server, if it is this one. */
     readonly nextIn: (server: Server) => Effect.Effect<Link | undefined>;
+    /** Marks a local install attempt for the active page; returns a token or undefined if not active. */
+    readonly beginLocal: (contents: number) => Effect.Effect<number | undefined>;
+    /** Cancels any active local install attempt for this page so completion will not hijack navigation. */
+    readonly cancelLocal: (contents: number) => Effect.Effect<void>;
+    /** Whether the page is still on the given local install attempt. */
+    readonly isCurrentLocal: (token: number) => Effect.Effect<boolean>;
     readonly close: Effect.Effect<void>;
   }
 >()("@loft/desktop/OwnPage") {}

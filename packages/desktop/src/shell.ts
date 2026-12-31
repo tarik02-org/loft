@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 
 import { Apps } from "./Apps.ts";
 import {
+  CancelLocal,
   ChooseFolder,
   ChooseWhere,
   Connect,
@@ -73,30 +74,56 @@ const answerPage = Effect.fnUntraced(function* () {
       yield* apps.change(server, next?.path);
     }
   });
-  const enterLocal = local
-    .bring((step) =>
-      Effect.flatMap(
-        page.window,
-        Option.match({ onNone: () => Effect.void, onSome: (window) => window.tell(LocalStep, step) }),
-      ),
-    )
-    .pipe(
-      Effect.flatMap(enter),
-      Effect.as(null),
-      Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),
-    );
+  const enterLocal = (sender: Sender) =>
+    Effect.gen(function* () {
+      const token = yield* page.beginLocal(sender.contents);
+      if (token === undefined) {
+        return null;
+      }
+      const tellIfCurrent = (step: Parameters<typeof LocalStep.encode>[0]) =>
+        Effect.flatMap(page.isCurrentLocal(token), (isCurrent) =>
+          isCurrent
+            ? Effect.flatMap(
+                page.window,
+                Option.match({ onNone: () => Effect.void, onSome: (window) => window.tell(LocalStep, step) }),
+              )
+            : Effect.void,
+        );
+      const result = yield* local.bring(tellIfCurrent).pipe(
+        Effect.flatMap((server) =>
+          Effect.gen(function* () {
+            if (!(yield* page.isCurrentLocal(token))) {
+              return null;
+            }
+            yield* tellIfCurrent("ready");
+            yield* enter(server);
+            return null;
+          }),
+        ),
+        Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),
+      );
+      return result;
+    });
 
   yield* ipc.answer(Look, (_input, sender) => shownTo(sender));
   yield* ipc.answer(ChooseWhere, (where, sender) =>
     Effect.andThen(
       shownTo(sender),
-      Effect.as(
-        kept.change((now) => withWhere(now, { _tag: where === null ? "Asking" : where === "here" ? "Here" : "There" })),
-        null,
+      Effect.andThen(
+        where === null ? page.cancelLocal(sender.contents) : Effect.void,
+        Effect.as(
+          kept.change((now) =>
+            withWhere(now, { _tag: where === null ? "Asking" : where === "here" ? "Here" : "There" }),
+          ),
+          null,
+        ),
       ),
     ),
   );
-  yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal));
+  yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal(sender)));
+  yield* ipc.answer(CancelLocal, (_input, sender) =>
+    Effect.andThen(shownTo(sender), Effect.as(page.cancelLocal(sender.contents), null)),
+  );
   yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
   yield* ipc.answer(PinServers, (pinned, sender) =>
     Effect.andThen(
@@ -133,8 +160,9 @@ const answerPage = Effect.fnUntraced(function* () {
     Effect.fnUntraced(function* ({ server, isOpenWell }, sender) {
       yield* shownTo(sender);
       if (server === (yield* kept.now).local) {
-        return yield* enterLocal;
+        return yield* enterLocal(sender);
       }
+      yield* page.cancelLocal(sender.contents);
       const problem = yield* servers.check(server, isOpenWell);
       yield* problem === null ? enter(server) : Effect.void;
       return problem;

@@ -37,6 +37,10 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const kept = yield* KeptStore;
   const localServer = yield* LocalServer;
   const page = yield* Ref.make(Option.none<Page>());
+  const localAttempt = yield* Ref.make<{ readonly token: number; readonly contents: number | undefined }>({
+    token: 0,
+    contents: undefined,
+  });
   const files = path.join(import.meta.dirname, "../pages");
 
   /** The file of a page. A path that leads out of the folder has none, nor one that nobody could have written. */
@@ -103,6 +107,7 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
             : Effect.void,
       });
       yield* Ref.set(page, Option.some({ window, failed, offered, isBringing, next }));
+      yield* Ref.update(localAttempt, ({ token }) => ({ token: token + 1, contents: undefined }));
       if (Option.isSome(before) && before.value.window !== target) {
         yield* before.value.window.close;
       }
@@ -142,6 +147,24 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       Effect.map(Ref.get(page), (shown) => {
         const next = Option.getOrUndefined(shown)?.next;
         return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
+      }),
+    beginLocal: (contents) =>
+      Effect.gen(function* () {
+        const shown = yield* Ref.get(page);
+        if (Option.isNone(shown) || shown.value.window.contents !== contents) {
+          return undefined;
+        }
+        return yield* Ref.modify(localAttempt, ({ token }) => [token + 1, { token: token + 1, contents }]);
+      }),
+    cancelLocal: (contents) =>
+      Ref.update(localAttempt, (now) =>
+        now.contents === contents ? { token: now.token + 1, contents: undefined } : now,
+      ),
+    isCurrentLocal: (token) =>
+      Effect.gen(function* () {
+        const shown = yield* Ref.get(page);
+        const now = yield* Ref.get(localAttempt);
+        return Option.isSome(shown) && now.token === token && now.contents === shown.value.window.contents;
       }),
     close,
   });

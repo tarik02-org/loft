@@ -23,6 +23,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   const [pinnedServers, setPinnedServers] = useState(first.pinnedServers);
   const [lastUsed, setLastUsed] = useState(first.lastUsed);
   const [askOnLaunch, setAskOnLaunch] = useState(first.askOnLaunch);
+  const [offered, setOffered] = useState(first.offered);
   const [failed, setFailed] = useState(first.failed);
   const [asked, setAsked] = useState<Server>();
   const [isChoosing, setIsChoosing] = useState(first.failed === null);
@@ -83,6 +84,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
         setPinnedServers(now.pinnedServers);
         setLastUsed(now.lastUsed);
         setAskOnLaunch(now.askOnLaunch);
+        setOffered(now.offered);
         setWhere(now.onboarding?.chosen ?? null);
         if (now.servers.length === 0) {
           setIsAddingServer(false);
@@ -163,7 +165,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   }
 
   if (isChoosing || failed === null) {
-    if (servers.length > 0 && first.offered === null && !isAddingServer) {
+    if (servers.length > 0 && offered === null && !isAddingServer) {
       return (
         <ProfilePicker
           servers={servers}
@@ -201,6 +203,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
             ? () => {
                 setFailed(null);
                 setTrouble(undefined);
+                setOffered(null);
                 setIsAddingServer(false);
               }
             : first.onboarding === null
@@ -209,7 +212,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
                   choose(null);
                 }
         }
-        offered={first.offered}
+        offered={offered}
         asked={asked}
         failed={failed}
         trouble={trouble}

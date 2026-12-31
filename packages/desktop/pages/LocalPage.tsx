@@ -7,18 +7,20 @@ import * as Option from "effect/Option";
 import { LaptopIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { LocalStep, OpenLocal, ShowLocalLog } from "../src/contract.ts";
+import { CancelLocal, LocalStep, OpenLocal, ShowLocalLog } from "../src/contract.ts";
 import type { LocalProgressStep } from "../src/contract.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { askShell } from "./shell.ts";
+
+type ActiveStep = Exclude<LocalProgressStep, "ready">;
 
 interface StepCopy {
   readonly title: string;
   readonly detail: string;
 }
 
-const COPY: Readonly<Record<LocalProgressStep, StepCopy>> = {
+const COPY: Readonly<Record<ActiveStep, StepCopy>> = {
   copying: {
     title: "Copying Loft to this computer",
     detail: "Installing the local server and background service for your user.",
@@ -54,7 +56,7 @@ export const showLog = {
   },
 };
 
-const stepsFor = (first: LocalProgressStep, isFresh: boolean): ReadonlyArray<LocalProgressStep> => {
+const stepsFor = (first: ActiveStep, isFresh: boolean): ReadonlyArray<ActiveStep> => {
   if (first === "copying" || isFresh) {
     return ["copying", "starting", "signingIn"];
   }
@@ -64,7 +66,7 @@ const stepsFor = (first: LocalProgressStep, isFresh: boolean): ReadonlyArray<Loc
   return ["starting", "signingIn"];
 };
 
-const rangeFor = (steps: ReadonlyArray<LocalProgressStep>, index: number): readonly [number, number] => {
+const rangeFor = (steps: ReadonlyArray<ActiveStep>, index: number): readonly [number, number] => {
   const count = steps.length;
   const start = index === 0 ? 4 : Math.round((index / count) * 92);
   const end = index === count - 1 ? 96 : Math.round(((index + 1) / count) * 92);
@@ -98,9 +100,9 @@ interface LocalPageProps {
 /** Has Loft run on this computer, and shows smooth stepped progress in the same window. */
 export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
   const isFresh = initialState === "none";
-  const initialStep: LocalProgressStep = isFresh ? "copying" : "starting";
-  const [steps, setSteps] = useState<ReadonlyArray<LocalProgressStep>>(() => stepsFor(initialStep, isFresh));
-  const [step, setStep] = useState<LocalProgressStep>(initialStep);
+  const initialStep: ActiveStep = isFresh ? "copying" : "starting";
+  const [steps, setSteps] = useState<ReadonlyArray<ActiveStep>>(() => stepsFor(initialStep, isFresh));
+  const [step, setStep] = useState<ActiveStep>(initialStep);
   const [isReady, setIsReady] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [progress, setProgress] = useState(isFresh ? 4 : 8);
@@ -120,12 +122,21 @@ export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
     () =>
       window.loftPages.heedLocalStep((told) => {
         Option.map(LocalStep.decode(told), (next) => {
+          if (next === "ready") {
+            setIsReady(true);
+            return;
+          }
           setSteps((before) => (before.includes(next) ? before : stepsFor(next, next === "copying")));
           setStep(next);
         });
       }),
     [],
   );
+
+  const onLeave = () => {
+    Effect.runFork(Effect.ignore(askShell(CancelLocal, null)));
+    leave.onAct();
+  };
 
   // Smoothly interpolate progress at 60fps within the active step band so discrete service events never feel abrupt.
   useEffect(() => {
@@ -308,7 +319,7 @@ export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
             <TerminalIcon aria-hidden className="size-3.5" />
             Show log
           </Button>
-          <Button variant="ghost-muted" size="sm" onClick={leave.onAct}>
+          <Button variant="ghost-muted" size="sm" onClick={onLeave}>
             {leave.name}
           </Button>
         </footer>

@@ -1,6 +1,5 @@
 import { ButtonDot } from "@loft/ui/ButtonDot";
 import { Button } from "@loft/ui/button";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import {
   Menu,
   MenuGroup,
@@ -26,7 +25,6 @@ import {
   TerminalIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
 
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useZoneChoice } from "#/components/zones/useZoneChoice.ts";
@@ -53,7 +51,6 @@ export function ZoneSwitch() {
   const { zones, shown, waitingIn, isAskedElsewhere, show } = useZoneChoice();
   const openSettings = useOpenSettings();
   const desktop = useDesktop();
-  const [removingLocal, setRemovingLocal] = useState(false);
 
   const hasDesktopMenu = desktop !== undefined && host.desktop !== undefined;
   if (zones.length === 0 && !hasDesktopMenu) {
@@ -254,11 +251,11 @@ export function ZoneSwitch() {
                           size="xs"
                           className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => {
-                            setRemovingLocal(true);
+                            host.desktop?.localAction("remove");
                           }}
                         >
                           <Trash2Icon aria-hidden className="size-3" />
-                          Remove
+                          Remove…
                         </Button>
                       </div>
                     ) : (
@@ -285,23 +282,6 @@ export function ZoneSwitch() {
           )}
         </MenuPopup>
       </Menu>
-
-      <DialogPresence>
-        {removingLocal ? (
-          <ConfirmDialog
-            title="Remove Loft from this computer?"
-            description="Loft stops, and running agents with it. Your threads, settings and credentials stay on this computer, and are back if you use Loft here again."
-            action="Remove"
-            onConfirm={() => {
-              host.desktop?.localAction("remove");
-              return Promise.resolve();
-            }}
-            onClose={() => {
-              setRemovingLocal(false);
-            }}
-          />
-        ) : undefined}
-      </DialogPresence>
     </>
   );
 }

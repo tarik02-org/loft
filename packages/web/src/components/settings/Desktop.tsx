@@ -1,13 +1,11 @@
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Button } from "@loft/ui/button";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { Note } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { cn } from "@loft/ui/utils";
 import { LaptopIcon, PinIcon, PlusIcon, PowerIcon, RefreshCwIcon, TerminalIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
 
 import type { OwnPage } from "#/components/frame/page.ts";
 import { host } from "#/host/here.ts";
@@ -30,7 +28,6 @@ const STATE_WORDS = {
 function DesktopSettings() {
   const isSearched = useIsSearched();
   const desktop = useDesktop();
-  const [removing, setRemoving] = useState(false);
 
   if (isSearched) {
     return (
@@ -167,7 +164,7 @@ function DesktopSettings() {
                     size="sm"
                     className="ms-auto border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => {
-                      setRemoving(true);
+                      host.desktop?.localAction("remove");
                     }}
                   >
                     <Trash2Icon aria-hidden className="size-3.5" />
@@ -234,23 +231,6 @@ function DesktopSettings() {
           </div>
         )}
       </SettingsSection>
-
-      <DialogPresence>
-        {removing ? (
-          <ConfirmDialog
-            title="Remove Loft from this computer?"
-            description="Loft stops, and running agents with it. Your threads, settings and credentials stay on this computer, and are back if you use Loft here again."
-            action="Remove"
-            onConfirm={() => {
-              host.desktop?.localAction("remove");
-              return Promise.resolve();
-            }}
-            onClose={() => {
-              setRemoving(false);
-            }}
-          />
-        ) : undefined}
-      </DialogPresence>
     </>
   );
 }

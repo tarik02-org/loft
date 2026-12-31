@@ -56,7 +56,7 @@ export const HeedsDesktop = makeNews(HEEDS_DESKTOP, Schema.Boolean);
 export const DesktopNews = makeNews(DESKTOP, ShellDesktop);
 
 /** Progress phases shown while bringing up Loft on this computer. */
-export const LocalProgressStep = Schema.Literals(["copying", "starting", "updating", "signingIn"]);
+export const LocalProgressStep = Schema.Literals(["copying", "starting", "updating", "signingIn", "ready"]);
 export type LocalProgressStep = typeof LocalProgressStep.Type;
 
 /** A question of a page. */
@@ -130,6 +130,8 @@ export const SetAskOnLaunch = makeAsk("ask-on-launch", Schema.Boolean, Schema.Nu
 export const ChooseWhere = makeAsk("onboarding/where", Schema.NullOr(Schema.Literals(["here", "there"])), Schema.Null);
 /** Has Loft run on this computer, and opens it, after which the page is gone; or answers why not. */
 export const OpenLocal = makeAsk("local/open", Schema.Null, Schema.NullOr(Problem));
+/** Marks the active local setup page as left so an in-flight install does not hijack navigation. */
+export const CancelLocal = makeAsk("local/cancel", Schema.Null, Schema.Null);
 /** Told by the shell meanwhile. */
 export const LocalStep = makeNews(LOCAL_STEP, LocalProgressStep);
 /** Opens the file with what the one on this computer says. */

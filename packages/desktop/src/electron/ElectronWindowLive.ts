@@ -22,8 +22,8 @@ const CLOSED_IN = { contextIsolation: true, sandbox: true, nodeIntegration: fals
 /** The ground of the theme "Rafter", for as long as there is no page. */
 const ground = () => (nativeTheme.shouldUseDarkColors ? "#020707" : "#f0f7f7");
 
-/** Asks over a window, and waits for the answer: whether to leave. */
-function isLeaving(window: BaseWindow, { message, detail, leave, stay }: Question): boolean {
+/** Asks over a window, and waits for the answer: whether to leave or proceed. */
+function askDialog(window: BaseWindow, { message, detail, leave, stay }: Question): boolean {
   const buttons = [leave, stay];
   const staying = buttons.indexOf(stay);
   return (
@@ -56,7 +56,7 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   const path = yield* Path.Path;
   const all = yield* Effect.scope;
   const run = yield* makeRunning;
-  /** Those that are to go, whatever they say of being hidden. */
+  /** Those that are to go, whatever they say of being hidden or beforeunload. */
   const going = new WeakSet<BaseWindow>();
   /** Maps active WebContents IDs to their host BaseWindow so another view can reuse the same OS window. */
   const hosts = new Map<number, WindowHost>();
@@ -115,6 +115,10 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           host.active = undefined;
           if (last !== undefined) {
             hosts.delete(last.view.webContents.id);
+            // Unlike BrowserWindow, BaseWindow does not automatically destroy a WebContentsView's renderer on close.
+            if (!last.view.webContents.isDestroyed()) {
+              last.view.webContents.close();
+            }
             last.onClosed();
           }
           run(Scope.close(host.own, Exit.void));
@@ -129,6 +133,8 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       view.setBackgroundColor(ground());
       const { webContents } = view;
       let isDetached = false;
+      /** Set while `askLeave` waits for `beforeunload` to either destroy the contents or be cancelled by Stay. */
+      let onStay: (() => void) | undefined;
 
       const whileActive = (act: () => void) =>
         Effect.sync(() => {
@@ -190,6 +196,32 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
                 ({ filePaths: [folder] }) => folder ?? null,
               ),
         ),
+        confirm: (question) =>
+          Effect.sync(() => (!isDetached && !window.isDestroyed() ? askDialog(window, question) : false)),
+        askLeave: Effect.callback<boolean>((resume) => {
+          if (isDetached || window.isDestroyed() || webContents.isDestroyed() || beforeLeaving === undefined) {
+            resume(Effect.succeed(true));
+            return;
+          }
+          let settled = false;
+          const finish = (allowed: boolean) => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            webContents.off("destroyed", onDestroyed);
+            onStay = undefined;
+            resume(Effect.succeed(allowed));
+          };
+          const onDestroyed = () => {
+            finish(true);
+          };
+          onStay = () => {
+            finish(false);
+          };
+          webContents.once("destroyed", onDestroyed);
+          webContents.close({ waitForBeforeUnload: true });
+        }),
         answerMenu: (chosen: ShellChosen) =>
           whileActive(() => {
             answerMenu(chosen);
@@ -210,6 +242,18 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         if (!isQuitting && !going.has(window) && isOnlyHidden?.() === true) {
           event.preventDefault();
           window.hide();
+          return;
+        }
+        // Honor the page's beforeunload prompt before closing a BaseWindow whose view is still active.
+        if (!going.has(window) && beforeLeaving !== undefined && !webContents.isDestroyed()) {
+          event.preventDefault();
+          webContents.once("destroyed", () => {
+            if (!window.isDestroyed()) {
+              going.add(window);
+              window.close();
+            }
+          });
+          webContents.close({ waitForBeforeUnload: true });
           return;
         }
         going.add(window);
@@ -253,13 +297,14 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       webContents.on("will-redirect", stay);
       webContents.on("will-prevent-unload", (event) => {
         const question = beforeLeaving?.(webContents.getURL());
-        if (question === undefined || isLeaving(window, question)) {
+        if (question === undefined || askDialog(window, question)) {
           // Prevented is what the page has asked for, so that it goes.
           event.preventDefault();
         } else {
           // Nothing is about to go any more, and the next one who closes it may only hide it again.
           going.delete(window);
           isQuitting = false;
+          onStay?.();
         }
       });
       webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {

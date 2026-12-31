@@ -31,6 +31,14 @@ import { ThisComputer } from "./ThisComputer.ts";
 
 const decodeServer = Schema.decodeUnknownOption(Server);
 
+const REMOVE_LOCAL = {
+  message: "Remove Loft from this computer?",
+  detail:
+    "Loft stops, and running agents with it. Your threads, settings and credentials stay on this computer, and are back if you use Loft here again.",
+  leave: "Remove",
+  stay: "Cancel",
+} as const;
+
 const hostNameOf = (server: Server, local: Server | null): string =>
   server === local ? "This computer" : new URL(server).host;
 
@@ -69,8 +77,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         isAvailable,
         state: status?.state ?? "none",
         version: status?.version ?? null,
-        address: status?.address ?? null,
-        data: status?.data ?? null,
+        address: current === now.local ? (status?.address ?? null) : null,
+        data: current === now.local ? (status?.data ?? null) : null,
         problem: status?.problem ?? null,
       },
       askOnLaunch: now.askOnLaunch,
@@ -150,6 +158,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
 
   const openOtherServer = Effect.gen(function* () {
     const reuse = yield* mainWindow;
+    if (reuse !== undefined && !(yield* reuse.askLeave)) {
+      return;
+    }
     yield* page.open({ reuse });
   });
 
@@ -232,6 +243,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     if (!known.includes(target) || target === from.server) {
       return;
     }
+    if (!(yield* from.window.askLeave)) {
+      return;
+    }
     if (target === own) {
       yield* openLocal(target, undefined, from.window);
     } else if (yield* servers.needsRestart(target)) {
@@ -249,6 +263,12 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const { local: own } = yield* kept.now;
     switch (action) {
       case "open":
+        if (own !== null && from.server === own) {
+          return;
+        }
+        if (!(yield* from.window.askLeave)) {
+          return;
+        }
         if (own !== null) {
           yield* openLocal(own, undefined, from.window);
         } else if (yield* local.isThere) {
@@ -271,6 +291,10 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         yield* local.showLog;
         return;
       case "remove": {
+        // The shell itself confirms removal so an untrusted server page cannot uninstall Loft silently.
+        if (!(yield* from.window.confirm(REMOVE_LOCAL))) {
+          return;
+        }
         const removed = yield* Effect.isSuccess(yield* Effect.exit(local.remove));
         if (!removed) {
           yield* tellDesktop;
@@ -309,7 +333,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       yield* Match.valueTags(message, {
         Unread: ({ count }) => electron.showUnread(count),
         Mode: ({ mode }) => showMode(mode),
-        OtherServer: () => page.open({ reuse: from.window }),
+        OtherServer: () =>
+          Effect.flatMap(from.window.askLeave, (may) => (may ? page.open({ reuse: from.window }) : Effect.void)),
         SwitchServer: ({ server }) => switchServer(server, from),
         LocalAction: ({ action }) => runLocalAction(action, from),
         SetAskOnLaunch: ({ ask }) =>

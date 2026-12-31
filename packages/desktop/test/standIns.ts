@@ -34,6 +34,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
     readonly loaded: Array<string>;
   }> = [];
   let osWindowsOpened = 0;
+  let confirmAnswer = true;
+  let mayLeaveAnswer = true;
   const listeners = new Map<string, (said: string, sender: Sender) => Effect.Effect<string>>();
   /** The windows that the person has closed while their pages go on, by their contents. */
   const putAway = new Set<number>();
@@ -120,6 +122,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
         bringUp: note("up"),
         chooseFolder: Effect.succeed("/home/kim/work"),
+        confirm: (question) =>
+          Effect.andThen(
+            note(`confirm ${question.message}`),
+            Effect.sync(() => confirmAnswer),
+          ),
+        askLeave: Effect.sync(() => mayLeaveAnswer),
         answerMenu: (chosen) => note(`chose ${JSON.stringify(chosen)}`),
         close,
       };
@@ -194,6 +202,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const local = {
     asked: Array<string>(),
     answers: new Map<string, () => ReadonlyArray<LocalServerAnswer>>(),
+    /** What it does before answering `install`. */
+    beforeInstall: Effect.void,
   };
   const serverProgram = ServerProgram.of({
     isThere: Effect.sync(() => local.answers.size > 0),
@@ -201,7 +211,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
       Stream.suspend(() => {
         const [word = ""] = words;
         local.asked.push(word);
-        return Stream.fromIterable(local.answers.get(word)?.() ?? []);
+        const gate = word === "install" ? local.beforeInstall : Effect.void;
+        return Stream.unwrap(Effect.map(gate, () => Stream.fromIterable(local.answers.get(word)?.() ?? [])));
       }),
   });
 
@@ -265,6 +276,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
     noted,
     windows,
     osWindowsOpened: () => osWindowsOpened,
+    setConfirm: (answer: boolean) => {
+      confirmAnswer = answer;
+    },
+    setMayLeave: (answer: boolean) => {
+      mayLeaveAnswer = answer;
+    },
     notifications,
     putAway,
     /** What pressing the sign without a window does, while it is there. */

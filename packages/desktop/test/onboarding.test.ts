@@ -127,6 +127,7 @@ it.live(
                 'loft/local-step "copying"',
                 'loft/local-step "starting"',
                 'loft/local-step "signingIn"',
+                'loft/local-step "ready"',
               ]),
             );
             expect(electron.osWindowsOpened()).toBe(1);
@@ -270,13 +271,26 @@ it.live(
                 .map((line) => JSON.parse(line.slice(DESKTOP.length + 1)));
             expect(desktopNotes().at(-1)).toMatchObject({
               askOnLaunch: false,
-              local: { isAvailable: true, state: "running" },
+              local: { isAvailable: true, state: "running", address: null, data: null },
             });
             expect(
               desktopNotes()
                 .at(-1)
                 .servers.map((s: { origin: string }) => s.origin),
             ).toEqual([HERE, HOME]);
+
+            // Refusing "Leave now?" keeps the current server open on switch/picker requests.
+            electron.setMayLeave(false);
+            yield* electron.say(TELL, '{"_tag":"OtherServer"}', remote);
+            yield* electron.say(TELL, JSON.stringify({ _tag: "SwitchServer", server: HERE }), remote);
+            expect(shown(electron)).toEqual([HOME]);
+            electron.setMayLeave(true);
+
+            // Refusing the shell's native confirmation prevents a remote server from uninstalling local Loft.
+            electron.setConfirm(false);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', remote);
+            expect(electron.local.asked).not.toContain("remove");
+            electron.setConfirm(true);
 
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"stop"}', remote);
             expect(desktopNotes().at(-1).local.state).toBe("stopped");
@@ -326,4 +340,37 @@ it.live(
         );
       }),
     ),
+);
+
+it.live("does not hijack navigation when Back cancels an in-flight local installation", () =>
+  on(
+    Effect.gen(function* () {
+      const { start } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          const allowInstall = yield* Latch.make();
+          electron.local.beforeInstall = allowInstall.await;
+          const pageSender = from(electron);
+          yield* electron.say("onboarding/where", '"here"', pageSender);
+
+          // Start installing in the background, then press Back (local/cancel) and connect to HOME instead.
+          const openFiber = yield* Effect.forkChild(electron.say("local/open", "null", pageSender));
+          yield* Effect.sync(() => electron.local.asked).pipe(
+            waitUntil("install started", (all) => all.includes("install")),
+          );
+          expect(yield* electron.say("local/cancel", "null", pageSender)).toBe("null");
+          expect(yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), pageSender)).toBe(
+            "null",
+          );
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+
+          // Even when the background install finishes, it must NOT hijack the window away from HOME.
+          yield* allowInstall.open;
+          expect(yield* Fiber.join(openFiber)).toBe("null");
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+          expect(electron.osWindowsOpened()).toBe(1);
+        }),
+      );
+    }),
+  ),
 );

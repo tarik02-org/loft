@@ -65,7 +65,12 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--primary-foreground) 35%, transparent), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--primary-foreground) 35%, transparent),
+    transparent
+  );
   transform: translateX(-100%);
   animation: loft-shimmer 1.4s ease-in-out infinite;
 }
