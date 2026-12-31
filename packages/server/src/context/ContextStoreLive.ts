@@ -162,6 +162,14 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
       `;
     }, partOf(sql.withTransaction)),
     inherit: Effect.fn("ContextStore.inherit")(function* ({ to, from, position }) {
+      // One that was told right there went with a message that was still queued behind it.
+      yield* sql`
+        INSERT INTO session_parts (session_id, place, id, ordinal, source, title, is_deferred, details, position, told_at)
+        SELECT ${to}, place, id, ordinal, source, title, is_deferred, details->'was', (details->'was'->>'at')::bigint, told_at
+        FROM session_parts WHERE session_id = ${from} AND place = 'message' AND position >= ${position}
+          AND (details->'was'->>'at')::bigint <= ${position}
+        ON CONFLICT DO NOTHING
+      `;
       yield* sql`
         INSERT INTO session_parts (
           session_id, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at
@@ -170,13 +178,6 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
         FROM session_parts WHERE session_id = ${from} AND (
           place = 'beginning' OR (place = 'message' AND (hash IS NOT NULL OR details IS NOT NULL) AND position <= ${position})
         )
-        ON CONFLICT DO NOTHING
-      `;
-      yield* sql`
-        INSERT INTO session_parts (session_id, place, id, ordinal, source, title, is_deferred, details, position, told_at)
-        SELECT ${to}, place, id, ordinal, source, title, is_deferred, details->'was', (details->'was'->>'at')::bigint, told_at
-        FROM session_parts WHERE session_id = ${from} AND place = 'message' AND position > ${position}
-          AND (details->'was'->>'at')::bigint <= ${position}
         ON CONFLICT DO NOTHING
       `;
     }),

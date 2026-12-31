@@ -176,7 +176,7 @@ export const contextStoreTest = (around: AroundContexts) =>
         Effect.sync(() => {
           const has = rows.filter((row) => row.sessionId === to);
           const all = rows.map((row) =>
-            row.place === "message" && row.position > position && row.was !== null ? asBefore(row) : row,
+            row.place === "message" && row.position >= position && row.was !== null ? asBefore(row) : row,
           );
           const gets = all.filter(
             (row) =>

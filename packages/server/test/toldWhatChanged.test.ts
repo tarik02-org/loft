@@ -98,29 +98,38 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
       const merge = Effect.fnUntraced(function* (number: number) {
         yield* links.merge({ accountId, repository: "acme/app", kind: "pull", number }, {});
       });
-      for (const number of [8, 9]) {
+      for (const number of [7, 8, 9]) {
         pulls.set(number, aPull(number));
       }
-      yield* say(id, `Look at ${FORGE_ADDRESS}/acme/app/pull/8 and ${FORGE_ADDRESS}/acme/app/pull/9`);
-      yield* untilSome("what was spoken of", spoken.ofThread(id), 2);
-      for (const number of [8, 9]) {
+      yield* say(id, [7, 8, 9].map((number) => `${FORGE_ADDRESS}/acme/app/pull/${number}`).join(" "));
+      yield* untilSome("what was spoken of", spoken.ofThread(id), 3);
+      for (const number of [7, 8, 9]) {
         yield* links.add(other.id, { accountId, repository: "acme/app", kind: "pull", number }, "person");
       }
       yield* say(id, "?");
+      yield* merge(7);
+      for (const message of ["?", "And then?", "And now?"]) {
+        yield* say(id, message);
+      }
 
-      // It is handed over while the agent still speaks, which takes it only after that.
-      yield* start(id, `= ${"Still at it. ".repeat(20_000)}`);
-      const handedOver = threads
-        .pending(id)
-        .pipe(waitUntil("the message to be handed over", (all) => all.length === 0));
-      yield* handedOver;
-      yield* merge(8);
-      yield* start(id, "And this?");
-      yield* handedOver;
-      yield* runner.stop(id);
-      expect((yield* threads.get(id)).held).toBe(1);
-      yield* threads.get(id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
-      const afterStop = heardIn(yield* say(id, "?"), 8);
+      /** Has the agent be handed a message while it still speaks, and stops it before it takes that. */
+      const stoppedAfter = Effect.fnUntraced(function* (change: Effect.Effect<unknown>) {
+        const handedOver = threads
+          .pending(id)
+          .pipe(waitUntil("the message to be handed over", (all) => all.length === 0));
+        yield* start(id, `= ${"Still at it. ".repeat(1000)}`);
+        yield* handedOver;
+        yield* change;
+        yield* start(id, "And this?");
+        yield* handedOver;
+        yield* runner.stop(id);
+        const { held } = yield* threads.get(id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
+        expect(held).toBe(1);
+        return yield* say(id, "?");
+      });
+      // What it had read long before is not told again because of a stop.
+      const old = yield* stoppedAfter(Effect.void);
+      const afterStop = yield* stoppedAfter(Effect.orDie(merge(8)));
 
       yield* merge(9);
       const read = yield* say(id, "?");
@@ -128,7 +137,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
       yield* threads.edit(id, { position, message: { text: "?", attachmentIds: [] } });
       yield* runner.wake(id);
       const edited = yield* quiet(id, 0);
-      expect([afterStop, heardIn(read, 9), heardIn(edited, 9)]).toEqual([1, 1, 1]);
+      expect([heardIn(old, 7), heardIn(afterStop, 8), heardIn(read, 9), heardIn(edited, 9)]).toEqual([1, 1, 1, 1]);
     }),
   );
 });

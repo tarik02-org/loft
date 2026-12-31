@@ -125,7 +125,7 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
         yield* tells(news({ leftOut: [broken("a")] }));
         yield* tells(changed("More", 4));
         const other = yield* ground.session((yield* ground.thread).id);
-        yield* store.inherit({ from: sessionId, to: other, position: 2 });
+        yield* store.inherit({ from: sessionId, to: other, position: 3 });
         expect(seen).toEqual([
           [[[null, true, { known: 1 }]], []],
           [[[null, true, { known: 2 }]], [[4, null, null]]],
@@ -161,6 +161,10 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
         const other = yield* ground.session((yield* ground.thread).id);
         yield* store.inherit({ from: sessionId, to: other, position: first });
         const forked = yield* has(other);
+        // It was still queued as it was told, right behind the answer that an edit of it goes back to.
+        const edited = yield* ground.session((yield* ground.thread).id);
+        yield* store.inherit({ from: sessionId, to: edited, position: second });
+        const queued = yield* has(edited);
         yield* store.forgetFrom(sessionId, second);
         const lost = yield* has();
         yield* store.forgetFrom(sessionId, first);
@@ -169,8 +173,9 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
         const next = yield* ground.session((yield* ground.thread).id);
         yield* store.tell(next, news({ told: [{ ...partOf("a"), known: 1 }] }));
         yield* store.forgetFrom(next, 0);
-        expect({ forked, lost, twice, all: yield* has(next) }).toEqual({
+        expect({ forked, queued, lost, twice, all: yield* has(next) }).toEqual({
           forked: [[null, 1]],
+          queued: [[null, 1]],
           lost: [[null, 1]],
           twice: [[null, 1]],
           all: [],
