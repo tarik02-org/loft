@@ -11,10 +11,18 @@ interface TooltipPopupProps {
   readonly children: ReactNode;
 }
 
-const withinRow = (row: Element) => {
-  const { left, width } = row.getBoundingClientRect();
-  return { x: left, y: 0, width, height: window.innerHeight };
-};
+const withinRow = (row: Element) => ({
+  get x() {
+    return row.getBoundingClientRect().left;
+  },
+  y: 0,
+  get width() {
+    return row.getBoundingClientRect().width;
+  },
+  get height() {
+    return window.innerHeight;
+  },
+});
 
 export const TooltipPopup = ({ side, anchor, row, children }: TooltipPopupProps) => (
   <WhileHere>
