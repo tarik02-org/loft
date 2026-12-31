@@ -1,3 +1,4 @@
+import type { ToolFacts } from "@loft/domain/ToolFacts";
 import { ToolFailure } from "@loft/engine/Tool";
 import type { ToolCall, Valued } from "@loft/engine/Tool";
 import * as PlainText from "@loft/utils/PlainText";
@@ -35,9 +36,10 @@ export const commandWords = (end: CommandEnd): string => partsOf(end).words;
 export const commandAnswer = (
   end: CommandEnd,
   { inScript }: Pick<ToolCall, "inScript">,
+  colors?: Pick<ToolFacts, "sgr">,
 ): Effect.Effect<Valued<CommandEnd>, ToolFailure> => {
   const { printed, words } = partsOf(end);
-  const facts = { exitCode: end.exitCode, answer: { start: 0, end: printed.length } };
+  const facts = { ...colors, exitCode: end.exitCode, answer: { start: 0, end: printed.length } };
   return end.exitCode === 0 || inScript
     ? Effect.succeed({ value: end, text: words, ...facts })
     : Effect.fail(new ToolFailure({ message: words, ...facts }));

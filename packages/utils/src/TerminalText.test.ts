@@ -42,3 +42,28 @@ it("shows the end of a long text and says so", () => {
   // Its beginning is gone already.
   expect(TerminalText.tail("short", "", { of: 9 })).toBe("[Only the end is shown: 5 of 9 characters]\nshort");
 });
+
+it("keeps SGR offsets beside settled text, never titles or overwritten progress", () => {
+  const plain = TerminalText.make();
+  const push = (text: string) => plain.push(new TextEncoder().encode(text));
+  expect(push("10%\r\u001b]0;title\u0007\u001b[3")).toBe("");
+  expect(push("1mFAIL\r\nnext")).toBe("FAIL\n");
+  expect(plain.unfinished()).toBe("next");
+  expect(plain.colors()).toEqual({ sgr: [[0, "31"]] });
+  expect(push("\u001b[0m done")).toBe("");
+  expect(plain.end()).toBe("next done");
+  expect(plain.colors()).toEqual({
+    sgr: [
+      [0, "31"],
+      [9, "0"],
+    ],
+  });
+});
+
+it("shows the colors of an unfinished line without counting it twice", () => {
+  const plain = TerminalText.make();
+  plain.push(new TextEncoder().encode("done\n\u0007\u001b[32mwaiting"));
+  expect(plain.colors(5)).toEqual({ sgr: [[0, "32"]] });
+  expect(plain.end()).toBe("waiting");
+  expect(plain.colors(5, 12)).toEqual({ sgr: [[12, "32"]] });
+});

@@ -2,7 +2,9 @@ import { readsLikeBash, shellAt, shellTitle } from "@loft/domain/CommandShell";
 import { showHidden } from "@loft/domain/hiddenText";
 import { FolderIcon, KeyRoundIcon, SquareTerminalIcon } from "lucide-react";
 import { useContext } from "react";
+import type { ComponentProps } from "react";
 
+import { useCommandColors } from "#/appearance/commandColors.ts";
 import { Button } from "@loft/ui/button";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { answerOf, givenTo, isGarbled } from "@loft/client/timeline/callTexts";
@@ -26,6 +28,7 @@ export function CommandDetails({ content }: { readonly content: Call }) {
   const shell = textIn(content.call, "shell");
   const code = showHidden((textIn(content.call, "command") ?? "").trim());
   const output = answerOf(content);
+  const sgr = content.result === undefined ? content.sgr : content.result.sgr;
   const exitCode = content.result?.exitCode ?? 0;
   const given = givenTo(content);
   const isCleaned = content.result?.isCleaned === true;
@@ -72,10 +75,17 @@ export function CommandDetails({ content }: { readonly content: Call }) {
           content.result !== undefined && !isCleaned && <div className="text-muted-foreground italic">No output.</div>
         ) : isGarbled(content) ? (
           <div className="text-muted-foreground italic">Not text.</div>
-        ) : (
+        ) : sgr === undefined ? (
           <Output text={output} of={content.call} />
+        ) : (
+          <CommandOutput of={content.call} text={output} sgr={sgr} />
         )}
       </section>
     </div>
   );
+}
+
+function CommandOutput({ sgr, ...props }: ComponentProps<typeof Output>) {
+  const [colored] = useCommandColors();
+  return <Output {...props} sgr={colored ? sgr : undefined} />;
 }

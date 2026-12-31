@@ -29,6 +29,7 @@ import { useContext, useId, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { appearance, useAppearance } from "#/appearance/appearance.ts";
+import { useCommandColors } from "#/appearance/commandColors.ts";
 import { closesLeft } from "#/appearance/worn.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
@@ -38,6 +39,7 @@ import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.
 const PARTS = settingsParts({
   mode: { title: "Mode", words: "dark light night day system" },
   theme: { title: "Theme", words: "colors skin style" },
+  commands: { title: "Colored command output", words: "terminal ansi bash thread" },
   motion: { title: "Motion", words: "animation reduce smooth transitions" },
   closeButtons: {
     title: "Close buttons",
@@ -122,6 +124,7 @@ function Appearance() {
 
 /** Which theme is on, and when. */
 function Worn({ now }: { readonly now: State }) {
+  const [colored, setColored] = useCommandColors();
   const { mode, motion, closeButtons, closeOnIcon, light, dark } = now.chosen;
   // The window of an installed app tells where its own buttons are, and that can change.
   const isClosedLeft = useSyncExternalStore(onTitleBar, () => closesLeft(closeButtons));
@@ -246,6 +249,10 @@ function Worn({ now }: { readonly now: State }) {
           }
         />
       )}
+      <SettingsRow
+        {...PARTS.commands}
+        control={<Switch aria-label={PARTS.commands.title} checked={colored} onCheckedChange={setColored} />}
+      />
       <Group part={PARTS.glance}>
         <div className="max-w-80">
           <ArrangeList />

@@ -73,13 +73,12 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       .ofCall(thread.id, callId)
       .pipe(asked, orDieAway, Effect.flatMap(Effect.fromNullishOr), Effect.orDie);
     const { id } = terminal;
-    const plain = TerminalText.make();
+    const plain = TerminalText.make(withoutLogins);
     let text = "";
     const unfinished = () => withoutLogins(plain.unfinished());
-    const add = (lines: string) => {
-      const more = withoutLogins(lines);
+    const add = (more: string) => {
       text += more;
-      options.output(more, unfinished);
+      options.output(more, unfinished, plain.colors);
     };
     const failure = (reason: string, facts: ToolFacts = {}) =>
       new ToolFailure({ message: `${text.trimEnd()}\n\n${reason}`.trim(), ...facts });

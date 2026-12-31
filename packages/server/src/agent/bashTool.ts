@@ -129,6 +129,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       const given = commits === undefined ? asked : { ...asked, commits };
       // A script can ask for hundreds at once, and each is a terminal.
       const silences = yield* Tool.CallSilences;
+      let colors: Tool.CommandColors | undefined;
       const end = yield* Semaphore.withPermits(
         commands,
         1,
@@ -143,7 +144,13 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
             isStand: background && silent,
             given,
           },
-          call,
+          {
+            ...call,
+            output: (text, unfinished, styles) => {
+              colors = styles;
+              call.output(text, unfinished, styles);
+            },
+          },
         ),
       ).pipe(
         Effect.provideService(
@@ -159,7 +166,13 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
           ),
         ),
       );
-      return yield* commandAnswer({ ...end, output: yield* endKept(end.output, call, keep) }, call);
+      const output = yield* endKept(end.output, call, keep);
+      const prefix = output === end.output ? 0 : output.indexOf("\n") + 1;
+      return yield* commandAnswer(
+        { ...end, output },
+        call,
+        colors?.(end.output.length - output.length + prefix, prefix),
+      );
     }),
   });
 });
