@@ -312,9 +312,14 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
     }).pipe(Effect.scoped),
   );
 
-  it.effect("tells how far it is, until this one has ended", () =>
+  it.effect("shows update progress and lets a hard restart through mid-download", () =>
     Effect.gen(function* () {
-      const { updates, set, release, send, stopping } = yield* machine;
+      const { updates, set, release, send, stopping, messages } = yield* machineWith(
+        null,
+        OWN.version,
+        undefined,
+        true,
+      );
       set({ from: { _tag: "Nightly" } });
       yield* release("two", 11);
       const rest = yield* Deferred.make<void>();
@@ -331,6 +336,8 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       const update = yield* Effect.forkScoped(updates.update);
       const seen = yield* updates.step.pipe(waitUntil("a part of it", (step) => typeof step?.part === "number"));
       expect(seen).toEqual({ step: "Downloading", part: expect.closeTo(0.5, 1) });
+      yield* updates.restart("this one", "hard");
+      expect(messages).toEqual([{ _tag: "HardRestart" }]);
       yield* Deferred.succeed(rest, undefined);
       yield* Fiber.join(update);
       expect(yield* updates.step).toEqual({ step: "Starting the new version", part: null });

@@ -214,7 +214,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         problem = null;
         yield* start(version);
       },
-      Semaphore.withPermits(inTurn, 1),
+      (effect, _server, mode) => (mode === "hard" ? effect : Semaphore.withPermits(inTurn, 1)(effect)),
     ),
     state: Effect.gen(function* () {
       const last = yield* failed;
