@@ -49,7 +49,14 @@ const makeFromOf = (engines: Engines["Service"]) =>
     }
     const { engine, model, effort, profile } = last;
     const running = yield* engines.find(engine);
-    return { engine, name: running?.engine.name ?? engine, model, effort, profile } satisfies HandoverFrom;
+    return {
+      engine,
+      name: running?.engine.name ?? engine,
+      model,
+      effort,
+      profile,
+      ...(last.speed === undefined ? {} : { speed: last.speed }),
+    } satisfies HandoverFrom;
   });
 
 /** With which session a thread goes on: one that is there, one that takes up another, or one that is handed all of it. */

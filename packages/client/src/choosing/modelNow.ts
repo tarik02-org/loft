@@ -1,4 +1,4 @@
-import { partsOf } from "@loft/domain/Model";
+import { partsOf, speedFor } from "@loft/domain/Model";
 import { workFor } from "@loft/domain/howModelsWork";
 import { shortTokens } from "@loft/domain/usageWords";
 import { missedFor } from "@loft/domain/whoRuns";
@@ -7,7 +7,7 @@ import { useLevelNow } from "#/choosing/levelNow.ts";
 import type { LevelChoice } from "#/choosing/levelNow.ts";
 import { waysOf } from "#/choosing/picking.ts";
 import type { Picked } from "#/choosing/picking.ts";
-import { EFFORTS } from "#/models/efforts.ts";
+import { EFFORTS, SPEEDS } from "#/models/efforts.ts";
 import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import { useEngineNames } from "#/queries/engineNames.ts";
@@ -61,7 +61,9 @@ export function useModelNow({
   const showsProvider =
     isPlain && current.provider !== (ways.find(({ engine }) => engine === agent) ?? ways[0])?.provider;
   /** By hand; without a word it is as settings say. */
+  const speed = speedFor(current, profile === undefined ? value?.speed : profile.speed);
   const byHand = {
+    speed,
     effort: (profile === undefined ? value?.effort : profile.effort) ?? null,
     context: (contexts && profile === undefined ? value?.context : undefined) ?? null,
     cache: (contexts && profile === undefined ? value?.cache : undefined) ?? null,
@@ -83,6 +85,7 @@ export function useModelNow({
     name,
     ...(profile === undefined || current === undefined ? [] : [current.name]),
     ...(isEffortShown ? [`${EFFORTS[effort]} reasoning`] : []),
+    ...(speed === "normal" ? [] : [SPEEDS[speed]]),
     ...(contextShown === undefined ? [] : [`${contextShown} of context`]),
     ...(showsAgent && agent !== undefined ? [`on ${engineName(agent)}`] : []),
     ...(showsProvider ? [`through ${current.provider}`] : []),
@@ -112,6 +115,7 @@ export function useModelNow({
     agent,
     ways,
     effort,
+    speed,
     name,
     isEffortShown,
     contextShown,

@@ -46,6 +46,30 @@ const thinking = (effort: string, compactsAt: number) => ({
 
 // That it reaches the model, and what threads take along. All else is in `workingWith.test.ts`.
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("carries a profile's Fast price through a gateway, then changes speed in the same session", () =>
+    Effect.gen(function* () {
+      const { apis, model } = yield* provide({
+        "gpt-6-astra": { protocol: "openai-responses" },
+        "gpt-5.4-nano": { protocol: "openai-responses" },
+      });
+      const fast = yield* profile({ model: model("gpt-6-astra"), speed: "fast" });
+      const { id } = yield* startWith({ profile: fast.id });
+      const tier = () => apis.asked.at(-1)?.body["service_tier"];
+      expect(tier()).toBe("priority");
+      const { total } = yield* (yield* Usages).thread(id);
+      expect(total.cost).toBeCloseTo((total.input * 20 + total.output * 100) / 1_000_000, 8);
+      const threads = yield* Threads;
+      yield* threads.update(id, { speed: "ultrafast" });
+      yield* say(id, "quickly");
+      expect(tier()).toBe("ultrafast");
+      yield* threads.update(id, { speed: "normal" });
+      yield* say(id, "as before");
+      expect(tier()).toBeUndefined();
+      yield* threads.update(id, { model: model("gpt-5.4-nano"), speed: "fast" });
+      yield* say(id, "another model");
+      expect(tier()).toBeUndefined();
+    }),
+  );
   it.effect("works as settings say now, and keeps only what a person chose for the thread", () =>
     Effect.gen(function* () {
       const threads = yield* Threads;

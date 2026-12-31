@@ -31,6 +31,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
         const full = profileOf({
           purpose: "For small things",
           effort: "low",
+          speed: "ultrafast",
           compactAt: { _tag: "Tokens", tokens: 100_000 },
           maxSteps: 7,
           handover: "record",
@@ -41,7 +42,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
         const before = yield* get(id);
         yield* change(id, full);
         const between = yield* get(id);
-        yield* change(id, { ...plain, next: ModelId.make("quay/two") });
+        yield* change(id, { ...plain, speed: "normal", next: ModelId.make("quay/two") });
         expect(before).toEqual({ ...plain, id });
         expect(between).toEqual({ ...full, id });
         expect(yield* get(id)).toEqual({ ...plain, id, next: "quay/two" });

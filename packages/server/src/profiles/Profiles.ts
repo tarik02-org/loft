@@ -1,4 +1,4 @@
-import type { ModelId, Effort } from "@loft/domain/Model";
+import type { ModelId, Effort, Speed } from "@loft/domain/Model";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Chosen, Profile, ProfileId, SaveProfile, Setup } from "@loft/domain/Profile";
@@ -10,6 +10,7 @@ import type * as Effect from "effect/Effect";
 export type Choice = {
   readonly model: ModelId;
   readonly effort: Effort | null;
+  readonly speed?: Speed;
 } & (
   | {
       /** None if nothing offers the model now, or nothing that may run it there. */
@@ -38,6 +39,7 @@ export interface PlainChoice {
   /** That of the thread so far, which stays if it may run the model and settings name none for it. */
   readonly preferred?: EngineId | null | undefined;
   readonly effort: Effort | null;
+  readonly speed?: Speed | undefined;
   readonly context?: number | null | undefined;
   readonly cache?: number | null | undefined;
 }

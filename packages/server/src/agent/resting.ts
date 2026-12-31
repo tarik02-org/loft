@@ -1,3 +1,4 @@
+import { priceAt, speedFor } from "@loft/domain/Model";
 import { millisOf, rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
 import { EngineId } from "@loft/domain/Engine";
@@ -105,7 +106,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
 
   /** Sums a thread up that has rested since it was as given, in time for its provider to read it for less. */
   const sumUp = Effect.fnUntraced(function* (
-    { id, model, engine, effort }: Thread.Thread,
+    { id, model, engine, effort, speed }: Thread.Thread,
     { end, keptUntil, size }: { readonly end: string; readonly keptUntil: number; readonly size: number },
   ) {
     const timeLeft = Effect.map(Clock.currentTimeMillis, (now) => keptUntil - now);
@@ -118,7 +119,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       if ((yield* timeLeft) < TIME_TO_ASK) {
         return "its provider may have forgotten it by now";
       }
-      if (now.model !== model || now.engine !== engine || now.effort !== effort) {
+      if (now.model !== model || now.engine !== engine || now.effort !== effort || now.speed !== speed) {
         return "it works with something else now, whose provider does not have it";
       }
       if (!(yield* isLeftAlone(id))) {
@@ -180,7 +181,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       const settings = yield* projects.settingsOf(thread);
       const engine = left?.engine ?? thread.engine;
       const offered = (yield* engines.models).find((one) => one.id === thread.model && one.engine === engine);
-      const price = offered?.facts.price ?? null;
+      const price = offered === undefined ? null : priceAt(offered.facts, speedFor(offered, thread.speed));
       if (left !== undefined && price === null) {
         // As a server starts, prices may still be on their way: it is told again then.
         told.set(id, { until: left.until, hasPrice: false });
@@ -237,7 +238,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       SELECT t.id::text AS id, s.engine, ${millisOf(sql, "s.cached_until")} AS until
       FROM engine_sessions s JOIN branches b ON b.id = s.branch_id AND b.is_current JOIN threads t ON t.id = b.thread_id
       WHERE s.cached_until > to_timestamp(${now}::float8 / 1000) AND s.model = t.model
-        AND s.effort IS NOT DISTINCT FROM t.effort AND (t.engine IS NULL OR t.engine = s.engine)
+        AND s.speed=t.speed AND s.effort IS NOT DISTINCT FROM t.effort AND (t.engine IS NULL OR t.engine = s.engine)
         AND NOT EXISTS (SELECT 1 FROM engine_sessions o WHERE o.branch_id = s.branch_id AND o.seq > s.seq)
     `.pipe(asLeft, query);
     for (const left of all) {

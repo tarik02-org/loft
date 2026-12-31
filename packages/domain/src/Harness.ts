@@ -55,6 +55,7 @@ export const HarnessModel = Schema.Struct({
   made: Schema.optionalKey(Schema.String),
   /** None if it says nothing of them. */
   efforts: Schema.NullOr(Schema.Array(Effort)),
+  fast: Schema.optionalKey(Schema.Boolean),
 });
 export type HarnessModel = typeof HarnessModel.Type;
 

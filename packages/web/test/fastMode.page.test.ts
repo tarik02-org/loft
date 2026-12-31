@@ -1,0 +1,78 @@
+import { allHere, oneHere, openApp, wordsOf } from "./app.ts";
+import { MODEL } from "./conversations.ts";
+
+import { ProfileId } from "@loft/domain/Profile";
+import type { Profile } from "@loft/domain/Profile";
+import { expect, it } from "vite-plus/test";
+
+let profile: Profile = {
+  id: ProfileId.make("quick"),
+  name: "Quick",
+  model: MODEL.id,
+  engine: MODEL.engine,
+  effort: null,
+  speed: "ultrafast",
+  compactAt: null,
+  maxSteps: null,
+  options: {},
+};
+const app = await openApp(["tides"], (server) => {
+  server.answer("providers.models", () => [
+    {
+      ...MODEL,
+      speeds: ["normal", "fast", "ultrafast"],
+      facts: {
+        ...MODEL.facts,
+        speedPrices: { fast: { input: 5, output: 20, cacheRead: 1, cacheWrite: 5, tiers: [] } },
+      },
+    },
+  ]);
+  server.answer("harnesses.kinds", () => []);
+  server.answer("profiles.list", () => [profile]);
+  server.answer("profiles.update", ({ profileId, ...next }) => {
+    profile = { id: profileId, ...next };
+    return profile;
+  });
+  server.answer("handover.ways", () => []);
+});
+
+const pressInFront = async (name: string) => {
+  const button = () => allHere("[role=dialog] button").findLast((one) => wordsOf(one) === name);
+  await app.until(name, () => button() !== undefined);
+  button()?.click();
+};
+
+const option = (name: string) =>
+  allHere("[role=radiogroup][aria-label=Speed] button").find(({ textContent }) => textContent.startsWith(name));
+
+const picker = () => oneHere("main [data-start] [data-model]");
+
+it("shows the rate before choosing Fast and starts the thread with it", async () => {
+  await app.open("tides");
+  await app.pressNew();
+  await app.until("the model of a new thread", () => picker()?.getAttribute("aria-label")?.includes("Echo") === true);
+  picker()?.click();
+  await pressInFront("SpeedNormal");
+  await app.until("the choices", () => option("Fast") !== undefined);
+  expect(option("Fast")?.textContent).toContain("$5 / $20");
+  option("Fast")?.click();
+  await app.until("Fast in the composer", () => picker()?.getAttribute("aria-label")?.includes("Fast") === true);
+  await app.write("Report the tide");
+  app.server.withhold("threads.start");
+  app.send();
+  await app.until("the thread to be started", () => app.server.asked("threads.start").length > 0);
+  expect(app.server.asked("threads.start")[0]).toMatchObject({ model: MODEL.id, speed: "fast" });
+});
+
+it("shows the speed saved in a profile and sends the new choice", async () => {
+  window.history.pushState(null, "", "/?settings=profiles");
+  await app.press("Quick");
+  await pressInFront("Model: Echo, Ultrafast");
+  await pressInFront("SpeedUltrafast");
+  await app.until("the choices", () => option("Ultrafast") !== undefined);
+  expect(option("Ultrafast")?.getAttribute("aria-checked")).toBe("true");
+  option("Fast")?.click();
+  await app.until("the new speed", () => oneHere('[role=dialog] [aria-label="Model: Echo, Fast"]') !== null);
+  await pressInFront("Save");
+  await app.until("the profile to be saved", () => profile.speed === "fast");
+});

@@ -106,6 +106,7 @@ export const makeModelChoice = Effect.gen(function* () {
       model: chosen,
       ...(engine === undefined ? {} : { engine }),
       effort: effort ?? (chosen === from.model ? from.effort : null),
+      ...(chosen === from.model && from.speed !== undefined ? { speed: from.speed } : {}),
       context: chosen === from.model ? (from.context ?? null) : null,
       ...(level === undefined ? {} : { level }),
     };

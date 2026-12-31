@@ -2,6 +2,7 @@
 // @module-tag database
 
 import { call, settingsFor, until } from "@loft/engine/testing/kit";
+import { ModelId } from "@loft/domain/Model";
 import { forFile } from "@loft/domain/testing/forFile";
 import { waitFor } from "@loft/domain/testing/waiting";
 import type { EngineEvent, OpenOptions } from "@loft/engine/Engine";
@@ -125,6 +126,7 @@ describe("the state of a Claude Code", () => {
           made: expect.stringMatching(/^anthropic\/claude-opus-/),
           efforts: expect.arrayContaining(["low", "high"]),
         });
+        expect(look.models).toContainEqual(expect.objectContaining({ id: "fable", fast: true }));
         expect(look.models?.map(({ id }) => id)).not.toContain("default");
         expect(asked).toBe(0);
       }),
@@ -141,6 +143,25 @@ describe("the state of a Claude Code", () => {
 });
 
 describe.skipIf(!hasProgram)("a session in a Claude Code", () => {
+  it.live("asks for fast mode only until the person turns it off", () =>
+    Effect.gen(function* () {
+      const speeds = yield* run(
+        Effect.gen(function* () {
+          const { requests } = yield* Api;
+          const fable = settingsFor(ModelId.make("boat/fable"));
+          const { say, session } = yield* talk(yield* engineOf(), makeKept(), {
+            settings: { ...fable, speed: "fast" },
+          });
+          yield* say("one");
+          yield* session.configure({ ...fable, speed: "normal" });
+          yield* say("two");
+          return requests.slice(-2).map(({ body }) => body["speed"]);
+        }),
+      );
+      expect(speeds).toEqual(["fast", undefined]);
+    }),
+  );
+
   it.live.each(["loft", "claudeCode"])(
     "has the tools of Loft alone, and names neither its folder nor the repository around it, with the prompt %s",
     (prompt) =>

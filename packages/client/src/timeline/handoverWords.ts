@@ -7,7 +7,7 @@ import { spentOf, tokensOf } from "@loft/domain/Usage";
 
 import { dollars, shortTokens, spentLabel } from "@loft/domain/usageWords";
 import { hasNothingLeft, inWords } from "@loft/domain/providerWords";
-import { EFFORTS } from "#/models/efforts.ts";
+import { EFFORTS, SPEEDS } from "#/models/efforts.ts";
 import { modelFor } from "#/models/modelChoice.ts";
 import type { Around } from "#/timeline/surroundings.ts";
 import type { PendingHandover } from "#/timeline/row.ts";
@@ -65,7 +65,7 @@ export const choiceLabel = (words: ReadonlyArray<ChoiceWord>) =>
 const provider = (name: string): ChoiceWord => ({ _tag: "Provider", name });
 
 export function chosenAnew(
-  { model, engine, effort, profile, through }: Thread.ChoiceItem,
+  { model, engine, effort, speed, profile, through }: Thread.ChoiceItem,
   previous: Around["previous"],
   models: ReadonlyArray<Model> = [],
   handoff?: Thread.HandoverItem,
@@ -116,6 +116,9 @@ export function chosenAnew(
   }
   if (effort !== null) {
     words.push(` · ${EFFORTS[effort]} reasoning`);
+  }
+  if (speed !== undefined) {
+    words.push(` · ${SPEEDS[speed]}`);
   }
   return words;
 }

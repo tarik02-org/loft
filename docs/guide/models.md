@@ -31,9 +31,12 @@ You can add several accounts of the same kind.
 The model picker is under the message. Beside the model you can choose
 
 - **Reasoning**: how much it thinks before it answers.
+- **Speed**: Normal, Fast (one lightning bolt) or Ultrafast (two). Faster answers can cost more. The picker shows prices per million tokens where known.
 - **Context**: how much of the thread it reads before Loft [compacts](threads.md#long-threads) it. Some models cost more per token above a certain size, and the picker says so.
 - **Cache**: how long the provider remembers the thread. An hour is usual. It makes the next message much cheaper.
 - **Provider** and **Harness**, if there is more than one that can run it.
+
+With **Pi** you can ask for faster answers through an OpenAI-compatible gateway such as codex-lb or CLIProxyAPI without signing in to OpenAI in Loft. For Ultrafast, choose the Responses protocol. The gateway must pass on the request, and the account behind it must have access. **Claude Agent** offers Fast where the signed-in account and model allow it. The marks show what you asked for: a provider can still answer at normal speed.
 
 What you choose is for this thread. Defaults for new threads and for subagents are in **Settings → General**, and each zone and project can have its own.
 

@@ -2,6 +2,7 @@ import { passingOver, query, throughOutages } from "@loft/database/statements";
 import type { ModelCatalog } from "@loft/plugin/server/ModelCatalog";
 import { Models } from "@loft/plugin/server/Models";
 import type { ServiceInUse } from "@loft/plugin/server/Models";
+import * as DateTime from "effect/DateTime";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -49,8 +50,11 @@ export const makeModelsDev = Effect.fn("makeModelsDev")(function* () {
 
   let makers: { readonly version: string; readonly data: ReadonlyArray<Entry> } = snapshot.makers;
   const services = new Map(snapshot.services.map((service) => [service.data.id, service]));
+  const today = Effect.map(DateTime.now, DateTime.formatIsoDate);
+  let day = yield* today;
   const look = () =>
     lookIn({
+      day,
       addresses,
       makers: makers.data,
       services: new Map(Array.from(services, ([id, { data }]) => [id, data])),
@@ -86,7 +90,9 @@ export const makeModelsDev = Effect.fn("makeModelsDev")(function* () {
         Option.map(decodeService(row.data), (data) => services.set(data.id, { version, data }));
       }
     }
-    if (news.length > 0) {
+    const now = yield* today;
+    if (news.length > 0 || day !== now) {
+      day = now;
       looking = look();
       yield* PubSub.publish(changes, undefined);
     }
