@@ -39,6 +39,7 @@ export const makeSshVisits = Effect.fn("makeSshVisits")(function* () {
   const programs = yield* EnvironmentPrograms;
   const brought = yield* BroughtProgram;
   const now = new Set<Visit>();
+  yield* machines.inUseOnSettle(Effect.sync(() => [...now].map(({ environmentId }) => environmentId)));
 
   /** Of these, those that it gets into. */
   const entered = Effect.fnUntraced(function* (

@@ -42,6 +42,7 @@ import { makeMachineQueue } from "./machineQueue.ts";
 import type { StillWaits } from "./machineQueue.ts";
 import { isTooMuch, makeRenewing } from "./renewing.ts";
 import { makeResizing } from "./resizing.ts";
+import { makeRestOnSettle } from "./restOnSettle.ts";
 import { restOf } from "./retention.ts";
 import { checkRoom } from "./room.ts";
 import { MachineTemplates } from "./MachineTemplates.ts";
@@ -488,6 +489,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return (
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
+    }),
+    ...(yield* makeRestOnSettle(holds, keeper.stir)),
+    watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
+      const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
+      if (record !== undefined) {
+        const { longestRunHours } = yield* limits.settingsOf(record);
+        yield* holds.hold(environment.id, Duration.hours(longestRunHours), projectId);
+      }
     }),
     touch: holds.touch,
     slept: (environment) =>

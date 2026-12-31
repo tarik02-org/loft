@@ -50,6 +50,8 @@ Manage zones in **Settings → Zones**.
 
 Neither stops an agent, but settling cancels a planned **Resume at reset**.
 
+**Settle** stops background commands, including servers left running by subagents. **Undo** won’t restart them. Unused [sandboxes go to sleep](../server/sandboxes.md#when-sandboxes-sleep).
+
 **A settled project is left in peace.** Until it's back:
 
 - **What happens outside wakes nobody.** Loft no longer asks about pull requests, issues and events that its agents wait for.

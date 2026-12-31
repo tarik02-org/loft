@@ -75,6 +75,12 @@ A few things are different from Linux:
 - Windows reserves all of a sandbox's memory when it starts, even if the sandbox uses little. So more memory for a sandbox means a restart.
 - A larger disk means a restart, too.
 
+## When sandboxes sleep
+
+When you settle a project or its last open thread, Loft stops background commands in the settled threads, then puts unused sandboxes to sleep without waiting for the idle timeout. It skips any that another open project still uses, that have a running command, terminal, SSH visit or open portal, or that you keep awake.
+
+An open portal alone doesn't keep a sandbox awake past the idle timeout. Traffic through it or Aperture counts as activity. So does a running command, except for a server or watcher started with both `background: true` and `silent: true`. That keeps the sandbox awake only while an agent in its project works (up to the command limit) or its terminal reads or writes.
+
 ## Templates
 
 A template says what a sandbox is made from. Create one on the page **Environments**:
