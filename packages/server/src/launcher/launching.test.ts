@@ -98,14 +98,14 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
   const ends = (at: number, code: number) => servers[at]?.end(code);
   const files = Effect.map(fs.readDirectory(folder), (all) => all.toSorted());
   const read = (name: string) => Effect.map(fs.readFileString(`${folder}/${name}`), (text) => JSON.parse(text));
-  /** As `passing` until one has lasted, and all others that nobody wants are gone: `left` has to be among them. */
+  /** Once one has lasted, and all others that nobody wants are gone: `left` has to be among them. */
   const lasting = (version: string, left: string) =>
-    passing(
-      "11 minutes",
+    Effect.andThen(
+      TestClock.adjust("11 minutes"),
       Effect.gen(function* () {
         const all = yield* files;
         return all.includes("chosen.json") && !all.includes(left) && (yield* read("chosen.json")).version === version;
-      }),
+      }).pipe(waitUntil("the choice and its cleanup", (tidy) => tidy)),
     );
   return { log, published, put, lasting, launch, until, well, wants, ends, files, read };
 });
@@ -123,6 +123,26 @@ layer(NodeServices.layer)((it) => {
       well(1);
       yield* until(3);
       expect(log[2]).toBe("0 GiveOver");
+    }),
+  );
+
+  it.effect("ends a server that ignores GiveOver so the next restart can begin", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants } = yield* machine();
+      yield* launch("1");
+      yield* until(1);
+      wants(0, "1");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      wants(1, "1");
+      yield* TestClock.adjust("30 minutes");
+      expect(log.slice(2)).toEqual(["0 GiveOver"]);
+      yield* TestClock.adjust("30 seconds");
+      expect(log.slice(3)).toEqual(["0 SIGTERM"]);
+      yield* TestClock.adjust("10 seconds");
+      yield* until(6);
+      expect(log.slice(4)).toEqual(["0 SIGKILL", "2 starts app beside"]);
     }),
   );
 
