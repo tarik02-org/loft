@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { iconOf, pictureOf } from "./session.ts";
+import { iconOf, keepOpen, pictureOf } from "./session.ts";
 
 const SESSION = { url: "https://aperture.example/sessions/one", token: Redacted.make("a-token") };
 
@@ -15,7 +15,7 @@ const answering = (status: number) =>
       Effect.succeed(
         HttpClientResponse.fromWeb(
           request,
-          new Response("No such tab", { status, headers: { "content-type": "image/png" } }),
+          new Response(status === 204 ? null : "No such tab", { status, headers: { "content-type": "image/png" } }),
         ),
       ),
     ),
@@ -35,5 +35,15 @@ it.effect("takes the picture of a refusal for no icon", () =>
   Effect.gen(function* () {
     expect(yield* iconOf(SESSION, 1).pipe(answering(200))).toMatchObject({ type: "image/png" });
     expect(yield* iconOf(SESSION, 1).pipe(answering(404))).toBeNull();
+  }),
+);
+
+it.effect("fails when the browser refuses to keep a tab open", () =>
+  Effect.gen(function* () {
+    yield* keepOpen(SESSION, 1).pipe(answering(204));
+    expect(yield* Effect.flip(keepOpen(SESSION, 1)).pipe(answering(502))).toMatchObject({
+      reason: "Unavailable",
+      detail: "The browser answered 502: No such tab",
+    });
   }),
 );

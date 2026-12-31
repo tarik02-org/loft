@@ -5,14 +5,13 @@ import { MyFilter } from "./myFilter.ts";
 
 const read = Schema.decodeUnknownSync(MyFilter);
 
-it("reads what was kept as one choice as a list of one, and no choice as an empty list", () => {
-  expect(read({ account: "", repository: "https://forge.example acme/app" })).toEqual({
-    account: [],
-    repository: ["https://forge.example acme/app"],
+it("fills missing defaults and requires lists for account and repository", () => {
+  const several = { account: ["ann"], repository: ["https://forge.example acme/app", "https://forge.example sea/web"] };
+  expect(read(several)).toEqual({
+    ...several,
     words: "",
     more: [],
     order: "updated",
   });
-  const several = { account: ["ann"], repository: ["https://forge.example acme/app", "https://forge.example sea/web"] };
-  expect(read(several)).toMatchObject(several);
+  expect(() => read({ account: "", repository: "https://forge.example acme/app" })).toThrow();
 });

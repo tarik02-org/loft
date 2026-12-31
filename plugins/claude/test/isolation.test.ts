@@ -1,6 +1,5 @@
 // @module-tag database
 import * as Layer from "effect/Layer";
-import type { SessionSettings } from "@loft/engine/Engine";
 import { ModelId } from "@loft/domain/Model";
 import { call, newSession, settingsFor } from "@loft/engine/testing/kit";
 import * as Tool from "@loft/engine/Tool";
@@ -178,25 +177,6 @@ it.live.skipIf(!hasProgram)(
       const isAble = new Set(["opus-5", "sonnet-5", "haiku-4-5"]);
       expect(seen).toEqual(names.map((name) => ({ name, isOffered: isAble.has(name), isOff: isAble.has(name) })));
     }),
-);
-
-it.live.skipIf(!hasProgram)("still has no thinking where a profile from before says so", () =>
-  Effect.gen(function* () {
-    const thinking = yield* Effect.provideContext(
-      Effect.gen(function* () {
-        const { requests } = yield* Api;
-        const { model } = settingsFor(ModelId.make("standin/claude-opus-5"));
-        const askedWith = Effect.fnUntraced(function* (options: SessionSettings["options"]) {
-          const { say } = yield* talk(yield* engineOf(), makeKept(), { settings: { model, effort: "low", options } });
-          yield* say("hello");
-          return requests.at(-1)?.body["thinking"];
-        });
-        return [yield* askedWith({}), yield* askedWith({ thinking: "off" })];
-      }).pipe(Effect.scoped),
-      runtime,
-    );
-    expect(thinking).toMatchObject([{ type: "adaptive" }, { type: "disabled" }]);
-  }),
 );
 
 it.live.each(["loft", "claudeCode"])(

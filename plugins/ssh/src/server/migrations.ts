@@ -96,7 +96,18 @@ const Jumps = Effect.gen(function* () {
   `;
 });
 
-export const migrations = { "0001_Tables": Tables, "0002_Uploads": Uploads, "0003_Jumps": Jumps };
+/** Every way is in `jumps` since `0003_Jumps`, and nothing reads or writes `hosts.jump_id` any more. */
+const SingleJumpGone = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_ssh.hosts DROP COLUMN jump_id`;
+});
+
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_Uploads": Uploads,
+  "0003_Jumps": Jumps,
+  "0004_SingleJumpGone": SingleJumpGone,
+};
 
 export const topics = {
   hosts: { hosts: [], host_zones: [], jumps: [] },

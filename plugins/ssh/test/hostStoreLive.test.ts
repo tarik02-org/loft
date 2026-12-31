@@ -46,6 +46,7 @@ it.effect("goes on through the same hosts where each had only the one before it,
     const shelf = yield* add("shelf", gate);
     yield* add("lamp", shelf);
     yield* migrations["0003_Jumps"];
+    yield* migrations["0004_SingleJumpGone"];
     const hosts = yield* Effect.flatMap(makeHostStore(), ({ all }) => all);
     expect(Object.fromEntries(hosts.map(({ name, jumpIds }) => [name, jumpIds]))).toEqual({
       nimbus: [],
