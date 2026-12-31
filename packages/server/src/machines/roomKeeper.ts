@@ -22,8 +22,13 @@ import { roomOf } from "./room.ts";
 const LOOK_AGAIN = Duration.minutes(1);
 
 /** One whose archive did not go, and that would be woken for it again and again beside all others. */
-const isTriedAgain = ({ state, wanted, problem, leaving, renewing }: MachineRecord): boolean =>
-  state === "cold" && wanted === "archived" && problem !== null && leaving !== "destroying" && renewing === null;
+const isTriedAgain = ({ state, wanted, problem, leaving, renewing, kept }: MachineRecord): boolean =>
+  !kept &&
+  state === "cold" &&
+  wanted === "archived" &&
+  problem !== null &&
+  leaving !== "destroying" &&
+  renewing === null;
 const sleepsOn = (record: MachineRecord): MachineChange | undefined =>
   isTriedAgain(record) ? { ...AFRESH, wanted: "cold" } : undefined;
 

@@ -403,6 +403,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     Effect.gen(function* () {
       const { disk, asleep, looks, room } = yield* onDisk;
       const one = yield* asleep;
+      yield* (yield* Machines).update(one.box.id, { kept: true });
       disk.free = 2;
       disk.sandboxesFree = 12;
       disk.woken = 0;
@@ -413,6 +414,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* recordOf(one.box.id).pipe(waitUntil("it to be refused", (record) => record?.problem !== null));
       expect(disk.woken).toBe(0);
       expect(yield* recordOf(one.box.id)).toMatchObject({ state: "cold", archive: null });
+      // A person's request and its error stay on the next pressure round.
+      yield* looks;
+      expect(yield* recordOf(one.box.id)).toMatchObject({ wanted: "archived", problem: expect.any(String) });
     }),
   );
 

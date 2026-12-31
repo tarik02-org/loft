@@ -209,9 +209,11 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
-      const leaves = yield* leftIn(record, Effect.succeed(at));
+      const paths = [...new Set((yield* ask(checkouts.at([id]))).map(({ path }) => path))];
+      const leaves = yield* lookAtCheckouts(Effect.succeed(at), paths, folders);
+      const isUnseen = leaves === null || paths.some((path) => !leaves.some((one) => one.path === path));
       // Its programs ran on for a moment, before it slept and now.
-      if (wouldLoseWork(leaves, folders) && (yield* roomFor(record)) !== undefined) {
+      if ((isUnseen || wouldLoseWork(leaves, folders)) && (yield* roomFor(record)) !== undefined) {
         yield* records.change(id, () => ({ checkouts: leaves }));
         return yield* refused("It has work that its archive would lose");
       }
