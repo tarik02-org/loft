@@ -178,6 +178,7 @@ export const CONTRACT = {
   utils: [
     "adapters/NodePortSocket",
     "ByteSource",
+    "ChildProcessUtils",
     "Elapsed",
     "ErrorText",
     "Excerpt",
