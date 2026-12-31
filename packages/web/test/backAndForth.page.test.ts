@@ -1,5 +1,9 @@
 import { openApp } from "./app.ts";
+import { draw } from "./draw.ts";
 
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
 import { stepHistory } from "#/components/frame/steps.ts";
 import { followSwipeSteps } from "#/components/frame/swipeSteps.ts";
 import { beforeAll, expect, it } from "vite-plus/test";
@@ -108,7 +112,14 @@ it("goes back and forward by trackpad swipe, keeping the arrows in sync, and lea
   await goTo("tides");
   await goTo("charts");
   let time = 1000;
-  const stop = followSwipeSteps({ step: stepHistory, now: () => time });
+  const shown: Array<number> = [];
+  const stop = followSwipeSteps({
+    step: stepHistory,
+    progress: (value) => {
+      shown.push(value);
+    },
+    now: () => time,
+  });
   const swipe = (target: EventTarget, deltas: ReadonlyArray<number>) => {
     for (const deltaX of deltas) {
       time += 16;
@@ -118,6 +129,7 @@ it("goes back and forward by trackpad swipe, keeping the arrows in sync, and lea
   try {
     const main = document.querySelector("main") ?? document.body;
     swipe(main, [-30, -40, -45, -25, -15]);
+    expect(shown.at(-1)).toBe(-1);
     await comesTo("tides");
     expect(canGo()).toEqual({ back: true, forward: true });
 
@@ -126,13 +138,16 @@ it("goes back and forward by trackpad swipe, keeping the arrows in sync, and lea
     const wide = main.appendChild(document.createElement("div"));
     wide.style.overflowX = "auto";
     Object.defineProperties(wide, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    shown.length = 0;
     swipe(wide, [-30, -40, -45]);
+    expect(shown.filter((value) => value !== 0)).toEqual([]);
     wide.remove();
     expect(window.location.pathname).toBe("/threads/tides");
 
     // Swipe left goes forward again.
     time += 500;
     swipe(main, [30, 40, 45]);
+    expect(shown.at(-1)).toBe(1);
     await comesTo("charts");
     await app.until("no way forward", () => !canGo().forward);
   } finally {
@@ -150,4 +165,26 @@ it("does not block horizontal overscroll on vertical-only page scrollers", async
   }
   await app.press("Close settings");
   await app.until("the thread", () => inSettings() === null);
+});
+
+it("shows only a reachable swipe, follows a reversal and retracts when the swipe stops", async () => {
+  await goTo("charts");
+  await goTo("tides");
+  const { place } = draw(createElement(SwipeArrows));
+  const ring = (side: string) => place.querySelector(`[data-swipe=${side}] circle`);
+  const swipe = (...deltas: Array<number>) => {
+    flushSync(() => {
+      for (const deltaX of deltas) {
+        window.dispatchEvent(new WheelEvent("wheel", { deltaX }));
+      }
+    });
+  };
+  swipe(25, 25);
+  expect(ring("forward")?.getAttribute("stroke-dashoffset")).toBe("1");
+  swipe(-50, -30, -20);
+  expect(ring("back")?.getAttribute("stroke-dashoffset")).toBe("0.5");
+  swipe(25);
+  expect(ring("back")?.getAttribute("stroke-dashoffset")).toBe("0.75");
+  await app.until("the arrow slides away", () => ring("back")?.getAttribute("stroke-dashoffset") === "1");
+  expect(window.location.pathname).toBe("/threads/tides");
 });

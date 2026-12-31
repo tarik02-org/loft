@@ -113,9 +113,13 @@ export function goOn(): void {
 }
 
 /** A swipe stops where the arrows do. */
-export function stepHistory(direction: -1 | 1): void {
+export function canStep(direction: -1 | 1): boolean {
   const { at, first, last } = reach.getState();
-  if (at + direction >= first && at + direction <= last) {
+  return at + direction >= first && at + direction <= last;
+}
+
+export function stepHistory(direction: -1 | 1): void {
+  if (canStep(direction)) {
     window.history.go(direction);
   }
 }

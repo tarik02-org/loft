@@ -58,8 +58,8 @@ import { usePlugins } from "#/plugins/plugins.ts";
 import { Frame } from "#/components/frame/Frame.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
-import { followSteps, stepHistory } from "#/components/frame/steps.ts";
-import { followSwipeSteps } from "#/components/frame/swipeSteps.ts";
+import { followSteps } from "#/components/frame/steps.ts";
+import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
 import { followZone } from "#/components/zones/shownZone.ts";
 import { AppearanceFollowed } from "#/appearance/appearance.ts";
 import { AppearanceCommands } from "#/components/settings/appearance/AppearanceCommands.tsx";
@@ -182,6 +182,7 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
               <TextMenu />
               <AwayNote />
               <UpdatedNote />
+              {host.swipesHistory && <SwipeArrows />}
               <Toasts />
               <PartsLoaded />
               <AppearanceCommands />
@@ -566,9 +567,6 @@ declare module "@tanstack/react-router" {
 router.startViewTransition = drawPage;
 followWayBack(router.history);
 followSteps(router.history);
-if (host.swipesHistory) {
-  followSwipeSteps({ step: stepHistory });
-}
 watchPage();
 watchActing();
 keepLists();

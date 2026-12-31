@@ -6,7 +6,7 @@ Everything about a project opens in tabs around its threads. Each project rememb
 
 ## The sidebar
 
-The **Back** and **Forward** arrows follow the history of this window. In the desktop app you can also swipe sideways with two fingers on a trackpad. Over a wide table or long lines of code, the same gesture scrolls the text instead.
+The **Back** and **Forward** arrows follow the history of this window. In the desktop app you can also swipe sideways with two fingers on a trackpad. An arrow fills as you swipe. Stop before it fills to stay where you are. Over a wide table or long lines of code, the same gesture scrolls the text instead.
 
 At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues** and **Environments** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you on a page.
 

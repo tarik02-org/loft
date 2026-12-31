@@ -16,6 +16,8 @@ const COOLDOWN = 400;
 
 export interface SwipeStepsOptions {
   readonly step: (direction: -1 | 1) => void;
+  /** From −1 (back) to 1 (forward), with 0 at rest. */
+  readonly progress: (value: number) => void;
   /** Monotonic millisecond clock, injected in tests so nothing sleeps. */
   readonly now?: () => number;
 }
@@ -41,7 +43,7 @@ function hasHorizontalScroller(event: WheelEvent): boolean {
 }
 
 /** Follows horizontal two-finger trackpad swipes on `window`, until what it returns is called. */
-export function followSwipeSteps({ step, now = () => performance.now() }: SwipeStepsOptions): () => void {
+export function followSwipeSteps({ step, progress, now = () => performance.now() }: SwipeStepsOptions): () => void {
   let state: "idle" | "locked" | "triggered" = "idle";
   let sumX = 0;
   let absY = 0;
@@ -49,7 +51,21 @@ export function followSwipeSteps({ step, now = () => performance.now() }: SwipeS
   let lastAt = -Infinity;
   let triggeredAt = -Infinity;
 
+  let timer: number | undefined;
+  const retract = () => {
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      timer = undefined;
+      progress(0);
+    }
+  };
+  const lock = () => {
+    state = "locked";
+    retract();
+  };
+
   const reset = () => {
+    retract();
     state = "idle";
     sumX = 0;
     absY = 0;
@@ -84,12 +100,12 @@ export function followSwipeSteps({ step, now = () => performance.now() }: SwipeS
       event.altKey ||
       event.shiftKey
     ) {
-      state = "locked";
+      lock();
       return;
     }
 
     if (hasHorizontalScroller(event)) {
-      state = "locked";
+      lock();
       return;
     }
 
@@ -105,11 +121,20 @@ export function followSwipeSteps({ step, now = () => performance.now() }: SwipeS
 
     const absX = Math.abs(sumX);
     if (absX + absY >= AXIS_LOCK && absX < absY * HORIZONTAL_RATIO) {
-      state = "locked";
+      lock();
       return;
     }
 
-    if (absX >= THRESHOLD && events >= MIN_EVENTS && absX >= absY * HORIZONTAL_RATIO) {
+    const ready = absX >= THRESHOLD && events >= MIN_EVENTS;
+    if (events > 1 && absX >= AXIS_LOCK) {
+      window.clearTimeout(timer);
+      const share = ready ? 1 : Math.min(absX / THRESHOLD, 0.99);
+      progress(sumX < 0 ? -share : share);
+      timer = window.setTimeout(retract, IDLE_GAP);
+    } else {
+      retract();
+    }
+    if (ready) {
       const direction: -1 | 1 = sumX < 0 ? -1 : 1;
       state = "triggered";
       triggeredAt = time;
@@ -119,6 +144,7 @@ export function followSwipeSteps({ step, now = () => performance.now() }: SwipeS
 
   window.addEventListener("wheel", onWheel, { passive: true });
   return () => {
+    window.clearTimeout(timer);
     window.removeEventListener("wheel", onWheel);
   };
 }

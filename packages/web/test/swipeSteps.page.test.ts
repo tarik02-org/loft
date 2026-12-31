@@ -14,7 +14,11 @@ type WheelSpec = WheelEventInit & { readonly dt?: number };
 function makeRig() {
   let time = 1000;
   const steps: Array<-1 | 1> = [];
+  const shown: Array<number> = [];
   stop = followSwipeSteps({
+    progress: (value) => {
+      shown.push(value);
+    },
     step: (way) => {
       steps.push(way);
     },
@@ -39,7 +43,7 @@ function makeRig() {
   const pause = (ms: number) => {
     time += ms;
   };
-  return { steps, send, swipe, pause };
+  return { steps, send, swipe, pause, shown };
 }
 
 it("navigates back on a two-finger right swipe and ignores the momentum tail", () => {
@@ -118,7 +122,7 @@ it("locks out vertical and diagonal scrolls, and cancels when direction reverses
 });
 
 it("does not trigger over horizontally scrollable containers, including Shadow DOM and overscroll-x-contain", () => {
-  const { steps, swipe, pause } = makeRig();
+  const { steps, swipe, pause, shown } = makeRig();
 
   // Wide horizontal scroller (e.g. wide table, code block, or overflowing dock tab strip).
   const wide = document.body.appendChild(document.createElement("div"));
@@ -148,6 +152,8 @@ it("does not trigger over horizontally scrollable containers, including Shadow D
   contained.style.overscrollBehaviorX = "contain";
   swipe(contained, [-30, -40, -45]);
   expect(steps).toEqual([]);
+
+  expect(shown).toEqual([]);
 
   // A vertical-only scroller with overscroll-behavior-y: contain still allows swipe navigation.
   pause(500);
