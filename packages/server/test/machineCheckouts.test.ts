@@ -59,6 +59,34 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("checkou
     }),
   );
 
+  it.effect("discards a hot check overtaken by activity and reuses the next one until somebody works there", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      let meanwhile: Effect.Effect<void> = Effect.void;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        open: (...asked) => Effect.andThen(meanwhile, provider.open(...asked)),
+      }));
+      const { box, path, left, run } = yield* withCheckout(of);
+      const machines = yield* Machines;
+      const check = machines.checkOnSettle(box.id);
+      meanwhile = machines.touch(box);
+      yield* check;
+      expect(yield* left).toBeNull();
+      meanwhile = Effect.void;
+      yield* check;
+      const clean = [{ path, hasChanges: false, commits: [] }];
+      expect(yield* left).toEqual(clean);
+      yield* run("touch local");
+      yield* check;
+      expect(yield* left).toEqual(clean);
+      yield* Effect.scoped(machines.use(box));
+      expect(yield* left).toBeNull();
+      yield* check;
+      expect(yield* left).toEqual([{ path, hasChanges: true, commits: [] }]);
+    }),
+  );
+
   it.effect("have nothing to lose without a remote, or in a folder for what is thrown away", () =>
     Effect.gen(function* () {
       const of = yield* folders();

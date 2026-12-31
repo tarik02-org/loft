@@ -71,7 +71,7 @@ export const MachineRecord = Schema.Struct({
   tryAt: Schema.NullOr(Schema.Finite),
   /** Also of one that came back from it: it is kept until there is a newer one. */
   archive: Schema.NullOr(Archive),
-  /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
+  /** The last look at its checkouts, cleared on activity. A missing path is unknown, not clean. */
   checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
   queued: Schema.NullOr(Queued),
   /** The last request for many that reached it, so that it is done once however often it is sent. */

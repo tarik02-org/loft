@@ -24,7 +24,10 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
   const records = yield* MachineRecords;
   const uses = new Set<Effect.Effect<ReadonlyArray<EnvironmentId>>>();
 
-  const restOnSettle = Effect.fn("Machines.restOnSettle")(function* (ids: ReadonlyArray<ProjectId>) {
+  const restOnSettle = Effect.fn("Machines.restOnSettle")(function* (
+    ids: ReadonlyArray<ProjectId>,
+    byOutcome: ReadonlyArray<ProjectId> = [],
+  ) {
     const candidates = yield* sql`
       WITH attached AS (
         SELECT environment_id, project_id FROM project_environments
@@ -40,7 +43,7 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
         AND NOT EXISTS (SELECT 1 FROM terminals c WHERE c.environment_id = m.environment_id AND c.state = 'running')
       GROUP BY m.environment_id, m.last_active_at
       HAVING bool_or(p.id = ANY(${uuids(ids)}::text[]::uuid[]))
-        AND bool_and(p.settled IS TRUE OR t.parent_id IS NOT NULL OR t.closed_at IS NOT NULL)
+        AND bool_and(p.settled IS TRUE OR p.id = ANY(${uuids(byOutcome)}::text[]::uuid[]) OR t.parent_id IS NOT NULL OR t.closed_at IS NOT NULL)
         AND bool_and(t.state IS DISTINCT FROM 'running' AND t.queued_at IS NULL)
     `.pipe(asCandidates, ask);
     if (candidates.length === 0) {

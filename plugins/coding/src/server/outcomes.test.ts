@@ -62,14 +62,12 @@ it("says beside what was done that a sandbox may have what is nowhere else", () 
   const held = (because: string) => [...done(1, "#1 merged"), ...notYet(because)];
   const changed = checkout({ ...CLEAN, hasChanges: true });
   expect(of(pulls, [checkout(CLEAN)])).toEqual(done(1, "#1 merged"));
-  expect(of(pulls, [checkout(CLEAN), checkout(undefined)])).toEqual(held("sandbox not checked yet"));
+  const unchecked = { _tag: "NotYet", projectId, because: "sandbox not checked yet", uncheckedSandbox: "box" };
+  expect(of(pulls, [checkout(CLEAN), checkout(undefined)])).toEqual([...done(1, "#1 merged"), unchecked]);
   expect(of(pulls, [changed])).toEqual(held("changes not committed"));
   expect(of(pulls, [checkout({ ...CLEAN, commits: ["head-1", "more"] })])).toEqual(held("commits not pushed"));
   // The person can do something about the one, and nothing about the other.
-  expect(of(pulls, [checkout(undefined), changed])).toEqual([
-    ...held("changes not committed"),
-    ...notYet("sandbox not checked yet"),
-  ]);
+  expect(of(pulls, [checkout(undefined), changed])).toEqual([...held("changes not committed"), unchecked]);
   expect(of([], [changed])).toEqual(notYet("changes not committed"));
 });
 

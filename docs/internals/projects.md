@@ -138,12 +138,12 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Pull requests of a project** are the links of its threads (`plugin_coding.links`). One that a thread only watches isn't `is_own`, because it may be the work of a project it has started. `ended_at` is when Loft saw it end. A pull request that was over when it was linked has none, and says nothing. Hosts aren't asked more often for this: if nobody has the app open and no thread watches, the end is seen later, and so the wait begins later.
 
-**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. So Loft asks Git just before a machine goes to sleep or into the archive, and keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Waking it deletes the answer. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
+**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. Loft asks Git before sleep or archive, and sooner if unchecked sandboxes alone hold up finished work (`uncheckedSandbox`). It keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Activity clears the answer. If somebody works there during a check, the result is discarded. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
 
 Not all of them hold a project:
 
 - **Where it has folders in a sandbox**, only checkouts in those count, and not where its agents have only been (`isFolder` of `CheckoutStore.at`). Without any, nobody has said where it works, and all count.
-- **A repository without a remote, or in a temporary folder,** has nothing to lose. Git is asked for that before the sandbox sleeps, so of one that slept already, it's only known after the next time.
+- **A repository without a remote, or in a temporary folder,** has nothing to lose. Loft knows that only once it has asked Git.
 - **A sandbox with several projects** holds none of them while another one is open (`usedBy` and `countingOf`). Whether that one is settled is worked out without what they share, or each would wait for the other. Once all others are settled, it counts again, and may bring a project back into the list.
 
 Only what a person does moves a project up in the list, such as a message or a fork. If agents did, rows would move under the pointer.
