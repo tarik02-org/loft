@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -93,6 +94,7 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
       yield* Queue.take(said);
     }
   });
+  const hard = (at: number) => servers[at]?.hear({ _tag: "HardRestart" });
   const well = (at: number) => servers[at]?.hear({ _tag: "Well" });
   const wants = (at: number, version: string) => servers[at]?.hear({ _tag: "Start", version });
   const ends = (at: number, code: number) => servers[at]?.end(code);
@@ -107,10 +109,43 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
         return all.includes("chosen.json") && !all.includes(left) && (yield* read("chosen.json")).version === version;
       }).pipe(waitUntil("the choice and its cleanup", (tidy) => tidy)),
     );
-  return { log, published, put, lasting, launch, until, well, wants, ends, files, read };
+  return { log, published, put, lasting, launch, until, well, wants, hard, ends, files, read };
 });
 
 layer(NodeServices.layer)((it) => {
+  it.effect("ignores a hard restart unless the launcher was told to allow it", () =>
+    Effect.gen(function* () {
+      const { launch, until, hard, wants, log } = yield* machine();
+      yield* launch("1");
+      yield* until(1);
+      hard(0);
+      wants(0, "1");
+      yield* until(2);
+      expect(log[1]).toBe("1 starts app beside");
+    }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({}))),
+  );
+
+  it.effect("a hard restart stops both servers and cuts off the one that never gives over", () =>
+    Effect.gen(function* () {
+      const { launch, until, hard, wants, well, ends, log } = yield* machine();
+      const { fiber } = yield* launch("1");
+      yield* until(1);
+      wants(0, "1");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      hard(1);
+      yield* TestClock.adjust("1 second");
+      expect(log.slice(3)).toEqual(["0 SIGTERM", "1 SIGTERM"]);
+      ends(1, 0);
+      yield* TestClock.adjust("10 seconds");
+      expect(log.slice(5)).toEqual(["0 SIGKILL"]);
+      expect(yield* Fiber.join(fiber)).toBe(1);
+    }).pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ LOFT_HARD_RESTART: "true" })),
+    ),
+  );
+
   it.effect("restarts the same version beside itself and gives over only when it is well", () =>
     Effect.gen(function* () {
       const { log, launch, until, well, wants } = yield* machine();
