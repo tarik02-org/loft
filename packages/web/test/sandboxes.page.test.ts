@@ -7,11 +7,20 @@ import type { Machine, ShownProvider } from "@loft/domain/Machine";
 import { ProviderId, TemplateId, TemplateName } from "@loft/domain/Template";
 import type { Template } from "@loft/domain/Template";
 import { ProjectId } from "@loft/domain/Project";
+import { TerminalId } from "@loft/domain/Terminal";
 import { ZoneId } from "@loft/domain/Zone";
 import type { Zone } from "@loft/domain/Zone";
 import { ALL_ZONES, onlyIn } from "@loft/domain/Zones";
 import { flushSync } from "react-dom";
-import { beforeAll, expect, it } from "vite-plus/test";
+import { beforeAll, expect, it, vi } from "vite-plus/test";
+
+const shownTerminals = new Array<TerminalId>();
+vi.mock("../src/components/dock/TerminalView.tsx", () => ({
+  TerminalView: ({ terminalId }: { readonly terminalId: TerminalId }) => {
+    shownTerminals.push(terminalId);
+    return null;
+  },
+}));
 
 // The page of all sandboxes: how one is found among many, and what leads there.
 
@@ -103,6 +112,18 @@ beforeAll(async () => {
       all = [...all, next];
       return next.environment;
     });
+    loft.answer("terminals.open", ({ projectId, environmentId }) => ({
+      id: TerminalId.make(`term-${environmentId}`),
+      environmentId,
+      projectId,
+      threadId: null,
+      callId: null,
+      title: String(environmentId).slice(3),
+      state: "running" as const,
+      exitCode: null,
+    }));
+    loft.answer("terminals.openAlone", ({ environmentId }) => TerminalId.make(`alone-${environmentId}`));
+    loft.answer("terminals.closeAlone", () => undefined);
   });
 });
 
@@ -282,4 +303,120 @@ it("makes another one, and has only those of the zone that is shown", async () =
     () => document.querySelector("[role=dialog]")?.textContent.includes("Updates") === true,
   );
   expect(document.querySelector("[role=dialog]")?.textContent).not.toContain("a newer template");
+});
+
+const menuEntries = () =>
+  [...document.querySelectorAll("[role=menu][data-open] [role=menuitem]")].map((one) => one.textContent);
+const pressMenu = (label: string) => {
+  const item = [...document.querySelectorAll<HTMLElement>("[role=menu][data-open] [role=menuitem]")].find((one) =>
+    one.textContent.startsWith(label),
+  );
+  if (item === undefined) {
+    throw new Error(`No menu item starting with ${label}`);
+  }
+  flushSync(() => {
+    item.click();
+  });
+};
+const closeMenu = async () => {
+  flushSync(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await app.until("menu closed", () => document.querySelector("[role=menu][data-open]") === null);
+};
+
+it("offers Terminal in the menu for awake and asleep sandboxes, and hides it for archived or failed ones", async () => {
+  // Switch back to personal zone so all sandboxes are visible.
+  goTo("/sandboxes");
+  flushSync(() => {
+    document.querySelector<HTMLElement>("[data-app-sidebar] [aria-label^='Zone: ']")?.click();
+  });
+  await app.until("personal zone", () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].some((one) =>
+      one.textContent.startsWith("personal"),
+    ),
+  );
+  [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
+    .find((one) => one.textContent.startsWith("personal"))
+    ?.click();
+  await app.until("node-2b row", () => rowOf("node-2b") !== null);
+
+  // Awake sandbox offers Terminal without wake detail.
+  await app.press("More for node-2b");
+  await app.until("menu for node-2b", () => menuEntries().length > 0);
+  expect(menuEntries()).toContain("Terminal");
+  await closeMenu();
+
+  // Failed-create sandbox hides Terminal.
+  await app.press("More for node-4d");
+  await app.until("menu for node-4d", () => menuEntries().some((one) => one.includes("Try again")));
+  expect(menuEntries().some((one) => one.startsWith("Terminal"))).toBe(false);
+  await closeMenu();
+
+  // Asleep project sandbox offers Terminal with "Wakes it up" and opens a terminal tab in its project.
+  await app.press("More for python-3c");
+  await app.until("menu for python-3c", () => menuEntries().some((one) => one.startsWith("Terminal")));
+  expect(menuEntries().find((one) => one.startsWith("Terminal"))).toContain("Wakes it up");
+  app.server.withhold("terminals.open");
+  pressMenu("Terminal");
+  await app.until("waiting for wake", () => app.server.asked("terminals.open").length === 1);
+  expect(app.server.asked("terminals.open").at(-1)).toMatchObject({
+    projectId: ProjectId.make("project of charts"),
+    environmentId: EnvironmentId.make("id-python-3c"),
+  });
+
+  // Ask for another terminal in the same project before the first sandbox wakes.
+  goTo(`${window.location.pathname}?terminal=id-node-2b`);
+  await app.until("both requested", () => app.server.asked("terminals.open").length === 2);
+  app.server.giveNow("terminals.open");
+  await app.until("both opened", () =>
+    ["python-3c", "node-2b"].every((name) => shownTerminals.includes(TerminalId.make(`term-id-${name}`))),
+  );
+
+  // Standalone sandbox (no project) opens a terminal page of its own and can be ended.
+  goTo("/sandboxes");
+  await app.until("node-6x row", () => rowOf("node-6x") !== null);
+  await app.press("More for node-6x");
+  await app.until("menu for node-6x", () => menuEntries().some((one) => one.startsWith("Terminal")));
+  pressMenu("Terminal");
+  await app.until("standalone terminal opened", () => shownTerminals.includes(TerminalId.make("alone-id-node-6x")));
+  expect(window.location.pathname).toBe("/sandboxes/id-node-6x/terminal");
+  // Switching straight from an open standalone terminal to an archived sandbox resets state and does not show the old terminal.
+  const openedBeforeSwitch = app.server.asked("terminals.openAlone").length;
+  goTo("/sandboxes/id-node-5e/terminal");
+  await app.sees("Back to sandboxes");
+  expect(app.server.asked("terminals.openAlone").length).toBe(openedBeforeSwitch);
+  goTo("/sandboxes/id-node-6x/terminal");
+  await app.until(
+    "back on standalone terminal",
+    () => app.server.asked("terminals.openAlone").length > openedBeforeSwitch,
+  );
+  await app.press("End");
+  await app.until(
+    "end confirm",
+    () => document.querySelector("[role=dialog]")?.textContent.includes("End the shell?") === true,
+  );
+  await app.press("End");
+  await app.until("back on sandboxes", () => window.location.pathname === "/sandboxes");
+  expect(app.server.asked("terminals.closeAlone").at(-1)).toEqual({
+    environmentId: EnvironmentId.make("id-node-6x"),
+  });
+
+  // Archived sandbox in work zone hides Terminal.
+  flushSync(() => {
+    document.querySelector<HTMLElement>("[data-app-sidebar] [aria-label^='Zone: ']")?.click();
+  });
+  await app.until("work zone", () => work() !== undefined);
+  work()?.click();
+  await app.until("node-5e row", () => rowOf("node-5e") !== null);
+  await app.press("More for node-5e");
+  await app.until("menu for node-5e", () => menuEntries().some((one) => one.includes("Wake up")));
+  expect(menuEntries().some((one) => one.startsWith("Terminal"))).toBe(false);
+  await closeMenu();
+
+  // Visiting an archived sandbox's terminal URL directly does not open or restore it.
+  const openedBefore = app.server.asked("terminals.openAlone").length;
+  goTo("/sandboxes/id-node-5e/terminal");
+  await app.sees("Back to sandboxes");
+  expect(app.server.asked("terminals.openAlone").length).toBe(openedBefore);
 });

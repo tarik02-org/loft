@@ -97,4 +97,32 @@ it("asks once which editor, and how this computer reaches an environment, and op
   await app.until("both ways in the settings", () =>
     ["Reached as build-box", "This computer"].every((way) => document.body.textContent.includes(way)),
   );
+  window.history.pushState(null, "", "/environments");
+  await app.until("settings closed", () => document.querySelector("[role=dialog]") === null);
+
+  const copied = new Array<string>();
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: (value: string) => {
+        copied.push(value);
+        return Promise.resolve();
+      },
+    },
+  });
+
+  // Choosing SSH shows the ready-to-run command for the chosen reachability, copies it, and keeps the saved editor.
+  await menuOf("nimbus");
+  await app.press("Open in another way…");
+  await app.press("SSH");
+  await app.until("the named ssh command", () => text().includes("ssh build-box"));
+  await app.press("loft ssh");
+  await app.until("the loft ssh command", () => text().includes("loft ssh nimbus"));
+  await app.press("Copy command");
+  await app.until("the command copied", () => copied.at(-1) === "loft ssh nimbus");
+
+  // Saved Zed preference stays intact, and nimbus now uses loft ssh again.
+  expect(await menuOf("nimbus")).toEqual(["Open in Zed", "Open in another way…"]);
+  await app.press("Open in Zed");
+  await app.until("Zed opens via loft ssh", () => went.at(-1) === "zed://ssh/nimbus.loft/work");
 });

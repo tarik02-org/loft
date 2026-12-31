@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { addressIn, editorOf } from "./editors.ts";
+import { addressIn, editorOf, sshCommandOf } from "./editors.ts";
 import type { EditorId, Way } from "./editors.ts";
 
 const HERE: Way = { _tag: "Here" };
@@ -42,4 +42,13 @@ it("begins a path of Windows with its drive", () => {
   expect(address("vscode", HERE, { path: "C:\\work\\my site", line: undefined })).toBe(
     "vscode://file/C:/work/my%20site?windowId=_blank",
   );
+});
+
+it("gives the ready-to-run ssh command for each reachability way", () => {
+  expect(sshCommandOf("nimbus", undefined)).toBe("loft ssh nimbus");
+  expect(sshCommandOf("nimbus", undefined, { isWindows: true })).toBe('& "$HOME\\.loft\\bin\\loft.exe" ssh nimbus');
+  expect(sshCommandOf("nimbus", NAMED)).toBe("ssh mira@build-box");
+  expect(sshCommandOf("nimbus", NAMED, { isWindows: true })).toBe("ssh mira@build-box");
+  expect(sshCommandOf("nimbus", { _tag: "Named", host: "  " })).toBeUndefined();
+  expect(sshCommandOf("nimbus", HERE)).toBeUndefined();
 });

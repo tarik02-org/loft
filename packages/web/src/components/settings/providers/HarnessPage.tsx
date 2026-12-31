@@ -187,7 +187,7 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
         {hasPlugin && host !== undefined && isThere(state) && (
           <SettingsRow
             id={null}
-            title={`Sign in on ${host}`}
+            title={`Shell on ${host}`}
             control={
               <Button
                 size="xs"
