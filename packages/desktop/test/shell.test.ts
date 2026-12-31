@@ -21,7 +21,16 @@ import { makeElectron } from "./standIns.ts";
 
 const HOME = Server.make("https://loft.example.com");
 const NAS = Server.make("http://nas:4400");
-const KNOWN = { servers: [HOME], mode: "dark", frameless: [], pins: [], place: null } as const;
+const NOTHING = {
+  servers: [],
+  mode: "dark",
+  frameless: [],
+  pins: [],
+  place: null,
+  local: null,
+  onboarding: null,
+} as const;
+const KNOWN = { ...NOTHING, servers: [HOME] } as const;
 const connecting = (server: Server, isOpenWell = false) => JSON.stringify({ server, isOpenWell });
 const THREAD = "/threads/00000000-0000-4000-8000-000000000001";
 
@@ -42,11 +51,14 @@ const running = (
     kept,
     args,
     pins = {},
+    prepare,
   }: {
     readonly kept?: Parameters<typeof writeKept>[0];
     readonly args?: Array<string>;
     /** With which keys servers answer TLS as it starts, and say that they are Loft. */
     readonly pins?: Readonly<Record<string, string>>;
+    /** What else is so before it starts. */
+    readonly prepare?: (electron: Electron) => void;
   },
   use: (electron: Electron) => Effect.Effect<void>,
 ) =>
@@ -61,6 +73,7 @@ const running = (
       electron.pins.set(origin, pin);
       electron.answers.set(`${origin}/api/health`, Response.json({ status: "ready" }));
     }
+    prepare?.(electron);
     const isPrepared = yield* Latch.make();
     const program = yield* shell(Effect.asVoid(isPrepared.open)).pipe(
       Effect.scoped,
@@ -82,7 +95,7 @@ it.live("asks for a server first, opens the one that answers, and remembers it",
         expect(addresses(electron)).toEqual(["loft-shell://pages/"]);
         const page = from(electron, "loft-shell://pages/");
         const look = JSON.parse(yield* electron.say("look", "null", page));
-        expect(look).toEqual({ servers: [], failed: null, offered: null });
+        expect(look).toMatchObject({ servers: [], failed: null, offered: null, onboarding: null });
         // Nobody answers there yet.
         const refused = JSON.parse(yield* electron.say("connect", connecting(HOME), page));
         expect(refused).toEqual({ reason: "unreachable", detail: "ERR_CONNECTION_REFUSED" });

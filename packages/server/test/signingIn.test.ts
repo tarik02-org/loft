@@ -77,7 +77,7 @@ it.effect("sets the password once with a link, which is over after its time, and
   Effect.gen(function* () {
     const { auth, identify, link, setUp } = yield* makeHere;
     expect(yield* auth.status("loft.example.com")).toEqual({ password: false, passkeys: false });
-    expect(yield* Effect.flip(auth.signIn({ password: PASSWORD }, HOME))).toMatchObject(refused("Password"));
+    expect(yield* Effect.flip(auth.signIn({ password: PASSWORD }, HOME))).toMatchObject(refused("NoPassword"));
     expect(yield* Effect.flip(auth.setUp({ secret: "no", password: PASSWORD }, HOME))).toMatchObject(
       refused("SetupLink"),
     );

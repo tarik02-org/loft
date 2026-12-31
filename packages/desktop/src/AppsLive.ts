@@ -16,6 +16,7 @@ import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, readLink, serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
+import { LocalServer } from "./LocalServer.ts";
 import { isApp, isSignInPage } from "./navigation.ts";
 import { Notices } from "./Notices.ts";
 import type { Heeding } from "./Notices.ts";
@@ -32,6 +33,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
   const page = yield* OwnPage;
   const computer = yield* ThisComputer;
   const licenses = yield* LicensesPage;
+  const local = yield* LocalServer;
+  const scope = yield* Effect.scope;
   const apps = yield* makeOpenApps();
   const open = yield* makeAppWindow(apps);
 
@@ -65,6 +68,26 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     yield* closeAll((app) => app.server !== server);
   });
 
+  /**
+   * Opens the server on this computer. If it runs, that takes a moment, and what is newer comes meanwhile. Else the
+   * shell's own page has it started, and shows how that goes.
+   */
+  const openLocal = Effect.fnUntraced(function* (server: Server, next?: Link) {
+    if (!(yield* local.isRunning)) {
+      yield* page.open({ isBringing: true, next });
+      return;
+    }
+    yield* local
+      .bring(() => Effect.void)
+      .pipe(
+        Effect.flatMap((at) => change(at, next?.path)),
+        Effect.andThen(Effect.forkIn(local.update, scope)),
+        Effect.catchTag("ServerProblem", ({ reason, detail }) =>
+          page.open({ failed: { server, problem: { reason, detail } }, next }),
+        ),
+      );
+  });
+
   const openLast = Effect.gen(function* () {
     const all = yield* apps.all;
     const last = all.findLast(({ isOfApp }) => isOfApp) ?? all.at(-1);
@@ -73,8 +96,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       yield* window.bringUp;
       return;
     }
-    const [server] = (yield* kept.now).servers;
-    yield* server === undefined ? page.open() : open(server);
+    const { servers: known, local: own } = yield* kept.now;
+    const [server] = known;
+    yield* server === undefined ? page.open() : server === own ? openLocal(server) : open(server);
   });
   const openLink = Effect.fn("Apps.openLink")(function* (link: Link) {
     const { servers: known } = yield* kept.now;
@@ -95,7 +119,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         return;
       }
     }
-    yield* change(server, link.path);
+    yield* server === (yield* kept.now).local ? openLocal(server, link) : change(server, link.path);
   });
   /** What becomes of the notifications of an app. */
   const heedingOf = ({ window, server }: OpenApp): Heeding => ({
@@ -107,6 +131,16 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     onRefused: (why) => window.tell(Refused, why),
     onOpen: openLast,
   });
+
+  const signInHere = ({ window, server, origin }: OpenApp) =>
+    local
+      .bring(() => Effect.void)
+      .pipe(
+        Effect.andThen(window.load(`${origin}/`)),
+        Effect.catchTag("ServerProblem", ({ reason, detail }) =>
+          page.open({ failed: { server, problem: { reason, detail } } }),
+        ),
+      );
 
   const endNotices = Effect.fnUntraced(function* (window: OpenWindow) {
     const wereWanted = notices.areWanted();
@@ -128,6 +162,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       if (from === undefined) {
         return;
       }
+      const known = yield* kept.now;
       yield* Match.valueTags(message, {
         Unread: ({ count }) => electron.showUnread(count),
         Mode: ({ mode }) => showMode(mode),
@@ -144,6 +179,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         // For the server that the window is of, whatever the page says of itself.
         ThisComputer: ({ word }) => computer.open(from.server, word),
         Chosen: ({ chosen }) => from.window.answerMenu(chosen),
+        SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
       });
     }),
     hearClearance: Effect.fn("Apps.hearClearance")(function* (keepsClear, sender) {

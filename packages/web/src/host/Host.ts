@@ -62,6 +62,8 @@ export interface Host {
   readonly showUnread: (count: number) => void;
   /** Has what is around the page go by the mode that is on. */
   readonly showMode: (mode: Chosen["mode"]) => void;
+  /** Signs the person in without a password, where Loft is on this computer and so is what the app runs in. */
+  readonly signInHere: (() => void) | undefined;
   /** Asks for another server, where that is not said by an address above the page. */
   readonly askForServer: (() => void) | undefined;
   /** Shows the terms of what the app runs in, where that is Loft's own and not a browser. An older shell has none. */

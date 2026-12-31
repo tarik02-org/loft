@@ -1,5 +1,6 @@
 import { ComputerRules } from "@loft/domain/Computer";
 import { Noted } from "@loft/domain/Licenses";
+import { LocalServerStep } from "@loft/domain/LocalServer";
 import { ShellComputer, ShellGiven, ShellMenu, ShellMessage, ShellTaken } from "@loft/domain/Shell";
 import * as Schema from "effect/Schema";
 
@@ -12,6 +13,7 @@ import {
   HEEDS_COMPUTER,
   HEEDS_MENUS,
   KEEPS_CLEAR,
+  LOCAL_STEP,
   MENU,
   REFUSED,
   TAKE_BACK,
@@ -72,6 +74,23 @@ export const Shown = Schema.Struct({
   failed: Schema.NullOr(Schema.Struct({ server: Server, problem: Problem })),
   /** The host of a server that a link leads to, and that the person has not connected to. */
   offered: Schema.NullOr(Schema.String),
+  /** The one of the servers that is on this computer, and has no name that says so. */
+  local: Schema.NullOr(Server),
+  /** Whether that one is wanted, and has to be started first. */
+  isBringing: Schema.Boolean,
+  /** What the person is at who starts the app for the first time; nothing for others. */
+  onboarding: Schema.NullOr(
+    Schema.Struct({
+      step: Schema.Literal("where"),
+      /** What was chosen in it already. */
+      chosen: Schema.NullOr(Schema.Literals(["here", "there"])),
+      /** Which one it is, and of how many. */
+      nth: Schema.Int,
+      of: Schema.Int,
+      /** Whether commands need a Git of their own there. */
+      needsGit: Schema.Boolean,
+    }),
+  ),
 });
 export type Shown = typeof Shown.Type;
 
@@ -84,6 +103,15 @@ export const Connect = makeAsk(
   Schema.NullOr(Problem),
 );
 export const Forget = makeAsk("forget", Server, Schema.Null);
+
+/** What the person has chosen in the step on where Loft runs. Nothing is for going back to the question. */
+export const ChooseWhere = makeAsk("onboarding/where", Schema.NullOr(Schema.Literals(["here", "there"])), Schema.Null);
+/** Has Loft run on this computer, and opens it, after which the page is gone; or answers why not. */
+export const OpenLocal = makeAsk("local/open", Schema.Null, Schema.NullOr(Problem));
+/** Told by the shell meanwhile. */
+export const LocalStep = makeNews(LOCAL_STEP, LocalServerStep);
+/** Opens the file with what the one on this computer says. */
+export const ShowLocalLog = makeAsk("local/log", Schema.Null, Schema.Null);
 
 /** What the window for this computer begins with. */
 export const ComputerShown = Schema.Struct({

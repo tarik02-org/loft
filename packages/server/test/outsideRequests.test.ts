@@ -194,7 +194,7 @@ it.live("closes every route to it but those for programs, also those that make a
     // Those answer without credentials, or find out themselves whom they are asked by.
     const open = [
       /^GET \/api\/(?:auth|health|mcp\/callback|mcp\/client|connections\/callback)$/,
-      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|passkey)|challenge)$/,
+      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|here|passkey)|challenge)$/,
       /^POST \/api\/hooks\//,
       /^GET \/api\/(?:link|program\/:program)$/,
       /^GET \/link\//,

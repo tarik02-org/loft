@@ -1,3 +1,5 @@
+import { nextIn, ORDER, stateIn } from "@loft/domain/Onboarding";
+import type { WhereState } from "@loft/domain/Onboarding";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,26 +8,36 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
 import type { Shown } from "./contract.ts";
+import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
+import { onboardingOf } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
 import { OwnPage } from "./OwnPage.ts";
 import type { OwnPageOptions } from "./OwnPage.ts";
 import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
+import { ServerProgram } from "./ServerProgram.ts";
 
-interface Page extends Pick<Shown, "failed" | "offered"> {
+interface Page extends Pick<Shown, "failed" | "offered" | "isBringing"> {
   readonly window: OpenWindow;
   readonly next: Link | undefined;
 }
+
+const CHOSEN = { Asking: null, Here: "here", There: "there", Done: null } as const satisfies Record<
+  WhereState["_tag"],
+  "here" | "there" | null
+>;
 
 export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const path = yield* Path.Path;
   const session = yield* ElectronSession;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
+  const app = yield* ElectronApp;
+  const program = yield* ServerProgram;
   const page = yield* Ref.make(Option.none<Page>());
   const files = path.join(import.meta.dirname, "../pages");
 
@@ -36,6 +48,21 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       Option.match({ onNone: () => Effect.fail(undefined), onSome: path.toFileUrl }),
       Effect.option,
     );
+
+  /** Whoever comes by a link has said already which server they want, and without a program there is nothing to choose. */
+  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page) {
+    const onboarding = onboardingOf(yield* kept.now);
+    const step = onboarding === undefined || offered !== null ? undefined : nextIn(onboarding);
+    return onboarding === undefined || step === undefined || !(yield* program.isThere)
+      ? null
+      : {
+          step,
+          chosen: CHOSEN[stateIn(onboarding, step)._tag],
+          nth: ORDER.indexOf(step) + 1,
+          of: ORDER.length,
+          needsGit: app.isWindows,
+        };
+  });
 
   const close = Effect.flatMap(
     Ref.get(page),
@@ -48,7 +75,12 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       session.guard(OWN, (permission) => permission === "clipboard-sanitized-write"),
       session.serve(OWN, PAGES_SCHEME, fileAt),
     ),
-    open: Effect.fn("OwnPage.open")(function* ({ failed = null, offered = null, next }: OwnPageOptions = {}) {
+    open: Effect.fn("OwnPage.open")(function* ({
+      failed = null,
+      offered = null,
+      isBringing = false,
+      next,
+    }: OwnPageOptions = {}) {
       const before = yield* Ref.get(page);
       const window = yield* windows.open({
         partition: OWN,
@@ -65,7 +97,7 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
               )
             : Effect.void,
       });
-      yield* Ref.set(page, Option.some({ window, failed, offered, next }));
+      yield* Ref.set(page, Option.some({ window, failed, offered, isBringing, next }));
       if (Option.isSome(before)) {
         yield* before.value.window.close;
       }
@@ -76,11 +108,20 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       Option.map(({ window }) => window),
     ),
     shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
-      const { servers } = yield* kept.now;
-      return Option.map(
-        Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents),
-        ({ failed, offered }) => ({ servers, failed, offered }),
-      );
+      const { servers, local } = yield* kept.now;
+      const shown = Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents);
+      if (Option.isNone(shown)) {
+        return Option.none();
+      }
+      const { failed, offered, isBringing } = shown.value;
+      return Option.some({
+        servers,
+        local,
+        failed,
+        offered,
+        isBringing,
+        onboarding: yield* onboardingFor(shown.value),
+      });
     }),
     nextIn: (server) =>
       Effect.map(Ref.get(page), (shown) => {

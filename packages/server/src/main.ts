@@ -26,7 +26,9 @@ import { ServicesLive } from "./runtime.ts";
 import { SecretsLive } from "./secrets/SecretsLive.ts";
 import { DataDirectoryLive } from "./site/DataDirectoryLive.ts";
 import { hearStops, isBeside, NOT_ALONE, tellLauncher, toGiveOver } from "./site/launching.ts";
+import { isOnOwnComputer } from "./site/ownComputer.ts";
 import { OwnTls } from "./secrets/OwnTls.ts";
+import { writePin } from "./secrets/ownPin.ts";
 import { serverPort, SiteLive } from "./site/SiteLive.ts";
 import { TelemetryLive } from "./telemetry/TelemetryLive.ts";
 
@@ -115,12 +117,17 @@ Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause) }))),
   );
   http.begin();
+  const isHere = yield* isOnOwnComputer;
   yield* Context.get(services, OwnTls).each.pipe(
     Stream.runForEach((answering) =>
-      Effect.sync(() => {
-        http.answerTls(answering);
-      }),
+      Effect.andThen(
+        Effect.sync(() => {
+          http.answerTls(answering);
+        }),
+        isHere && answering !== undefined ? Effect.orDie(writePin(answering.pin)) : Effect.void,
+      ),
     ),
+    Effect.provide(DataDirectoryLive),
     Effect.forkScoped,
   );
   yield* tellLauncher({ _tag: "Well" });

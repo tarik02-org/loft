@@ -72,6 +72,12 @@ export const makeShell = (bridge: ShellBridge): Host => ({
   showMode: (mode) => {
     bridge.tell({ _tag: "Mode", mode });
   },
+  signInHere:
+    bridge.signsInHere === true
+      ? () => {
+          bridge.tell({ _tag: "SignInHere" });
+        }
+      : undefined,
   askForServer: () => {
     bridge.tell({ _tag: "OtherServer" });
   },

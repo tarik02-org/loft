@@ -4,7 +4,7 @@ From a new Loft to a thread in which an agent works for you. You need a running 
 
 ## 1. Sign in
 
-The first start of the server writes a link to its log. Open it and choose a password. The link works once.
+If Loft is on your own computer, the desktop app signs you in, and you can go on with the next step. On a server, the first start writes a link to its log. Open it and choose a password. The link works once.
 
 Add a passkey in **Settings → Sign-in**, and you won't type that password often. A passkey belongs to the address you made it on: one made on `localhost` isn't offered on your public address.
 
@@ -24,7 +24,7 @@ A new thread starts a project of its own, named after it. Under the message you 
 
 ## 4. Give it somewhere to work
 
-To work on your code or your servers, an agent needs an [environment](environments.md). In **Environments**, add
+To work on your code or your servers, an agent needs an [environment](environments.md). If Loft is on your own computer, `local` is there already. In **Environments**, add
 
 - a server, over SSH,
 - your own computer, with [Loft Link](your-computer.md), or

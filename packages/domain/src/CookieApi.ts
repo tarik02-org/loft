@@ -34,6 +34,9 @@ const AuthGroup = HttpApiGroup.make("auth")
       error: [Auth.SignInRefused, Auth.TooManyAttempts],
     }),
   )
+  .add(
+    HttpApiEndpoint.post("signInHere", "/auth/sign-in/here", { payload: Auth.SignInHere, error: Auth.SignInRefused }),
+  )
   .add(HttpApiEndpoint.post("challenge", "/auth/challenge", { success: Auth.Challenge }))
   .add(
     HttpApiEndpoint.post("signInWithPasskey", "/auth/sign-in/passkey", {
@@ -49,6 +52,7 @@ const AuthGroup = HttpApiGroup.make("auth")
       error: [Auth.SignInRefused, Auth.TooManyAttempts],
     }),
   )
+  .add(HttpApiEndpoint.post("setPassword", "/auth/password", { payload: Auth.SetPassword, error: Auth.SignInRefused }))
   .add(HttpApiEndpoint.get("sessions", "/auth/sessions", { success: Schema.Array(Auth.Session) }))
   .add(HttpApiEndpoint.delete("endOtherSessions", "/auth/sessions"))
   .add(HttpApiEndpoint.delete("endSession", "/auth/sessions/:sessionId", { params: { sessionId: Auth.SessionId } }))

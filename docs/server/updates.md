@@ -29,6 +29,10 @@ Loft looks for a newer version every five minutes, and at once when you press **
 
 The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it.
 
+## Loft on your own computer
+
+[Loft on your own computer](install.md#on-your-own-computer) updates itself in the same way. If the desktop app brings a newer version than the one that runs, it hands that over as it starts, and the version before comes back if the new one fails. An older app never replaces a newer Loft.
+
 ## Update by hand
 
 Get the new image and replace the container:
