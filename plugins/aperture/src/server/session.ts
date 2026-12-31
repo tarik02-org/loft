@@ -127,16 +127,33 @@ export const keepOpen = Effect.fnUntraced(function* ({ url, token }: SessionRout
   );
 }, answered("The browser"));
 
+export const recordingOf = (session: SessionRoutes, id: string, kind: "raw" | "edited") =>
+  request(session, UrlPath.make`/files/recordings/${kind === "raw" ? `${id}.mkv` : `${id}.edited.mp4`}`).pipe(
+    Effect.flatMap((response) => response.arrayBuffer),
+    Effect.map((buffer) => new Uint8Array(buffer)),
+    answered("The browser", LONGEST_CALL),
+  );
+
+const connect = ({ url, token }: SessionRoutes) =>
+  connectHttp({
+    name: "Aperture",
+    url: `${url}/mcp`,
+    authorization: { headers: Effect.succeed({ authorization: `Bearer ${Redacted.value(token)}` }) },
+    privateHosts: IN_PRIVATE,
+    limits: { silenceMs: LONGEST_CALL, callMs: LONGEST_CALL },
+  });
+
+export const sessionTools = (session: SessionRoutes) =>
+  connect(session).pipe(
+    Effect.flatMap((connection) => connection.tools),
+    Effect.scoped,
+    answered("The browser", "3 seconds"),
+  );
+
 /** Calls one of the session's tools for agents, which people who watch see at work. */
 export const callTool = Effect.fn("callTool")(
-  function* ({ url, token }: SessionRoutes, name: string, input: JsonObject) {
-    const connection = yield* connectHttp({
-      name: "Aperture",
-      url: `${url}/mcp`,
-      authorization: { headers: Effect.succeed({ authorization: `Bearer ${Redacted.value(token)}` }) },
-      privateHosts: IN_PRIVATE,
-      limits: { silenceMs: LONGEST_CALL, callMs: LONGEST_CALL },
-    });
+  function* (session: SessionRoutes, name: string, input: JsonObject) {
+    const connection = yield* connect(session);
     const outcome = yield* connection.callTool(name, input);
     if (outcome._tag === "InputRequired") {
       return yield* new ToolFailure({ message: "The browser asks for something that Loft cannot give" });

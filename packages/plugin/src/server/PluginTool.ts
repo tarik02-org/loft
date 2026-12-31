@@ -41,6 +41,8 @@ export interface Intent extends Pick<Action, "target" | "detail"> {
 
 /** A call as it runs. */
 export interface PluginCall extends Tool.ToolCall {
+  /** Offer tools again before the next step when the call has made more available. */
+  readonly refreshTools?: Effect.Effect<void>;
   /** What the person made of a `letter`; nothing if they left it as it was. */
   readonly letter?: string | undefined;
 }

@@ -240,6 +240,7 @@ export const makePageTools = Effect.gen(function* () {
           ...(yield* waysOf(browser)),
           tabs: tabsOf(yield* tabs.look(browser, routes)),
         };
+        yield* call.refreshTools ?? Effect.void;
         const said = [encodeAnswer(value), ...(opened === undefined ? [] : [opened.text])];
         return { value, text: cut(said.join("\n")) };
       }).pipe(withHttp, failing),

@@ -25,6 +25,7 @@ import { Models } from "@loft/plugin/server/Models";
 import { NotificationChannels } from "@loft/plugin/server/NotificationChannels";
 import { Outcomes } from "@loft/plugin/server/Outcomes";
 import { PasswordPlaces } from "@loft/plugin/server/PasswordPlaces";
+import type { PluginTool } from "@loft/plugin/server/PluginTool";
 import { People } from "@loft/plugin/server/People";
 import { Programs } from "@loft/plugin/server/Programs";
 import { ProjectSplits } from "@loft/plugin/server/ProjectSplits";
@@ -52,6 +53,7 @@ import { Tools } from "@loft/plugin/server/Tools";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
+import { memoize } from "effect/Function";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -217,16 +219,18 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       const { id, name } = by;
       const set = tools.set ?? id;
       const counted = forAgent(by);
+      const guarded = memoize((tool: PluginTool): PluginTool => ({
+        ...tool,
+        run: (input, call) => counted(`${set}/${tool.name}`, tool.run(input, call)),
+      }));
       const offer: PluginOffer = {
         ...tools,
         set,
         areNamedPlainly: tools.areNamedPlainly ?? false,
         plugin: id,
         name,
-        tools: tools.tools.map((tool) => ({
-          ...tool,
-          run: (input, call) => counted(`${set}/${tool.name}`, tool.run(input, call)),
-        })),
+        tools: tools.tools.map(guarded),
+        ...(tools.moreTools && { moreTools: Effect.map(tools.moreTools, (more) => more.map(guarded)) }),
       };
       return Effect.andThen(
         Effect.all([

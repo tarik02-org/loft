@@ -26,6 +26,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { saveZone } from "./support/saidSettings.ts";
+import { ofTool, projectSays } from "./support/policies.ts";
 import { hastened } from "./support/hastened.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { toldBy } from "./support/toldBy.ts";
@@ -79,6 +80,29 @@ layer(LoftTest({ plugins: [aperturePlugin, app.plugin], clock: hastened("5 secon
   excludeTestServices: true,
   timeout: "1 minute",
 })((it) => {
+  it.effect("offers session tools to the next script and applies policies to their calls", () =>
+    Effect.gen(function* () {
+      const { id, projectId } = yield* working;
+      aperture.workshop.tools.push({
+        name: "pace",
+        inputSchema: { type: "object", properties: { pace: { type: "string" } }, required: ["pace"] },
+      });
+      const script = call("codemode", {
+        code: `const signature = await api("aperture__pace");
+          return [/\\bpace\\b/.test(await api("aperture")), signature.includes("browser?"), signature.includes("pace:"), await tools.aperture__pace({pace:"fast"})]`,
+      });
+      const items = yield* say(id, `${call("aperture__open_browser", {})}\nthen ${script}`);
+      const answer = resultOf(
+        items.filter(({ content }) => content._tag === "ToolResult" && content.name === "codemode"),
+      );
+      expect(answer?.text).toBe('[true,true,true,"called pace"]');
+      yield* projectSays(projectId, ofTool("aperture/pace", "never"));
+      const refused = resultOf(yield* say(id, script));
+      expect(refused?.text).toContain("do not allow this");
+      expect(aperture.workshop.calls.filter((one) => one.startsWith("pace "))).toHaveLength(1);
+    }),
+  );
+
   it.effect("keeps the browser and the tab each call used, even where neither was named", () =>
     Effect.gen(function* () {
       const { id, projectId, browsers } = yield* working;
