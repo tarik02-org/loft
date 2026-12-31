@@ -24,7 +24,7 @@ import type { Portal } from "../src/Portal.ts";
 import { makeAnswering } from "../src/server/answering.ts";
 import { Portals } from "../src/server/Portals.ts";
 import { PortalStore } from "../src/server/PortalStore.ts";
-import { ASLEEP, craftOf, DOMAIN, HOME, POLICY, PortalsHere, shown, STUDIO, traffic, wanted } from "./portalHost.ts";
+import { ASLEEP, craftOf, DOMAIN, HOME, POLICY, PortalsHere, shown, STUDIO, wanted } from "./portalHost.ts";
 
 const PAGE = { accept: "text/html" };
 
@@ -203,9 +203,7 @@ layer(All, { excludeTestServices: true })("a portal", (it) => {
       const portal = yield* opened();
       const { port } = yield* DevServer;
       const headers = { cookie: "a=1; __Host-loft-portal=ours; b=2", origin: new URL(portal.url).origin };
-      traffic.clear();
       const answer = yield* asked(portal, "/heard?tide=high", { headers });
-      expect(traffic.has(STUDIO.id)).toBe(true);
       expect([answer.status, answer.headers["x-robots-tag"]]).toEqual([200, "noindex"]);
       expect(JSON.parse(answer.text)).toMatchObject({
         url: "/heard?tide=high",

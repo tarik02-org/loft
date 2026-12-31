@@ -491,7 +491,13 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       );
     }),
     ...(yield* makeRestOnSettle(holds, keeper.stir)),
-    watch: (environment, projectId) => (isMade(environment) ? holds.watch(environment.id, projectId) : Effect.void),
+    watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
+      const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
+      if (record !== undefined) {
+        const { longestRunHours } = yield* limits.settingsOf(record);
+        yield* holds.hold(environment.id, Duration.hours(longestRunHours), projectId);
+      }
+    }),
     touch: holds.touch,
     slept: (environment) =>
       isMade(environment)

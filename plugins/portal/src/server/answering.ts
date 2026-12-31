@@ -9,8 +9,6 @@ import * as UrlPath from "@loft/utils/UrlPath";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
-import * as Sink from "effect/Sink";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
@@ -53,15 +51,7 @@ export const makeAnswering = Effect.gen(function* () {
   const pass = yield* makePassing((environmentId, port) =>
     environments.get(EnvironmentId.make(environmentId)).pipe(
       Effect.catchTag("NotFound", () => Effect.fail(new PortClosed({ port }))),
-      Effect.flatMap((environment) =>
-        Effect.map(environments.connect(environment, port), ({ input, output }) => {
-          const touch = environments.touch(environment);
-          return {
-            input: Sink.mapInputEffect(input, (bytes: Uint8Array) => Effect.as(touch, bytes)),
-            output: Stream.tap(output, () => touch),
-          };
-        }),
-      ),
+      Effect.flatMap((environment) => environments.connect(environment, port)),
     ),
   );
 

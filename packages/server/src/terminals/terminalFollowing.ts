@@ -127,6 +127,14 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       return yield* output.end(id, "exited", null);
     }
     const environment = yield* environmentOf(row);
+    // A command stopped during suspend could not be reached until now.
+    if (row.state !== "running") {
+      if (row.keptId !== null) {
+        yield* terminals.kill(environment, row.keptId);
+      }
+      yield* sessions.forget(id);
+      return yield* givens.forget(id);
+    }
     const given = yield* givens.of(row);
     /** Whoever ran the command sees only that `ssh` was refused. */
     const refused = new Set<string>();

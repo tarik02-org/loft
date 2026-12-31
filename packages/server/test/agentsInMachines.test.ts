@@ -1,4 +1,14 @@
 // @module-tag database
+import { TokenId } from "@loft/domain/Auth";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
+import { AccessLimits } from "../src/auth/AccessLimits.ts";
+import { makeSshVisits } from "../src/ssh/SshVisitsLive.ts";
+import { BroughtProgram } from "../src/environments/BroughtProgram.ts";
+import { EnvironmentTerminals } from "../src/environments/EnvironmentTerminals.ts";
+import { MachineRecords } from "../src/environments/MachineRecords.ts";
+import { TerminalStoreLive } from "../src/terminals/TerminalStoreLive.ts";
+import { makePluginEnvironments } from "../src/plugins/environments.ts";
 import { CallId } from "@loft/domain/CallId";
 import { OWN_STORE } from "@loft/domain/Credential";
 import type { Environment } from "@loft/domain/Environment";
@@ -87,12 +97,30 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
     }),
   );
 
-  it.effect("keeps a silent server awake during a turn", () =>
+  it.effect("counts traffic on ports used by Aperture and portals", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        connect: () => Effect.succeed({ input: Sink.drain, output: Stream.succeed(new Uint8Array([1])) }),
+      }));
+      const { box } = yield* workplace(of);
+      const read = (yield* MachineRecords).get(box.id);
+      const before = yield* read;
+      const port = yield* (yield* makePluginEnvironments().pipe(Effect.provide(TerminalStoreLive))).connect(box, 3000);
+      yield* Stream.runDrain(port.output);
+      expect((yield* read)?.lastActiveAt).toBeGreaterThan(before?.lastActiveAt ?? 0);
+    }),
+  );
+
+  it.effect("keeps a silent server awake during a turn only up to the command limit", () =>
     Effect.gen(function* () {
       const { here, box } = yield* serve(true);
       yield* askedFor(here.id, call("ask_person", { questions: [{ name: "Color", question: "Which color?" }] }));
       yield* later("16 minutes");
       expect(yield* machine(box.id)).toMatchObject({ wanted: "hot" });
+      yield* later("5 hours");
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
     }),
   );
 
@@ -103,9 +131,14 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
       yield* Effect.scoped((yield* Machines).use(box));
       expect(yield* running).toHaveLength(1);
+      yield* later("16 minutes");
+      yield* arrived(box.id, "cold");
       yield* (yield* Projects).update(here.projectId, { settled: true });
       yield* running.pipe(waitUntil("the silent server to stop", (all) => all.length === 0));
-      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      yield* (yield* Machines).use(box);
+      yield* (yield* EnvironmentTerminals)
+        .running(box)
+        .pipe(waitUntil("the suspended server to stop", (all) => all.size === 0));
     }),
   );
 
@@ -167,24 +200,36 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       const { projectId } = first;
       const machines = yield* Machines;
       const { id: templateId } = yield* template(of, [zoneId]);
-      const make = Effect.gen(function* () {
-        const created = yield* machines.create({ templateId, projectId });
-        yield* arrived(created.id, "hot");
-        return created;
-      });
+      const make = Effect.tap(machines.create({ templateId, projectId }), ({ id }) => arrived(id, "hot"));
       const shared = yield* make;
       yield* machines.update(shared.id, { kept: true });
       const other = yield* thread([shared]);
       const held = yield* make;
       yield* machines.update(held.id, { heldUntil: (yield* Clock.currentTimeMillis) + 60_000 });
       yield* machines.use(box);
-      const plugin = yield* make;
-      yield* machines.inUseOnSettle(Effect.succeed([plugin.id]));
+      const ssh = yield* make;
+      const visits = yield* makeSshVisits().pipe(
+        Effect.provideService(AccessLimits, { of: () => Effect.succeed([null]) }),
+        Effect.provideService(BroughtProgram, { in: () => Effect.never }),
+      );
+      const who = {
+        _tag: "Token",
+        id: TokenId.make("one"),
+        name: "ssh",
+        isLimited: false,
+        isOff: false,
+        resource: null,
+        until: null,
+      } as const;
+      yield* visits
+        .visit(who, ssh.name, { came: Stream.never, send: () => Effect.void, say: () => Effect.void })
+        .pipe(Effect.scoped, Effect.forkScoped);
+      yield* visits.list.pipe(waitUntil("ssh to begin", (all) => all.length === 1));
       const free = yield* make;
       const projects = yield* Projects;
       yield* projects.update(projectId, { settled: true });
       expect(yield* arrived(free.id, "cold")).toMatchObject({ state: "cold" });
-      for (const { id } of [shared, held, box, plugin]) {
+      for (const { id } of [shared, held, box, ssh]) {
         expect(yield* machine(id)).toMatchObject({ wanted: "hot" });
       }
       yield* projects.update(other.projectId, { settled: true });

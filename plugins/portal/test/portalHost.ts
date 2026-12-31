@@ -45,7 +45,6 @@ const environmentOf = (name: string, last: number): Environment => ({
 export const STUDIO = environmentOf("studio", 1);
 export const ASLEEP = environmentOf("night", 2);
 
-export const traffic = new Set<EnvironmentId>();
 export let inUse: Effect.Effect<ReadonlyArray<EnvironmentId>> = Effect.succeed([]);
 
 const text = new TextEncoder();
@@ -90,10 +89,6 @@ export const LoftHere = Layer.mergeAll(
       ),
   }),
   Layer.mock(Environments, {
-    touch: ({ id }) =>
-      Effect.sync(() => {
-        traffic.add(id);
-      }),
     inUseOnSettle: (uses) =>
       Effect.sync(() => {
         inUse = uses;
