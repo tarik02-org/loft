@@ -4,7 +4,7 @@ import type * as Effect from "effect/Effect";
 
 export type LocalSandboxOutcome =
   | { readonly _tag: "Ready"; readonly argv: ReadonlyArray<string> }
-  | { readonly _tag: "Unavailable"; readonly reason: string; readonly isMissingProgram: boolean };
+  | { readonly _tag: "Unavailable"; readonly reason: string; readonly canTryBubblewrap: boolean };
 
 export interface LocalSandboxRequest {
   readonly readOnly: boolean;

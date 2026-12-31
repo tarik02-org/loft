@@ -71,7 +71,7 @@ const look = ({ begin, isAway = false }: World) =>
               Effect.succeed({
                 _tag: "Unavailable",
                 reason: "none",
-                isMissingProgram: true,
+                canTryBubblewrap: true,
               } satisfies LocalSandboxOutcome),
           }),
           Layer.mock(WorkspaceFiles, {}),
@@ -235,7 +235,7 @@ it.effect("falls back with a clear note when a local-mode sandbox prerequisite i
       outcome: {
         _tag: "Unavailable",
         reason: "Install bubblewrap first. Loft Link needs it to run agents in a sandbox",
-        isMissingProgram: false,
+        canTryBubblewrap: false,
       },
     });
     expect(ran[0]?.within).toBeUndefined();
@@ -265,7 +265,7 @@ it.effect("refuses Read-only commands on Local when the OS sandbox prerequisite 
         outcome: {
           _tag: "Unavailable",
           reason: "Per-command sandboxing isn't supported on Windows yet. Use Loft Link for a Windows sandbox",
-          isMissingProgram: false,
+          canTryBubblewrap: false,
         },
       }),
     );

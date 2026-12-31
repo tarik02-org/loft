@@ -8,8 +8,6 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { systemOf } from "../site/ownComputer.ts";
-
 /** The programs that Loft gives out for other machines, which then call it. By what `uname -sm` says, the file for it.
  * Windows has no such word: that is ours, and it gets a script of its own. */
 export const PROGRAMS = {
@@ -73,19 +71,6 @@ const fileFor = (program: ProgramName, { system, arch }: Computer) => {
   return files.get(`${name} ${name === "Darwin" && arch === "aarch64" ? "arm64" : arch}`);
 };
 
-const hostComputer = (): Computer => {
-  const system = systemOf(process.platform);
-  const arch =
-    system === "windows"
-      ? "x86_64"
-      : process.arch === "arm64"
-        ? "aarch64"
-        : process.arch === "x64"
-          ? "x86_64"
-          : process.arch;
-  return { system, arch };
-};
-
 /** A program for one system, with a signature by a key of Loft. */
 export interface SignedProgram {
   /** The name that it is given out by. */
@@ -107,7 +92,7 @@ export class ProgramFiles extends Context.Service<
     readonly signed: (program: ProgramName, computer: Computer) => Effect.Effect<SignedProgram | undefined>;
     readonly read: (name: string) => Effect.Effect<Uint8Array | undefined>;
     /** Runnable path of this program for the server's own host, or nothing if it is not present. */
-    readonly local: (program: ProgramName) => Effect.Effect<string | undefined>;
+    readonly local: (program: ProgramName, computer: Computer) => Effect.Effect<string | undefined>;
   }
 >()("@loft/server/environments/ProgramFiles") {}
 
@@ -177,11 +162,11 @@ export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
         : names.has(name) || (name.endsWith(SIGNATURE) && names.has(name.slice(0, -SIGNATURE.length)))
           ? bytesOf(name)
           : Effect.undefined,
-    local: Effect.fnUntraced(function* (program) {
+    local: Effect.fnUntraced(function* (program, computer) {
       if (Option.isNone(folder)) {
         return undefined;
       }
-      const name = fileFor(program, hostComputer());
+      const name = fileFor(program, computer.system === "windows" ? { system: "windows", arch: "x86_64" } : computer);
       if (name === undefined) {
         return undefined;
       }
@@ -189,7 +174,7 @@ export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
       if (!(yield* Effect.orElseSucceed(fs.exists(file), () => false))) {
         return undefined;
       }
-      if (process.platform !== "win32") {
+      if (computer.system !== "windows") {
         const isRunnable = () =>
           Effect.orElseSucceed(
             Effect.map(fs.stat(file), ({ mode }) => (mode & 0o111) !== 0),

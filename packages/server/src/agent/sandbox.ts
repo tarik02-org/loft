@@ -109,7 +109,7 @@ export const sandboxIn = Effect.fn("sandboxIn")(function* (
     if (outcome._tag === "Ready") {
       return outcome.argv;
     }
-    if (!outcome.isMissingProgram || process.platform !== "linux") {
+    if (!outcome.canTryBubblewrap) {
       return yield* none(outcome.reason);
     }
   }

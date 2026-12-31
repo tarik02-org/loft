@@ -14,7 +14,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { EnvironmentConnections } from "./EnvironmentConnections.ts";
-import type { Opened } from "./EnvironmentConnections.ts";
 import { FileFailed } from "./EnvironmentFiles.ts";
 import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
 import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
@@ -28,6 +27,19 @@ const LOCAL: Environment = {
   target: { _tag: "Local" },
   zones: NO_ZONE,
 };
+
+const filesIn = (folder: string) =>
+  ProgramFiles.pipe(
+    Effect.provide(
+      ProgramFilesLive.pipe(
+        Layer.provide([
+          NodeServices.layer,
+          NodeCrypto.layer,
+          ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR: folder })),
+        ]),
+      ),
+    ),
+  );
 
 interface World {
   readonly program?: string | null;
@@ -59,8 +71,7 @@ const makeWorld = ({
         local: () => Effect.succeed(program ?? undefined),
       }),
       Layer.mock(EnvironmentConnections, {
-        // SAFETY: LocalSandboxLive reads only `home` and `os` from `opened`.
-        opened: () => Effect.succeed({ home, os } as unknown as Opened),
+        status: () => Effect.succeed({ home, os, arch: "aarch64" }),
       }),
       Layer.mock(EnvironmentPrograms, {
         print: (_env, argv) => {
@@ -226,23 +237,43 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
       expect(results.first).toEqual({
         _tag: "Unavailable",
         reason: "Install bubblewrap first. Loft Link needs it to run agents in a sandbox",
-        isMissingProgram: false,
+        canTryBubblewrap: false,
       });
       expect(results.second._tag).toBe("Ready");
     }),
   );
 
-  it.effect("reports missing sandbox binary cleanly", () =>
+  it.effect("offers the bubblewrap fallback only on Linux", () =>
     Effect.gen(function* () {
-      const { envLayer } = makeWorld({ program: null, checks: [] });
-      const outcome = yield* Effect.flatMap(LocalSandbox, (sandbox) =>
-        sandbox.command(LOCAL, { readOnly: false, folders: [] }),
-      ).pipe(Effect.provide(envLayer));
-      expect(outcome).toEqual({
-        _tag: "Unavailable",
-        reason: "the sandbox runner (loft) is not available in this build",
-        isMissingProgram: true,
-      });
+      for (const os of ["linux", "macos", "windows"]) {
+        const { envLayer } = makeWorld({ os, program: null, checks: [] });
+        const outcome = yield* Effect.flatMap(LocalSandbox, (sandbox) =>
+          sandbox.command(LOCAL, { readOnly: true, folders: [] }),
+        ).pipe(Effect.provide(envLayer));
+        expect(outcome).toEqual({
+          _tag: "Unavailable",
+          reason: "the sandbox runner (loft) is not available in this build",
+          canTryBubblewrap: os === "linux",
+        });
+      }
+    }),
+  );
+
+  it.effect("selects and prepares programs for the environment, not the test host", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const folder = yield* fs.makeTempDirectoryScoped();
+      const files = yield* filesIn(folder);
+      for (const [system, name] of [
+        ["macos", "loft-cli-macos-arm64"],
+        ["linux", "loft-cli-linux-arm64"],
+        ["windows", "loft-cli-windows-x64.exe"],
+      ] as const) {
+        const file = `${folder}/${name}`;
+        yield* fs.writeFileString(file, "program", { mode: 0o644 });
+        expect(yield* files.local("loft", { system, arch: "aarch64" })).toBe(file);
+        expect((yield* fs.stat(file)).mode & 0o111).toBe(system === "windows" ? 0 : 0o111);
+      }
     }),
   );
 
@@ -254,17 +285,8 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
       }
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const program = yield* Effect.flatMap(ProgramFiles, (files) => files.local("loft")).pipe(
-        Effect.provide(
-          ProgramFilesLive.pipe(
-            Layer.provide([
-              NodeServices.layer,
-              NodeCrypto.layer,
-              ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR: folder })),
-            ]),
-          ),
-        ),
-      );
+      const files = yield* filesIn(folder);
+      const program = yield* files.local("loft", { system: "linux", arch: "aarch64" });
       expect(program).toBeDefined();
       if (program === undefined) {
         return;

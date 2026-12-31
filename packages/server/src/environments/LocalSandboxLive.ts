@@ -1,4 +1,4 @@
-import type { Environment } from "@loft/domain/Environment";
+import type { Environment, Status } from "@loft/domain/Environment";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -37,10 +37,10 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
     ),
   );
 
-  const checkProgram = Effect.fnUntraced(function* (environment: Environment) {
-    const program = yield* files.local("loft");
+  const checkProgram = Effect.fnUntraced(function* (environment: Environment, { os, arch }: Status) {
+    const program = yield* files.local("loft", { system: os, arch });
     if (program === undefined) {
-      return { _tag: "Unavailable" as const, reason: MISSING_PROGRAM, isMissingProgram: true };
+      return { _tag: "Unavailable" as const, reason: MISSING_PROGRAM, canTryBubblewrap: os === "linux" };
     }
     if (verifiedProgram === program) {
       return { _tag: "Ready" as const, program };
@@ -50,12 +50,12 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
       Effect.catchTag("FileFailed", ({ message }) => Effect.succeed({ _tag: "Missing" as const, message })),
     );
     if (checked._tag === "Missing") {
-      return { _tag: "Unavailable" as const, reason: checked.message, isMissingProgram: true };
+      return { _tag: "Unavailable" as const, reason: checked.message, canTryBubblewrap: os === "linux" };
     }
     if (checked.printed.exitCode !== 0) {
       const reason =
         cleanReason(checked.printed.error) || cleanReason(checked.printed.text) || "the OS sandbox check failed";
-      return { _tag: "Unavailable" as const, reason, isMissingProgram: false };
+      return { _tag: "Unavailable" as const, reason, canTryBubblewrap: false };
     }
     verifiedProgram = program;
     return { _tag: "Ready" as const, program };
@@ -64,11 +64,12 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
   return LocalSandbox.of({
     isLocalMode,
     command: Effect.fn("LocalSandbox.command")(function* (environment, { readOnly, folders, cwd }) {
-      const status = yield* checkProgram(environment);
+      const computer = yield* connections.status(environment);
+      const status = yield* checkProgram(environment, computer);
       if (status._tag === "Unavailable") {
         return status;
       }
-      const { home, os } = yield* connections.opened(environment);
+      const { home, os } = computer;
       const expand = (folder: string) => PosixPath.expandHome(folder, home);
       const tmp = readOnly ? undefined : yield* ensureTmp;
       const argv = localSandboxArgs({

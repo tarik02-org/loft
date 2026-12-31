@@ -164,20 +164,18 @@ layer(NodeServices.layer)("what an environment has of it", (it) => {
           withLocal({
             _tag: "Unavailable",
             reason: "The sandbox isn't set up on this computer yet",
-            isMissingProgram: false,
+            canTryBubblewrap: false,
           }),
         ),
       ).toContain("The sandbox isn't set up on this computer yet");
-      if (process.platform === "linux") {
-        const [layered] = sandboxesFor(["/w/port"]);
-        expect(
-          yield* sandboxIn(
-            withLocal({ _tag: "Unavailable", reason: "missing runner", isMissingProgram: true }, [0]),
-            studio,
-            ["/w/port"],
-          ),
-        ).toEqual(layered);
-      }
+      const [layered] = sandboxesFor(["/w/port"]);
+      expect(
+        yield* sandboxIn(
+          withLocal({ _tag: "Unavailable", reason: "missing runner", canTryBubblewrap: true }, [0]),
+          studio,
+          ["/w/port"],
+        ),
+      ).toEqual(layered);
     }),
   );
 });
