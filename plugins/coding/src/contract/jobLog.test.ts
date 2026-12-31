@@ -84,3 +84,20 @@ it("reads the same however the log comes in, and never shows more than there is 
   expect(shownOf(whole).length).toBeLessThanOrEqual(1000);
   expect(shownOf(whole)).toContain("ERROR 1");
 });
+
+it("keeps the host's colors and section marks only for the app", () => {
+  const raw = "section_start:123:test\r\x1b[0K\x1b[32mTests";
+  const run = (forDisplay: boolean) => {
+    const reader = makeLogReader({ room: 1000, forDisplay }, () => ({ text: "Tests", isError: false }));
+    reader.push(raw);
+    return shownOf(reader.read());
+  };
+  expect(run(false)).toBe("Tests");
+  expect(run(true)).toBe(raw);
+});
+
+it("keeps the last update when a progress bar exceeds the line budget", () => {
+  const reader = makeLogReader({ room: 20_000, forDisplay: true }, () => ({ text: "download failed", isError: false }));
+  reader.push(`${"loading\r".repeat(300)}download failed`);
+  expect(shownOf(reader.read())).toBe("download failed");
+});
