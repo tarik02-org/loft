@@ -14,6 +14,8 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 Agents can search your threads, read them and write to them. They can start new threads, and a project of its own for a larger piece of work, for which you are asked first. A new project has environments of its own: those that are On there, and those that the agent hands over. Its agent can create a sandbox or ask you for more. An agent never reaches into another [zone](projects.md#zones).
 
+If a provider runs out of credit, you can ask an agent to switch the affected threads to another [model or profile](models.md) and continue where they failed. You don’t have to open each thread yourself.
+
 Up to five threads and projects that one agent started work at the same time. What it starts beyond that is there at once, and waits for its turn: a gray hourglass in the sidebar, and a line above the message field. The oldest begins when one of the others is done.
 
 - **Start now** begins it anyway, and so does a message from you.

@@ -167,6 +167,9 @@ it("names the thread that a call is about, where it is known", () => {
   const tell = call("tell_thread", { thread: "loft:thread/x", message: "Which format?" });
   expect(workLabel(tell, "Export API")).toBe("Wrote to Export API: Which format?");
   expect(workLabel(tell)).toBe("Wrote to another thread: Which format?");
+  expect(workLabel(call("tell_thread", { thread: "loft:thread/x", model: "next", continue: true }), "Export API")).toBe(
+    "Continued Export API with next",
+  );
   const naming = call("tell_thread", { message: "See [@Fix \\`useView\\`](loft:thread/9f) first" });
   expect(workLabel(naming)).toBe("Wrote to another thread: See @Fix `useView` first");
   expect(liveLabel({ ...tell, status: "running" }, "Export API")).toBe("Writing to Export API: Which format?");
