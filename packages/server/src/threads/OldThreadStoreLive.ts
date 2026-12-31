@@ -68,7 +68,7 @@ export const makeOldThreadStore = Effect.fn("makeOldThreadStore")(function* () {
             AND NOT i.head ?| ARRAY['byPerson', 'isRefused', 'isCleaned'] AND i.head->>'left' IS DISTINCT FROM 'notRun'
             AND i.head->>'text' <> '' AND (i.head->'answer'->'start' = i.head->'answer'->'end') IS NOT TRUE
             AND (i.head->>'name' = ANY(${PRINTING}::text[]) OR EXISTS (
-              SELECT 1 FROM item_parts p WHERE p.branch_id = i.branch_id AND p.position = i.position AND p.path IN ('/text', '/sgr')
+              SELECT 1 FROM item_parts p WHERE p.branch_id = i.branch_id AND p.position = i.position AND p.path = '/text'
             ))
           RETURNING i.branch_id, i.position
         )
