@@ -187,6 +187,7 @@ impl Rpcs for StandIn {
         let machine = Machine {
             id: id.clone(),
             state: MachineState::Awake,
+            takes: None,
         };
         held(&self.machines).insert(id.to_string(), machine);
         Ok(())

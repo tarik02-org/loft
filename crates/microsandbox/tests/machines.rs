@@ -213,6 +213,26 @@ async fn nobody_takes_it_for_gone_who_cannot_look() {
 }
 
 #[tokio::test]
+async fn says_how_much_of_the_disk_each_takes_whether_it_sleeps_or_not() {
+    let (machines, folder) = with_one().await;
+    let written = vec![7; 256 * 1024];
+    let disk = folder.path().join("sandboxes/loft-one/layers");
+    std::fs::create_dir_all(&disk).unwrap();
+    assert!(machines.takes(&id()) < 100_000);
+    std::fs::write(disk.join("upper.ext4"), &written).unwrap();
+    // What is not written does not count, however large its disk is. Windows makes a file so only if it is asked to.
+    if cfg!(unix) {
+        let empty = std::fs::File::create(disk.join("empty")).unwrap();
+        empty.set_len(1 << 34).unwrap();
+    }
+    let awake = machines.takes(&id());
+    assert!((256 * 1024..1_000_000).contains(&awake), "{awake}");
+    std::fs::write(folder.path().join("asleep/loft-one.msb"), &written).unwrap();
+    assert!(machines.takes(&id()) >= awake + 256 * 1024);
+    assert_eq!(machines.takes(&"other".parse().unwrap()), 0);
+}
+
+#[tokio::test]
 async fn clears_what_an_end_in_the_middle_has_left() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir(folder.path().join("asleep")).unwrap();

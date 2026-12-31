@@ -14,7 +14,7 @@ import type * as Statement from "effect/sql/Statement";
 import { jsonOfMark } from "../history/Mark.ts";
 import { LeftCheckout } from "./LeftCheckout.ts";
 import { Archive } from "./MachineArchive.ts";
-import { MachineRecord, MachineStore, MachineWait, Renewing } from "./MachineStore.ts";
+import { MachineRecord, MachineStore, MachineWait, Queued, Renewing } from "./MachineStore.ts";
 import type { MachineChange } from "./MachineStore.ts";
 
 const COUNT_LOCK = "loft-machines";
@@ -26,6 +26,7 @@ const asIds = rows(Schema.Struct({ id: EnvironmentId }));
 const encodeArchive = Schema.encodeEffect(Schema.fromJsonString(Archive));
 const encodeCheckouts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(LeftCheckout)));
 const encodeRenewing = Schema.encodeEffect(Schema.fromJsonString(Renewing));
+const encodeQueued = Schema.encodeEffect(Schema.fromJsonString(Queued));
 const encodeSpec = Schema.encodeEffect(Schema.fromJsonString(MachineSpec));
 
 /** The columns of what can be changed, and is written as it is. */
@@ -38,11 +39,21 @@ const COLUMNS = {
   problem: "problem",
   attempts: "attempts",
   kept: "kept",
+  askedBy: "asked_by",
 } as const satisfies {
   readonly [
     Name in Exclude<
       keyof MachineChange,
-      "archive" | "checkouts" | "spec" | "fromTemplate" | "renewing" | "tryAt" | "heldUntil" | "since" | "lastActiveAt"
+      | "archive"
+      | "checkouts"
+      | "spec"
+      | "fromTemplate"
+      | "renewing"
+      | "queued"
+      | "tryAt"
+      | "heldUntil"
+      | "since"
+      | "lastActiveAt"
     >
   ]: string;
 };
@@ -54,7 +65,7 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
   const records = (condition: Statement.Fragment, locking: Statement.Fragment = sql``) =>
     sql`
       SELECT m.environment_id::text AS id, e.name, m.spec, m.from_template AS "fromTemplate", m.renewing, m.ref, m.project_id::text AS "projectId", m.kept, m.state,
-        m.wanted, m.leaving, m.keeps_programs AS "keepsPrograms", m.problem, m.attempts, m.archive, m.checkouts,
+        m.wanted, m.leaving, m.keeps_programs AS "keepsPrograms", m.problem, m.attempts, m.archive, m.checkouts, m.queued, m.asked_by::text AS "askedBy",
         ${millisOf(sql, "m.since")} AS since, ${millisOf(sql, "m.last_active_at")} AS "lastActiveAt",
         ${millisOf(sql, "m.held_until")} AS "heldUntil", ${millisOf(sql, "m.away_since")} AS "awaySince",
         ${millisOf(sql, "m.try_at")} AS "tryAt", ${zonesOf(sql, ENVIRONMENT_ZONES, "e")} AS zones
@@ -67,8 +78,19 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
 
   const assignments = Effect.fnUntraced(function* (change: MachineChange) {
     const time = yield* now;
-    const { archive, checkouts, spec, fromTemplate, renewing, tryAt, heldUntil, since, lastActiveAt, ...others } =
-      change;
+    const {
+      archive,
+      checkouts,
+      spec,
+      fromTemplate,
+      renewing,
+      queued,
+      tryAt,
+      heldUntil,
+      since,
+      lastActiveAt,
+      ...others
+    } = change;
     const json = archive === undefined || archive === null ? null : yield* Effect.orDie(encodeArchive(archive));
     return [
       ...Record.toEntries(COLUMNS).flatMap(([name, column]) =>
@@ -87,6 +109,9 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
       ...(renewing === undefined
         ? []
         : [sql`renewing = ${renewing === null ? null : yield* Effect.orDie(encodeRenewing(renewing))}::text::jsonb`]),
+      ...(queued === undefined
+        ? []
+        : [sql`queued = ${queued === null ? null : yield* Effect.orDie(encodeQueued(queued))}::text::jsonb`]),
       ...(tryAt === undefined ? [] : [sql`try_at = ${timeOf(tryAt)}`]),
       ...(heldUntil === undefined ? [] : [sql`held_until = ${timeOf(heldUntil)}`]),
       ...(since === undefined ? [] : [sql`since = ${time}`]),

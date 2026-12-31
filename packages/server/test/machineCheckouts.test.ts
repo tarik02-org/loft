@@ -65,14 +65,17 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("checkou
       yield* bringProvider(of);
       const { box, projectId, left } = yield* withCheckout(of);
       const own = `${GIT} commit -q --allow-empty -m own && echo x > file && pwd -P`;
-      const paths = [
-        yield* inside(of, box, `git init -q trial && cd trial && ${own}`),
-        yield* inside(of, box, `git clone -q origin ../tossed && cd ../tossed && ${own}`),
-      ];
-      yield* Effect.forEach(paths, (path) => seesCheckout(projectId, box.id, path));
+      const trial = yield* inside(of, box, `git init -q trial && cd trial && ${own}`);
+      const tossed = yield* inside(of, box, `git clone -q origin ../tossed && cd ../tossed && ${own}`);
+      yield* Effect.forEach([trial, tossed], (path) => seesCheckout(projectId, box.id, path));
       yield* later("16 minutes");
       yield* arrived(box.id, "cold");
-      expect((yield* left)?.slice(1)).toEqual(paths.map((path) => ({ path, hasChanges: false, commits: [] })));
+      const nothing = { hasChanges: false, commits: [] };
+      // That it has no remote is only for who deletes the machine.
+      expect((yield* left)?.slice(1)).toEqual([
+        { path: trial, ...nothing, hasNoRemote: true },
+        { path: tossed, ...nothing },
+      ]);
     }),
   );
 

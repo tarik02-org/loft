@@ -36,7 +36,7 @@ Loft is your own server where agents work for you, with an app to talk to them: 
 - Clone a repository into any folder you choose, from your accounts or any address.
 - Agents clone, pull and push with your account, without seeing its token. You are asked before they push to the main branch, replace commits or delete a branch.
 - Loft also connects to your SSH hosts, with a terminal and their files, and installs nothing there. Agents follow your rules on them.
-- A page has all sandboxes, by their projects, with a search and filters.
+- A page has all sandboxes, by their projects, with a search and filters. It shows how much room each takes, and archives, deletes or updates many at once.
 - You and your agents share the same browsers. They run on an Aperture server, and can use a proxy or one of your computers to reach the internet. Loft fills in logins, so agents never see passwords.
 - Portal gives a dev server its own address, for you, anyone with the link, or everyone. It needs a domain.
 

@@ -37,6 +37,8 @@ export const machineRpcs = MachineRpcs.toLayer(
       "machines.renew": ({ environmentId, ...change }) => machines.renew(environmentId, change),
       "machines.resize": ({ environmentId, ...change }) => machines.resize(environmentId, change),
       "machines.remove": ({ environmentId }) => machines.remove(environmentId),
+      "machines.changeMany": machines.changeMany,
+      "machines.stopMany": ({ environmentIds }) => machines.stopMany(environmentIds),
       "machines.providers": () => machines.providers,
       "machines.templates": () => templates.list,
       "machines.createTemplate": ({ newId, ...template }) =>
