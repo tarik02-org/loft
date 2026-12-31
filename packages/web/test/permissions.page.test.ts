@@ -3,6 +3,8 @@ import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
 
 import { MadeLevelId } from "@loft/domain/LevelId";
+import { Tag } from "@loft/domain/MayAsk";
+import type { MayAsk } from "@loft/domain/MayAsk";
 import type { Policy } from "@loft/domain/Policy";
 import { PolicyId } from "@loft/domain/Policy";
 import type { Settings } from "@loft/domain/Settings";
@@ -18,6 +20,8 @@ import { beforeEach, expect, it } from "vite-plus/test";
 const WORK = ZoneId.make("00000000-0000-4000-8000-0000000000aa");
 let settings: Settings = {};
 let policies: ReadonlyArray<Policy> = [];
+let mayAsk: ReadonlyArray<MayAsk> = [];
+const ROBIN = { service: "slack", place: "T0AC", id: "U8" };
 let words: ToolWords = { set: "code", categories: {}, tools: {} };
 
 const app = await openApp(["Tidewatch"], (server) => {
@@ -41,6 +45,11 @@ const app = await openApp(["Tidewatch"], (server) => {
     return made;
   });
   server.answer("requests.byHand", () => []);
+  server.answer("requests.mayAsk", () => mayAsk);
+  server.answer("requests.tagged", () => [{ tag: Tag.make("work"), name: "Robin", who: ROBIN }]);
+  server.answer("requests.letAsk", (one) => {
+    mayAsk = [{ ...one, accounts: [ROBIN], saidAt: 1, used: 0, lastUsed: null }];
+  });
   server.answer("plugins.watch", () => [
     [
       {
@@ -150,4 +159,21 @@ it("says of a tool of a plugin what it is, and what agents may do with it", asyn
   await press("Dangerous");
   await app.until("its own category", () => words.tools["merge"]?.category === undefined);
   expect(words.tools).toEqual({ merge: { word: "never" } });
+});
+
+it("lets everybody with a tag ask for something, and says who that is", async () => {
+  window.history.pushState(null, "", "/?settings=permissions");
+  await press("Add to Others may ask for");
+  await write("textarea[name=words]", "a deploy to staging");
+  await press("Save");
+  await app.until("what is missing", () => document.body.textContent.includes("Choose a tag"));
+  expect(app.server.asked("requests.letAsk")).toEqual([]);
+  await press("Tag: Choose a tag");
+  await press("work");
+  await press("Save");
+  await app.until("its row", () => document.body.textContent.includes("work: a deploy to staging"));
+  expect(app.server.asked("requests.letAsk")).toMatchObject([
+    { words: "a deploy to staging", whom: { _tag: "Tag", tag: "work" }, projectId: null },
+  ]);
+  expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).toContain("Robin · In any project");
 });

@@ -101,6 +101,8 @@ When they ask an agent for it in a chat, the [Approver](#be-asked-less) compares
 - **A credential** is only used if you name it in your words.
 - **Some things always need you**, whatever you write there: changing files outside the project, pushing to the main branch, making a release, seeing or adding a credential, a new SSH host, a message in your name, a new account, an MCP server, and a plugin or build of Loft.
 
+**For several people at once, use a tag**, such as "work" or "may deploy". Choose **Tags** in each contact, and add what the tag lets them ask for in **Settings → Permissions**, under **Others may ask for**. Somebody can have any number of tags. What their tags and your words for them alone allow adds up, and no tag forbids anything. The contact shows all of it under **May ask for**. Give somebody a tag or take it away, and it counts from their next request on, also for what an agent is just about to do. An account that joins a contact later doesn't get the tags: take them away and give them again. Agents can't give tags, and don't see them.
+
 Write it as exactly as you can. "Whatever he needs for the shop" lets an approver guess.
 
 **Bots** can be allowed too, such as one that reports from CI. Whoever can get text into the messages of a bot can ask for the same, so allow a bot only what may happen at any time.

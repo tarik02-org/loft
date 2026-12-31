@@ -1,7 +1,7 @@
 // @module-tag database
 import { TokenId } from "@loft/domain/Auth";
 import { mentionHref } from "@loft/domain/Mention";
-import { MayAskId } from "@loft/domain/MayAsk";
+import { MayAskId, Tag } from "@loft/domain/MayAsk";
 import type { Answer } from "@loft/domain/Request";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import type { ProjectId } from "@loft/domain/Project";
@@ -76,6 +76,7 @@ const decides = (approval: Effect.Effect<Approval>) =>
     seen.length = 0;
     heardOfOthers.length = 0;
   });
+const forAnna = { _tag: "Accounts", name: "Anna", accounts: [ANNA] } as const;
 /** Anna writes to an agent in a service. */
 const asksOf = ({ id, projectId }: { readonly id: ThreadId; readonly projectId: ProjectId }) =>
   Effect.fnUntraced(function* (text: string) {
@@ -436,7 +437,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         const here = yield* thread();
         const { id, projectId } = here;
         nextForOthers = () => ({ _tag: "Allow", reason: "she may", by: 0, leaves: [0] });
-        const word = { id: MayAskId.make(crypto.randomUUID()), words: "the vase", name: "Anna", accounts: [ANNA] };
+        const word = { id: MayAskId.make(crypto.randomUUID()), words: "the vase", whom: forAnna };
         yield* (yield* MayAsks).save({ ...word, projectId });
         yield* asksOf(here)(call("shelf_drop", { things: ["precious vase"] }));
         yield* answers(id).pipe(waitUntil("what was done for her", (all) => all.length === 1));
@@ -460,7 +461,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
           expect(heardOfOthers).toHaveLength(count);
         });
         nextForOthers = ({ asked: all }) => ({ _tag: "Allow", reason: "she may", by: all.length - 1, leaves: [0] });
-        yield* mayAsks.save({ id: mayAskId, words: "tea", name: "Anna", accounts: [ANNA], projectId });
+        yield* mayAsks.save({ id: mayAskId, words: "tea", whom: forAnna, projectId });
         yield* asks(BOIL);
         yield* answers(id).pipe(waitUntil("what was done for her", (all) => all.length === 1));
         yield* quiet(id, 0);
@@ -470,12 +471,57 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         expect(yield* mayAsks.done([id])).toMatchObject([{ message: { threadId: id } }]);
         expect(yield* mayAsks.done([ThreadId.make(crypto.randomUUID())])).toEqual([]);
         // Only what is said there now counts, for this account and here.
-        yield* mayAsks.save({ id: mayAskId, words: "tea", name: "Anna", accounts: [{ ...ANNA, id: "8" }], projectId });
+        yield* mayAsks.save({
+          id: mayAskId,
+          words: "tea",
+          whom: { ...forAnna, accounts: [{ ...ANNA, id: "8" }] },
+          projectId,
+        });
         yield* asks(BOIL);
         yield* isAskedOf(1);
         yield* mayAsks.remove(mayAskId);
         yield* asks(BOIL);
         yield* isAskedOf(1);
+      }),
+    );
+
+    it.effect("does what a tag lets somebody ask for, for as long as they have it", () =>
+      Effect.gen(function* () {
+        const { id, projectId } = yield* thread();
+        const mayAsks = yield* MayAsks;
+        const asks = asksOf({ id, projectId });
+        const isAsked = Effect.gen(function* () {
+          const request = yield* Effect.fromNullishOr((yield* askedBy(id))[0]);
+          yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
+          yield* quiet(id, 0);
+        });
+        const doneFor = (count: number) =>
+          answers(id).pipe(
+            waitUntil(`${count} done for her`, (all) => all.filter((one) => one?._tag === "Approved").length === count),
+            Effect.andThen(quiet(id, 0)),
+          );
+        nextForOthers = ({ asked: all }) => ({ _tag: "Allow", reason: "she may", by: all.length - 1, leaves: [0] });
+        const tag = Tag.make("may cook");
+        const mayAskId = MayAskId.make(crypto.randomUUID());
+        yield* mayAsks.save({ id: mayAskId, words: "tea", whom: { _tag: "Tag", tag }, projectId });
+        yield* mayAsks.giveTag({ tag: Tag.make("work"), name: "Anna", accounts: [ANNA] });
+        yield* mayAsks.giveTag({ tag, name: "Somebody else", accounts: [{ ...ANNA, id: "8" }] });
+        yield* asks(BOIL);
+        yield* isAsked;
+        yield* mayAsks.giveTag({ tag, name: "Anna", accounts: [ANNA] });
+        yield* asks(BOIL);
+        yield* doneFor(1);
+        expect((yield* mayAsks.list)[0]).toMatchObject({ whom: { _tag: "Tag", tag }, used: 1 });
+        // It was given twice, and what she has is one.
+        yield* mayAsks.giveTag({ tag, name: "Anna K", accounts: [ANNA] });
+        expect((yield* mayAsks.tagged).filter((one) => one.tag === tag).map(({ name }) => name)).toEqual([
+          "Anna K",
+          "Somebody else",
+        ]);
+        yield* mayAsks.takeTag({ tag, accounts: [ANNA] });
+        yield* asks(BOIL);
+        yield* isAsked;
+        yield* doneFor(1);
       }),
     );
 

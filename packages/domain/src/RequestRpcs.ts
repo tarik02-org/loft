@@ -7,7 +7,7 @@ import { ByHand, ByHandId } from "./ByHand.ts";
 import { CredentialRef } from "./Credential.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { SentCredential } from "./MessageCredential.ts";
-import { MayAsk, MayAskId, SaveMayAsk } from "./MayAsk.ts";
+import { GiveTag, MayAsk, MayAskId, SaveMayAsk, Tagged, TakeTag } from "./MayAsk.ts";
 import { Thing } from "./Permission.ts";
 import { ProjectId } from "./Project.ts";
 import { Answer, Repeated, Request, RequestId } from "./Request.ts";
@@ -52,4 +52,8 @@ export class RequestRpcs extends RpcGroup.make(
   Rpc.make("mayAsk", { success: Schema.Array(MayAsk) }),
   Rpc.make("letAsk", { payload: SaveMayAsk, error: Schema.Union([NotFound, Rejected, SessionNeeded]) }),
   Rpc.make("endMayAsk", { payload: { id: MayAskId }, error: SessionNeeded }),
+  /** Which accounts have which tags. A tag is access, so only somebody who is signed in gives or takes one. */
+  Rpc.make("tagged", { success: Schema.Array(Tagged) }),
+  Rpc.make("giveTag", { payload: GiveTag, error: SessionNeeded }),
+  Rpc.make("takeTag", { payload: TakeTag, error: SessionNeeded }),
 ).prefix("requests.") {}
