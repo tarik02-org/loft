@@ -80,7 +80,7 @@ An MCP server says which of its tools read, write or are dangerous. If it gets o
 
 ## Commands that leave nothing behind
 
-With **Read only**, agents can still run commands such as a type check or a test. These run isolated: they can read the disk, have no network, and nothing they write is kept. This needs `bubblewrap` on a Linux server, or [Loft Link](your-computer.md) on a computer. Elsewhere such commands are refused.
+With **Read only**, agents can still run commands such as a type check or a test. These run isolated: they can read the disk, have no network, and nothing they write is kept. This uses `bubblewrap` on Linux, macOS's built-in sandbox when Loft runs on your Mac, or [Loft Link](your-computer.md) on a connected computer. On Windows and elsewhere without a sandbox, such commands are refused.
 
 ## When others are involved
 

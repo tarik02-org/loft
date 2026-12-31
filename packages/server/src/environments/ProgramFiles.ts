@@ -91,6 +91,8 @@ export class ProgramFiles extends Context.Service<
     /** The one for such a computer, if it is signed. */
     readonly signed: (program: ProgramName, computer: Computer) => Effect.Effect<SignedProgram | undefined>;
     readonly read: (name: string) => Effect.Effect<Uint8Array | undefined>;
+    /** Runnable path of this program for the server's own host, or nothing if it is not present. */
+    readonly local: (program: ProgramName, computer: Computer) => Effect.Effect<string | undefined>;
   }
 >()("@loft/server/environments/ProgramFiles") {}
 
@@ -160,6 +162,33 @@ export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
         : names.has(name) || (name.endsWith(SIGNATURE) && names.has(name.slice(0, -SIGNATURE.length)))
           ? bytesOf(name)
           : Effect.undefined,
+    local: Effect.fnUntraced(function* (program, computer) {
+      if (Option.isNone(folder)) {
+        return undefined;
+      }
+      const name = fileFor(program, computer.system === "windows" ? { system: "windows", arch: "x86_64" } : computer);
+      if (name === undefined) {
+        return undefined;
+      }
+      const file = path.join(folder.value, name);
+      if (!(yield* Effect.orElseSucceed(fs.exists(file), () => false))) {
+        return undefined;
+      }
+      if (computer.system !== "windows") {
+        const isRunnable = () =>
+          Effect.orElseSucceed(
+            Effect.map(fs.stat(file), ({ mode }) => (mode & 0o111) !== 0),
+            () => false,
+          );
+        if (!(yield* isRunnable())) {
+          yield* Effect.ignore(fs.chmod(file, 0o755));
+          if (!(yield* isRunnable())) {
+            return undefined;
+          }
+        }
+      }
+      return file;
+    }),
   });
 });
 

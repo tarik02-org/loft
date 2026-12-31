@@ -33,6 +33,9 @@ import { makeSopsSearch } from "./sopsSearch.ts";
 import { TerminalStore } from "./TerminalStore.ts";
 import type { StoredTerminal } from "./TerminalStore.ts";
 
+const encodeSandboxKeys = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Struct({ read: Schema.Array(Schema.String), gpg: Schema.optionalKey(Schema.String) })),
+);
 const GivenJson = Schema.fromJsonString(Given);
 const encodeGiven = Schema.encodeEffect(GivenJson);
 const decodeGiven = Schema.decodeEffect(GivenJson);
@@ -137,6 +140,7 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
     const all = configEnv({ ...config, ...(folder === undefined ? {} : signingConfig(folder, signer ?? {})) });
     return {
       kept,
+      signingFolder: folder,
       env: Object.fromEntries(Object.entries(all).map(([key, value]) => [key, Redacted.make(value)])),
       // One for the command alone goes with it.
       sockets: folder !== undefined && signer?.isAsked === true ? [socketIn(folder)] : [],
@@ -173,8 +177,9 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
         kept: withCommits,
         env: ofGit,
         sockets: ofCommits,
+        signingFolder,
       } = first.commits === undefined
-        ? { kept: first, env: {}, sockets: [] }
+        ? { kept: first, env: {}, sockets: [], signingFolder: undefined }
         : yield* commitsEnv(row, environment, first, asks);
       let given = withCommits;
       const keep = Effect.fnUntraced(function* (more: Partial<Given>) {
@@ -261,8 +266,24 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
         ...(sopsSocket === null ? [] : [sopsSocket]),
         ...(folder === undefined ? [] : [socketIn(folder)]),
       ];
+      const prepared = (ssh?: string) => {
+        if (environment.target._tag !== "Local" || row.callId === null) {
+          return env;
+        }
+        const read = [
+          ...(signingFolder === undefined ? [] : [signingFolder]),
+          ...(sopsSocket === null ? [] : [PosixPath.parent(sopsSocket)]),
+          ...(ssh === undefined ? [] : [PosixPath.parent(ssh)]),
+        ];
+        return {
+          ...env,
+          LOFT_SANDBOX_KEYS: Redacted.make(
+            encodeSandboxKeys({ read, ...(folder === undefined ? {} : { gpg: folder }) }),
+          ),
+        };
+      };
       if (before.length === 0 && signers.length === 0) {
-        return { env, clear: clearing(sockets) };
+        return { env: prepared(), clear: clearing(sockets) };
       }
       const keys: ReadonlyArray<OfferedKey> = [
         ...before.map((key) => ({ name: "", key })),
@@ -278,7 +299,10 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
         yield* keep({ socket });
       }
       yield* offer(socket, (path) => serveAgent(path, Effect.succeed(keys), maySign));
-      return { env: { ...env, SSH_AUTH_SOCK: Redacted.make(socket) }, clear: clearing([...sockets, socket]) };
+      return {
+        env: { ...prepared(socket), SSH_AUTH_SOCK: Redacted.make(socket) },
+        clear: clearing([...sockets, socket]),
+      };
     }),
   };
 });
