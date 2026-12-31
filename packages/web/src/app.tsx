@@ -1,6 +1,7 @@
 import { useFork } from "@loft/plugin/client/effects";
 import { SignInEnd } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
+import { EnvironmentId } from "@loft/domain/Environment";
 import { McpServerName, McpSignInEnd } from "@loft/domain/McpServer";
 import { ThreadId } from "@loft/domain/Thread";
 import { PluginId } from "@loft/domain/Plugin";
@@ -128,6 +129,9 @@ const ProjectModal = dialogLater(
 );
 const TabPage = later(() => import("#/components/plugins/TabPage.tsx").then((part) => part.TabPage));
 const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SandboxesPage));
+const SandboxTerminalPage = later(() =>
+  import("#/components/environments/SandboxTerminalPage.tsx").then((part) => part.SandboxTerminalPage),
+);
 const EnvironmentsPage = later(() =>
   import("#/components/settings/pagesOfApp.tsx").then((part) => part.EnvironmentsPage),
 );
@@ -378,6 +382,15 @@ const sandboxes = createRoute({
   path: "/sandboxes",
   component: SandboxesPage,
 });
+const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
+const sandboxTerminal = createRoute({
+  getParentRoute: () => root,
+  path: "/sandboxes/$environmentId/terminal",
+  component: function SandboxTerminalRoute() {
+    const { environmentId } = decodeEnvironmentParams(useParams({ strict: false }));
+    return <SandboxTerminalPage environmentId={environmentId} />;
+  },
+});
 const decodeParams = Schema.decodeUnknownSync(
   Schema.Struct({ projectId: Schema.optionalKey(ProjectId), threadId: Schema.optionalKey(ThreadId) }),
 );
@@ -389,6 +402,8 @@ const decodeSearch = Schema.decodeUnknownSync(
     at: Schema.optional(Schema.String),
     /** A file of the project, as `fileId` writes it after the project. */
     file: Schema.optional(Schema.String),
+    /** An environment to open a terminal tab for in this project. */
+    terminal: Schema.optional(EnvironmentId),
   }),
 );
 
@@ -445,10 +460,10 @@ const makingReady = Effect.fnUntraced(function* (threads: OpenThreads["Service"]
 });
 
 /** Has `Docks` show it, for as long as this is there. */
-function InDocks({ projectId, threadId, draft, file }: DockAddress) {
+function InDocks({ projectId, threadId, draft, file, terminal }: DockAddress) {
   useLayoutEffect(() => {
-    docks.show({ projectId, threadId, draft, file });
-  }, [projectId, threadId, draft, file]);
+    docks.show({ projectId, threadId, draft, file, terminal });
+  }, [projectId, threadId, draft, file, terminal]);
   useLayoutEffect(() => docks.hide, []);
   return null;
 }
@@ -459,7 +474,7 @@ const dock = createRoute({
   id: "dock",
   component: function DockRoute() {
     const { projectId, threadId } = decodeParams(useParams({ strict: false }));
-    const { draft = false, at, file } = decodeSearch(useSearch({ strict: false }));
+    const { draft = false, at, file, terminal } = decodeSearch(useSearch({ strict: false }));
     useLinkedPlace(threadId, at);
     const { thread, isAsked } = useThread(threadId);
     const isAway = useIsAway();
@@ -473,22 +488,22 @@ const dock = createRoute({
         <MissingPlace threadId={threadId} projectId={projectId} />
       );
     }
-    return <InDocks projectId={project.id} threadId={thread?.id} draft={draft} file={file} />;
+    return <InDocks projectId={project.id} threadId={thread?.id} draft={draft} file={file} terminal={terminal} />;
   },
 });
 const project = createRoute({
   getParentRoute: () => dock,
   path: "/projects/$projectId",
   validateSearch: (search) => ({ ...decodeSearch(search), ...decodeAboutSearch(search) }),
-  beforeLoad: ({ context, params, search: { draft = false, file } }) =>
-    context.makeReady({ projectId: decodeParams(params).projectId, threadId: undefined, draft, file }),
+  beforeLoad: ({ context, params, search: { draft = false, file, terminal } }) =>
+    context.makeReady({ projectId: decodeParams(params).projectId, threadId: undefined, draft, file, terminal }),
 });
 const thread = createRoute({
   getParentRoute: () => dock,
   path: "/threads/$threadId",
   validateSearch: (search) => decodeSearch(search),
-  beforeLoad: ({ context, params, search: { draft = false, file } }) =>
-    context.makeReady({ projectId: undefined, threadId: decodeParams(params).threadId, draft, file }),
+  beforeLoad: ({ context, params, search: { draft = false, file, terminal } }) =>
+    context.makeReady({ projectId: undefined, threadId: decodeParams(params).threadId, draft, file, terminal }),
 });
 
 const decodeProjectsSearch = Schema.decodeUnknownSync(
@@ -543,6 +558,7 @@ const router = createRouter({
     allProjects,
     environments,
     sandboxes,
+    sandboxTerminal,
     pluginPage,
     tabPage,
     dock.addChildren([project, thread, about]),

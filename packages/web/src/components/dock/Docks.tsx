@@ -72,7 +72,7 @@ function useOwnCommands(projectId: Project["id"]) {
 }
 
 /** Asleep it has no effects: it asks for nothing, hears of nothing and draws nothing. */
-function Kept({ project, address: { threadId, draft, file }, isShown, isComing, isAwake }: KeptProps) {
+function Kept({ project, address: { threadId, draft, file, terminal }, isShown, isComing, isAwake }: KeptProps) {
   const isPhone = useIsPhone();
   const place = useRef<HTMLDivElement>(null);
   const [isThere, setIsThere] = useState(false);
@@ -114,7 +114,7 @@ function Kept({ project, address: { threadId, draft, file }, isShown, isComing, 
           <SeenContext value={isShown}>
             <CommandsContext value={commands}>
               <Suspense fallback={<DockOutline />}>
-                <Dock project={project} threadId={threadId} draft={draft} file={file} />
+                <Dock project={project} threadId={threadId} draft={draft} file={file} terminal={terminal} />
               </Suspense>
             </CommandsContext>
           </SeenContext>

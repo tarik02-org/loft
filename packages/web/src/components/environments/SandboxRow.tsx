@@ -6,6 +6,7 @@ import {
   machineState,
   nextOf,
   sizeText,
+  waysWith,
 } from "@loft/client/equipment/machines";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
 import { useVisits } from "@loft/client/queries/environments";
@@ -27,11 +28,12 @@ import {
   EllipsisIcon,
   EyeIcon,
   LayoutTemplateIcon,
+  SquareTerminalIcon,
 } from "lucide-react";
 import { useState } from "react";
 import type { MouseEvent } from "react";
 
-import { EnvironmentMenu } from "#/components/environments/EnvironmentMenu.tsx";
+import { EnvironmentMenu, useOpenSandboxTerminal } from "#/components/environments/EnvironmentMenu.tsx";
 import { StateIcon } from "#/components/environments/EnvironmentState.tsx";
 
 const CHANGED = "Its template has changed";
@@ -73,6 +75,7 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const visited = describeVisits(useVisits(), environment);
   const placeEntries = usePlaceEntries();
+  const openTerminal = useOpenSandboxTerminal();
   const { word, tone } = machine === undefined ? { word: undefined, tone: undefined } : machineState(machine);
   const isAtRest = tone === "awake" || tone === "asleep";
   const ends = machine !== undefined && endsSoon(machine, now) && "text-warning-foreground";
@@ -94,6 +97,15 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
       onHold={onHold}
       entries={() => [
         machine !== undefined && { label: "Open", icon: EyeIcon, onSelect: onOpen },
+        machine !== undefined &&
+          waysWith(machine, now).canTerminal && {
+            label: "Terminal",
+            icon: SquareTerminalIcon,
+            ...(!isAwake(machine) && machine.wanted !== "hot" ? { detail: "Wakes it up" } : {}),
+            onSelect: () => {
+              openTerminal(machine);
+            },
+          },
         ...placeEntries({ environment }),
         {
           label: "Copy name",

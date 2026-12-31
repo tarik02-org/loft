@@ -82,8 +82,17 @@ const opened = async () => {
 it("checks the account after closing a running shell", async () => {
   window.history.pushState(null, "", "/?settings=models");
   await app.press(NAME);
+  await app.until("the shell row", () => inFront().includes("Shell on attic"));
+  expect(inFront()).not.toContain("Sign in on attic");
   await opened();
+  expect(inFront()).toContain(`Shell for ${NAME}`);
+  expect(inFront()).not.toContain("Sign in to");
   expect(inFront()).not.toContain("oars login");
+  // No empty strip above the terminal until a URL or code is printed.
+  expect(dialogs().at(-1)?.querySelector(".h-9")).toBeNull();
+  flushSync(() => terminal?.onPrinted?.(["Open https://auth.example.test/device and enter WDJB-MJHT"]));
+  await app.until("the address and code", () => inFront().includes("https://auth.example.test/device"));
+  expect(inFront()).toContain("WDJB-MJHT");
   const looked = asked("harnesses.look");
   expect(terminal?.isPrivate).toBe(true);
   await press("Close");

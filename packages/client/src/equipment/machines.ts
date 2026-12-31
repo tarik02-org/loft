@@ -80,6 +80,14 @@ export function waysWith(machine: Machine.Machine, now: number) {
     sleep: awake ? (keepsPrograms ? "Programs continue later" : "Programs stop") : undefined,
     canHold: awake,
     isHeld: heldUntil !== null && heldUntil > now,
+    canTerminal:
+      !isAway &&
+      state !== "archived" &&
+      state !== "deleted" &&
+      state !== "lost" &&
+      wanted !== "archived" &&
+      wanted !== "deleted" &&
+      !(state === "requested" && problem !== null),
     canArchive: canArchive(machine),
     canKeep: !kept,
     canDelete: wanted !== "deleted",

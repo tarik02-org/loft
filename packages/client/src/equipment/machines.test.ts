@@ -10,6 +10,7 @@ import {
   linksGo,
   machineState,
   nextOf,
+  waysWith,
 } from "#/equipment/machines.ts";
 import { box } from "../testing/machineKit.ts";
 
@@ -59,6 +60,25 @@ it("offers to wake one that sleeps or did not start, and none that is to be dele
     ] as const
   ).map((change) => canWake(box(change)));
   expect(offered).toEqual([true, true, true, false, false, false, false, false]);
+});
+
+it("offers a terminal only for sandboxes that are not archived, deleted, lost, failed or away", () => {
+  const offered = (
+    [
+      {},
+      { state: "cold", wanted: "cold" },
+      { state: "cold", wanted: "hot" },
+      { state: "requested", wanted: "hot" },
+      { state: "requested", wanted: "hot", problem: "No such image" },
+      { state: "archived", wanted: "archived" },
+      { state: "cold", wanted: "archived" },
+      { state: "cold", wanted: "deleted" },
+      { state: "deleted", wanted: "deleted" },
+      { state: "lost", wanted: "cold", problem: "It is gone" },
+      { isAway: true },
+    ] as const
+  ).map((change) => waysWith(box(change), NOW).canTerminal);
+  expect(offered).toEqual([true, true, true, true, false, false, false, false, false, false, false]);
 });
 
 it("says that one is away before all else, and by which plugin", () => {

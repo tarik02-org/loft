@@ -750,4 +750,23 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("termi
       expect(seen.split("echo typed").length - 1).toBe(1);
     }),
   );
+
+  it.effect("openAlone wakes an asleep sandbox, resumes the same shell, and closeAlone forgets it", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of);
+      const [terminals, machines] = [yield* Terminals, yield* Machines];
+      const { box } = yield* awake(of);
+      yield* machines.update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      const first = yield* terminals.openAlone(box);
+      const second = yield* terminals.openAlone(box);
+      expect(second).toBe(first);
+      expect((yield* machine(box.id))?.state).toBe("hot");
+      expect(yield* terminals.own(first)).toEqual({ state: "running", exitCode: null });
+      expect(yield* Effect.flip(terminals.get(first))).toMatchObject({ _tag: "NotFound" });
+      yield* terminals.closeAlone(box.id);
+      expect([yield* terminals.own(first), yield* terminals.text(first)]).toEqual([undefined, ""]);
+    }).pipe(inTerminals),
+  );
 });

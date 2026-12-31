@@ -1,7 +1,7 @@
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as Schema from "effect/Schema";
 
-export const EditorId = Schema.Literals(["vscode", "cursor", "zed"]);
+export const EditorId = Schema.Literals(["vscode", "cursor", "zed", "ssh"]);
 export type EditorId = typeof EditorId.Type;
 
 /** How this computer gets to an environment, if not by `loft ssh`. */
@@ -28,7 +28,8 @@ interface Goal {
 interface Editor {
   readonly id: EditorId;
   readonly name: string;
-  readonly addressOf: (goal: Goal) => string;
+  /** URL to open the place in a desktop editor; none for SSH, which gives a command instead. */
+  readonly addressOf?: (goal: Goal) => string;
 }
 
 /** As the path of an address. Those of Windows begin with a drive: `/C:/work`. */
@@ -60,6 +61,7 @@ export const EDITORS: ReadonlyArray<Editor> = [
   { id: "vscode", name: "VS Code", addressOf: likeVsCode("vscode") },
   { id: "cursor", name: "Cursor", addressOf: likeVsCode("cursor") },
   { id: "zed", name: "Zed", addressOf: inZed },
+  { id: "ssh", name: "SSH" },
 ];
 export const editorOf = (id: EditorId): Editor | undefined => EDITORS.find((one) => one.id === id);
 
@@ -69,8 +71,20 @@ export const addressIn = (
   environment: string,
   way: Way | undefined,
   at: Pick<Goal, "path" | "line">,
-): string =>
-  editor.addressOf({
+): string | undefined =>
+  editor.addressOf?.({
     ...at,
     host: way === undefined ? hostOf(environment) : way._tag === "Named" ? way.host : undefined,
   });
+
+/** The command to connect to an environment over SSH, or none when it is this computer. */
+export const sshCommandOf = (environment: string, way: Way | undefined): string | undefined => {
+  if (way === undefined) {
+    return `loft ssh ${environment}`;
+  }
+  if (way._tag === "Named") {
+    const host = way.host.trim();
+    return host === "" ? undefined : `ssh ${host}`;
+  }
+  return undefined;
+};

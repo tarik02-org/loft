@@ -218,6 +218,7 @@ function ArrangedDock({
   threadId,
   draft,
   file,
+  terminal,
   layout,
   isSaid,
 }: Addressed & { readonly layout: Project.Layout; readonly isSaid: boolean }) {
@@ -266,7 +267,7 @@ function ArrangedDock({
       arranged.current = saved;
     },
   });
-  useAddress(dock, { project, threadId, draft, file });
+  useAddress(dock, { project, threadId, draft, file, terminal });
   const isBringing = useBringOfProject(project.id);
   useThreadTabs(isBringing ? undefined : dock, project.id, threadId);
   useClosedShells(dock, project.id);

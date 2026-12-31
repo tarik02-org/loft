@@ -1,4 +1,5 @@
 import type { CallId } from "@loft/domain/CallId";
+import type { EnvironmentId } from "@loft/domain/Environment";
 import type * as Project from "@loft/domain/Project";
 import type * as Terminal from "@loft/domain/Terminal";
 import type * as Thread from "@loft/domain/Thread";
@@ -46,6 +47,20 @@ export const useOpenShell = (projectId: Project.ProjectId) =>
   useChange((terminal: Terminal.OpenTerminal) => loft["terminals.open"]({ projectId, ...terminal }), {
     reads: [KEYS.shells],
   });
+
+export const useOpenProjectShell = () =>
+  useChange(
+    (terminal: { readonly projectId: Project.ProjectId } & Terminal.OpenTerminal) => loft["terminals.open"](terminal),
+    {
+      reads: [KEYS.shells],
+    },
+  );
+
+export const useOpenAloneShell = () =>
+  useChange((environmentId: EnvironmentId) => loft["terminals.openAlone"]({ environmentId }), { reads: [] });
+
+export const useCloseAloneShell = () =>
+  useChange((environmentId: EnvironmentId) => loft["terminals.closeAlone"]({ environmentId }), { reads: [] });
 
 export const useCloseTerminal = () =>
   // One that has ended by itself meanwhile is what was wanted.
