@@ -212,3 +212,25 @@ it("is dragged by its row alone, and is open again wherever that ends", async ()
   await dragOnto(app, "tides", "charts");
   await listIs(["Pinned", "charts", "tides", "buoys", ...atRest.slice(4)]);
 });
+
+it("folds the children in sight while the other pinned row already gives way by one row", async () => {
+  const pins = ["tides", "charts"].map((name) => ProjectId.make(`project of ${name}`));
+  await ask(loft["projects.pin"]({ projectIds: pins }));
+  app.server.tell("changes.watch", [["projects"]]);
+  await app.until("both pinned", () => shown().slice(0, 4).join() === "Pinned,tides,buoys,charts");
+  const child = rowOf("buoys");
+  const edge = middleOf(rowOf("charts")) - HIGH / 2 - 2;
+  // Leave the fold at its full height, as in its first frame.
+  document.documentElement.removeAttribute("data-calm");
+  Object.assign(Element.prototype, {
+    animate: () => ({ finished: Promise.resolve(), cancel: () => undefined }),
+  });
+  await take(app, "tides");
+  expect(child?.closest("[data-fold=folding][data-folding]")).toBeTruthy();
+  expect(child?.closest('[hidden], [style*="opacity: 0"]')).toBeNull();
+  moveTo(60, edge);
+  await app.until("the other to give way", () => movedBy() !== undefined);
+  expect(movedBy()).toBe(`translate3d(0, ${-HIGH}px, 0)`);
+  document.documentElement.setAttribute("data-calm", "");
+  escape();
+});
