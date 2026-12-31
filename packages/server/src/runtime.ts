@@ -69,6 +69,7 @@ import { TidyLive } from "./threads/TidyLive.ts";
 import { AddedChannelsLive } from "./notifications/AddedChannels.ts";
 import { AddedWantsLive } from "./notifications/AddedWants.ts";
 import { NotificationsLive } from "./notifications/NotificationsLive.ts";
+import { RoomToldLive } from "./notifications/RoomToldLive.ts";
 import type { NotificationOptions } from "./notifications/NotificationsLive.ts";
 import { ProfilesLive } from "./profiles/ProfilesLive.ts";
 import { HarnessesLive } from "./providers/HarnessesLive.ts";
@@ -103,6 +104,7 @@ import { SshVisitsLive } from "./ssh/SshVisitsLive.ts";
 import { SshPlacesLive } from "./environments/SshPlacesLive.ts";
 import { TerminalsLive } from "./terminals/TerminalsLive.ts";
 import { ThemesLive } from "./themes/ThemesLive.ts";
+import { AtWorkLive } from "./threads/AtWorkLive.ts";
 import { CeilingsLive } from "./threads/CeilingsLive.ts";
 import { PutAwayLive } from "./threads/PutAwayLive.ts";
 import { RestHooksLive } from "./threads/RestHooks.ts";
@@ -192,7 +194,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     UsagesLive,
     OutsideLive,
     SshVisitsLive,
-    NotificationsLive(options.notifications),
+    Layer.provideMerge(RoomToldLive, NotificationsLive(options.notifications)),
     Layer.provideMerge(OwnThingsLive, UpdatesLive),
   ).pipe(
     Layer.provideMerge(AgentsLive),
@@ -246,7 +248,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     Layer.provideMerge(Layer.merge(MayAsksLive, SaidByHandLive)),
     Layer.provideMerge(
       Layer.provideMerge(
-        PutAwayLive,
+        Layer.merge(PutAwayLive, AtWorkLive),
         Layer.mergeAll(
           AddedChannelsLive,
           AddedWantsLive,
