@@ -227,4 +227,3 @@ export const makeFirstPlaces = Effect.fn("makeFirstPlaces")(function* ({ connect
     }),
   };
 });
-export type FirstPlaces = Effect.Success<ReturnType<typeof makeFirstPlaces>>;

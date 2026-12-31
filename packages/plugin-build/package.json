@@ -11,13 +11,11 @@
     "./vite": "./src/vite.ts",
     "./textOfScripts": "./src/textOfScripts.ts",
     "./buildPlugin": "./src/buildPlugin.ts",
-    "./packPlugin": "./src/packPlugin.ts",
     "./NotBuilt": "./src/NotBuilt.ts",
     "./checkedOut": "./src/checkedOut.ts",
     "./classesIn": "./src/classesIn.ts",
     "./notices": "./src/notices.ts",
-    "./sourceMaps": "./src/sourceMaps.ts",
-    "./signPlugin": "./src/signPlugin.ts"
+    "./sourceMaps": "./src/sourceMaps.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

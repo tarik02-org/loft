@@ -131,11 +131,9 @@
   --fold-ease: cubic-bezier(0.2, 0, 0, 1);
   /* What comes while an answer is written, and a file that is read. */
   --arrive-duration: 600ms;
-  --turning: running;
 
   @variant motion-reduce {
     --arrive-duration: 0s;
-    --turning: paused;
   }
 
   /* A row of the sidebar and of trees, never lower than its line with some room. In whole pixels, or the rows of a tree
@@ -208,7 +206,6 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --color-warning-surface: var(--warning-surface);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-error: var(--error);
@@ -430,7 +427,6 @@
   --error: var(--destructive);
   --error-foreground: var(--destructive-foreground);
   --tool-error-icon: var(--destructive-foreground);
-  --warning-surface: color-mix(in oklab, var(--warning) 10%, transparent);
   --terminal-foreground: var(--foreground);
   --terminal-cursor: var(--primary);
   --terminal-selection-background: var(--selection);

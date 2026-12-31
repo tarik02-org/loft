@@ -60,8 +60,6 @@ interface EquipmentTableProps {
   readonly plugins: Settings.Resolved["plugins"];
   /** The zone of the place; none if it is for all of them. */
   readonly zoneId: ZoneId | undefined;
-  /** Whether what is said here is kept at once, so that a new name can go into it. */
-  readonly isKept: boolean;
   readonly onChange: (change: { readonly equipment: Levels } | { readonly mains: Mains }) => void;
 }
 
@@ -165,16 +163,7 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 }
 
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
-export function EquipmentTable({
-  part,
-  own,
-  mains,
-  inherited,
-  zoneId,
-  plugins,
-  isKept,
-  onChange,
-}: EquipmentTableProps) {
+export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, onChange }: EquipmentTableProps) {
   const equipment = useEquipment();
   const isSearched = useIsSearched();
   const [written, setQuery] = useState("");
@@ -327,7 +316,7 @@ export function EquipmentTable({
                       say(ref, next);
                     }}
                     onRename={
-                      canRename && isKept
+                      canRename
                         ? () => {
                             setRenaming(instance);
                           }

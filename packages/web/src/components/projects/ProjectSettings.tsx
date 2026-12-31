@@ -258,7 +258,6 @@ export function ProjectSettings({
         inherited={inherited}
         zoneId={zone?.id}
         projectIds={[...parents, project].map(({ id }) => id)}
-        isKept
         onChange={(wanted) => {
           configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
         }}
