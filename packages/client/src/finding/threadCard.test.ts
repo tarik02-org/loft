@@ -121,6 +121,16 @@ it("says why one failed, and not what its agent said before that", () => {
   const why = card({ said: { text: "The model is away", isError: true, isSentOut: false } });
   expect(says({ ...failed, card: why }).next).toEqual({ _tag: "Failed", why: "The model is away" });
   expect(says({ ...failed, card: card() }).next).toEqual({ _tag: "Failed", why: undefined });
+  expect(says({ mark: "failedRunning", thread: failed.thread, card: why })).toEqual({
+    state: "failed",
+    says: "Failed, subagent working",
+    next: { _tag: "Failed", why: "The model is away" },
+  });
+  expect(says({ ...failed, worksBelow: true, card: why })).toEqual({
+    state: "failed",
+    says: "Failed, subagent working",
+    next: { _tag: "Failed", why: "The model is away" },
+  });
 });
 
 it("tells of a command that waits for what a person types, as nobody asks anything there", () => {

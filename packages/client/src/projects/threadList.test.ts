@@ -871,6 +871,34 @@ it("says that a thread works while only its subagents do, and what one of them d
   expect(marked([], { ...thread("other", "old", 1), ...FAILED })).toBe("hasFailed");
 });
 
+it("marks a failed thread whose subagent still runs as failedRunning instead of hiding it behind running", () => {
+  const failed = { ...top, ...FAILED };
+  const unreadFailed = { ...failed, unread: true };
+  const running = helper("one", 1, WORKS);
+  const middle = helper("middle", 1);
+  const low = helper("low", 1, WORKS, "middle");
+  // Seen or open failure with a direct or nested running subagent.
+  expect(markOfThread(standingOf([failed, running], [], []), failed)).toBe("failedRunning");
+  expect(markOfThread(standingOf([failed, middle, low], [], []), failed)).toBe("failedRunning");
+  expect(markOfThread(standingOf([unreadFailed, running], [], []), unreadFailed, true)).toBe("failedRunning");
+  // Unseen failure still reports failed (needsYou) when not open.
+  expect(markOfThread(standingOf([unreadFailed, running], [], []), unreadFailed, false)).toBe("failed");
+  // Project-level mark also surfaces failedRunning instead of running.
+  const projectRow = sectionsOf(
+    {
+      ...known,
+      zones: [],
+      settings: {},
+      projects: [project("old", 1)],
+      threads: [failed, running],
+    },
+    1,
+  ).active[0];
+  expect(projectRow?.own).toBe("failedRunning");
+  // A healthy parent with a running subagent stays running.
+  expect(markOfThread(standingOf([top, running], [], []), top)).toBe("running");
+});
+
 it("leads to the first thread that is open also where all are old", () => {
   const lead = ThreadId.make("lead");
   const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3, namesake: null };

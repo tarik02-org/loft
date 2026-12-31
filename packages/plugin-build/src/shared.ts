@@ -88,6 +88,7 @@ const LATER = new Set([
   "@loft/ui/AnchoredScroll",
   "@loft/ui/CodeEditor",
   "@loft/ui/CodePiece",
+  "@loft/ui/EditDiff",
   "@loft/ui/FileView",
   "@loft/ui/FilesHead",
   "@loft/ui/Markdown",
