@@ -260,10 +260,11 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const resume =
         interrupt && !child && (yield* threads.pending(target.id)).some((one) => one.isHeld && !one.isThrottled);
-      const read = interrupt
+      const before = interrupt ? yield* threads.get(target.id).pipe(Effect.mapError(refusedBy)) : now;
+      const read = resume
         ? "The current turn was stopped for the switch."
         : wakes
-          ? yield* reads(now, { by: child ? "itsAgent" : "agent", isToldOf })
+          ? yield* reads(before, { by: child ? "itsAgent" : "agent", isToldOf })
           : WITHOUT_WAKING;
       const letter = { text: message, handed, key, script, keepsLevel: isFurther };
       // A message without a teller is a new task for a subagent, which always owes an answer.
