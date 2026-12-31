@@ -3,7 +3,7 @@ import { renderMention } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import type { Capture, CapturedFile } from "@loft/plugin/client/Capture";
 import * as Excerpt from "@loft/utils/Excerpt";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { PickedFile } from "#/connection/place.ts";
@@ -60,12 +60,12 @@ export function useComposerHandle({
   onCited,
 }: ComposerHandleOptions) {
   const lineComments = draft?.lineComments ?? NO_COMMENTS;
+  const beforeCitation = useRef<string>(undefined);
   const handle = useMemo<ComposerHandle>(() => {
-    let beforeCitation: string | undefined;
     const made: ComposerHandle = {
       focusForCitation: () => {
         editor.current?.focusNow();
-        beforeCitation = editor.current?.markdown();
+        beforeCitation.current = editor.current?.markdown();
       },
       insertQuote: (text) => {
         reveal();
@@ -75,10 +75,10 @@ export function useComposerHandle({
         reveal();
         const added = mentions.map(({ id, label }) => ({ key: crypto.randomUUID(), id, label, comment: "" }));
         // Don't move the caret mid-sentence if the person has already started typing.
-        if (beforeCitation === undefined || beforeCitation === editor.current?.markdown()) {
+        if (beforeCitation.current === undefined || beforeCitation.current === editor.current?.markdown()) {
           onCited?.(added.at(-1)?.key);
         }
-        beforeCitation = undefined;
+        beforeCitation.current = undefined;
         change((current) => ({ ...current, citations: [...(current.citations ?? []), ...added] }));
       },
       insertMention: (mention) => {
