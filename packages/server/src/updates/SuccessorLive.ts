@@ -33,7 +33,9 @@ export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
     inTurn: yield* Semaphore.make(1),
     start: Effect.fn("Successor.start")(function* (version) {
       // One that did not get well may be tried again.
-      yield* Effect.orDie(fs.remove(path.join(folder, FAILED), { force: true }));
+      if ((yield* failed)?.version === version) {
+        yield* Effect.orDie(fs.remove(path.join(folder, FAILED), { force: true }));
+      }
       started = version;
       yield* tell(version);
     }),

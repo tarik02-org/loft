@@ -92,6 +92,21 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
 });
 
 layer(NodeServices.layer)((it) => {
+  it.effect("restarts the same version beside itself and gives over only when it is well", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants } = yield* machine();
+      yield* launch("1");
+      yield* until(1);
+      well(0);
+      wants(0, "1");
+      yield* until(2);
+      expect(log).toEqual(["0 starts app", "1 starts app beside"]);
+      well(1);
+      yield* until(3);
+      expect(log[2]).toBe("0 GiveOver");
+    }),
+  );
+
   it.effect("starts another version beside the one that works, which gives over once the other is well", () =>
     Effect.gen(function* () {
       const { log, launch, until, well, wants, ends, files, read, put, lasting } = yield* machine("2", "old", "new-4");

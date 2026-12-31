@@ -53,6 +53,9 @@ export const useSayOfUpdates = () =>
     scope: "say of updates",
   });
 
+export const useRestartServer = () =>
+  useChange((server: string) => loft["updates.restart"]({ server }), { reads: READS, scope: "update" });
+
 export const useGoBack = () =>
   useChange(() => loft["updates.goBack"](), { reads: [KEYS.updateState], scope: "update" });
 
