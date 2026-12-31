@@ -13,6 +13,8 @@ export interface LogLine {
 }
 
 export interface LogWanted {
+  /** Keep terminal colors and section marks for the app. Agents get plain text. */
+  readonly forDisplay?: boolean;
   /** Only lines with these words, and what is around them. */
   readonly text?: string | undefined;
   /** The line to begin at, from 1. */
@@ -129,7 +131,7 @@ const failureOf = (errors: ReadonlyArray<Numbered>, before: ReadonlyArray<Number
 };
 
 /** Takes the output of a job as it comes, and says then what is shown of it. */
-export const makeLogReader = ({ text, from, room }: LogWanted, meaning: (line: string) => LogLine) => {
+export const makeLogReader = ({ text, from, room, forDisplay }: LogWanted, meaning: (line: string) => LogLine) => {
   const words = text?.toLowerCase();
   const isAsked = words !== undefined || from !== undefined;
   const end = lastOf(room);
@@ -143,7 +145,7 @@ export const makeLogReader = ({ text, from, room }: LogWanted, meaning: (line: s
   const add = (raw: string) => {
     const meant = meaning(raw);
     total += 1;
-    const line = { at: total, text: Excerpt.counted(meant.text, room * FOR_LINE) };
+    const line = { at: total, text: Excerpt.counted(forDisplay ? raw : meant.text, room * FOR_LINE) };
     if (isAsked) {
       asked.add(line, total >= (from ?? 1) && (words === undefined || meant.text.toLowerCase().includes(words)));
       return;

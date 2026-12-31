@@ -39,6 +39,7 @@ What you'd open the host for, you can do right there:
 - **Close**, reopen, and edit the title and description, from the menu or the list of commands. If somebody else has changed the text meanwhile, you see both and choose.
 - **Reviewers, assignees, labels** and the branch it goes into change where they are shown.
 - **Failed checks** run again, one by one or all at once. Workflows of a fork that wait for you can be let run.
+- **Log** shows a check’s output. Press a step to fold it, **Time** to show or hide local times, or **Expand log** for a larger view.
 - **Update the branch** from the one it goes into, by a merge or a rebase, in the menu. A rebase replaces the commits that are there.
 - **Merge when ready**, in the menu while something is in the way, has the host merge it as soon as nothing is. The repository has to allow it.
 - **Delete branch** after the merge, and **Restore branch** brings it back. **Open a pull request to revert it** is in the menu.

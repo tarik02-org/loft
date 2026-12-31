@@ -94,7 +94,7 @@ export const handlers = CodingRpcs.toLayer(
       commit: (ref) => reading.commit(ref),
       file: ({ accountId, ...of }) => accounts.askCode(accountId, (code, host) => code.file({ ...host, ...of })),
       checkLog: ({ check, ...of }) =>
-        Effect.map(reading.checkLog(of, check, { room: SHOWN_LOG }), (log) =>
+        Effect.map(reading.checkLog(of, check, { room: SHOWN_LOG, forDisplay: true }), (log) =>
           piecesOf(log)
             .map(({ text }) => text)
             .join("\n…\n"),
