@@ -2,7 +2,7 @@ import { query } from "@loft/database/statements";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { majorOf } from "@loft/domain/PluginBuild";
 import { isTrusted } from "@loft/domain/PluginSigner";
-import { PLUGINS } from "@loft/domain/Updatable";
+import { notesOf, PLUGINS } from "@loft/domain/Updatable";
 import { USUAL_MODE } from "@loft/domain/Update";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import type { KindOfThings, UpdatableThing } from "@loft/plugin/server/Updatables";
@@ -49,6 +49,7 @@ export const makePluginUpdates = Effect.fn("makePluginUpdates")(function* ({
         name,
         version,
         newer: next?.version,
+        notes: notesOf(newer?.changes, newer?.page),
         place: { page: "plugins", row: id },
         agents: agentsAt(id),
         problem:

@@ -1,0 +1,28 @@
+diff --git a/dist/core.cjs.development.js b/dist/core.cjs.development.js
+index 268502405d09f14023adf1d2be5a672efb353624..f11012ef9a36600b7cb32481d4b594418e045af9 100644
+--- a/dist/core.cjs.development.js
++++ b/dist/core.cjs.development.js
+@@ -1479,7 +1479,8 @@ class AbstractPointerSensor {
+   detach() {
+     this.listeners.removeAll();
+     this.windowListeners.removeAll(); // Wait until the next event loop before removing document listeners
+-    // This is necessary because we listen for `click` and `selection` events on the document
++    // Keep blocking the click, but not the caret set by the drop target.
++    this.document.removeEventListener(EventName.SelectionChange, this.removeTextSelection);
+ 
+     setTimeout(this.documentListeners.removeAll, 50);
+ 
+diff --git a/dist/core.esm.js b/dist/core.esm.js
+index 1577c253774e3c37eafa4f267f1944426deee405..2583c8034d012ce56329482c998709d862ef532c 100644
+--- a/dist/core.esm.js
++++ b/dist/core.esm.js
+@@ -1474,7 +1474,8 @@ class AbstractPointerSensor {
+   detach() {
+     this.listeners.removeAll();
+     this.windowListeners.removeAll(); // Wait until the next event loop before removing document listeners
+-    // This is necessary because we listen for `click` and `selection` events on the document
++    // Keep blocking the click, but not the caret set by the drop target.
++    this.document.removeEventListener(EventName.SelectionChange, this.removeTextSelection);
+ 
+     setTimeout(this.documentListeners.removeAll, 50);
+ 

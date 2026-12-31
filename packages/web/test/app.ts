@@ -222,6 +222,22 @@ export async function openApp(
         }
       });
     },
+    /** Like a browser, write only where there is a caret in the focused field. */
+    typeAtCaret: (text: string) => {
+      const field = messageField();
+      const selection = document.getSelection();
+      if (
+        !field ||
+        field !== document.activeElement ||
+        !selection?.isCollapsed ||
+        !field.contains(selection.anchorNode)
+      ) {
+        throw new Error("No caret in the message field");
+      }
+      const words = document.createTextNode(text);
+      selection.getRangeAt(0).insertNode(words);
+      selection.collapse(words, text.length);
+    },
     /** Writes into the message field. */
     write: async (text: string) => {
       flushSync(() => {

@@ -1,4 +1,6 @@
 import type { CredentialRef } from "@loft/domain/Credential";
+import { notesOf } from "@loft/domain/Updatable";
+import type { ReleaseNotes } from "@loft/domain/Updatable";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
 import { GitHubRelease, publishedNightlies, type UpdateSource } from "@loft/domain/Update";
@@ -20,6 +22,8 @@ const SIGNATURE = `${ABOUT}.sig`;
 const PATIENCE = "1 minute";
 
 const Release = Schema.Struct({
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  html_url: Schema.optionalKey(Schema.String),
   assets: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, browser_download_url: Schema.String })),
 });
 const Nightlies = Schema.Array(Schema.Struct({ ...GitHubRelease.fields, ...Release.fields }));
@@ -34,6 +38,7 @@ const decodeReleased = Schema.decodeEffect(Schema.fromJsonString(Released));
 
 /** The newest bundle somewhere, and how it is asked for. */
 export interface Found extends Omit<typeof Released.Type, "file"> {
+  readonly notes: ReleaseNotes | undefined;
   readonly request: HttpClientRequest.HttpClientRequest;
 }
 
@@ -140,7 +145,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       }
       const { file, ...released } = yield* Effect.mapError(decodeReleased(new TextDecoder().decode(said)), saidElse);
       const request = yield* requestOf(file);
-      const found = { ...released, request: sign(request) };
+      const found = { ...released, request: sign(request), notes: notesOf(release?.body, release?.html_url) };
       const { etag } = answer.headers;
       last = etag === undefined ? undefined : { asked, etag, found };
       return found;

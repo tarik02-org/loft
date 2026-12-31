@@ -231,9 +231,10 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
   Effect.gen(function* () {
     const { add, harnesses, program: tested, says } = yield* begun();
     const asked: Array<string | undefined> = [];
+    const notes = { changes: "New oars" };
     const program: HarnessProgram = {
       ...tested,
-      newest: Effect.succeed("3.0.0"),
+      newest: Effect.succeed({ tag: "3.0.0", notes }),
       look: (place) => {
         asked.push(place.version);
         return tested.look({ ...place, folder: `${place.folder}${place.version ?? ""}` });
@@ -254,7 +255,7 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
         yield* add(OTHER, READY, "/usr/bin/oars");
         expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: undefined }]);
         yield* harnesses.check;
-        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: "3.0.0" }]);
+        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: "3.0.0", notes }]);
 
         // None of these is any use for agents.
         const others: ReadonlyArray<Said> = [
@@ -334,13 +335,14 @@ it.effect("has the program of a repository in the release that was the newest, a
     yield* harnesses.check;
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.0.0", newer: undefined }]);
 
-    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0") });
+    const notes = { changes: "New oars", page: "https://gitlab.example.com/boats/rower/-/releases/v1.1.0" };
+    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0"), notes });
     // That it is saved again as it was changes nothing of its version.
     yield* save();
     expect(placed.at(-1)?.version).toBe(first?.version);
     yield* harnesses.check;
     const [update] = yield* harnesses.updates;
-    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0" });
+    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0", notes });
     yield* (yield* Effect.fromNullishOr(update)).update(() => Effect.void);
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.1.0", newer: undefined }]);
     expect((yield* harnesses.there)[0]?.version).toMatch(/^v1\.1\.0-/);
