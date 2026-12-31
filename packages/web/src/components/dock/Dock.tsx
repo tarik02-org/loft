@@ -124,7 +124,7 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
     <InDock dock={dock}>
       <div className="flex size-full flex-col overflow-y-auto overscroll-contain">
         {useIsPhone() ? (
-          <header className="flex h-(--strip-height) shrink-0 items-center ps-13">
+          <header className="flex cramped:hidden h-(--strip-height) shrink-0 items-center ps-13">
             <ThreadsButton />
           </header>
         ) : (
