@@ -21,7 +21,7 @@ import { History } from "../history/History.ts";
 import { isOfSame, placesIn, outsidersIn } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
-import { isFromOutside } from "../history/throttled.ts";
+import { aroundMessage, canWake, isFromOutside } from "../history/throttled.ts";
 import { boundaryOf, renderMessage } from "../history/render/message.ts";
 import { imageNumbers } from "../history/render/spokenOf.ts";
 import type { Machines } from "../machines/Machines.ts";
@@ -128,7 +128,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     if (applied === "now") {
       yield* session.context.instructed(parts);
     }
-    yield* session.choose({ model, effort, setup });
+    yield* session.choose({ model, effort, setup, ...(settings.speed === undefined ? {} : { speed: settings.speed }) });
     return { isStale: false, news, thread };
   });
   /** Has the session work as the thread is set now, and answers whether it has to be opened again first for that. */
@@ -228,9 +228,23 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         return false;
       }
     }
+    // A harness may answer each submission separately, even when both were waiting at the start.
+    const first = due.find((one) => !one.isThrottled && !isEmpty(one.message));
+    const notes = first === undefined ? [] : due.filter(({ message }) => !canWake(message));
     for (const waiting of due) {
       const { id: messageId, message, hasOthers } = waiting;
-      const together = [{ id: messageId, message }, ...(hasOthers ? yield* threads.toldWith(messageId) : [])];
+      if (!canWake(message) && (first !== undefined || !isRunning || !session.engine.can.steer)) {
+        continue;
+      }
+      const attaches = waiting === first && notes.length > 0;
+      if (attaches) {
+        yield* threads.attachNotes(
+          messageId,
+          notes.map((one) => one.id),
+        );
+      }
+      const { before, after } = aroundMessage(hasOthers || attaches ? yield* threads.toldWith(messageId) : []);
+      const together = [...before, { id: messageId, message }, ...after];
       // The message may have waited for longer than files are kept.
       const images = yield* shownImages(
         attachments,

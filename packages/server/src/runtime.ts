@@ -64,6 +64,7 @@ import { SpendingsLive } from "./history/Spendings.ts";
 import { ImageModelsLive } from "./images/ImageModelsLive.ts";
 import { ItemKindsLive } from "./history/ItemKindsLive.ts";
 import { ForgetDeletedLive } from "./actions/ForgetDeletedLive.ts";
+import { SettleMachinesLive } from "./threads/SettleMachinesLive.ts";
 import { TidyLive } from "./threads/TidyLive.ts";
 import { AddedChannelsLive } from "./notifications/AddedChannels.ts";
 import { AddedWantsLive } from "./notifications/AddedWants.ts";
@@ -186,6 +187,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     CredentialsOfProjectsLive,
     WakerLive(options.eventQuiet),
     TidyLive,
+    SettleMachinesLive,
     ForgetDeletedLive,
     ResumeWorkLive,
     MachineTurnsLive(options.sandboxPace),

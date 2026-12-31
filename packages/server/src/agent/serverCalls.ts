@@ -225,9 +225,10 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
       input: JsonObject,
       answered: McpAnswered | undefined,
       { callId, output }: Tool.ToolCall,
+      beforeSend: Effect.Effect<void>,
     ) {
       const connection = yield* RcMap.get(connections, found);
-      yield* calls.sent({ threadId, callId });
+      yield* beforeSend;
       yield* questions.during(callId);
       return yield* connection.callTool(tool.name, input, {
         callId,
@@ -287,6 +288,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     const environment = ours && (yield* places.of(ours));
     const target = ours === undefined ? `${name}/${tool.name}` : targetOf(ours, environment?.name, tool.name);
     const { isReadOnly, isIdempotent } = tool.hints;
+    const mayRepeat = isReadOnly || isIdempotent;
     // One that is gone is told of below.
     const title = yield* find(name, isOwn).pipe(
       Effect.map(({ server }) => server.title),
@@ -297,7 +299,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
       target,
       called,
       category: categoryOf({ name: tool.name, ...tool.hints }),
-      mayRepeat: isIdempotent,
+      mayRepeat,
       restore: schema.restore,
       isThere: Effect.flatMap(find(name, isOwn), ({ server }) => places.canBeUsed(server)),
       ...(ours === undefined || environment === undefined ? {} : { within: within(ours, environment, tool.name) }),
@@ -309,21 +311,24 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     for (;;) {
       const found = yield* find(name, isOwn);
       const { server } = found;
-      // A server that takes a call twice for one is just asked again.
-      const waitsAgain = isIdempotent ? undefined : yield* yield* Tool.CallNeedsEnd;
+      let waitsAgain: (() => void) | undefined;
+      const beforeSend = Effect.gen(function* () {
+        if (!mayRepeat && waitsAgain === undefined) {
+          waitsAgain = yield* yield* Tool.CallNeedsEnd;
+        }
+        yield* calls.sent(id);
+      });
       const step = stepOf(
         yield* places
           .awake(server)
-          .pipe(Effect.andThen(Effect.result(send(found, tool, input, answered, asked))), Effect.scoped),
+          .pipe(Effect.andThen(Effect.result(send(found, tool, input, answered, asked, beforeSend))), Effect.scoped),
       );
-      if (step._tag === "SignIn" || step._tag === "Ask") {
-        waitsAgain?.();
-      }
       switch (step._tag) {
         case "Failed":
           return yield* Tool.failed(failedText(server, step.error, isReadOnly));
         case "SignIn":
           yield* calls.refused(id);
+          waitsAgain?.();
           if (isOwn) {
             return yield* Tool.failed(
               `The call to ${name} was not made. ${problemOf(server, step.needed).text} Connect it again with a \`credential\`, or ask the person to add it in Settings, under MCP, where they can sign in on its page.`,
@@ -335,6 +340,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
         case "Ask":
           round += 1;
           yield* calls.asked(id, step.waiting);
+          waitsAgain?.();
           answered = yield* askAll(callId, step.waiting, round);
           break;
         case "Done": {

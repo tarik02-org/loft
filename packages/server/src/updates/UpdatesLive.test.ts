@@ -130,7 +130,10 @@ const machineWith = Effect.fnUntraced(function* (
     Effect.provide(successorOf(started, build, signedBy !== undefined)),
     Effect.provide([Layer.succeed(HttpClient.HttpClient, http), inside(dataDir, () => settings)]),
     Effect.provideService(Stopping, stopping),
-    Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ LOFT_VERSION: runs })),
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromUnknown({ LOFT_VERSION: runs, LOFT_RESTARTABLE: "true" }),
+    ),
   );
   // It looks by itself as it starts.
   yield* updates.look;
@@ -213,6 +216,28 @@ const makeSigner = Effect.gen(function* () {
 const NOT_SIGNED = "The newest version isn't signed by Loft, so it wasn't installed";
 
 layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
+  it.effect("restarts only the server asked for, without checking for a release or downloading one", () =>
+    Effect.gen(function* () {
+      const { updates, started, asked, fail, there } = yield* machine;
+      expect((yield* updates.state).restartableServer).toBe("this one");
+      yield* updates.restart("another");
+      expect(started).toEqual([]);
+      yield* updates.restart("this one");
+      yield* updates.restart("this one");
+      expect(started).toEqual([OWN.version]);
+      expect(asked).toEqual([]);
+      expect((yield* updates.state).isUpdating).toBe(true);
+      yield* fail(OWN.version, "It ended with code 1");
+      expect(yield* updates.state).toMatchObject({
+        isUpdating: false,
+        problem: "Restart failed. It ended with code 1",
+      });
+      there.set(NIGHTLY, new Response(null, { status: 503 }));
+      yield* updates.check;
+      expect((yield* updates.state).problem).toBe("api.github.com answered 503");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("ignores previews, drafts, stable releases and earlier nightlies with higher hashes", () =>
     Effect.gen(function* () {
       const { updates, release, there, asked } = yield* machine;
@@ -225,10 +250,11 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...other, tag_name: "v0.1.0-nightly.20261226.aaaaaaa", draft: true, published_at: null },
         { ...other, tag_name: "v0.1.0", prerelease: false },
         { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
-        latest,
+        { ...latest, body: "## New boats", html_url: "https://github.com/boats" },
       ]);
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
+      expect((yield* updates.state).notes).toEqual({ changes: "## New boats", page: "https://github.com/boats" });
       expect(asked).toEqual([NIGHTLY, `${download}/bundle.json`]);
     }).pipe(Effect.scoped),
   );

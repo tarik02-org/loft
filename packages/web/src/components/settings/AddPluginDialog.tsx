@@ -13,13 +13,13 @@ import type { PluginInfo } from "@loft/domain/Plugin";
 import { PLUGINS, updatableId } from "@loft/domain/Updatable";
 import { answerOf } from "@loft/utils/answering";
 import { connectionTitle } from "@loft/plugin/kit/SignIn";
-import { Markdown } from "@loft/ui/Markdown";
 import { Button } from "@loft/ui/button";
 import { FORM_WIDTH, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
 import { Field, OneOf, text } from "@loft/ui/fields";
 import { Note } from "@loft/ui/notes";
 import { useRef, useState } from "react";
 
+import { ReleaseNotes } from "#/components/settings/ReleaseNotes.tsx";
 import { usePlugins } from "#/plugins/plugins.ts";
 
 const bytesOf = (file: Blob) => Effect.promise(() => file.arrayBuffer().then((bytes) => new Uint8Array(bytes)));
@@ -76,7 +76,6 @@ function Signature({ signer, before, publisher, onName }: SignatureProps) {
 
 /** What is new in a version, and one word of warning if its first number is another one. */
 function News({ from, version, changes, page }: { readonly from: string } & NonNullable<PluginInfo["newer"]>) {
-  const [wrapped, setWrapped] = useState<string>();
   return (
     <>
       {majorOf(from) !== majorOf(version) && (
@@ -84,26 +83,7 @@ function News({ from, version, changes, page }: { readonly from: string } & NonN
           A new major version may change or delete its data.
         </Note>
       )}
-      {changes !== null && (
-        <div className="max-h-80 overflow-auto border-s-2 ps-3 pe-2">
-          <Markdown
-            text={changes}
-            wraps={{
-              has: (name) => wrapped === name,
-              toggle: (name) => {
-                setWrapped(wrapped === name ? undefined : name);
-              },
-            }}
-          />
-        </div>
-      )}
-      {page !== null && (
-        <p>
-          <a href={page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-            Release on GitHub
-          </a>
-        </p>
-      )}
+      <ReleaseNotes changes={changes} page={page} />
     </>
   );
 }

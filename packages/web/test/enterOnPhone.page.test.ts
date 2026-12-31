@@ -148,7 +148,7 @@ it("leaves the line of what is said with a forwarded message to the browser", as
     at: 0,
   }));
   await app.touch("More for this message");
-  await app.touch("Forward…");
+  await app.press("Forward…");
   await app.until("the first thread", () => search()?.hasAttribute("aria-activedescendant") === true);
   // A field of one line stays as it is.
   enter(search());

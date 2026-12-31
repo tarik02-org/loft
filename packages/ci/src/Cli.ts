@@ -151,7 +151,7 @@ const nightlyVersion = Command.make("nightly-version", {}, () => Nightly.version
 );
 
 const planNightly = Command.make("plan-nightly", {}, () => Nightly.plan).pipe(
-  Command.withDescription("Say whether master has commits since the last nightly"),
+  Command.withDescription("Say whether master has commits since the last nightly and whether checks need to run"),
   Command.provide(GitHub.layer),
 );
 

@@ -1,10 +1,10 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { ProgramFailed } from "./Binaries.ts";
 import * as Image from "./Image.ts";
 import * as VersionDeletion from "./VersionDeletion.ts";
 import * as GitHub from "./GitHub.ts";
@@ -25,11 +25,11 @@ export const nameFor = Effect.fn("Nightly.nameFor")(function* (release: string) 
 const linkChange = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const format = ["--format=%cd.%h", "--abbrev=7", "--date=format-local:%Y%m%d%H%M%S"];
-  const command = ChildProcess.make("git", ["log", "-1", ...format, "--", Release.CRATES], {
+  const git = ChildProcess.make("git", ["log", "-1", ...format, "--", Release.CRATES], {
     env: { TZ: "UTC" },
     extendEnv: true,
   });
-  return (yield* spawner.string(command)).trim();
+  return (yield* spawner.spawn(git).pipe(ChildProcessUtils.checkedText(git.command), Effect.scoped)).trim();
 });
 
 /** By their numbers, as all names are of one form. */
@@ -88,10 +88,25 @@ export const changes = Effect.fn("Nightly.changes")(function* (cwd: string) {
   );
   const lines = yield* log.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runCollect);
   const exitCode = yield* log.exitCode;
-  return exitCode === 0 ? lines : yield* new ProgramFailed({ program: "git", exitCode });
+  return exitCode === 0 ? lines : yield* ChildProcessUtils.broken("git", exitCode);
 }, Effect.scoped);
 
-export const plan = Effect.flatMap(changes("."), (lines) => Workflow.setOutputs({ build: String(lines.length > 0) }));
+export const planIn = Effect.fn("Nightly.planIn")(function* (cwd: string) {
+  const lines = yield* changes(cwd);
+  const build = lines.length > 0;
+  const github = yield* GitHub.GitHub;
+  const hasPassed =
+    build &&
+    (yield* github
+      .hasPassedCheck(yield* Workflow.commit, "passed")
+      .pipe(Effect.catchTag("GitHubError", (error) => Effect.as(Effect.logWarning(error.message), false))));
+  yield* Workflow.setOutputs({
+    build: String(build),
+    needs_checks: String(build && !hasPassed),
+  });
+});
+
+export const plan = planIn(".");
 
 export const notes = (lines: ReadonlyArray<string>) => {
   const groups: Record<"Features" | "Fixes" | "Other", Array<string>> = { Features: [], Fixes: [], Other: [] };

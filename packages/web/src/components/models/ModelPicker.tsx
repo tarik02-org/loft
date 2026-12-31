@@ -1,3 +1,4 @@
+import { speedFor } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
 import type { LimitOf } from "@loft/plugin/client/ModelLimits";
 import type { Profile } from "@loft/domain/Profile";
@@ -25,13 +26,13 @@ import type { ReactNode } from "react";
 
 import { useShortcuts, withKeys } from "@loft/client/commands/context";
 import { LimitSign, LimitsOfModels, nearlyUsed, withLimits } from "#/components/models/LimitsOfModels.tsx";
-import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
+import { EngineMark, ProfileSpeed, ProviderMark, SpeedMark, speedMarks } from "#/components/models/marks.tsx";
 import { LevelIcon } from "@loft/ui/LevelIcon";
 import { MakerMark } from "@loft/ui/MakerMark";
 import { ModelSheet } from "#/components/phone/ModelSheet.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { useConversation } from "#/dock/panel.ts";
-import { EFFORTS } from "@loft/client/models/efforts";
+import { EFFORTS, SPEEDS } from "@loft/client/models/efforts";
 import type { ModelChoice } from "@loft/client/models/modelChoice";
 import { factsOf } from "@loft/client/models/modelFacts";
 import type { Fact } from "@loft/client/models/modelFacts";
@@ -142,7 +143,7 @@ export function ModelPicker({
     level,
     onChange,
   });
-  const { picked, profile, current, agent, effort, name, contextShown, words, levelNow } = now;
+  const { picked, profile, current, agent, effort, speed, name, contextShown, words, levelNow } = now;
   const { isEffortShown, showsAgent, showsProvider } = now;
   useModelCommands({ isOff: !isOfMessage, now, level, canHandOver, opened, setOpened, isInSight });
   const look = {
@@ -189,6 +190,7 @@ export function ModelPicker({
           {EFFORTS[effort]}
         </span>
       )}
+      {speed !== "normal" && <SpeedMark speed={speed} />}
       {level !== undefined && <LevelIcon level={levelNow.shown.id} className="order-1" />}
       <ChevronDownIcon className="order-2 size-3.5" />
     </>
@@ -276,10 +278,12 @@ function Content(props: ContentProps) {
   } = picking;
   const profileFacts = (one: Profile): ReadonlyArray<Fact> => {
     const model = modelOf(one);
+    const speed = speedFor(model, one.speed);
     const level = model && workFor(settings, model, one.engine, { effort: one.effort }).effort;
     return [
       { label: "Model", value: model?.name ?? one.model },
       ...(level === undefined ? [] : [{ label: "Reasoning", value: EFFORTS[level] }]),
+      ...(speed === "normal" ? [] : [{ label: "Speed", value: SPEEDS[speed] }]),
       { label: "Harness", value: engineName(one.engine) },
       ...(model === undefined ? [] : withLimits(factsOf(model), limitOf, model)),
     ];
@@ -369,6 +373,7 @@ function Content(props: ContentProps) {
                   >
                     <SlidersHorizontalIcon aria-hidden className="size-4 shrink-0" />
                     <span className="min-w-0 shrink-0 truncate">{one.name}</span>
+                    <ProfileSpeed model={modelOf(one)} speed={one.speed} />
                     {isChosen(one) && <CheckIcon aria-hidden className="size-3.5 shrink-0" />}
                     <span className="ms-auto min-w-0 truncate text-xs text-faint-foreground">
                       {modelOf(one)?.name ?? one.model}
@@ -377,10 +382,11 @@ function Content(props: ContentProps) {
                 </Tip>
               ))}
               {(isProfiles ? [] : inGroup).map((model) => {
+                const route = isChosen(model) && current !== undefined ? current : model;
                 // Older ones are among the others, each folded where it belongs.
                 return (
                   <Fold key={rowOf(model)} open={shown.includes(model)}>
-                    <Tip isBesideList side="left" says={<Facts facts={withLimits(factsOf(model), limitOf, model)} />}>
+                    <Tip isBesideList side="left" says={<Facts facts={withLimits(factsOf(route), limitOf, route)} />}>
                       <SearchRow
                         value={rowOf(model)}
                         aria-selected={isChosen(model)}
@@ -470,6 +476,9 @@ function Content(props: ContentProps) {
             </>
           )}
           <div className="mt-1 flex flex-col border-t border-border/70 pt-1 empty:hidden">
+            {options.speed !== undefined && (
+              <Row {...options.speed} {...unfolding("speed")} {...speedMarks(options.speed)} onChosen={onClose} />
+            )}
             {options.context !== undefined && <Row {...options.context} {...unfolding("context")} onChosen={onClose} />}
             {options.cache !== undefined && <Row {...options.cache} {...unfolding("cache")} onChosen={onClose} />}
             {options.engine !== undefined && (
@@ -509,6 +518,8 @@ interface OneInProps<Id extends string> extends ModelOption<Id> {
 }
 
 interface RowProps<Id extends string> extends OneInProps<Id> {
+  readonly mark?: ReactNode;
+  readonly noteTitle?: string | undefined;
   readonly isOpen: boolean;
   readonly onToggle: () => void;
 }
@@ -534,11 +545,20 @@ function LevelRow(choice: LevelChoice & { readonly isOpenAtFirst: boolean; reado
 }
 
 /** Something else that is chosen for the model: one line with what it is, which unfolds to what it could be. */
-const Row = <Id extends string>({ isOpen, onToggle, ...option }: RowProps<Id>) => (
+const Row = <Id extends string>({ isOpen, onToggle, mark, noteTitle, ...option }: RowProps<Id>) => (
   <>
     <button type="button" aria-expanded={isOpen} className={COLUMN_ROW} onClick={onToggle}>
       <span className="flex-1">{option.label}</span>
-      <span className="min-w-0 truncate text-xs text-muted-foreground">{option.now}</span>
+      <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        {isOpen && noteTitle !== undefined ? (
+          noteTitle
+        ) : (
+          <>
+            {mark}
+            <span className="truncate">{option.now}</span>
+          </>
+        )}
+      </span>
       <FoldChevron isOpen={isOpen} className="size-3 shrink-0" />
     </button>
     {option.said !== undefined && <Said>{option.said}</Said>}
@@ -566,8 +586,8 @@ const OneIn = <Id extends string>({ label, options, value, usual, markOf, onChoo
         }}
       >
         {markOf?.(id)}
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        {note !== undefined && <span className="shrink-0 text-2xs text-warning-foreground">{note}</span>}
+        <span className={note === undefined ? "min-w-0 flex-1 truncate" : "shrink-0"}>{name}</span>
+        {note !== undefined && <span className="ms-auto text-end text-2xs text-warning-foreground">{note}</span>}
         {id === value ? (
           <CheckIcon aria-hidden className="size-3.5 shrink-0" />
         ) : (

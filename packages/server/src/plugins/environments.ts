@@ -1,5 +1,7 @@
 import type { Environment } from "@loft/domain/Environment";
 import type { Environments } from "@loft/plugin/server/Environments";
+import * as Stream from "effect/Stream";
+import * as Sink from "effect/Sink";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
@@ -58,9 +60,17 @@ export const makePluginEnvironments = Effect.fn("makePluginEnvironments")(functi
         main: environmentMeant(equipped, undefined),
         all: equipped.environments,
       })),
+    inUseOnSettle: machines.inUseOnSettle,
     use: machines.use,
     open: programs.open,
-    connect: ports.connect,
+    connect: (environment, port) =>
+      Effect.map(ports.connect(environment, port), ({ input, output }) => {
+        const touch = machines.touch(environment);
+        return {
+          input: Sink.mapInputEffect(input, (bytes: Uint8Array) => Effect.as(touch, bytes)),
+          output: Stream.tap(output, () => touch),
+        };
+      }),
     reach: ports.reach,
     ways: Effect.flatMap(catalog.environments, (all) =>
       Effect.forEach(

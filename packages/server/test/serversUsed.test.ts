@@ -1,3 +1,4 @@
+import * as Tool from "@loft/engine/Tool";
 import { CallId } from "@loft/domain/CallId";
 import type { Answer } from "@loft/domain/Request";
 import { ThreadId } from "@loft/domain/Thread";
@@ -173,6 +174,23 @@ it.live("takes a call back from the server if it is stopped", () =>
     yield* until("two calls at the server", () => workshop.calls.length === 2);
     yield* Fiber.interrupt(calls);
     yield* until("both calls to be taken back", () => workshop.cancelled === 2);
+  }),
+);
+
+it.live("hands over an MCP read even without an idempotent hint", () =>
+  Effect.gen(function* () {
+    const workshop = makeWorkshop();
+    const { url } = yield* startWorkshop(workshop);
+    const { start, add } = yield* makeServersHere();
+    yield* add(url, { name: "well" });
+    const read = ({ call }: Effect.Success<typeof start>) =>
+      call("well__print", { length: 3 }, { callId: "same" }).pipe(
+        Effect.provideService(Tool.CallNeedsEnd, Effect.die(new Error("a read held up handover"))),
+      );
+    const first = yield* start;
+    yield* read(first);
+    yield* first.end;
+    expect(yield* read(yield* start)).toMatchObject({ isError: false, text: "012" });
   }),
 );
 

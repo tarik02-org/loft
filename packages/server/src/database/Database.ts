@@ -44,7 +44,8 @@ import MayAsk from "./migrations/0022_MayAsk.ts";
 import QueuedMachines from "./migrations/0023_QueuedMachines.ts";
 import Tags from "./migrations/0024_Tags.ts";
 import ViewOfThreads from "./migrations/0025_ViewOfThreads.ts";
-import MakingRoom from "./migrations/0026_MakingRoom.ts";
+import ModelSpeed from "./migrations/0026_ModelSpeed.ts";
+import MakingRoom from "./migrations/0027_MakingRoom.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -72,7 +73,8 @@ export const migrations = {
   "0023_QueuedMachines": QueuedMachines,
   "0024_Tags": Tags,
   "0025_ViewOfThreads": ViewOfThreads,
-  "0026_MakingRoom": MakingRoom,
+  "0026_ModelSpeed": ModelSpeed,
+  "0027_MakingRoom": MakingRoom,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

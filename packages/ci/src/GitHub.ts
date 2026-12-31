@@ -3,6 +3,7 @@ import { credentials } from "@distilled.cloud/github/Credentials";
 import type { Credentials } from "@distilled.cloud/github/Credentials";
 import * as Retry from "@distilled.cloud/github/Retry";
 import * as Actions from "@distilled.cloud/github/actions";
+import * as Checks from "@distilled.cloud/github/checks";
 import * as Git from "@distilled.cloud/github/git";
 import * as Issues from "@distilled.cloud/github/issues";
 import * as Packages from "@distilled.cloud/github/packages";
@@ -116,6 +117,8 @@ export class GitHub extends Context.Service<
     readonly hasArtifact: (name: string) => Effect.Effect<boolean, GitHubError>;
     /** Whether a push to this branch that came after the run with this number has a run that is not over. */
     readonly hasNewerRun: (workflow: string, branch: string, number: number) => Effect.Effect<boolean, GitHubError>;
+    /** Whether a check run with this name has succeeded on this commit. */
+    readonly hasPassedCheck: (commit: string, name: string) => Effect.Effect<boolean, GitHubError>;
     /** Adds to the open issue with this title, or opens one. */
     readonly tellInIssue: (title: string, body: string) => Effect.Effect<void, GitHubError>;
   }
@@ -431,6 +434,17 @@ export const make = Effect.fn("GitHub.make")(function* () {
         runs.some(({ run_number, status }) => run_number > number && status !== "completed"),
       ),
     );
+  const hasPassedCheck = (commit: string, name: string) =>
+    ask(
+      `list the check runs for ${commit}`,
+      Checks.listForRef.items({ ...here, ref: commit, check_name: name, per_page: 100 }).pipe(
+        Stream.filter(
+          ({ name: checkName, status, conclusion }) =>
+            checkName === name && status === "completed" && conclusion === "success",
+        ),
+        Stream.runHead,
+      ),
+    ).pipe(Effect.map(Option.isSome));
 
   const tellInIssue = Effect.fnUntraced(function* (title: string, body: string) {
     const open = yield* ask(
@@ -463,6 +477,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     deleteComment,
     hasArtifact,
     hasNewerRun,
+    hasPassedCheck,
     tellInIssue,
   });
 });

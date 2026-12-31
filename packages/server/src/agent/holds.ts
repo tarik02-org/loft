@@ -8,23 +8,28 @@ import { Requests } from "../access/Requests.ts";
 import type { Unanswered } from "../history/ThreadInbox.ts";
 import { Threads } from "../threads/Threads.ts";
 import { Waiting } from "../threads/Waiting.ts";
+import { GoingCalls } from "./GoingCalls.ts";
+import { awaitsOutcome } from "./heldCall.ts";
 import { isTasked } from "./role.ts";
 
 /** Something that is to come before an answer does. */
-export type Hold = Pick<WaitsFor, "name" | "since">;
+export type Hold = WaitsFor | { readonly _tag: "Person"; readonly name: string; readonly since: number };
 
 /** Says what is to come before a thread answers each thing that it was asked. */
 export const makeHolds = Effect.gen(function* () {
   const requests = yield* Requests;
   const threads = yield* Threads;
   const waiting = yield* Waiting;
+  const going = yield* GoingCalls;
   /** `isStopped`: its agent was, and does nothing with what it listens to. */
   return Effect.fnUntraced(function* (
     thread: Pick<Thread.Thread, "id" | "parent" | "startedBy">,
     { isStopped }: { readonly isStopped: boolean },
   ) {
     const { id } = thread;
-    const waits = yield* waiting.of(id);
+    const waits = (yield* waiting.of(id)).filter(
+      (one) => one._tag !== "Call" || awaitsOutcome(going.find(id, one.callId)),
+    );
     const asked = (yield* requests.ofThread(id)).filter(
       (request) => request.threadId === id && request.answer === null && isWaitedFor(request),
     );
@@ -35,7 +40,7 @@ export const makeHolds = Effect.gen(function* () {
       ...waits.filter((one) =>
         one._tag === "Messages" ? isToHear : holdsUp(one, at) && (!isStopped || kindOfWait(one) === "work"),
       ),
-      ...asked.map(({ createdAt }) => ({ name: "an answer of the person", since: createdAt })),
+      ...asked.map(({ createdAt }) => ({ _tag: "Person" as const, name: "an answer of the person", since: createdAt })),
     ];
   });
 });

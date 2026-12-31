@@ -3,7 +3,6 @@ import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { CircleCheckIcon, CircleIcon } from "lucide-react";
 
-import { threadsToChoose } from "@loft/client/finding/choosing";
 import { usePhoneList } from "#/components/phone/listContext.ts";
 
 interface ChoiceProps {
@@ -35,16 +34,15 @@ const Choice = ({ name, detail, isChosen, isAbove = false, onPress }: ChoiceProp
 
 /** The rows of projects, and of all that is inside of them, while somebody chooses several. */
 export function Choosing({ branches, now }: { readonly branches: ReadonlyArray<Branch>; readonly now: number }) {
-  const { chosen, choose, chooseThread } = usePhoneList();
+  const { chosen, choose } = usePhoneList();
   return branches.map((branch) => {
     const { project, children, updatedAt } = branch;
-    const own = threadsToChoose(branch);
-    const isAbove = own.length + children.length > 0;
+    const isAbove = children.length > 0;
     return (
       <div key={project.id}>
         <Choice
           name={project.name}
-          detail={own.length > 0 ? `${own.length} threads` : Elapsed.since(updatedAt, now)}
+          detail={Elapsed.since(updatedAt, now)}
           isChosen={chosen?.has(project.id) === true}
           isAbove={isAbove}
           onPress={() => {
@@ -53,17 +51,6 @@ export function Choosing({ branches, now }: { readonly branches: ReadonlyArray<B
         />
         {isAbove && (
           <div className="ms-4 border-s border-edge ps-1">
-            {own.map((thread) => (
-              <Choice
-                key={thread.id}
-                name={thread.title}
-                detail={Elapsed.since(thread.updatedAt, now)}
-                isChosen={chosen?.has(thread.id) === true}
-                onPress={() => {
-                  chooseThread(thread);
-                }}
-              />
-            ))}
             <Choosing branches={children} now={now} />
           </div>
         )}

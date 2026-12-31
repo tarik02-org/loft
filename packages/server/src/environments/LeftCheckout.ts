@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-/** What there is only there in a checkout of a machine, as it was put to sleep. */
+/** What was only in this checkout when Loft last looked. */
 export const LeftCheckout = Schema.Struct({
   /** Its top folder. */
   path: Schema.String,

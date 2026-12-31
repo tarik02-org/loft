@@ -72,7 +72,7 @@ export interface AutomationMessage extends Written {
   readonly ceiling: Mark | null;
 }
 /** What a program outside wrote. It has nothing but its text, as all else would be a person's to give. */
-export interface OutsideMessage {
+export interface OutsideMessage extends Pick<Thread.UserItem, "wake"> {
   readonly text: string;
   /** That it came by. */
   readonly access: Party;
@@ -106,6 +106,7 @@ export type NewMessage = (
   | (Written &
       HandingOn & {
         readonly source: "agent";
+        readonly wake?: false;
         readonly by?: Thread.Teller;
         /** The call that writes it: whose word stands behind that stands behind the message too. */
         readonly sender: MarkedPlace;
@@ -162,6 +163,7 @@ export interface CreateChild extends HandingOn {
 
 /** What the agent of a thread writes to that of another one, or a program outside. */
 export interface Told extends HandingOn {
+  readonly wake?: boolean;
   readonly by: (Omit<Thread.Teller, "title"> & { readonly callId: CallId }) | Pick<OutsideMessage, "access">;
   readonly text: string;
   /** Of messages with the same one, the thread gets the first. */
@@ -384,9 +386,9 @@ export class Threads extends Context.Service<
     /**
      * Sends what another thread's agent writes, or a program outside. It is told with the turn that goes on, or begins one
      * as soon as the thread may be woken again. An earlier message of the same thread that still waits for its answer
-     * gets it with this one.
+     * gets it with this one. Returns whether to signal the runner, also for a note if the thread is working.
      */
-    readonly tell: (id: Thread.ThreadId, told: Told) => Effect.Effect<void, NotFound | Rejected>;
+    readonly tell: (id: Thread.ThreadId, told: Told) => Effect.Effect<boolean, NotFound | Rejected>;
     /** What agents of other threads asked it and wait for, one of each. */
     readonly questions: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<Question>>;
     /** What it has still to answer, its task first; without an ID, what all have that rest. */
@@ -460,6 +462,7 @@ export class Threads extends Context.Service<
     readonly wokeAt: (id: Thread.ThreadId, after: number, most: number) => Effect.Effect<ReadonlyArray<number>>;
     /** Counts a message that a turn goes on with as one of these. */
     readonly setWoke: (messageId: string) => Effect.Effect<void>;
+    readonly attachNotes: (messageId: string, notes: ReadonlyArray<string>) => Effect.Effect<void>;
     /** Those that its agent is told in one text with a message. */
     readonly toldWith: (
       messageId: string,

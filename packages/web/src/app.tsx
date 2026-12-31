@@ -122,7 +122,10 @@ if (new URLSearchParams(window.location.search).has("settings")) {
   void loadSettings().catch(() => undefined);
 }
 const ProjectsPage = later(() => import("#/components/projects/ProjectsPage.tsx").then((part) => part.ProjectsPage));
-const AboutPage = later(() => import("#/components/projects/AboutPage.tsx").then((part) => part.AboutPage));
+const ProjectModal = dialogLater(
+  () => import("#/components/projects/ProjectModal.tsx").then((part) => part.ProjectModal),
+  <SettingsToCome />,
+);
 const TabPage = later(() => import("#/components/plugins/TabPage.tsx").then((part) => part.TabPage));
 const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SandboxesPage));
 const EnvironmentsPage = later(() =>
@@ -133,6 +136,8 @@ const PluginPage = later(() => import("#/components/settings/pagesOfApp.tsx").th
 
 const RootSearch = Schema.Struct({
   settings: Schema.optional(Schema.String),
+  projectSettings: Schema.optional(ProjectId),
+  projectPage: Schema.optional(Schema.String),
   /** What is to be shown on that page, by its key. */
   row: Schema.optional(Schema.String),
   /** The zone whose settings they are, by its ID; none for those that hold everywhere. */
@@ -241,24 +246,45 @@ const LISTS_OF_PLACES: ReadonlySet<string> = new Set(["zones", "access"]);
 
 function SettingsOverPage() {
   // A server is what a sign-in to it came back to.
-  const { settings, place, mcp, row = mcp } = root.useSearch();
+  const { settings, place, mcp, row = mcp, projectSettings, projectPage } = root.useSearch();
+  const legacy = about.useMatch({ shouldThrow: false });
+  const linked = project.useMatch({ shouldThrow: false });
+  const isWork = projectSettings === undefined && legacy !== undefined && legacy.search.view === undefined;
+  const target =
+    projectSettings ??
+    legacy?.params.projectId ??
+    (linked?.search.view === "settings" || row !== undefined ? linked?.params.projectId : undefined);
   const navigate = useNavigate();
   const projects = useProjects();
   const { contributed } = usePlugins();
+  const selected = settings === undefined ? projects.find(({ id }) => id === target) : undefined;
   const moved = settings === undefined ? undefined : movedTo(settings, row, projects, contributed);
   const places = useZones();
   // Links to a zone were to its row in the list of them.
   const isPlace = settings !== undefined && LISTS_OF_PLACES.has(settings) && places.some(({ id }) => id === row);
   const close = () => {
-    if (!isPhoneNow() && isOpenedOver()) {
+    if (selected !== undefined && legacy !== undefined) {
+      void navigate({
+        to: "/projects/$projectId",
+        params: { projectId: legacy.params.projectId },
+        search: {},
+        replace: true,
+      });
+      return;
+    }
+    if ((!isPhoneNow() || selected !== undefined) && isOpenedOver()) {
       router.history.back();
       return;
     }
     void navigate({
       to: ".",
-      search: (search) => ({ ...search, ...toSettings(undefined) }),
+      search: (search) => ({
+        ...search,
+        ...toSettings(undefined),
+        ...(linked?.search.view === "settings" ? { view: undefined } : {}),
+      }),
       // Or the way back would lead into them again.
-      replace: !isPhoneNow(),
+      replace: selected !== undefined || !isPhoneNow(),
     });
   };
   return (
@@ -267,6 +293,20 @@ function SettingsOverPage() {
       {isPlace && (
         <Navigate replace to="." search={(search) => ({ ...search, ...toSettings("general", undefined, row) })} />
       )}
+      <DialogPresence>
+        {selected === undefined ? undefined : (
+          <ProjectModal
+            key={selected.id}
+            project={selected}
+            section={projectPage ?? (isWork && row === undefined ? "events" : undefined)}
+            row={row}
+            fromSettings={
+              !isWork && (projectSettings !== undefined || linked?.search.view === "settings" || legacy !== undefined)
+            }
+            onClose={close}
+          />
+        )}
+      </DialogPresence>
       <DialogPresence>
         {settings === undefined || moved !== undefined ? undefined : (
           <SettingsModal section={settings} row={row} place={place} onClose={close} />
@@ -439,7 +479,7 @@ const dock = createRoute({
 const project = createRoute({
   getParentRoute: () => dock,
   path: "/projects/$projectId",
-  validateSearch: (search) => decodeSearch(search),
+  validateSearch: (search) => ({ ...decodeSearch(search), ...decodeAboutSearch(search) }),
   beforeLoad: ({ context, params, search: { draft = false, file } }) =>
     context.makeReady({ projectId: decodeParams(params).projectId, threadId: undefined, draft, file }),
 });
@@ -468,19 +508,9 @@ const decodeAboutSearch = Schema.decodeUnknownSync(
   Schema.Struct({ view: Schema.optional(Schema.Literal("settings")) }),
 );
 const about = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => dock,
   path: "/projects/$projectId/about",
   validateSearch: (search) => decodeAboutSearch(search),
-  component: function AboutRoute() {
-    const { projectId } = decodeParams(useParams({ strict: false }));
-    const { view, row } = about.useSearch();
-    const found = useProjects().find(({ id }) => id === projectId);
-    return found === undefined ? (
-      <MissingPlace projectId={projectId} />
-    ) : (
-      <AboutPage key={found.id} project={found} view={view} row={row} />
-    );
-  },
 });
 
 const decodePage = Schema.decodeUnknownSync(Schema.Struct({ plugin: PluginId }));
@@ -511,12 +541,11 @@ const router = createRouter({
     home,
     threadsPage,
     allProjects,
-    about,
     environments,
     sandboxes,
     pluginPage,
     tabPage,
-    dock.addChildren([project, thread]),
+    dock.addChildren([project, thread, about]),
   ]),
   // Around each page, so that the one before does not stay until the code of the next one is here.
   // `App` gives what really does that.

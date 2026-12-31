@@ -7,7 +7,7 @@ import type { Shown } from "./contract.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import type { Link } from "./link.ts";
 
-export interface OwnPageOptions extends Partial<Pick<Shown, "failed" | "offered">> {
+export interface OwnPageOptions extends Partial<Pick<Shown, "failed" | "offered" | "isBringing">> {
   /** Where to go once the server is open. */
   readonly next?: Link | undefined;
 }

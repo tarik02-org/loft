@@ -4,6 +4,14 @@ How projects pass things down, what zones separate, and what happens when one is
 
 `domain/src/projectTree.ts` and `Settings.ts` have the rules without any service, so the server and the app agree. `projects/Projects.ts` has everything that is done to a project. Changes to the tree run one after another, under one lock.
 
+## Rows of the list
+
+Every thread is in a project, and most projects have only that one. To a person, such a project is just the thread. So the list has **one row for each project that is stored**, and `isProject` of a `Branch` says what the row is called. `groupsAmong` in `projectTree.ts` decides it, for the pickers and the page Projects too: a project has several threads, or a person has put something into it, or has made it without a thread and named it. What an agent has started inside does not make it one.
+
+A row is a project that is stored, and not a group drawn around threads, because tabs, files, terminals and environments go by that project. A click on a row therefore never leads to another set of tabs than the row before it promised.
+
+`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` turns all that is known of a thread into one of four states. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
+
 ## What is passed down
 
 Places are asked from wide to narrow: everywhere, the zone, each parent, the project, the thread.
@@ -44,7 +52,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 
 ## A thread becomes a project
 
-**Make it a project** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
+**Give it its own files** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
 
 | What                                                                                                                | Becomes of it                                            |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -84,7 +92,7 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Where a row stands** is not the same as how the project is. `places.ts` of the client keeps which rows are low or away, and `keepPlaces.ts` of the app brings them there two seconds after the last change, if the pointer isn't over the list and the person isn't in the project. What a person does themselves counts at once. It's kept in memory alone: when the app opens, all are where they belong. The time in a row is drawn by a component of its own, so the list isn't made anew for it each minute.
 
-**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
+**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. The wait is in whole minutes, stored as hours so that `1` and `24` still mean an hour and a day. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
 
 **What plugins say.** `Outcomes` lets a plugin say of a project, or of one of its threads, "done, because …" or "not yet, because …". Any "not yet" wins, also over other plugins. `plugins/coding` says it for pull requests and checkouts, `plugins/automation` for what is to begin again, with `isPlanned`. While a plugin fails to answer, nothing counts as done. What Loft knows itself isn't asked of plugins: unread answers, questions, work, waits, failures.
 
@@ -130,12 +138,12 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Pull requests of a project** are the links of its threads (`plugin_coding.links`). One that a thread only watches isn't `is_own`, because it may be the work of a project it has started. `ended_at` is when Loft saw it end. A pull request that was over when it was linked has none, and says nothing. Hosts aren't asked more often for this: if nobody has the app open and no thread watches, the end is seen later, and so the wait begins later.
 
-**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. So Loft asks Git just before a machine goes to sleep or into the archive, and keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Waking it deletes the answer. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
+**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. Loft asks Git before sleep or archive, and sooner if unchecked sandboxes alone hold up finished work (`uncheckedSandbox`). It keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Activity clears the answer. If somebody works there during a check, the result is discarded. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
 
 Not all of them hold a project:
 
 - **Where it has folders in a sandbox**, only checkouts in those count, and not where its agents have only been (`isFolder` of `CheckoutStore.at`). Without any, nobody has said where it works, and all count.
-- **A repository without a remote, or in a temporary folder,** has nothing to lose. Git is asked for that before the sandbox sleeps, so of one that slept already, it's only known after the next time.
+- **A repository without a remote, or in a temporary folder,** has nothing to lose. Loft knows that only once it has asked Git.
 - **A sandbox with several projects** holds none of them while another one is open (`usedBy` and `countingOf`). Whether that one is settled is worked out without what they share, or each would wait for the other. Once all others are settled, it counts again, and may bring a project back into the list.
 
 Only what a person does moves a project up in the list, such as a message or a fork. If agents did, rows would move under the pointer.

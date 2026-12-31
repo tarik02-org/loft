@@ -35,7 +35,7 @@ export type Action =
   | `plugin ${string}`;
 export type WorkIcon = CallIcon | "code" | "brain" | "hammer";
 /** What an opened call shows. The components are in `components/timeline/details`. */
-export type Details = "command" | "script" | "file" | "change" | "project" | "thread" | "server" | "call";
+export type Details = "command" | "script" | "look" | "file" | "change" | "project" | "thread" | "server" | "call";
 
 type Status = Work["status"];
 
@@ -212,6 +212,8 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   look: {
     ...other(did(words("Looking for", "Looked for", "Didn't look for", "looking for"), lookedFor), "file"),
     action: "read",
+    details: "look",
+    saysMore: () => true,
     icon: "eye",
   },
   read_mention: {
@@ -285,7 +287,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     ...other(
       did(words("Asking to start", "Started", "Didn't start", "asking to start"), (call) => {
         const name = lineOf("name")(call);
-        return name === undefined ? undefined : `the project ${name}${askedWork(call)}`;
+        return name === undefined ? undefined : `the thread ${name}${askedWork(call)}`;
       }),
     ),
     details: "project",
@@ -491,7 +493,13 @@ const ofPlugin = (name: string): ToolLook | undefined => {
   const call = pluginCallOf(name);
   return call === undefined
     ? undefined
-    : { action: `plugin ${call.of}`, kind: call.kind, icon: call.looks.icon, details: "call", label: call.label };
+    : {
+        action: `plugin ${call.of}`,
+        kind: call.kind,
+        icon: call.looks.icon,
+        details: call.looks.scripts?.[name] === undefined ? "call" : "script",
+        label: call.label,
+      };
 };
 
 const looks = new Map([...Object.entries(OWN), ...Object.entries(OTHERS)]);

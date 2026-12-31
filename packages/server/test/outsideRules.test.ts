@@ -130,7 +130,11 @@ const makeHere = Effect.gen(function* () {
     Layer.mock(Threads, {
       list: Effect.sync(() => [...threads.values()]),
       some: (ids) => Effect.sync(() => ids.flatMap((id) => threads.get(id) ?? [])),
-      tell: (id, { text }) => Effect.sync(() => void told.push(`${id}: ${text}`)),
+      tell: (id, { text, wake = true }) =>
+        Effect.sync(() => {
+          told.push(`${id}: ${text}`);
+          return wake;
+        }),
       startFromOutside: ({ place, message, newId, most }) =>
         Effect.sync(() => {
           const within = "projectId" in place ? place.projectId : place.parentId;

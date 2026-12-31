@@ -13,6 +13,19 @@
 @import "@loft/ui/prose.css";
 @import "dockview-react/dist/styles/dockview.css";
 
+/* The page draws its own, `scrollBars.ts`, which take no room. Not where a finger scrolls, nor on frames, as WebKit then
+   sizes them in a loop: https://webkit.org/b/324485 */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :root,
+  :root :not(iframe) {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -127,6 +140,21 @@
 
   ::selection {
     background: var(--terminal-selection-background);
+  }
+}
+
+/* Let the pointer enter an answer from where its reply button will be, before the button is there. */
+@media (hover: hover) {
+  [data-said] :is(.prose > p, ol, ul):not([data-cited] *, blockquote *) {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      right: 100%;
+      width: --spacing(5);
+    }
   }
 }
 

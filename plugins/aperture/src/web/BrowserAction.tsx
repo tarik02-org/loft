@@ -1,62 +1,59 @@
-import { asking } from "@loft/plugin/client/ask";
+import { askingAlways } from "@loft/plugin/client/ask";
 import { Button } from "@loft/ui/button";
-import { Tip } from "@loft/ui/Tip";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Option from "effect/Option";
 import { AppWindowIcon } from "lucide-react";
-import { useState } from "react";
 
 import type { TabRef } from "../Browser.ts";
 import type { Aperture } from "./aperture.ts";
 
 const OPEN = "Open browser tab";
+const BROWSER = "Open browser";
+
+const thumbnail = Effect.fnUntraced(function* (client: Aperture["client"], id: TabRef["id"], tab: number) {
+  const { image } = yield* client.shoot({ id, tab, width: 320 });
+  const thumb = new Image();
+  thumb.src = `data:image/png;base64,${Base64.encode(image)}`;
+  yield* Effect.tryPromise(() => thumb.decode());
+  return { src: thumb.src, width: thumb.naturalWidth, height: thumb.naturalHeight };
+}, Effect.option);
 
 function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
-  const [broken, setBroken] = useState(false);
-  const { data } = useQuery({
+  const { data } = useSuspenseQuery({
     queryKey: ["aperture-preview", id, tab],
-    queryFn: asking(() => client.shoot({ id, tab, width: 320 })),
-    retry: false,
-    gcTime: 0,
+    queryFn: askingAlways(() => thumbnail(client, id, tab)),
+    staleTime: Infinity,
+    gcTime: 1000,
   });
-  return data === undefined || broken ? (
-    OPEN
-  ) : (
-    <>
-      <img
-        className="my-1 max-h-48 w-72 rounded-sm object-contain"
-        alt=""
-        src={`data:image/png;base64,${Base64.encode(data.image)}`}
-        onError={() => {
-          setBroken(true);
-        }}
-      />
-      <div className="truncate">{data.title || data.url || OPEN}</div>
-    </>
-  );
+  if (Option.isNone(data)) {
+    return <div className="px-2 py-1">{OPEN}</div>;
+  }
+  return <img {...data.value} className="max-h-[60vh] w-auto" alt="" />;
 }
 
-interface Props extends Pick<Aperture, "client"> {
+interface Props {
   readonly of: { readonly id: TabRef["id"]; readonly tab: number | undefined };
-  readonly open: () => void;
 }
 
-export function BrowserAction({ of: { id, tab }, client, open }: Props) {
-  const label = tab === undefined ? "Open browser" : OPEN;
+export function BrowserPreview({ of: { id, tab }, client }: Props & Pick<Aperture, "client">) {
+  return tab === undefined ? <div className="px-2 py-1">{BROWSER}</div> : <Preview client={client} id={id} tab={tab} />;
+}
+
+export function BrowserAction({ of: { tab }, open }: Props & { readonly open: () => void }) {
   return (
-    <Tip says={tab === undefined ? label : <Preview key={`${id}/${tab}`} client={client} id={id} tab={tab} />}>
-      <Button
-        size="icon-xs"
-        variant="ghost-muted"
-        aria-label={label}
-        className="size-6"
-        onClick={(event) => {
-          event.stopPropagation();
-          open();
-        }}
-      >
-        <AppWindowIcon className="size-3.5" />
-      </Button>
-    </Tip>
+    <Button
+      size="icon-xs"
+      variant="ghost-muted"
+      aria-label={tab === undefined ? BROWSER : OPEN}
+      className="size-6"
+      onClick={(event) => {
+        event.stopPropagation();
+        open();
+      }}
+    >
+      <AppWindowIcon className="size-3.5" />
+    </Button>
   );
 }

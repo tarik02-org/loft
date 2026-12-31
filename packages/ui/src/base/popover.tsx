@@ -72,6 +72,7 @@ function PopoverPopup({
           className={cn(
             "h-(--positioner-height) max-h-(--available-height) w-(--positioner-width) max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
             "transition-transform data-instant:transition-none",
+            isDraggedOut && "pointer-events-none",
             // A panel opened as a popover joins the popover tier (50), so a resized preview
             // mini-player (47–49) never paints over it.
             variant === "panel"

@@ -10,7 +10,7 @@ Loft encrypts the value. Agents don't see it, but you can: see below.
 
 ## See a value
 
-Open a credential and choose **Show** or the copy button. Loft asks for your own password or a passkey each time, then shows the password or token for a minute. This also works for what is in Bitwarden, while it is unlocked. Each time is noted under **Last uses**.
+Open a credential and choose **Show** or the copy button. Loft asks for your own password or a passkey each time, then shows the password or token for a minute. If the desktop app signs you in without either, set a password first in **Settings → Sign-in**. This also works for what is in Bitwarden, while it is unlocked. Each time is noted under **Last uses**.
 
 Two things stay hidden even from you: private keys, of which you get the public half, and the tokens of services you signed in to, which Loft renews itself.
 
@@ -28,7 +28,7 @@ If you need a value yourself, such as the password of something the agent has ju
 
 A credential can belong to a project, such as the password of its database. Threads of that project and of projects inside it can ask for it. Agents elsewhere don't learn that it exists, and can have one with the same name.
 
-- **Add it** on the project page, in the keychain, or with a message. The project page also lists what the project gets from above, and from where.
+- **Add it** in **Project settings → Where it works**, in the keychain, or with a message. **Credentials** also lists what the project gets from above, and from where.
 - **Move…**, in its menu, takes it from a project to zones, and back. Loft first shows what would lose it, such as an MCP server, instructions or an automation. Only you can move one.
 - **It isn't a permission.** You're asked before it is used, as with any other.
 - **It stays with the project** when you move that. If you delete the project, its credentials are out of reach at once. They come back if you restore it within 30 days, and are deleted with it after that.

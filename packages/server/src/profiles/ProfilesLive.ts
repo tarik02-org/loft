@@ -58,7 +58,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
     }),
     update: Effect.fn("Profiles.update")(function* (id, input) {
       yield* checkOptions(input);
-      const { engine, model, effort } = input;
+      const { engine, model, effort, speed = "normal" } = input;
       yield* Effect.gen(function* () {
         yield* store.change(id, input);
         yield* query(
@@ -66,6 +66,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
             engine,
             model,
             effort,
+            speed,
             setup: setupOf(input),
           }),
         );
@@ -75,13 +76,22 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
     remove: (id) => query(store.remove(id)),
     choose: Effect.fn("Profiles.choose")(function* (
       chosen,
-      { settings, engine, preferred, effort, context = null, cache = null },
+      { settings, engine, preferred, effort, speed = "normal", context = null, cache = null },
     ) {
       if (typeof chosen === "string") {
         // Who says the engine says all of it. Otherwise the provider may be another one that has the same model.
         const route = engine === undefined ? yield* engines.route(settings, chosen, preferred) : undefined;
         const runs = engine ?? route?.engine ?? preferred ?? null;
-        return { model: route?.id ?? chosen, engine: runs, effort, context, cache, profileId: null, setup: null };
+        return {
+          model: route?.id ?? chosen,
+          engine: runs,
+          effort,
+          ...(speed === "normal" ? {} : { speed }),
+          context,
+          cache,
+          profileId: null,
+          setup: null,
+        };
       }
       const profile = yield* get(chosen.profile);
       const { id, model, engine: runs } = profile;
@@ -89,6 +99,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
         model,
         engine: runs,
         effort: profile.effort,
+        ...(profile.speed === undefined ? {} : { speed: profile.speed }),
         context: null,
         cache: null,
         profileId: id,

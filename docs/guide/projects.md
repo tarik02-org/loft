@@ -1,28 +1,36 @@
 # Projects
 
-A project keeps related work together: threads, files, tabs, environments and settings. Every thread is in one.
+A project keeps related work together: threads, files, tabs, environments and settings. In the sidebar it is one row, and you find its threads [inside it](workspace.md#the-threads-of-a-project).
 
 ## Create a project
 
-You rarely have to. A new thread starts a project named after it. To put it somewhere else, use **In …** under the message: choose a project, or type a new name.
+You rarely have to. A new thread has files and settings of its own, and is only called a thread. Begin a second one beside it, and the two are a project, which shares them. To begin work with its own files inside a project, use **In …** under the message: choose one, or type a new name. It's then a row below that project.
 
-**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project inside…** in a project's menu. Give it a name, and its page opens: set its instructions, folders and equipment there before the first thread.
+**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project in it…** in a project's menu. Give it a name, and its settings open. You can set instructions, folders and equipment before the first thread.
 
 **A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
 
-**To move one into another**, drag it onto that in the sidebar, or choose **Move into…** in its menu. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
+**To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
 
-**Make it a project**, in a thread's menu, gives one of several threads a project of its own, inside the one it's in. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't move the thread back.
+**Give it its own files…**, in a thread's menu, takes one of several threads out of the files they share. It's then a row of its own, below the project. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't undo it.
 
 ## Settings and instructions
 
-Open the **project page** from its menu. The settings there count for the project and all projects inside it. Its name, folders and environments are its own. **Credentials** lists [those of the project](keychain.md#for-one-project), and those it gets from above.
+Choose **Project settings** under the folder before the first tab, or in the project's menu. On a phone, tap the thread title first. The settings open over your tabs. Search them, or choose a page:
+
+- **General**: name, zone, where the project belongs, projects inside it and when threads settle.
+- **Where it works**: environments, folders, repositories and [credentials](keychain.md#for-one-project).
+- **Agents**: instructions, models, equipment and Glance.
+- **Permissions**: permission level, rules and approver instructions.
+- **Work**: threads, events and what plugins add, such as automations and memory.
+
+The settings count for the project and all projects inside it. Its name, folders and environments are its own.
 
 Settings come from the widest place to the narrowest: everywhere, the zone, each parent, the project, the thread. The narrowest one wins. **Instructions** for agents add up instead. Each value says where it comes from.
 
 ## Folders
 
-Choose which folders a project works in, under the message, in **Files** or on the project page. A project can have several, on several environments.
+Choose which folders a project works in, under the message, in **Files** or in **Project settings → Where it works**. A project can have several, on several environments.
 
 - Commands start in the **default folder**, and [Changes](code.md#changes) shows what is different in each checkout.
 - Agents may add a folder for their work, but don't remove yours.
@@ -50,6 +58,8 @@ Manage zones in **Settings → Zones**.
 
 Neither stops an agent, but settling cancels a planned **Resume at reset**.
 
+**Settle** stops background commands, including servers left running by subagents. **Undo** won’t restart them. Unused [sandboxes go to sleep](../server/sandboxes.md#when-sandboxes-sleep).
+
 **A settled project is left in peace.** Until it's back:
 
 - **What happens outside wakes nobody.** Loft no longer asks about pull requests, issues and events that its agents wait for.
@@ -61,7 +71,7 @@ It also comes back with a message from you, a chat or another agent, an answer, 
 
 A project also settles by itself:
 
-- **When its work is done:** once all its pull requests are merged or closed, and nothing else happens there for an hour. Choose **At once**, **After an hour**, **After a day** or **Never**.
+- **When its work is done:** once all its pull requests are merged or closed, and nothing else happens there for an hour. To change the wait, choose **Custom…** and enter minutes, hours or days. You can also choose **At once** or **Never**.
 - **After 7 days** without anything new. A project that never had a thread or another project in it stays, and so does one with an automation that is on: it only settles when you settle it.
 
 Change both in **Settings → General**, for a zone, or for one project. They also count for its threads and for all projects inside it.
@@ -79,7 +89,7 @@ Only pull requests that the project worked on count: an agent opened one, worked
 - an answer you haven't read, a question, or a last turn that failed
 - an agent that works or waits, or something planned, such as an automation
 - a pin or a snooze
-- a sandbox with changes that aren't committed, or commits that are nowhere else. Loft looks when the sandbox goes to sleep, so while it's awake, the row says "sandbox not checked yet". Only the project's [folders](#folders) there count, once it has any, and only repositories with a remote that aren't in a temporary folder. A sandbox that another open project works in too keeps neither of them open
+- a sandbox with changes that aren't committed, or commits that are nowhere else. Once nothing else keeps the project open, Loft checks the sandbox without waiting for it to sleep. Only the project's [folders](#folders) there count, once it has any, and only repositories with a remote that aren't in a temporary folder. A sandbox that another open project works in too keeps neither of them open
 
 Once that is over, the project settles by itself, at the latest after the wait.
 

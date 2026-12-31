@@ -9,7 +9,7 @@ import { ItemStore } from "./ItemStore.ts";
 import type { NewItem } from "./store.ts";
 import { SessionStore } from "./SessionStore.ts";
 import { TellingStore } from "./TellingStore.ts";
-import { isFromOutside, isNewWord, isThrottled, staysInPlace } from "./throttled.ts";
+import { aroundMessage, canWake, isFromOutside, isNewWord, isThrottled, staysInPlace } from "./throttled.ts";
 import { ThreadInbox } from "./ThreadInbox.ts";
 import { ThreadStore } from "./ThreadStore.ts";
 import { makeTurnCursors } from "./turnCursor.ts";
@@ -75,14 +75,21 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           const isSilent = Thread.isSilence(message);
           const isAnswer = message._tag === "Report" || (message._tag === "Outcome" && !isSilent);
           const hasBegun = yield* turn.work(next(), isAnswer ? "answer" : isSilent ? "silence" : "other");
+          const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
+          const { before, after } = aroundMessage(besides);
+          for (const note of before) {
+            yield* inbox.place(note.id, write(note.message));
+          }
+          if (before.length > 0) {
+            yield* inbox.place(event.messageId, next());
+          }
           add(message, event.nativeId);
-          if (isFromOutside(message) || (hasBegun && isThrottled(message))) {
+          if (isFromOutside(message) || (hasBegun && isThrottled(message) && canWake(message))) {
             // One that was to go with a turn may come just as that ends. A program that writes into turns that go on has
             // the agent work for it too.
             yield* inbox.setWoke(event.messageId, yield* Clock.currentTimeMillis);
           }
-          const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
-          for (const beside of besides) {
+          for (const beside of after) {
             yield* inbox.place(beside.id, write(beside.message));
           }
           const all = [taken, ...besides];

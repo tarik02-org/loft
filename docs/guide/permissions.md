@@ -34,7 +34,7 @@ Even with Full access, it asks before it sends something in your name, unless yo
 
 - **Allow** is for this one time.
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
-- **Decline…** takes a note for the agent. You can also say **Never** there.
+- **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
 The thread shows at each call what was allowed, by whom and for how long, and you can revoke it there.
 
@@ -70,7 +70,7 @@ When several rules fit, a final one wins. Otherwise the nearest counts, in this 
 
 For example, "never merge pull requests in Work" is a policy for the zone Work with the rule `pulls/merge`: **Never**. It holds even in a thread with Full access.
 
-For one project, add rules on its page instead, under **Rules** below its permission level. They hold there and in all projects inside. The list begins with what the project already works with, and each rule starts as **Allow**. The same rules are in **Settings → Permissions** as a policy with the project's name.
+For one project, add rules in **Project settings → Permissions** instead, under **Rules**. They hold there and in all projects inside. The list begins with what the project already works with, and each rule starts as **Allow**. The same rules are in **Settings → Permissions** as a policy with the project's name.
 
 If you allow the same thing by hand three times within four weeks, in projects inside the same one, Loft asks above the message field whether agents may always do it there. **Yes** adds the rule to that project, where you can change or remove it. **No** means Loft doesn't ask about it there again. It never offers this for merging, deleting and the like, for seeing the value of a credential or adding one, nor for what a level or **Always ask** has you decide.
 

@@ -50,7 +50,8 @@ const loose = () =>
     })
     .map((element) => element.className);
 
-const heading = () => document.querySelector("[role=dialog] h1, [role=dialog] h2, h1")?.textContent;
+const heading = () =>
+  (document.querySelector("[role=dialog] h1, [role=dialog] h2") ?? document.querySelector("h1"))?.textContent;
 const goTo = async (address: string, head: string) => {
   window.history.pushState(null, "", address);
   await app.until(address, () => heading() === head);
@@ -60,7 +61,7 @@ const goToThreads = async () => {
   await app.until("the threads", () => document.querySelector("[role=dialog]") === null && heading() === "Threads");
 };
 const PAGES = [
-  ["/projects/project%20of%20tides/about", "tides"],
+  ["/projects/project%20of%20tides/about", "Work"],
   ["/tabs/coding/mine", "Pull requests"],
 ] as const;
 it.each(PAGES)("has nothing on %s that moves what is around it", async (address, head) => {

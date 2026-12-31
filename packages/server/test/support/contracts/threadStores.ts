@@ -108,7 +108,7 @@ export const threadStoresContract = <E>(
     it.effect("have one subagent for a call, which works as its parent unless something else was said", () =>
       Effect.gen(function* () {
         const { store, add } = yield* all;
-        const parentId = yield* add({ effort: "high", cache: 5 });
+        const parentId = yield* add({ effort: "high", speed: "fast", cache: 5 });
         const child = { parentId, title: "helper", choice: undefined };
         const [one, two] = [CallId.make("one"), CallId.make("two")];
         const first = yield* store.addChild({ ...child, callId: one });
@@ -119,11 +119,20 @@ export const threadStoresContract = <E>(
         expect((yield* store.childOf(parentId, one))?.id).toBe(first);
         const children = yield* store.children(parentId);
         expect(
-          children.map(({ model, effort, cache, state, parent }) => [parent?.callId, model, effort, cache, state]),
+          children.map(({ model, effort, speed, cache, state, parent }) => [
+            parent?.callId,
+            model,
+            effort,
+            speed,
+            cache,
+            state,
+          ]),
         ).toEqual([
-          ["one", "demo/echo", "high", undefined, "running"],
-          ["two", "demo/other", null, undefined, "running"],
+          ["one", "demo/echo", "high", "fast", undefined, "running"],
+          ["two", "demo/other", null, undefined, undefined, "running"],
         ]);
+        yield* store.choose(parentId, { ...PLAIN, speed: "normal" });
+        expect((yield* store.get(parentId))?.speed).toBeUndefined();
       }),
     );
 
@@ -404,6 +413,24 @@ export const threadStoresContract = <E>(
         const id = yield* add();
         yield* send(id, saying("a zero \u0000 and half a sign \ud800"));
         expect(yield* texts(id)).toEqual(["a zero \u2400 and half a sign \ufffd"]);
+      }),
+    );
+
+    it.effect("keep a note in the inbox but out of both lists of messages that wake a thread", () =>
+      Effect.gen(function* () {
+        const { inbox, happenings, add, send, texts, waiting } = yield* all;
+        const id = yield* add();
+        const note = yield* send(id, { _tag: "User", from: "outside", text: "note", wake: false }, true);
+        expect(yield* texts(id)).toEqual(["note"]);
+        expect((yield* happenings.waiting).some((one) => one.threadId === id)).toBe(false);
+        const next = yield* send(id, saying("next"), true);
+        expect((yield* inbox.throttled(id)).map((one) => one.id)).toEqual([next]);
+        yield* inbox.attachNotes(next, [note]);
+        expect(yield* texts(id)).toEqual(["next"]);
+        expect(yield* inbox.toldWith(next)).toMatchObject([{ message: { text: "note" } }]);
+        yield* inbox.hold(id);
+        expect(yield* inbox.takeOut(id, next)).toBe("taken");
+        expect(yield* waiting(id)).toMatchObject([{ id: note, isHeld: false, isThrottled: true }]);
       }),
     );
 

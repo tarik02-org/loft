@@ -20,15 +20,16 @@ import { atRest } from "../src/patientStop.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { leftCall, start, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, startAnother, stopServer } from "./support/loft/loftTest.ts";
-import { added, startOutside, zoned } from "./support/kits/mcpServer.ts";
+import { added, answer, asked, startOutside, zoned } from "./support/kits/mcpServer.ts";
 import { call } from "./support/plain.ts";
-import { EVERYTHING } from "./support/policies.ts";
+import { EVERYTHING, ofOwn, ofTool } from "./support/policies.ts";
 
 // Two servers on one database, and the first gives over to the second while an agent there waits for what nobody else
 // can go on with.
 
 /** What the tool of the plugin has done, and until when it takes. */
 const kiln = { fired: 0, cooled: 0, isDone: Latch.makeUnsafe() };
+const reading = { begun: 0, finish: Latch.makeUnsafe() };
 const kilnPlugin = ServerPlugin.make({
   id: "kiln",
   name: "Kiln",
@@ -37,6 +38,19 @@ const kilnPlugin = ServerPlugin.make({
     Effect.succeed({
       instructions: "",
       tools: [
+        PluginTool.make({
+          name: "heat",
+          knownAs: "heat",
+          description: "Reads the temperature",
+          input: Schema.Struct({}),
+          category: "read",
+          run: () =>
+            Effect.gen(function* () {
+              reading.begun += 1;
+              yield* reading.finish.await;
+              return "hot";
+            }),
+        }),
         PluginTool.make({
           name: "fire",
           knownAs: "fire",
@@ -115,7 +129,9 @@ const givingOver = Effect.gen(function* () {
   // Also after a test that failed halfway: the next one begins with a first server that is there.
   yield* Effect.addFinalizer(() => restart(WITH_KILN));
   const { id } = yield* onServer(thread());
-  const giving = yield* Effect.forkChild(Effect.andThen(onServer(atRest), stopServer), { startImmediately: true });
+  const giving = yield* Effect.forkChild(Effect.andThen(onServer(atRest(Effect.void)), stopServer), {
+    startImmediately: true,
+  });
   yield* onSecond(sendMessage(id, { text: "to the next one", attachmentIds: [] }));
   yield* onSecond(rested(id, 2));
   return giving;
@@ -125,6 +141,36 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother(WITH_KILN)), LoftThat
   excludeTestServices: true,
   timeout: "1 minute",
 })((it) => {
+  it.effect("resumes a plugin read and pending approvals for a plugin and a file in the same script", () =>
+    Effect.gen(function* () {
+      kiln.fired = 0;
+      yield* kiln.isDone.open;
+      const { id, pending } = yield* onServer(
+        Effect.gen(function* () {
+          const { started } = yield* zoned(
+            ofTool("kiln/fire", "ask"),
+            ofOwn("files.change", "ask"),
+            ofTool("kiln/heat", "allow"),
+          );
+          const code = `const [heat] = await Promise.all([tools.heat({}), tools.fire({}), tools.write({path: "pot", content: "clay"})]);
+          return heat + " " + await tools.read({path: "pot"});`;
+          yield* start(started.id, call("codemode", { code }));
+          return { id: started.id, pending: yield* asked(started, 2) };
+        }),
+      );
+      const reads = Effect.sync(() => reading.begun);
+      yield* reads.pipe(waitUntil("the first read", (n) => n === 1));
+      const giving = yield* givingOver;
+      yield* Fiber.join(giving);
+      yield* reads.pipe(waitUntil("the read on the next server", (n) => n === 2));
+      expect(kiln.fired).toBe(0);
+      yield* reading.finish.open;
+      yield* onSecond(Effect.forEach(pending, (request) => answer(request, { _tag: "Approved" })));
+      expect(resultIn(yield* onSecond(rested(id, 3)))).toMatchObject({ isError: false, text: "hot clay" });
+      expect(kiln.fired).toBe(1);
+    }),
+  );
+
   it.effect.each(["server", "script", "plugin"] as const)("lets a call end that nobody can go on with: %s", (which) =>
     Effect.gen(function* () {
       const { end, id, seen } = yield* atCall(which);

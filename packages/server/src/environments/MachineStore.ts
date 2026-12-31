@@ -74,7 +74,7 @@ export const MachineRecord = Schema.Struct({
   archive: Schema.NullOr(Archive),
   /** It went into the archive before its time, as its server had too little room. */
   archivedEarly: Schema.Boolean,
-  /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
+  /** The last look at its checkouts, cleared on activity. A missing path is unknown, not clean. */
   checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
   queued: Schema.NullOr(Queued),
   /** The last request for many that reached it, so that it is done once however often it is sent. */

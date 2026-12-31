@@ -8,6 +8,8 @@ import { Dialog, DialogContent } from "@loft/ui/dialog";
 import { flushSync } from "react-dom";
 import { beforeAll, expect, it } from "vite-plus/test";
 
+import styles from "../src/styles/styles.css?raw";
+
 // A scrollbar lies over what it scrolls, and under whatever covers that.
 
 let app: Awaited<ReturnType<typeof openApp>>;
@@ -37,6 +39,22 @@ async function pointAtSidebar(): Promise<HTMLElement> {
   await app.until("the bar of the sidebar", () => isBarAt(245, 110));
   return placed;
 }
+
+it("takes the native bars away from the window and the parts that scroll inside it", () => {
+  // This page reads neither Tailwind nor nested rules. Give it the desktop rule up to the WebKit fallback.
+  const desktop = /@media \(hover: hover\)[^{]*\{[^{]*\{[^{}]*?scrollbar-width: none;/.exec(styles)?.[0];
+  const style = document.createElement("style");
+  style.textContent = `${desktop} } } .dv-tabs-container { scrollbar-width: thin; }`;
+  document.head.append(style);
+  afterwards(() => style.remove());
+  const tabs = document.createElement("div");
+  tabs.className = "dv-tabs-container";
+  document.body.append(tabs);
+  afterwards(() => tabs.remove());
+  for (const element of [document.documentElement, document.body, tabs]) {
+    expect(getComputedStyle(element).getPropertyValue("scrollbar-width")).toBe("none");
+  }
+});
 
 it("has the menu of a row lie over the bar of the sidebar, which goes on where it is free", async () => {
   const list = await pointAtSidebar();

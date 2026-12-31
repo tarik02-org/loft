@@ -15,7 +15,7 @@ What a harness must keep to:
 5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `limit` says when a provider's limit resets, and `isUnable` that another provider might do better.
 6. **A call that runs again has the same ID**, and only `resumable` ones run again.
 7. **Closing the session is no stop.** Nothing is told about it, and the calls can continue later.
-8. **`configure` holds**: model, effort, when to compact, the most steps. It may answer `later` if it needs a new session.
+8. **`configure` holds**: model, effort, speed, when to compact, the most steps. It may answer `later` if it needs a new session.
 9. **Tokens are told as differences**, and each request to a model as `measured`, with how long the provider keeps what it read.
 10. **The calls of a step run one after another**, because one may need the file that another one writes. Only neighbors that are `readOnly` run beside each other.
 11. **No turn begins without Loft's tools**, however slow the host is. Until then `live` says `isStarting`, and the agent can be stopped. An answer that brought other tools waits until the program knows them.
@@ -38,11 +38,12 @@ A harness places a message after the calls of a step. It would then have to wait
 
 - **Only a person's message** does this at once, and what an agent tells its own subagent. Events, reports and other agents wait for up to two minutes.
 - **After ten minutes**, every long call is left, even without a message. Otherwise an agent would wait forever for a `tail -f`.
-- **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
+- **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it for silence alone, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
+- **A server or watcher** started with `bash` and `background: true` can stay up while the agent answers whoever asked. The agent names it in `finish` with `keep_running: ["call-1"]`. Only that answer skips the wait: the command stays in the thread and its end still wakes the agent. `silent: true` alone never skips the wait. Settling the thread or project by hand stops background commands, even ones kept this way, without waking their agents.
 - **A command that asks something** is left after 15 seconds. It counts as asking when its last line has no end and either its terminal takes a line without showing it, or the line is a known question of `git`, `ssh` or `sudo` (`terminalQuestions.ts`). Its environment is asked at most once in each silence. Anything unclear, such as a build that stops in the middle of a line, waits for the ten minutes. The agent reads the question, and the person sees that the command waits for them. If Git wants a login, plugins can say which of their tools to use instead (`insteadOfLogin` of `Tools`). Mostly Git ends with that [before it asks](credentials.md#git-with-an-account). What somebody types as a user name for Git is replaced in all that agents read.
 - **What a call waits for doesn't count:** the person's answer, or a sandbox that wakes.
-- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, are always waited for.
-- Stopping the agent stops these calls as well.
+- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, time out after eleven minutes of work. As above, time waiting for a person or a sandbox doesn't count.
+- Stopping the agent stops these calls as well. When stopping a call that was left, Loft waits up to five seconds for it to finish. Cleanup can continue after that.
 
 ## Starts that wait for their turn
 
@@ -70,7 +71,7 @@ The server can be killed at any point. What the next one does:
 | between the harness's record and Loft's | the harness tells it again, with the same `nativeId`                 |
 | after the last item                     | the thread becomes idle                                              |
 
-A server that is _told_ to stop does better: it asks each session to `pause`, waits for answers that are being written, and gives the threads to the next one. It also waits for calls that no other server can go on with, such as those of MCP servers: they say `CallNeedsEnd`. A harness without `pause` has `callsEnd` for these alone.
+A server that is _told_ to stop does better: it asks each session to `pause`, waits for answers that are being written, and gives the threads to the next one. It also waits for calls that no other server can go on with, such as an edit or a non-repeatable call to a plugin or MCP server. They say `CallNeedsEnd` after permission and before the change. A harness without `pause` has `callsEnd` for these alone. Reads, idempotent calls and those that find their work by call ID can start over without holding up the next server.
 
 ## Pi
 

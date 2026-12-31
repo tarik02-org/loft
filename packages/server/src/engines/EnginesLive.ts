@@ -32,7 +32,7 @@ export const makeEngines = Effect.fn("makeEngines")(function* () {
     const provided = yield* providers.offered;
     const all = yield* Effect.forEach(
       [...running.values()],
-      Effect.fnUntraced(function* ({ engine: { id, protocols, effortsOf, lifetimesOf, models: ownModels } }) {
+      Effect.fnUntraced(function* ({ engine: { id, protocols, effortsOf, speedsOf, lifetimesOf, models: ownModels } }) {
         const spoken = listModels(
           provided.map(({ provider, models: offered }) => ({
             provider,
@@ -46,17 +46,25 @@ export const makeEngines = Effect.fn("makeEngines")(function* () {
             }),
           })),
         );
-        const lifetimes = new Map(
+        const choices = new Map(
           provided.flatMap(({ provider, models: offered }) =>
             offered.flatMap((model) => {
               const some = lifetimesOf?.(model) ?? [];
-              return some.length < 2 ? [] : [[modelIdOf(provider, model.id), { lifetimes: some }] as const];
+              const speeds = speedsOf?.(model) ?? [];
+              return some.length < 2 && speeds.length < 2
+                ? []
+                : [
+                    [
+                      modelIdOf(provider, model.id),
+                      { ...(some.length < 2 ? {} : { lifetimes: some }), ...(speeds.length < 2 ? {} : { speeds }) },
+                    ] as const,
+                  ];
             }),
           ),
         );
         const own = (yield* ownModels).filter((model) => !spoken.some((other) => other.id === model.id));
         return [...own, ...spoken].map((model): Model =>
-          Object.assign({ facts: NOTHING_KNOWN }, model, { engine: id }, lifetimes.get(model.id) ?? {}),
+          Object.assign({ facts: NOTHING_KNOWN }, model, { engine: id }, choices.get(model.id) ?? {}),
         );
       }),
     );

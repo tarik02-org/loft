@@ -27,7 +27,7 @@ import type { CredentialValue } from "../../../src/credentials/value.ts";
 import { TurnedOff } from "../../../src/equipment/TurnedOff.ts";
 import { Harnesses } from "../../../src/providers/Harnesses.ts";
 import { makeHarnesses } from "../../../src/providers/HarnessesLive.ts";
-import { RepositoryPrograms } from "../../../src/providers/RepositoryPrograms.ts";
+import { type ProgramRelease, RepositoryPrograms } from "../../../src/providers/RepositoryPrograms.ts";
 import { harnessStoreTest } from "../../../src/providers/HarnessStoreTest.ts";
 import { Providers } from "../../../src/providers/Providers.ts";
 import { makeProviders } from "../../../src/providers/ProvidersLive.ts";
@@ -97,7 +97,7 @@ export const makeProvidersHere = () => {
   /** What used which secret, the last use of each. */
   const uses = new Map<string, Use>();
   /** The newest release of each repository, by its address. */
-  const releases = new Map<string, { readonly tag: string; readonly names: ReadonlyArray<string> }>();
+  const releases = new Map<string, ProgramRelease>();
   /** The names of those that are turned off. */
   const off = new Set<string>();
   const turned = Effect.runSync(PubSub.unbounded<void>());

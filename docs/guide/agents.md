@@ -28,6 +28,8 @@ Up to five threads and projects that one agent started work at the same time. Wh
 
 With your next message, an agent hears what you did meanwhile with what it started: a pull request you merged or closed, a project you settled or deleted. That doesn't wake it. The same goes for pull requests and issues that were mentioned in its thread.
 
+An agent can leave a message without waking another thread or waiting for an answer. The other agent reads it as it works, or the next time it goes to work.
+
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
 ## Time
@@ -46,6 +48,8 @@ An agent doesn't have to keep working in order to wait. It can end its turn and 
 - an event of an MCP server.
 
 A line above the message field says what the thread waits for, and its menu ends that. Without such a line, the thread is done or waits for you.
+
+An agent can send its answer back and leave a preview server running for you. You can still stop the command in its thread.
 
 **Events…**, in the thread's menu, lets you add an event yourself. If a thread is woken too often, messages are held back and come together. You can change how often in **Settings → General**.
 

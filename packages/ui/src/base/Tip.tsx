@@ -1,14 +1,14 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { isValidElement, useEffect, useRef, useState } from "react";
+import { isValidElement, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { textOf } from "#/base/nodeText.ts";
-import { closeTips, TIPS } from "#/base/tips.ts";
+import { closeTips, ROW_TIPS, TIPS } from "#/base/tips.ts";
 import type { Said, TipSide } from "#/base/tips.ts";
 import { TooltipPopup } from "#/base/tooltip.tsx";
 
 // Tooltips in place of the browser's `title`, which the system draws: late, white in the dark, and over what is below.
-// All share one, so that there is never a second.
+// The provider lets only one show, whether or not it follows the pointer.
 
 const WAIT_MILLISECONDS = 500;
 
@@ -48,7 +48,14 @@ const besideList = (trigger: Element) => ({
   },
 });
 
-/** The one tooltip. It is there once, around the app. */
+function CloseRowTip() {
+  useEffect(() => {
+    ROW_TIPS.close();
+  }, []);
+  return null;
+}
+
+/** The tips around the app. Only the previews of rows follow the pointer. */
 export function Tips({ children }: { readonly children: ReactNode }) {
   const [trigger, setTrigger] = useState<Element>();
   /** Whether a person goes from one thing to the next. A focus that comes back as something closed asks for nothing. */
@@ -79,26 +86,19 @@ export function Tips({ children }: { readonly children: ReactNode }) {
       document.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, []);
+  const onOpenChange: TooltipPrimitive.Root.Props["onOpenChange"] = (open, details) => {
+    if (open && details.trigger !== undefined) {
+      if (!isDragging.current && maySay(details.trigger) && (details.reason !== "trigger-focus" || isTabbing.current)) {
+        setTrigger(details.trigger);
+      } else {
+        details.cancel();
+      }
+    }
+  };
   return (
     <TooltipPrimitive.Provider delay={WAIT_MILLISECONDS}>
       {children}
-      <TooltipPrimitive.Root
-        handle={TIPS}
-        disableHoverablePopup
-        onOpenChange={(open, details) => {
-          if (open && details.trigger !== undefined) {
-            if (
-              !isDragging.current &&
-              maySay(details.trigger) &&
-              (details.reason !== "trigger-focus" || isTabbing.current)
-            ) {
-              setTrigger(details.trigger);
-            } else {
-              details.cancel();
-            }
-          }
-        }}
-      >
+      <TooltipPrimitive.Root handle={TIPS} disableHoverablePopup onOpenChange={onOpenChange}>
         {({ payload }) => (
           <TooltipPopup
             side={payload?.side ?? "top"}
@@ -107,6 +107,19 @@ export function Tips({ children }: { readonly children: ReactNode }) {
             <div className="whitespace-pre-line">{payload?.says}</div>
           </TooltipPopup>
         )}
+      </TooltipPrimitive.Root>
+      <TooltipPrimitive.Root handle={ROW_TIPS} trackCursorAxis="x" disableHoverablePopup onOpenChange={onOpenChange}>
+        {({ payload }) =>
+          payload?.says === undefined ? (
+            <CloseRowTip />
+          ) : (
+            <Suspense fallback={null}>
+              <TooltipPopup row={trigger} side={payload.side}>
+                {payload.says}
+              </TooltipPopup>
+            </Suspense>
+          )
+        }
       </TooltipPrimitive.Root>
     </TooltipPrimitive.Provider>
   );
@@ -117,6 +130,8 @@ interface TipProps {
   readonly says: ReactNode;
   /** Where nothing is that somebody is about to click. */
   readonly side?: TipSide;
+  /** Follow the pointer along the row without crossing either edge. */
+  readonly fitRow?: boolean;
   /** For rows of a list in a popup: beside all of it, and not over the next row. */
   readonly isBesideList?: boolean;
   /** Only while its text does not fit. What says the same as the text is so without it. */
@@ -126,11 +141,18 @@ interface TipProps {
 }
 
 /** Says something of an element while the pointer or the focus of the keyboard rests on it. Touch has none. */
-export function Tip({ says, side = "top", isBesideList = false, whenCut = false, children }: TipProps) {
+export function Tip({ says, side = "top", fitRow = false, isBesideList = false, whenCut = false, children }: TipProps) {
   const isNothing = says === undefined || says === null || says === "";
   // Screen readers read a text that is cut whole, and need not hear a label twice.
   const isKnown = whenCut || says === children.props["aria-label"] || says === textOf(children).trim();
   const payload: Said = { says, side, isBesideList };
+  if (fitRow) {
+    return (
+      <RowTip payload={payload} disabled={isNothing}>
+        {children}
+      </RowTip>
+    );
+  }
   return (
     <TooltipPrimitive.Trigger
       handle={TIPS}
@@ -140,6 +162,35 @@ export function Tip({ says, side = "top", isBesideList = false, whenCut = false,
       {...{ [SAID]: typeof says === "string" ? says : "", ...(whenCut ? { [CUT]: "" } : {}) }}
       aria-description={typeof says === "string" && !isNothing && !isKnown ? says : undefined}
     />
+  );
+}
+
+function RowTip({
+  payload,
+  disabled,
+  children,
+}: {
+  readonly payload: Said;
+  readonly disabled: boolean;
+  readonly children: TipProps["children"];
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <>
+      <TooltipPrimitive.Trigger
+        handle={ROW_TIPS}
+        payload={payload}
+        disabled={disabled}
+        render={children}
+        onPointerEnter={({ pointerType }) => setHovered(pointerType === "mouse")}
+        onPointerLeave={() => setHovered(false)}
+      />
+      {hovered && !disabled && (
+        <Suspense fallback={null}>
+          <div hidden>{payload.says}</div>
+        </Suspense>
+      )}
+    </>
   );
 }
 

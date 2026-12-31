@@ -62,7 +62,7 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
 
   const shown = (one: Known): Updatable => {
     const id = idOf(one);
-    const { name, at = null, version, newer = null, isUntested, place = null, update, problem } = one.thing;
+    const { name, at = null, version, newer = null, notes, isUntested, place = null, update, problem } = one.thing;
     const before = failed.get(id);
     return {
       id,
@@ -71,6 +71,7 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
       at,
       version,
       newer,
+      ...(newer === null || notes === undefined || notes.changes.trim() === "" ? {} : { notes }),
       ...(isUntested === undefined ? {} : { isUntested }),
       place,
       way: typeof update === "function" ? { _tag: "Press" } : update,

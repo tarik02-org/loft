@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import type { Server } from "./address.ts";
-import { ADDRESS_ARGUMENT, SERVER_ARGUMENT } from "./channels.ts";
+import { ADDRESS_ARGUMENT, LOCAL_ARGUMENT, SERVER_ARGUMENT } from "./channels.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import { ElectronWindow, WindowEvent } from "./electron/ElectronWindow.ts";
@@ -75,7 +75,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
   ): Effect.fn.Return<void> {
     const origin = yield* servers.prepare(server);
     const address = destinationOf(asked, server) === "app" ? `${origin}${asked.slice(server.length)}` : asked;
-    const { place, frameless } = yield* kept.now;
+    const { place, frameless, local } = yield* kept.now;
     const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
     const isFirst = (yield* apps.all).length === 0;
     const isOfApp = isApp(address);
@@ -95,7 +95,11 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       minHeight: 320,
       isFrameless,
       preload: "appPreload",
-      args: [`${SERVER_ARGUMENT}${origin}`, `${ADDRESS_ARGUMENT}${server}`],
+      args: [
+        `${SERVER_ARGUMENT}${origin}`,
+        `${ADDRESS_ARGUMENT}${server}`,
+        ...(server === local ? [LOCAL_ARGUMENT] : []),
+      ],
       mayGo: (to) => whereTo(to, { server, origin }) === "app",
       beforeLeaving: (at) => questionBefore(at, origin),
       isOnlyHidden: () => contents !== undefined && notices.areWanted() && apps.isOnlyOfApp(contents),

@@ -1,6 +1,8 @@
 import { CheckIcon, SquareIcon, XIcon } from "lucide-react";
 import { useContext } from "react";
 
+import { Badge } from "@loft/ui/badge";
+import { pluginCallOf } from "@loft/client/timeline/pluginCalls";
 import { Spinner } from "@loft/ui/spinner";
 import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
@@ -18,9 +20,26 @@ const CALL_ICONS = { running: undefined, done: CheckIcon, failed: XIcon, stopped
 
 export function ScriptDetails({ content }: { readonly content: Call }) {
   const { hasEnvironments, openTerminal } = useContext(TimelineContext);
+  const { name } = content.call;
+  const badges = pluginCallOf(name)?.looks.scripts?.[name]?.(content.call) ?? [];
   const output = answerOf(content).trimEnd();
   return (
     <div className="my-1 overflow-hidden rounded-lg border border-border bg-code text-(length:--font-size-code,var(--text-xs)) select-text">
+      {badges.length > 0 && (
+        <div className="flex flex-wrap gap-1 bg-foreground/5 px-3 pt-1.5">
+          {badges.map((badge) => (
+            <Badge
+              key={badge}
+              data-find=""
+              variant="secondary"
+              size="sm"
+              className="h-auto max-w-full py-0.5 wrap-anywhere whitespace-normal sm:h-auto"
+            >
+              {badge}
+            </Badge>
+          ))}
+        </div>
+      )}
       <div className="flex bg-foreground/5 px-3 py-1.5">
         <CollapsibleCommand of={content} code={(textIn(content.call, "code") ?? "").trim()} language="javascript" />
       </div>

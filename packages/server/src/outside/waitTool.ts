@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { canWake } from "../history/throttled.ts";
 import { makeIsAtWork } from "../agent/atWork.ts";
 import { Answer } from "../agent/waitForThreads.ts";
 import type { Outsider } from "../auth/Auth.ts";
@@ -67,7 +68,7 @@ export const makeWaitTool = Effect.gen(function* () {
           }
           const about = { thread: link, title: thread.title };
           // What was just written may wait there, as a thread is woken only so often.
-          const isWaiting = (yield* threads.pending(id)).some(({ isHeld }) => !isHeld);
+          const isWaiting = (yield* threads.pending(id)).some(({ isHeld, message }) => !isHeld && canWake(message));
           if (isWaiting || (yield* isAtWork(thread))) {
             return { ...about, state: "working" as const, text: "" };
           }

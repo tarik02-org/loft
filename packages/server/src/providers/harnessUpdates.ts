@@ -12,7 +12,7 @@ import * as Fnv1a from "effect/encoding/Fnv1a";
 
 import type { HarnessStore, StoredHarness } from "./HarnessStore.ts";
 import { versionOf } from "./releaseFiles.ts";
-import type { RepositoryPrograms } from "./RepositoryPrograms.ts";
+import type { ProgramRelease, RepositoryPrograms } from "./RepositoryPrograms.ts";
 
 /** One whose program Loft has installed, for which its maker may have a newer version. */
 export interface HarnessUpdate {
@@ -22,6 +22,7 @@ export interface HarnessUpdate {
   readonly at: string;
   readonly version: string;
   readonly newer: string | undefined;
+  readonly notes: ProgramRelease["notes"];
   readonly engine: EngineId;
   readonly update: (tell: TellStep) => Effect.Effect<void, UpdateFailed>;
 }
@@ -81,9 +82,9 @@ export const makeHarnessUpdates = ({
   readonly environments: Effect.Effect<ReadonlyArray<Environment>>;
   readonly changed: Effect.Effect<void>;
 }) => {
-  const newest = new Map<HarnessKindId, string>();
+  const newest = new Map<HarnessKindId, Pick<ProgramRelease, "tag" | "notes">>();
   /** By the name of the harness: what the newest release of its repository calls itself. */
-  const released = new Map<string, string>();
+  const released = new Map<string, ProgramRelease>();
   /** Those whose newer one is only tried: nobody asks the one before meanwhile, which would tidy that away. */
   const trying = new Set<string>();
 
@@ -136,7 +137,8 @@ export const makeHarnessUpdates = ({
         }
         const isReleased = one.repository !== null && one.chosen !== null;
         const version = isReleased ? versionOf(one.chosen) : one.state.version;
-        const chosen = isReleased ? released.get(one.name) : newest.get(program.id);
+        const release = isReleased ? released.get(one.name) : newest.get(program.id);
+        const chosen = release?.tag;
         const last = chosen === undefined || !isReleased ? chosen : versionOf(chosen);
         const isNewer =
           last !== undefined &&
@@ -149,6 +151,7 @@ export const makeHarnessUpdates = ({
             at: environment.name,
             version,
             newer,
+            notes: isNewer ? release?.notes : undefined,
             engine,
             update:
               newer === undefined || chosen === undefined
@@ -170,7 +173,7 @@ export const makeHarnessUpdates = ({
           repository === null
             ? Effect.void
             : repositories.newest(repository).pipe(
-                Effect.tap(({ tag }) => Effect.sync(() => released.set(name, tag))),
+                Effect.tap((release) => Effect.sync(() => released.set(name, release))),
                 Effect.catchTag(["NotFound", "Rejected"], unknown(name)),
               ),
         { concurrency: 4, discard: true },
@@ -181,7 +184,7 @@ export const makeHarnessUpdates = ({
           ask === undefined
             ? Effect.void
             : ask.pipe(
-                Effect.tap((version) => Effect.sync(() => newest.set(id, version))),
+                Effect.tap((one) => Effect.sync(() => newest.set(id, typeof one === "string" ? { tag: one } : one))),
                 Effect.catchTag("SetupFailed", unknown(name)),
               ),
         { concurrency: "unbounded", discard: true },

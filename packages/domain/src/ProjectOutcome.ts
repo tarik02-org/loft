@@ -23,6 +23,8 @@ export const Outcome = Schema.Union([
    */
   Schema.TaggedStruct("NotYet", {
     ...about,
+    /** The sandbox to check once nothing else holds the project. */
+    uncheckedSandbox: Schema.optionalKey(Schema.String),
     isPlanned: Schema.optionalKey(Schema.Boolean),
     /** Other projects that keep what it is about, too. It only counts once all of these are settled: `countingOf`. */
     usedBy: Schema.optionalKey(Schema.Array(ProjectId)),

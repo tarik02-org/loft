@@ -125,7 +125,7 @@ export const makeThreadServers = Effect.fn("makeThreadServers")(function* ({
     changing: (give: (offer: typeof known) => Effect.Effect<unknown>) =>
       Effect.forever(Effect.andThen(Queue.take(news), give(known))),
     /** From what is known, for calls that go on after a restart: they cannot wait for a server that may be down. */
-    remembered: Effect.map(known, ({ toolsets }) => toolsets),
+    known,
     /** For the next message. A server that is slow or down holds nobody up, and the agent is told. */
     offer: offerOf(
       Effect.fnUntraced(function* (server) {

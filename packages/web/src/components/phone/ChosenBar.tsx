@@ -1,7 +1,6 @@
 import { membersOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
 import { useReadThreads } from "@loft/client/queries/threads";
-import type { Thread } from "@loft/domain/Thread";
 import { cn } from "@loft/ui/utils";
 import { AlarmClockIcon, CircleCheckIcon, FolderInputIcon, MailOpenIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -37,21 +36,18 @@ interface ChosenBarProps {
   readonly chosen: ReadonlyArray<Branch>;
   /** Those of them that are inside of no other. */
   readonly outermost: ReadonlyArray<Branch>;
-  /** Single threads of projects that are not chosen. */
-  readonly threads: ReadonlyArray<Thread>;
   readonly onDone: () => void;
 }
 
 /** In the place of the bar while several are chosen: what can be done to all of them. */
-export function ChosenBar({ chosen, outermost, threads, onDone }: ChosenBarProps) {
+export function ChosenBar({ chosen, outermost, onDone }: ChosenBarProps) {
   const { settle, snooze } = usePhoneList();
   const read = useReadThreads();
   const ask = useAsk();
   const remove = useDelete();
   const projects = outermost.map(({ project }) => project);
-  /** Only whole projects can be out of the way for a time, be moved and be deleted. */
-  const isForProjects = projects.length > 0 && threads.length === 0;
-  const unread = [...chosen.flatMap(membersOf), ...threads].flatMap((one) => (one.unread ? [one.id] : []));
+  const isNone = projects.length === 0;
+  const unread = chosen.flatMap(membersOf).flatMap((one) => (one.unread ? [one.id] : []));
   return (
     <div className="absolute inset-x-0 bottom-0 z-40 bg-linear-to-t from-background from-40% to-transparent px-4 pt-10 pb-[max(var(--safe-bottom),--spacing(4))]">
       <div
@@ -61,9 +57,9 @@ export function ChosenBar({ chosen, outermost, threads, onDone }: ChosenBarProps
       >
         <Act
           label="Settle"
-          isDisabled={projects.length + threads.length === 0}
+          isDisabled={isNone}
           onPress={() => {
-            settle(outermost, true, threads);
+            settle(outermost, true);
             onDone();
           }}
         >
@@ -71,7 +67,7 @@ export function ChosenBar({ chosen, outermost, threads, onDone }: ChosenBarProps
         </Act>
         <Act
           label="Snooze"
-          isDisabled={!isForProjects}
+          isDisabled={isNone}
           onPress={() => {
             snooze(projects);
           }}
@@ -90,7 +86,7 @@ export function ChosenBar({ chosen, outermost, threads, onDone }: ChosenBarProps
         </Act>
         <Act
           label="Move"
-          isDisabled={!isForProjects}
+          isDisabled={isNone}
           onPress={() => {
             ask({ kind: "move", projects, onDone });
           }}
@@ -100,7 +96,7 @@ export function ChosenBar({ chosen, outermost, threads, onDone }: ChosenBarProps
         <Act
           label="Delete"
           isDestructive
-          isDisabled={!isForProjects}
+          isDisabled={isNone}
           onPress={() => {
             remove(projects, onDone);
           }}

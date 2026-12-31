@@ -1,5 +1,6 @@
 import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
 import { COMPACT_PERCENT, COMPACT_TOKENS, LONGEST_PURPOSE, MAX_STEPS, USUAL_PERCENT } from "@loft/domain/Profile";
+import { speedFor } from "@loft/domain/Model";
 import { enginesFor } from "@loft/domain/whoRuns";
 import * as Plural from "@loft/utils/Plural";
 import { Button } from "@loft/ui/button";
@@ -15,14 +16,14 @@ import { useModels, useProfiles } from "@loft/client/queries/lists";
 import { useSettingsFor } from "@loft/client/queries/together";
 import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
 import { useHandoverWays } from "@loft/client/queries/handover";
-import { EFFORTS } from "@loft/client/models/efforts";
+import { EFFORTS, SPEEDS } from "@loft/client/models/efforts";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { thingsOf } from "#/components/frame/page.ts";
 import { FormerOptions, OptionsForm } from "#/components/settings/profiles/OptionsForm.tsx";
-import { firstOffered, offeredBy } from "@loft/client/models/modelChoice";
+import { firstOffered, modelFor, offeredBy } from "@loft/client/models/modelChoice";
 import type { ModelChoice } from "@loft/client/models/modelChoice";
 import { fieldsOf } from "@loft/client/models/engineOptions";
 import { allTokens } from "@loft/domain/usageWords";
@@ -50,10 +51,13 @@ function Profiles() {
       things={profiles}
       keyOf={({ id }) => id}
       nameOf={({ name }) => name}
-      detail={({ engine, model, effort, compactAt, maxSteps, options }) =>
-        [
-          models.find(({ id }) => id === model)?.name ?? `${model} (not available)`,
+      detail={({ engine, model, effort, speed, compactAt, maxSteps, options }) => {
+        const current = modelFor(models, model, engine);
+        const shown = speedFor(current, speed);
+        return [
+          current?.name ?? `${model} (not available)`,
           ...(effort === null ? [] : [EFFORTS[effort]]),
+          ...(shown === "normal" ? [] : [SPEEDS[shown]]),
           // Before anybody has said which there are, none is turned off.
           engines.find(({ id }) => id === engine)?.name ?? (engines.length === 0 ? "" : `${engine} (turned off)`),
           compactLabel(compactAt),
@@ -61,8 +65,8 @@ function Profiles() {
           ...(Object.keys(options).length === 0 ? [] : [Plural.count(Object.keys(options).length, "option")]),
         ]
           .filter((part) => part !== "")
-          .join(" · ")
-      }
+          .join(" · ");
+      }}
       warning={() => "Threads that use it keep their current settings. Settings that name it will have no effect."}
       dialog={(profile, onClose) => <ProfileDialog profile={profile} onClose={onClose} />}
       removes="Delete"
@@ -75,7 +79,7 @@ export const profilesPage: OwnPage = {
   name: "profiles",
   title: "Profiles",
   icon: SlidersHorizontalIcon,
-  words: "model harness engine effort thinking compact context steps options preset",
+  words: "model harness engine effort thinking speed fast ultrafast compact context steps options preset",
   Things: thingsOf(useProfiles, (profiles) =>
     profiles.map(({ id, name, model }) => ({ key: id, title: name, detail: model })),
   ),
@@ -105,7 +109,12 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const [choice, setChoice] = useState<ModelChoice | undefined>(() =>
     profile === undefined
       ? firstOffered(offered, [models[0] && { model: models[0].id, effort: null }])
-      : { model: profile.model, engine: profile.engine, effort: profile.effort },
+      : {
+          model: profile.model,
+          engine: profile.engine,
+          effort: profile.effort,
+          ...(profile.speed === undefined ? {} : { speed: profile.speed }),
+        },
   );
   const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
   const ways = useHandoverWays();
@@ -153,6 +162,7 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           engine: engineId,
           model: choice.model,
           effort: choice.effort,
+          ...(choice.speed === undefined ? {} : { speed: choice.speed }),
           compactAt: compactAtIn(form),
           maxSteps: steps === "" ? null : Number(steps),
           ...(handover === "" ? {} : { handover }),

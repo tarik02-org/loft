@@ -12,11 +12,14 @@ import type { OlderInProject, Thread, ThreadState } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 
+import { StoredSpeed } from "./StoredSpeed.ts";
+
 /** What works in a thread, and how. */
 export const ThreadChoice = Schema.Struct({
   model: ModelId,
   engine: Schema.NullOr(EngineId),
   effort: Schema.NullOr(Effort),
+  speed: StoredSpeed,
   context: Schema.NullOr(Schema.Int),
   cache: Schema.NullOr(Schema.Int),
   profileId: Schema.NullOr(ProfileId),
@@ -205,7 +208,7 @@ export class ThreadStore extends Context.Service<
     /** Has all of a profile work as it says now. */
     readonly followProfile: (
       id: ProfileId,
-      choice: Pick<ThreadChoice, "model" | "engine" | "effort"> & { readonly setup: Setup },
+      choice: Pick<ThreadChoice, "model" | "engine" | "effort" | "speed"> & { readonly setup: Setup },
     ) => Stored<void>;
     readonly setHandover: (id: ThreadId, handover: HandoverChoice | null) => Stored<void>;
     /** Says that something happened in it, to all who look at threads. */

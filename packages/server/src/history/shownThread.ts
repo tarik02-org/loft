@@ -40,6 +40,7 @@ const shownInstead = ({ choice: { model, engine, setup }, why, until }: KeptInst
 });
 export const shownOf = ({
   profile,
+  speed = "normal",
   context,
   cache,
   held,
@@ -62,6 +63,7 @@ export const shownOf = ({
 }: typeof ThreadRow.Type): Thread => ({
   ...thread,
   ...(profile === null ? {} : { profile }),
+  ...(speed === "normal" ? {} : { speed }),
   ...(context === null ? {} : { context }),
   ...(cache === null ? {} : { cache }),
   ...(held === 0 ? {} : { held }),

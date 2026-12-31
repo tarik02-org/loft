@@ -25,10 +25,10 @@ export const makeOwnerPassword = Effect.fn("makeOwnerPassword")(function* () {
   const check = Effect.fnUntraced(function* (password: string, { address }: Visitor) {
     yield* attempts.take(address, yield* store.isSignedInAt(address));
     const hash = yield* store.password;
-    if (
-      hash === undefined ||
-      !(yield* hashing.withPermit(passwords.verify(typed(password), hash)).pipe(Effect.orDie))
-    ) {
+    if (hash === undefined) {
+      return yield* new Domain.SignInRefused({ reason: "NoPassword" });
+    }
+    if (!(yield* hashing.withPermit(passwords.verify(typed(password), hash)).pipe(Effect.orDie))) {
       return yield* new Domain.SignInRefused({ reason: "Password" });
     }
     yield* attempts.forgive(address);

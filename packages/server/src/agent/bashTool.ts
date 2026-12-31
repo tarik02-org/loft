@@ -18,7 +18,7 @@ import type { makeThreadCredentials } from "./threadCredentials.ts";
 const COMMANDS_AT_ONCE = 16;
 
 /** That its agent goes on at once. In a script, it is the script that goes on beside the agent. */
-const isInBackground = Schema.is(Schema.Struct({ background: Schema.Literal(true) }));
+export const isBackgroundCommand = Schema.is(Schema.Struct({ background: Schema.Literal(true) }));
 
 interface BashOptions extends Pick<Effect.Success<ReturnType<typeof makeThreadCredentials>>, "commitsFor" | "give"> {
   /** The place that a call names. */
@@ -102,9 +102,9 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
     // Its terminal outlives the server, so the call goes on with it. In a project it is not run a second time.
     resumable: true,
     leavable: true,
-    inBackground: isInBackground,
+    inBackground: isBackgroundCommand,
     run: Effect.fnUntraced(function* (
-      { at, command, cwd, shell, timeout, interactive = false, silent = false, credentials = {} },
+      { at, command, cwd, shell, timeout, interactive = false, background = false, silent = false, credentials = {} },
       call,
     ) {
       if (command.includes("\0")) {
@@ -132,7 +132,20 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       const end = yield* Semaphore.withPermits(
         commands,
         1,
-      )(place.run({ command, cwd, shell, timeoutSeconds: timeout, isInteractive: interactive, given }, call)).pipe(
+      )(
+        place.run(
+          {
+            command,
+            cwd,
+            shell,
+            timeoutSeconds: timeout,
+            isInteractive: interactive,
+            isStand: background && silent,
+            given,
+          },
+          call,
+        ),
+      ).pipe(
         Effect.provideService(
           Tool.CallSilences,
           (silence) => (quiet) =>

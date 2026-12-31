@@ -44,6 +44,7 @@ import { makeMachineQueue } from "./machineQueue.ts";
 import type { StillWaits } from "./machineQueue.ts";
 import { isTooMuch, makeRenewing } from "./renewing.ts";
 import { makeResizing } from "./resizing.ts";
+import { makeRestOnSettle } from "./restOnSettle.ts";
 import { restOf } from "./retention.ts";
 import { checkRoom } from "./room.ts";
 import { MachineTemplates } from "./MachineTemplates.ts";
@@ -410,7 +411,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       const all = yield* providers.all;
       const off = new Set((yield* providers.off).map(({ id }) => id));
       const alive = yield* records.alive;
-      const looked = alive.filter((record) => record.checkouts !== null).map(({ id }) => id);
+      const looked = alive.filter((record) => record.state !== "hot" && record.checkouts !== null).map(({ id }) => id);
       const places = Map.groupBy(yield* ask(checkouts.at(looked)), ({ environmentId }) => environmentId);
       const list = Effect.forEach(
         alive,
@@ -437,7 +438,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             ...(state === "archived" && record.archivedEarly ? { isEarly: true as const } : {}),
             next: yield* limits.nextFor(record),
             ...(record.queued === null ? {} : { queued: { to: record.queued.to, refused: record.queued.refused } }),
-            ...(record.checkouts === null
+            ...(record.checkouts === null || state === "hot"
               ? {}
               : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
             ...(takes === undefined ? {} : { takes }),
@@ -515,6 +516,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return (
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
+    }),
+    ...(yield* makeRestOnSettle(holds, keeper)),
+    watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
+      const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
+      if (record !== undefined) {
+        const { longestRunHours } = yield* limits.settingsOf(record);
+        yield* holds.hold(environment.id, Duration.hours(longestRunHours), projectId);
+      }
     }),
     touch: holds.touch,
     slept: (environment) =>

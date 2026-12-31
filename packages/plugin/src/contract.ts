@@ -93,7 +93,7 @@ export const CONTRACT = {
   /** What runs agents, and what a tool is. */
   engine: ["Engine", "Tool"],
   /** For a plugin that is a server of tools, or talks to one. */
-  mcp: ["connect", "McpContent"],
+  mcp: ["connect", "McpContent", "modelSchema", "toolSlug"],
   /** What is drawn as the app draws it. */
   ui: [
     "anchor",
@@ -179,6 +179,7 @@ export const CONTRACT = {
   utils: [
     "adapters/NodePortSocket",
     "ByteSource",
+    "ChildProcessUtils",
     "Elapsed",
     "ErrorText",
     "Excerpt",

@@ -1,4 +1,5 @@
 import { asked, orDieAway } from "@loft/database/Store";
+import type { EnvironmentId } from "@loft/domain/Environment";
 import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { keepLooking } from "@loft/utils/keepLooking";
@@ -10,7 +11,7 @@ import * as Stream from "effect/Stream";
 
 import { Changes } from "../changes/Changes.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
-import { MachineRecords } from "../environments/MachineRecords.ts";
+import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import { makeMachineComparing } from "./machineComparing.ts";
@@ -63,7 +64,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
       const next = nextOf(one);
       return next !== null && next.at <= now ? next.state : undefined;
     };
-    if (dueOf(record) === undefined) {
+    if (dueOf(record) === undefined || (record.state === "hot" && (yield* holds.inTurn(record.id, now)))) {
       return;
     }
     yield* records.change(record.id, (latest) => {
@@ -73,6 +74,30 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
       const due = isAsRead ? dueOf(latest) : undefined;
       return due === undefined ? undefined : { ...AFRESH, wanted: due };
     });
+  });
+
+  const check = Effect.fnUntraced(function* (record: MachineRecord) {
+    const { id, ref, lastActiveAt } = record;
+    if (
+      !isAwake(record) ||
+      record.checkouts !== null ||
+      ref === null ||
+      holds.isInUse(id, yield* Clock.currentTimeMillis)
+    ) {
+      return;
+    }
+    const provider = (yield* providers.all).find((one) => one.id === record.spec.provider);
+    if (provider === undefined || provider.away !== undefined) {
+      return;
+    }
+    holds.beforeCheck(id);
+    const left = yield* steps.check(record, provider, ref);
+    // Even an unsuccessful look counts as an attempt. Missing paths still hold the project.
+    yield* records.change(id, (latest) =>
+      isAwake(latest) && latest.lastActiveAt === lastActiveAt && latest.checkouts === null
+        ? { checkouts: left ?? [] }
+        : undefined,
+    );
   });
 
   const round = Effect.gen(function* () {
@@ -155,6 +180,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     takenBy: comparing.takenBy,
     queuePace: room.queuePace,
     alone: work.alone,
+    checkOnSettle: (id: EnvironmentId) => work.alone(id, check).pipe(Effect.ensuring(stir)),
   };
 });
 export type MachineKeeper = Effect.Success<ReturnType<typeof makeMachineKeeper>>;

@@ -16,7 +16,8 @@ One name for each thing, in the app, its messages, the command line and the docs
 ## Where work is kept
 
 - **Thread**: one conversation with an **agent**. _Avoid_: conversation, chat, session
-- **Project**: **threads**, files and settings that belong together; it can be inside another one. _Avoid_: workspace, place
+- **Project**: several **threads** with their files and settings, which belong together; it can be inside another one. A **thread** that is alone in its own is only called a thread, until it gets a second one beside it. _Avoid_: workspace, place
+- **Row**: one place to work in, in the sidebar: a **project**, or a **thread** that is alone in its own. The **threads** of a **project** are inside it, and have no rows. _Avoid_: item, entry
 - **Zone**: a boundary around **projects**: a **thread** reaches only what is in its own. _Avoid_: workspace, space
 - **All zones**, **Only**: where something may be used. All has new **zones** too, and can have exceptions ("All but Work"). _Avoid_: everywhere, global
 - **Chat**: a channel, group or direct message in a service such as Slack, and never a **thread**. _Avoid_: conversation, place
@@ -74,8 +75,8 @@ One name for each thing, in the app, its messages, the command line and the docs
 
 ## What you do
 
-- **Settle**: say that you are done with a **project** or a **thread**. It is then **settled**: out of the list, and back when something happens there. Both also settle by themselves, once their work is done or after some days, unless you choose "Keep open", or "Do not settle" for a project. _Avoid_: archive, done, close
-- **Snooze**: hide a **project** until a time that you choose. _Avoid_: hide, mute
+- **Settle**: say that you are done with a **project** or a **thread**. It is then **settled**: out of the list, and back when something happens there. Both also settle by themselves, once their work is done or after some days, unless you choose "Keep open", or "Do not settle" for a row. _Avoid_: archive, done, close
+- **Snooze**: hide a **row** until a time that you choose. _Avoid_: hide, mute
 - **Mute**: get no notifications of a **thread**. _Avoid_: quiet
 - **Close**: take a tab off the screen, and nothing else: its **thread** stays open. _Avoid_: end, settle
 - **Reopen**: bring back what is **settled**. _Avoid_: restore, unsettle

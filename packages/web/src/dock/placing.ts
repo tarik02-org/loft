@@ -143,14 +143,7 @@ export function placeBack(
     dock.api.getPanel(beside)?.group ?? (same !== undefined && areaIn(dock, same) === area ? same : undefined);
   return there === undefined
     ? place(dock, tab, { press: "keep" })
-    : put(dock, tab, {
-        at: { group: there.id, index: Math.min(index, there.panels.length) },
-        instead: undefined,
-        isPreview: false,
-        isInFront: true,
-        isShown: false,
-        isMarked: false,
-      });
+    : placeAt(dock, tab, { group: there.id, index: Math.min(index, there.panels.length) });
 }
 
 /** Opens a tab in a new group at the side or the bottom, whatever its kind says. */
@@ -181,10 +174,10 @@ export function offer(dock: Arranging, tab: NewTab): void {
   }
 }
 
-/** Opens a tab beside the group that the person is in, as they say it. */
-export const placeBeside = (dock: Arranging, tab: NewTab, direction: "right" | "below"): IDockviewPanel =>
+/** Opens or moves a tab where the person puts it. */
+export const placeAt = (dock: Arranging, tab: NewTab, at: At | undefined): IDockviewPanel =>
   put(dock, tab, {
-    at: { beside: dock.api.activeGroup?.id, direction },
+    at,
     instead: undefined,
     isPreview: false,
     isInFront: true,

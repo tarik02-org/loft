@@ -295,6 +295,7 @@ export const SENT_AGAIN = {
   "turnedOff.list": "read",
   "turnedOff.set": "same",
   "updates.check": "same",
+  "updates.restart": "same",
   "updates.goBack": "same",
   "updates.list": "read",
   "updates.say": "same",

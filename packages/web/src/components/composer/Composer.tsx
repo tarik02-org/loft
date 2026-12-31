@@ -46,6 +46,7 @@ import { PanelContext, useConversation, useFocusWhenShown, useInFront } from "#/
 import { draggedMention, TabMentionContext, TAKES_TABS } from "#/dock/tabMentions.ts";
 import { SendButton } from "@loft/ui/SendButton";
 import type { GoingOn } from "@loft/ui/SendButton";
+import { isTypedOnScreen } from "@loft/ui/screenKeyboard";
 import { bringsKeyboard, useIsPhone, useIsSideways } from "@loft/ui/useIsPhone";
 import { StashButton } from "#/components/composer/StashList.tsx";
 import { useTickets } from "#/components/environments/useTickets.ts";
@@ -263,6 +264,10 @@ export function Composer({
     leave: (empty) => {
       const lifted = lift(body.current);
       const height = body.current?.offsetHeight ?? 0;
+      // The comment goes with the message. The next key may come before the next frame.
+      if (!isTypedOnScreen() && cited.current?.hasFocus()) {
+        editor.current?.focusNow();
+      }
       empty();
       window.requestAnimationFrame(() => {
         if (body.current !== null && body.current.offsetHeight !== height) {

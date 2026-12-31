@@ -8,7 +8,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `TabKinds`                                                          | a kind of tab                                                            |
 | `Entries`                                                           | something to do in the menu of a project, thread, message, file or place |
 | `Commands`                                                          | a command with keys, and a `/word`                                       |
-| `Blocks`                                                            | something drawn beside a thread, on a project's page or over the app     |
+| `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
 | `Connections`                                                       | an account or server, under **Connections** in Settings                  |
@@ -78,7 +78,7 @@ function LaunchesWaiting({ children }: ComponentProps<WaitingCount>) {
 
 - **`Count`** of a page draws a number beside it in the list of the settings, too, for what waits for the person there.
 - **A setting for each zone and project** is one of `PlaceOptions`. Loft resolves it like all others, and your server half reads it with `option` of `Projects`.
-- **A section on a project's page** is a block `at: "project"`.
+- **A section in Project settings → Work** is a block `at: "project"` after Events, or `at: "project.byItself"` before it.
 - **A row beside a thread** is a `GlanceRow` in a block `at: "glance"`. With `onCarry={carrying(mention)}` from `@loft/plugin/kit/carried` it can be dragged into a message, for a kind that you have in `Mentions`.
 
 ## Tabs
@@ -185,9 +185,11 @@ Without them, an item shows its plain text and a call the name of its tool.
 | `push`, `pull`, `service`                  | changes something in another service                     |
 | `loft`, `wait`, `server`                   | is about Loft itself, waits, or calls an MCP server      |
 
+For a tool whose `code` is JavaScript, `scripts` maps its name to a function of the call. The strings it returns appear as badges above the code, as the tab and browser do for Aperture.
+
 If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 
-A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab.
+A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab. `CallPreview` is drawn on demand when the pointer rests anywhere on the row.
 
 ## Mentions
 

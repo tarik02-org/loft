@@ -92,7 +92,15 @@ export function outcomesOf({ pulls, checkouts, nameOf }: Known): ReadonlyArray<O
       const usedBy = [...there].filter((id) => id !== projectId);
       return because === undefined
         ? []
-        : [{ _tag: "NotYet", projectId, because, ...(usedBy.length === 0 ? {} : { usedBy }) }];
+        : [
+            {
+              _tag: "NotYet",
+              projectId,
+              because,
+              ...(one.left === undefined ? { uncheckedSandbox: one.environment } : {}),
+              ...(usedBy.length === 0 ? {} : { usedBy }),
+            },
+          ];
     });
     const each = [...new Map(left.map((one) => [JsonText.of(one), one])).values()];
     return [

@@ -370,3 +370,25 @@ it.live("asks an overloaded provider again, as often as is said", () =>
     expect(apis.asked).toHaveLength(4);
   }),
 );
+
+it.live("asks for Fast on both OpenAI protocols and Ultrafast only on Responses", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    for (const protocol of PROTOCOLS) {
+      for (const speed of ["normal", "fast", "ultrafast"] as const) {
+        const { say } = yield* talk(protocol, { speed });
+        yield* say("hello");
+      }
+    }
+    const none = [undefined, undefined, undefined];
+    const tiers = [undefined, "priority", "ultrafast"];
+    expect(apis.asked.map(({ body }) => body["service_tier"])).toEqual([
+      ...none,
+      ...tiers,
+      undefined,
+      "priority",
+      undefined,
+      ...none,
+    ]);
+  }),
+);

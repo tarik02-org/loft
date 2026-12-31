@@ -1,5 +1,5 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
-import type { ModelId, Effort } from "@loft/domain/Model";
+import type { ModelId, Effort, Speed } from "@loft/domain/Model";
 import type { Setup } from "@loft/domain/Profile";
 import type * as Thread from "@loft/domain/Thread";
 import type { OpenOptions } from "@loft/engine/Engine";
@@ -53,7 +53,12 @@ export class EngineSessions extends Context.Service<
     /** Says in the thread what was changed since the last message. */
     readonly choose: (
       sessionId: EngineSessionId,
-      choice: { readonly model: ModelId; readonly effort: Effort | null; readonly setup: Setup | null },
+      choice: {
+        readonly model: ModelId;
+        readonly effort: Effort | null;
+        readonly speed?: Speed;
+        readonly setup: Setup | null;
+      },
     ) => Effect.Effect<void>;
     /** What plugins put into the thread that the session was not told of, as its agent reads it; nothing without any. */
     readonly untold: (sessionId: EngineSessionId) => Effect.Effect<Untold | undefined>;

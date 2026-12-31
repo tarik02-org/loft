@@ -2,10 +2,15 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
-import { BESIDE, FromServer, GiveOver, NOT_ALONE } from "../site/launching.ts";
+import { isOwnBuild } from "@loft/domain/Update";
+import { BESIDE, FromServer, GiveOver, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
+import { BESIDE_ANOTHER, TO_CLOSE } from "../stopPatience.ts";
+import type { Desk, Wanted } from "./desk.ts";
 import type { Version, Versions } from "./versions.ts";
 
 /** So long a version may take until it answers. */
@@ -38,7 +43,7 @@ interface Server {
 /** Of one that runs: that it has ended, that another one is wanted, that it has lasted for long enough, or is alone. */
 type News =
   | { readonly code: number }
-  | { readonly name: string }
+  | { readonly wants: Wanted }
   | { readonly hasLasted: true }
   | { readonly isAlone: true };
 
@@ -58,14 +63,16 @@ export const launching = Effect.fn("launching")(function* ({
   start,
   versions,
   signals,
+  desk: { wanted, waiting, now: shown },
+  onLasted = () => Effect.void,
 }: {
   readonly start: StartServer;
   readonly versions: Versions;
   readonly signals: Queue.Dequeue<Signal>;
+  readonly desk: Desk;
+  /** Does something once a version has lasted, and is what is started from now on. */
+  readonly onLasted?: (version: Version) => Effect.Effect<void>;
 }) {
-  const wanted = yield* Queue.unbounded<string>();
-  /** Those of them that nobody has started yet. */
-  const waiting = new Set<string>();
   const running = new Set<Server>();
 
   const launchOne = (version: Version, isBeside: boolean) =>
@@ -74,7 +81,7 @@ export const launching = Effect.fn("launching")(function* ({
       const ended = Deferred.makeUnsafe<number>();
       const { tell, kill, log } = start(
         version.file,
-        { ...version.env, [BESIDE]: String(isBeside) },
+        { ...version.env, [BESIDE]: String(isBeside), [RESTARTABLE]: "true" },
         {
           hear: (message) => {
             if (!isFromServer(message)) {
@@ -84,7 +91,7 @@ export const launching = Effect.fn("launching")(function* ({
               Deferred.doneUnsafe(well, Effect.void);
             } else {
               waiting.add(message.version);
-              Queue.offerUnsafe(wanted, message.version);
+              Queue.offerUnsafe(wanted, { name: message.version, onlyIfNewer: false, from: server });
             }
           },
           end: (code) => {
@@ -113,6 +120,18 @@ export const launching = Effect.fn("launching")(function* ({
     yield* versions.failed(server.version, why, yield* server.log);
   });
 
+  const endOld = Effect.fnUntraced(function* (server: Server) {
+    const ended = Deferred.await(server.ended);
+    if (Option.isSome(yield* Effect.timeoutOption(ended, Duration.sum(BESIDE_ANOTHER, TO_CLOSE)))) {
+      return;
+    }
+    yield* Effect.logWarning(`Loft ${server.version.name} did not end after giving over`);
+    server.kill("SIGTERM");
+    if (Option.isNone(yield* Effect.timeoutOption(ended, "10 seconds"))) {
+      server.kill("SIGKILL");
+    }
+  });
+
   /** What there is after another version was to take the place of this one. */
   const change = Effect.fn("change")(function* ({ server: before, instead }: Running, name: string) {
     const version = versions.at(name, before.version);
@@ -125,6 +144,7 @@ export const launching = Effect.fn("launching")(function* ({
       came = yield* outcome(next);
     } else if (came === undefined) {
       before.tell(GiveOver.make({}));
+      yield* Effect.forkDetach(endOld(before), { startImmediately: true });
     }
     if (came !== undefined) {
       // One that ends only after this has ended as at any other time.
@@ -152,18 +172,29 @@ export const launching = Effect.fn("launching")(function* ({
     let isTidy = true;
     for (;;) {
       const { server, instead } = now;
+      yield* Ref.set(shown, {
+        version: server.version,
+        isWell: Effect.map(Deferred.poll(server.well), Option.isSome),
+        isOnTrial: instead !== undefined,
+      });
       const news = yield* Effect.raceAllFirst<Effect.Effect<News>>([
         Effect.map(Deferred.await(server.ended), (code) => ({ code })),
         ...(isTidy ? [] : [Effect.as(othersEnded(server), { isAlone: true as const })]),
         // Also while it is on trial: whoever wants another one has found out how this one does.
-        Effect.map(Effect.andThen(othersEnded(server), Queue.take(wanted)), (name) => ({ name })),
+        Effect.map(Effect.andThen(othersEnded(server), Queue.take(wanted)), (wants) => ({ wants })),
         ...(instead === undefined ? [] : [Effect.as(Effect.sleep(TRIED_FOR), { hasLasted: true as const })]),
       ]);
-      if ("name" in news) {
-        waiting.delete(news.name);
-        now = news.name === server.version.name ? now : yield* change(now, news.name);
+      if ("wants" in news) {
+        const { name, onlyIfNewer, from } = news.wants;
+        waiting.delete(name);
+        const isLeft =
+          (name === server.version.name && from !== server) ||
+          (onlyIfNewer && isOwnBuild(server.version.name)) ||
+          (onlyIfNewer && !(yield* versions.isNewer(versions.at(name, server.version), server.version)));
+        now = isLeft ? now : yield* change(now, name);
       } else if ("hasLasted" in news) {
         yield* versions.choose(server.version);
+        yield* onLasted(server.version);
         yield* versions.tidy(server.version, isNeeded);
         isTidy = false;
         now = { server, instead: undefined };
@@ -202,5 +233,16 @@ export const launching = Effect.fn("launching")(function* ({
   }
   // Or it would start another one for those that end now.
   yield* Fiber.interrupt(fiber);
+  const last = yield* Ref.get(shown);
+  if (
+    versions.keepsNewer &&
+    last?.isOnTrial === true &&
+    !isOwnBuild(last.version.name) &&
+    running.size === 1 &&
+    (yield* last.isWell)
+  ) {
+    // A computer is turned off at any time. The one before may not know the database any more that this one has converted.
+    yield* versions.choose(last.version);
+  }
   return yield* stopping(next);
 });

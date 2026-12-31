@@ -4,6 +4,7 @@ import cluster from "node:cluster";
 
 import type { StartServer } from "../launcher/launching.ts";
 import { Stop } from "../site/launching.ts";
+import * as NodeOutput from "./NodeOutput.ts";
 
 /** In characters, of what a server has printed. */
 const LOG_KEPT = 8000;
@@ -22,11 +23,11 @@ export const start: StartServer = (file, env, { hear, end }) => {
   const { process: server } = worker;
   let log = "";
   for (const [from, to] of [
-    [server.stdout, process.stdout],
-    [server.stderr, process.stderr],
+    [server.stdout, "stdout"],
+    [server.stderr, "stderr"],
   ] as const) {
     from?.setEncoding("utf8").on("data", (text: string) => {
-      to.write(text);
+      NodeOutput.write(text, to);
       log = (log + text).slice(-LOG_KEPT);
     });
   }

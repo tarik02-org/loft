@@ -31,12 +31,18 @@ interface Known {
 
 /** Those that a person is done with, with all inside of them, as `sectionsOf` in the app has them. */
 export const settledProjects = (known: Known, now: number): ReadonlySet<ProjectId> =>
+  settlingProjects(known, now).settled;
+
+export const settlingProjects = (known: Known, now: number) =>
   settledBy(
-    { ...known, outcomes: countingOf(known.outcomes, (outcomes) => settledBy({ ...known, outcomes }, now)) },
+    { ...known, outcomes: countingOf(known.outcomes, (outcomes) => settledBy({ ...known, outcomes }, now).settled) },
     now,
   );
 
-function settledBy({ projects, zones, settings, threads, outcomes }: Known, now: number): ReadonlySet<ProjectId> {
+function settledBy({ projects, zones, settings, threads, outcomes }: Known, now: number) {
+  const check = new Set<string>();
+  const byOutcome = new Map<ProjectId, number>();
+  let next = Infinity;
   const known = byId(projects);
   const inside = Map.groupBy(projects, ({ parentId }) => parentId);
   const ofProjects = Map.groupBy(threads, ({ projectId }) => projectId);
@@ -56,26 +62,39 @@ function settledBy({ projects, zones, settings, threads, outcomes }: Known, now:
     };
     const ofThreads = settlingOfThreads(own, by, now);
     const isOpen = (thread: GoingThread) => ofThreads.get(thread.id)?._tag !== "Settled";
-    const settling = settlingOf(
-      project,
-      {
-        lastWord: Math.max(touchedAt, ...own.map(({ updatedAt }) => updatedAt)),
-        // One that was snoozed is back, and nobody has looked at it since.
-        goesOn: snoozedUntil !== null || own.some(({ goesOn, isKeptOpen }) => goesOn || isKeptOpen),
-        needsPerson: own.some(({ needsPerson }) => needsPerson),
-        isLeftOpen: own.some((thread) => thread.asks || (thread.hasFailed && isOpen(thread))),
-        isUnused: isUnused(project, { threads: own.length, inside: within.length }),
-        days: by.days,
-        hoursAfterDone: by.hoursAfterDone,
-        outcomes: [...by.outcomes.filter(({ threadId }) => threadId === undefined), ...doneByThreads(id, own)],
-      },
-      now,
-    );
-    return (
+    const going = {
+      lastWord: Math.max(touchedAt, ...own.map(({ updatedAt }) => updatedAt)),
+      // One that was snoozed is back, and nobody has looked at it since.
+      goesOn: snoozedUntil !== null || own.some(({ goesOn, isKeptOpen }) => goesOn || isKeptOpen),
+      needsPerson: own.some(({ needsPerson }) => needsPerson),
+      isLeftOpen: own.some((thread) => thread.asks || (thread.hasFailed && isOpen(thread))),
+      isUnused: isUnused(project, { threads: own.length, inside: within.length }),
+      days: by.days,
+      hoursAfterDone: by.hoursAfterDone,
+      outcomes: [...by.outcomes.filter(({ threadId }) => threadId === undefined), ...doneByThreads(id, own)],
+    };
+    const settling = settlingOf(project, going, now);
+    if (settling?._tag === "Held" && !going.goesOn && !going.isLeftOpen) {
+      const holds = going.outcomes.filter((one) => one._tag === "NotYet");
+      const names = holds.map((one) => one.uncheckedSandbox);
+      if (names.every((name) => name !== undefined)) {
+        for (const name of names) {
+          check.add(name);
+        }
+      }
+    }
+    if (settling?._tag === "Leaving") {
+      next = Math.min(next, settling.at);
+    }
+    const settled =
       (snoozedUntil ?? 0) <= now &&
       settling?._tag === "Settled" &&
-      within.every((one) => isApart(one) || isSettled(one))
-    );
+      within.every((one) => isApart(one) || isSettled(one));
+    if (settled && settling.by._tag === "Outcome") {
+      byOutcome.set(id, Math.max(...going.outcomes.flatMap((one) => (one._tag === "Done" ? [one.at] : []))));
+    }
+    return settled;
   };
-  return new Set(projects.filter(isSettled).map(({ id }) => id));
+  const settled = new Set(projects.filter(isSettled).map(({ id }) => id));
+  return { settled, check, byOutcome, next };
 }

@@ -42,7 +42,11 @@ export const makeUpdate = Effect.gen(function* () {
     yield* turn(id);
     const before = yield* get(id);
     const { title, unread } = change;
-    if ([change.model, change.engine, change.effort, change.context, change.cache].some((said) => said !== undefined)) {
+    if (
+      [change.model, change.engine, change.effort, change.speed, change.context, change.cache].some(
+        (said) => said !== undefined,
+      )
+    ) {
       const { settings } = yield* projects.equipped(before.projectId);
       // Whoever says any of these by hand leaves the profile.
       const effort = change.effort === undefined ? before.effort : change.effort;
@@ -50,7 +54,12 @@ export const makeUpdate = Effect.gen(function* () {
       const engine = change.engine ?? (change.model === undefined ? (before.engine ?? undefined) : undefined);
       const context = change.context === undefined ? before.context : change.context;
       const cache = change.cache === undefined ? before.cache : change.cache;
-      const plain = { settings, engine, preferred: before.engine, effort, context, cache };
+      const sameRoute =
+        (change.model ?? before.model) === before.model && (change.engine ?? before.engine) === before.engine;
+      const speed =
+        change.speed ??
+        (sameRoute && (before.profile === undefined || change.model === undefined) ? before.speed : undefined);
+      const plain = { settings, engine, preferred: before.engine, effort, speed, context, cache };
       const choice = yield* profiles.choose(change.model ?? before.model, plain);
       if (change.model !== undefined || change.engine !== undefined) {
         yield* checkModel(settings, choice, choice.setup?.profile);
@@ -69,7 +78,7 @@ export const makeUpdate = Effect.gen(function* () {
     if (change.settled !== undefined) {
       yield* ask(store.settle(id, change.settled));
       // It would rest on in a project that is settled.
-      yield* change.settled ? Effect.void : projects.comeBack(id);
+      yield* change.settled ? projects.settledThread(before) : projects.comeBack(id);
     }
     if (change.level !== undefined) {
       yield* ask(store.setLevel(id, change.level, by === "person"));

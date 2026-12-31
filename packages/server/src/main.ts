@@ -26,7 +26,9 @@ import { ServicesLive } from "./runtime.ts";
 import { SecretsLive } from "./secrets/SecretsLive.ts";
 import { DataDirectoryLive } from "./site/DataDirectoryLive.ts";
 import { hearStops, isBeside, NOT_ALONE, tellLauncher, toGiveOver } from "./site/launching.ts";
+import { isOnOwnComputer } from "./site/ownComputer.ts";
 import { OwnTls } from "./secrets/OwnTls.ts";
+import { writePin } from "./secrets/ownPin.ts";
 import { serverPort, SiteLive } from "./site/SiteLive.ts";
 import { TelemetryLive } from "./telemetry/TelemetryLive.ts";
 
@@ -115,22 +117,31 @@ Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause) }))),
   );
   http.begin();
+  const isHere = yield* isOnOwnComputer;
   yield* Context.get(services, OwnTls).each.pipe(
     Stream.runForEach((answering) =>
-      Effect.sync(() => {
-        http.answerTls(answering);
-      }),
+      Effect.andThen(
+        Effect.sync(() => {
+          http.answerTls(answering);
+        }),
+        isHere && answering !== undefined ? Effect.orDie(writePin(answering.pin)) : Effect.void,
+      ),
     ),
+    Effect.provide(DataDirectoryLive),
     Effect.forkScoped,
   );
   yield* tellLauncher({ _tag: "Well" });
+  const exit = Effect.andThen(
+    Effect.logWarning("Loft did not finish closing in time and exits now"),
+    Effect.sync(() => process.exit(0)),
+  );
   // In a fiber of its own: this one is interrupted by then, and could not end a wait that takes too long.
-  const stop = Effect.flatMap(Effect.forkDetach(patientStop), Fiber.join).pipe(Effect.provideContext(services));
+  const stop = Effect.flatMap(Effect.forkDetach(patientStop(exit)), Fiber.join).pipe(Effect.provideContext(services));
   const givenOver = Effect.gen(function* () {
     yield* toGiveOver;
     http.giveOver();
     yield* Effect.logInfo("Loft gives over to another version, and ends once no agent is in the middle of a step");
-    yield* atRest;
+    yield* atRest(exit);
     yield* Effect.timeoutOption(answered, LAST_ANSWERS);
   }).pipe(Effect.provideContext(services));
   return yield* Effect.onInterrupt(givenOver, () => Effect.orDie(stop));

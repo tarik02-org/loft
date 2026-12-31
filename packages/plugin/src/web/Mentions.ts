@@ -32,6 +32,8 @@ export interface MentionLook {
   readonly tab: (id: string, projectId: ProjectId | undefined) => TabAddress | undefined;
   /** A button on the row of a tool that links to this mention. */
   readonly CallAction?: ComponentType<{ readonly id: string; readonly open: () => void }>;
+  /** Shown while the pointer rests anywhere on the line of the call. */
+  readonly CallPreview?: ComponentType<{ readonly id: string }>;
   /** For what has no tab: its page on the web, where the browser opens it. */
   readonly addressOf?: (id: string) => string | undefined;
   /**

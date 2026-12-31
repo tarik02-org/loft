@@ -9,7 +9,6 @@ import {
   EVENT_WAKES_PER_HOUR,
   EVENT_WAKES_PER_MINUTE,
   SETTLE_DAYS,
-  SETTLE_DONE_HOURS,
   STARTED_AT_ONCE,
   USUALLY_STARTED_AT_ONCE,
   WAKES,
@@ -25,7 +24,6 @@ import { isIn } from "@loft/domain/Zones";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { useIsOff } from "@loft/plugin/kit/TurnedOff";
 import { Select } from "@loft/ui/select";
-import type { SelectOption } from "@loft/ui/select";
 import { useKeptField } from "@loft/ui/keptField";
 import { NumberSetting } from "@loft/ui/NumberSetting";
 import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
@@ -33,6 +31,7 @@ import { Switch } from "@loft/ui/switch";
 import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
 
+import { SettleWait } from "#/components/settings/SettleWait.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
@@ -53,14 +52,6 @@ import { offeredBy } from "@loft/client/models/modelChoice";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { SETTLE_AFTER_DAYS, SETTLE_AFTER_HOURS } from "@loft/domain/settling";
-
-/** When a project settles whose work is done, by the hours after that. */
-const SETTLES: ReadonlyArray<SelectOption> = [
-  ["0", "At once"],
-  ["1", "After an hour"],
-  ["24", "After a day"],
-  ["never", "Never"],
-];
 
 /** What can be said in general, of a zone and of a project. */
 export const PLACE = settingsParts({
@@ -104,7 +95,7 @@ export const PLACE = settingsParts({
   settleWhenDone: {
     title: "Settle when the work is done",
     description: "When all its pull requests are merged or closed, and nothing else happens there.",
-    words: "archive close done finished automatically at once hour day never pr mr merge request outcome",
+    words: "archive close done finished automatically at once minute hour day custom never pr mr merge request outcome",
   },
   minuteWakes: {
     title: "Wake-ups per minute",
@@ -117,7 +108,7 @@ export const PLACE = settingsParts({
   },
   startedAtOnce: {
     title: "Started work at once",
-    description: "How many threads and projects that one agent started can work together. Others wait for their turn.",
+    description: "How many threads that one agent started can work together. Others wait for their turn.",
     words: "limit most parallel concurrent queue agents start projects threads running",
   },
   quiet: {
@@ -182,6 +173,7 @@ export const switchedPlugins = (
   );
 
 interface SettingsFieldsProps {
+  readonly section?: "all" | "general" | "agents" | "environments" | "permissions";
   readonly value: Settings.Settings;
   /** What the server has of it, where `value` is shown before that. */
   readonly kept?: Settings.Settings;
@@ -229,6 +221,7 @@ export function SettingsFields({
   projectIds,
   isKept = false,
   hasRules = true,
+  section = "all",
   onChange,
   onSave,
 }: SettingsFieldsProps) {
@@ -268,7 +261,7 @@ export function SettingsFields({
   const { model, effort } = value;
   const usual = model ?? inherited.model?.value;
   const way = value.handover ?? inherited.handover?.value ?? AUTOMATIC;
-  return (
+  const defaults = (
     <>
       <SettingsSection
         {...PLACE.instructions}
@@ -288,7 +281,6 @@ export function SettingsFields({
       >
         <Instructions kept={kept.instructions ?? ""} onTell={(instructions) => keep({ instructions })} />
       </SettingsSection>
-
       <SettingsSection {...PLACE.models}>
         <SettingsRow
           {...PLACE.newThreads}
@@ -379,92 +371,91 @@ export function SettingsFields({
           }
         />
       </SettingsSection>
-
       <PlaceChoices options={addedTo(contributed, PlaceOptions).map(({ thing }) => thing)} {...ofPlugins} />
       {hasRules && <ConnectionChoices services={allServices(contributed)} {...ofPlugins} />}
-
       {hasRules && <TaskModels value={value} inherited={inherited} onChange={onChange} />}
       {hasRules && <ModelRules value={value} inherited={inherited} onChange={onChange} onSave={onSave} />}
-
-      <SettingsSection {...PLACE.threads}>
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.settle}
-          said={value.settleAfterDays}
-          above={inherited.settleAfterDays}
-          usual={SETTLE_AFTER_DAYS}
-          {...SETTLE_DAYS}
-          onSay={(settleAfterDays) => keep({ settleAfterDays })}
-        />
-        <SettingsRow
-          {...PLACE.settleWhenDone}
-          {...fromOrReset(
-            value.settleWhenDone ?? value.settleDoneAfterHours,
-            (inherited.settleWhenDone ?? inherited.settleDoneAfterHours)?.source,
-            () => {
-              change({ settleWhenDone: undefined, settleDoneAfterHours: undefined });
-            },
-          )}
-          control={
-            <Select
-              aria-label={PLACE.settleWhenDone.title}
-              value={
-                (value.settleWhenDone ?? inherited.settleWhenDone?.value) === false
-                  ? "never"
-                  : String(value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
-              }
-              options={SETTLES}
-              onChange={(chosen) => {
-                const hours = SETTLE_DONE_HOURS.find((one) => String(one) === chosen);
-                change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours });
-              }}
-            />
-          }
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.minuteWakes}
-          said={value.eventWakesPerMinute}
-          above={inherited.eventWakesPerMinute}
-          usual={EVENT_WAKES_PER_MINUTE}
-          {...WAKES}
-          onSay={(eventWakesPerMinute) => keep({ eventWakesPerMinute })}
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.hourWakes}
-          said={value.eventWakesPerHour}
-          above={inherited.eventWakesPerHour}
-          usual={EVENT_WAKES_PER_HOUR}
-          {...WAKES}
-          onSay={(eventWakesPerHour) => keep({ eventWakesPerHour })}
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.startedAtOnce}
-          said={value.startedAtOnce}
-          above={inherited.startedAtOnce}
-          usual={USUALLY_STARTED_AT_ONCE}
-          {...STARTED_AT_ONCE}
-          onSay={(startedAtOnce) => keep({ startedAtOnce })}
-        />
-        <SettingsRow
-          {...PLACE.quiet}
-          {...fromOrReset(value.isQuiet, inherited.isQuiet?.source, () => {
-            change({ isQuiet: undefined });
-          })}
-          control={
-            <Switch
-              aria-label={PLACE.quiet.title}
-              checked={value.isQuiet ?? inherited.isQuiet?.value ?? false}
-              onCheckedChange={(on) => {
-                change({ isQuiet: on });
-              }}
-            />
-          }
-        />
-      </SettingsSection>
-
+    </>
+  );
+  const threads = (
+    <SettingsSection {...PLACE.threads}>
+      <NumberSetting
+        isKept={isKept}
+        part={PLACE.settle}
+        said={value.settleAfterDays}
+        above={inherited.settleAfterDays}
+        usual={SETTLE_AFTER_DAYS}
+        {...SETTLE_DAYS}
+        onSay={(settleAfterDays) => keep({ settleAfterDays })}
+      />
+      <SettingsRow
+        {...PLACE.settleWhenDone}
+        {...fromOrReset(
+          value.settleWhenDone ?? value.settleDoneAfterHours,
+          (inherited.settleWhenDone ?? inherited.settleDoneAfterHours)?.source,
+          () => {
+            change({ settleWhenDone: undefined, settleDoneAfterHours: undefined });
+          },
+        )}
+        control={
+          <SettleWait
+            title={PLACE.settleWhenDone.title}
+            hours={
+              (value.settleWhenDone ?? inherited.settleWhenDone?.value) === false
+                ? undefined
+                : (value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
+            }
+            onChange={(hours) => change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours })}
+            onSave={(hours) => keep({ settleWhenDone: true, settleDoneAfterHours: hours })}
+          />
+        }
+      />
+      <NumberSetting
+        isKept={isKept}
+        part={PLACE.minuteWakes}
+        said={value.eventWakesPerMinute}
+        above={inherited.eventWakesPerMinute}
+        usual={EVENT_WAKES_PER_MINUTE}
+        {...WAKES}
+        onSay={(eventWakesPerMinute) => keep({ eventWakesPerMinute })}
+      />
+      <NumberSetting
+        isKept={isKept}
+        part={PLACE.hourWakes}
+        said={value.eventWakesPerHour}
+        above={inherited.eventWakesPerHour}
+        usual={EVENT_WAKES_PER_HOUR}
+        {...WAKES}
+        onSay={(eventWakesPerHour) => keep({ eventWakesPerHour })}
+      />
+      <NumberSetting
+        isKept={isKept}
+        part={PLACE.startedAtOnce}
+        said={value.startedAtOnce}
+        above={inherited.startedAtOnce}
+        usual={USUALLY_STARTED_AT_ONCE}
+        {...STARTED_AT_ONCE}
+        onSay={(startedAtOnce) => keep({ startedAtOnce })}
+      />
+      <SettingsRow
+        {...PLACE.quiet}
+        {...fromOrReset(value.isQuiet, inherited.isQuiet?.source, () => {
+          change({ isQuiet: undefined });
+        })}
+        control={
+          <Switch
+            aria-label={PLACE.quiet.title}
+            checked={value.isQuiet ?? inherited.isQuiet?.value ?? false}
+            onCheckedChange={(on) => {
+              change({ isQuiet: on });
+            }}
+          />
+        }
+      />
+    </SettingsSection>
+  );
+  const tools = (
+    <>
       <CommitFields
         value={value}
         inherited={inherited}
@@ -472,7 +463,6 @@ export function SettingsFields({
         projectIds={projectIds}
         onChange={onSave ?? onChange}
       />
-
       <Switches
         part={PLACE.providers}
         // One that is off is so everywhere: no place can say otherwise.
@@ -487,7 +477,6 @@ export function SettingsFields({
           change({ providers: next });
         }}
       />
-
       <Switches
         part={PLACE.plugins}
         things={plugins}
@@ -498,7 +487,6 @@ export function SettingsFields({
           change({ plugins: next });
         }}
       />
-
       <EquipmentTable
         part={PLACE.equipment}
         own={value.equipment ?? {}}
@@ -514,14 +502,18 @@ export function SettingsFields({
         isKept={isKept}
         onChange={change}
       />
-
-      <EnvironmentTimes
-        isKept={isKept}
-        own={value.machines ?? {}}
-        inherited={inherited.machines}
-        onChange={(machines) => keep({ machines })}
-      />
-
+    </>
+  );
+  const times = (
+    <EnvironmentTimes
+      isKept={isKept}
+      own={value.machines ?? {}}
+      inherited={inherited.machines}
+      onChange={(machines) => keep({ machines })}
+    />
+  );
+  const permissions = (
+    <>
       {hasRules && (
         <SettingsSection id={null} title={PLACE.level.title}>
           <LevelRow
@@ -539,6 +531,31 @@ export function SettingsFields({
       )}
     </>
   );
+  switch (section) {
+    case "agents":
+      return (
+        <>
+          {defaults}
+          {tools}
+        </>
+      );
+    case "general":
+      return threads;
+    case "environments":
+      return times;
+    case "permissions":
+      return permissions;
+    case "all":
+      return (
+        <>
+          {defaults}
+          {threads}
+          {tools}
+          {times}
+          {permissions}
+        </>
+      );
+  }
 }
 
 const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longestRunHours", "atOnce"] as const;

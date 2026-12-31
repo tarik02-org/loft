@@ -3,11 +3,13 @@ import type * as Arr from "effect/Array";
 import type * as Schema from "effect/Schema";
 import type { Known } from "@loft/domain/Who";
 import type { Attachment } from "@loft/domain/Attachment";
+import type { ChoiceWord } from "#/timeline/handoverWords.ts";
 import type { CallId } from "@loft/domain/CallId";
 import type { Capture } from "@loft/domain/Capture";
 import type { Along } from "@loft/domain/Citation";
 import type { CredentialCard } from "@loft/domain/CredentialCard";
 import type { NewLineComment } from "@loft/domain/LineComment";
+import type { Model } from "@loft/domain/Model";
 import type { MessageCredential } from "@loft/domain/MessageCredential";
 import type { Ending, Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
@@ -78,8 +80,6 @@ export interface Subagent {
   readonly state: "running" | Thread.ReportItem["state"];
   /** Its latest answer. */
   readonly text: string | undefined;
-  /** What it quotes there, and the files that came with it. */
-  readonly along?: Along | undefined;
   readonly endedAt: number | undefined;
 }
 
@@ -324,6 +324,7 @@ export type Row =
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";
+      readonly choice?: ReadonlyArray<ChoiceWord> | undefined;
       readonly id: string;
       readonly at: number;
       readonly label: string;
@@ -387,6 +388,7 @@ export const isWork = (row: Row | undefined): row is RowOf<WorkKind> => row !== 
 export type Expanded = Pick<ReadonlySet<string>, "has">;
 
 export interface TimelineInput {
+  readonly models?: ReadonlyArray<Model>;
   /** As the server puts items together. Of the first one the beginning may be missing. */
   readonly turns: ReadonlyArray<LoadedTurn>;
   /** Where something is missing between them, and what stands there of the calls that are here. */

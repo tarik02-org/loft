@@ -622,6 +622,7 @@ overrides:
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64': '-'
 
 patchedDependencies:
+  '@dnd-kit/core@6.3.1': 9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e
   just-bash@3.6.5: 5d918ce3c4bb4e873d83f16a77df429919c796648b1bc0201913219a656dd2c8
 
 importers:
@@ -771,6 +772,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1342,10 +1346,10 @@ importers:
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/core':
         specifier: 'catalog:'
-        version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable':
         specifier: 'catalog:'
-        version: 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 10.0.0(@dnd-kit/core@6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@loft/domain':
         specifier: workspace:^
         version: link:../domain
@@ -1461,10 +1465,10 @@ importers:
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/core':
         specifier: 'catalog:'
-        version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable':
         specifier: 'catalog:'
-        version: 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 10.0.0(@dnd-kit/core@6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@effect/platform-browser':
         specifier: 'catalog:'
         version: 4.2.2(effect@4.2.2)
@@ -8192,7 +8196,7 @@ snapshots:
       '@dnd-kit/geometry': 0.5.4
       tslib: 2.9.1
 
-  '@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@dnd-kit/core@6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@dnd-kit/accessibility': 3.1.1(react@19.3.1)
       '@dnd-kit/utilities': 3.2.2(react@19.3.1)
@@ -8222,9 +8226,9 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       tslib: 2.9.1
 
-  '@dnd-kit/sortable@10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@dnd-kit/sortable@10.0.0(@dnd-kit/core@6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@dnd-kit/core': 6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/utilities': 3.2.2(react@19.3.1)
       react: 19.3.1
       tslib: 2.9.1

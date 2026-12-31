@@ -4,6 +4,7 @@ import { ProjectPicker } from "#/components/projects/ProjectPicker.tsx";
 import type { NamingHere } from "#/components/projects/ProjectPicker.tsx";
 import { withUsual } from "@loft/client/choosing/environmentChoice";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
+import { useProjectsToPick } from "@loft/client/queries/lists";
 import { useEquipmentLists } from "@loft/client/queries/together";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { ZonePicker } from "#/components/zones/ZonePicker.tsx";
@@ -18,6 +19,7 @@ interface EquipmentPickersProps extends EnvironmentPickerProps {
 export function EquipmentPickers(props: EquipmentPickersProps) {
   const lists = useEquipmentLists();
   const shown = useShownZone();
+  const known = useProjectsToPick();
   const { value, naming, zoneId, projectId, onChange } = props;
   const { parentId, environmentIds, name } = value;
   return (
@@ -32,9 +34,9 @@ export function EquipmentPickers(props: EquipmentPickersProps) {
       )}
       {projectId === undefined && (
         <ProjectPicker
-          none="Nothing"
+          none="No project"
           // One of another zone takes that along.
-          projects={lists.projects.filter((one) => isShownIn(shown, onlyIn(one.zoneId)))}
+          projects={known.filter((one) => isShownIn(shown, onlyIn(one.zoneId)))}
           value={parentId}
           naming={
             naming && {

@@ -45,6 +45,8 @@ const environmentOf = (name: string, last: number): Environment => ({
 export const STUDIO = environmentOf("studio", 1);
 export const ASLEEP = environmentOf("night", 2);
 
+export let inUse: Effect.Effect<ReadonlyArray<EnvironmentId>> = Effect.succeed([]);
+
 const text = new TextEncoder();
 
 const lost = (cause: Socket.SocketError) => new PortLost({ cause });
@@ -87,6 +89,10 @@ export const LoftHere = Layer.mergeAll(
       ),
   }),
   Layer.mock(Environments, {
+    inUseOnSettle: (uses) =>
+      Effect.sync(() => {
+        inUse = uses;
+      }),
     get: (id) => Effect.succeed(id === ASLEEP.id ? ASLEEP : STUDIO),
     ofProject: (id) =>
       Effect.succeed(id === PROJECT ? { main: STUDIO, all: [STUDIO, ASLEEP] } : { main: undefined, all: [] }),

@@ -29,6 +29,7 @@ const status = Effect.fnUntraced(function* (route: string, headers: Record<strin
 const OPEN = [
   "GET /api/auth",
   "POST /api/auth/challenge",
+  "POST /api/auth/sign-in/here",
   "POST /api/auth/setup",
   "POST /api/auth/sign-in",
   "POST /api/auth/sign-in/passkey",

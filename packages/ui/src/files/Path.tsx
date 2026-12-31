@@ -9,15 +9,22 @@ export const Path = ({
   path,
   line,
   call,
+  isAnswer = false,
 }: {
   readonly path: string;
   readonly line?: number;
   readonly call: ToolCall;
+  readonly isAnswer?: boolean;
 }) => {
   const name = path.lastIndexOf("/") + 1;
   return (
     <Tip says={path} whenCut>
-      <span dir="ltr" className="min-w-0 truncate" data-find="">
+      <span
+        dir="ltr"
+        className={isAnswer ? "min-w-0 wrap-anywhere" : "min-w-0 truncate"}
+        data-find=""
+        data-answer={isAnswer ? "" : undefined}
+      >
         <FileName
           file={{ name: path, ...(line === undefined ? {} : { line }), ...whereOf(call) }}
           className="text-foreground/90"

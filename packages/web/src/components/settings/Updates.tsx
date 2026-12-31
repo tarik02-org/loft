@@ -3,6 +3,7 @@ import { useTitleOf } from "@loft/client/queries/broughtThreads";
 import {
   useDeveloperMode,
   useGoBack,
+  useRestartServer,
   useSayOfUpdates,
   useUpdatables,
   useUpdateState,
@@ -18,7 +19,7 @@ import type { UpdateSettings, UpdateSource } from "@loft/domain/Update";
 import type { UpdateState } from "@loft/domain/UpdateState";
 import { useCredentialField } from "@loft/plugin/kit/CredentialField";
 import { Button } from "@loft/ui/button";
-import { DialogPresence, FormDialog, Modal } from "@loft/ui/dialogs";
+import { ConfirmDialog, DialogPresence, FormDialog, Modal } from "@loft/ui/dialogs";
 import { answerOf } from "@loft/utils/answering";
 import { Field, OneOf, text } from "@loft/ui/fields";
 import { Problem, State, Unread } from "@loft/ui/notes";
@@ -38,6 +39,7 @@ import { UpdatableList } from "#/components/settings/UpdatableList.tsx";
 const PARTS = settingsParts({
   updates: { title: "Updates", words: "newer version check update now install all plugins loft link sandbox server" },
   loft: { title: "Loft" },
+  restart: { title: "Server", words: "restart server" },
   build: { title: "Agent's build", words: "own custom build go back published version thread" },
   mode: { title: "When there is a newer version", words: "automatic self update tell off" },
   from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
@@ -65,7 +67,7 @@ function Updates() {
     const why = error ?? all.error;
     return why === null ? <SettingsOutline sections={[{ count: 4, hasDetail: true }]} /> : <Unread error={why} />;
   }
-  const { version, canUpdate, isUpdating, build, isDeveloperMode } = state;
+  const { version, canUpdate, restartableServer, isUpdating, build, isDeveloperMode } = state;
   const { updates = {} } = shown;
   const { credential } = updates;
   const from = updates.from ?? usualSource(build?.published ?? version);
@@ -78,7 +80,7 @@ function Updates() {
       {kinds.length > 0 && <Modes kinds={kinds} isPaused={build?.isApp === false} />}
       <SettingsSection
         {...PARTS.loft}
-        {...(canUpdate || build !== null
+        {...(canUpdate || restartableServer !== undefined || build !== null
           ? {}
           : { description: "It was started without its launcher, so it can't update itself." })}
       >
@@ -96,6 +98,9 @@ function Updates() {
             }}
           />
         )}
+        {restartableServer !== undefined && (
+          <RestartRow server={restartableServer} version={version} isUpdating={isUpdating} />
+        )}
         <DeveloperRow isOn={isDeveloperMode} />
       </SettingsSection>
       <DialogPresence>
@@ -106,6 +111,53 @@ function Updates() {
             onSave={(said) => changed(saying(said))}
             onClose={() => {
               setChoosing(false);
+            }}
+          />
+        ) : undefined}
+      </DialogPresence>
+    </>
+  );
+}
+
+function RestartRow({
+  server,
+  version,
+  isUpdating,
+}: {
+  readonly server: string;
+  readonly version: string;
+  readonly isUpdating: boolean;
+}) {
+  const restart = useRestartServer();
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <SettingsRow
+        {...PARTS.restart}
+        description={version}
+        control={
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={isUpdating}
+            isBusy={restart.isPending || (restart.variables === server && isUpdating)}
+            onClick={() => {
+              setAsking(true);
+            }}
+          >
+            Restart server
+          </Button>
+        }
+      />
+      <DialogPresence>
+        {asking ? (
+          <ConfirmDialog
+            title="Restart server?"
+            description="Loft will keep the same version. Running threads will reconnect and background tasks will restart."
+            action="Restart now"
+            onConfirm={() => restart.mutateAsync(server)}
+            onClose={() => {
+              setAsking(false);
             }}
           />
         ) : undefined}
@@ -326,6 +378,6 @@ export const updatesPage: OwnPage = {
   title: "Updates",
   icon: DownloadIcon,
   words: "loft upgrade new version release",
-  parts: [PARTS.updates, PARTS.mode, PARTS.loft, PARTS.build, PARTS.from, PARTS.developer],
+  parts: [PARTS.updates, PARTS.mode, PARTS.loft, PARTS.build, PARTS.from, PARTS.restart, PARTS.developer],
   body: Updates,
 };

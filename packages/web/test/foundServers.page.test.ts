@@ -61,7 +61,7 @@ const app = await openApp(["tides"], (loft) => {
 });
 app.workOn("tides", "host");
 
-const dialog = () => document.querySelector("[role=dialog]");
+const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 const tick = (name: string) =>
   dialog()?.querySelector<HTMLInputElement>(`input[type=checkbox][aria-label="Add ${name}"]`);
 
@@ -71,7 +71,7 @@ const choice = () =>
   );
 
 it("shows each command, and adds what is ticked with what was chosen for it", async () => {
-  window.history.pushState(null, "", "/projects/project%20of%20tides/about?view=settings");
+  window.history.pushState(null, "", "/projects/project%20of%20tides/about?view=settings&row=part:folders");
   await app.press("2 servers in .mcp.json…");
   await app.until("the servers", () => dialog()?.textContent.includes('--url "${DB_URL}"') === true);
   expect(["database", "docs", "older"].map((name) => [tick(name)?.checked, tick(name)?.disabled])).toEqual([
@@ -89,9 +89,9 @@ it("shows each command, and adds what is ticked with what was chosen for it", as
   flushSync(() => {
     choice()?.click();
   });
-  const level = dialog()?.querySelector<HTMLInputElement>("input[placeholder=info]");
+  const level = document.querySelector<HTMLInputElement>("input[placeholder=info]");
   flushSync(() => {
-    if (level !== null && level !== undefined) {
+    if (level !== null) {
       typeInto(level, "debug");
     }
   });

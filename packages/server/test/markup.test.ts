@@ -20,6 +20,8 @@ const ALLOWED = new Set([
   "packages/server/src/http/backRoutes.ts",
   "plugins/crafts/src/dress.ts",
   "plugins/portal/src/server/answering.ts",
+  // What launchd reads.
+  "packages/server/src/service/launchd.ts",
   // Pi's own, which is found again in what Pi wrote.
   "plugins/pi/src/server/summing.ts",
 ]);

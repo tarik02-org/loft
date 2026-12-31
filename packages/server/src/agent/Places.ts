@@ -22,6 +22,7 @@ export interface Command {
   readonly timeoutSeconds?: number | undefined;
   /** Whether a person is to type into it. Nobody can in what the project keeps on the server. */
   readonly isInteractive: boolean;
+  readonly isStand?: boolean;
   readonly given: Given;
 }
 
@@ -49,6 +50,7 @@ export interface Place {
   readonly writeFile: (
     path: string,
     file: ByteSource.ByteSource<Tool.ToolFailure>,
+    beforeWrite: Effect.Effect<void, Tool.ToolFailure>,
   ) => Effect.Effect<void, Tool.ToolFailure>;
   /** What a path names, if there are not more than `most` files, or `MAX_COPIED`. */
   readonly filesAt: (path: string, most?: number) => Effect.Effect<FilesAt, Tool.ToolFailure>;

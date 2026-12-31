@@ -80,7 +80,7 @@ const tellRole = ({ isSubagent, canStart, isAwaited }: Role, knowsServers: boole
       : []),
     ...(canStart
       ? [
-          "`delegate` a part of this work to a subagent when it needs the files and environments that are here. `start_project` when it is work of its own that the person may want to follow and come back to, or that needs an environment to itself, such as each of several tasks that go on at the same time. `start_thread` for a conversation of its own in a project that is there already.",
+          "`delegate` a part of this work to a subagent when it needs the files and environments that are here. `start_project` when it is work of its own that the person may want to follow and come back to, or that needs an environment to itself, such as each of several tasks that go on at the same time. `start_thread` for a conversation of its own in a project that is there already. To the person each of these but a subagent is a thread, so speak of a thread, and call it by its name.",
         ]
       : []),
     ...(isSubagent

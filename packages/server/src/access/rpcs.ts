@@ -1,12 +1,11 @@
 import { RequestRpcs } from "@loft/domain/RequestRpcs";
-import { SessionNeeded } from "@loft/domain/Secret";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { answerRequest } from "../actions/answerRequest.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
 import type { Attachments } from "../files/Attachments.ts";
-import { SignedIn } from "../http/SignedIn.ts";
+import { needsSession, SignedIn } from "../http/SignedIn.ts";
 import type { Threads } from "../threads/Threads.ts";
 import type { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import { AllowOffers } from "./AllowOffers.ts";
@@ -14,11 +13,6 @@ import { givenBefore } from "./givenBefore.ts";
 import { MayAsks } from "./MayAsks.ts";
 import { Requests } from "./Requests.ts";
 import { SaidByHand } from "./SaidByHand.ts";
-
-/** An app or a script with a token is one of those that this is about. */
-const needsSession = Effect.flatMap(Caller, ({ identity }) =>
-  identity?._tag === "Session" ? Effect.void : Effect.fail(new SessionNeeded({})),
-);
 
 export const requestRpcs = RequestRpcs.middleware(SignedIn).toLayer(
   Effect.gen(function* () {

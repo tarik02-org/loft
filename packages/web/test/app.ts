@@ -33,7 +33,7 @@ const there = <Found>(what: string, look: () => Found | null | undefined): Promi
 const until = (what: string, isSo: () => boolean): Promise<unknown> => there(what, () => (isSo() ? true : undefined));
 
 /** What somebody hears who cannot see it. */
-const wordsOf = (element: Element): string => {
+export const wordsOf = (element: Element): string => {
   const copy = element.cloneNode(true) as Element;
   for (const hidden of copy.querySelectorAll("[aria-hidden=true]")) {
     hidden.remove();
@@ -80,7 +80,8 @@ const tabs = () => allHere("main [role=tab]");
 const messageField = () => page().querySelector<HTMLElement>("[contenteditable=true]");
 const sidebar = () => document.querySelector("nav[aria-label=Projects]");
 /** The dialog that is open. A toast has that role too, and lies over nothing. */
-const dialog = () => allHere("[role=dialog], [role=alertdialog]").find((one) => one.closest("[role=region]") === null);
+const dialog = () =>
+  allHere("[role=dialog], [role=alertdialog]").findLast((one) => one.closest("[role=region]") === null);
 /**
  * Where something is pressed: in what lies over the page, if anything does. A menu lies over a dialog too, and over the
  * menu that it is a part of.
@@ -221,6 +222,22 @@ export async function openApp(
           document.activeElement.blur();
         }
       });
+    },
+    /** Like a browser, write only where there is a caret in the focused field. */
+    typeAtCaret: (text: string) => {
+      const field = messageField();
+      const selection = document.getSelection();
+      if (
+        !field ||
+        field !== document.activeElement ||
+        !selection?.isCollapsed ||
+        !field.contains(selection.anchorNode)
+      ) {
+        throw new Error("No caret in the message field");
+      }
+      const words = document.createTextNode(text);
+      selection.getRangeAt(0).insertNode(words);
+      selection.collapse(words, text.length);
     },
     /** Writes into the message field. */
     write: async (text: string) => {

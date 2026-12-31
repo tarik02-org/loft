@@ -66,22 +66,35 @@ export const meantOf = <One extends Pick<Project, "isNamed">>(
   hasMore: (one: One) => boolean,
 ): One | undefined => line.findLast((one) => one.isNamed || hasMore(one)) ?? line.at(-1);
 
-/** Those with several threads or others inside, by their names: one with a single thread is that thread. */
+/**
+ * Those that are a project to a person, by their names: they have several threads or none, or a person has put others
+ * inside. Any other one is the thread that it was made for, also with what the agent of that has started.
+ */
 export const groupsAmong = (
   projects: ReadonlyArray<Project>,
-  threads: ReadonlyArray<Pick<Thread, "projectId" | "parent">>,
+  /** In the order they were made. */
+  threads: ReadonlyArray<Pick<Thread, "id" | "projectId" | "parent" | "startedBy">>,
   /** Those with threads that are not among these. */
   older: ReadonlyArray<Pick<OlderInProject, "projectId" | "count">>,
 ): ReadonlyArray<Project> => {
-  const parents = new Set(projects.map(({ parentId }) => parentId));
-  const several = new Set(older.filter(({ count }) => count > 1).map(({ projectId }) => projectId));
   // Subagents are a part of the thread that began them.
   const talking = Map.groupBy(
     threads.filter(({ parent }) => parent === null),
     ({ projectId }) => projectId,
   );
+  const homes = new Map(threads.map(({ id, projectId }) => [id, projectId]));
+  const counts = new Map(older.map(({ projectId, count }) => [projectId, count]));
+  const holds = new Set(
+    projects.flatMap(({ id, parentId }) => {
+      const [first] = talking.get(id) ?? [];
+      const starter = first?.startedBy?.threadId;
+      const isStarted = starter !== undefined && homes.get(starter) === parentId;
+      // Who began one that is not at hand, nobody knows.
+      return isStarted || (first === undefined && counts.has(id)) ? [] : [parentId];
+    }),
+  );
   return projects
-    .filter(({ id }) => parents.has(id) || several.has(id) || (talking.get(id)?.length ?? 0) > 1)
+    .filter(({ id }) => holds.has(id) || Math.max(talking.get(id)?.length ?? 0, counts.get(id) ?? 0) !== 1)
     .toSorted((one, other) => one.name.localeCompare(other.name));
 };
 

@@ -89,7 +89,6 @@ code {
   overflow-x: auto;
 }
 
-/* The theme takes the bars away, as the app draws its own. */
 :is(pre, .prose-table) {
   scrollbar-width: thin;
 }

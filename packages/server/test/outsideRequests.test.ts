@@ -194,7 +194,7 @@ it.live("closes every route to it but those for programs, also those that make a
     // Those answer without credentials, or find out themselves whom they are asked by.
     const open = [
       /^GET \/api\/(?:auth|health|mcp\/callback|mcp\/client|connections\/callback)$/,
-      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|passkey)|challenge)$/,
+      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|here|passkey)|challenge)$/,
       /^POST \/api\/hooks\//,
       /^GET \/api\/(?:link|program\/:program)$/,
       /^GET \/link\//,
@@ -409,6 +409,18 @@ it.live("lets only a person turn an access off or on, and forgets that with the 
     yield* server.request(`DELETE ${other.path}`, { headers: session });
     expect(yield* server.statusOf("threads.list", other.bearer)).toBe(401);
     expect(yield* owner["turnedOff.list"]()).not.toContainEqual(row);
+  }),
+);
+
+it.live("refuses a restart by token, and tells the owner when there is no launcher", () =>
+  Effect.gen(function* () {
+    const scripted = yield* client((yield* token(null)).bearer);
+    const asked = { server: "this one" };
+    expect(yield* Effect.flip(scripted["updates.restart"](asked))).toMatchObject({ _tag: "SessionNeeded" });
+    expect(yield* Effect.flip(owner["updates.restart"](asked))).toMatchObject({
+      _tag: "Rejected",
+      reason: "Unavailable",
+    });
   }),
 );
 

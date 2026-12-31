@@ -1,3 +1,4 @@
+import type { ProjectId } from "@loft/domain/Project";
 import { WELL, needsPerson } from "@loft/domain/ConnectionStatus";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { Button } from "@loft/ui/button";
@@ -29,6 +30,7 @@ const ROW =
   "flex h-8 shrink-0 items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-sm font-medium outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:h-12 max-md:gap-3.5 max-md:text-base max-md:font-normal max-md:[&_svg]:size-5";
 
 interface PageRowProps {
+  readonly projectId?: ProjectId | undefined;
   readonly page: Page;
   readonly isCurrent: boolean;
 }
@@ -36,10 +38,12 @@ interface PageRowProps {
 const PageLink = ({
   page: { name, title, icon: Icon },
   isCurrent,
+  projectId,
   needsYou = false,
   count,
 }: PageRowProps & { readonly needsYou?: boolean; readonly count?: number | undefined }) => (
   <SettingsLink
+    projectId={projectId}
     section={name}
     current={isCurrent}
     className={cn(
@@ -124,6 +128,7 @@ interface FoundPage extends Omit<Hits, "page"> {
 }
 
 interface SettingsNavProps {
+  readonly projectId?: ProjectId | undefined;
   /** Where one searches. */
   readonly field: RefObject<HTMLInputElement | null>;
   readonly groups: ReadonlyArray<Group>;
@@ -148,6 +153,7 @@ interface SettingsNavProps {
 
 /** The pages of the settings under a search over all of them. */
 export function SettingsNav({
+  projectId,
   field,
   groups,
   current,
@@ -248,7 +254,7 @@ export function SettingsNav({
           data-coming={arePluginsHere ? undefined : ""}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 pt-3 max-md:pb-32"
         >
-          {isPhone && <PagesOfPhone />}
+          {isPhone && projectId === undefined && <PagesOfPhone />}
           {groups.map(({ title: heading, pages }) => (
             <div
               key={heading ?? pages[0]?.name}
@@ -264,22 +270,28 @@ export function SettingsNav({
                   {heading}
                 </div>
               )}
-              {pages.map((page) => (
-                <PageRow key={page.name} page={page} isCurrent={page.name === current} />
-              ))}
+              {pages.map((page) =>
+                projectId === undefined ? (
+                  <PageRow key={page.name} page={page} isCurrent={page.name === current} />
+                ) : (
+                  <PageLink key={page.name} page={page} isCurrent={page.name === current} projectId={projectId} />
+                ),
+              )}
             </div>
           ))}
-          <button
-            type="button"
-            disabled={signOut.isPending}
-            className={cn(ROW, "mt-auto cursor-pointer text-faint-foreground")}
-            onClick={() => {
-              signOut.mutate(undefined, { failed: "Couldn't sign out" });
-            }}
-          >
-            <LogOutIcon className="size-4 shrink-0" />
-            Sign out
-          </button>
+          {projectId === undefined && (
+            <button
+              type="button"
+              disabled={signOut.isPending}
+              className={cn(ROW, "mt-auto cursor-pointer text-faint-foreground")}
+              onClick={() => {
+                signOut.mutate(undefined, { failed: "Couldn't sign out" });
+              }}
+            >
+              <LogOutIcon className="size-4 shrink-0" />
+              Sign out
+            </button>
+          )}
         </div>
       ) : (
         <div
@@ -312,7 +324,7 @@ export function SettingsNav({
           ))}
         </div>
       )}
-      {isPhone && found === undefined && <Bar at={SETTINGS} />}
+      {isPhone && projectId === undefined && found === undefined && <Bar at={SETTINGS} />}
     </nav>
   );
 }

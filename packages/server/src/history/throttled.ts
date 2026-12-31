@@ -4,6 +4,14 @@ import type { MessageItem } from "@loft/domain/Thread";
 
 import type { Mark } from "./Mark.ts";
 
+export const canWake = (message: MessageItem | null): boolean => message?._tag !== "User" || message.wake !== false;
+
+/** Notes come before the message that woke the thread, in the harness and in history alike. */
+export const aroundMessage = <A extends { readonly message: MessageItem }>(others: ReadonlyArray<A>) => {
+  const { before = [], after = [] } = Object.groupBy(others, ({ message }) => (canWake(message) ? "after" : "before"));
+  return { before, after };
+};
+
 export const isFromOutside = (message: MessageItem): boolean =>
   message._tag === "User" && writerOf(message) === "outside";
 
