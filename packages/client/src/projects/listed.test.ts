@@ -165,13 +165,9 @@ it("surfaces a failed thread with a running subagent on standalone and project r
   // Project row: a failed thread with a running subagent wins over a healthy running thread.
   const projectRow = only(
     listed(shop, [
-      ...threads.map((one) =>
-        one.id === "plan"
-          ? { ...one, state: "running" as const }
-          : one.id === "map"
-            ? { ...one, state: "failed" as const, unread: false }
-            : one,
-      ),
+      ...threads.filter(({ id }) => id !== "plan" && id !== "map"),
+      thread("plan", "shop", { state: "running" }),
+      thread("map", "shop", { state: "failed", unread: false }),
       sub("map-sub", "map", "running"),
     ]),
   );

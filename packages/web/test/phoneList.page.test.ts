@@ -224,6 +224,7 @@ it("shows a destructive spinner and status on a failed row whose subagent still 
       row("lights")?.querySelector(".text-destructive-foreground")?.textContent ===
         "The last turn failed, subagent still working",
   );
+  expect(row("lights")?.querySelector(".text-destructive")).not.toBeNull();
   app.know("lights-helper", { state: "idle" });
   app.know("lights", { unread: false, state: "idle" });
 });

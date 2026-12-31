@@ -89,6 +89,11 @@ it("has a check in the menu of a project that is not to settle by itself, and ta
   ]);
 });
 
+const rowOf = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("nav[aria-label=Projects] a")].find(({ textContent }) =>
+    textContent.includes(name),
+  );
+
 it("shows a destructive spinner when a thread fails while its subagent is still running", async () => {
   await app.open("charts");
   app.know("tides", { state: "failed", unread: true });
@@ -97,20 +102,18 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
     parent: { threadId: ThreadId.make("tides"), callId: CallId.make("c") },
     state: "running",
   });
-  const rowOf = (name: string) =>
-    [...document.querySelectorAll<HTMLElement>("nav[aria-label=Projects] a")].find(({ textContent }) =>
-      textContent.includes(name),
-    );
   const unseenLabel = "Needs you: the last turn failed, subagent still working";
   await app.until("red spinner for unseen failure", () =>
     Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)),
   );
+  expect(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)).not.toBeNull();
   // Once seen, the spinner stays destructive instead of turning into a healthy working spinner.
   app.know("tides", { state: "failed", unread: false });
   const seenLabel = "The last turn failed, subagent still working";
   await app.until("red spinner for seen failure", () =>
     Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`)),
   );
+  expect(rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`)).not.toBeNull();
   // Clean up for any later tests.
   app.know("tides-helper", { state: "idle" });
   app.know("tides", { state: "idle", unread: false });
