@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn denies_explicit_paths_and_home_secrets_over_readable_home() {
         let top = tempfile::tempdir().unwrap();
-        let home = top.path().join("home");
+        let home = real(top.path()).unwrap().join("home");
         let work = home.join("work");
         let ssh = home.join(".ssh");
         let loft_data = top.path().join("loft-data");
