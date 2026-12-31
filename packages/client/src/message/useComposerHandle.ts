@@ -28,6 +28,7 @@ const NO_COMMENTS: NonNullable<MessageDraft["lineComments"]> = [];
 
 interface ComposerHandleOptions extends Pick<ReturnType<typeof useMessageDraft>, "draft" | "change" | "edit" | "add"> {
   readonly editor: RefObject<{
+    readonly focusNow: () => void;
     readonly insertQuote: (text: string) => void;
     readonly insertMentions: (mentions: ReadonlyArray<Mention>) => void;
     readonly insertAttached: (mentions: ReadonlyArray<Mention>) => void;
@@ -60,6 +61,7 @@ export function useComposerHandle({
   const lineComments = draft?.lineComments ?? NO_COMMENTS;
   const handle = useMemo<ComposerHandle>(() => {
     const made: ComposerHandle = {
+      focusNow: () => editor.current?.focusNow(),
       insertQuote: (text) => {
         reveal();
         editor.current?.insertQuote(text);
