@@ -25,6 +25,8 @@ export class GoTo extends Context.Service<
      * it is read with, it is begun in one of these.
      */
     readonly newThread: (mention: Mention, needs?: CredentialRef | Zones) => Effect.Effect<void>;
+    /** Lets the person choose an open thread and adds the mention to its message without sending it. */
+    readonly sendToThread: (mention: Mention, needs?: CredentialRef | Zones) => Effect.Effect<void>;
     readonly settings: (page: SettingsPageId) => Effect.Effect<void>;
     /** A tab as a page of its own, from where there is no project, such as the settings. Its kind has to have a `page`. */
     readonly page: (address: TabAddress) => Effect.Effect<void>;

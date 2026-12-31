@@ -2,6 +2,8 @@
 
 Loft shows changes, pull requests and issues beside the thread that works on them. Agents can handle them from the first commit to the merge.
 
+In an issue or pull request, choose **… → New thread** to start with it in the message. **Send to thread…** lets you find an open thread in a zone that has the account. Loft adds the mention after what you've written and waits for you to send it.
+
 ## Connect an account
 
 Add GitHub, GitLab or Atlassian in **Connections → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
