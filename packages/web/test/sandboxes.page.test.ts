@@ -357,12 +357,21 @@ it("offers Terminal in the menu for awake and asleep sandboxes, and hides it for
   await app.press("More for python-3c");
   await app.until("menu for python-3c", () => menuEntries().some((one) => one.startsWith("Terminal")));
   expect(menuEntries().find((one) => one.startsWith("Terminal"))).toContain("Wakes it up");
+  app.server.withhold("terminals.open");
   pressMenu("Terminal");
-  await app.until("terminal opened in project", () => shownTerminals.includes(TerminalId.make("term-id-python-3c")));
+  await app.until("waiting for wake", () => app.server.asked("terminals.open").length === 1);
   expect(app.server.asked("terminals.open").at(-1)).toMatchObject({
     projectId: ProjectId.make("project of charts"),
     environmentId: EnvironmentId.make("id-python-3c"),
   });
+
+  // Ask for another terminal in the same project before the first sandbox wakes.
+  goTo(`${window.location.pathname}?terminal=id-node-2b`);
+  await app.until("both requested", () => app.server.asked("terminals.open").length === 2);
+  app.server.giveNow("terminals.open");
+  await app.until("both opened", () =>
+    ["python-3c", "node-2b"].every((name) => shownTerminals.includes(TerminalId.make(`term-id-${name}`))),
+  );
 
   // Standalone sandbox (no project) opens a terminal page of its own and can be ended.
   goTo("/sandboxes");
@@ -372,6 +381,16 @@ it("offers Terminal in the menu for awake and asleep sandboxes, and hides it for
   pressMenu("Terminal");
   await app.until("standalone terminal opened", () => shownTerminals.includes(TerminalId.make("alone-id-node-6x")));
   expect(window.location.pathname).toBe("/sandboxes/id-node-6x/terminal");
+  // Switching straight from an open standalone terminal to an archived sandbox resets state and does not show the old terminal.
+  const openedBeforeSwitch = app.server.asked("terminals.openAlone").length;
+  goTo("/sandboxes/id-node-5e/terminal");
+  await app.sees("Back to sandboxes");
+  expect(app.server.asked("terminals.openAlone").length).toBe(openedBeforeSwitch);
+  goTo("/sandboxes/id-node-6x/terminal");
+  await app.until(
+    "back on standalone terminal",
+    () => app.server.asked("terminals.openAlone").length > openedBeforeSwitch,
+  );
   await app.press("End");
   await app.until(
     "end confirm",

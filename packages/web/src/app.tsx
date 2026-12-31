@@ -388,7 +388,7 @@ const sandboxTerminal = createRoute({
   path: "/sandboxes/$environmentId/terminal",
   component: function SandboxTerminalRoute() {
     const { environmentId } = decodeEnvironmentParams(useParams({ strict: false }));
-    return <SandboxTerminalPage environmentId={environmentId} />;
+    return <SandboxTerminalPage key={environmentId} environmentId={environmentId} />;
   },
 });
 const decodeParams = Schema.decodeUnknownSync(
