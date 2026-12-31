@@ -12,6 +12,7 @@ const makeKnownSecrets = () => {
   /** By what each is of, so that a newer one takes the place of the one before. */
   const all = new Map<string, ReadonlyArray<string>>();
   let mask = makeTextMask([]);
+  const forAgent = (text: string) => hideEvident(mask(text));
   return {
     /** Has these hidden from now on, as what `of` has. */
     know: (of: string, secrets: Iterable<unknown>): void => {
@@ -26,8 +27,9 @@ const makeKnownSecrets = () => {
         mask = makeTextMask([...all.values()].flat());
       }
     },
+    forAgent,
     /** For what is told outside of Loft's own pages: logs, and what is exported. */
-    hide: (text: string): string => hideEvident(mask(text)).replaceAll(CARRIED, "$1***"),
+    hide: (text: string): string => forAgent(text).replaceAll(CARRIED, "$1***"),
   };
 };
 

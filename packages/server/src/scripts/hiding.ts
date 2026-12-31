@@ -9,7 +9,7 @@ import type { MadeCall } from "./ScriptVm.ts";
 /** What can leave this script. Learn even a refused save, and learn again from the journal on replay. */
 export const makeHiding = (
   hide: (text: string) => string,
-  register?: (values: ReadonlyArray<Redacted.Redacted<string>>) => void,
+  register?: (values: ReadonlyArray<Redacted.Redacted>) => void,
 ) => {
   const secrets = new Set<string>();
   let mask = makeTextMask([]);
@@ -27,9 +27,7 @@ export const makeHiding = (
       if (secrets.size !== before) {
         const values = [...secrets];
         register?.(values.map((value) => Redacted.make(value)));
-        const short = values
-          .filter((value) => value.length < 4)
-          .flatMap((value) => [JsonText.of(value).slice(1, -1), value]);
+        const short = values.flatMap((value) => (value.length < 4 ? [JsonText.of(value).slice(1, -1), value] : []));
         const long = makeTextMask(values);
         mask = (said) => short.reduce((left, value) => left.replaceAll(value, "***"), long(said));
       }

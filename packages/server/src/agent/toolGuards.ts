@@ -32,13 +32,13 @@ const cut = ({ text, images, ...facts }: Tool.ToolOutput): Tool.ToolOutput => {
   };
 };
 
-const forAgent = (output: Tool.ToolOutput, reveal = false): Tool.ToolOutput => {
+const forAgent = (output: Tool.ToolOutput, hide: (text: string) => string, reveal = false): Tool.ToolOutput => {
   const { text, answer } = output;
-  const shown = reveal ? text : hideEvident(text);
+  const shown = reveal ? text : hide(text);
   if (shown === text) {
     return shown.length > Tool.LONGEST_OUTPUT ? cut(output) : output;
   }
-  const offset = (at: number) => Math.min(shown.length, hideEvident(text.slice(0, at)).length);
+  const offset = (at: number) => Math.min(shown.length, hide(text.slice(0, at)).length);
   const masked = {
     ...output,
     text: shown,
@@ -48,7 +48,7 @@ const forAgent = (output: Tool.ToolOutput, reveal = false): Tool.ToolOutput => {
 };
 
 /** Engines count on it that no answer is longer than this. A script takes all of it, as only what it returns is shown. */
-export const limited = (tool: Tool.Tool): Tool.Tool => ({
+export const limited = (tool: Tool.Tool, hide = hideEvident): Tool.Tool => ({
   ...tool,
   run: (input, call) =>
     call.inScript
@@ -56,12 +56,12 @@ export const limited = (tool: Tool.Tool): Tool.Tool => ({
       : tool.run(input, call).pipe(
           Effect.map((said) => {
             const output = Tool.outputOf(said);
-            const shown = forAgent(output, tool.name === "reveal_credential");
+            const shown = forAgent(output, hide, tool.name === "reveal_credential");
             return shown === output ? said : shown;
           }),
           Effect.mapError((failure) => {
             const output = Tool.outputOf(failure);
-            const shown = forAgent(output);
+            const shown = forAgent(output, hide);
             return shown === output ? failure : new Tool.ToolFailure({ message: shown.text, ...factsOf(shown) });
           }),
         ),

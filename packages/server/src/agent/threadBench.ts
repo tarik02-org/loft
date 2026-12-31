@@ -14,6 +14,7 @@ import type * as Scope from "effect/Scope";
 
 import { LOFT } from "../context/part.ts";
 import { makeImages } from "../environments/fileTools.ts";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -71,6 +72,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
   leaseOf,
   recording: { completed, noticing },
 }: BenchesOptions) {
+  const { forAgent } = yield* KnownSecrets;
   const leftCalls = yield* LeftCalls;
   const liveThreads = yield* LiveThreads;
   const measuring = yield* Measuring;
@@ -102,7 +104,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     let connection: Connection | undefined;
     const asRun = (tool: Tool.Tool): Tool.Tool => {
       const ours = calls.hold(
-        measuring.watched(id, withAsides(limited(seeing(outlasting(knowing(tool)))))),
+        measuring.watched(id, withAsides(limited(seeing(outlasting(knowing(tool))), forAgent))),
         () => called.begun,
       );
       // What is here, and what may be done, is found out for each call.

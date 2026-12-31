@@ -34,7 +34,7 @@ A script gets the tool's answer, not the text that an agent would see. It can pi
 
 `script_calls` keeps the arguments and answers sealed with the server key, bound to the thread, script, call number and which of the two it is. `mcp_calls` seals the text for the call preview too. Replay gets the original values. The transaction that records the result deletes both sets of calls and the `scripts` row. The UI then reads the summaries in the thread item.
 
-What leaves the script as text (including logs, errors, `emit` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
+What leaves the script as text (including logs, errors, `emit` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides known and recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
 
 ## Limits
 

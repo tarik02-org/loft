@@ -87,19 +87,19 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
     `;
       const { id, approval } = yield* onServer(
         Effect.gen(function* () {
-          const { id } = yield* setupThread();
-          const first = yield* askedFor(id, call("codemode", { code }));
+          const { id: threadId } = yield* setupThread();
+          const first = yield* askedFor(threadId, call("codemode", { code }));
           expect(first.ask).toMatchObject({ action: { target: "loft/signing" } });
           expect(yield* tablesWith(APP_TOKEN)).toEqual([]);
           expect(yield* tablesWith(SIGNING)).toEqual([]);
           const sql = yield* SqlClient.SqlClient;
           expect(
-            yield* sql`SELECT name, sealed_input IS NOT NULL AS input, sealed_answer IS NOT NULL AS answer FROM script_calls WHERE thread_id = ${id} ORDER BY n`,
+            yield* sql`SELECT name, sealed_input IS NOT NULL AS input, sealed_answer IS NOT NULL AS answer FROM script_calls WHERE thread_id = ${threadId} ORDER BY n`,
           ).toEqual([
             { name: "aperture__execute", input: true, answer: true },
             { name: "save_credential", input: true, answer: false },
           ]);
-          return { id, approval: first.id };
+          return { id: threadId, approval: first.id };
         }),
       );
       yield* restart(options);
@@ -129,6 +129,9 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
             expect(JSON.stringify(items)).not.toContain(raw);
             expect(yield* tablesWith(raw)).toEqual([]);
           }
+          const direct = yield* say(id, call("aperture__execute", { code: "return page" }));
+          expect(resultOf(direct)?.text).toContain("signing");
+          expect(JSON.stringify(direct)).not.toContain(SIGNING);
           const sql = yield* SqlClient.SqlClient;
           expect(yield* sql`SELECT 1 FROM script_calls WHERE thread_id = ${id}`).toEqual([]);
           expect(yield* sql`SELECT 1 FROM scripts WHERE thread_id = ${id}`).toEqual([]);
