@@ -91,7 +91,9 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
   /** The tool that agents call `pulls__read`, if the thread has it. */
   const toolOf = Effect.fnUntraced(function* (thread: Thread, name: string) {
     for (const { thing } of yield* tools.all) {
-      const found = thing.tools.find((one) => `${thing.set ?? plugin}__${one.name}` === name);
+      const matches = (one: PluginTool) => `${thing.set ?? plugin}__${one.name}` === name;
+      const found =
+        thing.tools.find(matches) ?? (yield* (thing.moreTools ?? Effect.succeed([])).pipe(by(thread))).find(matches);
       if (found !== undefined && (yield* (thing.areUseful ?? Effect.succeed(true)).pipe(by(thread)))) {
         return found;
       }

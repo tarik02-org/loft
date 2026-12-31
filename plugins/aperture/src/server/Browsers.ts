@@ -22,6 +22,7 @@ export interface ReachOptions {
   readonly threadId?: ThreadId;
   /** Also one that somebody suspended. */
   readonly resume?: boolean;
+  readonly onResume?: Effect.Effect<void> | undefined;
 }
 
 /** The sessions at Aperture that projects work with. Those that Loft made go with their project. */
