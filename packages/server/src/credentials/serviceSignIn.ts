@@ -34,8 +34,7 @@ const Started = Schema.fromJsonString(
     clientId: Schema.String,
     redirectUrl: Schema.String,
     verifier: Schema.RedactedFromValue(Schema.String),
-    /** What was asked for; the version before did not write it down. */
-    scopes: Schema.optionalKey(Schema.Array(Schema.String)),
+    scopes: Schema.Array(Schema.String),
   }),
 );
 const encodeStarted = Schema.encodeEffect(Started);
@@ -110,7 +109,7 @@ export const makeServiceSignIn = Effect.fn("makeServiceSignIn")(function* ({ dir
 
   const exchange = Effect.fnUntraced(function* (
     { authorize: _authorize, ...method }: OAuthMethod,
-    { input, clientId, redirectUrl, verifier, scopes = method.scopes }: SignIn,
+    { input, clientId, redirectUrl, verifier, scopes }: SignIn,
     callback: URLSearchParams,
   ) {
     const { service, address } = input;

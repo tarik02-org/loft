@@ -26,7 +26,7 @@ export interface ScriptRecord {
 export class ScriptJournal extends Context.Service<
   ScriptJournal,
   {
-    /** Begins a script, or answers with what there is of it: nothing for one that a version before this had begun. */
+    /** Begins a script, or answers with what there is of it. */
     readonly open: (id: ScriptId, start: ScriptStart) => Stored<ScriptRecord | undefined>;
     readonly made: (id: ScriptId, calls: ReadonlyArray<MadeCall>) => Stored<void>;
     /** `after` is how many it has got before. */

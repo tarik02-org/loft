@@ -167,22 +167,6 @@ it.effect("has the agent ask again once it is taken back, and deletes what was o
   }),
 );
 
-it.effect("keeps for good what was only for a conversation, where a person says so", () =>
-  Effect.gen(function* () {
-    const { giveTo, grants, here, credentials, threadId, zoneId } = yield* makeHere;
-    const one = entered("for-good");
-    yield* giveTo(threadId, one);
-    yield* grants.keep(refOf(one), { description: "Reads issues", zones: onlyIn(zoneId) });
-    expect(yield* credentials.list).toMatchObject([
-      { description: "Reads issues", zones: onlyIn(zoneId), threadId: null },
-    ]);
-    expect(yield* here(threadId)).toEqual([refOf(one)]);
-    // It is in the keychain from then on, and stays there.
-    yield* grants.takeBack(threadId, refOf(one));
-    expect(yield* credentials.list).toHaveLength(1);
-  }),
-);
-
 it.effect("takes the same answer twice as once, and no other one after it", () =>
   Effect.gen(function* () {
     const { askedIn, answered, answerWith, here, threadId } = yield* makeHere;

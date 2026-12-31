@@ -17,9 +17,8 @@ const refused = ({ reason, detail }: ProviderError) =>
   new Rejected({ reason: reason === "Refused" ? "Invalid" : "Unavailable", detail });
 
 /** With another size. What its template said is noted, if it was not yet: until now that was the same. */
-const sized = ({ spec, fromTemplate }: MachineRecord, size: Partial<MachineSize>) => ({
+const sized = ({ spec }: MachineRecord, size: Partial<MachineSize>) => ({
   spec: { ...spec, ...size },
-  fromTemplate: fromTemplate ?? spec,
 });
 
 /** Makes machines larger and smaller. What a provider was told is only written down once it has done it. */

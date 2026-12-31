@@ -113,10 +113,6 @@ export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* 
         yield* credentials.remove(ref);
       }
     }, transaction),
-    keep: Effect.fn("GivenCredentials.keep")(function* (ref, { description, zones }) {
-      yield* credentials.write({ ref, description, zones }, undefined);
-      yield* credentials.keepFor(ref, {});
-    }, transaction),
   });
 });
 

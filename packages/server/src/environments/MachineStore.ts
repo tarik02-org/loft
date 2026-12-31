@@ -44,8 +44,8 @@ export const MachineRecord = Schema.Struct({
   name: Schema.String,
   zones: Zones,
   spec: MachineSpec,
-  /** What its template said when it was made. Nothing for one from before that was kept, while its `spec` still is that. */
-  fromTemplate: Schema.NullOr(MachineSpec),
+  /** What its template said when it was made, or updated last. */
+  fromTemplate: MachineSpec,
   /** It is on its way to be made anew. */
   renewing: Schema.NullOr(Renewing),
   ref: Schema.NullOr(Schema.String),

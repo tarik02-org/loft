@@ -59,6 +59,7 @@ const made = (name: string, project: string | null, change: Partial<Machine> = {
     machine: {
       environmentId: id,
       spec,
+      fromTemplate: spec,
       projectId: project === null ? null : ProjectId.make(`project of ${project}`),
       kept: project === null,
       state: "cold",

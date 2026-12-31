@@ -2,7 +2,6 @@ import { ServiceId } from "@loft/domain/Connection";
 import type { CredentialKind } from "@loft/domain/Credential";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 
 const Secret = Schema.RedactedFromValue(Schema.String);
 
@@ -24,7 +23,7 @@ export const ServiceGrant = Schema.Struct({
 export type ServiceGrant = typeof ServiceGrant.Type;
 
 /** Whom the token of an MCP server is from and what for, which renewing it takes. */
-const OAuthOrigin = Schema.Struct({
+export const OAuthOrigin = Schema.Struct({
   /** The authorization server, and the only one the client's secret may be told. */
   issuer: Schema.String,
   clientId: Schema.String,
@@ -55,39 +54,7 @@ const tokens = {
   expiresAt: Schema.NullOr(Schema.Finite),
 };
 
-/** As it is sealed, which stays so: the version before reads it too. */
-const Kept = Schema.TaggedStruct("OAuth", {
-  ...tokens,
-  origin: Schema.optionalKey(OAuthOrigin),
-  grant: Schema.optionalKey(ServiceGrant),
-  over: Schema.optionalKey(Schema.String),
-});
-const OAuth = Kept.pipe(
-  Schema.decodeTo(
-    Schema.toType(Schema.TaggedStruct("OAuth", { ...tokens, renewal: Renewal })),
-    SchemaTransformation.transform({
-      decode: ({ origin, grant, over = null, ...rest }) => ({
-        ...rest,
-        renewal:
-          grant !== undefined
-            ? { _tag: "Service" as const, grant, over }
-            : origin !== undefined
-              ? { _tag: "McpServer" as const, origin }
-              : { _tag: "Nobody" as const },
-      }),
-      encode: ({ renewal, ...rest }) => {
-        switch (renewal._tag) {
-          case "Service":
-            return { ...rest, grant: renewal.grant, ...(renewal.over === null ? {} : { over: renewal.over }) };
-          case "McpServer":
-            return { ...rest, origin: renewal.origin };
-          case "Nobody":
-            return rest;
-        }
-      },
-    }),
-  ),
-);
+const OAuth = Schema.TaggedStruct("OAuth", { ...tokens, renewal: Renewal });
 
 /** A value, by what kind of credential it is of. */
 export const CredentialValue = Schema.Union([
