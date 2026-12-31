@@ -29,7 +29,7 @@ import { TerminalStore } from "./TerminalStore.ts";
 import type { StoredTerminal } from "./TerminalStore.ts";
 import { TerminalStoreLive } from "./TerminalStoreLive.ts";
 
-/** What everybody may know of one. Of those of plugins, only the plugin knows. */
+/** What everybody may know of one. Of those in no project, only who opened them knows. */
 const shown = ({
   cwd: _cwd,
   command: _command,
@@ -71,7 +71,7 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
   const startFor = (id: Terminal.TerminalId) =>
     Effect.flatMap(following.start(id), Deferred.await).pipe(Effect.tapError(() => forget(id)));
   const ownRow = (id: Terminal.TerminalId) =>
-    Effect.map(orDieAway(asked(store.get(id))), (row) => (row?.environmentId === null ? row : undefined));
+    Effect.map(orDieAway(asked(store.get(id))), (row) => (row?.projectId === null ? row : undefined));
 
   /** Has a shell begin in a folder. One that is not there is said, and not silently taken for the home folder. */
   const beginIn = Effect.fnUntraced(function* (
@@ -155,10 +155,10 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       );
       return yield* Effect.orDie(get(id));
     }, orDieAway),
-    openOwn: Effect.fn("Terminals.openOwn")(function* ({ id, title, command }) {
+    openOwn: Effect.fn("Terminals.openOwn")(function* ({ id, title, command, environment }) {
       const plain = { shell: null, readsInput: true, cwd: null, sealed: null, isLog: false };
-      const nowhere = { environmentId: null, projectId: null, threadId: null, callId: null };
-      yield* holds.add({ id, title, command, ...plain, ...nowhere });
+      const ofNobody = { projectId: null, threadId: null, callId: null };
+      yield* holds.add({ id, title, command, environmentId: environment?.id ?? null, ...plain, ...ofNobody });
       yield* startFor(id);
     }),
     own: Effect.fn("Terminals.own")(function* (id) {
@@ -171,7 +171,7 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
         return;
       }
       yield* row.state === "running"
-        ? Effect.ignore(following.kill(id), { log: "Warn", message: "A program of a plugin was not ended" })
+        ? Effect.ignore(following.kill(id), { log: "Warn", message: "A program in no project was not ended" })
         : Effect.void;
       yield* forget(id);
     }),

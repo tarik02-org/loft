@@ -11,8 +11,9 @@ import type { Chunk } from "../secrets/mask.ts";
 
 export const StoredTerminal = Schema.Struct({
   ...Terminal.Terminal.fields,
-  /** Neither has one of a plugin, which is on Loft's own server. */
+  /** None for one of a plugin, which is on Loft's own server. */
   environmentId: Schema.NullOr(EnvironmentId),
+  /** None for that either, nor for one in which a person signs in to a program. */
   projectId: Schema.NullOr(ProjectId),
   /** None for the home folder. */
   cwd: Schema.NullOr(Schema.String),

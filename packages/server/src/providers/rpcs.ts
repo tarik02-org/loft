@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { harnessFiles } from "../actions/harnessFiles.ts";
 import { removeProvider } from "../actions/removeProvider.ts";
+import { endSignInToHarness, signInToHarness } from "../actions/signInToHarness.ts";
 import { Engines } from "../engines/Engines.ts";
 import { ImageModels } from "../images/ImageModels.ts";
 import { Harnesses } from "./Harnesses.ts";
@@ -37,13 +38,15 @@ export const providerRpcs = ProviderRpcs.toLayer(
 export const harnessRpcs = HarnessRpcs.toLayer(
   Effect.gen(function* () {
     const { list, kinds, save, look, remove } = yield* Harnesses;
-    const services = yield* Effect.context<Effect.Services<ReturnType<typeof harnessFiles>>>();
+    const services = yield* Effect.context<Effect.Services<ReturnType<typeof harnessFiles | typeof signInToHarness>>>();
     return HarnessRpcs.of({
       "harnesses.files": (asked) => Effect.provideContext(harnessFiles(asked), services),
       "harnesses.list": () => list,
       "harnesses.kinds": () => kinds,
       "harnesses.save": save,
       "harnesses.look": ({ name }) => look(name),
+      "harnesses.signIn": ({ name }) => Effect.provideContext(signInToHarness(name), services),
+      "harnesses.endSignIn": ({ name }) => Effect.provideContext(endSignInToHarness(name), services),
       "harnesses.remove": ({ name }) => remove(name),
     });
   }),

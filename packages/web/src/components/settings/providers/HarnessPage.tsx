@@ -1,14 +1,15 @@
-import { isAskedOften, useHarnessKinds, useHarnessLook } from "@loft/client/queries/harnesses";
+import { isAskedOften, useHarnessKinds, useHarnessLook, useSignInTo } from "@loft/client/queries/harnesses";
 import { useEnvironments } from "@loft/client/queries/lists";
 import type { Harness, HarnessState } from "@loft/domain/Harness";
 import { ProviderName } from "@loft/domain/Provider";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
+import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useTurnedOff } from "@loft/plugin/kit/TurnedOff";
 import { MakerMark } from "@loft/ui/MakerMark";
 import { ShownMark } from "@loft/ui/ShownThing";
 import { Button } from "@loft/ui/button";
 import { useClosedByBack } from "@loft/ui/closing";
-import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
+import { DialogPresence, FormDialog, dialogLater } from "@loft/ui/dialogs";
 import { State } from "@loft/ui/notes";
 import type { Tone } from "@loft/ui/notes";
 import { CopyButton } from "@loft/ui/parts";
@@ -19,6 +20,10 @@ import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useHarnessFields } from "#/components/settings/providers/useHarnessFields.tsx";
+
+const SignInTerminal = dialogLater(() =>
+  import("#/components/settings/providers/SignInTerminal.tsx").then((part) => part.SignInTerminal),
+);
 
 const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "long" });
 
@@ -95,7 +100,7 @@ const wordsOf = (
   }
 };
 
-/** Whether its program is on the host, so that somebody can type the line that signs in. */
+/** Whether its program is on the host, so that somebody can sign in there. */
 const isThere = (state: HarnessState | null): boolean =>
   state?._tag === "Ready" || state?._tag === "SignedOut" || state?._tag === "TooOld";
 
@@ -113,6 +118,11 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
   const detail = useHarnessDetail()(harness);
   const host = useEnvironments().find(({ id }) => id === environmentId)?.name;
   const [isChanging, setChanging] = useState(false);
+  const [isSigningIn, setSigningIn] = useState(false);
+  const opening = useSignInTo();
+  const openSignIn = () => {
+    opening.mutate(name, { failed: SHOWN_HERE });
+  };
   useClosedByBack(useIsPhone(), onBack);
   return (
     <>
@@ -176,9 +186,25 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
         />
         {/* It stays once somebody has signed in, so that nothing below moves: by it they change the account too. */}
         {signIn !== null && host !== undefined && isThere(state) && (
-          <SettingsRow id={null} title="Sign in" description={`In a terminal on ${host}`}>
-            <div className="mt-2 flex items-start gap-1 rounded-lg border bg-code py-1.5 ps-3 pe-1.5">
-              <code className="min-w-0 flex-1 py-1 font-mono text-xs break-all select-all">{signIn}</code>
+          <SettingsRow
+            id={null}
+            title="Sign in"
+            description={`In a terminal on ${host}`}
+            control={
+              <Button
+                size="xs"
+                variant={state?._tag === "SignedOut" ? "default" : "outline"}
+                onClick={() => {
+                  openSignIn();
+                  setSigningIn(true);
+                }}
+              >
+                {state?._tag === "Ready" ? "Sign in again…" : "Sign in…"}
+              </Button>
+            }
+          >
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <code className="min-w-0 truncate font-mono text-xs">{signIn}</code>
               <CopyButton text={signIn} label="Copy the command" size="icon-xs" />
             </div>
           </SettingsRow>
@@ -207,6 +233,22 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
             kind={kind}
             onClose={() => {
               setChanging(false);
+            }}
+          />
+        ) : undefined}
+      </DialogPresence>
+      <DialogPresence>
+        {isSigningIn && host !== undefined ? (
+          <SignInTerminal
+            name={name}
+            host={host}
+            opening={opening}
+            onOpenAgain={openSignIn}
+            onEnded={() => {
+              void look.refetch();
+            }}
+            onClose={() => {
+              setSigningIn(false);
             }}
           />
         ) : undefined}

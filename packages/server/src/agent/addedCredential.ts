@@ -4,10 +4,10 @@ import type { Project, ProjectId } from "@loft/domain/Project";
 import { meantOf } from "@loft/domain/projectTree";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
-import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { idFrom } from "../idFrom.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
 
@@ -15,20 +15,7 @@ import { Threads } from "../threads/Threads.ts";
 export const KIND = "credential.add";
 
 /** What a call makes has this ID, so that one which goes on after a restart finds it. */
-export const newIdFor = (threadId: ThreadId, callId: CallId) =>
-  Effect.gen(function* () {
-    const digest = yield* Digest.Digest;
-    const hash = yield* Effect.orDie(
-      digest.digestHex(Digest.sha256, new TextEncoder().encode(`${threadId} ${callId}`)),
-    );
-    return [
-      hash.slice(0, 8),
-      hash.slice(8, 12),
-      `8${hash.slice(13, 16)}`,
-      `8${hash.slice(17, 20)}`,
-      hash.slice(20, 32),
-    ].join("-");
-  });
+export const newIdFor = (threadId: ThreadId, callId: CallId) => idFrom(`${threadId} ${callId}`);
 
 /** For the card, without what there is nothing to say of. */
 export const factsOf = (facts: Readonly<Record<string, string | null>>): string =>
