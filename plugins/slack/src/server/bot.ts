@@ -99,7 +99,7 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
       timeToLive: Exit.match({ onSuccess: () => CHANNEL_KEPT_FOR, onFailure: () => Duration.zero }),
     },
   );
-  const channel = (id: string) => Cache.get(channelNames, id);
+  const channelName = (id: string) => Cache.get(channelNames, id);
 
   /** Whose a direct chat is never changes. */
   const partners = yield* Cache.makeWith(
@@ -148,7 +148,7 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
   });
 
   /** People and channels are called by their names in it, and so is the bot itself where the words are somebody else's. */
-  const read = (written: Written, self: string) => readMessage(written, { self, who, channel });
+  const read = (written: Written, self: string) => readMessage(written, { self, who, channel: channelName });
   const readable: Bot["readable"] = Effect.fnUntraced(function* ({ text, author, raw }) {
     if (author.isSelf) {
       // What the bot wrote itself is Markdown already.

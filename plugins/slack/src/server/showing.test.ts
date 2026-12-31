@@ -6,14 +6,17 @@ import { readMessage } from "./showing.ts";
 import type { Written } from "./showing.ts";
 
 const anna: ChatPerson = { known: { service: "slack", place: "T0AC", id: "U0ANNA", name: "Anna K" }, kind: "member" };
-const read = (written: Partial<Written>) =>
+const read = (written: Partial<Written>, askedChannels: Array<string> = []) =>
   Effect.runSync(
     readMessage(
       { text: "", isOfPerson: false, ...written },
       {
         self: "U0LOFT",
         who: (id) => (id === "U0ANNA" ? Effect.succeed(anna) : Effect.fail("nobody")),
-        channel: (id) => (id === "C0QA" ? Effect.succeed("qa-loft-test") : Effect.fail("no_channel")),
+        channel: (id) => {
+          askedChannels.push(id);
+          return id === "C0QA" ? Effect.succeed("qa-loft-test") : Effect.fail("no_channel");
+        },
       },
     ),
   );
@@ -172,4 +175,14 @@ it("resolves channel elements in rich_text blocks and falls back to the ID when 
     ],
   };
   expect(read({ blocks: [rich] })).toBe("Check #qa-loft-test and #C0GONE");
+});
+
+it("does not look up a channel when a person's message text already carries a label", () => {
+  const askedChannels: Array<string> = [];
+  const rich = {
+    type: "rich_text",
+    elements: [section({ type: "text", text: "See " }, { type: "channel", channel_id: "C0TIDE" })],
+  };
+  expect(read({ text: "See <#C0TIDE|tides>", blocks: [rich], isOfPerson: true }, askedChannels)).toBe("See #tides");
+  expect(askedChannels).toEqual([]);
 });
