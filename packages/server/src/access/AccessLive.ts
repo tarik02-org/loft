@@ -305,9 +305,9 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     const levels = yield* ceilings.levels(call);
     const isPersonsAlone = (yield* ceilings.of(call)) === undefined;
     const hand = yield* byHand.here(call, places);
-    /** `usual` is what a thing is by itself. */
-    const hear = (chain: Chain, usual: ReadonlyArray<Saying> = []): Known => {
-      const each = levels.flatMap((level) => {
+    /** `usual` is what a thing is by itself; `like` lets it pass where another action does, unless this has its own rule. */
+    const hear = (chain: Chain, usual: ReadonlyArray<Saying> = [], like?: Chain): Known => {
+      const atLevel = (level: (typeof levels)[number], of: Chain, withUsual: ReadonlyArray<Saying>) => {
         // Colleague has no line that asks, as that would be nearer than a policy that allows them.
         const hasFreeSandboxes = isPersonsAlone && level.id !== "colleague";
         const all = places.flatMap((place) => {
@@ -317,9 +317,22 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           // What the person allowed was for the agent as they alone have it work. What never happens does so for nobody.
           const counts = isPersonsAlone ? kept : kept.map((one) => one.map(withHardLines));
           const nearer = [[sayingOf(level)], ...counts, hand.forTurn];
-          return heardIn(chain, sayings, { usual, nearer }) ?? [];
+          return heardIn(of, sayings, { usual: withUsual, nearer }) ?? [];
         });
-        const said = addedUp(all);
+        return addedUp(all);
+      };
+      const [itself] = chain;
+      const each = levels.flatMap((level) => {
+        const asLike = like === undefined ? undefined : atLevel(level, like, []);
+        const likeUsual: ReadonlyArray<Saying> =
+          asLike?.word === "allow"
+            ? [{ by: { kind: "usual", name: "" }, lines: [{ thing: itself, word: "allow" }] }]
+            : [];
+        const found = atLevel(level, chain, [...usual, ...likeUsual]);
+        const said =
+          found !== undefined && asLike?.word === "always" && found.word === "ask" && found.by.kind === "basics"
+            ? { ...found, word: "always" as const, by: asLike.by }
+            : found;
         return said === undefined ? [] : [{ ...said, level }];
       });
       const said = strictest(each);
@@ -335,7 +348,6 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       const isOfPersonsLevel = each.some(
         (one) => asks(one) && one.by.kind === "level" && (one.level === levels[0] || one.level.ofThread !== undefined),
       );
-      const [itself] = chain;
       // What is new and that nobody has a word for is asked.
       return said === undefined
         ? { chain, word: "ask", by: { kind: "basics", name: "" }, thing: itself, isOfPersonsLevel }
@@ -373,17 +385,20 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       installs,
       like,
     } = intended;
-    const isAsLike = like !== undefined && hear(chainOf(like)).word === "allow";
-    const usual = isAnswer || isAsLike ? "allow" : intended.usual;
+    const usual = isAnswer ? "allow" : intended.usual;
     const isAlwaysAsked = intended.isAlwaysAsked === true || (installs !== undefined && !isPersonsAlone);
     const [itself, ...wider] = chainOf({ kind, target }, of === undefined ? undefined : asSaid(toolWords, of));
     const chain: Chain = [itself, ...(isOwnLook ? wider.filter(({ _tag }) => _tag !== "Tools") : wider)];
-    const heard = hear(chain, [
-      ...(usual === undefined
-        ? []
-        : [{ by: { kind: "usual", name: "" }, lines: [{ thing: itself, word: usual }] } as const]),
-      ...(of === undefined ? [] : saidWhereSetUp(toolWords, of)),
-    ]);
+    const heard = hear(
+      chain,
+      [
+        ...(usual === undefined
+          ? []
+          : [{ by: { kind: "usual", name: "" }, lines: [{ thing: itself, word: usual }] } as const]),
+        ...(of === undefined ? [] : saidWhereSetUp(toolWords, of)),
+      ],
+      like === undefined ? undefined : chainOf(like),
+    );
     const own: Known =
       isNeverInSandbox === true && heard.word === "sandbox"
         ? { ...heard, word: "never" }

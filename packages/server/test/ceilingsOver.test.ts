@@ -403,6 +403,12 @@ it.effect("asks for more of a sandbox where it asks for a new one, and where a r
       yield* here.say(inHarbour, line);
       yield* asking(here, id, GROW);
     }
+    yield* here.say(inHarbour, ofOwn("bring", "always", "template/node"));
+    expect(yield* asking(here, id, GROW)).toMatchObject({
+      request: { ask: { asked: { by: [{ kind: "policy" }], steps: [] } } },
+    });
+    yield* here.say(inHarbour, ofOwn("bring", "always", "template/node"), ofTool("loft/change_environment", "allow"));
+    expect(yield* comesTo(here, id, GROW)).toBe("may");
     yield* here.say(inHarbour, ofTool("loft/change_environment", "never"));
     expect(yield* comesTo(here, id, GROW)).toContain("do not allow this");
     yield* here.say(inHarbour);
@@ -411,6 +417,15 @@ it.effect("asks for more of a sandbox where it asks for a new one, and where a r
       yield* asking(here, id, GROW);
     }
     yield* here.setLevel(levelNamed([], "work"), id);
+    const from = yield* here.thread(projectId);
+    yield* here.isWrittenTo(id, ...(levelParty("ask", "work", { threadId: from, at: 5 }) ?? []));
+    expect(yield* asking(here, id, GROW)).toMatchObject({
+      request: {
+        ask: {
+          asked: { because: [{ threadId: from, level: "Ask first" }], by: [{ kind: "level", name: "Ask first" }] },
+        },
+      },
+    });
     yield* writtenTo(here, id, [inProjects("work", projectId)]);
     yield* asking(here, id, GROW);
   }),
