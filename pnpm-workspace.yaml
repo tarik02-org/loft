@@ -223,4 +223,6 @@ permissions:
 # just-bash does that itself.
 patchedDependencies:
   "@dnd-kit/core@6.3.1": patches/@dnd-kit__core@6.3.1.patch
+  # pi-env's --token is a sync line, not authentication. Only a shell's startup output needs a random delimiter.
+  "@earendil-works/pi-env@1.11.0": patches/@earendil-works__pi-env@1.11.0.patch
   just-bash@3.6.5: patches/just-bash@3.6.5.patch
