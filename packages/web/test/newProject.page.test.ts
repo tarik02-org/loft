@@ -23,6 +23,9 @@ const goTo = (path: string) => {
 const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 const empty = () =>
   [...document.querySelectorAll("[data-start] button")].find((button) => button.textContent === "Create empty project");
+const work = () =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === "Work");
+const taken = () => oneHere("[data-start]")?.textContent.includes("There is one with this name already") === true;
 const made = () => app.server.asked("projects.create").at(-1);
 const comesToPageOf = (name: string) =>
   app.until(`the page of ${name}`, () => dialog()?.getAttribute("aria-label") === `Project settings: ${name}`);
@@ -35,7 +38,7 @@ const inside = async () => {
   expect(oneHere("[data-start] [aria-label^='Zone:']")).toBeNull();
 };
 
-it("opens an empty project at the top in the chosen zone", async () => {
+it("opens an empty project with Enter at the top in the chosen zone", async () => {
   await app.open("Harbour");
   goTo("/projects");
   await app.press("New project");
@@ -43,13 +46,12 @@ it("opens an empty project at the top in the chosen zone", async () => {
   await app.until("what it can be inside of", () => oneHere("[aria-label='Search projects']") !== null);
   app.key("Escape");
   await app.press("Zone: Personal");
-  const work = () =>
-    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === "Work");
   await app.until("the Work zone", () => work() !== undefined);
   work()?.click();
   await app.until("the chosen zone", () => oneHere("[data-start] [aria-label='Zone: Work']") !== null);
-  await app.fill("Project name", "Buoys");
-  await app.press("Create empty project");
+  const name = await app.fill("Project name", "Buoys");
+  expect(name.form).not.toBeNull();
+  name.form?.requestSubmit();
   await comesToPageOf("Buoys");
   expect(made()).toMatchObject({ parentId: null, name: "Buoys", zoneId: WORK, settings: {} });
   await app.until("no threads yet", () => dialog()?.textContent.includes("No threads yet.") === true);
@@ -63,7 +65,6 @@ it("opens an empty project at the top in the chosen zone", async () => {
 it("warns about a duplicate but lets a named project start empty inside its parent", async () => {
   await inside();
   expect(empty()?.matches(":disabled")).toBe(true);
-  const taken = () => oneHere("[data-start]")?.textContent.includes("There is one with this name already") === true;
   await app.fill("Project name", "Moorings");
   expect(taken()).toBe(false);
   await app.fill("Project name", "harbour ");

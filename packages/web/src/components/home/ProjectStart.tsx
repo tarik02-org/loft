@@ -49,23 +49,23 @@ export function ProjectStart({ onName, create, ...place }: ProjectStartProps) {
         <h1 className="text-xl font-semibold tracking-tight">New project</h1>
         <PlacePickers {...place} />
       </div>
-      <div className="flex items-center gap-2 max-sm:flex-wrap">
+      <form
+        className="flex items-center gap-2 max-sm:flex-wrap"
+        onSubmit={(event) => {
+          event.preventDefault();
+          makeEmpty();
+        }}
+      >
         <Input
           aria-label="Project name"
           placeholder="Project name (optional)"
           value={name}
           onChange={(event) => onName(event.currentTarget.value)}
         />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={choice === undefined}
-          isBusy={create.isPending}
-          onClick={makeEmpty}
-        >
+        <Button size="sm" variant="outline" disabled={choice === undefined} isBusy={create.isPending} type="submit">
           Create empty project
         </Button>
-      </div>
+      </form>
       <p role="status" className="my-1 min-h-lh text-xs text-muted-foreground">
         {choice?.isTaken && "There is one with this name already"}
       </p>
