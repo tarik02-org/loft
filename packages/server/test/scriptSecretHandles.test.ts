@@ -20,7 +20,7 @@ import { lettingOut } from "./support/lettingOut.ts";
 import { askedFor, environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { zoneSays } from "./support/policies.ts";
+import { ofOwn, ofTool, zoneSays } from "./support/policies.ts";
 import { saveZone } from "./support/saidSettings.ts";
 import { tablesWith } from "./support/tablesWith.ts";
 
@@ -35,6 +35,7 @@ const aperture = await forFile(startAperture());
 beforeEach(() => {
   aperture.now.runs = () => undefined;
   octo.asked.length = 0;
+  octo.now.who = Effect.void;
 });
 
 const APP_TOKEN = ["xapp", "1", "A123456", "7890123", "abcdef0123456789"].join("-");
@@ -71,6 +72,31 @@ const countScriptSecrets = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 );
 
 layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("enforces the name supplied by the service before sharing a credential", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, zoneId } = yield* setupThread();
+        const ref = `loft/${new URL(octo.origin).host.replace(":", "-")}-octocat`;
+        yield* zoneSays(
+          zoneId,
+          ofTool("aperture/execute", "allow"),
+          ofOwn("credentials.add", "never", ref),
+          ofOwn("credentials.add", "allow"),
+        );
+        aperture.now.runs = () => APP_TOKEN;
+        octo.now.who = Effect.sync(() => Response.json({ login: "octocat" }));
+        const code = `
+        const page = await tools.aperture__execute({ code: "return token" });
+        return await tools.save_credential({ service: "Octo", secret: page.trim() });
+      `;
+        const items = yield* say(id, call("codemode", { code }));
+        expect(octo.asked.some(({ path }) => path === "/me")).toBe(true);
+        expect(resultOf(items)).toMatchObject({ isError: true, text: expect.stringContaining(ref) });
+        expect((yield* (yield* Credentials).list).map((one) => one.ref)).not.toContain(ref);
+      }),
+    ),
+  );
+
   it.effect(
     "captures a token from aperture__execute as an opaque handle, saves it via save_credential, requires approval before contacting a service, and wipes handles afterward",
     () =>

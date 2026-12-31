@@ -174,7 +174,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
       yield* ask(callId, before, { ...facts, ...where });
     }
     const ref = (yield* credentials.madeAs(newId)) ?? (yield* make(newId));
-    if (before === undefined) {
+    if (before !== plainRef(ref)) {
       const account = (yield* connections.get(ref))?.login ?? null;
       yield* ask(callId, plainRef(ref), { ...facts, Account: account, ...where }).pipe(
         Effect.onExit((exit) =>
