@@ -30,14 +30,9 @@ export class Harnesses extends Context.Service<
   Harnesses,
   {
     readonly list: Effect.Effect<ReadonlyArray<Harness>>;
-    readonly shell: (name: string) => Effect.Effect<
-      {
-        readonly environmentId: EnvironmentId;
-        readonly program: string;
-        readonly env: Readonly<Record<string, string>>;
-      },
-      NotFound
-    >;
+    readonly shell: (
+      name: string,
+    ) => Effect.Effect<ReturnType<HarnessProgram["shell"]> & { readonly environmentId: EnvironmentId }, NotFound>;
     readonly kinds: Effect.Effect<ReadonlyArray<HarnessKind>>;
     /** Adds one or changes it, and asks it how it does. */
     readonly save: (harness: SaveHarness) => Effect.Effect<Harness, NotFound | Rejected>;

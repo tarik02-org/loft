@@ -182,17 +182,16 @@ it.live("says why an account cannot be used", () =>
   }),
 );
 
-it("comes with what a person types to sign in", () => {
-  const { id, signIn } = makeProgram({
+it("gives the shell its account folders", () => {
+  const { id, shell } = makeProgram({
     home: { programOf: ({ program }: { readonly program: string }) => program } as unknown as HarnessHome,
     servers: {
       of: () => Effect.fail(new EnvironmentUnavailable({ environment: "", reason: "Unreachable", detail: "" })),
     } as unknown as HostServers,
   });
   expect(id).toBe(KIND);
-  expect(signIn({ folder: "~/account", program: "opencode" })).toMatchObject({
+  expect(shell({ folder: "~/account", program: "opencode" })).toMatchObject({
     program: "opencode",
-    args: "auth login --standalone",
     env: { HOME: "~/account/home", XDG_CONFIG_HOME: "~/account/config", XDG_DATA_HOME: "~/account/data" },
   });
 });

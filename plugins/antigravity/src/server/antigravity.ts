@@ -85,7 +85,7 @@ export const makeProgram = ({
   home: "https://antigravity.google/docs/cli",
   mark: NAME,
   newest,
-  signIn: (place) => ({ program: programOf(place), env: variablesOf(place.folder), args: "login --no-browser" }),
+  shell: (place) => ({ program: programOf(place), env: variablesOf(place.folder) }),
   look: Effect.fn("Antigravity.look")(function* (place) {
     const where = yield* whereabouts(place);
     if (where._tag === "Elsewhere") {

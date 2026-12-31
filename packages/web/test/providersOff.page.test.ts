@@ -30,7 +30,7 @@ const program: Harness = {
   repository: null,
   state: { _tag: "SignedOut", version: "2.1.0" },
   models: [],
-  signIn: "oars login",
+  hasPlugin: true,
 };
 
 let off: ReadonlyArray<TurnedOff> = [];

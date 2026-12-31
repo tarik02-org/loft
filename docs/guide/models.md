@@ -16,7 +16,7 @@ A thread can also run in your own **Claude Code**, **OpenCode** or **Antigravity
 
 1. Add it in **Settings → Models**, and choose the server it runs on. That can be the server of Loft itself, or one you reach over SSH.
 2. Once Loft installs the program, press **Open shell**. The terminal on that server already uses the program and folders for this account.
-3. Type the command shown above the prompt, such as `claude auth login`. Follow the program's instructions. If it gives you an address or a code, you can copy it above the terminal.
+3. Run the program yourself and follow its instructions to sign in. If it gives you an address or a code, you can copy it above the terminal.
 4. Type `exit` or close the shell. Loft checks whether you're signed in.
 
 Loft never reads the password or token that the program keeps. Agents can't see that terminal, and closing it deletes what it showed. The program only provides the model: agents still work in the environments of their threads, with Loft's tools and permissions.

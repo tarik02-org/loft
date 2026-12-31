@@ -160,7 +160,7 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     home: "https://code.claude.com/docs/en/setup",
     mark: "Claude",
     newest,
-    signIn: (place) => ({ program: programOf(place), env: variablesOf(place), args: "auth login" }),
+    shell: (place) => ({ program: programOf(place), env: variablesOf(place) }),
     look: Effect.fn("ClaudeCode.look")(function* (place) {
       const where = yield* whereabouts(place);
       if (where._tag === "Elsewhere") {

@@ -33,7 +33,7 @@ const program: Harness = {
   repository: null,
   state: { _tag: "Ready", version: "2.1.0", plan: null, until: null },
   models: [],
-  signIn: "oars login",
+  hasPlugin: true,
 };
 
 let isAway = false;
@@ -83,7 +83,7 @@ it("checks the account after closing a running shell", async () => {
   window.history.pushState(null, "", "/?settings=models");
   await app.press(NAME);
   await opened();
-  expect(inFront()).toContain("oars login");
+  expect(inFront()).not.toContain("oars login");
   const looked = asked("harnesses.look");
   expect(terminal?.isPrivate).toBe(true);
   await press("Close");

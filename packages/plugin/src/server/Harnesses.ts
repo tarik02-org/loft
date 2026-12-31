@@ -55,11 +55,10 @@ export interface HarnessLook {
 
 /** A program that people sign in to themselves, and how it is asked about that. Nothing here reads what it keeps. */
 export interface HarnessProgram extends HarnessKind {
-  /** The program to put on PATH, its variables and the arguments to suggest, never to run. */
-  readonly signIn: (place: Omit<HarnessPlace, "environment">) => {
+  /** The program to put on PATH and its variables for a private shell. */
+  readonly shell: (place: Omit<HarnessPlace, "environment">) => {
     readonly program: string;
     readonly env: Readonly<Record<string, string>>;
-    readonly args: string;
   };
   readonly look: (place: HarnessPlace) => Effect.Effect<HarnessLook, EnvironmentUnavailable>;
   /** The newest version that its maker has. Without it, nobody is offered another one than that of the plugin. */

@@ -36,7 +36,7 @@ printf 'ran %s with %s and %s\\n' "$1" "$HOME" "$OARS_CONFIG"
       repository: null,
       state: { _tag: "SignedOut", version: "2.1.0" },
       models: [],
-      signIn: "oars login",
+      hasPlugin: true,
     };
     return Layer.mock(Harnesses, {
       list: Effect.succeed([harness]),

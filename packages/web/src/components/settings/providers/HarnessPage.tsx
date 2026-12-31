@@ -42,8 +42,8 @@ const SAID: Readonly<Record<HarnessState["_tag"], readonly [Tone, string]>> = {
 export const TurnedOff = () => <State tone="quiet">Turned off</State>;
 
 /** How it does, in a list of providers. */
-export function HarnessStanding({ harness: { state, signIn, models } }: { readonly harness: Harness }) {
-  if (signIn === null) {
+export function HarnessStanding({ harness: { state, hasPlugin, models } }: { readonly harness: Harness }) {
+  if (!hasPlugin) {
     return <State tone="quiet">Its plugin is off</State>;
   }
   if (state === null) {
@@ -110,7 +110,7 @@ interface HarnessPageProps {
 
 /** One program that somebody signs in to: how it does, how one signs in, and its models. */
 export function HarnessPage({ harness, onBack }: HarnessPageProps) {
-  const { name, kind: kindId, environmentId, state, signIn, models } = harness;
+  const { name, kind: kindId, environmentId, state, hasPlugin, models } = harness;
   const isOff = useTurnedOff(PROVIDERS).isOff(name);
   const look = useHarnessLook(name, !isOff);
   const kind = useHarnessKinds().find(({ id }) => id === kindId);
@@ -184,11 +184,10 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
           }
         />
         {/* It stays once somebody has signed in, so that nothing below moves: by it they change the account too. */}
-        {signIn !== null && host !== undefined && isThere(state) && (
+        {hasPlugin && host !== undefined && isThere(state) && (
           <SettingsRow
             id={null}
             title={`Sign in on ${host}`}
-            description={<code className="font-mono select-all">{signIn}</code>}
             control={
               <Button
                 size="xs"
@@ -236,7 +235,6 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
           <SignInTerminal
             name={name}
             host={host}
-            hint={signIn}
             opening={opening}
             onOpenAgain={openSignIn}
             onEnded={() => {

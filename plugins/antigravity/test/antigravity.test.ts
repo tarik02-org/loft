@@ -43,12 +43,11 @@ const echo = Tool.make({
 });
 
 describe("the state of an Antigravity", () => {
-  it.live("comes with what a person types to sign in, which stays in its own folder", () =>
+  it.live("gives the shell file storage in the account folder", () =>
     Effect.gen(function* () {
       const { program } = yield* run(makeAntigravity());
-      expect(program.signIn({ folder: "~/account", program: "antigravity" })).toMatchObject({
+      expect(program.shell({ folder: "~/account", program: "antigravity" })).toMatchObject({
         program: "antigravity",
-        args: "login --no-browser",
         env: { HOME: "~/account/home", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
       });
     }),

@@ -53,8 +53,7 @@ export const makeProgram = ({
   home: "https://opencode.ai/docs",
   mark: NAME,
   newest,
-  // Without --standalone a server of its own would stay behind.
-  signIn: (place) => ({ program: programOf(place), env: variablesOf(place.folder), args: "auth login --standalone" }),
+  shell: (place) => ({ program: programOf(place), env: variablesOf(place.folder) }),
   look: Effect.fn("OpenCode.look")(function* (place) {
     const where = yield* whereabouts(place);
     if (where._tag === "Elsewhere") {

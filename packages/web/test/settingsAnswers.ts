@@ -162,7 +162,7 @@ export const known = [
         repository: null,
         state: { _tag: "SignedOut", version: "2.1.358" },
         models: [],
-        signIn: "claude auth login",
+        hasPlugin: true,
       },
     ],
   ),
