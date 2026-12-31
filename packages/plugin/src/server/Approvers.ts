@@ -11,8 +11,8 @@ import { Opening } from "../Opening.ts";
 export interface PersonsWord {
   readonly text: string;
   /**
-   * What the agent had said to them right before it, or had asked, if anything: its words, which are no leave. They only
-   * tell what those of the person are an answer to.
+   * What the agent had said to them right before it, or had asked, or what they quote of it: its words, which are no leave.
+   * They only tell what those of the person are an answer to.
    */
   readonly answering?: string;
 }
@@ -64,7 +64,8 @@ export interface ToApprove {
 export type Approval =
   /** `by` is which of the steps it goes by, from 0 on. If that is no word of the person that counts here, they are asked. */
   | { readonly _tag: "Allow"; readonly reason: string; readonly by: number }
-  | { readonly _tag: "Refuse"; readonly reason: string }
+  /** The same: what an agent wrote is no more a no of the person than a yes. */
+  | { readonly _tag: "Refuse"; readonly reason: string; readonly by: number }
   /** The agent goes on sooner without an answer where the risk is `small`. It is `great` where nothing is said of it. */
   | { readonly _tag: "Ask"; readonly reason?: string; readonly risk?: Risk };
 

@@ -453,7 +453,7 @@ it.effect("has the approver answer the open card once it does, to the call that 
     yield* here.asked(id);
 
     const other = yield* left(here, yield* here.thread(yield* here.project({ zoneId: yield* here.zone })), MERGE);
-    yield* here.judgedBy(() => ({ _tag: "Refuse", reason: "you wrote no" }));
+    yield* here.judgedBy(() => ({ _tag: "Refuse", reason: "you wrote no", by: 0 }));
     expect(yield* comesTo(here, other.threadId, MERGE)).toContain("declined this");
     yield* here.asked(other.threadId, 0);
   }),

@@ -231,22 +231,17 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       }
       const { name, approval, by, standing } = decided;
       const reason = Excerpt.start(Excerpt.line(approval.reason ?? ""), LONGEST_REASON);
+      const approver = {
+        name,
+        reason,
+        ...(by === undefined ? {} : { by }),
+        ...(standing === undefined ? {} : { standing }),
+      };
       switch (approval._tag) {
         case "Allow":
-          return {
-            _tag: "Answered",
-            answer: {
-              _tag: "Approved",
-              approver: {
-                name,
-                reason,
-                ...(by === undefined ? {} : { by }),
-                ...(standing === undefined ? {} : { standing }),
-              },
-            },
-          };
+          return { _tag: "Answered", answer: { _tag: "Approved", approver } };
         case "Refuse":
-          return { _tag: "Answered", answer: { _tag: "Declined", approver: { name, reason } } };
+          return { _tag: "Answered", answer: { _tag: "Declined", approver } };
         case "Ask":
           return { _tag: "Unsure", risk: approval.risk ?? "great", ...(reason === "" ? {} : { unsure: reason }) };
       }
