@@ -116,6 +116,11 @@ export const ThreadInboxTest = Layer.unwrap(
             return "had";
           }
           inbox.set(messageId, { ...row, isDelivered: true, message: null });
+          change(
+            inbox,
+            (one) => one.withId === messageId && !one.isDelivered && !canWake(one.message),
+            () => ({ withId: null, isHeld: false }),
+          );
           return "taken";
         }),
       reword: (id, key, text) =>

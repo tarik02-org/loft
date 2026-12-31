@@ -115,14 +115,18 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
         UPDATE thread_inbox SET delivered_at = ${yield* now}, message = NULL
         WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND held AND delivered_at IS NULL RETURNING id
       `;
-      const there =
-        taken.length > 0
-          ? []
-          : yield* sql`
-              SELECT 1 FROM thread_inbox
-              WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND message IS NOT NULL
-            `;
-      return taken.length > 0 ? "taken" : there.length > 0 ? "had" : undefined;
+      if (taken.length > 0) {
+        yield* sql`
+          UPDATE thread_inbox SET with_id = NULL, held = false
+          WHERE with_id = ${uuid(messageId)} AND delivered_at IS NULL AND message->>'wake' = 'false'
+        `;
+        return "taken";
+      }
+      const there = yield* sql`
+        SELECT 1 FROM thread_inbox
+        WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND message IS NOT NULL
+      `;
+      return there.length > 0 ? "had" : undefined;
     }),
     reword: Effect.fn("ThreadInbox.reword")(function* (id, key, text) {
       const reworded = yield* sql`
