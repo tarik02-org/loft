@@ -1,18 +1,19 @@
 import { expect, it } from "@effect/vitest";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { MyFilter } from "./myFilter.ts";
 
-const read = Schema.decodeUnknownSync(MyFilter);
+const read = Schema.decodeUnknownOption(MyFilter);
 
-it("reads what was kept as one choice as a list of one, and no choice as an empty list", () => {
-  expect(read({ account: "", repository: "https://forge.example acme/app" })).toEqual({
-    account: [],
-    repository: ["https://forge.example acme/app"],
+it("fills missing defaults and requires lists for account and repository", () => {
+  const several = { account: ["ann"], repository: ["https://forge.example acme/app", "https://forge.example sea/web"] };
+  expect(Option.getOrUndefined(read(several))).toEqual({
+    ...several,
     words: "",
     more: [],
     order: "updated",
   });
-  const several = { account: ["ann"], repository: ["https://forge.example acme/app", "https://forge.example sea/web"] };
-  expect(read(several)).toMatchObject(several);
+  expect(Option.isNone(read({ account: "", repository: [] }))).toBe(true);
+  expect(Option.isNone(read({ account: [], repository: "https://forge.example acme/app" }))).toBe(true);
 });

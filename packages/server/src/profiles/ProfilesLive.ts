@@ -35,9 +35,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
     if (running === undefined) {
       return;
     }
-    const { formerOptions = [] } = running.engine;
-    const offered = Object.fromEntries(Object.entries(options).filter(([name]) => !formerOptions.includes(name)));
-    yield* running.readOptions(offered).pipe(
+    yield* running.readOptions(options).pipe(
       Effect.mapError(
         ({ message }) =>
           new Rejected({

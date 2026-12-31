@@ -16,9 +16,9 @@ In **Settings → Models**, add where your models come from: an API key of Anthr
 
 Choose **New** in the sidebar, write what you want done, and send it. That's all a thread needs. The agent already has a small workspace on the server, where it can write files and run scripts.
 
-A new thread starts a project of its own, named after it. Under the message you can change
+A new thread has files and settings of its own, and is only called a thread until you begin a second one beside it. Under the message you can choose
 
-- **the project** it belongs to,
+- **the project** it starts in (**In …**),
 - **the environment** it works in, and the folder there,
 - **the model**, and how far the agent may go.
 
