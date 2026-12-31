@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import type { Line } from "@loft/domain/Permission";
 import { OWN_STORE } from "@loft/domain/Credential";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -70,7 +71,8 @@ export const account = Effect.fnUntraced(function* (
 /** Runs it beside the server, and waits for its end. */
 export const shell = Effect.fnUntraced(function* (cwd: string, command: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  yield* spawner.exitCode(ChildProcess.make("sh", ["-c", command], { cwd, extendEnv: true }));
+  const script = ChildProcess.make("sh", ["-c", command], { cwd, extendEnv: true, stdout: "ignore", stderr: "ignore" });
+  yield* spawner.spawn(script).pipe(ChildProcessUtils.checked(script.command), Effect.scoped);
 });
 
 const ALLOWED = [ofSet("pulls", "allow"), ofSet("issues", "allow")];
