@@ -20,7 +20,6 @@ import { ElapsedTime, RowTimestamp } from "@loft/ui/parts";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { Spinner } from "@loft/ui/spinner";
 import { cn } from "@loft/ui/utils";
-import { HandedOn } from "#/components/cite/HandedOn.tsx";
 import { WorksWith } from "#/components/models/WorksWith.tsx";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { MARKED, useMark } from "#/components/view/viewHere.ts";
@@ -31,15 +30,11 @@ import { OUTCOMES, plainLine } from "@loft/client/timeline/rowWords";
 
 const INLINE_SUBAGENTS = 3;
 
-/** Under the row of whoever brought it, as far in as what that says. */
-const BROUGHT = "ms-8 pt-1 pb-2";
-
 function Listed({ subagent }: { readonly subagent: Subagent }) {
   const mark = useMark((ids) => ids.has(subagent.id));
   return (
     <div data-anchor={subagent.id} data-mark={mark} className={MARKED}>
       <SubagentRow subagent={subagent} />
-      {subagent.state !== "running" && <HandedOn along={subagent.along} className={BROUGHT} />}
     </div>
   );
 }
@@ -166,15 +161,10 @@ export function Report({
       </span>
     ),
   };
-  return (
-    <>
-      {more === undefined ? (
-        <LogButton {...OPENS} {...line} aria-label={name} onClick={open} />
-      ) : (
-        // Outside of the button that the row is.
-        <LogRow {...line} name={name} onPress={open} beside={<span />} />
-      )}
-      <HandedOn along={report} className={BROUGHT} />
-    </>
+  return more === undefined ? (
+    <LogButton {...OPENS} {...line} aria-label={name} onClick={open} />
+  ) : (
+    // Outside of the button that the row is.
+    <LogRow {...line} name={name} onPress={open} beside={<span />} />
   );
 }
