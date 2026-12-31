@@ -155,8 +155,9 @@ it("goes by what threads have come to themselves: one that settled holds nothing
   expect(settledOf([...closed(NOW - 2 * HOUR), threadIn(whole)])).toEqual([]);
 });
 
+const decodeSettings = Schema.decodeSync(Settings);
 it("waits five minutes from the last word even if the merge was earlier", () => {
-  const settings = Schema.decodeSync(Settings)({ settleDoneAfterHours: 5 / 60 });
+  const settings = decodeSettings({ settleDoneAfterHours: 5 / 60 });
   const at = NOW - 5 * 60_000;
   const after = (updatedAt: number) => settled({ settings, threads: [threadIn(part, { updatedAt })] });
   expect(after(at + 1)).toEqual([]);

@@ -75,6 +75,7 @@ const flip = async (name: string) => {
     find("[role=switch]", name)?.click();
   });
 };
+const waitField = () => document.querySelector<HTMLInputElement>("input[name=wait]");
 const nameField = () => document.querySelector<HTMLInputElement>("input[name=name]");
 const isOn = (name: string) => find("[role=switch]", name)?.getAttribute("aria-checked") === "true";
 const address = () => new URLSearchParams(window.location.search);
@@ -220,10 +221,9 @@ it("has one choice for when a project settles whose work is done, never too, and
     }
   };
   await take("Custom…");
-  const wait = () => document.querySelector<HTMLInputElement>("input[name=wait]");
-  await app.until("the wait", () => wait() !== null);
+  await app.until("the wait", () => waitField() !== null);
   flushSync(() => {
-    const input = wait();
+    const input = waitField();
     if (input !== null) {
       typeInto(input, "3");
       input.form?.requestSubmit();

@@ -65,8 +65,9 @@ it("asks a thread last, for as long as it says something", () => {
   expect(wakeLimitsIn(resolve([]))).toEqual({ perMinute: 10, perHour: 120 });
 });
 
+const isSettings = Schema.is(Settings);
 it("accepts waits in whole minutes without changing stored hours", () => {
-  const accepts = (hours: number) => Schema.is(Settings)({ settleDoneAfterHours: hours });
+  const accepts = (hours: number) => isSettings({ settleDoneAfterHours: hours });
   expect([0, 1, 24, 3 / 60, 5 / 60, 31 / 60, 365 * 24].every(accepts)).toBe(true);
   expect([-1, 0.001, 366 * 24].some(accepts)).toBe(false);
 });
