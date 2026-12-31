@@ -13,11 +13,14 @@ const LISTS = "ol, ul";
 function itemAt(target: Element, y: number, answer: Element): Element | undefined {
   // What somebody said elsewhere is drawn with lists that are none of the answer's.
   const from = target.closest(`[${CITED}]`)?.parentElement ?? target;
-  const found = from.closest(`li, ${LISTS}`);
+  if (from.closest("blockquote, pre, table") !== null) {
+    return undefined;
+  }
+  const found = from.closest(`.prose > p, li, ${LISTS}`);
   if (found === null || !answer.contains(found)) {
     return undefined;
   }
-  return found.matches("li")
+  return found.matches("p, li")
     ? found
     : [...found.children].find((item) => {
         const { top, bottom } = item.getBoundingClientRect();
@@ -49,7 +52,7 @@ interface ItemReplyProps {
   readonly children: ReactNode;
 }
 
-/** The words of an answer. The item of a list that the mouse is on has a button that cites it, as `CiteButton` does. */
+/** The words of an answer. The paragraph or list item under the mouse has a button that cites it, as `CiteButton` does. */
 export function ItemReply({ isOff, children }: ItemReplyProps) {
   const { cite, selected } = useContext(TimelineContext);
   const [pointed, setPointed] = useState<Pointed>();
@@ -66,13 +69,13 @@ export function ItemReply({ isOff, children }: ItemReplyProps) {
     if (item === pointed?.item) {
       return;
     }
-    const list = item?.parentElement;
-    if (item === undefined || list === null || list === undefined) {
+    const block = item?.parentElement;
+    if (item === undefined || block === null || block === undefined) {
       setPointed(undefined);
       return;
     }
     const [at, { left, top }] = [item.getBoundingClientRect(), answer.current.getBoundingClientRect()];
-    setPointed({ item, left: list.getBoundingClientRect().left - left, top: at.top - top, height: at.height });
+    setPointed({ item, left: block.getBoundingClientRect().left - left, top: at.top - top, height: at.height });
   };
   return (
     <div
