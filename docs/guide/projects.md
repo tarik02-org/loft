@@ -89,7 +89,7 @@ Only pull requests that the project worked on count: an agent opened one, worked
 - an answer you haven't read, a question, or a last turn that failed
 - an agent that works or waits, or something planned, such as an automation
 - a pin or a snooze
-- a sandbox with changes that aren't committed, or commits that are nowhere else. Loft looks when the sandbox goes to sleep, so while it's awake, the row says "sandbox not checked yet". Only the project's [folders](#folders) there count, once it has any, and only repositories with a remote that aren't in a temporary folder. A sandbox that another open project works in too keeps neither of them open
+- a sandbox with changes that aren't committed, or commits that are nowhere else. Once nothing else keeps the project open, Loft checks the sandbox without waiting for it to sleep. Only the project's [folders](#folders) there count, once it has any, and only repositories with a remote that aren't in a temporary folder. A sandbox that another open project works in too keeps neither of them open
 
 Once that is over, the project settles by itself, at the latest after the wait.
 

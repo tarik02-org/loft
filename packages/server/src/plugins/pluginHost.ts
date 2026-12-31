@@ -120,7 +120,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
         return (yield* repositories.at([...sandboxes.keys()])).flatMap(
           ({ projectId, environmentId, path, isFolder }) => {
             const sandbox = sandboxes.get(environmentId);
-            const left = sandbox?.wanted === "hot" ? undefined : sandbox?.checkouts?.find((one) => one.path === path);
+            const left = sandbox?.checkouts?.find((one) => one.path === path);
             return sandbox === undefined || !isFolder ? [] : [{ projectId, path, environment: sandbox.name, left }];
           },
         );

@@ -82,4 +82,4 @@ export const lookAtCheckouts = (
           TimeoutError: () => Effect.as(Effect.logDebug(NOT_LOOKED), null),
         }),
       );
-const NOT_LOOKED = "It was not looked at the checkouts of a machine that goes to sleep";
+const NOT_LOOKED = "The checkouts of a machine could not be checked";

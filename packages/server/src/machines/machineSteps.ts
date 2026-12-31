@@ -70,6 +70,9 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     return yield* lookAtCheckouts(open, [...paths]);
   });
 
+  const check = (record: MachineRecord, provider: EnvironmentProvider, ref: string) =>
+    leftIn(record.id, workIn({ provider, ref }, record));
+
   /** Makes it ready to work in. All of it may run again after it was cut off. */
   const prepare = Effect.fnUntraced(function* (
     at: Workplace,
@@ -219,7 +222,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
           return yield* new ProviderError({ reason: "Missing", detail: "It has no name" });
         }
         // One that was cut off on its way may sleep already.
-        const left = leaving === null ? yield* leftIn(id, workIn({ provider, ref }, record)) : record.checkouts;
+        const left = leaving === null ? yield* check(record, provider, ref) : record.checkouts;
         if (!(yield* leave(record, { leaving: "stopping", checkouts: left }))) {
           return undefined;
         }
@@ -337,6 +340,6 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     );
   });
 
-  return { step, lose, fail };
+  return { step, lose, fail, check };
 });
 export type MachineSteps = Effect.Success<ReturnType<typeof makeMachineSteps>>;
