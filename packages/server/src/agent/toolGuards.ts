@@ -1,4 +1,5 @@
 import { throughOutages } from "@loft/database/statements";
+import { hideEvident } from "@loft/domain/evidentSecret";
 import { cutTo, factsOf } from "@loft/domain/ToolFacts";
 import * as Tool from "@loft/engine/Tool";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -31,6 +32,21 @@ const cut = ({ text, images, ...facts }: Tool.ToolOutput): Tool.ToolOutput => {
   };
 };
 
+const forAgent = (output: Tool.ToolOutput, reveal = false): Tool.ToolOutput => {
+  const { text, answer } = output;
+  const shown = reveal ? text : hideEvident(text);
+  if (shown === text) {
+    return shown.length > Tool.LONGEST_OUTPUT ? cut(output) : output;
+  }
+  const offset = (at: number) => Math.min(shown.length, hideEvident(text.slice(0, at)).length);
+  const masked = {
+    ...output,
+    text: shown,
+    ...(answer === undefined ? {} : { answer: { start: offset(answer.start), end: offset(answer.end) } }),
+  };
+  return shown.length > Tool.LONGEST_OUTPUT ? cut(masked) : masked;
+};
+
 /** Engines count on it that no answer is longer than this. A script takes all of it, as only what it returns is shown. */
 export const limited = (tool: Tool.Tool): Tool.Tool => ({
   ...tool,
@@ -40,14 +56,13 @@ export const limited = (tool: Tool.Tool): Tool.Tool => ({
       : tool.run(input, call).pipe(
           Effect.map((said) => {
             const output = Tool.outputOf(said);
-            return output.text.length > Tool.LONGEST_OUTPUT ? cut(output) : said;
+            const shown = forAgent(output, tool.name === "reveal_credential");
+            return shown === output ? said : shown;
           }),
           Effect.mapError((failure) => {
-            if (failure.message.length <= Tool.LONGEST_OUTPUT) {
-              return failure;
-            }
-            const { text: message, ...facts } = cut(Tool.outputOf(failure));
-            return new Tool.ToolFailure({ message, ...factsOf(facts) });
+            const output = Tool.outputOf(failure);
+            const shown = forAgent(output);
+            return shown === output ? failure : new Tool.ToolFailure({ message: shown.text, ...factsOf(shown) });
           }),
         ),
 });

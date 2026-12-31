@@ -56,11 +56,15 @@ export interface Emitted {
   readonly isTold: boolean;
 }
 /** What a script handed out, in the order in which it did. */
-export const emittedIn = (calls: Iterable<MadeCall>, longest: number): ReadonlyArray<Emitted> =>
+export const emittedIn = (
+  calls: Iterable<MadeCall>,
+  longest: number,
+  hide: (text: string) => string,
+): ReadonlyArray<Emitted> =>
   [...calls].flatMap(({ n, name, input }) => {
     if (name !== EMIT) {
       return [];
     }
     const value = Array.isArray(input) ? (input[0] ?? null) : null;
-    return [{ n, text: Excerpt.counted(inWords(value), longest), isTold: !isQuiet(input) }];
+    return [{ n, text: Excerpt.counted(hide(inWords(value)), longest), isTold: !isQuiet(input) }];
   });

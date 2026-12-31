@@ -14,8 +14,6 @@ import type * as Scope from "effect/Scope";
 
 import { LOFT } from "../context/part.ts";
 import { makeImages } from "../environments/fileTools.ts";
-import { SentCalls } from "../mcp/SentCalls.ts";
-import { makeTextMask } from "../secrets/mask.ts";
 import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -76,7 +74,6 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
   const leftCalls = yield* LeftCalls;
   const liveThreads = yield* LiveThreads;
   const measuring = yield* Measuring;
-  const sentCalls = yield* SentCalls;
   const threads = yield* Threads;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
@@ -166,8 +163,6 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
         return true;
       }),
       handedOut: events.publish({ _tag: "Wakes" }),
-      maskOf: makeTextMask,
-      hideOutputs: (callId, hidden) => sentCalls.hide({ threadId: id, callId }, hidden),
     });
     const notice = noticing({ id, projectId });
     const calls: Bench = yield* leftCalls.makeBench({

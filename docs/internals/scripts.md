@@ -30,7 +30,11 @@ There are no timers, modules, network or `process`. A script that uses one is to
 
 ## Secrets
 
-`save_credential` takes a secret that another tool returned. From then on, stars take its place in the journal and in everything the script returns. After a restart the script continues with the stars, because nothing else was kept.
+A script gets the tool's answer, not the text that an agent would see. It can pick a password or a signing secret out of a page and pass it to `save_credential` without knowing a token format.
+
+`script_calls` keeps the arguments and answers sealed with the server key, bound to the thread, script, call number and which of the two it is. `mcp_calls` seals the text for the call preview too. Replay gets the original values. The transaction that records the result deletes both sets of calls and the `scripts` row. The UI then reads the summaries in the thread item.
+
+What leaves the script as text (including logs, errors, `emit` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
 
 ## Limits
 

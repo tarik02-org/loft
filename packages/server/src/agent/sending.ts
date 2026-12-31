@@ -30,8 +30,6 @@ export const makeBeginOnce = (threadId: ThreadId) =>
 
 /** Of the arguments of a call that a person is asked about. */
 const MAX_DETAIL = 20_000;
-/** Of an answer to a script, to show it to the person. */
-const MAX_OUTPUT = 4000;
 
 const Input = Schema.Record(Schema.String, Schema.Json);
 type Input = typeof Input.Type;
@@ -185,8 +183,8 @@ export const makeSending = Effect.fn("makeSending")(function* (threadId: ThreadI
       }
       return { input, state, letter: undefined };
     }),
-    /** Keeps the beginning of what a script was answered, as nobody else sees it. */
+    /** Cut the preview only after hiding secrets, which a script may not have handed over yet. */
     answered: ({ callId, inScript }: Pick<Tool.ToolCall, "callId" | "inScript">, text: string) =>
-      inScript ? calls.answered({ threadId, callId }, Excerpt.counted(text, MAX_OUTPUT)) : Effect.void,
+      inScript ? calls.answered({ threadId, callId }, text) : Effect.void,
   };
 });
