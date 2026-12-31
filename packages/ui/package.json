@@ -35,7 +35,6 @@
     "./ShownThing": "./src/settings/ShownThing.tsx",
     "./SidePane": "./src/scroll/SidePane.tsx",
     "./AddButton": "./src/settings/AddButton.tsx",
-    "./DraftRow": "./src/settings/DraftRow.tsx",
     "./Things": "./src/settings/Things.tsx",
     "./ConnectionStatus": "./src/settings/ConnectionStatus.tsx",
     "./TextDiff": "./src/changes/TextDiff.tsx",

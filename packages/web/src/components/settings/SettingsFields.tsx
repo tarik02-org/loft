@@ -183,8 +183,6 @@ interface SettingsFieldsProps {
   readonly zoneId?: ZoneId | undefined;
   /** A project and those above it, where it is the settings of one. */
   readonly projectIds?: ReadonlyArray<ProjectId>;
-  /** Whether each change is kept at once, and not with a form. */
-  readonly isKept?: boolean;
   /** Those of models, of what agents may do, and of what is connected. Not where they are on pages beside this. */
   readonly hasRules?: boolean;
   readonly onChange: (value: Settings.Settings) => void;
@@ -219,7 +217,6 @@ export function SettingsFields({
   inherited,
   zoneId,
   projectIds,
-  isKept = false,
   hasRules = true,
   section = "all",
   onChange,
@@ -380,7 +377,7 @@ export function SettingsFields({
   const threads = (
     <SettingsSection {...PLACE.threads}>
       <NumberSetting
-        isKept={isKept}
+        isKept
         part={PLACE.settle}
         said={value.settleAfterDays}
         above={inherited.settleAfterDays}
@@ -411,7 +408,7 @@ export function SettingsFields({
         }
       />
       <NumberSetting
-        isKept={isKept}
+        isKept
         part={PLACE.minuteWakes}
         said={value.eventWakesPerMinute}
         above={inherited.eventWakesPerMinute}
@@ -420,7 +417,7 @@ export function SettingsFields({
         onSay={(eventWakesPerMinute) => keep({ eventWakesPerMinute })}
       />
       <NumberSetting
-        isKept={isKept}
+        isKept
         part={PLACE.hourWakes}
         said={value.eventWakesPerHour}
         above={inherited.eventWakesPerHour}
@@ -429,7 +426,7 @@ export function SettingsFields({
         onSay={(eventWakesPerHour) => keep({ eventWakesPerHour })}
       />
       <NumberSetting
-        isKept={isKept}
+        isKept
         part={PLACE.startedAtOnce}
         said={value.startedAtOnce}
         above={inherited.startedAtOnce}
@@ -499,14 +496,12 @@ export function SettingsFields({
           ])
         }
         zoneId={zoneId}
-        isKept={isKept}
         onChange={change}
       />
     </>
   );
   const times = (
     <EnvironmentTimes
-      isKept={isKept}
       own={value.machines ?? {}}
       inherited={inherited.machines}
       onChange={(machines) => keep({ machines })}
@@ -563,18 +558,17 @@ const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longe
 type Times = NonNullable<Settings.Settings["machines"]>;
 
 interface EnvironmentTimesProps {
-  readonly isKept: boolean;
   readonly own: Times;
   readonly inherited: Settings.Resolved["machines"];
   readonly onChange: (own: Times) => Promise<unknown> | void;
 }
 
 /** How long environments that Loft makes stay as they are. */
-const EnvironmentTimes = ({ isKept, own, inherited, onChange }: EnvironmentTimesProps) => (
+const EnvironmentTimes = ({ own, inherited, onChange }: EnvironmentTimesProps) => (
   <SettingsSection {...PLACE.templates}>
     {TIMES.map((key) => (
       <NumberSetting
-        isKept={isKept}
+        isKept
         key={key}
         part={PLACE[key]}
         said={own[key]}

@@ -59,7 +59,6 @@
     "@loft/plugin-usage": "workspace:^",
     "@loft/ui": "workspace:^",
     "@loft/utils": "workspace:^",
-    "@pierre/trees": "catalog:",
     "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-query": "catalog:",

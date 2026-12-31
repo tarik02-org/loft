@@ -26,7 +26,6 @@ function General() {
         kept={kept}
         inherited={inherited}
         zoneId={zoneId}
-        isKept
         hasRules={false}
         onChange={change}
         onSave={changed}

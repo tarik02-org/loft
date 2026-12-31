@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { NONE_CHOSEN, reachedTo, stillShown, turned } from "#/finding/several.ts";
+import { NONE_CHOSEN, reachedTo, stillShown, turned } from "./several.ts";
 
 const SHOWN = ["a", "b", "c", "d", "e"];
 const none: Parameters<typeof turned<string>>[0] = NONE_CHOSEN;
