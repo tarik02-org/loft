@@ -66,7 +66,7 @@ export const WITH_CONTENT = [
 export type WithContent = (typeof WITH_CONTENT)[number];
 
 /** When what a step has in it is there without a press. `always` keeps the step in sight, also once its turn is folded. */
-export const Content = Schema.Literals(["never", "turn", "always"]);
+export const Content = Schema.Literals(["never", "active", "turn", "always"]);
 export type Content = typeof Content.Type;
 
 const Sight = Schema.Literals(["group", "shown", "folded"]);
@@ -111,7 +111,7 @@ export interface ThreadLook {
   readonly view: ThreadView;
   readonly answers: Answers;
   /** By its first position a turn that is over, and is shown as while it went on: to see what is only there then. */
-  readonly now?: number | undefined;
+  readonly now?: { readonly turn: number; readonly step: string | undefined } | undefined;
 }
 
 export const NORMAL: ThreadView = {

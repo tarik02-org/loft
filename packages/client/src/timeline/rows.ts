@@ -265,8 +265,7 @@ const wokenRow = ({ id, at, happening, item, index }: Woken, expanded: Expanded)
 });
 
 type View = Pick<TimelineInput, "expanded" | "look"> & {
-  /** Whether it is of a turn that goes on. */
-  readonly isNow?: boolean;
+  readonly now?: ThreadLook["now"];
 };
 /** What a person can choose of; nothing for what is always in sight. */
 function deedIn(entry: Entry): Deed | undefined {
@@ -290,15 +289,23 @@ function deedIn(entry: Entry): Deed | undefined {
   }
 }
 /** What is behind the line of its turn also while the rest is not, as the person does not want to see any. */
-function offIn(entries: ReadonlyArray<Entry>, { view }: ThreadLook, answers: ReadonlyArray<ReadonlyArray<Message>>) {
-  if (showsAll(view)) {
+function offIn(
+  entries: ReadonlyArray<Entry>,
+  { view }: ThreadLook,
+  answers: ReadonlyArray<ReadonlyArray<Message>>,
+  now?: ThreadLook["now"],
+) {
+  const foldsWords = now !== undefined && view["content.words"] === "active";
+  if (showsAll(view) && !foldsWords) {
     return new Set<Entry>();
   }
-  const said = new Set<Entry>([...answers.flat(), ...(isWork(entries.at(-1)) ? [] : lastSaid(entries))]);
+  const last = isWork(entries.at(-1)) ? [] : lastSaid(entries);
+  const said = new Set<Entry>([...answers.flat(), ...last.filter((message) => !foldsWords || !message.isSaid)]);
   return new Set(
     entries.filter((entry) => {
       const deed = deedIn(entry);
-      return deed !== undefined && sightOf(view, deed).isOff && !said.has(entry) && !neverFolds(entry);
+      const past = foldsWords && entry._tag === "Message" && entry.id !== now.step;
+      return deed !== undefined && (past || sightOf(view, deed).isOff) && !said.has(entry) && !neverFolds(entry);
     }),
   );
 }
@@ -389,9 +396,10 @@ export function turnRows(turn: Shown, isLatest: boolean, view: View, goesOn = fa
 }
 
 function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
-  const view = { ...given, isNow: true };
-  const { expanded, look } = view;
   const last = turn.entries.at(-1);
+  const step = turn.entries.findLast((entry) => deedIn(entry) !== undefined);
+  const view = { ...given, now: { turn: turn.first, step: step === undefined ? undefined : idOf(step) } };
+  const { expanded, look } = view;
   // The work at the end shows as one line that says what goes on now.
   const tail = turn.entries.length - turn.entries.findLastIndex((entry) => entry._tag !== "Work") - 1;
   const tailed = turn.entries
@@ -409,7 +417,7 @@ function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
   const running = all.findLast((work) => work.status === "running");
   // What was folded as it rested stays so. What it did since is in sight until the end.
   const { answers, rested } = answersWithin(turn.entries);
-  const off = offIn(turn.entries, look, answers);
+  const off = offIn(turn.entries, look, answers, view.now);
   const offWorks = new Set([...off].flatMap((entry) => (entry._tag === "Work" ? [entry.work] : [])));
   const fold = foldFor(turn.first, view, {
     folded: hiddenIn(turn.entries.slice(0, rested), answers, endedIn(turn.entries.slice(rested)), look),
@@ -424,7 +432,9 @@ function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
   // Where each has a line of its own, only what goes on now is in the one that says so.
   const isEach = !look.view.isTogether;
   // One that stands alone is a line by itself, and what is before it is over.
-  const cut = isEach ? 0 : shown.findLastIndex((work) => work !== running && standsAlone(look.view, work, true)) + 1;
+  const cut = isEach
+    ? 0
+    : shown.findLastIndex((work) => work !== running && standsAlone(look.view, work, view.now)) + 1;
   const works = isEach ? shown.filter((work) => work === running) : shown.slice(cut);
   // One that goes on beside others has its line already, and keeps it as they end: else that would go, and come again
   // with the next one.
@@ -460,6 +470,14 @@ function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
         })
       : begun),
   ];
+  // The live line only shows a few words. An active step opens in its own row instead.
+  if (
+    running !== undefined &&
+    sightOf(look.view, deedOf(running)).content === "active" &&
+    opensByItself(look.view, running, view.now)
+  ) {
+    return [...rows, ...workRows(shown, view)];
+  }
   rows.push(...workRows(isEach ? done : shown.slice(0, cut), view));
   const groupId = RowId.group(works[0]?.id ?? "");
   const open = expanded.has(groupId);
@@ -471,7 +489,11 @@ function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
   // Where each has a line of its own, one that is over would be there twice.
   const thought = tailed.findLast(
     (work) =>
-      work.content._tag === "Thought" && (!isEach || work === running) && !isBehind(work) && shown.indexOf(work) >= cut,
+      look.view["content.thinking"] !== "active" &&
+      work.content._tag === "Thought" &&
+      (!isEach || work === running) &&
+      !isBehind(work) &&
+      shown.indexOf(work) >= cut,
   );
   const group: ReadonlyArray<Row> = open ? [{ kind: "work-group", id: RowId.groupContent(groupId), works }] : [];
   if (now !== undefined && now.status !== "failed" && now.status !== "stopped") {
@@ -642,7 +664,7 @@ function withFiles(rows: ReadonlyArray<Row>, files: RowOf<"changed"> | undefined
 function finishedRows(turn: Shown, given: View, staysOpen = false): ReadonlyArray<Row> {
   const { entries } = turn;
   // What is only there while the agent works can be looked at also later.
-  const view = given.look.now === turn.first ? { ...given, isNow: true } : given;
+  const view = given.look.now?.turn === turn.first ? { ...given, now: given.look.now } : given;
   const spent = view.look.view.hasPrice ? turn.spent : undefined;
   // What it said on the way is no answer where it ended with nothing.
   const last = turn.saidNothing ? [] : lastSaid(entries);
@@ -652,7 +674,7 @@ function finishedRows(turn: Shown, given: View, staysOpen = false): ReadonlyArra
     goesOn: entries.some(isBeside),
   };
   const lastWord = entries.findLastIndex(({ _tag }) => _tag === "Message");
-  const off = offIn(entries, view.look, [...answers.within, last]);
+  const off = offIn(entries, view.look, [...answers.within, last], view.now);
   const { header, isWhole, hidden } = foldFor(turn.first, view, {
     folded: hiddenIn(entries, [...answers.within, last], endedIn(entries.slice(lastWord + 1)), view.look),
     off,
@@ -902,8 +924,8 @@ function rowsOf(
 }
 
 function workRows(all: ReadonlyArray<Work>, view: View): ReadonlyArray<Row> {
-  const { look, isNow = false } = view;
-  const isAlone = (work: Work) => !look.view.isTogether || standsAlone(look.view, work, isNow);
+  const { look, now } = view;
+  const isAlone = (work: Work) => !look.view.isTogether || standsAlone(look.view, work, now);
   const groups: Array<Array<Work>> = [];
   for (const [index, work] of all.entries()) {
     const before = all[index - 1];
@@ -917,14 +939,14 @@ function workRows(all: ReadonlyArray<Work>, view: View): ReadonlyArray<Row> {
   return groups.flatMap((works) => rowsOfGroup(works, view));
 }
 
-function rowsOfGroup(works: ReadonlyArray<Work>, { expanded, look, isNow = false }: View): ReadonlyArray<Row> {
+function rowsOfGroup(works: ReadonlyArray<Work>, { expanded, look, now }: View): ReadonlyArray<Row> {
   const [first] = works;
   if (first === undefined || works.length === 1) {
     return works.map((work) => ({
       kind: "work",
       id: work.id,
       work,
-      ...(opensByItself(look.view, work, isNow) ? { isOpen: true as const } : {}),
+      ...(opensByItself(look.view, work, now) ? { isOpen: true as const } : {}),
     }));
   }
   const groupId = RowId.group(first.id);

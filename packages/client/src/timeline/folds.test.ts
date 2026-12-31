@@ -197,3 +197,25 @@ it("shows the group that is opened within a folded turn", () => {
 it("folds nothing away of a turn that was over when the thread was opened", () => {
   expect(leavingIn(makeFolds()(rowsWith([])))).toEqual([]);
 });
+
+it("folds the open thought into the live line when a command starts", () => {
+  const thinking = "The tide table is in the file.";
+  const prompt = itemAt(1, { _tag: "User", text: "When is high water?" });
+  const rows = (started: boolean) =>
+    timelineRows({
+      turns: [
+        turnOf(started ? [prompt, itemAt(2, says("", [bash("read")], thinking))] : [prompt], { state: "running" }),
+      ],
+      live: { partial: started ? null : says("", [], thinking), tools: [] },
+      running: true,
+      children: [],
+      requests: [],
+      look: lookWith({ "content.thinking": "active" }),
+      expanded: new Set(),
+    });
+  const folds = makeFolds();
+  folds(rows(false));
+  const next = rows(true);
+  expect(next.at(-1)).toMatchObject({ kind: "work-live", thought: undefined });
+  expect(leavingIn(folds(next))).toEqual(["work"]);
+});
