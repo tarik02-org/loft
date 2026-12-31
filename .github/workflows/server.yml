@@ -3,9 +3,16 @@ name: server
 
 on:
   workflow_call:
+    inputs:
+      preview:
+        description: The number of a pull request, for a preview of that. Without the key it is not signed
+        type: string
     outputs:
       version:
         value: ${{ jobs.version.outputs.version }}
+      digest:
+        description: Of the image
+        value: ${{ jobs.bundle.outputs.digest }}
 
 permissions:
   contents: read
@@ -18,7 +25,7 @@ jobs:
       contents: read
       packages: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.preview.outputs.version || steps.version.outputs.version }}
       claude: ${{ steps.version.outputs.claude-version }}
       link: ${{ steps.version.outputs.link-version }}
       microsandbox: ${{ steps.version.outputs.microsandbox-version }}
@@ -41,6 +48,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Name the preview
+        if: inputs.preview
+        run: echo "version=0.0.0-pr.$PREVIEW.${COMMIT::7}" >> "$GITHUB_OUTPUT"
+        id: preview
+        env:
+          PREVIEW: ${{ inputs.preview }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+
       - name: Look for the programs
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: programs
@@ -57,6 +72,7 @@ jobs:
       key: ${{ needs.version.outputs.programs }}
       link-version: ${{ needs.version.outputs.link }}
       microsandbox-version: ${{ needs.version.outputs.microsandbox }}
+      is-signed: ${{ !inputs.preview }}
     secrets: inherit
 
   bundle:
@@ -67,6 +83,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     env:
       LOFT_VERSION: ${{ needs.version.outputs.version }}
 
@@ -86,7 +104,7 @@ jobs:
         run: pnpm bundle
         env:
           CLAUDE_AGENT_VERSION: ${{ needs.version.outputs.claude }}
-          LOFT_IS_SIGNED: true
+          LOFT_IS_SIGNED: ${{ !inputs.preview }}
 
       # Away from the repository, so that nothing around it helps.
       - name: Start the bundle
@@ -156,13 +174,17 @@ jobs:
           password: ${{ github.token }}
 
       - name: Push the image for both kinds of machines
+        id: image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Containerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}:candidate-${{ env.LOFT_VERSION }}
+          # Those of a preview have its commit too, so that the ones before are found and deleted.
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ inputs.preview && format('pr-{0}', inputs.preview) || format('candidate-{0}', env.LOFT_VERSION) }}
+            ${{ inputs.preview && format('ghcr.io/{0}:pr-{1}-{2}', github.repository, inputs.preview, github.event.pull_request.head.sha) }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

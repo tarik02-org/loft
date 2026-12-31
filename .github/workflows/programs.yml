@@ -15,6 +15,10 @@ on:
       microsandbox-version:
         required: true
         type: string
+      is-signed:
+        description: Only `master` has the key
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -87,7 +91,7 @@ jobs:
     needs: build
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
-    environment: signing
+    environment: ${{ inputs.is-signed && 'signing' || '' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +115,7 @@ jobs:
           path: crates/microsandbox/dist
 
       - name: Sign them
+        if: inputs.is-signed
         run: |
           for folder in crates/cli/dist crates/microsandbox/dist; do
             node packages/ci/src/main.ts sign-programs "$folder" "$folder"
