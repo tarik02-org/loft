@@ -263,6 +263,10 @@ export function Composer({
     leave: (empty) => {
       const lifted = lift(body.current);
       const height = body.current?.offsetHeight ?? 0;
+      // The comment goes with the message. The next key may come before the next frame.
+      if (!bringsKeyboard() && cited.current?.hasFocus()) {
+        editor.current?.focusNow();
+      }
       empty();
       window.requestAnimationFrame(() => {
         if (body.current !== null && body.current.offsetHeight !== height) {

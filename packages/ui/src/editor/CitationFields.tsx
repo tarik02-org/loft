@@ -7,6 +7,7 @@ import type { ReactNode, Ref } from "react";
 export interface CitationFieldsHandle {
   /** Goes from the text into the first comment; answers whether there is one. */
   readonly enter: () => boolean;
+  readonly hasFocus: () => boolean;
 }
 
 /** Something that the message quotes, with what the person says of it. */
@@ -49,7 +50,10 @@ export function CitationFields({ ref, citations, fresh, onComment, onRemove, onL
     }
     return field !== undefined || index < 0;
   };
-  useImperativeHandle(ref, () => ({ enter: () => goTo(0, "start") }));
+  useImperativeHandle(ref, () => ({
+    enter: () => goTo(0, "start"),
+    hasFocus: () => [...fields.current.values()].some((field) => field.element() === document.activeElement),
+  }));
   const freshThere = citations.some(({ key }) => key === fresh) ? fresh : undefined;
   useEffect(() => {
     if (freshThere !== undefined) {
