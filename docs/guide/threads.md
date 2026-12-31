@@ -103,7 +103,7 @@ Choose another model at any time. If it runs on another [harness](models.md#harn
 
 **Closing its tab only hides a thread.** Its agent continues and hears of all that it waits for. The [list of threads](workspace.md#the-threads-of-a-project) in its project brings the tab back.
 
-When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
+When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): its agent can finish the current turn, but **Settle** stops background commands in this thread and its subagents. A planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back without restarting those commands.
 
 **A thread also settles by itself,** by the same rules and settings as its project:
 

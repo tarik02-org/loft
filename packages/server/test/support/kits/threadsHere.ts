@@ -180,6 +180,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
           }
           return resolve([...layersOf(thread.projectId), ...layerOfThread(thread, now)]);
         }),
+      settledThread: () => Effect.void,
       followTitle: () => Effect.void,
       comeBack: (id) =>
         Effect.map(Effect.orDie(store.get(id)), (thread) => void (thread && settled.delete(thread.projectId))),
