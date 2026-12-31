@@ -152,6 +152,29 @@ layer(
     ),
   );
 
+  it.effect("forwards a one-word direct message as the person's own words", () =>
+    onServer(
+      Effect.gen(function* () {
+        yield* link;
+        yield* quay.says(direct, "Так");
+        yield* answered(direct, "Так");
+        const { threadId } = yield* tiedAt(direct);
+        yield* rested(threadId);
+
+        const other = yield* thread();
+        // The demo call itself must not be a second match.
+        const tell = call("tell_thread", { thread: linkTo(other.id), message: "Look", forward: ["Так"], wait: false });
+        const result = resultOf(yield* say(threadId, tell.replace("Так", String.raw`\u0422ак`)));
+        expect(result?.isError).not.toBe(true);
+        const sent = yield* heardIn(other.id).pipe(
+          Effect.map((all) => all.find(({ from }) => from === "agent")),
+          waitForSome("the forwarded message"),
+        );
+        expect(sent.citations).toMatchObject([{ words: "Так", who: "person" }]);
+      }),
+    ),
+  );
+
   it.effect("writes into the person's own chat also in a turn that the agent of another thread began", () =>
     onServer(
       Effect.gen(function* () {

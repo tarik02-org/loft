@@ -54,7 +54,7 @@ const input = Schema.Struct({
   message: Schema.optionalKey(
     Schema.NonEmptyString.annotate({
       description:
-        "Of a channel that you read in bundles: words of the one message there that is a matter of its own, exactly as they stand. The channel stays with you, and the conversation below that message goes on. Of the chat that the person has with the bot alone: the number of their message there; the last one without it",
+        "Of a channel that you read in bundles: words of the one message there that is a matter of its own, exactly as they stand. The channel stays with you, and the conversation below that message goes on. In the person's direct chat: the number of their message. With `title`, start a thread below just that message. With `thread`, omit the number for their last message",
     }),
   ),
   title: Schema.optionalKey(
@@ -70,7 +70,7 @@ const input = Schema.Struct({
   thread: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        "A thread that is there, `loft:thread/…`, in the place of a new one: only if the person says so, or for a message of their own chat with the bot, which goes on in a conversation that has sent something there",
+        "An existing thread, `loft:thread/…`. For a direct message from the person, only the thread that wrote there and that they are answering. Otherwise only if the person says so",
     }),
   ),
 });
@@ -201,6 +201,7 @@ export const tools = Tools.addMade(
           mayRepeat: true,
           description: [
             "Hand a place of this conversation on to a thread of its own, which is begun for it. Its agent gets the last message from there anew, with what was said there before, and all that is written there later goes to it and not to you. It knows nothing else of what you know, so nothing is told for you.",
+            "In the person's direct chat, only the selected message goes to the other thread, without the chat history. Replies below it follow it. The chat stays here.",
             "For a matter that takes work or goes on for longer, and not for what you can answer now. Do not answer there yourself then: the new agent does.",
             "The person may have to agree.",
           ].join(" "),
@@ -215,9 +216,13 @@ export const tools = Tools.addMade(
               }
               const handed = yield* Effect.mapError(handing.handable(threadId, given.place, given.message), toFailure);
               const { destination, project, isOwn, title } = yield* destinationOf(given);
-              yield* Effect.mapError(handing.mayGo(handed, destination), toFailure);
+              yield* Effect.mapError(handing.mayGo(handed, destination, given), toFailure);
               const { called } = handed.tie;
               const isOwnWord = !isForOutside && isPersonsOwn(handed.turn);
+              const isDirect = handed._tag === "Message" && handed.isDirect;
+              if (isDirect && !isOwnWord) {
+                return yield* Tool.failed("Only the person you work for can have you hand on their direct message.");
+              }
               if (destination._tag === "There" && !isOwnWord) {
                 // It knows more than whoever writes there may hear.
                 return yield* Tool.failed(
@@ -225,7 +230,7 @@ export const tools = Tools.addMade(
                 );
               }
               // Their own message goes on as theirs, to where they have got something from.
-              const isAnswer = handed._tag === "Message" && handed.isDirect;
+              const isAnswer = isDirect && destination._tag === "There";
               return isOwnWord && (isOwn || isAnswer)
                 ? []
                 : [
