@@ -1,6 +1,6 @@
 // @module-tag database
 import * as Layer from "effect/Layer";
-import { waitForSome } from "@loft/domain/testing/waiting";
+import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
 import { EngineId } from "@loft/domain/Engine";
@@ -426,6 +426,33 @@ layer(
         expect(reportsIn(yield* quiet(made.id, 1))).toMatchObject([{ state: "done", text: answer.answer }]);
         yield* make(made.go);
         expect(outcomesIn(yield* answered(id, isOutcome))).toMatchObject([{ state: "done", text: "served" }]);
+      }),
+    ),
+  );
+
+  it.effect("ends a server kept by a finished subagent when its parent is settled", () =>
+    onServer(
+      Effect.gen(function* () {
+        const made = yield* threadWith(PI);
+        yield* Effect.addFinalizer(() => Effect.orDie(make(made.go)));
+        const task = [
+          call("bash", {
+            at: made.env.name,
+            command: `echo ready > ${made.began}; ${untilMade(made.go)}`,
+            background: true,
+            silent: true,
+          }),
+          call("finish", { status: "completed", answer: "Preview ready", keep_running: ["call-1"] }),
+        ].join("\nthen ");
+        yield* say(made.id, call("delegate", { title: "Preview", task }));
+        yield* quiet(made.id, 1);
+        const threads = yield* Threads;
+        const { id } = yield* Effect.fromNullishOr((yield* threads.children(made.id))[0]);
+        yield* linesIn(made.began, 1);
+        expect(yield* liveIn(id)).toHaveLength(1);
+        yield* threads.update(made.id, { settled: true });
+        yield* liveIn(id).pipe(waitUntil("the kept command to end", (all) => all.length === 0));
+        expect((yield* threads.get(made.id)).closedAt).not.toBeNull();
       }),
     ),
   );

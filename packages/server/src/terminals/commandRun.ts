@@ -47,7 +47,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
   const random = yield* SecureRandom.SecureRandom;
 
   return Effect.fn("Terminals.run")(function* (options: RunCommand) {
-    const { thread, callId, environment, command, shell, within } = options;
+    const { thread, callId, environment, command, shell, within, isStand = false } = options;
     const run = within === undefined ? command : [...within, ...wordsFor(shell ?? BASH, command)].map(quoted).join(" ");
     // Known before the row is, which what it was given is bound to.
     const fresh = TerminalId.make(yield* random.uuidV4());
@@ -89,7 +89,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       return yield* failure(reason, facts);
     });
     const wentToSleep = Effect.andThen(
-      machines.slept(environment),
+      isStand ? Effect.never : machines.slept(environment),
       cutOff(`${environment.name} was put to sleep while this ran`),
     );
     const news = yield* Latch.make();
@@ -142,6 +142,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       let end: Terminal.TerminalEnded | undefined;
       let isCaughtUp = false;
       const seen = output.watch(id).pipe(
+        Stream.tap((event) =>
+          isStand && isCaughtUp && event._tag === "Output" ? machines.touch(environment) : Effect.void,
+        ),
         Stream.runForEach((event) =>
           Effect.map(Clock.currentTimeMillis, (now) => {
             if (event._tag === "Output") {
@@ -181,10 +184,19 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       }),
     );
     // How long the environment takes to wake is not the command's time.
-    const end = yield* Effect.andThen(
-      terminal.state === "running" ? machines.use(environment) : Effect.void,
-      inTime,
-    ).pipe(
+    const begin = Effect.gen(function* () {
+      if (terminal.state !== "running") {
+        return;
+      }
+      if (!isStand) {
+        return yield* machines.use(environment);
+      }
+      if (isNew) {
+        yield* Effect.scoped(machines.use(environment));
+      }
+      yield* machines.watch(environment, thread.projectId);
+    });
+    const end = yield* Effect.andThen(begin, inTime).pipe(
       Effect.scoped,
       Effect.onInterrupt(() => (options.resumes() ? Effect.void : stop)),
       Effect.catchTags({
