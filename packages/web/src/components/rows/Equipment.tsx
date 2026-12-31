@@ -1,0 +1,125 @@
+import { sizeWords } from "@loft/client/equipment/machines";
+import { allEnvironmentIds, withWords, wordsOf } from "@loft/client/equipment/ofThread";
+import { useEnvironments, useMachines, useZones, useModels, useProjects, useThreads } from "@loft/client/queries/lists";
+import type { Machine } from "@loft/domain/Machine";
+import type { Project } from "@loft/domain/Project";
+import type { Thread } from "@loft/domain/Thread";
+import { MakerMark } from "@loft/ui/MakerMark";
+import { cn } from "@loft/ui/utils";
+import { CpuIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
+
+import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
+
+interface Sandbox extends Pick<Machine["spec"], "cpus" | "memoryMb"> {
+  readonly name: string;
+}
+
+/** How large the largest one is, and how many more there are. A part that has no room is left out whole. */
+function Sizes({ sandboxes, compact }: Pick<PlacesProps, "sandboxes" | "compact">) {
+  const all = sandboxes.toSorted((one, other) => other.memoryMb - one.memoryMb || other.cpus - one.cpus);
+  const [largest] = all;
+
+  if (largest === undefined) {
+    return null;
+  }
+
+  const { cpus, memory } = sizeWords(largest);
+
+  return (
+    <span
+      role="img"
+      aria-label={all.map((one) => `${one.name}, ${sizeWords(one).cpus} CPU, ${sizeWords(one).memory}`).join("; ")}
+      // The first part too can only go to the line below, which is not seen, if something is before it.
+      className={cn(
+        compact && "text-xs tracking-tight",
+        "-ms-1.5 flex h-lh min-w-0 shrink-[1000000000000] flex-wrap content-start gap-x-1.5 overflow-hidden tabular-nums before:h-lh *:flex *:h-lh *:shrink-0 *:items-center *:gap-1 *:whitespace-nowrap",
+      )}
+    >
+      <span>
+        <CpuIcon className="size-3.5" />
+        {cpus}
+      </span>
+      <span>
+        <MemoryStickIcon className="size-3.5" />
+        {compact ? memory.replace(" ", "") : memory}
+      </span>
+      {all.length > 1 && <span>+{all.length - 1}</span>}
+    </span>
+  );
+}
+
+interface PlacesProps {
+  readonly names: readonly string[];
+  readonly sandboxes: readonly Sandbox[];
+  readonly compact: boolean;
+}
+
+export function Places({ names, sandboxes, compact }: PlacesProps) {
+  return (
+    <>
+      {names.length > 0 && (
+        <span className="flex min-w-0 shrink-[10000] items-center gap-1 overflow-hidden">
+          <ServerIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{compact ? names[0] : names.join(", ")}</span>
+          {compact && names.length > 1 && <span>+{names.length - 1}</span>}
+        </span>
+      )}
+      <Sizes sandboxes={sandboxes} compact={compact} />
+    </>
+  );
+}
+
+function Environment({
+  thread,
+  project,
+  compact,
+}: {
+  readonly thread: Thread | undefined;
+  readonly project: Project;
+  readonly compact: boolean;
+}) {
+  const threads = useThreads();
+  const projects = useProjects();
+  const environments = useEnvironments();
+  const machines = useMachines();
+
+  const known = { threads, projects, environments };
+  const environmentIds =
+    thread === undefined
+      ? allEnvironmentIds(project, known)
+      : withWords(project, wordsOf(thread, known), environments).environmentIds;
+
+  const places = environments
+    .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
+    .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
+
+  const names = places.flatMap(({ name, spec }) => (spec === undefined ? [name] : []));
+  const sandboxes = places.flatMap(({ name, spec }) => (spec === undefined ? [] : [{ name, ...spec }]));
+
+  return <Places names={names} sandboxes={sandboxes} compact={compact} />;
+}
+
+function Model({ thread }: { readonly thread: Thread }) {
+  const model = useModels().find(({ id }) => id === thread.model);
+
+  return model === undefined ? null : (
+    <span role="img" aria-label={model.name} className="flex shrink-0">
+      <MakerMark vendor={model.vendor} className="size-3.5" />
+    </span>
+  );
+}
+
+function ZoneName({ project }: { readonly project: Project }) {
+  const zone = useZones().find(({ id }) => id === project.zoneId);
+
+  return zone === undefined ? null : <span className="min-w-0 shrink-[1000] truncate">{zone.name}</span>;
+}
+
+export function detailsOf(project: Project, thread: Thread | undefined) {
+  return {
+    environment: (compact: boolean) => <Environment thread={thread} project={project} compact={compact} />,
+    model: thread !== undefined && <Model thread={thread} />,
+    pullRequest: thread !== undefined && <PluginMarks thread={thread} project={project} />,
+    zone: <ZoneName project={project} />,
+  };
+}
