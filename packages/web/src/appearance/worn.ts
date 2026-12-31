@@ -38,6 +38,7 @@ export function putOn({ mode, motion, closeButtons, closeOnIcon, light, dark }: 
   const page = document.documentElement;
   const shown = modeShown(mode);
   const properties = { light, dark }[shown];
+  page.style.colorScheme = shown;
   page.toggleAttribute(DARK, shown === "dark");
   page.toggleAttribute(CALM, motion === "off" || (motion === "system" && calmWanted.matches));
   const isLeft = closesLeft(closeButtons);
