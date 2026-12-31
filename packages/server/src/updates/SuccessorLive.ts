@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { ServerUrl } from "../site/serverUrl.ts";
 import { BundleAbout, NAME } from "../site/BundleAbout.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { BESIDE, FAILED, Failed, tellLauncher, VERSIONS } from "../site/launching.ts";
@@ -48,8 +49,9 @@ export const SuccessorLive = Layer.effect(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const isLaunched = Option.isSome(yield* Effect.orDie(Config.option(Config.String(BESIDE))));
+    const baseUrl = (yield* ServerUrl) ?? import.meta.url;
     const about = yield* Effect.option(
-      path.fromFileUrl(new URL(`../${NAME}`, import.meta.url)).pipe(
+      path.fromFileUrl(new URL(`../${NAME}`, baseUrl)).pipe(
         Effect.flatMap((file) => fs.readFileString(file)),
         Effect.flatMap((text) => decodeAbout(text)),
       ),

@@ -1,17 +1,13 @@
 import Module from "node:module";
 import { Script } from "node:vm";
 
-declare const Bun: {
-  readonly Transpiler: new (options: { loader: "ts" }) => { transformSync(code: string): string };
-};
-
 /** Throws where the syntax is wrong. */
 export const parse = (code: string): void => {
   void new Script(code);
 };
 
 /** Only Node's stripper preserves source positions. */
-export const withoutTypes = (code: string): string =>
+export const withoutTypes = (start: string, body: string, end: string): string =>
   typeof Bun === "undefined"
-    ? Module.stripTypeScriptTypes(code)
-    : new Bun.Transpiler({ loader: "ts" }).transformSync(code);
+    ? Module.stripTypeScriptTypes(start + body + end).slice(start.length, -end.length)
+    : new Bun.Transpiler({ loader: "ts" }).transformSync(`return ${start}${body}${end}();`);

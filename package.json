@@ -17,6 +17,8 @@
     "build:docs": "node -e \"fs.rmSync('packages/docs/dist/docs', { recursive: true, force: true })\" && vp run @loft/docs#build",
     "binaries": "pnpm --dir packages/server run binaries",
     "bundle": "pnpm build && pnpm --dir packages/server run bundle",
+    "start:bun": "LOFT_WEB_DIR=packages/web/dist LOFT_PLUGINS_DIR=plugins/claude/dist bun packages/server/src/bun.ts",
+    "bundle:bun": "BUN_MODE=bun pnpm bundle && BUN_MODE=bun pnpm binaries",
     "start": "LOFT_WEB_DIR=packages/web/dist LOFT_PLUGINS_DIR=plugins/claude/dist node --experimental-import-text --env-file-if-exists=.env packages/server/src/main.ts",
     "install-claude": "pnpm --dir plugins/claude/program install --ignore-workspace --frozen-lockfile",
     "reset-password": "node --experimental-import-text --env-file-if-exists=.env packages/server/src/resetPassword.ts",

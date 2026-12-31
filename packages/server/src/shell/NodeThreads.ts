@@ -2,10 +2,13 @@ import { Worker as Thread } from "node:worker_threads";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Worker from "effect/workers/Worker";
 import { WorkerError, WorkerReceiveError } from "effect/workers/WorkerError";
+
+import { ServerUrl } from "../site/serverUrl.ts";
 
 /** Beside this module, or where the bundle has it. */
 const WORKER = import.meta.url.endsWith(".ts") ? "./worker.ts" : "./shell/worker.mjs";
@@ -51,11 +54,15 @@ export const threads = Worker.makePlatform<Thread>()({
   },
 });
 
-export const openThread = Worker.layerSpawner(
-  () =>
-    new Thread(new URL(WORKER, import.meta.url), {
-      // Nothing of the server's environment, where keys may be.
-      env: {},
-      resourceLimits: { maxOldGenerationSizeMb: MEMORY_MEGABYTES },
-    }),
+export const openThread = Layer.unwrap(
+  Effect.map(ServerUrl, (url) =>
+    Worker.layerSpawner(
+      () =>
+        new Thread(new URL(WORKER, url ?? import.meta.url), {
+          // Nothing of the server's environment, where keys may be.
+          env: {},
+          resourceLimits: { maxOldGenerationSizeMb: MEMORY_MEGABYTES },
+        }),
+    ),
+  ),
 );

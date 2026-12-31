@@ -14,6 +14,7 @@
     "@earendil-works/pi-codemode": "catalog:",
     "@earendil-works/pi-durable": "catalog:",
     "@earendil-works/pi-env": "catalog:",
+    "@effect/platform-bun": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
     "@effect/sql-pglite": "catalog:",
@@ -91,6 +92,7 @@
     "@types/mdast": "catalog:",
     "@types/semver": "catalog:",
     "@types/ssh2": "catalog:",
+    "bun-types": "catalog:",
     "tailwindcss": "catalog:",
     "vite-plus": "catalog:"
   }
