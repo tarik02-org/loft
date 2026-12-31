@@ -79,6 +79,8 @@ Your messages, answers, errors and whatever waits for you are always in sight. A
 
 Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took.
 
+An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
+
 **The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads

@@ -80,8 +80,6 @@ export interface Subagent {
   readonly state: "running" | Thread.ReportItem["state"];
   /** Its latest answer. */
   readonly text: string | undefined;
-  /** What it quotes there, and the files that came with it. */
-  readonly along?: Along | undefined;
   readonly endedAt: number | undefined;
 }
 
