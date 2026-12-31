@@ -47,6 +47,8 @@ placeRows((element) => {
   return element.contains(place() ?? null) && !element.contains(list()) ? new DOMRect(0, TOP, WIDE, HIGH) : undefined;
 });
 Object.assign(document, {
+  // Below the last line, the pointer is after the paragraph, not in it.
+  caretPositionFromPoint: () => ({ offsetNode: field(), offset: 1 }),
   elementsFromPoint: (x: number, y: number) =>
     x >= FIELD.left && y >= FIELD.top ? [field()].filter((one) => one !== null) : [],
 });
@@ -155,6 +157,7 @@ it("puts a thread into a message, and moves nothing in the sidebar by that", asy
   await listIs(atRest);
   letGo(FIELD.left + 50, FIELD.top + 50);
   app.typeAtCaret("here");
+  expect(field()?.children).toHaveLength(1);
   await app.until("it in the message", () => app.written().includes("Fork of tides here"));
   await listIs(atRest);
   expect(pinnedNow()).toHaveLength(told);

@@ -683,7 +683,8 @@ export function Editor({
       insertMentions: (mentions, at) => {
         const { doc, selection } = editor.state;
         const pointed = at === undefined ? undefined : editor.view.posAtCoords(at)?.pos;
-        const place = pointed === undefined ? selection.from : besideWord(doc, pointed);
+        const place =
+          pointed === undefined ? selection.from : besideWord(doc, Selection.near(doc.resolve(pointed)).from);
         const content = spaced(doc, place, place, mentions);
         if (at === undefined) {
           editor.chain().focus().insertContent(content).run();
