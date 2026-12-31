@@ -5,7 +5,7 @@ import { wayToSee } from "@loft/client/timeline/wayToSee";
 import type { Moves, Way } from "@loft/client/timeline/wayToSee";
 import type { ThreadView, ViewKey } from "@loft/domain/ThreadView";
 import { isCalm } from "@loft/ui/appearance";
-import { isInMiddle, isWellInSight, placeOnPage, showWithin, toMiddle } from "@loft/ui/intoSight";
+import { isInMiddle, isWellInSight, placeOnPage, ROOM_ABOVE, showWithin, sightOf, toMiddle } from "@loft/ui/intoSight";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -42,6 +42,8 @@ interface FollowedOptions {
   readonly root: RefObject<HTMLElement | null>;
   /** Scrolls down by so many pixels, or up, and stays there at something. */
   readonly goBy: (by: number, held: Aim) => void;
+  /** Keeps the scroller at its end when it was there already and what changed is still in sight. */
+  readonly toEnd?: () => void;
   /** By what somebody who looks at it has changed it, if it was one of them. Any other change only comes. */
   readonly madeBy: () => MadeBy | undefined;
   /** Whether the thread is on its way to what the change is to be seen in: it waits for that. */
@@ -63,6 +65,14 @@ const going = (from: ReadonlySet<string>, to: ReadonlySet<string>) => (names: Re
     ...[...to].filter((name) => !from.has(name)),
   ]);
 type GlideLines = Pick<Moves, "outOf" | "into"> | undefined;
+const AT_END = 40;
+const isAtEnd = (scroller: Element): boolean =>
+  scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < AT_END;
+const isInSight = (scroller: Element, aim: Aim): boolean => {
+  const { top: from, bottom: to } = sightOf(scroller);
+  const { top, bottom } = placeOnPage(aim.element, aim.part);
+  return bottom > from + ROOM_ABOVE && top < to - ROOM_ABOVE;
+};
 const areSame = (some: ReadonlySet<string>, others: ReadonlySet<string>) =>
   some.size === others.size && [...some].every((name) => others.has(name));
 
@@ -126,11 +136,19 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
   const bring = useEffectEvent((way: Way): boolean => {
     const { names, set } = options.open;
     const scroller = scrollerIn();
+    const atEnd = options.toEnd !== undefined && scroller !== undefined && isAtEnd(scroller);
     const isOpen = areSame(names, way.before) && (way.isNow ? way.turn : undefined) === now;
     const aim = scroller && aimBefore(scroller, way);
-    if (scroller === undefined || (isOpen && (aim === undefined || isInMiddle(scroller, aim.element, aim.part)))) {
+    const seen =
+      aim === undefined ||
+      (scroller !== undefined && (atEnd ? isInSight(scroller, aim) : isInMiddle(scroller, aim.element, aim.part)));
+    if (scroller === undefined || (isOpen && seen)) {
       if (scroller !== undefined) {
-        toMiddleOf(scroller, aim);
+        if (atEnd) {
+          options.toEnd();
+        } else {
+          toMiddleOf(scroller, aim);
+        }
       }
       return false;
     }
@@ -143,7 +161,15 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
       // They are behind the same lines then, which may open for it.
       { outOf: way.outOf, into: way.outOf },
       (within) => {
-        toMiddleOf(within, aimBefore(within, way));
+        const next = aimBefore(within, way);
+        if (atEnd) {
+          options.toEnd();
+          if (next !== undefined && !isInSight(within, next)) {
+            toMiddleOf(within, next);
+          }
+        } else {
+          toMiddleOf(within, next);
+        }
       },
     );
     return true;
@@ -170,9 +196,18 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
    */
   const show = useEffectEvent((moves: Moves | undefined, change: () => void) => {
     const scroller = scrollerIn();
+    const atEnd = options.toEnd !== undefined && scroller !== undefined && isAtEnd(scroller);
     const aim = scroller && moves && (firstToGo(scroller, moves) ?? aimBefore(scroller, moves));
-    const heir = scroller && moves && aim?.part === "all" ? heirOf(scroller, aim, moves) : undefined;
+    const heir = !atEnd && scroller && moves && aim?.part === "all" ? heirOf(scroller, aim, moves) : undefined;
     draw(change, moves, (within) => {
+      if (atEnd) {
+        options.toEnd();
+        const come = moves && aimAfter(within, moves, aim);
+        if (come !== undefined && !isInSight(within, come)) {
+          toMiddleOf(within, come);
+        }
+        return;
+      }
       const held = heir?.();
       if (held !== undefined) {
         options.goBy(placeOnPage(held.element, held.part).top - held.top, held);

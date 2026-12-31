@@ -1,3 +1,4 @@
+import { USUAL } from "@loft/domain/Theme";
 import { Button } from "@loft/ui/button";
 import { Fold } from "@loft/ui/Fold";
 import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
@@ -10,7 +11,9 @@ import { useRef } from "react";
 import type { Ref } from "react";
 import { useStore } from "zustand";
 
+import { appearance, useChosen } from "#/appearance/appearance.ts";
 import { InTabHeader } from "#/components/dock/tabHeader.tsx";
+import { AskedFields } from "#/components/view/AskedFields.tsx";
 import type { Viewing } from "#/components/view/useViewing.ts";
 import { ViewFields } from "#/components/view/ViewFields.tsx";
 import { useInFront } from "#/dock/panel.ts";
@@ -35,6 +38,9 @@ interface ThreadViewCardProps {
 /** All of it, and what is to be told of the thread meanwhile. */
 function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { readonly onClose?: () => void }) {
   const { says: said, say, point } = viewing;
+  const { answers, questions, answeredQuestions } = useChosen();
+  const isAskedChanged =
+    answers !== USUAL.answers || questions !== USUAL.questions || answeredQuestions !== USUAL.answeredQuestions;
   const says = useStore(viewing.here, ({ nothing, moment }) =>
     nothing !== undefined ? NOTHING[nothing] : moment !== undefined ? MOMENTS[moment] : undefined,
   );
@@ -54,6 +60,7 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
       <ScrollArea scrollFade className="min-h-0">
         <div className="grid grid-cols-[minmax(0,1fr)] px-1">
           <ViewFields says={said} onSay={say} onPoint={point} />
+          <AskedFields />
         </div>
       </ScrollArea>
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t ps-3 pe-1.5 text-xs text-muted-foreground max-md:h-12 max-md:text-sm">
@@ -63,9 +70,16 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
         <Button
           size="xs"
           variant="ghost-muted"
-          disabled={Object.keys(said).length === 0}
+          disabled={Object.keys(said).length === 0 && !isAskedChanged}
           onClick={() => {
             say({});
+            if (isAskedChanged) {
+              appearance.choose({
+                answers: USUAL.answers,
+                questions: USUAL.questions,
+                answeredQuestions: USUAL.answeredQuestions,
+              });
+            }
           }}
         >
           <Undo2Icon />

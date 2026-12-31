@@ -116,7 +116,7 @@ it("draws the line of what goes on now under all else, also under what no agent 
   const sent = user?.kind === "user" ? [{ ...user, id: "sent:one", item: undefined }] : [];
   const kinds = arranged(foldsIn(withSent(rows, sent))).flatMap((part) => (part.kind === "row" ? [part.row.kind] : []));
   expect(kinds.at(-1)).toBe("working");
-  expect(kinds.slice(-3)).toEqual(["user", "work-live", "working"]);
+  expect(kinds.slice(-3)).toEqual(["work-live", "user", "working"]);
 });
 
 const working: Thread.Turn = { ...worked, state: "running" };

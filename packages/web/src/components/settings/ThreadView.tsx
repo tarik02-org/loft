@@ -7,17 +7,18 @@ import { Problem } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { ShownMark } from "@loft/ui/ShownThing";
-import { CircleQuestionMarkIcon, MessageSquareCheckIcon, MessagesSquareIcon, PencilLineIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { useState } from "react";
 
 import { appearance, useChosen } from "#/appearance/appearance.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { ASKED_FIELDS, ASKED_ORDER } from "#/components/view/AskedFields.tsx";
+import type { Asked, AskedFieldSpec } from "#/components/view/AskedFields.tsx";
 import { sceneOf } from "#/components/view/pictured.ts";
-import type { Moment, Scene } from "#/components/view/pictured.ts";
+import type { Scene } from "#/components/view/pictured.ts";
 import { ChoiceLine, FieldsOf } from "#/components/view/ViewFields.tsx";
 import { ViewSettings } from "#/components/view/ViewSettings.tsx";
 import { VIEW_WORDS } from "#/components/view/words.ts";
-import type { LineIcon } from "#/components/view/words.ts";
 
 const PARTS = settingsParts({
   view: {
@@ -31,48 +32,13 @@ const PARTS = settingsParts({
   answeredQuestions: { title: "Answered questions", words: "ask agent answers message quote row line fold" },
 });
 
-type Asked = "answers" | "questions" | "answeredQuestions";
-interface Field<Of extends Asked> {
-  readonly icon: LineIcon;
-  /** Where in a turn it is seen. */
-  readonly moment: Moment;
-  readonly options: ReadonlyArray<{ readonly id: Chosen[Of]; readonly name: string }>;
-}
-const FIELDS: { readonly [Of in Asked]: Field<Of> } = {
-  answers: {
-    icon: PencilLineIcon,
-    moment: "writing",
-    options: [
-      { id: "written", name: "By word" },
-      { id: "paragraphs", name: "By paragraph" },
-      { id: "whole", name: "Whole" },
-    ],
-  },
-  questions: {
-    icon: CircleQuestionMarkIcon,
-    moment: "asking",
-    options: [
-      { id: "tabs", name: "One at a time" },
-      { id: "list", name: "All at once" },
-    ],
-  },
-  answeredQuestions: {
-    icon: MessageSquareCheckIcon,
-    moment: "answered",
-    options: [
-      { id: "message", name: "As your message" },
-      { id: "row", name: "As a row" },
-    ],
-  },
-};
-
 interface AskedFieldProps<Of extends Asked> {
   readonly of: Of;
   readonly onScene: (scene: Scene) => void;
 }
 /** One of them: a line of the fields beside the picture, or a row of its own while somebody searches. */
 function AskedField<Of extends Asked>({ of, onScene }: AskedFieldProps<Of>) {
-  const { icon, moment, options }: Field<Of> = FIELDS[of];
+  const { icon, moment, options }: AskedFieldSpec<Of> = ASKED_FIELDS[of];
   const value = useChosen()[of];
   const isSearched = useIsSearched();
   const { id, title } = PARTS[of];
@@ -99,9 +65,7 @@ function View() {
   const { shown, change, problem } = useGeneralSettings();
   const [scene, setScene] = useState(() => sceneOf("done"));
   const isSearched = useIsSearched();
-  const asked = (["answers", "questions", "answeredQuestions"] as const).map((of) => (
-    <AskedField key={of} of={of} onScene={setScene} />
-  ));
+  const asked = ASKED_ORDER.map((of) => <AskedField key={of} of={of} onScene={setScene} />);
   return (
     <>
       <Problem error={problem} />

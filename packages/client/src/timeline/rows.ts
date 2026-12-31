@@ -87,17 +87,8 @@ function withSumming(rows: ReadonlyArray<Row>, others: ReadonlyArray<Row>, { liv
   return [...rows.map((row) => (row === now ? summing : row)), ...others];
 }
 
-/**
- * With messages that no agent has taken yet: over what goes on now. That is under them also once they are taken, so it
- * does not go from its place.
- */
-export function withSent(rows: ReadonlyArray<Row>, sent: ReadonlyArray<Row>): ReadonlyArray<Row> {
-  let end = rows.length;
-  while (goesOnNow(rows[end - 1]) || (rows[end - 1]?.kind === "work-group" && goesOnNow(rows[end - 2]))) {
-    end -= 1;
-  }
-  return [...rows.slice(0, end), ...sent, ...rows.slice(end)];
-}
+/** With messages that no agent has taken yet, at the end right above the composer. */
+export const withSent = (rows: ReadonlyArray<Row>, sent: ReadonlyArray<Row>): ReadonlyArray<Row> => [...rows, ...sent];
 
 /**
  * With all that is not in the conversation yet. A handover is above the message that it is for, where its note comes;

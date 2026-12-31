@@ -32,6 +32,9 @@ export function useViewing({ inputNow, open, root, scroll }: ViewingOptions) {
     goBy: (by, { element, part }) => {
       scroll.current?.goBy(by, element, part);
     },
+    toEnd: () => {
+      scroll.current?.toEnd(true);
+    },
     madeBy: () => {
       const by = made.current;
       made.current = undefined;

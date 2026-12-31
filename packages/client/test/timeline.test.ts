@@ -462,10 +462,10 @@ it("shows what the agent did after a message as a group where it did that, and f
 
 const kinds = (rows: ReadonlyArray<Row>) => rows.map(({ kind }) => kind);
 
-it("has what goes on under a message that was just sent, before and after the agent has it", () => {
+it("keeps a waiting message at the end above the composer until the agent takes it", () => {
   const sent = rowsFor([userAt(9, "and?")]).slice(0, 1);
   const working = rowsFor(asked.slice(0, 2), { running: true });
-  expect(kinds(withSent(working, sent))).toEqual(["user", "working", "user", "work-live"]);
+  expect(kinds(withSent(working, sent))).toEqual(["user", "working", "work-live", "user"]);
   const taken = rowsFor(asked.slice(0, 4), { running: true });
   expect(kinds(taken)).toEqual(["user", "working", "work-toggle", "user", "thinking"]);
   expect(taken.at(-1)?.id).toBe(working.at(-1)?.id);
@@ -474,9 +474,9 @@ it("has what goes on under a message that was just sent, before and after the ag
   expect(kinds(withSent(rowsFor(asked.slice(0, 2), { running: true, expanded: open }), sent))).toEqual([
     "user",
     "working",
-    "user",
     "work-live",
     "work-group",
+    "user",
   ]);
   expect(kinds(withSent(rowsFor([userAt(1, "go"), itemAt(2, says("Yes."))]), sent))).toEqual([
     "user",
