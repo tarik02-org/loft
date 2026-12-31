@@ -18,9 +18,9 @@ gh workflow run deployed.yml -f version=<version>
 
 ### How a nightly comes about
 
-1. `server.yml` makes and starts the bundle and the image beside the tests. The image is made for each kind of machine on one of that kind, and has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
+1. `server.yml` makes and starts the bundle beside the tests, and `image.yml` the image from it, for each kind of machine on one of that kind. It has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
 2. Once all has passed, `publish.yml` signs the bundle and puts it into the release, and the image gets its tags. From then on, a Loft can update itself.
-3. `files.yml` has made the single files and the desktop app meanwhile. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
+3. `files.yml` has made the single files and the desktop app from the bundle meanwhile, beside the image. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
 
 A push that is ready later than a newer one is left out. A file of the release is uploaded as `<name>.new`, and then takes the place of the one before.
 

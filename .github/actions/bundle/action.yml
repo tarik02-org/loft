@@ -1,0 +1,20 @@
+name: Bundle Loft
+description: Makes the bundle in packages/server/dist/loft, and starts it. The variables of the job say which version it is
+
+runs:
+  using: composite
+
+  steps:
+    - name: Bundle Loft
+      shell: bash
+      run: pnpm bundle
+
+    # Away from the repository, so that nothing around it helps.
+    - name: Start the bundle
+      shell: bash
+      run: |
+        cp --recursive packages/server/dist/loft /tmp/loft
+        node packages/ci/src/main.ts try-server node /tmp/loft/server/launcher.mjs
+      env:
+        LOFT_DATA_DIR: /tmp/data
+        LOFT_WEB_DIR: /tmp/loft/web

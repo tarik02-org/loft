@@ -15,7 +15,7 @@ export const joining = (image: string, digests: ReadonlyArray<string>, tags: Rea
   ...digests.map((digest) => `${image}@sha256:${digest}`),
 ];
 
-/** Makes one image of those that `server.yml` has pushed. The folder has a file for each, called by its digest. */
+/** Makes one image of those that `image.yml` has pushed. The folder has a file for each, called by its digest. */
 export const join = Effect.fn("Image.join")(function* (folder: string, tags: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

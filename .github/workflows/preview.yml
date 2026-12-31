@@ -24,6 +24,15 @@ jobs:
       preview: ${{ github.event.pull_request.number }}
     permissions:
       contents: read
+      packages: read
+
+  image:
+    needs: server
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.server.outputs.version }}
+    permissions:
+      contents: read
       packages: write
 
   files:
@@ -33,7 +42,7 @@ jobs:
       version: ${{ needs.server.outputs.version }}
 
   publish:
-    needs: [server, files]
+    needs: [server, image, files]
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     permissions:

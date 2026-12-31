@@ -1,4 +1,4 @@
-# Makes what a Loft updates to, the bundle and the image, and starts both. The image has no tag until it is published.
+# Makes the bundle, which is what a Loft updates to, and starts it.
 name: server
 
 on:
@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 15
     env:
       LOFT_VERSION: ${{ needs.version.outputs.version }}
+      LOFT_IS_SIGNED: ${{ !inputs.preview }}
+      CLAUDE_AGENT_VERSION: ${{ needs.version.outputs.claude }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,20 +99,7 @@ jobs:
           key: ${{ needs.version.outputs.programs }}
           fail-on-cache-miss: true
 
-      - name: Bundle Loft
-        run: pnpm bundle
-        env:
-          CLAUDE_AGENT_VERSION: ${{ needs.version.outputs.claude }}
-          LOFT_IS_SIGNED: ${{ !inputs.preview }}
-
-      # Away from the repository, so that nothing around it helps.
-      - name: Start the bundle
-        run: |
-          cp --recursive packages/server/dist/loft /tmp/loft
-          node packages/ci/src/main.ts try-server node /tmp/loft/server/launcher.mjs
-        env:
-          LOFT_DATA_DIR: /tmp/data
-          LOFT_WEB_DIR: /tmp/loft/web
+      - uses: ./.github/actions/bundle
 
       - name: Pack it, and Claude Agent
         run: |
@@ -132,84 +121,4 @@ jobs:
         with:
           name: programs
           path: crates/cli/dist
-          retention-days: 1
-
-  # Each kind on a machine of its own, where it is started too. `publish` makes one image of them.
-  image:
-    name: image (${{ matrix.kind }})
-    needs: [version, bundle]
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        include:
-          - { kind: arm64, machine: ubuntu-26.04-arm }
-          - { kind: amd64, machine: ubuntu-26.04 }
-    env:
-      LOFT_VERSION: ${{ needs.version.outputs.version }}
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/setup
-        with:
-          packages: --prod --ignore-scripts --filter @loft/ci...
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: server-bundle
-          path: server
-
-      - name: Unpack the bundle
-        run: |
-          mkdir --parents packages/server/dist
-          unzip -q server/loft-bundle-*.zip -d packages/server/dist/loft
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build the image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: Containerfile
-          load: true
-          tags: loft
-          build-args: LOFT_VERSION=${{ env.LOFT_VERSION }}
-
-      - name: Start the image
-        run: node packages/ci/src/main.ts try-server -- docker run --rm --network host --env LOFT_PORT --env LOFT_HOST=127.0.0.1 loft
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      # It has no tag, and goes by its digest until it is published.
-      - name: Push the image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        id: image
-        with:
-          context: .
-          file: Containerfile
-          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.LOFT_VERSION }}
-          build-args: LOFT_VERSION=${{ env.LOFT_VERSION }}
-
-      - name: Hand on its digest
-        run: mkdir /tmp/image && touch "/tmp/image/${DIGEST#sha256:}"
-        env:
-          DIGEST: ${{ steps.image.outputs.digest }}
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-${{ matrix.kind }}
-          path: /tmp/image
           retention-days: 1
