@@ -85,8 +85,8 @@ export type UnsavedWork = typeof UnsavedWork.Type;
 export const Machine = Schema.Struct({
   environmentId: EnvironmentId,
   spec: MachineSpec,
-  /** What its template said when it was made, or updated last. Without it, that is its `spec`. */
-  fromTemplate: Schema.optionalKey(MachineSpec),
+  /** What its template said when it was made, or updated last. */
+  fromTemplate: MachineSpec,
   /** It is being made anew, as its template says by now. */
   isRenewing: Schema.optionalKey(Schema.Literal(true)),
   /** Gone with it, unless it is kept. None for one that was made for no project, or whose project is gone. */

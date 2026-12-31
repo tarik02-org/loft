@@ -30,7 +30,6 @@ import { calledIn, emittedIn, inWords, isAside, stoppedBy } from "./scriptCalls.
 import type { Emitted } from "./scriptCalls.ts";
 import type { EndedScript, ScriptProgress } from "./runScript.ts";
 import { ScriptJournal } from "./ScriptJournal.ts";
-import type { ScriptRecord } from "./ScriptJournal.ts";
 import { API, EMIT, ScriptVm } from "./ScriptVm.ts";
 import type { CallAnswer, MadeCall } from "./ScriptVm.ts";
 
@@ -50,15 +49,7 @@ const LONGEST_INPUT = 200;
 const MOST_IMAGES = 4;
 const LONGEST_ERROR = 500;
 
-const OF_BEFORE =
-  "Loft was updated while this script ran, and cannot go on with it. It was not run again, and nobody knows how far it got: look at how things are before you do the rest.";
-
 const isCommand = Schema.is(CommandEnd);
-/** Whether a command has answered it with a text, as they did once: the rest of the script would be about that. */
-const isOfBefore = ({ made, answers }: ScriptRecord) => {
-  const commands = new Set(made.filter((call) => calledIn(call).name === BASH).map(({ n }) => n));
-  return answers.some(({ n, value, isError }) => commands.has(n) && !isError && !isCommand(value));
-};
 
 /** What went wrong with a call, for a person. A command whose code says so is among them, though its script goes on. */
 const troubleOf = (name: string, { value, isError }: CallAnswer): string | null =>
@@ -191,8 +182,8 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           }),
         ),
       );
-      if (record === undefined || isOfBefore(record)) {
-        return yield* Tool.failed(OF_BEFORE);
+      if (record === undefined) {
+        return yield* Tool.failed("This script no longer exists.");
       }
       const progress = progressOf(record);
       const ref = `script:${threadId}:${call.callId}`;

@@ -16,7 +16,6 @@ import { offerOf } from "@loft/client/commands/offers";
 import { useZones } from "@loft/client/queries/lists";
 import { ProjectDialogs } from "#/components/projects/ProjectDialogs.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
-import { RowElsewhere } from "#/components/settings/RowElsewhere.tsx";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { bringKeyboard } from "@loft/ui/standIn";
@@ -74,7 +73,7 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
   }, [contributed, infos]);
   const found = pageFor(pages, section, row);
   const isToCome = found.isInstead === true && !arePluginsHere;
-  const { page, row: shownRow, isFormer } = isToCome ? TO_COME : found;
+  const { page, row: shownRow } = isToCome ? TO_COME : found;
   // One that was removed is none any more, and what is the same everywhere is shown there.
   const chosen = useChosenPlace(place)?.id;
   return (
@@ -87,9 +86,7 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
       page={page}
       searchedPages={[...pages.pages, ...elsewhere(contributed)]}
       current={isToCome ? section : (page.under?.name ?? page.name)}
-    >
-      {isFormer && shownRow !== undefined && <RowElsewhere of={page.name} row={shownRow} />}
-    </SettingsWindow>
+    />
   );
 }
 
@@ -100,7 +97,6 @@ interface WindowProps extends SettingsModalProps {
   readonly searchedPages: ReadonlyArray<Page>;
   readonly project?: Project;
   readonly actions?: ReactNode;
-  readonly children?: ReactNode;
 }
 
 export function SettingsWindow({
@@ -114,7 +110,6 @@ export function SettingsWindow({
   searchedPages,
   project,
   actions,
-  children,
 }: WindowProps) {
   const { open, onClosed } = useDialogPresence();
   const shownPlace = isSameEverywhere(page, shownRow) ? undefined : chosen;
@@ -259,7 +254,6 @@ export function SettingsWindow({
                       >
                         <div className={PAGE}>
                           <ShownThing value={came}>
-                            {!isSearching && children}
                             <SettingsPages
                               pages={isSearching ? searchedPages : [page]}
                               place={shownPlace}

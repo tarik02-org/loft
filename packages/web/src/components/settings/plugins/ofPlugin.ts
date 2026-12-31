@@ -10,6 +10,7 @@ import { StorageKinds } from "@loft/plugin/web/StorageKinds";
 import type { Icon } from "@loft/plugin/web/Tab";
 import { BotIcon, FilesIcon, PuzzleIcon, ServerIcon } from "lucide-react";
 
+import { partKey } from "#/components/frame/page.ts";
 import { KINDS } from "#/components/settings/connections/kinds.ts";
 import { allServices, servicesFor } from "#/components/settings/connections/services.ts";
 import { addedAt, addedTo, lookedOf } from "@loft/plugin/host/contributed";
@@ -42,6 +43,7 @@ export const iconOf = (id: PluginId, contributed: All): Icon =>
 
 interface PlaceOfPlugin {
   readonly section: SettingsPageId;
+  readonly row?: string;
   readonly title: string;
   readonly icon: Icon;
   /** What it is one of, where its name does not say what it is for. */
@@ -69,7 +71,14 @@ export const placesOf = (id: PluginId, contributed: All): ReadonlyArray<PlaceOfP
         ];
   }),
   ...(addedTo(contributed, EnvironmentServers).some(({ plugin }) => plugin === id)
-    ? [{ section: "environment-providers" as const, title: "Environments", icon: ServerIcon }]
+    ? [
+        {
+          section: "environments" as const,
+          row: partKey("environment-providers"),
+          title: "Environments",
+          icon: ServerIcon,
+        },
+      ]
     : []),
   ...(addedTo(contributed, StorageKinds).some(({ plugin }) => plugin === id)
     ? [{ section: "files" as const, title: "Storage", icon: FilesIcon }]

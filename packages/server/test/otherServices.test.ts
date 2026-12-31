@@ -231,7 +231,7 @@ it.live("signs in to an MCP server whose people sign in there, and renews that",
       level: null,
     });
     expect((yield* signInBy(service, app, { settings: "mcp", mcpServer: { name, url } })).said).toMatchObject({
-      mcp: "acme-tools",
+      row: "acme-tools",
       signedIn: "done",
     });
     const before = acme.refreshes();

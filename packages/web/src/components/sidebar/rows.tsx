@@ -27,6 +27,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
 
+import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { ICONS, useProjectMenu } from "#/components/projects/menus.ts";
 import { BranchContent } from "#/components/rows/BranchContent.tsx";
 import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
@@ -162,11 +163,9 @@ function Row({
 const linkTo = (to: RowProps["to"]) =>
   "threadId" in to
     ? ({ to: "/threads/$threadId", params: to } as const)
-    : ({
-        to: to.isEmpty ? "/projects/$projectId/about" : "/projects/$projectId",
-        params: { projectId: to.id },
-        search: {},
-      } as const);
+    : to.isEmpty
+      ? projectWork(to.id)
+      : ({ to: "/projects/$projectId", params: { projectId: to.id }, search: {} } as const);
 
 interface NameFieldProps extends Pick<RowProps, "level" | "title"> {
   readonly renaming: NonNullable<RowProps["renaming"]>;

@@ -8,9 +8,7 @@ import * as Binaries from "./Binaries.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
 import * as ImageVersions from "./ImageVersions.ts";
-import * as Night from "./Night.ts";
 import * as Nightly from "./Nightly.ts";
-import * as Passed from "./Passed.ts";
 import * as Preview from "./Preview.ts";
 import * as Registry from "./Registry.ts";
 import * as Release from "./Release.ts";
@@ -162,11 +160,6 @@ const publishNightly = Command.make("publish-nightly", { version: Argument.Strin
   Command.provide(GitHub.layer),
 );
 
-const leftToDo = Command.make("left-to-do", {}, () => Passed.leftToDo).pipe(
-  Command.withDescription("Say which jobs have not passed for these files yet, and whether a newer push waits"),
-  Command.provide(GitHub.layer),
-);
-
 const tryServer = Command.make(
   "try-server",
   {
@@ -176,14 +169,9 @@ const tryServer = Command.make(
   ({ program, args }) => Server.tryOut(program, args),
 ).pipe(Command.withDescription("Start a server of Loft, look whether it is well and has its page, and stop it"));
 
-const tellOfNight = Command.make("tell-of-night", {}, () => Night.tell).pipe(
-  Command.withDescription("Say in an issue that the slow tests failed at night"),
-  Command.provide(GitHub.layer),
-);
-
 /**
  * What the workflows run, on the repository of `GITHUB_REPOSITORY` and with `GH_TOKEN`. To delete images it needs
- * `packages: write` and the Admin role on the package, `read:packages` for `--dry-run`, `contents: write` to release, and `issues: write` to tell of a night.
+ * `packages: write` and the Admin role on the package, `read:packages` for `--dry-run`, and `contents: write` to release.
  */
 export const command = Command.make("ci").pipe(
   Command.withDescription("Try and release Loft, and delete versions of its container image on ghcr.io"),
@@ -205,11 +193,9 @@ export const command = Command.make("ci").pipe(
     nightlyVersion,
     planNightly,
     publishNightly,
-    leftToDo,
     publishPreview,
     deletePreview,
     deleteClosedPreviews,
     pruneNightlies,
-    tellOfNight,
   ]),
 );

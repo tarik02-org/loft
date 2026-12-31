@@ -70,9 +70,6 @@ it("has above the settings what has no room in the bar, and leads back there", a
   expect(at()).toBe("/pages/usage");
   await app.touch("Back");
   await app.until("the list again", () => list() !== null);
-  // What was a page of the settings once.
-  window.history.pushState(null, "", "/threads?settings=usage");
-  await app.until("the page by its old link", () => at() === "/pages/usage" && heading() === "Usage");
 });
 
 const hold = async (within: string, name: string) => {
@@ -143,7 +140,11 @@ it("has the menu of a page that is held arrange them, also those that are hidden
 
 it("goes from a project’s Work link to its sections and shows its menu in a sheet", async () => {
   app.fork("tides");
-  window.history.pushState(null, "", "/projects/project%20of%20tides/about");
+  window.history.pushState(
+    null,
+    "",
+    "/projects/project%20of%20tides?projectSettings=project%20of%20tides&projectPage=events",
+  );
   await app.until(
     "the project",
     () => document.querySelector("[role=dialog]")?.getAttribute("aria-label") === "Project settings: tides",

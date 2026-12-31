@@ -5,7 +5,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { describe, expect, it } from "@effect/vitest";
 
-import { checkServer, keepsClear } from "../src/checkServer.ts";
+import { checkServer } from "../src/checkServer.ts";
 import { connectionProblem, pageProblem } from "../src/ServerProblem.ts";
 
 const ask = (origin: string) =>
@@ -68,22 +68,6 @@ describe("a server that is asked", () => {
     }),
   );
 });
-
-const cleared = (page: HttpServerResponse.HttpServerResponse) =>
-  serveHere(Effect.succeed(page)).pipe(
-    Effect.flatMap(keepsClear),
-    Effect.provide(FetchHttpClient.layer),
-    Effect.scoped,
-  );
-
-it.live("tells an app that keeps clear of the buttons of a window from one that does not", () =>
-  Effect.gen(function* () {
-    const head = '<meta name="loft-title-bar" content="app" />';
-    expect(yield* cleared(HttpServerResponse.text(`<!doctype html><head>${head}</head>`))).toBe(true);
-    expect(yield* cleared(HttpServerResponse.text("<!doctype html><head></head>"))).toBe(false);
-    expect(yield* cleared(HttpServerResponse.empty({ status: 500 }))).toBe(false);
-  }),
-);
 
 describe("what Chromium says", () => {
   it.each([

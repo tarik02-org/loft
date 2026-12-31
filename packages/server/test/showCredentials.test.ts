@@ -20,6 +20,7 @@ import { Credentials } from "../src/credentials/Credentials.ts";
 import { GivenCredentials } from "../src/credentials/GivenCredentials.ts";
 import type { CredentialValue } from "../src/credentials/value.ts";
 import { makeCardNow } from "../src/keychain/cardNow.ts";
+import { makeKeychain } from "../src/keychain/keychain.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { reaching, tellAs } from "./support/kits/outsideAccess.ts";
@@ -201,7 +202,8 @@ layer(
       expect((yield* use(id, "list_credentials")).text).toContain("- loft/forge-admin (login)");
       expect([...(yield* (yield* GivenCredentials).here(id))]).toEqual([]);
 
-      yield* (yield* GivenCredentials).keep(refs[0], { description: "Of the forge", zones: onlyIn(zoneId) });
+      const keychain = yield* makeKeychain();
+      yield* keychain.move(refs[0], { _tag: "Zones", zones: onlyIn(zoneId) }, "Of the forge");
       expect((yield* show(beside, refs[0])).isError).toBe(false);
     }),
   );

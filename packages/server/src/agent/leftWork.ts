@@ -5,6 +5,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
 
 import { Changes } from "../changes/Changes.ts";
 import { Stopping } from "../site/Stopping.ts";
@@ -61,9 +62,17 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
 
   /** By their epochs: one that cannot go on is not begun again and again. */
   const tried = new Map<Thread.ThreadId, string>();
+  const scanning = yield* Semaphore.make(1);
+
   /** With what another server gave away, or left without a word. */
   const goOnForOthers = Effect.gen(function* () {
     const left = isStopping() ? [] : yield* threads.leftBehind(server);
+    const remaining = new Set(left.map(({ id }) => id));
+    for (const id of tried.keys()) {
+      if (!remaining.has(id)) {
+        tried.delete(id);
+      }
+    }
     if (left.length === 0) {
       return;
     }
@@ -78,7 +87,7 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
       work: found.flatMap(({ id, hasWork }) => (hasWork ? [id] : [])),
       calls: found.flatMap(({ id, hasCalls }) => (hasCalls ? [id] : [])),
     });
-  });
+  }).pipe(Semaphore.withPermits(scanning, 1));
 
   return {
     /** With all that is unfinished, whoever left it. */

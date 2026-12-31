@@ -15,7 +15,6 @@ import {
   Give,
   HeedsComputer,
   HeedsMenus,
-  KeepsClear,
   Look,
   LookAtComputer,
   LocalStep,
@@ -183,7 +182,6 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
     }),
   );
   yield* ipc.hear(Tell, apps.hear);
-  yield* ipc.hear(KeepsClear, apps.hearClearance);
   yield* ipc.hear(Follows, apps.hearFollowing);
   yield* ipc.hear(HeedsComputer, apps.hearHeeding);
   yield* ipc.hear(HeedsMenus, apps.hearMenus);

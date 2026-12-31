@@ -32,7 +32,7 @@ const comesToPageOf = (name: string) =>
 
 const inside = async () => {
   await app.open("Harbour");
-  goTo(`/projects/${encodeURIComponent(HARBOUR)}/about?view=settings`);
+  goTo(`/projects/${encodeURIComponent(HARBOUR)}?projectSettings=${encodeURIComponent(HARBOUR)}`);
   await app.press("New project inside");
   await app.until("a new project inside Harbour", () => oneHere("[data-start] [aria-label='In: Harbour']") !== null);
   expect(oneHere("[data-start] [aria-label^='Zone:']")).toBeNull();
@@ -57,6 +57,14 @@ it("opens an empty project with Enter at the top in the chosen zone", async () =
   await app.until("no threads yet", () => dialog()?.textContent.includes("No threads yet.") === true);
   expect(app.server.asked("threads.start")).toEqual([]);
 
+  app.key("Escape");
+  await app.until("the list", () => dialog() === undefined);
+  const link = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label=Projects] a")].find((one) =>
+    one.textContent.includes("Buoys"),
+  );
+  expect(new URLSearchParams(link?.search).get("projectPage")).toBe("events");
+  link?.click();
+  await comesToPageOf("Buoys");
   await app.press("New thread");
   await app.until("a message to write", () => oneHere("[data-start] [contenteditable=true]") !== null);
   expect(empty()).toBeUndefined();

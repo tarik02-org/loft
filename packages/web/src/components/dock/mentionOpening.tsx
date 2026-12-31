@@ -21,7 +21,7 @@ import {
 } from "#/dock/opening.ts";
 import { lookedOf } from "@loft/plugin/host/contributed";
 import { mentionOf, usePlugins } from "#/plugins/plugins.ts";
-import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 
 interface Opener {
   readonly dock: Arrangement;
@@ -82,11 +82,7 @@ function useOpenMention(opener: Opener): (target: MentionTarget) => void {
     } else if (kind === "thread") {
       openThread(ThreadId.make(id));
     } else if (kind === "project") {
-      void navigate({
-        to: "/projects/$projectId/about",
-        params: { projectId: ProjectId.make(id) },
-        search: {},
-      });
+      void navigate(projectWork(ProjectId.make(id)));
     } else if (kind === "equipment") {
       const { page = "general", row } = knownNow().equipment.find(({ ref }) => ref === id)?.place ?? {};
       const look = lookedOf(contributed, "equipment").find(({ plugin }) => plugin === page)?.thing;

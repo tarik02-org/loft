@@ -36,12 +36,13 @@ export const connectionsRoute = HttpRouter.add(
     }
     const { end, settings, threadId, ref, mcpServer } = yield* finishAtService(callback);
     const search = new URLSearchParams({
-      ...(threadId === undefined ? { settings } : {}),
-      ...(mcpServer === undefined ? {} : { mcp: mcpServer.name }),
+      ...(threadId !== undefined ? {} : settings === "keychain" ? { settings } : { section: settings }),
+      ...(mcpServer === undefined ? {} : { row: mcpServer.name }),
       signedIn: end,
       ...(ref === null ? {} : { connection: ref }),
     });
-    const page = threadId === undefined ? "" : UrlPath.make`threads/${threadId}`;
+    const page =
+      threadId !== undefined ? UrlPath.make`threads/${threadId}` : settings === "keychain" ? "" : "connections";
     return leadBack(`${yield* originNow}/${page}?${search.toString()}`);
   }),
 );

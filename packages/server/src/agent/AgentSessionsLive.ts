@@ -24,6 +24,7 @@ import { makeOpenBenches } from "./openBenches.ts";
 import { makeOpenSession } from "./openSession.ts";
 import { makePlanning } from "./planning.ts";
 import { makeRecording } from "./recording.ts";
+import { makeStopCounts } from "./stopCounts.ts";
 import { makeThreadBenches } from "./threadBench.ts";
 
 export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
@@ -108,10 +109,9 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     return yield* RcMap.get(sessions, id);
   });
 
-  const stops = new Map<Thread.ThreadId, number>();
-  const stopsOf = (id: Thread.ThreadId) => stops.get(id) ?? 0;
+  const stops = yield* makeStopCounts;
   const stop = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-    stops.set(id, stopsOf(id) + 1);
+    yield* stops.stop(id);
     const stopHandingOver = stopOf(id);
     if (stopHandingOver !== undefined) {
       // No engine has the message yet. One that comes after this is not meant.
@@ -206,7 +206,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
       ),
     drop: (id) => RcMap.invalidate(sessions, id),
     stop,
-    stops: stopsOf,
+    stops: stops.watch,
     takeUp: Effect.fn("AgentRunner.takeUp")(function* (id) {
       const given = yield* Deferred.make<void>();
       const { calls } = yield* openBench(id);

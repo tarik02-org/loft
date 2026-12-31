@@ -10,8 +10,6 @@ export interface OwnPage extends SettingsPage {
   readonly isByPlace?: true;
   /** Whether it lists for a zone what can be used there, though it is the same everywhere. */
   readonly isUsedInZones?: true;
-  /** Pages that are a part of this one now, by their names, with what to show for each: links to them still work. */
-  readonly formerly?: Readonly<Partial<Record<SettingsPageName, string>>>;
 }
 
 /** The row that a link to a part of a page means when it names none. */
