@@ -239,12 +239,12 @@ it.effect("times out a quick call blocking a message even if cleanup hangs, excl
     const close = yield* Deferred.make<void>();
     const closing = yield* Deferred.make<void>();
     const cleanup = Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(close));
-    const run = Effect.gen(function* () {
+    const run = Effect.fnUntraced(function* () {
       const waits = yield* Tool.CallWaits;
       yield* waits(Deferred.await(answer));
       return yield* Effect.onInterrupt(Effect.never, () => cleanup);
     });
-    const call = yield* begin(held("stuck", () => run, { leavable: false }), "a");
+    const call = yield* begin(held("stuck", run, { leavable: false }), "a");
     const waiting = yield* after(call, "1 hour");
     yield* Deferred.succeed(answer, undefined);
     const working = yield* after(call, "10 minutes");
