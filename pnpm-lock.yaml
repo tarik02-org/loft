@@ -772,6 +772,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

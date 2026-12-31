@@ -35,6 +35,10 @@ In **Settings → Updates**, choose **Restart server** and confirm. Loft starts 
 
 If the button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
 
+## Loft on your own computer
+
+[Loft on your own computer](install.md#on-your-own-computer) updates itself in the same way. If the desktop app brings a newer version than the one that runs, it hands that over as it starts, and the version before comes back if the new one fails. An older app never replaces a newer Loft.
+
 ## Update by hand
 
 Get the new image and replace the container:

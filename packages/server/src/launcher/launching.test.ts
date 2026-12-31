@@ -1,17 +1,24 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, layer } from "@effect/vitest";
 import { waitUntil } from "@loft/domain/testing/waiting";
 
 import { NOT_ALONE } from "../site/launching.ts";
+import { BundleAbout } from "../site/BundleAbout.ts";
+import { makeAnswering } from "./answering.ts";
+import { makeDesk } from "./desk.ts";
 import { launching } from "./launching.ts";
 import type { Signal } from "./launching.ts";
 import { makeVersions } from "./versions.ts";
+
+const encodeAbout = Schema.encodeEffect(BundleAbout);
 
 /**
  * Lets so much time pass until something has come of it, more than once if need be: a server may have done what a test
@@ -24,9 +31,16 @@ const passing = <E>(time: Duration.Input, isSeen: Effect.Effect<boolean, E>) =>
 const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
   const folder = yield* fs.makeTempDirectoryScoped();
+  /** One with a higher number was built later. */
+  const writeAbout = Effect.fnUntraced(function* (bundle: string, version: string) {
+    const built = DateTime.makeUnsafe(Number.parseInt(version, 10) || 0);
+    const about = yield* encodeAbout({ version, built, branch: null, commit: "c0ffee1", migrations: [] });
+    yield* fs.writeFileString(`${bundle}/about.json`, about);
+  });
   const put = Effect.fnUntraced(function* (name: string) {
     yield* fs.makeDirectory(`${folder}/${name}/server`, { recursive: true });
     yield* fs.writeFileString(`${folder}/${name}/server/server.mjs`, "");
+    yield* writeAbout(`${folder}/${name}`, name);
   });
   yield* Effect.forEach(names, put);
   /** What became of it, in turn. */
@@ -38,16 +52,21 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
   };
   const servers: Array<{ readonly hear: (message: unknown) => void; readonly end: (code: number) => void }> = [];
   const published: Array<string | undefined> = [];
-  const launch = Effect.fnUntraced(function* (image: string) {
+  const app = yield* fs.makeTempDirectoryScoped();
+  const launch = Effect.fnUntraced(function* (image: string, options?: { readonly keepsNewer: boolean }) {
     const signals = yield* Queue.unbounded<Signal>();
-    const versions = yield* makeVersions(folder, { name: image, file: "/app/server/server.mjs", env: {} });
+    yield* writeAbout(app, image);
+    const own = { name: image, file: `${app}/server/server.mjs`, env: {} };
+    const versions = yield* makeVersions(folder, own, options);
+    const desk = yield* makeDesk;
     const fiber = yield* Effect.forkChild(
       launching({
         versions,
         signals,
+        desk,
         start: (file, env, heard) => {
           const at = servers.push(heard) - 1;
-          const version = /(?<name>[^/]+)\/server\/server\.mjs$/.exec(file)?.groups?.["name"];
+          const version = file.startsWith(app) ? "app" : file.split("/").at(-3);
           published.push(env["LOFT_PUBLISHED"]);
           tell(`${at} starts ${version}${env["LOFT_BESIDE"] === "true" ? " beside" : ""}`);
           return {
@@ -66,7 +85,7 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
       }),
       { startImmediately: true },
     );
-    return { signals, fiber };
+    return { signals, fiber, asks: makeAnswering({ desk, versions, folder, signals }) };
   });
   /** Waits until so much has become of it. */
   const until = Effect.fnUntraced(function* (count: number) {
@@ -350,6 +369,75 @@ layer(NodeServices.layer)((it) => {
       yield* launch("0");
       yield* until(6);
       expect(log.slice(4)).toEqual(["2 starts 2", "3 starts app"]);
+    }),
+  );
+
+  const OF_SERVICE = { keepsNewer: true };
+
+  it.effect("as a service, starts no older version than has lasted, whatever program is put in its place", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends, lasting } = yield* machine("2", "old");
+      const { signals } = yield* launch("1", OF_SERVICE);
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      yield* lasting("2", "old");
+      yield* Queue.offer(signals, "SIGTERM");
+      yield* until(4);
+      ends(1, 0);
+      yield* launch("0", OF_SERVICE);
+      yield* until(5);
+      yield* launch("3", OF_SERVICE);
+      yield* until(6);
+      expect(log.slice(4)).toEqual(["2 starts 2", "3 starts app"]);
+    }),
+  );
+
+  it.effect("as a service, goes on with a newer version that was well as the computer was turned off", () =>
+    Effect.gen(function* () {
+      const { log, launch, until, well, wants, ends } = yield* machine("2");
+      const { signals, fiber } = yield* launch("1", OF_SERVICE);
+      yield* until(1);
+      wants(0, "2");
+      yield* until(2);
+      well(1);
+      yield* until(3);
+      ends(0, 0);
+      yield* Queue.offer(signals, "SIGTERM");
+      yield* until(4);
+      ends(1, 0);
+      yield* Fiber.join(fiber);
+      yield* launch("1", OF_SERVICE);
+      yield* until(5);
+      expect(log[4]).toBe("2 starts 2");
+    }),
+  );
+
+  it.effect("takes a newer version that it is brought from outside, and no older one", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { log, launch, until, well, files } = yield* machine();
+      const { asks } = yield* launch("2", OF_SERVICE);
+      const answer = yield* asks;
+      yield* until(1);
+      well(0);
+      const at = yield* fs.makeTempDirectoryScoped();
+      const bring = Effect.fnUntraced(function* (version: string) {
+        const built = DateTime.makeUnsafe(Number(version));
+        const about = { version, built, branch: null, commit: "c0ffee1", migrations: [] };
+        yield* fs.makeDirectory(`${at}/${version}/server`, { recursive: true });
+        yield* fs.writeFileString(`${at}/${version}/about.json`, yield* encodeAbout(about));
+        return yield* answer({ _tag: "Take", version, from: `${at}/${version}` });
+      });
+      expect(yield* bring("1")).toEqual({ _tag: "Heard" });
+      expect(yield* bring("3")).toEqual({ _tag: "Heard" });
+      yield* until(2);
+      expect(log).toEqual(["0 starts app", "1 starts 3 beside"]);
+      expect(yield* files).toEqual(expect.arrayContaining(["1", "3"]));
+      expect(yield* answer({ _tag: "Look" })).toMatchObject({ _tag: "Now", version: "2", isWell: true });
     }),
   );
 });

@@ -18,6 +18,8 @@ import { explainedBy } from "../src/explanation.ts";
 import type { Sender } from "../src/hearing.ts";
 import type { LinkAnswer } from "../src/linkAnswers.ts";
 import { LinkProgram } from "../src/LinkProgram.ts";
+import { ServerProgram } from "../src/ServerProgram.ts";
+import type { LocalServerAnswer } from "@loft/domain/LocalServer";
 
 const PLACE = { x: 10, y: 20, width: 900, height: 700, isMaximized: false };
 
@@ -36,6 +38,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   let hearApp: ((event: AppEvent) => Effect.Effect<void>) | undefined;
   /** What there is on the web, by whole addresses. */
   const answers = new Map<string, Response>();
+  /** What was sent to addresses, with the partition that has got the cookies. */
+  const sent: Array<{ readonly partition: string; readonly address: string; readonly body: string }> = [];
   /** Partitions that cannot be cleared. */
   const stuck = new Set<string>();
   /** With which key an address answers TLS, by its pin. */
@@ -173,8 +177,23 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
       }),
   });
 
+  /** What the program of the server is asked, and what it answers by the first word of that. Without any there is none. */
+  const local = {
+    asked: Array<string>(),
+    answers: new Map<string, () => ReadonlyArray<LocalServerAnswer>>(),
+  };
+  const serverProgram = ServerProgram.of({
+    isThere: Effect.sync(() => local.answers.size > 0),
+    ask: (words) =>
+      Stream.suspend(() => {
+        const [word = ""] = words;
+        local.asked.push(word);
+        return Stream.fromIterable(local.answers.get(word)?.() ?? []);
+      }),
+  });
+
   const layer = OwnLive.pipe(
-    Layer.provide(Layer.succeed(LinkProgram, program)),
+    Layer.provide([Layer.succeed(LinkProgram, program), Layer.succeed(ServerProgram, serverProgram)]),
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(ElectronApp, app),
@@ -210,8 +229,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
                   ? Effect.fail(new NotForgotten({ partition, cause: new Error("The disk is full") }))
                   : note(`forgot ${partition}`),
               ),
-            fetchIn: () => (input) => {
-              const answer = answers.get(new URL(input instanceof Request ? input.url : input).href);
+            fetchIn: (partition) => (input, init) => {
+              const address = new URL(input instanceof Request ? input.url : input).href;
+              if (init?.method === "POST") {
+                sent.push({ partition, address, body: new TextDecoder().decode(init.body as Uint8Array) });
+              }
+              const answer = answers.get(address);
               return answer === undefined
                 ? Promise.reject(new TypeError("net::ERR_CONNECTION_REFUSED"))
                 : Promise.resolve(answer.clone());
@@ -225,6 +248,7 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   return {
     layer,
     link,
+    local,
     noted,
     windows,
     notifications,
@@ -232,6 +256,7 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
     /** What pressing the sign without a window does, while it is there. */
     tray: () => onTray,
     answers,
+    sent,
     stuck,
     pins,
     nexts,

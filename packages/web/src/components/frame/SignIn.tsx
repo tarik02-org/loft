@@ -90,6 +90,13 @@ export function SignInGate({ children }: { readonly children: ReactNode }) {
       />
     );
   }
+  if (status.state !== "signedIn" && host.signInHere !== undefined) {
+    return (
+      <Page title="You're signed out">
+        <Button onClick={host.signInHere}>Sign in</Button>
+      </Page>
+    );
+  }
   switch (status.state) {
     case "signedIn":
       return children;
@@ -99,7 +106,9 @@ export function SignInGate({ children }: { readonly children: ReactNode }) {
       return (
         <Page title="Set up Loft">
           <p className="text-sm text-muted-foreground">
-            Loft has no password yet. Open the setup link in the server's log.
+            {status.isOwnComputer === true
+              ? "Open the Loft app on this computer. To use Loft in a browser too, set a password there in Settings → Sign-in."
+              : "Loft has no password yet. Open the setup link in the server's log."}
           </p>
         </Page>
       );

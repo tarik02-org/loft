@@ -1,3 +1,5 @@
+import { Onboarding } from "@loft/domain/Onboarding";
+import type { WhereState } from "@loft/domain/Onboarding";
 import { Chosen } from "@loft/domain/Theme";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -27,10 +29,22 @@ export const Kept = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
   place: Schema.NullOr(Place),
+  /** The one of them that this app has installed on this computer. */
+  local: Schema.NullOr(Server).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** How far the person is in it; nothing for who was connected to a server before there was any. */
+  onboarding: Schema.NullOr(Onboarding).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type Kept = typeof Kept.Type;
 
-const NOTHING: Kept = { servers: [], mode: "system", frameless: [], pins: [], place: null };
+const NOTHING: Kept = {
+  servers: [],
+  mode: "system",
+  frameless: [],
+  pins: [],
+  place: null,
+  local: null,
+  onboarding: null,
+};
 
 const KeptText = Schema.fromJsonString(Kept);
 export const writeKept = Schema.encodeSync(KeptText);
@@ -38,15 +52,26 @@ const decodeKept = Schema.decodeUnknownOption(KeptText);
 /** Without the file, or with one that cannot be read, the shell begins anew: an address is soon written again. */
 export const readKept = (text: string | undefined): Kept => Option.getOrElse(decodeKept(text), () => NOTHING);
 
+/** What the person is led through; nothing for who was connected to a server before the app led anybody. */
+export const onboardingOf = ({ servers, onboarding }: Kept): Onboarding | undefined =>
+  onboarding ?? (servers.length === 0 ? {} : undefined);
+export const withWhere = (kept: Kept, where: WhereState): Kept => {
+  const onboarding = onboardingOf(kept);
+  return onboarding === undefined ? kept : { ...kept, onboarding: { ...onboarding, where } };
+};
+
 export const withServer = (kept: Kept, origin: Server): Kept => ({
-  ...kept,
+  ...withWhere(kept, { _tag: "Done" }),
   servers: [origin, ...kept.servers.filter((other) => other !== origin)],
 });
 export const withoutServer = (kept: Kept, origin: Server): Kept => ({
   ...kept,
   servers: kept.servers.filter((other) => other !== origin),
+  // Without any, it is as at the first start.
+  onboarding: kept.servers.every((other) => other === origin) ? null : kept.onboarding,
   frameless: kept.frameless.filter((other) => other !== origin),
   pins: kept.pins.filter(({ server }) => server !== origin),
+  local: kept.local === origin ? null : kept.local,
 });
 export const pinOf = (kept: Kept, origin: Server): string | undefined =>
   kept.pins.find(({ server }) => server === origin)?.pin;

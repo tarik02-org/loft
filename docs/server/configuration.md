@@ -13,7 +13,7 @@ None is required. For a server, you mostly set `LOFT_ORIGIN`, and sometimes `LOF
 | `LOFT_DATA_DIR`          | `.data`             | The data folder. The image uses `/data`. See [Backup](backup.md)                                                                                      |
 | `LOFT_HOST`, `LOFT_PORT` | `127.0.0.1`, `4400` | Where the server listens. The image uses `0.0.0.0`                                                                                                    |
 | `LOFT_STOP_PATIENCE`     | `1 minute`          | How long a stopping server [waits for answers](install.md#stop-it)                                                                                    |
-| `LOFT_LOCAL_ENVIRONMENT` | `false`             | Lets agents work [on the server itself](sandboxes.md#agents-on-the-server-itself)                                                                     |
+| `LOFT_LOCAL_ENVIRONMENT` | `false`             | Lets agents work [on the server itself](sandboxes.md#agents-on-the-server-itself). It is on for Loft on your own computer                             |
 | `LOFT_KEY_IS_LOST`       | `false`             | For one start, if [`secrets.key` is lost](backup.md#restore)                                                                                          |
 
 ## Models and programs

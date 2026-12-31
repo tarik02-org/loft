@@ -47,6 +47,11 @@ export const makeOwnerStore = Effect.map(SqlClient.SqlClient, (sql) => {
           INSERT INTO owner_password (hash) VALUES (${hash}) ON CONFLICT (one) DO UPDATE SET hash = excluded.hash
         `),
       ),
+    addPassword: (hash) =>
+      Effect.map(
+        query(sql`INSERT INTO owner_password (hash) VALUES (${hash}) ON CONFLICT (one) DO NOTHING RETURNING 1`),
+        isThere,
+      ),
     holdsPassword: (hash) =>
       Effect.map(query(sql`SELECT 1 FROM owner_password WHERE hash = ${hash} FOR UPDATE`), isThere),
     developerMode: Effect.map(

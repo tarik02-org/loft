@@ -9,10 +9,11 @@ import { ElectronTrayLive } from "./electron/ElectronTrayLive.ts";
 import { ElectronWindowLive } from "./electron/ElectronWindowLive.ts";
 import { LinkProgramLive } from "./LinkProgramLive.ts";
 import { OwnLive } from "./ownLayers.ts";
+import { ServerProgramLive } from "./ServerProgramLive.ts";
 
 /** All of the shell but the program itself and its files. */
 export const ShellLive = OwnLive.pipe(
-  Layer.provide(LinkProgramLive),
+  Layer.provide([LinkProgramLive, ServerProgramLive]),
   Layer.provideMerge(
     Layer.mergeAll(
       ElectronIpcLive,

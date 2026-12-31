@@ -41,6 +41,8 @@ export const authApi = HttpApiBuilder.group(CookieApi, "auth", (handlers) =>
             state,
             passkeys,
             ...(identity?._tag === "Session" ? { until: identity.until } : {}),
+            ...(auth.isOwnComputer ? { isOwnComputer: true as const } : {}),
+            ...(identity !== undefined && !password ? { hasNoPassword: true as const } : {}),
           } as const;
         }),
       )
@@ -53,6 +55,12 @@ export const authApi = HttpApiBuilder.group(CookieApi, "auth", (handlers) =>
       .handle("signIn", ({ payload }) =>
         Effect.flatMap(
           Effect.flatMap(visitor, (from) => auth.signIn(payload, from)),
+          giveCookie,
+        ),
+      )
+      .handle("signInHere", ({ payload }) =>
+        Effect.flatMap(
+          Effect.flatMap(visitor, (from) => auth.signInHere(payload, from)),
           giveCookie,
         ),
       )
@@ -84,6 +92,7 @@ export const authApi = HttpApiBuilder.group(CookieApi, "auth", (handlers) =>
           );
         }),
       )
+      .handle("setPassword", ({ payload }) => auth.setPassword(payload))
       .handle(
         "changePassword",
         Effect.fnUntraced(function* ({ payload }) {

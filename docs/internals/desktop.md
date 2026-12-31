@@ -10,7 +10,9 @@ pnpm --dir packages/desktop build               # before each package
 pnpm --dir packages/desktop package --mac       # or --win, --linux, into packages/desktop/release
 ```
 
-A package only offers to connect this computer if the files of Loft Link are in `crates/cli/dist` before it's made:
+A package only offers to have Loft on this computer if `pnpm bundle` and `SEA_TARGETS=<system> pnpm binaries` ran before it's made. From a checkout, the shell takes that file from `packages/desktop/dist/resources/server/loft`.
+
+It only offers to connect this computer if the files of Loft Link are in `crates/cli/dist`:
 
 ```sh
 gh run download <run> --name programs --dir crates/cli/dist   # of a nightly, within a day
@@ -46,6 +48,24 @@ The shell treats the server's page like any other page:
 Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, for an app that doesn't know this, and within a craft, the shell shows the system's menu instead.
+
+## The first start
+
+`domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Whoever was connected to a server before never sees any of it.
+
+## Loft on this computer
+
+The package has the server as one file. `LocalServer.ts` has it install itself (`loft service install`, [the launcher](releasing.md#on-somebodys-own-computer)), and then opens it like any other server. The app has no other part in it: it knows neither where the files are, nor how the system starts them.
+
+**It signs the person in** because it can do what only their user can:
+
+1. `loft service sign-in` leaves the hash of a new secret in the data folder, which only the user can read. It prints the secret, the address, and the hash of the server's TLS key.
+2. The shell connects over TLS, and accepts that key alone. So if another program has the port, it learns nothing.
+3. It sends the secret from the server's partition, and gets a normal session as a cookie. The secret works once and for a minute, and only on a server that was installed this way.
+
+A page can't do any of that. It may only ask the shell to sign in again (`SignInHere`), and only the page of this server.
+
+**Not taken: a session of an app** (`LoftApp`). What is in the window is a page, and pages get none.
 
 ## A server without a certificate
 

@@ -45,6 +45,7 @@ export const browser: Host = {
   showMode: () => {
     // `wear.ts` tells it the color of the title bar, and tabs go by the browser's own settings.
   },
+  signInHere: undefined,
   askForServer: undefined,
   showLicenses: undefined,
   // It opens a page for each. Only the worker has one that is open go somewhere: where a notification leads that

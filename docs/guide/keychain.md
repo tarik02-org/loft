@@ -10,7 +10,7 @@ Loft encrypts the value. Agents don't see it, but you can: see below.
 
 ## See a value
 
-Open a credential and choose **Show** or the copy button. Loft asks for your own password or a passkey each time, then shows the password or token for a minute. This also works for what is in Bitwarden, while it is unlocked. Each time is noted under **Last uses**.
+Open a credential and choose **Show** or the copy button. Loft asks for your own password or a passkey each time, then shows the password or token for a minute. If the desktop app signs you in without either, set a password first in **Settings → Sign-in**. This also works for what is in Bitwarden, while it is unlocked. Each time is noted under **Last uses**.
 
 Two things stay hidden even from you: private keys, of which you get the public half, and the tokens of services you signed in to, which Loft renews itself.
 

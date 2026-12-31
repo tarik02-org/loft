@@ -12,6 +12,8 @@ type Platform = (typeof PLATFORMS)[number];
 const DESKTOP = "packages/desktop";
 /** Loft Link as `link-files.yml` has built it, which `electron-builder.yml` takes along if it is there. */
 const LINKS = "crates/cli/dist";
+/** Loft's server as one file, as `pnpm binaries` makes it, which goes along in the same way. */
+const SERVERS = "packages/server/dist/binaries";
 
 /** A package of the desktop app is not what it has to be. */
 export class PackageBroken extends Schema.TaggedError<PackageBroken>()("PackageBroken", {
@@ -33,10 +35,10 @@ const run = Effect.fnUntraced(function* (command: string, args: ReadonlyArray<st
   }
 });
 
-/** Whether a package has Loft Link in it, where there was one to take along. */
-const hasLink = Effect.fnUntraced(function* (built: string, packed: string) {
+/** Whether a package has a program in it, where there was one to take along. */
+const hasBrought = Effect.fnUntraced(function* (built: string, packed: string) {
   const fs = yield* FileSystem.FileSystem;
-  if ((yield* fs.exists(`${LINKS}/${built}`)) && !(yield* fs.exists(packed))) {
+  if ((yield* fs.exists(built)) && !(yield* fs.exists(packed))) {
     return yield* broken(`${built} is not in it`);
   }
 });
@@ -47,6 +49,10 @@ const hasChromiumLicenses = Effect.fnUntraced(function* (folder: string) {
     return yield* broken("the licenses of Chromium are not in it");
   }
 });
+
+/** What the app for Macs brings along and starts: Loft Link, and the server. */
+const LINK_IN = "Contents/Resources/cli/loft";
+const SERVER_IN = "Contents/Resources/server/loft";
 
 /**
  * Looks at the app as a person has it once the archive is unpacked. `rcodesign verify` refuses every signature without a
@@ -67,7 +73,7 @@ const checkMac = Effect.fn("Desktop.checkMac")(function* (signed: string, archiv
   if (others.length > 0) {
     return yield* broken(`what comes out of the archive is not what was signed:\n${others.slice(0, 20).join("\n")}`);
   }
-  for (const program of ["Contents/MacOS/Loft", "Contents/Resources/cli/loft"]) {
+  for (const program of ["Contents/MacOS/Loft", LINK_IN, SERVER_IN]) {
     const file = path.join(app, program);
     if ((yield* fs.exists(file)) && ((yield* fs.stat(file)).mode & 0o111) !== 0o111) {
       return yield* broken(`${program} cannot be started`);
@@ -79,15 +85,20 @@ const checkMac = Effect.fn("Desktop.checkMac")(function* (signed: string, archiv
 const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   const path = yield* Path.Path;
   const folder = path.join(DESKTOP, "release/mac-arm64");
-  const link = path.join(folder, "Loft.app/Contents/Resources/cli/loft");
-  yield* hasLink("loft-cli-macos-arm64", link);
+  const link = path.resolve(folder, "Loft.app", LINK_IN);
+  const server = path.resolve(folder, "Loft.app", SERVER_IN);
+  yield* hasBrought(`${LINKS}/loft-cli-macos-arm64`, link);
+  yield* hasBrought(`${SERVERS}/loft-darwin-arm64`, server);
   yield* hasChromiumLicenses(path.join(folder, "Loft.app/Contents/Resources"));
   // Whoever builds may keep its files for itself. What can be started stays so, which artifacts of GitHub forget.
   yield* run("chmod", ["-R", "u=rwX,go=rX", "Loft.app"], folder);
-  if (yield* (yield* FileSystem.FileSystem).exists(link)) {
-    yield* run("chmod", ["755", path.resolve(link)]);
+  const fs = yield* FileSystem.FileSystem;
+  for (const program of [link, server]) {
+    if (yield* fs.exists(program)) {
+      yield* run("chmod", ["755", program]);
+    }
   }
-  // Loft Link and all else in it that has a signature too.
+  // Loft Link, the server and all else in it that has a signature too, each with one of its own.
   yield* run("rcodesign", ["sign", "Loft.app"], folder);
   const archive = path.join(out, `Loft-${version}-mac-arm64.zip`);
   // That of electron-builder has files in place of the links of frameworks, if it is made on Linux.
@@ -99,7 +110,8 @@ const finishWindows = Effect.fnUntraced(function* (version: string, out: string)
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const folder = path.join(DESKTOP, "release");
-  yield* hasLink("loft-cli-windows-x64.exe", path.join(folder, "win-unpacked/resources/cli/loft.exe"));
+  yield* hasBrought(`${LINKS}/loft-cli-windows-x64.exe`, path.join(folder, "win-unpacked/resources/cli/loft.exe"));
+  yield* hasBrought(`${SERVERS}/loft-win-x64.exe`, path.join(folder, "win-unpacked/resources/server/loft.exe"));
   yield* hasChromiumLicenses(path.join(folder, "win-unpacked"));
   const installer = `Loft-${version}-win-x64-setup.exe`;
   yield* fs.copyFile(path.join(folder, installer), path.join(out, installer));
