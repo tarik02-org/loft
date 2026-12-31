@@ -1,4 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
+import { withCitations } from "@loft/domain/Mention";
 import { threadOf } from "@loft/domain/testing/threads";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ItemContent, UserItem } from "@loft/domain/Thread";
@@ -183,6 +184,22 @@ it.effect("leads a message of another thread back to what the person wrote there
   }),
 );
 
+it.effect("keeps as many messages, however many quotations are spoken of in each", () =>
+  Effect.gen(function* () {
+    const quoting = (at: number) =>
+      person(
+        at,
+        withCitations(`body ${at}`, [
+          { kind: "message", id: "ab-1/42/text/0-8", label: "One", comment: `one ${at}` },
+          { kind: "message", id: "ab-1/42/text/9-12", label: "Two", comment: `two ${at}` },
+        ]),
+      );
+    const found = yield* back({ threads: { 1: [person(1, "Never merge #12"), ...[2, 3, 4, 5].map(quoting)] } });
+    expect(textsOf(found)?.slice(0, 4)).toEqual(["Never merge #12", "body 2", "one 2", "two 2"]);
+    expect(textsOf(found)).toHaveLength(13);
+  }),
+);
+
 it.effect("leads a reminder back past the last words, with all that was said since, also a no", () =>
   Effect.gen(function* () {
     const reminder = sentLater(90, "If CI is green, merge #12", "r1:at:90");
@@ -214,6 +231,14 @@ it.effect("follows several, each once, and none that was taken back", () =>
       },
     });
     expect(textsOf(found)).toEqual(["Do it", "→ from three", "→ from two"]);
+    // What it had wanted itself of the one that wrote to it says nothing of what the person wants.
+    const answered = yield* back({
+      threads: {
+        1: [person(1, "Merge it"), calls(2, "c1"), told(30, "It is good", "2", "c2")],
+        2: [told(5, "Don't merge, report to me", "1", "c1"), calls(21, "c2")],
+      },
+    });
+    expect(textsOf(answered)).toEqual(["Merge it", "→ It is good"]);
   }),
 );
 
@@ -357,6 +382,26 @@ it.effect("tells what the person has allowed on the way, which allows the very s
     expect(goesBy(merges)).toEqual([true, true, true, true, false, false]);
     expect(goesBy(tells)).toEqual([true, false, true, false, false, true]);
     expect([found?.canGoBy(-1, merges), found?.canGoBy(6, merges)]).toEqual([false, false]);
+  }),
+);
+
+const push = (title: string) => ({ kind: "tool.call", target: "repos/push", detail: title }) as const;
+const noTo = (title: string, note?: string): OnCard => ({
+  action: push(title),
+  about: null,
+  answer: { _tag: "Declined", ...(note === undefined ? {} : { note }) },
+  answeredAt: note === undefined ? 6 : 5,
+});
+it.effect("has a no that says what to do instead refuse that alone which it was said of", () =>
+  Effect.gen(function* () {
+    const found = yield* back({
+      threads: { 1: [person(1, "Push it")] },
+      declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides")] },
+    });
+    const refusedBy = (title: string) => found?.steps.map((_, index) => found.canRefuseBy(index, push(title)));
+    expect(textsOf(found)).toEqual(["Push it", "no. What to do instead: feat: tides", "no"]);
+    expect(refusedBy("feat: tides")).toEqual([true, false, true]);
+    expect(refusedBy("feat: Tides")).toEqual([true, true, true]);
   }),
 );
 

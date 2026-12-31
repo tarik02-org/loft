@@ -4,9 +4,10 @@ import { expect, it } from "vite-plus/test";
 
 import type { UserItem } from "@loft/domain/Thread";
 
-import { cardWord, personsWord, wordsTo } from "./personsWords.ts";
+import { cardWord, personsWords as wordsOf, wordsTo } from "./personsWords.ts";
 
 const user = { _tag: "User", text: "Merge it" } as const;
+const personsWord = (item: UserItem, after: ReadonlyArray<string> = []) => wordsOf(item, after)[0];
 const personsWords = (item: UserItem) => personsWord(item)?.text ?? "";
 
 it("has only what the person wrote themselves", () => {
@@ -39,6 +40,37 @@ it("leaves out what a message quotes", () => {
   // What it speaks of has a name, which says what they mean.
   const pull = renderMention({ plugin: PluginId.make("coding"), kind: "pull", id: "12", label: "#12" });
   expect(personsWords({ ...user, text: `Merge ${pull}` })).toBe(`Merge ${pull}`);
+});
+
+const cite = ({ id, words }: { id: string; words: string }, comment: string) =>
+  ({ kind: "message", id, label: words.slice(0, 8), comment }) as const;
+it("has what the person says of each quotation by itself, beside the words that it is about if the agent said them", () => {
+  const quoted = { who: "agent", at: 1, thread: null, words: "Mac, #12: it was made smaller." } as const;
+  const [mac, archive] = [
+    { ...quoted, id: "ab-1/42/text/0-30" },
+    { ...quoted, id: "ab-1/42/text/31-60", words: "Archives, #14: do not merge." },
+  ];
+  const text = withCitations("Thanks", [cite(mac, "Check it, and merge it if it is good"), cite(archive, "Why?")]);
+  const item = { _tag: "User", text, citations: [mac, archive] } as const;
+  expect(wordsOf(item, ["Shall I tidy up?"])).toEqual([
+    { text: "Thanks", answering: "Shall I tidy up?" },
+    { text: "Check it, and merge it if it is good", answering: mac.words },
+    { text: "Why?", answering: archive.words },
+  ]);
+  // Words of somebody else, or from another thread, are not told: they may be a stranger's. Nor do they answer the last ones.
+  const passedOn = { _tag: "Thread", id: "cd-2/7/text/0-30", title: "Anna's boat", who: "agent", at: 1 } as const;
+  for (const other of [
+    { who: "plugin" },
+    { who: "tool" },
+    { thread: "Anna's boat" },
+    { way: [passedOn, { ...passedOn, id: mac.id }] },
+  ] as const) {
+    expect(wordsOf({ ...item, citations: [{ ...mac, ...other }] }, ["Shall I tidy up?"])[1]).toEqual({
+      text: "Check it, and merge it if it is good",
+    });
+  }
+  // Where others had a hand in what the agent said, nothing of it is.
+  expect(wordsOf(item, undefined).map(({ answering }) => answering)).toEqual([undefined, undefined, undefined]);
 });
 
 it("has beside a message what the agent had said there before it", () => {
@@ -91,7 +123,7 @@ it("has what the person declined as a no to that, and nothing of an approver's",
     'May I do this? {"action":"tool.call","target":"pulls/merge","about":"#12 Tide table","details":"{\\"number\\":12}"}';
   expect(cardWord({ ...declined, answer: { _tag: "Declined" } })).toEqual({ text: "no", answering });
   expect(cardWord({ ...declined, answer: { _tag: "Declined", note: "Not before Monday" } })).toEqual({
-    text: "no: Not before Monday",
+    text: "no. What to do instead: Not before Monday",
     answering,
   });
   const longer = {

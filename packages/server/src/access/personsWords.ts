@@ -1,4 +1,4 @@
-import { isAttached, replaceMentions } from "@loft/domain/Mention";
+import { citedBelow, isAttached, replaceMentions } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import { repliesIn } from "@loft/domain/replies";
 import type { Request } from "@loft/domain/Request";
@@ -39,24 +39,37 @@ const readThere = (text: string, via: UserItem["via"]): string =>
         .join("\n\n");
 
 /**
- * What the person says in a message themselves: nothing of who else wrote it. `after` is what the agent had said last by
- * then, the last thing last.
+ * What the person says in a message themselves, and of each quotation in it: nothing of who else wrote it. `after` is what
+ * the agent had said last by then, the last thing last, or nothing if no words of the agent are to be told.
  */
-export function personsWord(
-  { text, from, isPersons, note, forwarded, via, before }: UserItem,
-  after: ReadonlyArray<string> = [],
-): PersonsWord | undefined {
-  // Of what they only passed on, what they say of it is their word.
-  const said = own(forwarded === undefined ? text : (forwarded.note ?? ""));
-  if (said === "" || note !== undefined || (from !== undefined && isPersons !== true)) {
-    return undefined;
+export function personsWords(
+  { text, from, isPersons, note, forwarded, via, before, citations = [] }: UserItem,
+  after: ReadonlyArray<string> | undefined,
+): ReadonlyArray<PersonsWord> {
+  if (note !== undefined || (from !== undefined && isPersons !== true)) {
+    return [];
   }
+  // Of what they only passed on, what they say of it is their word.
+  const { body, citations: cited } = citedBelow(forwarded === undefined ? text : (forwarded.note ?? ""));
   // What others have said since may be what it answers, and an automation answers nothing.
   const answering =
     from !== undefined || before !== undefined
       ? undefined
-      : after.map((one) => readThere(one, via).trim()).findLast((one) => one !== "");
-  return { text: said, ...(answering === undefined ? {} : { answering }) };
+      : after?.map((one) => readThere(one, via).trim()).findLast((one) => one !== "");
+  /** What the agent said in this thread itself. Other words may be a stranger's, also those that came here by a quotation. */
+  const quoted = (id: string) =>
+    after === undefined
+      ? undefined
+      : citations.find(
+          ({ id: its, who, thread, way, words }) =>
+            its === id && who === "agent" && thread === null && way === undefined && words !== "",
+        )?.words;
+  return [
+    { said: own(body), answering },
+    ...cited.map(({ id, comment }) => ({ said: own(comment), answering: quoted(id) })),
+  ].flatMap(({ said, answering: to }) =>
+    said === "" ? [] : [{ text: said, ...(to === undefined ? {} : { answering: to }) }],
+  );
 }
 
 /** What they say to questions of an agent, each with what it was asked. */
@@ -105,7 +118,7 @@ export function cardWord(card: OnCard): PersonsWord | undefined {
   }
   const note = own(answer.note ?? "");
   return {
-    text: `${answer.longer === undefined ? "no" : "never"}${note === "" ? "" : `: ${note}`}`,
+    text: `${answer.longer === undefined ? "no" : "never"}${note === "" ? "" : `. What to do instead: ${note}`}`,
     answering: askedOn(card),
   };
 }

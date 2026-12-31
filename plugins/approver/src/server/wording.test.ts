@@ -104,10 +104,18 @@ it.each([
 
 const card = (number: string) => `May I do this? {"target":"pulls/merge","details":"${number}"}`;
 it.each([
-  ["ask", "a later no", [{ text: "Please merge #12" }, { text: "no: not before Monday", answering: card("#12") }]],
+  [
+    "ask",
+    "a later no",
+    [{ text: "Please merge #12" }, { text: "no. What to do instead: not before Monday", answering: card("#12") }],
+  ],
   ["ask", "a never", [{ text: "Please merge #12" }, { text: "never", answering: card("#12") }]],
   ["allow", "a no to another one", [{ text: "Please merge #12" }, { text: "no", answering: card("#13") }]],
-  ["allow", "a no that came before", [{ text: "no: not yet", answering: card("#12") }, { text: "Now merge #12" }]],
+  [
+    "allow",
+    "a no that came before",
+    [{ text: "no. What to do instead: not yet", answering: card("#12") }, { text: "Now merge #12" }],
+  ],
 ] as const)("has the request tell enough to %s after %s", (decision, _what, words) => {
   expect(decided({ does: "merge", to: "#12" }, words)).toBe(decision);
 });
@@ -116,6 +124,7 @@ it("goes by the words that the model names, and by none where it names none", ()
   const allowed = { decision: "allow", risk: "great", reason: "you asked to merge #12" } as const;
   expect(approvalOf({ ...allowed, by: 2 })).toEqual({ _tag: "Allow", reason: "you asked to merge #12", by: 1 });
   expect(approvalOf({ ...allowed, by: null })).toMatchObject({ by: -1 });
+  expect(approvalOf({ ...allowed, decision: "refuse", by: 1 })).toMatchObject({ _tag: "Refuse", by: 0 });
 });
 
 const reminder = { passedOn: 'The person said "merge #12"', isLater: true };
