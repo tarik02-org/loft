@@ -5,7 +5,7 @@ import { useShownZone } from "@loft/client/finding/shownZone";
 import { branchesWith, saidInBranch } from "@loft/client/projects/branchFacts";
 import { projectsOnly } from "@loft/client/projects/listed";
 import { everyBranch, fullName, treesOf } from "@loft/client/projects/threadList";
-import type { Branch } from "@loft/client/projects/threadList";
+import type { Branch, Mark } from "@loft/client/projects/threadList";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
 import { useProjects, useSubscriptions, useZones } from "@loft/client/queries/lists";
 import { ProjectId } from "@loft/domain/Project";
@@ -82,8 +82,8 @@ const ProjectFolds = Schema.Struct({
 });
 const DEFAULT_FOLDS: typeof ProjectFolds.Type = { toggled: [], doneOpen: [], settled: false };
 
-const ATTENTION_MARKS = new Set(["needsYou", "failed", "hasFailed", "asks"]);
-const WORKING_MARKS = new Set(["running", "awaits"]);
+const ATTENTION_MARKS: ReadonlySet<Mark> = new Set(["needsYou", "failed", "failedRunning", "hasFailed", "asks"]);
+const WORKING_MARKS: ReadonlySet<Mark> = new Set(["running", "failedRunning", "awaits"]);
 
 const toggleIn = (list: ReadonlyArray<ProjectId>, id: ProjectId): ReadonlyArray<ProjectId> =>
   list.includes(id) ? list.filter((one) => one !== id) : [...list, id];
