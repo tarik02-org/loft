@@ -317,6 +317,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
       problem: null,
       build: null,
       isDeveloperMode: false,
+      canHardRestart: false,
     }),
     "settings.get": () => ({}),
     "credentials.list": () => ({ stores: [], credentials: [] }),

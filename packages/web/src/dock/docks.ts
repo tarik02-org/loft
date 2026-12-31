@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@loft/domain/Environment";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import { isPhoneNow } from "@loft/ui/useIsPhone";
@@ -16,6 +17,8 @@ export interface DockAddress {
   readonly draft: boolean | string;
   /** The file it asks for, as `fileId` writes it after the project. */
   readonly file: string | undefined;
+  /** An environment to open a terminal tab for in this project. */
+  readonly terminal?: EnvironmentId | undefined;
 }
 
 /** So many projects stay made, with the one that is shown. */

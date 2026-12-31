@@ -18,7 +18,7 @@ export const updateRpcs = UpdateRpcs.middleware(SignedIn).toLayer(
       "updates.start": ({ id, isNow }) => all.start(id, { isNow }),
       "updates.startAll": () => all.startAll,
       "updates.say": ({ kind, mode }) => all.say(kind, mode),
-      "updates.restart": ({ server }) => Effect.andThen(needsSession, restart(server)),
+      "updates.restart": ({ server, mode }) => Effect.andThen(needsSession, restart(server, mode)),
       "updates.goBack": () => goBack,
     });
   }),

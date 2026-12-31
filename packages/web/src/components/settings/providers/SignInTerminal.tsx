@@ -50,26 +50,28 @@ export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onCl
         onClose();
       }}
     >
-      <DialogHeader className="pb-3 max-sm:pb-3">
-        <DialogTitle>Sign in to {name}</DialogTitle>
+      <DialogHeader className={address !== undefined || code !== undefined ? "pb-3 max-sm:pb-3" : "pb-4 max-sm:pb-4"}>
+        <DialogTitle>Shell for {name}</DialogTitle>
         <DialogDescription>On {host}</DialogDescription>
       </DialogHeader>
-      <div className="flex h-9 shrink-0 items-center gap-1 px-6 text-sm">
-        {address !== undefined && (
-          <>
-            <a href={address} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link underline">
-              {address}
-            </a>
-            <CopyButton text={address} label="Copy the address" size="icon-xs" />
-          </>
-        )}
-        {code !== undefined && (
-          <>
-            <code className="ms-auto shrink-0 ps-2 font-mono select-all">{code}</code>
-            <CopyButton text={code} label="Copy the code" size="icon-xs" />
-          </>
-        )}
-      </div>
+      {(address !== undefined || code !== undefined) && (
+        <div className="flex h-9 shrink-0 items-center gap-1 px-6 text-sm">
+          {address !== undefined && (
+            <>
+              <a href={address} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link underline">
+                {address}
+              </a>
+              <CopyButton text={address} label="Copy the address" size="icon-xs" />
+            </>
+          )}
+          {code !== undefined && (
+            <>
+              <code className="ms-auto shrink-0 ps-2 font-mono select-all">{code}</code>
+              <CopyButton text={code} label="Copy the code" size="icon-xs" />
+            </>
+          )}
+        </div>
+      )}
       <div className="flex h-96 min-h-0 shrink flex-col rounded-b-[inherit] border-t bg-(--terminal-background) px-6 pt-3 pb-4">
         {terminalId !== undefined ? (
           <TerminalView

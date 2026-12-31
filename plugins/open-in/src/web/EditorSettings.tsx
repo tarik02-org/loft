@@ -13,8 +13,8 @@ import { keep, useKept } from "./kept.ts";
 import { OpenInDialog } from "./laterDialogs.ts";
 
 export const SETTINGS = settingsParts({
-  openIn: { title: "On this device", words: "open in an editor" },
-  editor: { title: "Editor", words: "ide vscode cursor zed" },
+  openIn: { title: "On this device", words: "open in an editor ssh" },
+  editor: { title: "Editor", words: "ide vscode cursor zed ssh terminal" },
 });
 
 const inWords = (way: Way): string => (way._tag === "Here" ? "This computer" : `Reached as ${way.host}`);

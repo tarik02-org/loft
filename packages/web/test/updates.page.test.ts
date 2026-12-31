@@ -15,6 +15,7 @@ import { expect, it } from "vite-plus/test";
 let state: UpdateState = {
   version: "0.1.0-nightly.20261226.c0ffee1",
   restartableServer: "first",
+  canHardRestart: false,
   canUpdate: true,
   newer: "0.1.0-nightly.20261227.1234567",
   isUpdating: false,
@@ -118,15 +119,27 @@ it("asks before restarting and offers no restart without a launcher", async () =
   window.history.pushState(null, "", "/?settings=updates");
   await inSettings("button", "Channel");
   expect(row("part:restart")).toContain("Restart server");
+  expect(row("part:restart")).not.toContain("Hard restart");
   await press("button", "Restart server");
   await press("button", "Cancel");
   expect(app.server.asked("updates.restart")).toEqual([]);
   await press("button", "Restart server");
   await press("button", "Restart now");
   await app.until("the restart", () => app.server.asked("updates.restart").length > 0);
-  expect(app.server.asked("updates.restart")).toEqual([{ server: "first" }]);
+  expect(app.server.asked("updates.restart")).toEqual([{ server: "first", mode: "soft" }]);
   const before = state;
-  state = { ...state, restartableServer: undefined, canUpdate: false };
+  state = { ...state, canHardRestart: true, isUpdating: true };
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("both restarts", () => row("part:restart")?.includes("Hard restart") === true);
+  expect(document.querySelector('[data-setting="part:restart"] button')?.textContent).toBe("Restart");
+  await press("button", "Hard restart");
+  await press("button", "Cancel");
+  expect(app.server.asked("updates.restart")).toHaveLength(1);
+  await press("button", "Hard restart");
+  await press("button", "Restart now");
+  await app.until("the hard restart", () => app.server.asked("updates.restart").length > 1);
+  expect(app.server.asked("updates.restart")[1]).toEqual({ server: "first", mode: "hard" });
+  state = { ...before, restartableServer: undefined, canUpdate: false };
   app.server.tell("changes.watch", [["updates"]]);
   await app.until("no launcher", () => page().includes("without its launcher"));
   expect(row("part:restart")).toBeUndefined();
