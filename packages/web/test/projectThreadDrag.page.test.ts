@@ -19,9 +19,6 @@ beforeAll(async () => {
   app.know("swell", { state: "failed", unread: true });
   await app.open("tides");
   await app.until("the project", () => head() !== null);
-  const target = oneHere("main .dv-content-container");
-  expect(target).toBeTruthy();
-  Object.defineProperties(target, { offsetWidth: { value: 1000 }, offsetHeight: { value: 800 } });
 });
 
 it("has the project name only in a tip before the tabs, with a sign of what needs an answer", () => {
@@ -55,7 +52,11 @@ it("drops a thread into a message, without opening it or keeping the list", asyn
 });
 
 it("opens a thread beside the first one, then moves that same tab back among the others", async () => {
-  const target = oneHere("main .dv-content-container") ?? document.body;
+  const target = oneHere("main .dv-content-container");
+  if (target === null) {
+    throw new Error("No dock group");
+  }
+  Object.defineProperties(target, { offsetWidth: { value: 1000 }, offsetHeight: { value: 800 } });
   // The pointer is at (0, 0), first near the right edge, then in the middle.
   const dropAt = async (x: number) => {
     placeElsewhere((element) => (element === target ? new DOMRect(-x, -400, 1000, 800) : undefined));
