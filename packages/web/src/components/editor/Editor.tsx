@@ -58,6 +58,7 @@ import { fragmentIn, mentionOf } from "@loft/client/thread/references";
 import { readReference } from "@loft/client/thread/showReference";
 import { isDraggingTab } from "#/dock/tabMentions.ts";
 import { keptHere } from "@loft/ui/kept";
+import { bringsKeyboard } from "@loft/ui/useIsPhone";
 import { isTypedOnScreen } from "@loft/ui/screenKeyboard";
 import { cn } from "@loft/ui/utils";
 
@@ -78,7 +79,7 @@ export interface EditorHandle {
     mentions: ReadonlyArray<Mention>,
     at?: { readonly left: number; readonly top: number },
   ) => void;
-  /** Speaks of files or captures where the caret is, behind what is selected, or at a point. It takes no focus. */
+  /** Speaks of files or captures where the caret is, behind what is selected, or at a point. Only a drop takes focus. */
   readonly insertAttached: (
     mentions: ReadonlyArray<Mention>,
     at?: { readonly left: number; readonly top: number },
@@ -474,6 +475,9 @@ export function Editor({
     if (data === null) {
       return false;
     }
+    if (!view.hasFocus()) {
+      view.focus();
+    }
     if (data.files.length > 0) {
       const { from, to } = view.state.selection;
       speakOf(field, takeFiles([...data.files]), from, to);
@@ -680,17 +684,22 @@ export function Editor({
         const { doc, selection } = editor.state;
         const pointed = at === undefined ? undefined : editor.view.posAtCoords(at)?.pos;
         const place = pointed === undefined ? selection.from : besideWord(doc, pointed);
-        editor
-          .chain()
-          .focus(at === undefined ? undefined : place)
-          .insertContent(spaced(doc, place, place, mentions))
-          .run();
+        const content = spaced(doc, place, place, mentions);
+        if (at === undefined) {
+          editor.chain().focus().insertContent(content).run();
+        } else {
+          editor.chain().insertContentAt(place, content).scrollIntoView().run();
+          editor.view.focus();
+        }
       },
       insertAttached: (mentions, at) => {
         const { doc, selection } = editor.state;
         const pointed = at === undefined ? undefined : editor.view.posAtCoords(at)?.pos;
         const place = pointed === undefined ? selection.to : besideWord(doc, pointed);
         speakOf(editor, mentions, place, place);
+        if (at !== undefined && mentions.length > 0 && !bringsKeyboard()) {
+          editor.view.focus();
+        }
       },
       leaveOut: (names) => {
         const { doc, tr } = editor.state;

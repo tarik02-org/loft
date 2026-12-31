@@ -14,7 +14,7 @@ These signs work wherever you write one:
 | `$`  | call a [skill](equipment.md#skills)                                                 |
 | `/`  | run a command or call a skill, at the beginning of the message                      |
 
-You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. The agent can read whatever you mention.
+You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. After you drop or paste something, you can keep typing right after it. The agent can read whatever you mention.
 
 **Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
 
