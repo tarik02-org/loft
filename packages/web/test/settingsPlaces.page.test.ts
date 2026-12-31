@@ -1,3 +1,4 @@
+import { typeInto } from "./draw.ts";
 import { openApp } from "./app.ts";
 
 import type { Settings } from "@loft/domain/Settings";
@@ -74,6 +75,7 @@ const flip = async (name: string) => {
     find("[role=switch]", name)?.click();
   });
 };
+const waitField = () => document.querySelector<HTMLInputElement>("input[name=wait]");
 const nameField = () => document.querySelector<HTMLInputElement>("input[name=name]");
 const isOn = (name: string) => find("[role=switch]", name)?.getAttribute("aria-checked") === "true";
 const address = () => new URLSearchParams(window.location.search);
@@ -214,8 +216,24 @@ it("has one choice for when a project settles whose work is done, never too, and
     flushSync(() => {
       option()?.click();
     });
-    await app.until(`${choice} in the field`, () => field()?.textContent === choice);
+    if (choice !== "Custom…") {
+      await app.until(`${choice} in the field`, () => field()?.textContent === choice);
+    }
   };
+  await take("Custom…");
+  await app.until("the wait", () => waitField() !== null);
+  flushSync(() => {
+    const input = waitField();
+    if (input !== null) {
+      typeInto(input, "3");
+      input.form?.requestSubmit();
+    }
+  });
+  await app.until(
+    "three minutes",
+    () => field()?.textContent === "After 3 min" && zoneOf(HOME).settings.settleDoneAfterHours === 3 / 60,
+  );
+  expect(zoneOf(HOME).settings).toEqual({ settleWhenDone: true, settleDoneAfterHours: 3 / 60 });
   await take("At once");
   await app.until("it to be kept", () => zoneOf(HOME).settings.settleDoneAfterHours === 0);
   expect(zoneOf(HOME).settings).toEqual({ settleWhenDone: true, settleDoneAfterHours: 0 });

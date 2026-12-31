@@ -92,7 +92,7 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Where a row stands** is not the same as how the project is. `places.ts` of the client keeps which rows are low or away, and `keepPlaces.ts` of the app brings them there two seconds after the last change, if the pointer isn't over the list and the person isn't in the project. What a person does themselves counts at once. It's kept in memory alone: when the app opens, all are where they belong. The time in a row is drawn by a component of its own, so the list isn't made anew for it each minute.
 
-**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
+**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. The wait is in whole minutes, stored as hours so that `1` and `24` still mean an hour and a day. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
 
 **What plugins say.** `Outcomes` lets a plugin say of a project, or of one of its threads, "done, because …" or "not yet, because …". Any "not yet" wins, also over other plugins. `plugins/coding` says it for pull requests and checkouts, `plugins/automation` for what is to begin again, with `isPlanned`. While a plugin fails to answer, nothing counts as done. What Loft knows itself isn't asked of plugins: unread answers, questions, work, waits, failures.
 
