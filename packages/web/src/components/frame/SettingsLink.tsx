@@ -85,25 +85,21 @@ function usePageLink() {
     }
 
     const search = { ...toSettings(undefined), row };
-    switch (name) {
-      case "projects":
-        return row === undefined ? ({ to: "/projects", search } as const) : projectWork(ProjectId.make(row));
-      case "automations":
-      case "events":
-        return {
-          to: "/projects",
-          search: { ...search, view: "automations", row: row ?? (name === "events" ? PARTS.events.id : undefined) },
-        } as const;
-      case "environments":
-      case "sandboxes":
-        return { to: name === "environments" ? "/environments" : "/sandboxes", search } as const;
-      case "templates":
-      case "environment-providers":
-        return { to: "/environments", search: { ...search, row: row ?? partKey(name) } } as const;
-      default:
-        break;
+    if (name === "projects") {
+      return row === undefined ? ({ to: "/projects", search } as const) : projectWork(ProjectId.make(row));
     }
-
+    if (name === "automations" || name === "events") {
+      return {
+        to: "/projects",
+        search: { ...search, view: "automations", row: row ?? (name === "events" ? PARTS.events.id : undefined) },
+      } as const;
+    }
+    if (name === "environments" || name === "sandboxes") {
+      return { to: name === "environments" ? "/environments" : "/sandboxes", search } as const;
+    }
+    if (name === "templates" || name === "environment-providers") {
+      return { to: "/environments", search: { ...search, row: row ?? partKey(name) } } as const;
+    }
     if (name === "zones" && row !== undefined) {
       return linkOptions({ to: ".", search: (now) => ({ ...now, ...toSettings("general", undefined, row) }) });
     }
