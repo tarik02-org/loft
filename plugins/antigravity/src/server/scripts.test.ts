@@ -19,9 +19,8 @@ it.effect("lets several sessions configure Antigravity at once without colliding
       Array.from({ length: 12 }, (_, index) => index),
       (index) => {
         const [program = "sh", ...args] = configure(folder, `session-${index}`);
-        return spawner.exitCode(
-          ChildProcess.make(program, args, { stdin: Stream.make(bytesOf(`Prompt ${index}\n`)) }),
-        );
+        const stdin = Stream.make(bytesOf(`Prompt ${index}\n`));
+        return spawner.exitCode(ChildProcess.make(program, args, { stdin }));
       },
       { concurrency: "unbounded" },
     );
