@@ -66,7 +66,7 @@ Press the button with the sliders above a thread, and change the view while you 
 
 - **Calm**, **Normal** and **Full** are where to begin. Calm shows only messages, answers and the files that were edited. Full shows every step.
 - **Each kind of work has a switch**: thinking, commands, what the agent reads, file changes, messages and others. The arrow beside a name shows what is in it, such as Git, or tests and checks. Each of these can always be in sight, or always be folded, whatever you choose for the rest.
-- **Expand content** unfolds what is in the steps for you: never, during the turn, or always. With always, the step stays in sight once the turn is folded, too. Pictures that the agent looks at are open during the turn at first.
+- **Expand content** unfolds what is in the steps for you: never, while active, during the turn, or always. With **While active**, only the latest step opens. It folds when the agent starts the next step or the turn ends. With always, the step stays in sight once the turn is folded, too. Pictures that the agent looks at are open during the turn at first.
 - **Turn** has the rest: whether steps in a row are one line, whether the work folds once it's done, a list of the edited files, the price, and whether the time worked has a line of its own, above or below the turn.
 
 You also find it in the menu of a step: **Always show Git commands**, for example.

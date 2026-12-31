@@ -1,6 +1,6 @@
 import type { ToolCall } from "@loft/domain/Thread";
 import { APART, GROUPS, isApart, KINDS, WITH_CONTENT } from "@loft/domain/ThreadView";
-import type { CallKind, Content, Group, ThreadView } from "@loft/domain/ThreadView";
+import type { CallKind, Content, Group, ThreadLook, ThreadView } from "@loft/domain/ThreadView";
 
 import type { Work } from "#/timeline/row.ts";
 import { callKindOf } from "#/timeline/toolLabels.ts";
@@ -55,15 +55,18 @@ export function showsAll(view: ThreadView): boolean {
   return known;
 }
 
-/** Whether what it has in it is there without a press. `isNow` is for a turn that goes on. */
-export function opensByItself(view: ThreadView, work: Work, isNow: boolean): boolean {
+/** Whether what it has in it is there without a press. `now` is the turn that goes on, with its latest step. */
+export function opensByItself(view: ThreadView, work: Work, now: ThreadLook["now"]): boolean {
+  const { isOff, content } = sightOf(view, deedOf(work));
+  if (isOff || content === "active") {
+    return !isOff && work.id === now?.step;
+  }
   if (work.status === "running" && work.content._tag === "Call") {
     return false;
   }
-  const { isOff, content } = sightOf(view, deedOf(work));
-  return !isOff && (content === "always" || (content === "turn" && isNow));
+  return content === "always" || (content === "turn" && now !== undefined);
 }
 
 /** Whether it has a line of its own among others that are one. */
-export const standsAlone = (view: ThreadView, work: Work, isNow: boolean): boolean =>
-  sightOf(view, deedOf(work)).isKept || opensByItself(view, work, isNow);
+export const standsAlone = (view: ThreadView, work: Work, now: ThreadLook["now"]): boolean =>
+  sightOf(view, deedOf(work)).isKept || opensByItself(view, work, now);

@@ -99,6 +99,9 @@ export interface Says {
   readonly stays?: boolean;
 }
 
+/** How much room each takes that sleeps. */
+export const ASLEEP_BYTES = 4096;
+
 /** Loft Microsandbox as Loft hears it, over other machines: those of `machinery.ts` are folders here. */
 export const makeProgram = Effect.fnUntraced(function* (machines: EnvironmentProvider) {
   const signature = yield* Signature.Signature;
@@ -238,6 +241,7 @@ export const makeProgram = Effect.fnUntraced(function* (machines: EnvironmentPro
             machines: all.map(({ label, state }) => ({
               id: MachineId.make(label),
               state: state === "hot" ? ("awake" as const) : ("asleep" as const),
+              takes: state === "hot" ? null : ASLEEP_BYTES,
             })),
             trouble: trouble ?? null,
           })),

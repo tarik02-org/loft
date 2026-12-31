@@ -18,13 +18,16 @@ import { makeWorkplaces } from "../environments/workplaces.ts";
 import type { Workplace } from "../environments/workplaces.ts";
 import type { Archive } from "../environments/MachineArchive.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
+import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineChange, MachineRecord } from "../environments/MachineStore.ts";
 import { CheckoutStore } from "../repositories/CheckoutStore.ts";
 import { makeArchives } from "./archive.ts";
 import { makeImageLogins } from "./imageLogins.ts";
 import { lookAtCheckouts } from "./leftCheckouts.ts";
 import type { MachineLimits } from "./machineLimits.ts";
+import { fits, withFailure, wouldLoseWork } from "./makingRoom.ts";
 import { restOf } from "./retention.ts";
+import { roomOf } from "./room.ts";
 
 const SETUP_TIMEOUT = Duration.minutes(20);
 const STAYS_BEHIND = "An older archive of a machine was left behind";
@@ -63,12 +66,16 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   const workIn = yield* makeWorkplaces();
   const accessTo = yield* makeImageLogins();
   const checkouts = yield* CheckoutStore;
+  const machines = yield* MachineStore;
 
   /** What is only in its checkouts, for when it cannot be asked any more without waking it. */
-  const leftIn = Effect.fnUntraced(function* (id: EnvironmentId, open: Parameters<typeof lookAtCheckouts>[0]) {
-    const paths = new Set((yield* ask(checkouts.at([id]))).map(({ path }) => path));
-    return yield* lookAtCheckouts(open, [...paths]);
+  const leftIn = Effect.fnUntraced(function* (record: MachineRecord, open: Parameters<typeof lookAtCheckouts>[0]) {
+    const paths = new Set((yield* ask(checkouts.at([record.id]))).map(({ path }) => path));
+    return yield* lookAtCheckouts(open, [...paths], foldersToKeep(record));
   });
+
+  const check = (record: MachineRecord, provider: EnvironmentProvider, ref: string) =>
+    leftIn(record, workIn({ provider, ref }, record));
 
   /** Makes it ready to work in. All of it may run again after it was cut off. */
   const prepare = Effect.fnUntraced(function* (
@@ -160,9 +167,39 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     );
   });
 
+  /** What is known of the room of its provider, if it is archived for that. */
+  const roomFor = Effect.fnUntraced(function* ({ id, spec, wanted }: MachineRecord) {
+    const room =
+      wanted === "archived" ? (yield* ask(machines.rooms)).find((one) => one.provider === spec.provider) : undefined;
+    return room?.until === null && room.going?.id === id ? room.going : undefined;
+  });
+
+  /** One that is woken takes more room for a while, and its programs end: nothing of that is to be in vain. */
+  const mayWake = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider) {
+    if (record.state !== "cold" || record.leaving !== null || provider.keepsFree === undefined) {
+      return;
+    }
+    const going = yield* roomFor(record);
+    const room = yield* roomOf(provider);
+    const bytes =
+      going !== undefined
+        ? going.bytes
+        : room !== undefined && (room.free < room.marks.below || room.toWake < room.marks.below)
+          ? (yield* provider.list).find(({ label }) => label === record.id)?.takes
+          : undefined;
+    if (room !== undefined && bytes !== undefined && !fits(bytes, room.toWake)) {
+      return yield* refused("There is too little room left to wake it, which it takes to archive it");
+    }
+    if (going !== undefined) {
+      yield* archives.check(record.id);
+    }
+  });
+
   /** Stores the folders, reads them back, and only then gives up the machine. */
   const store = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider, ref: string) {
     const { id, state } = record;
+    const folders = foldersToKeep(record);
+    yield* mayWake(record, provider);
     if (!(yield* leave(record, { leaving: "stopping", keepsPrograms: false }))) {
       return;
     }
@@ -172,11 +209,15 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
-      const leaves = yield* leftIn(id, Effect.succeed(at));
-      return {
-        archive: yield* archives.save(id, at, foldersToKeep(record)),
-        left: leaves ?? record.checkouts,
-      };
+      const paths = [...new Set((yield* ask(checkouts.at([id]))).map(({ path }) => path))];
+      const leaves = yield* lookAtCheckouts(Effect.succeed(at), paths, folders);
+      const isUnseen = leaves === null || paths.some((path) => !leaves.some((one) => one.path === path));
+      // Its programs ran on for a moment, before it slept and now.
+      if ((isUnseen || wouldLoseWork(leaves, folders)) && (yield* roomFor(record)) !== undefined) {
+        yield* records.change(id, () => ({ checkouts: leaves }));
+        return yield* refused("It has work that its archive would lose");
+      }
+      return { archive: yield* archives.save(id, at, folders), left: leaves ?? record.checkouts };
     }).pipe(
       Effect.scoped,
       // It is tried again later, and costs no more until then than it did before.
@@ -208,7 +249,13 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
         } else {
           yield* make(record, provider);
         }
-        return yield* records.change(id, () => ({ ...ARRIVED, state: "hot", lastActiveAt: "now", checkouts: null }));
+        return yield* records.change(id, () => ({
+          ...ARRIVED,
+          state: "hot",
+          lastActiveAt: "now",
+          checkouts: null,
+          archivedEarly: false,
+        }));
       case "archived":
         if (ref === null) {
           return yield* new ProviderError({ reason: "Missing", detail: "It has no name" });
@@ -219,7 +266,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
           return yield* new ProviderError({ reason: "Missing", detail: "It has no name" });
         }
         // One that was cut off on its way may sleep already.
-        const left = leaving === null ? yield* leftIn(id, workIn({ provider, ref }, record)) : record.checkouts;
+        const left = leaving === null ? yield* check(record, provider, ref) : record.checkouts;
         if (!(yield* leave(record, { leaving: "stopping", checkouts: left }))) {
           return undefined;
         }
@@ -297,6 +344,15 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       reason,
       error,
     });
+    // Once its archive is whole, which may be since this began, it only has to go.
+    const isWhole = (yield* records.get(id))?.leaving === "destroying";
+    if (!isWhole && (yield* roomFor(record)) !== undefined) {
+      yield* ask(machines.changeRoom(record.spec.provider, (room) => room && withFailure(room, id, detail)));
+      // It sleeps on, and another one has its turn: this may be tried again only once there is room for it.
+      return yield* records.change(id, (now) =>
+        now.wanted === wanted ? { ...AFRESH, wanted: "cold", archivedEarly: false } : undefined,
+      );
+    }
     if (wanted !== "hot" || leaving !== null) {
       // It may cost something for as long as it is there, so this is tried for ever. One that somebody came for and that
       // does not start may still run, and goes back to where it was going.
@@ -337,6 +393,6 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     );
   });
 
-  return { step, lose, fail };
+  return { step, lose, fail, check };
 });
 export type MachineSteps = Effect.Success<ReturnType<typeof makeMachineSteps>>;

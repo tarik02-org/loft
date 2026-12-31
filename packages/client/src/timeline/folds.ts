@@ -1,3 +1,4 @@
+import * as RowId from "#/timeline/rowId.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { Row, RowOf } from "#/timeline/row.ts";
 
@@ -159,13 +160,24 @@ function leavingIn(rows: ReadonlyArray<Row>, before: ReadonlyArray<Row>, header:
   const held = new Set([
     ...header.holds,
     ...rows.flatMap((row) =>
-      row.kind === "work-toggle" || (header.kind === "news" && row.kind === "news") ? row.holds : [],
+      row.kind === "work-toggle" ||
+      (header.kind === "working" && goesOnNow(row)) ||
+      (header.kind === "news" && row.kind === "news")
+        ? row.holds
+        : [],
     ),
   ]);
   for (const row of rows) {
     if (row.kind === "news") {
       // It is what this one says now.
       held.delete(row.opens);
+    }
+  }
+  // The thought may have gone straight from streaming to a group, under its stored name.
+  if (header.kind === "working" && before.some((row) => row.id === RowId.LIVE_THOUGHT)) {
+    const thought = rows.flatMap(idsOf).findLast(RowId.isThought);
+    if (thought !== undefined && held.has(thought)) {
+      held.add(RowId.LIVE_THOUGHT);
     }
   }
   const places = new Map<string, Leaving>();

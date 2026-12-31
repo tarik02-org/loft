@@ -127,7 +127,8 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
             at: { environment, path: file.path, modifiedAt: file.modifiedAt },
           })),
         ),
-      writeFile: (path, file) => awake(environment, there.writeFile(environment, meant(path), file)),
+      writeFile: (path, file, beforeWrite) =>
+        awake(environment, Effect.andThen(beforeWrite, there.writeFile(environment, meant(path), file))),
       filesAt: (path, most = MAX_COPIED) => awake(environment, there.filesAt(environment, meant(path), most)),
       makeExecutable: (paths) => awake(environment, there.makeExecutable(environment, paths.map(meant))),
       copies: yield* machines.copies(environment),
@@ -185,11 +186,11 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
       ),
       openFile: (path) =>
         Effect.map(Effect.mapError(files.open(projectId, workspacePath(path)), Tool.toFailure), failing),
-      writeFile: (path, file) =>
+      writeFile: (path, file, beforeWrite) =>
         file.size > MAX_FILE_SIZE
           ? Effect.fail(Tool.failed(`The workspace takes files of up to ${MAX_FILE_SIZE / 1024 / 1024} MB`))
           : Effect.flatMap(Stream.mkUint8Array(ByteSource.content(file)), (bytes) =>
-              Effect.mapError(write(workspacePath(path), bytes), Tool.toFailure),
+              Effect.andThen(beforeWrite, Effect.mapError(write(workspacePath(path), bytes), Tool.toFailure)),
             ),
       filesAt: Effect.fnUntraced(function* (path, most = MAX_COPIED) {
         const top = yield* Effect.mapError(files.stat(projectId, workspacePath(path)), Tool.toFailure);

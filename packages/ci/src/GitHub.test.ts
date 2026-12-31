@@ -525,6 +525,38 @@ describe("GitHub", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("knows whether a check run has succeeded on a commit", () => {
+    const runsOf = (sha: string, checkRuns: ReadonlyArray<object>, headers?: Record<string, string>) => ({
+      [`GET ${api}/repos/acme/widget/commits/${sha}/check-runs?per_page=100&check_name=passed`]: () =>
+        Response.json(
+          { total_count: checkRuns.length, check_runs: checkRuns },
+          headers === undefined ? undefined : { headers },
+        ),
+    });
+    const { layer } = gitHubOver({
+      ...runsOf("passed-sha", [{ id: 1, name: "passed", status: "completed", conclusion: "success" }]),
+      ...runsOf("failed-sha", [{ id: 2, name: "passed", status: "completed", conclusion: "failure" }]),
+      ...runsOf("running-sha", [{ id: 3, name: "passed", status: "in_progress", conclusion: null }]),
+      ...runsOf("empty-sha", []),
+      ...runsOf("paged-sha", [{ id: 4, name: "passed", status: "completed", conclusion: "failure" }], {
+        link: `<${api}/repos/acme/widget/commits/paged-sha/check-runs?check_name=passed&per_page=100&page=2>; rel="next"`,
+      }),
+      [`GET ${api}/repos/acme/widget/commits/paged-sha/check-runs?per_page=100&page=2&check_name=passed`]: () =>
+        Response.json({
+          total_count: 2,
+          check_runs: [{ id: 5, name: "passed", status: "completed", conclusion: "success" }],
+        }),
+    });
+    return Effect.gen(function* () {
+      const { hasPassedCheck } = yield* GitHub.GitHub;
+      const results = yield* Effect.forEach(
+        ["passed-sha", "failed-sha", "running-sha", "empty-sha", "paged-sha"],
+        (sha) => hasPassedCheck(sha, "passed"),
+      );
+      expect(results).toEqual([true, false, false, false, true]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("opens an issue once, and adds to it for as long as it is open", () => {
     const issues = `${api}/repos/acme/widget/issues`;
     const open: Array<object> = [{ number: 6, title: "Another matter" }];

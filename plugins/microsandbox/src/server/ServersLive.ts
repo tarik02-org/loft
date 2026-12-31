@@ -1,6 +1,8 @@
 import { ask } from "@loft/database/Store";
 import { WELL } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState } from "@loft/domain/ConnectionStatus";
+import { areInOrder } from "@loft/domain/Room";
+import type { SaidRoom } from "@loft/domain/Room";
 import { ProviderId } from "@loft/domain/Template";
 import type { MostSize } from "@loft/domain/Template";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -90,12 +92,18 @@ const togetherOf = ({ togetherCpus, togetherMemoryMb, togetherDiskGb }: Most): T
   memoryMb: togetherMemoryMb,
   diskGb: togetherDiskGb,
 });
+const roomIn = ({ keepsRoom, roomBelowGb, roomUntilGb }: Most): SaidRoom => ({
+  isKept: keepsRoom,
+  belowGb: roomBelowGb,
+  untilGb: roomUntilGb,
+});
 /** One from before there were others does not say it. */
 const systemOf = ({ system }: Pick<Program, "system">) => system ?? "linux";
 const namedBy = ({ id, name, ...most }: Pick<StoredProgram, "id" | "name" | keyof Most>) => ({
   id: ProviderId.make(`${PLUGIN}:${id}`),
   name: `microsandbox on ${name}`,
   most: mostOf(most),
+  ...(most.keepsRoom ? { keepsFree: roomIn(most) } : {}),
 });
 /** The ID in the table. */
 const ownIdOf = (id: ProviderId) => id.slice(PLUGIN.length + 1);
@@ -410,6 +418,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       most: mostOf(row),
       system: systems.get(id) ?? null,
       together: togetherIn(id, row),
+      room: roomIn(row),
       ...standingOf(id, problem),
     };
   };
@@ -508,9 +517,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     }),
     limit: Effect.fn("Servers.limit")(function* (
       id,
-      { cpus = null, memoryMb = null, diskGb = null },
-      together: Together | null,
+      { most: { cpus = null, memoryMb = null, diskGb = null }, together, room },
     ) {
+      if (!areInOrder(room)) {
+        const detail = "More has to be free when Loft stops archiving than when it starts";
+        return yield* new Rejected({ reason: "Invalid", detail });
+      }
       const before = (yield* known).find((one) => namedBy(one).id === id);
       const said = together ?? (before === undefined ? null : togetherOf(before));
       const row = yield* ask(
@@ -521,6 +533,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           togetherCpus: said?.cpus ?? null,
           togetherMemoryMb: said?.memoryMb ?? null,
           togetherDiskGb: said?.diskGb ?? null,
+          keepsRoom: room.isKept,
+          roomBelowGb: room.belowGb,
+          roomUntilGb: room.untilGb,
         }),
       );
       if (row === undefined) {

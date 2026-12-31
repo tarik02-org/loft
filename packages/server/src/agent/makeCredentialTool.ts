@@ -147,7 +147,16 @@ export const makeCredentialTool = Effect.fnUntraced(function* ({
             ),
             Tool.toFailure,
           )
-        : whenOpen({ threadId, callId }, ref, place.writing.add(kept));
+        : whenOpen(
+            { threadId, callId },
+            ref,
+            Effect.gen(function* () {
+              const waitsAgain = yield* yield* Tool.CallNeedsEnd;
+              yield* place.writing
+                .add(kept)
+                .pipe(Effect.tapError(({ isLocked }) => (isLocked ? Effect.sync(waitsAgain) : Effect.void)));
+            }),
+          );
       return yield* answerFor(ref, value);
     }),
   });

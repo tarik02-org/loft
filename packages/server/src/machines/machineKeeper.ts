@@ -1,4 +1,6 @@
 import { asked, orDieAway } from "@loft/database/Store";
+import type { EnvironmentId } from "@loft/domain/Environment";
+import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Clock from "effect/Clock";
@@ -9,7 +11,7 @@ import * as Stream from "effect/Stream";
 
 import { Changes } from "../changes/Changes.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
-import { MachineRecords } from "../environments/MachineRecords.ts";
+import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import { makeMachineComparing } from "./machineComparing.ts";
@@ -17,6 +19,7 @@ import type { MachineHolds } from "./machineHolds.ts";
 import type { MachineLimits } from "./machineLimits.ts";
 import { AFRESH, makeMachineSteps } from "./machineSteps.ts";
 import { isDue, makeMachineWork, mayGoOn } from "./machineWork.ts";
+import { makeRoomKeeper } from "./roomKeeper.ts";
 
 const LOOK_AGAIN = Duration.minutes(1);
 
@@ -40,6 +43,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
   /** Said when a provider came: what it has may have changed while it was away. */
   const arrivals = yield* Queue.sliding<void>(1);
   const comparing = yield* makeMachineComparing({ steps, work, stir });
+  const room = yield* makeRoomKeeper(limits, stir);
 
   const abandon = Effect.gen(function* () {
     yield* Effect.forEach(
@@ -49,8 +53,10 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     );
   });
 
-  const rest = Effect.fnUntraced(function* (record: MachineRecord, now: number) {
-    if (holds.isInUse(record.id, now)) {
+  const rest = Effect.fnUntraced(function* (record: MachineRecord, now: number, provider?: EnvironmentProvider) {
+    // Several that are archived at once would fill a disk that is almost full.
+    const isHeldUp = record.state === "cold" && provider !== undefined && room.isTight(provider);
+    if (isHeldUp || holds.isInUse(record.id, now)) {
       return;
     }
     const nextOf = yield* limits.nextBy(record);
@@ -70,6 +76,30 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     });
   });
 
+  const check = Effect.fnUntraced(function* (record: MachineRecord) {
+    const { id, ref, lastActiveAt } = record;
+    if (
+      !isAwake(record) ||
+      record.checkouts !== null ||
+      ref === null ||
+      holds.isInUse(id, yield* Clock.currentTimeMillis)
+    ) {
+      return;
+    }
+    const provider = (yield* providers.all).find((one) => one.id === record.spec.provider);
+    if (provider === undefined || provider.away !== undefined) {
+      return;
+    }
+    holds.beforeCheck(id);
+    const left = yield* steps.check(record, provider, ref);
+    // Even an unsuccessful look counts as an attempt. Missing paths still hold the project.
+    yield* records.change(id, (latest) =>
+      isAwake(latest) && latest.lastActiveAt === lastActiveAt && latest.checkouts === null
+        ? { checkouts: left ?? [] }
+        : undefined,
+    );
+  });
+
   const round = Effect.gen(function* () {
     yield* abandon;
     // A provider may come later than this server starts. Until then nothing is wrong with its machines, and while one is
@@ -78,9 +108,29 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     const present = [...known.values()].flatMap(({ id, away }) => (away === undefined ? [id] : []));
     yield* orDieAway(asked(store.notePresent(present)));
     const now = yield* Clock.currentTimeMillis;
-    yield* Effect.forEach(yield* records.alive, (record) => rest(record, now), { discard: true });
-    for (const record of yield* records.alive) {
-      if (isDue(record, now) && mayGoOn(record, known.get(record.spec.provider))) {
+    yield* Effect.forEach(yield* records.alive, (record) => rest(record, now, known.get(record.spec.provider)), {
+      discard: true,
+    });
+    const alive = yield* records.alive;
+    const tightBusy = new Set<ProviderId>(
+      alive.flatMap(({ state, wanted, leaving, spec }) =>
+        state === "cold" && wanted === "archived" && leaving !== null ? [spec.provider] : [],
+      ),
+    );
+    for (const record of alive) {
+      const provider = known.get(record.spec.provider);
+      if (isDue(record, now) && mayGoOn(record, provider)) {
+        if (
+          record.state === "cold" &&
+          record.wanted === "archived" &&
+          provider !== undefined &&
+          room.isTight(provider)
+        ) {
+          if (record.leaving === null && tightBusy.has(provider.id)) {
+            continue;
+          }
+          tightBusy.add(provider.id);
+        }
         yield* work.start(record.id);
       }
     }
@@ -125,10 +175,12 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     /** Has it look now. */
     stir,
     /** Does what is due, and compares all with what providers have. */
-    look: Effect.andThen(round, comparing.compareAll(true)),
+    look: Effect.all([round, room.look, comparing.compareAll(true)], { discard: true }),
     standingOf: comparing.standingOf,
     takenBy: comparing.takenBy,
+    queuePace: room.queuePace,
     alone: work.alone,
+    checkOnSettle: (id: EnvironmentId) => work.alone(id, check).pipe(Effect.ensuring(stir)),
   };
 });
 export type MachineKeeper = Effect.Success<ReturnType<typeof makeMachineKeeper>>;

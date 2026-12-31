@@ -74,7 +74,9 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
           Effect.provideService(asks.of(said, { callId: call.callId, isForOutside }), Caller, caller),
       },
     });
-    yield* mayRepeat ? Effect.void : yield* Tool.CallNeedsEnd;
+    if (!mayRepeat) {
+      yield* yield* Tool.CallNeedsEnd;
+    }
     yield* calls.sent(id);
     const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, calling);
     yield* sending.answered(call, Tool.outputOf(output).text);

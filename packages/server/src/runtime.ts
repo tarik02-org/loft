@@ -64,10 +64,12 @@ import { SpendingsLive } from "./history/Spendings.ts";
 import { ImageModelsLive } from "./images/ImageModelsLive.ts";
 import { ItemKindsLive } from "./history/ItemKindsLive.ts";
 import { ForgetDeletedLive } from "./actions/ForgetDeletedLive.ts";
+import { SettleMachinesLive } from "./threads/SettleMachinesLive.ts";
 import { TidyLive } from "./threads/TidyLive.ts";
 import { AddedChannelsLive } from "./notifications/AddedChannels.ts";
 import { AddedWantsLive } from "./notifications/AddedWants.ts";
 import { NotificationsLive } from "./notifications/NotificationsLive.ts";
+import { RoomToldLive } from "./notifications/RoomToldLive.ts";
 import type { NotificationOptions } from "./notifications/NotificationsLive.ts";
 import { ProfilesLive } from "./profiles/ProfilesLive.ts";
 import { HarnessesLive } from "./providers/HarnessesLive.ts";
@@ -102,6 +104,7 @@ import { SshVisitsLive } from "./ssh/SshVisitsLive.ts";
 import { SshPlacesLive } from "./environments/SshPlacesLive.ts";
 import { TerminalsLive } from "./terminals/TerminalsLive.ts";
 import { ThemesLive } from "./themes/ThemesLive.ts";
+import { AtWorkLive } from "./threads/AtWorkLive.ts";
 import { CeilingsLive } from "./threads/CeilingsLive.ts";
 import { PutAwayLive } from "./threads/PutAwayLive.ts";
 import { RestHooksLive } from "./threads/RestHooks.ts";
@@ -184,13 +187,14 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     CredentialsOfProjectsLive,
     WakerLive(options.eventQuiet),
     TidyLive,
+    SettleMachinesLive,
     ForgetDeletedLive,
     ResumeWorkLive,
     MachineTurnsLive(options.sandboxPace),
     UsagesLive,
     OutsideLive,
     SshVisitsLive,
-    NotificationsLive(options.notifications),
+    Layer.provideMerge(RoomToldLive, NotificationsLive(options.notifications)),
     Layer.provideMerge(OwnThingsLive, UpdatesLive),
   ).pipe(
     Layer.provideMerge(AgentsLive),
@@ -244,7 +248,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     Layer.provideMerge(Layer.merge(MayAsksLive, SaidByHandLive)),
     Layer.provideMerge(
       Layer.provideMerge(
-        PutAwayLive,
+        Layer.merge(PutAwayLive, AtWorkLive),
         Layer.mergeAll(
           AddedChannelsLive,
           AddedWantsLive,

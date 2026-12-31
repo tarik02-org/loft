@@ -25,6 +25,7 @@ import { Projects } from "../projects/Projects.ts";
 import { imageModelNamed } from "../starting/whoIsMeant.ts";
 import { Threads } from "../threads/Threads.ts";
 import type { Place } from "./Places.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { roleOf } from "./role.ts";
 
 /** In bytes. No service takes a larger one. */
@@ -68,6 +69,7 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
   readonly place: (at: string) => Effect.Effect<Place, Tool.ToolFailure>;
 }) {
   const { id: threadId, projectId } = thread;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const attachments = yield* Attachments;
   const models = yield* ImageModels;
   const projects = yield* Projects;
@@ -129,6 +131,7 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
       ),
     }),
     output: Made,
+    resumable: true,
     leavable: true,
     run: Effect.fnUntraced(function* ({ title, prompt, references = [], shape, quality, model: named }, { callId }) {
       const there = yield* takenFor((yield* Effect.orDie(threads.get(threadId))).model);
@@ -142,8 +145,10 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
         return yield* Tool.failed(`${model.name} makes images from words alone. Go on without references.`);
       }
       const wished = { ...(shape === undefined ? {} : { shape }), ...(quality === undefined ? {} : { quality }) };
+      const pictures = yield* Effect.forEach(references, readReference);
+      yield* beginOnce(callId);
       const made: MadeImage = yield* models
-        .make(model.id, { prompt, references: yield* Effect.forEach(references, readReference), ...wished })
+        .make(model.id, { prompt, references: pictures, ...wished })
         .pipe(Effect.catchTag("NotMade", ({ detail }) => Tool.failed(`No image was made. ${detail}`)));
       const picture = lookAtPicture(made.bytes);
       if (picture === undefined) {

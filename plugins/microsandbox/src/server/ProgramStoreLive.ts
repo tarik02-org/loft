@@ -14,7 +14,8 @@ export const makeProgramStore = Effect.fn("makeProgramStore")(function* () {
   const columns = sql`
     id::text, name, version, problem, ${millisOf(sql, "seen_at")} AS "seenAt", most_cpus AS "mostCpus", most_memory_mb AS "mostMemoryMb",
     most_disk_gb AS "mostDiskGb", together_cpus AS "togetherCpus", together_memory_mb AS "togetherMemoryMb",
-    together_disk_gb AS "togetherDiskGb"
+    together_disk_gb AS "togetherDiskGb", keeps_room AS "keepsRoom", room_below_gb AS "roomBelowGb",
+    room_until_gb AS "roomUntilGb"
   `;
   return ProgramStore.of({
     all: asPrograms(sql`SELECT ${columns} FROM plugin_microsandbox.programs ORDER BY created_at`),
@@ -45,7 +46,8 @@ export const makeProgramStore = Effect.fn("makeProgramStore")(function* () {
         UPDATE plugin_microsandbox.programs
         SET most_cpus = ${most.mostCpus}, most_memory_mb = ${most.mostMemoryMb}, most_disk_gb = ${most.mostDiskGb},
           together_cpus = ${most.togetherCpus}, together_memory_mb = ${most.togetherMemoryMb},
-          together_disk_gb = ${most.togetherDiskGb}
+          together_disk_gb = ${most.togetherDiskGb}, keeps_room = ${most.keepsRoom},
+          room_below_gb = ${most.roomBelowGb}, room_until_gb = ${most.roomUntilGb}
         WHERE id = ${uuid(id)} RETURNING ${columns}
       `);
       return program;

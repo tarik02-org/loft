@@ -112,3 +112,64 @@ it.effect("only builds for commits after the last published nightly, even on an 
     expect(yield* changes("newer", tag)).toEqual([]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect("plans checks only when master has new commits without a passed check on the commit", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const git = (...args: Array<string>) =>
+      spawner.string(
+        ChildProcess.make("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd }),
+      );
+    yield* git("init", "-b", "master");
+    yield* git("commit", "--allow-empty", "-m", "feat: first");
+    const tag = "v0.1.0-nightly.20261226.aaaaaaa";
+    yield* git("tag", tag);
+
+    const planWith = Effect.fnUntraced(function* (
+      tags: ReadonlyArray<string>,
+      hasPassedCheck: (commit: string, name: string) => Effect.Effect<boolean, GitHub.GitHubError>,
+    ) {
+      const output = `${yield* fs.makeTempDirectoryScoped()}/output`;
+      yield* Nightly.planIn(cwd).pipe(
+        Effect.provide([
+          Layer.mock(GitHub.GitHub, { nightlies: Effect.succeed(tags), hasPassedCheck }),
+          ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_SHA: "c0ffee1", GITHUB_OUTPUT: output })),
+        ]),
+      );
+      return (yield* fs.readFileString(output)).trim().split("\n");
+    });
+
+    const checked: Array<readonly [string, string]> = [];
+    expect(
+      yield* planWith([tag], (commit, name) =>
+        Effect.sync(() => {
+          checked.push([commit, name]);
+          return true;
+        }),
+      ),
+    ).toEqual(["build=false", "needs_checks=false"]);
+    expect(checked).toEqual([]);
+
+    yield* git("commit", "--allow-empty", "-m", "fix: second");
+
+    expect(
+      yield* planWith([tag], (commit, name) =>
+        Effect.sync(() => {
+          checked.push([commit, name]);
+          return true;
+        }),
+      ),
+    ).toEqual(["build=true", "needs_checks=false"]);
+    expect(checked).toEqual([["c0ffee1", "passed"]]);
+
+    expect(yield* planWith([tag], () => Effect.succeed(false))).toEqual(["build=true", "needs_checks=true"]);
+
+    expect(
+      yield* planWith([tag], () =>
+        Effect.fail(new GitHub.GitHubError({ request: "list check runs", description: "down", cause: "down" })),
+      ),
+    ).toEqual(["build=true", "needs_checks=true"]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

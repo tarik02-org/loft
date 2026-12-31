@@ -25,3 +25,8 @@ it("finds the look that all of a view is", () => {
 it("reads what is said without what it does not know", () => {
   expect(read({ "shows.reads": false, "shows.dreams": true })).toEqual({ "shows.reads": false });
 });
+
+it("reads active alongside earlier choices and keeps the rest of the look", () => {
+  const said = { look: "full", "content.commands": "turn", "content.thinking": "active" };
+  expect(viewOf(read(said))).toEqual({ ...LOOKS.full, "content.thinking": "active" });
+});

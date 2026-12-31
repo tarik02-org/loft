@@ -40,7 +40,7 @@ In the code, a **machine** is what a provider makes, behind an environment. Peop
 ```mermaid
 stateDiagram-v2
   [*] --> awake: created
-  awake --> asleep: 15 minutes without activity or settled by hand
+  awake --> asleep: 15 minutes without activity or settled by hand or by outcome
   asleep --> awake: a command
   asleep --> archived: 3 days
   archived --> awake: a command, in a new machine
@@ -52,6 +52,7 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 **Loft has the clock, not the provider.** A provider only does what it's told, so the same rules hold for each.
 
 - **Settling by hand** lets a sandbox sleep early. After commit, `onSettle` stops background `bash` calls in the settled threads and their subagents. Then `restOnSettle` checks every project that has it, even through a single thread. All must be settled or have all their threads settled. A running terminal, an SSH visit, an open portal or a hold prevents early sleep. A server stopped during suspend is ended on wake. The idle timeout is unchanged.
+- **Settling by outcome** asks `restOnSettle` for the same check, but doesn’t stop commands. `SettleMachinesLive` listens for changes and looks again at the next deadline. It remembers which outcomes it has handled so waking a sandbox doesn’t put it straight back to sleep.
 - **Activity** is a running command, for four hours at most, a person typing, an open `loft ssh`, traffic through a portal or Aperture, or **Keep awake**. For a `bash` command started with both `background` and `silent`, only a turn in its project (up to the same limit) or terminal input or output counts. An open terminal in the app or a look isn't.
 - **Who uses one** writes that into its row every 20 seconds. Two servers decide by that, and only one changes a machine at a time. The app isn't told: it asks again only while somebody reads when a sandbox goes to sleep (`useSleepTimes`).
 - **Before a machine leaves**, the database says so. If a server dies halfway, the next one continues, and nobody finds a machine half asleep.
@@ -79,6 +80,23 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 **A template that follows a tag** has its image by the digest of the index, which is good for all processors, and beside it the tag of that build if the label `org.opencontainers.image.version` names one. `TemplateImagesLive.ts` asks for the digest alone, by `HEAD`, which Docker Hub counts as no download. What a registry has said is only in memory. If it doesn't answer or refuses the login, the list of updates says that, and not that there is nothing newer.
 
 **To its template of now.** A machine keeps what its template said when it was made (`from_template`), so Loft can tell what the person changed of this one from what the template changed since (`templateUpdate.ts`). Folders change in place: they only say what the next archive takes. What can't change in place is made anew: the machine is archived as always, with its old and its new folders, and takes its new spec at the moment it is (`renewing`). So wherever a server stops, there's a whole machine or a whole archive.
+
+**Room on a server's disk** is kept by `roomKeeper.ts`, once a minute, for a provider that says how much stays free (`keepsFree`). `makingRoom.ts` has the rules, without any service:
+
+- **An archive takes room itself.** Microsandbox keeps a sandbox that sleeps as one uncompressed `tar`, with its disk and its memory. To wake it, all of that is unpacked beside the file, which goes only once the sandbox runs. So it takes as much again as the file has, and `fits` asks for 5 GB more. The step looks once more right before it wakes one.
+- **One at a time.** The next one is chosen under the lock by which machines are counted, so two servers do it once. `rest` archives no machine that sleeps on a provider with too little room, or of which that isn't known yet (`isTight`). Else all whose time is over would wake at once.
+- **None goes that would lose work.** A machine that sleeps can't be asked, so before that Loft writes down where each checkout with work of its own really is, and which of the machine's folders that is in (`LeftCheckout`). `makingRoom.ts` compares this with the folders that the archive would have now. What isn't known counts as lost. Once it is awake, `store` looks again before it packs. Archiving after days doesn't ask.
+- **Two drives.** When `sandboxes` and `asleep` are on different drives, `vitals.disks` lists `sandboxes` first and `asleep` last: `roomOf` checks `asleep` for whether room is needed and how much was freed, and `sandboxes` for whether one fits to wake.
+- **The queue of many machines** (`machineQueue.ts`) holds up sleeping archives and renews while `roomKeeper` is making room, and runs them one at a time when `roomKeeper` is stuck; `roomKeeper` never picks one that waits in the queue.
+- **The room is known late** on some file systems, so nothing is decided for a minute after each.
+- **Every three are looked at together.** If less than a quarter of what they took is free, more would go in vain.
+- **Before one is woken**, a few bytes are written to the storage for archives. Waking it ends its programs, which would be for nothing if the storage is away.
+- **One that fails sleeps on.** It isn't tried again and again as others are, as each try takes that much room.
+- **Who may need one** is asked of `AtWork`. Machines know nothing of threads, so `threads/AtWorkLive.ts` says it.
+
+What was done is in `making_room`, a row for each provider. `RoomToldLive.ts` notifies once each time, and says for how long that holds: browsers close a notification that isn't in `notifications.told`.
+
+The folders could be read without waking a sandbox, but that isn't just unpacking a file. Its disk is a chain of layers with an ext4 on them, whose journal may have to be replayed. It has only what differs from the image, so both have to be put together as OverlayFS does. And what programs had written but the kernel hadn't is only in the memory.
 
 ## Loft Microsandbox
 

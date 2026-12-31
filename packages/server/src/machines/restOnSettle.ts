@@ -17,14 +17,18 @@ const asCandidates = rows(Schema.Struct({ id: EnvironmentId, lastActiveAt: Schem
 
 export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
   holds: MachineHolds,
-  stir: MachineKeeper["stir"],
+  { stir, checkOnSettle }: MachineKeeper,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const providers = yield* EnvironmentProviders;
   const records = yield* MachineRecords;
   const uses = new Set<Effect.Effect<ReadonlyArray<EnvironmentId>>>();
 
-  const restOnSettle = Effect.fn("Machines.restOnSettle")(function* (ids: ReadonlyArray<ProjectId>) {
+  const busyMachines = Effect.suspend(() => Effect.map(Effect.all([...uses]), (all) => new Set(all.flat())));
+  const restOnSettle = Effect.fn("Machines.restOnSettle")(function* (
+    ids: ReadonlyArray<ProjectId>,
+    byOutcome: ReadonlyMap<ProjectId, number> = new Map(),
+  ) {
     const candidates = yield* sql`
       WITH attached AS (
         SELECT environment_id, project_id FROM project_environments
@@ -35,18 +39,20 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
       SELECT m.environment_id::text AS id, ${millisOf(sql, "m.last_active_at")} AS "lastActiveAt"
       FROM machines m JOIN attached a ON a.environment_id = m.environment_id
       JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
+      LEFT JOIN unnest(${[...byOutcome.keys()]}::text[], ${[...byOutcome.values()]}::float8[]) AS done(id, ended) ON done.id = p.id::text
       LEFT JOIN threads t ON t.project_id = p.id
       WHERE m.state = 'hot' AND m.wanted = 'hot'
         AND NOT EXISTS (SELECT 1 FROM terminals c WHERE c.environment_id = m.environment_id AND c.state = 'running')
       GROUP BY m.environment_id, m.last_active_at
-      HAVING bool_or(p.id = ANY(${uuids(ids)}::text[]::uuid[]))
-        AND bool_and(p.settled IS TRUE OR t.parent_id IS NOT NULL OR t.closed_at IS NOT NULL)
+      HAVING bool_or(p.id = ANY(${uuids(ids)}::text[]::uuid[])
+        AND (done.ended IS NULL OR done.ended >= ${millisOf(sql, "m.since")}))
+        AND bool_and(p.settled IS TRUE OR done.id IS NOT NULL OR t.parent_id IS NOT NULL OR t.closed_at IS NOT NULL)
         AND bool_and(t.state IS DISTINCT FROM 'running' AND t.queued_at IS NULL)
     `.pipe(asCandidates, ask);
     if (candidates.length === 0) {
       return;
     }
-    const busy = new Set((yield* Effect.all([...uses])).flat());
+    const busy = yield* busyMachines;
     const known = new Map((yield* providers.all).map((provider) => [provider.id, provider]));
     const now = yield* Clock.currentTimeMillis;
     for (const { id, lastActiveAt } of candidates) {
@@ -82,5 +88,10 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
           uses.delete(inUse);
         }),
     );
-  return { restOnSettle, inUseOnSettle };
+  return {
+    restOnSettle,
+    inUseOnSettle,
+    checkOnSettle: (id: EnvironmentId) =>
+      Effect.flatMap(busyMachines, (busy) => (busy.has(id) ? Effect.void : checkOnSettle(id))),
+  };
 });

@@ -7,7 +7,7 @@ import { projectOf } from "@loft/domain/testing/threads";
 import { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
 
-import { settledProjects } from "./settledProjects.ts";
+import { settledProjects, settlingProjects } from "./settledProjects.ts";
 
 const NOW = 100 * DAY;
 const HOUR = 3_600_000;
@@ -162,4 +162,29 @@ it("waits five minutes from the last word even if the merge was earlier", () => 
   const after = (updatedAt: number) => settled({ settings, threads: [threadIn(part, { updatedAt })] });
   expect(after(at + 1)).toEqual([]);
   expect(after(at)).toEqual([whole, part]);
+});
+
+it("checks only when the sandbox alone holds up the work and keeps the original deadline", () => {
+  const done = { _tag: "Done" as const, projectId: whole, at: NOW, because: "#1 merged" };
+  const check = { _tag: "NotYet" as const, projectId: whole, because: "unknown", uncheckedSandbox: "box" };
+  const when = (outcomes: Known["outcomes"], now = NOW, goesOn = false) =>
+    settlingProjects(
+      {
+        projects: [projectOf("whole", quiet)],
+        zones: [],
+        settings: { settleDoneAfterHours: 3 / 60 },
+        threads: [threadIn(whole, { goesOn })],
+        outcomes,
+      },
+      now,
+    );
+  expect([...when([check]).check]).toEqual([]);
+  expect([...when([done, check], NOW, true).check]).toEqual([]);
+  expect([...when([done, check, { ...check, uncheckedSandbox: "second" }]).check]).toEqual(["box", "second"]);
+  expect([...when([done, check, { _tag: "NotYet", projectId: whole, because: "planned" }]).check]).toEqual([]);
+  const at = NOW + 180_000;
+  expect(when([done]).next).toBe(at);
+  expect([...when([done], at - 1).byOutcome]).toEqual([]);
+  expect([...when([done], at).byOutcome]).toEqual([[whole, NOW]]);
+  expect([...when([done, check], at).byOutcome]).toEqual([]);
 });

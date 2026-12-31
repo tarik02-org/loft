@@ -20,7 +20,7 @@ gh workflow run deployed.yml -f version=<version>
 
 ### How a nightly comes about
 
-1. `nightly.yml` runs every three hours and by hand (`gh workflow run nightly.yml --ref master`). If there are no commits since the newest published nightly, it stops. Otherwise it runs `ci.yml` beside the builds.
+1. `nightly.yml` runs every three hours and by hand (`gh workflow run nightly.yml --ref master`). If there are no commits since the newest published nightly, it stops. Otherwise it starts the builds, and runs `ci.yml` beside them unless **passed** already succeeded on that commit.
 2. `server.yml` makes and starts the bundle. `programs.yml` builds and signs the programs for computers and sandbox servers if they aren't in the cache. `image.yml` makes the image from the bundle for each kind of machine, and `files.yml` makes the single files, documentation and desktop packages. Each desktop package takes its server from the archive for that system.
 3. Once all pass, `publish.yml` signs the files and uploads them to a draft with the changes since the previous nightly. It tags the image and publishes the draft. The Nightly channel chooses by publication time, not by the order of commit hashes on the same day. It checks the signature and the build time in `bundle.json` before updating a signed Loft.
 

@@ -1,9 +1,13 @@
 // @module-tag database
+import * as Tool from "@loft/engine/Tool";
 import { CallId } from "@loft/domain/CallId";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
-import { makeSending } from "../src/agent/sending.ts";
+import { makePlaces } from "../src/agent/PlacesLive.ts";
+import { fileTools, makeImages } from "../src/environments/fileTools.ts";
+import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
+import { makeBeginOnce, makeSending } from "../src/agent/sending.ts";
 import { SentCalls } from "../src/mcp/SentCalls.ts";
 import { thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
@@ -17,6 +21,39 @@ const callOf = (callId: string, inScript = false) => ({
 });
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("finishes an edit here once the file is open and never applies it twice", () =>
+    Effect.gen(function* () {
+      const { id, projectId } = yield* thread();
+      const files = yield* WorkspaceFiles;
+      const path = "/workspace/tide";
+      yield* files.write(projectId, path, new TextEncoder().encode("high"));
+      const text = Effect.map(files.read(projectId, path), (bytes) => new TextDecoder().decode(bytes));
+      const place = yield* (yield* makePlaces()).named(id, "workspace");
+      let opened = false;
+      const open = Effect.fnUntraced(function* () {
+        const env = yield* place.open;
+        opened = true;
+        return env;
+      });
+      const tools = fileTools(open, yield* makeImages, yield* makeBeginOnce(id));
+      const edit = yield* Effect.fromNullishOr(tools.find(({ name }) => name === "edit"));
+      const run = edit.run({ path, edits: [{ oldText: "high", newText: "very high" }] }, callOf("s/c1", true));
+      const atHandover: Array<string> = [];
+      yield* run.pipe(
+        Effect.provideService(
+          Tool.CallNeedsEnd,
+          Effect.gen(function* () {
+            atHandover.push(opened ? yield* text : "not open");
+            return () => {};
+          }),
+        ),
+      );
+      expect(atHandover).toEqual(["high"]);
+      expect((yield* Effect.flip(run)).message).toBe(Tool.CUT_OFF);
+      expect(yield* text).toBe("very high");
+    }),
+  );
+
   it.effect("makes no call again of which nobody knows how far it got, unless that is harmless", () =>
     Effect.gen(function* () {
       const { id } = yield* thread();

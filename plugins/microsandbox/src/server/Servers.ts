@@ -1,4 +1,5 @@
 import type { ConnectionStatuses } from "@loft/domain/ConnectionStatus";
+import type { SaidRoom } from "@loft/domain/Room";
 import type { MostSize, ProviderId } from "@loft/domain/Template";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { ProgramCall } from "@loft/plugin/server/Programs";
@@ -29,8 +30,11 @@ export class Servers extends Context.Service<
     readonly updating: (
       id: ProviderId,
     ) => Effect.Effect<((tell: TellStep) => Effect.Effect<void, UpdateFailed>) | undefined>;
-    /** Says the most that one sandbox there may have, and all together where that is not `null`. */
-    readonly limit: (id: ProviderId, most: MostSize, together: Together | null) => Effect.Effect<void, NotFound>;
+    /** Says the most that one sandbox there may have, all together where that is not `null`, and how much stays free. */
+    readonly limit: (
+      id: ProviderId,
+      said: { readonly most: MostSize; readonly together: Together | null; readonly room: SaidRoom },
+    ) => Effect.Effect<void, NotFound | Rejected>;
     /** With all that is there of it; refused while an environment is left. */
     readonly remove: (id: ProviderId) => Effect.Effect<void, NotFound | Rejected>;
     /** Speaks with a program that has called, for as long as it is there. */

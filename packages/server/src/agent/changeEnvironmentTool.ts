@@ -15,6 +15,7 @@ import { Machines } from "../machines/Machines.ts";
 import { MachineTemplates } from "../machines/MachineTemplates.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Terminals } from "../terminals/Terminals.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { asOwn } from "./developing.ts";
 
 const TOOL = "change_environment";
@@ -43,6 +44,7 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
   projectId: Project.ProjectId,
 ) {
   const access = yield* Access;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const machines = yield* Machines;
   const templates = yield* MachineTemplates;
   const projects = yield* Projects;
@@ -169,6 +171,7 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
           ...(mayGrow ? { like: { kind: "environment.create", target: template.name } } : {}),
         },
       );
+      yield* beginOnce(callId);
       const paid: RenewCost = yield* change(cost);
       if (paid !== cost) {
         return yield* Tool.failed(`It would cost more by now (${costs(paid, stays)}), so nothing was changed.`);

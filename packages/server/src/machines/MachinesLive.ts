@@ -5,6 +5,7 @@ import { ENV, refOf } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type * as Machine from "@loft/domain/Machine";
+import type { ShownRoom } from "@loft/domain/Room";
 import { sizeOf } from "@loft/domain/Template";
 import { isIn, isInNone, NO_ZONE, onlyIn } from "@loft/domain/Zones";
 import type { EnvironmentProvider, ProviderError } from "@loft/plugin/server/EnvironmentProvider";
@@ -24,6 +25,7 @@ import { sizeOf as sizeOfArchive } from "../environments/MachineArchive.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineCall, MachineChange, MachineRecord } from "../environments/MachineStore.ts";
+import type { MakingRoom } from "../environments/MakingRoom.ts";
 import { MachineStoreLive } from "../environments/MachineStoreLive.ts";
 import { Instances } from "../equipment/Instances.ts";
 import { MarkStore } from "../history/MarkStore.ts";
@@ -107,6 +109,21 @@ const unsavedIn = (
     .filter((path) => !looked.some((one) => one.path === path))
     .map((path) => ({ path, hasChanges: false, unpushed: null })),
 ];
+
+const shownRoom = ({ since, until, archived, bytes, stuck }: MakingRoom): ShownRoom => ({
+  since,
+  until,
+  archived,
+  bytes,
+  stuck:
+    stuck === null
+      ? null
+      : {
+          why: stuck.why,
+          detail: stuck.detail,
+          ...(stuck.unsaved === undefined ? {} : { unsaved: stuck.unsaved }),
+        },
+});
 
 export const makeMachines = Effect.fn("makeMachines")(function* () {
   const store = yield* MachineStore;
@@ -287,9 +304,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     Effect.fnUntraced(function* (id, { to, may = "restart" }, stillWaits) {
       switch (to) {
         case "cold":
-        case "archived":
-          // It may have come there by itself.
           return (yield* find(id)).state === "archived" ? undefined : yield* update(id, { wanted: to }, stillWaits);
+        case "archived": {
+          // It may have come there by itself, or already be on its way to make room.
+          const one = yield* find(id);
+          return one.state === "archived" || (one.wanted === "archived" && one.problem === null)
+            ? undefined
+            : yield* update(id, { wanted: to }, stillWaits);
+        }
         case "deleted":
           return yield* remove(id, stillWaits);
         case "renewed":
@@ -298,6 +320,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             : undefined;
       }
     }),
+    keeper.queuePace,
   );
 
   const create = Effect.fn("Machines.create")(function* (
@@ -350,11 +373,13 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   return Machines.of({
     providers: Effect.gen(function* () {
       const alive = yield* records.alive;
+      const rooms = yield* ask(store.rooms);
       const shown =
         (isOff: boolean) =>
         ({ id, name, can, most, gives, copies = "always" }: EnvironmentProvider): Machine.ShownProvider => {
           const { problem, since } = keeper.standingOf(id);
           const made = alive.filter(({ spec }) => spec.provider === id).length;
+          const room = rooms.find((one) => one.provider === id);
           return {
             id,
             name,
@@ -366,6 +391,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             made,
             problem,
             since,
+            ...(room === undefined ? {} : { room: shownRoom(room) }),
           };
         };
       return [...(yield* providers.all).map(shown(false)), ...(yield* providers.off).map(shown(true))];
@@ -385,7 +411,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       const all = yield* providers.all;
       const off = new Set((yield* providers.off).map(({ id }) => id));
       const alive = yield* records.alive;
-      const looked = alive.filter((record) => record.checkouts !== null).map(({ id }) => id);
+      const looked = alive.filter((record) => record.state !== "hot" && record.checkouts !== null).map(({ id }) => id);
       const places = Map.groupBy(yield* ask(checkouts.at(looked)), ({ environmentId }) => environmentId);
       const list = Effect.forEach(
         alive,
@@ -409,9 +435,10 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             heldUntil,
             keepsPrograms: state === "cold" ? record.keepsPrograms : (can?.suspend ?? false),
             archive: archive === null ? null : { at: archive.at, size: sizeOfArchive(archive) },
+            ...(state === "archived" && record.archivedEarly ? { isEarly: true as const } : {}),
             next: yield* limits.nextFor(record),
             ...(record.queued === null ? {} : { queued: { to: record.queued.to, refused: record.queued.refused } }),
-            ...(record.checkouts === null
+            ...(record.checkouts === null || state === "hot"
               ? {}
               : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
             ...(takes === undefined ? {} : { takes }),
@@ -490,7 +517,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
     }),
-    ...(yield* makeRestOnSettle(holds, keeper.stir)),
+    ...(yield* makeRestOnSettle(holds, keeper)),
     watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
       const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
       if (record !== undefined) {
@@ -560,7 +587,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       waiting.delete(id);
       yield* orDieAway(asked(store.endWait(id)));
     }),
-    look: keeper.look,
+    look: Effect.andThen(keeper.look, queue.stir),
   });
 });
 

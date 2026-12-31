@@ -15,6 +15,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { MarkColumn } from "../history/Mark.ts";
 import { LeftCheckout } from "./LeftCheckout.ts";
 import { Archive } from "./MachineArchive.ts";
+import type { MakingRoom } from "./MakingRoom.ts";
 
 /** What a machine becomes as soon as it is archived. */
 export const Renewing = Schema.Struct({
@@ -71,7 +72,9 @@ export const MachineRecord = Schema.Struct({
   tryAt: Schema.NullOr(Schema.Finite),
   /** Also of one that came back from it: it is kept until there is a newer one. */
   archive: Schema.NullOr(Archive),
-  /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
+  /** It went into the archive before its time, as its server had too little room. */
+  archivedEarly: Schema.Boolean,
+  /** The last look at its checkouts, cleared on activity. A missing path is unknown, not clean. */
   checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
   queued: Schema.NullOr(Queued),
   /** The last request for many that reached it, so that it is done once however often it is sent. */
@@ -89,6 +92,7 @@ export interface MachineChange extends Partial<
     | "ref"
     | "keepsPrograms"
     | "archive"
+    | "archivedEarly"
     | "checkouts"
     | "problem"
     | "attempts"
@@ -139,7 +143,7 @@ export const MachineWait = Schema.Struct({
 });
 export type MachineWait = typeof MachineWait.Type;
 
-/** The table `machines`, and `machine_waits`. One that was deleted keeps its row, and is only in `all`. */
+/** The tables `machines`, `machine_waits` and `making_room`. One that was deleted keeps its row, and is only in `all`. */
 export class MachineStore extends Context.Service<
   MachineStore,
   {
@@ -169,6 +173,14 @@ export class MachineStore extends Context.Service<
     readonly wait: (wait: Omit<MachineWait, "since" | "toldAt">) => Effect.Effect<void, SqlError.SqlError>;
     readonly noteTold: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
     readonly endWait: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
+
+    /** One for each provider that ever had too little room. */
+    readonly rooms: Effect.Effect<ReadonlyArray<MakingRoom>, SqlError.SqlError>;
+    /** As `change`, for what is known of the room of a provider. */
+    readonly changeRoom: (
+      provider: ProviderId,
+      decide: (now: MakingRoom | undefined) => MakingRoom | undefined,
+    ) => Effect.Effect<void, SqlError.SqlError>;
 
     readonly archivedIn: (storage: StorageId) => Effect.Effect<ReadonlyArray<EnvironmentId>, SqlError.SqlError>;
     /** Those with parts of their archive in another storage too, that is not on its way there. */

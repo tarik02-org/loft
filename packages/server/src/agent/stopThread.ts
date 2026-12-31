@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { Projects } from "../projects/Projects.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { makeReadable } from "../threads/readable.ts";
@@ -22,6 +23,7 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
   { stopFor }: Pick<Subagents["Service"], "stopFor">,
 ) {
   const access = yield* Access;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const going = yield* GoingCalls;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
@@ -53,6 +55,7 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
         }
       }
       const isAtWork = target.state === "running" || target.queuedAt !== undefined || going.hasSome(target.id);
+      yield* beginOnce(callId);
       yield* stopFor(threadId, target);
       return stoppedText(target, isAtWork);
     }),
