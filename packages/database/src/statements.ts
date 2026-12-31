@@ -5,6 +5,8 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
+import * as Predicate from "effect/Predicate";
+import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -75,9 +77,14 @@ export const partOf =
   (effect: Effect.Effect<A, E, R>): Effect.Effect<A | B, E | F, R | Q> =>
     Effect.flatMap(InTransaction, (isIn): Effect.Effect<A | B, E | F, R | Q> => (isIn ? effect : whole(effect)));
 
+/** Large rows, such as Pi's history with images or long tool outputs, exceed `@effect/sql-pg`'s 16 MiB default. */
+export const postgresOptions = (url: Redacted.Redacted<string>) => ({ url, maxMessageSize: 256 * 1024 * 1024 });
+
 /** Whether what failed, or what made it fail, was that the database is away for now. */
 export function isOutage(error: unknown): boolean {
-  return ErrorText.causesOf(error).find(SqlError.isSqlError)?.reason.isRetryable ?? false;
+  const reason = ErrorText.causesOf(error).find(SqlError.isSqlError)?.reason;
+  // The driver closes the connection on a row it cannot parse. Waiting will not make that row any smaller.
+  return reason !== undefined && reason.isRetryable && !Predicate.isTagged(reason.cause, "PgProtocolParseError");
 }
 
 /** The database did not answer, or others were in the way each time: `cause` has which. The same may well work later. */

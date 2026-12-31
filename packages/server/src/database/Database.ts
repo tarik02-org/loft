@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
+import { postgresOptions } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
 import { isOwnBuild } from "@loft/domain/Update";
 
@@ -151,7 +152,7 @@ export const DatabaseLive = Layer.unwrap(
             PgliteClient.layer({ dataDir: `${dataDir}/pglite`, startParams: START_PARAMS }),
           ),
         ),
-      onSome: (value) => migrated(PgClient.layer({ url: value })),
+      onSome: (value) => migrated(PgClient.layer(postgresOptions(value))),
     });
   }),
 );

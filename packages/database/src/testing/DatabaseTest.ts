@@ -9,6 +9,8 @@ import * as Reactivity from "effect/reactivity/Reactivity";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
+import { postgresOptions } from "../statements.ts";
+
 /** Of this process, whatever variables a test gives to what it tries. */
 const url = Config.String("LOFT_TEST_DATABASE_URL")
   .parse(ConfigProvider.fromEnv())
@@ -23,7 +25,7 @@ const url = Config.String("LOFT_TEST_DATABASE_URL")
 const at = (server: string, name: string) => {
   const own = new URL(server);
   own.pathname = `/${name}`;
-  return PgClient.layer({ url: Redacted.make(own.href) });
+  return PgClient.layer(postgresOptions(Redacted.make(own.href)));
 };
 const nameOf = (kind: string) => `loft_${kind}_${crypto.randomUUID().replaceAll("-", "")}`;
 

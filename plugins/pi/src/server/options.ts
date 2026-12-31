@@ -52,6 +52,8 @@ export const harnessSettings = (
 ): HarnessSettings => ({
   // One at a time, each would wait for an answer to the one before it.
   steeringMode: "all",
+  // Loft marks a submitted message delivered, so leaving it queued in Pi after a failed turn would strand it.
+  afterFailedRun: "continue",
   stream: {
     ...(timeoutSeconds === undefined ? {} : { timeoutMs: timeoutSeconds * 1000 }),
     ...(cacheRetention === undefined ? {} : { cacheRetention }),
