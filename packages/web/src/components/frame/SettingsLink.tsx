@@ -118,12 +118,17 @@ function usePageLink() {
       const group = services.filter((one) => one.for === (service?.for ?? name));
       const only = group.length === 1 ? group[0] : undefined;
       const section = only?.for ?? (name === "connections" ? undefined : name);
-      const zone = place ?? (row === undefined ? shown : undefined);
-      const target = row !== undefined && (service ?? only)?.Item !== undefined ? { bot: row } : { section, row };
-      return {
+      const owner = service ?? only;
+      const target =
+        owner?.Item === undefined ? { section, row } : row?.startsWith(`${owner.name}:`) ? { bot: row } : { section };
+      return linkOptions({
         to: "/connections",
-        search: { ...toSettings(undefined), ...target, place: zone === EVERYWHERE ? undefined : zone },
-      } as const;
+        search: (now) => {
+          const current = now.settings === undefined ? shown : now.place;
+          const zone = place ?? (row === undefined ? current : undefined);
+          return { ...toSettings(undefined), ...target, place: zone === EVERYWHERE ? undefined : zone };
+        },
+      });
     }
 
     return linkOptions({

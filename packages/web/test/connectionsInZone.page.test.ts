@@ -286,3 +286,11 @@ it("opens Connections from the sidebar in the shown zone", async () => {
   await app.until("a zone picker", () => shownFor() !== undefined);
   expect(shownFor()).toBe("Work");
 });
+
+it("keeps the zone chosen in Settings when opening a plugin's connections", async () => {
+  window.history.pushState(null, "", `/?settings=plugin.aperture&place=${WORK.id}`);
+  await app.press("Aperture");
+  await app.until("connections", () => window.location.pathname === "/connections");
+  expect(place()).toBe(WORK.id);
+  await lists(["both", "work"].map(rowOf));
+});

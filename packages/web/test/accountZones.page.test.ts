@@ -67,6 +67,14 @@ const app = await openApp(["Tidewatch", "Moonrise", "Garden"], (loft) => {
     ({ zones: own } = wanted);
     return credential();
   });
+  loft.answer("secrets.serverKey", () => ({
+    path: "/data/secrets.key",
+    file: "same",
+    writtenAt: null,
+    answersTls: false,
+    pin: null,
+    seals: [],
+  }));
   loft.answer("secrets.list", () => ({
     stores: [OWN_STORE],
     secrets: [
@@ -81,6 +89,21 @@ const app = await openApp(["Tidewatch", "Moonrise", "Garden"], (loft) => {
         users: [
           { ...user, kind: "Aperture", name: "work", place: { page: APERTURE, row: server.id } },
           { ...user, kind: "MCP server", name: "browsers", place: { page: "mcp", row: "browsers" } },
+        ],
+        uses: [],
+        troubles: [],
+      },
+      {
+        ...credential(),
+        ref: bot.token,
+        id: SecretId.make(bot.token),
+        name: bot.token,
+        place: null,
+        createdAt: null,
+        expiresAt: null,
+        isRenewed: false,
+        users: [
+          { ...user, kind: "Telegram bot", name: "@loft_bot", place: { page: PluginId.make("telegram"), row: bot.id } },
         ],
         uses: [],
         troubles: [],
@@ -236,4 +259,13 @@ it("puts a chat into another zone, as it is in one only", async () => {
   await app.press("Save");
   await app.until("the change", () => ofBot === HOME.id);
   expect(ofBot).toBe(HOME.id);
+});
+
+it("opens the service from Keychain when a bot's local ID is not a Chat key", async () => {
+  window.history.pushState(null, "", "/?settings=keychain");
+  await app.press(bot.token);
+  await app.touch("@loft_bot");
+  await app.until("connections", () => window.location.pathname === "/connections");
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ section: "chats" });
+  await app.sees("@loft_bot");
 });
