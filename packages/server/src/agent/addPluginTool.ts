@@ -11,6 +11,7 @@ import { Access } from "../access/Access.ts";
 import { Plugins } from "../plugins/Plugins.ts";
 import { DeveloperMode } from "../updates/DeveloperMode.ts";
 import { asOwn, turnedOff } from "./developing.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { Places } from "./Places.ts";
 
 /** Of the file of a plugin, in bytes. */
@@ -43,6 +44,7 @@ const outcome = (info: PluginInfo | undefined, version: string) => {
 /** Lets an agent put a plugin that it has made into Loft, once the person agrees. */
 export const makeAddPlugin = Effect.fn("makeAddPlugin")(function* (threadId: ThreadId) {
   const access = yield* Access;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const plugins = yield* Plugins;
   const { isOn, untilOff } = yield* DeveloperMode;
   const { named } = yield* Places;
@@ -93,6 +95,7 @@ export const makeAddPlugin = Effect.fn("makeAddPlugin")(function* (threadId: Thr
         ),
         Effect.andThen(untilOff, turnedOff),
       );
+      yield* beginOnce(callId);
       yield* Effect.mapError(plugins.take(hash, { isPerson: true, isUntrusted: true }), Tool.toFailure);
       return yield* outcome((yield* infos).find(isIt), version);
     }),

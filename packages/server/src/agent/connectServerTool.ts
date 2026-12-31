@@ -306,6 +306,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
       }
       if (whose === "project") {
         const { zoneId } = yield* Effect.orDie(projects.get(projectId));
+        yield* yield* Tool.CallNeedsEnd;
         yield* keeper
           .create({
             name,

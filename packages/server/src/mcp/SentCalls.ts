@@ -19,8 +19,8 @@ export interface SentCallState {
 }
 
 /**
- * How far calls got that go to somebody else, an MCP server or a plugin, for the process that goes on with them after a
- * restart.
+ * How far a call got before a restart. Built-ins that cannot repeat a side effect use the same sent marker as
+ * plugins and MCP servers.
  */
 export class SentCalls extends Context.Service<
   SentCalls,

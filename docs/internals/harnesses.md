@@ -71,7 +71,7 @@ The server can be killed at any point. What the next one does:
 | between the harness's record and Loft's | the harness tells it again, with the same `nativeId`                 |
 | after the last item                     | the thread becomes idle                                              |
 
-A server that is _told_ to stop does better: it asks each session to `pause`, waits for answers that are being written, and gives the threads to the next one. It also waits for calls that no other server can go on with, such as those of MCP servers: they say `CallNeedsEnd`. A harness without `pause` has `callsEnd` for these alone.
+A server that is _told_ to stop does better: it asks each session to `pause`, waits for answers that are being written, and gives the threads to the next one. It also waits for calls that no other server can go on with, such as an edit or a non-repeatable call to a plugin or MCP server. They say `CallNeedsEnd` after permission and before the change. A harness without `pause` has `callsEnd` for these alone. Reads, idempotent calls and those that find their work by call ID can start over without holding up the next server.
 
 ## Pi
 

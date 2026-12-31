@@ -22,6 +22,8 @@ import type { FilesOfPlace } from "./EnvironmentFiles.ts";
 import { onFiles } from "./onFiles.ts";
 import { fromPi } from "./pi.ts";
 
+type BeginOnce = (callId: ToolCall["callId"]) => Effect.Effect<void, ToolFailure>;
+
 /** The files of the environment a call names. Asked at every call, so what is detached stops being reachable at once. */
 type OpenFiles = (at: string | undefined) => Effect.Effect<FilesOfPlace, ToolFailure>;
 
@@ -170,7 +172,7 @@ const located = (
   tool: ToolRegistration,
   { does, ...words }: { readonly does: string } & Readonly<Record<string, string>>,
   decode: (input: unknown) => Effect.Effect<Input, Schema.SchemaError>,
-  readOnly: boolean,
+  beforeChange: BeginOnce | undefined,
   /** The same for a script, where that takes more. */
   forScript: ToolRegistration,
   /** Looks at what came of it. */
@@ -193,13 +195,16 @@ const located = (
       required: parameters.required ?? [],
     },
     repair,
-    resumable: tool.replay === "safe",
-    readOnly,
+    resumable: true,
+    readOnly: beforeChange === undefined,
     run: Effect.fnUntraced(function* (input, call) {
       const { at, ...given } = yield* Effect.catchTag(decode(repair(input)), "SchemaError", (error) =>
         Effect.fail(invalid(error)),
       );
       const env = yield* open(at);
+      if (beforeChange !== undefined) {
+        yield* beforeChange(call.callId);
+      }
       const asked = call.inScript ? forScript : tool;
       const result = yield* fromPi(tool.name, (context) => asked.execute(given, apiOf(env, call), context)).pipe(
         Effect.catchTag("PiFailed", (failure) =>
@@ -225,7 +230,7 @@ const located = (
 };
 
 /** Pi's own `read`, `write` and `edit`, for any engine. */
-export const fileTools = (open: OpenFiles, images: Images): ReadonlyArray<Tool> => {
+export const fileTools = (open: OpenFiles, images: Images, beginOnce: BeginOnce): ReadonlyArray<Tool> => {
   const [read, write, edit] = [createReadTool({ images }), createWriteTool(), createEditTool()];
   // Half of what a script can take, as signs take more in JSON.
   const readForScript = createReadTool({
@@ -234,10 +239,10 @@ export const fileTools = (open: OpenFiles, images: Images): ReadonlyArray<Tool> 
     maxBytes: LONGEST_FOR_SCRIPT / 2,
   });
   return [
-    located(open, read, WORDS.read, decodeRead, true, readForScript, (env, given, output, inScript) =>
+    located(open, read, WORDS.read, decodeRead, undefined, readForScript, (env, given, output, inScript) =>
       withoutGarble(images, env, given, output, inScript),
     ),
-    located(open, write, WORDS.write, decodeWrite, false, write),
-    located(open, edit, WORDS.edit, decodeEdit, false, edit),
+    located(open, write, WORDS.write, decodeWrite, beginOnce, write),
+    located(open, edit, WORDS.edit, decodeEdit, beginOnce, edit),
   ];
 };
