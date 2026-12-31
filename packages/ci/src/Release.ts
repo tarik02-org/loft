@@ -1,4 +1,5 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -88,7 +89,7 @@ export const next = Effect.scoped(
       return () => undefined;
     }
     const code = yield* spawner.exitCode(
-      ChildProcess.make("pnpm", ["changeset", "status", `--output=${file}`], { stdout: "inherit", stderr: "inherit" }),
+      ChildProcess.make("pnpm", ["changeset", "status", `--output=${file}`], ChildProcessUtils.inheritStdio),
     );
     if (code !== 0) {
       return yield* new NextUnknown();

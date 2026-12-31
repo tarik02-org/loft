@@ -38,11 +38,6 @@ export const makeSystemd = Effect.fn("makeSystemd")(function* (place: Place) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const systemctl = (...args: ReadonlyArray<string>) =>
-    checked(
-      `systemctl --user ${args.join(" ")}`,
-      spawner.spawn(ChildProcess.make("systemctl", ["--user", ...args], { stdin: "ignore" })),
-    );
   const said = Option.filter(yield* Config.option(Config.String("XDG_CONFIG_HOME")), (one) => path.isAbsolute(one));
   const folder = path.join(
     Option.getOrElse(said, () => path.join(place.home, ".config")),
@@ -50,6 +45,12 @@ export const makeSystemd = Effect.fn("makeSystemd")(function* (place: Place) {
   );
   const unit = `loft-server${place.suffix}.service`;
   const file = path.join(folder, unit);
+  const options = { stdin: "ignore" } as const;
+  const reload = ChildProcess.make("systemctl", ["--user", "daemon-reload"], options);
+  const reloadUnits = spawner.spawn(reload).pipe(checked("systemctl", reload));
+  const enable = ChildProcess.make("systemctl", ["--user", "enable", "--now", unit], options);
+  const disable = ChildProcess.make("systemctl", ["--user", "disable", unit], options);
+  const stop = ChildProcess.make("systemctl", ["--user", "stop", "--no-block", unit], options);
   const unwritten = unchanged(file);
   return ServiceManager.of({
     put: Effect.gen(function* () {
@@ -61,11 +62,15 @@ export const makeSystemd = Effect.fn("makeSystemd")(function* (place: Place) {
         yield* fs.writeFileString(file, text);
       }
       // Also if nothing has changed: the last time it may have come to its end before this.
-      yield* systemctl("daemon-reload");
+      yield* reloadUnits;
       return isOther;
     }).pipe(unwritten),
-    start: Effect.asVoid(systemctl("enable", "--now", unit)),
-    halt: Effect.as(Effect.andThen(systemctl("disable", unit), systemctl("stop", "--no-block", unit)), true),
-    remove: Effect.andThen(fs.remove(file, { force: true }), systemctl("daemon-reload")).pipe(Effect.asVoid, unwritten),
+    start: spawner.spawn(enable).pipe(checked("systemctl", enable), Effect.asVoid),
+    halt: Effect.gen(function* () {
+      yield* spawner.spawn(disable).pipe(checked("systemctl", disable));
+      yield* spawner.spawn(stop).pipe(checked("systemctl", stop));
+      return true;
+    }),
+    remove: Effect.andThen(fs.remove(file, { force: true }), reloadUnits).pipe(Effect.asVoid, unwritten),
   });
 });

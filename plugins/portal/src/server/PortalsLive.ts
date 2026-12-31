@@ -117,6 +117,17 @@ export const makePortals = Effect.fn("makePortals")(function* () {
     return yield* shownAt(domain)(portal);
   });
 
+  yield* environments.inUseOnSettle(
+    Effect.gen(function* () {
+      if ((yield* domainNow) === null) {
+        return [];
+      }
+      const ports = (yield* ask(store.all)).filter(({ target }) => target._tag === "Port");
+      const open = yield* Effect.forEach(ports, openNow);
+      return open.flatMap((portal) => (portal?.target._tag === "Port" ? [portal.target.environmentId] : []));
+    }),
+  );
+
   return Portals.of({
     list: Effect.gen(function* () {
       const domain = yield* domainNow;
