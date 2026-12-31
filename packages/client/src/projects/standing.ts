@@ -66,6 +66,14 @@ export const isFailedWorking = (stand: Stand | undefined): boolean =>
   (stand.state === "failedWorking" ||
     (stand.state === "needsYou" && stand.mark === "failed" && stand.worksBelow === true));
 
+/** What can still be said before the server confirms that agents are still at work. */
+export const whileUnsure = (stand: Stand | undefined): Stand | undefined =>
+  stand === undefined || stand.state === "working" || stand.state === "failedWorking"
+    ? undefined
+    : isFailedWorking(stand)
+      ? { ...stand, worksBelow: false }
+      : stand;
+
 /** What the sign says to whoever points at it. */
 export function standWords(stand: Stand, now: number): string {
   const { state, mark, awaited = [], listening, isBack = false } = stand;

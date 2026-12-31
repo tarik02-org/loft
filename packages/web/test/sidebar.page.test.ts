@@ -102,16 +102,14 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
       textContent.includes(name),
     );
   const unseenLabel = "Needs you: the last turn failed, subagent still working";
-  await app.until(
-    "red spinner for unseen failure",
-    () => rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`) !== null,
+  await app.until("red spinner for unseen failure", () =>
+    Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)),
   );
   // Once seen, the spinner stays destructive instead of turning into a healthy working spinner.
   app.know("tides", { state: "failed", unread: false });
   const seenLabel = "The last turn failed, subagent still working";
-  await app.until(
-    "red spinner for seen failure",
-    () => rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`) !== null,
+  await app.until("red spinner for seen failure", () =>
+    Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`)),
   );
   // Clean up for any later tests.
   app.know("tides-helper", { state: "idle" });

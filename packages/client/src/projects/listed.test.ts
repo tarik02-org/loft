@@ -7,7 +7,7 @@ import type { Thread } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
 import { leadOfRow, nameOf, standAmong, standIn } from "#/projects/listed.ts";
-import { isFailedWorking, standOf, standWords } from "#/projects/standing.ts";
+import { isFailedWorking, standOf, standWords, whileUnsure } from "#/projects/standing.ts";
 import { treesOf } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 
@@ -178,4 +178,12 @@ it("surfaces a failed thread with a running subagent on standalone and project r
   const projectStand = standIn(projectRow, {}, 1);
   expect(projectStand?.state).toBe("failedWorking");
   expect(isFailedWorking(projectStand)).toBe(true);
+
+  // While offline/unsure, live subagent work is withheld: unseen failure falls back to plain failed, seen hides.
+  const offlineUnseen = whileUnsure(unseenStand);
+  expect(offlineUnseen?.state).toBe("needsYou");
+  expect(isFailedWorking(offlineUnseen)).toBe(false);
+  expect(offlineUnseen && standWords(offlineUnseen, 1)).toBe("Needs you: the last turn failed");
+  expect(whileUnsure(seenStand)).toBeUndefined();
+  expect(whileUnsure(standOf({ mark: "running" }))).toBeUndefined();
 });
