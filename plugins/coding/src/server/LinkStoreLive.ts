@@ -202,7 +202,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
       yield* sql`
         UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
-          watched_at = CASE WHEN watched THEN watched_at ELSE ${yield* now} END
+          watched_at = ${yield* now}
         WHERE id = ${uuid(id)}
       `;
     }),
