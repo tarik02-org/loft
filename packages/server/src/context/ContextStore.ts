@@ -80,9 +80,9 @@ export class ContextStore extends Context.Service<
     readonly toldFrom: (sessionId: EngineSessionId, position: number) => Stored<ReadonlyArray<KnownPart>>;
     /** When an agent of the thread last said or did something, in milliseconds since the epoch. */
     readonly lastSaid: (id: ThreadId) => Stored<number | undefined>;
-    /** Forgets what it was told with messages from a position on. */
+    /** Forgets what it was told with messages from a position on. Of what has changed, it knows as much as before that. */
     readonly forgetFrom: (sessionId: EngineSessionId, position: number) => Stored<void>;
-    /** Has it be told all that another one was told until a position. */
+    /** Has it be told all that another one was told until a position, and know what that knew there. */
     readonly inherit: (inherited: Inherited) => Stored<void>;
     /** All that it was told. What was told before a position is summed up. */
     readonly shown: (sessionId: EngineSessionId, summedUpTo: number) => Stored<ReadonlyArray<ContextPart>>;

@@ -144,6 +144,40 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
       }),
     );
 
+    it.effect("knows as before what went with a message that was lost, or that another branch does not have", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const tells = (text: string, known: number) =>
+          store.tell(sessionId, news({ told: [{ ...partOf("a", text), known }] }));
+        const has = (id = sessionId) =>
+          Effect.map(store.toldFrom(id, 0), (all) => all.map((one) => [textOf(one.bytes) ?? null, one.known]));
+        const first = yield* ground.says(thread, { kind: "User" });
+        yield* tells("All of it", 1);
+        const second = yield* ground.says(thread, { kind: "User" });
+        yield* tells("News", 2);
+        // These went with two messages that the agent had not taken yet, and are lost together.
+        yield* tells("More", 3);
+        yield* tells("", 4);
+        const other = yield* ground.session((yield* ground.thread).id);
+        yield* store.inherit({ from: sessionId, to: other, position: first });
+        const forked = yield* has(other);
+        yield* store.forgetFrom(sessionId, second);
+        const lost = yield* has();
+        yield* store.forgetFrom(sessionId, first);
+        const twice = yield* has();
+        // What was told at first is all there is, so it is told again.
+        const next = yield* ground.session((yield* ground.thread).id);
+        yield* store.tell(next, news({ told: [{ ...partOf("a"), known: 1 }] }));
+        yield* store.forgetFrom(next, 0);
+        expect({ forked, lost, twice, all: yield* has(next) }).toEqual({
+          forked: [[null, 1]],
+          lost: [[null, 1]],
+          twice: [[null, 1]],
+          all: [],
+        });
+      }),
+    );
+
     it.effect("begins with what was known last of each thing, whichever session that was", () =>
       Effect.gen(function* () {
         const { store, ground, thread, sessionId } = yield* begin;

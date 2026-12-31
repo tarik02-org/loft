@@ -41,7 +41,10 @@ interface Row extends Omit<StoredPart, "size"> {
   readonly ordinal: number;
   readonly text: string | null;
   readonly known: Schema.Json | null;
+  /** What was known before the text was told, and where that was. */
+  readonly was: Pick<Row, "known" | "position"> | null;
 }
+const asBefore = (row: Row): Row => Object.assign({}, row, row.was, { was: null, text: null });
 
 const PLACES: ReadonlyArray<PartPlace> = ["instructions", "tools", "beginning", "message"];
 const isMark = Schema.is(MarkKind);
@@ -91,6 +94,12 @@ export const contextStoreTest = (around: AroundContexts) =>
             problem,
             handover: part.handover ?? null,
             known: part.known ?? (problem === null ? null : (before?.known ?? null)),
+            was:
+              before === undefined || said === null || (before.text !== null && before.position === position)
+                ? (before?.was ?? null)
+                : before.known === null
+                  ? null
+                  : { known: before.known, position: before.position },
             position: said === null && before !== undefined ? before.position : position,
             toldAt: isAsBefore ? before.toldAt : now,
           };
@@ -103,7 +112,9 @@ export const contextStoreTest = (around: AroundContexts) =>
         rows
           .filter(isSaid)
           .toSorted(inOrder)
-          .map((row) => Struct.omit(Object.assign({}, row, { size: sizeOf(row) }), ["ordinal", "text", "known"])),
+          .map((row) =>
+            Struct.omit(Object.assign({}, row, { size: sizeOf(row) }), ["ordinal", "text", "known", "was"]),
+          ),
       ),
       replace: (sessionId, place, parts) =>
         Effect.andThen(
@@ -149,11 +160,25 @@ export const contextStoreTest = (around: AroundContexts) =>
       lastSaid: (id) =>
         Effect.sync(() => around.threads.get(id)?.said.findLast(({ sessionId }) => sessionId !== undefined)?.at),
       forgetFrom: (sessionId, position) =>
-        forget((row) => row.sessionId === sessionId && row.place === "message" && row.position >= position),
+        Effect.sync(() => {
+          rows = rows.flatMap((row) =>
+            row.sessionId !== sessionId ||
+            row.place !== "message" ||
+            row.position < position ||
+            (row.known !== null && row.text === null)
+              ? [row]
+              : row.was === null
+                ? []
+                : [asBefore(row)],
+          );
+        }),
       inherit: ({ to, from, position }) =>
         Effect.sync(() => {
           const has = rows.filter((row) => row.sessionId === to);
-          const gets = rows.filter(
+          const all = rows.map((row) =>
+            row.place === "message" && row.position > position && row.was !== null ? asBefore(row) : row,
+          );
+          const gets = all.filter(
             (row) =>
               row.sessionId === from &&
               (row.place === "beginning" ||
