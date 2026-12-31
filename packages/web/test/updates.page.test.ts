@@ -189,6 +189,29 @@ it("has all that is newer in one list, and the rest out of the way", async () =>
   expect(page()).not.toContain("up to date");
 });
 
+it("opens release notes only where available, without running HTML or following unsafe links", async () => {
+  const notes = {
+    changes:
+      "**New tides** [Guide](https://example.com/guide) [Bad](javascript:alert) <img src=x> ![pixel](https://example.com/pixel)",
+    page: "https://example.com/release",
+  };
+  await show({ things: [ofLoft, { ...ofTides, newer: "1.1.0", notes }] });
+  app.server.tell("changes.watch", [["updates"]]);
+  await inSettings("button", "What's new");
+  expect(row(LOFT)).not.toContain("What's new");
+  expect(row(TIDES)).not.toContain("New tides");
+  await press("button", "What's new");
+  const item = document.querySelector(`[data-setting="${TIDES}"]`);
+  expect(item?.querySelector("strong")?.textContent).toBe("New tides");
+  expect(item?.querySelector("img")).toBeNull();
+  expect(
+    Array.from(item?.querySelectorAll('a[target="_blank"][rel~=noreferrer]') ?? [], (link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual(["https://example.com/guide", notes.page]);
+  expect(item?.querySelector('a[href^="javascript:"]')).toBeNull();
+});
+
 it("says of each what becomes of it, what is in the way, and how a person does it themselves", async () => {
   const link = { ...NOTHING, kind: "link", name: "Loft Link", at: "studio", version: "0.3.0", newer: "0.3.1" };
   await show({

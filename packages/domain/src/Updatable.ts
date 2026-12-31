@@ -46,6 +46,18 @@ export const PLUGINS = "plugins";
 export const HARNESSES = "harnesses";
 export const TEMPLATES = "templates";
 
+export const ReleaseNotes = Schema.Struct({
+  changes: Schema.String,
+  page: Schema.optionalKey(Schema.String),
+});
+export type ReleaseNotes = typeof ReleaseNotes.Type;
+
+export const notesOf = (
+  changes: string | null | undefined,
+  page: string | null | undefined,
+): ReleaseNotes | undefined =>
+  changes?.trim() ? { changes, ...(page === undefined || page === null ? {} : { page }) } : undefined;
+
 export const Updatable = Schema.Struct({
   id: UpdatableId,
   kind: Schema.String,
@@ -55,6 +67,7 @@ export const Updatable = Schema.Struct({
   version: Schema.String,
   /** `null` if it is up to date, as far as Loft knows. */
   newer: Schema.NullOr(Schema.String),
+  notes: Schema.optionalKey(ReleaseNotes),
   /** Set if nobody has tried the newer one with this Loft. */
   isUntested: Schema.optionalKey(Schema.Literal(true)),
   /** Where it is at home in the settings. */

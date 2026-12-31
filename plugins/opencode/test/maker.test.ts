@@ -31,12 +31,14 @@ const asset = (name: string, digest?: string | null) => ({
 });
 const release = {
   tag_name: "v2.7.0",
+  body: "New oars",
+  html_url: "https://github.com/harbor/rower/releases/tag/v2.7.0",
   assets: [asset("rower-linux-x64.tar.gz", "sha256:c0ffee"), asset("rower-linux-arm64.tar.gz")],
 };
 
 it.effect("has the newest release of a repository, with the checksum that GitHub gives", () =>
   Effect.gen(function* () {
-    expect(yield* maker.newest).toBe("2.7.0");
+    expect(yield* maker.newest).toEqual({ tag: "2.7.0", notes: { changes: "New oars", page: release.html_url } });
     expect(yield* maker.buildFor("2.7.0", "linux-x64")).toEqual({
       url: "https://files.example/rower-linux-x64.tar.gz",
       from: "GitHub",

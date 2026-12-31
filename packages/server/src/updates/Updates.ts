@@ -1,4 +1,5 @@
 import type { Rejected } from "@loft/domain/error";
+import type { ReleaseNotes } from "@loft/domain/Updatable";
 import type { UpdateState } from "@loft/domain/UpdateState";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -13,7 +14,7 @@ export interface UpdateStep {
 export class Updates extends Context.Service<
   Updates,
   {
-    readonly state: Effect.Effect<UpdateState>;
+    readonly state: Effect.Effect<UpdateState & { readonly notes?: ReleaseNotes | undefined }>;
     /** How far the one is that is on its way, if there is one. */
     readonly step: Effect.Effect<UpdateStep | undefined>;
     /** Looks now, and takes a newer version if the settings say so. */

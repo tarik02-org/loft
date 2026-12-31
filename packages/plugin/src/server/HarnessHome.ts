@@ -479,7 +479,7 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
             Effect.provideService(HttpClient.HttpClient, http),
             // It becomes a part of paths and addresses.
             Effect.filterOrFail(
-              (version) => NUMBERS.test(version),
+              (one) => NUMBERS.test(typeof one === "string" ? one : one.tag),
               () => failed(`The newest version of ${release.name} has a name that Loft doesn't know.`),
             ),
           ),

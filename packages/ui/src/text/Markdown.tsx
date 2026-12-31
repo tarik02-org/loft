@@ -1,3 +1,4 @@
+import { isWebAddress } from "@loft/domain/webAddress";
 import { parseMentionHref, withoutSign } from "@loft/domain/Mention";
 import type { ElementContent } from "hast";
 import { WrapTextIcon } from "lucide-react";
@@ -408,6 +409,23 @@ const components: Components = {
   table: Table,
 };
 
+/** A release is from outside Loft: don't resolve mentions or fetch pictures on its behalf. */
+const externalComponents: Components = {
+  pre: Preformatted,
+  table: Table,
+  a: ({ href, children, title }) =>
+    href !== undefined && isWebAddress(href) ? (
+      <Tip says={title}>
+        <a href={href} target="_blank" rel="noreferrer">
+          {children}
+        </a>
+      </Tip>
+    ) : (
+      children
+    ),
+  img: ({ alt }) => alt,
+};
+
 const Bare = ({ children }: Pick<ComponentProps<"p">, "children">) => children;
 /** What a line may be written as, without the block. */
 const lineComponents: Components = {
@@ -421,7 +439,10 @@ const lineComponents: Components = {
   h6: Bare,
 };
 
-interface ParsedProps extends Pick<MarkdownProps, "text" | "firstLine" | "html" | "isLine" | "showsHidden"> {
+interface ParsedProps extends Pick<
+  MarkdownProps,
+  "text" | "firstLine" | "html" | "isLine" | "showsHidden" | "externalOnly"
+> {
   readonly lineBreaks: boolean;
   /** Whether more of it may come. */
   readonly grows?: boolean;
@@ -437,6 +458,7 @@ const Parsed = memo(function Parsed({
   html,
   isLine = false,
   showsHidden = false,
+  externalOnly = false,
   grows = false,
   fresh,
 }: ParsedProps) {
@@ -449,7 +471,7 @@ const Parsed = memo(function Parsed({
         ...(grows ? [[inPieces, { fresh }] satisfies [typeof inPieces, object]] : []),
         ...(firstLine === undefined ? [] : [[withLines, firstLine] satisfies [typeof withLines, number]]),
       ]}
-      components={isLine ? lineComponents : components}
+      components={externalOnly ? externalComponents : isLine ? lineComponents : components}
       urlTransform={keepMentions}
     >
       {text}
@@ -526,6 +548,8 @@ interface MarkdownProps {
   readonly isLine?: boolean;
   /** Has a sign in the place of each character that nobody sees, for a text that somebody decides by. */
   readonly showsHidden?: boolean;
+  /** Only web links, without embedded pictures or mentions. */
+  readonly externalOnly?: boolean;
   readonly wraps: Toggles;
 }
 
@@ -540,6 +564,7 @@ export function Markdown({
   pictures,
   isLine = false,
   showsHidden = false,
+  externalOnly = false,
   wraps,
 }: MarkdownProps) {
   const [isWritten] = useState(streaming !== false || isBrokenOff);
@@ -562,7 +587,7 @@ export function Markdown({
     >
       <WrapsContext value={wraps}>
         <HostPicturesContext value={pictures}>
-          {isWritten ? (
+          {isWritten && !externalOnly ? (
             <Written
               text={text}
               streaming={streaming}
@@ -578,6 +603,7 @@ export function Markdown({
               html={html}
               isLine={isLine}
               showsHidden={showsHidden}
+              externalOnly={externalOnly}
             />
           )}
         </HostPicturesContext>
