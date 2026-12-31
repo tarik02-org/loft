@@ -18,6 +18,7 @@ const Tables = Layer.effectDiscard(
     yield* migrations["0001_Tables"];
     yield* migrations["0002_Limits"];
     yield* migrations["0003_Together"];
+    yield* migrations["0004_Room"];
   }),
 );
 const Programs = ProgramStoreLive.pipe(Layer.provideMerge(Tables), Layer.provideMerge(DatabaseTest));

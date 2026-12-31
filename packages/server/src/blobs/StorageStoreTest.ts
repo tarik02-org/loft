@@ -5,6 +5,7 @@ import type { EnvironmentId } from "@loft/domain/Environment";
 import type { ProjectId } from "@loft/domain/Project";
 import { StorageId, StoragePlace } from "@loft/domain/Storage";
 import type { Unmoved } from "@loft/domain/Storage";
+import type { ProviderId } from "@loft/domain/Template";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -15,6 +16,7 @@ import * as Schema from "effect/Schema";
 import { sizeOf } from "../environments/MachineArchive.ts";
 import type { EnvironmentInMemory, MachineInMemory } from "../environments/MachineStoreTest.ts";
 import type { MachineWait } from "../environments/MachineStore.ts";
+import type { MakingRoom } from "../environments/MakingRoom.ts";
 import type { AttachmentCall, Held, StoredAttachment } from "../files/AttachmentStore.ts";
 import type { FileRow } from "../files/StoredFileStore.ts";
 import type { StoredFileId } from "../files/StoredFiles.ts";
@@ -78,6 +80,7 @@ export interface StoredRows {
   readonly environments: Map<EnvironmentId, EnvironmentInMemory>;
   readonly machines: Map<EnvironmentId, MachineInMemory>;
   readonly machineWaits: Map<ThreadId, MachineWait>;
+  readonly makingRoom: Map<ProviderId, MakingRoom>;
 }
 
 const NOT_MOVING = { movesTo: null, moveSize: 0, moveProblem: null, unmoved: [] };
@@ -106,6 +109,7 @@ export const makeStoredRows = (): StoredRows => {
     environments: new Map(),
     machines: new Map(),
     machineWaits: new Map(),
+    makingRoom: new Map(),
   };
 };
 

@@ -100,8 +100,8 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   // Which of them are there is in the memory of the process.
   computers: { computers: ["seen_at"], ticket_uses: [] },
   machineTemplates: { machine_templates: [], machine_template_zones: [] },
-  // In the memory of the process.
-  environmentProviders: {},
+  // Which there are is in the memory of the process.
+  environmentProviders: { making_room: [] },
   storages: { storages: ["holder", "held_until", "move_run"] },
   notifications: { push_devices: [], notification_channels: [], told: [] },
   // Of developer mode. The server that shows another app says so itself.

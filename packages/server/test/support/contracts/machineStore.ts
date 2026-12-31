@@ -14,6 +14,7 @@ import type * as Layer from "effect/Layer";
 
 import { StorageStore } from "../../../src/blobs/StorageStore.ts";
 import { MachineStore } from "../../../src/environments/MachineStore.ts";
+import type { MakingRoom } from "../../../src/environments/MakingRoom.ts";
 import type { AddMachine, MachineChange } from "../../../src/environments/MachineStore.ts";
 import { storageHere } from "./storedRows.ts";
 
@@ -104,6 +105,7 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
           tryAt: null,
           archive: null,
           checkouts: null,
+          archivedEarly: false,
         });
       }),
     );
@@ -126,6 +128,7 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
           kept: false,
           queued: { to: "renewed", may: "anew", at: 1_700_000_003_456, refused: "Its template changed again" },
           askedBy: "5f0c1a52-8d3e-4b7a-9c61-2e4d7f8a9b10",
+          archivedEarly: true,
         } as const satisfies MachineChange;
         const id = yield* machineHere();
         const before = yield* store.get(id);
@@ -228,6 +231,39 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
         ]);
         yield* store.endWait(first.id);
         expect(yield* waits).toMatchObject([{ threadId: second.id }]);
+      }),
+    );
+
+    it.effect("keeps what is done for the room of a provider, each by itself", () =>
+      Effect.gen(function* () {
+        const { rooms, changeRoom } = yield* MachineStore;
+        const [one, other] = [ProviderId.make("room:1"), ProviderId.make("room:2")];
+        const room: MakingRoom = {
+          provider: one,
+          since: 1_700_000_000_123,
+          until: null,
+          archived: 2,
+          bytes: 40 * 1024 ** 3,
+          stuck: { why: "failed", detail: "It's full", at: 1_700_000_000_234, again: 1_700_000_001_234 },
+          going: { id: yield* machineHere(), bytes: 1024 },
+          endedAt: 0,
+          tried: { free: 14 * 1024 ** 3, archived: 1, bytes: 20 },
+          failed: [yield* machineHere()],
+          failures: 1,
+          failure: "It's full",
+          toldAt: null,
+        };
+        const own = Effect.map(rooms, (all) => all.filter(({ provider }) => provider === one || provider === other));
+        yield* changeRoom(one, (now) => (now === undefined ? room : undefined));
+        yield* changeRoom(other, () => ({ ...room, provider: other }));
+        expect(yield* own).toEqual([room, { ...room, provider: other }]);
+        const ended = { until: 1_700_000_002_345, stuck: null, going: null };
+        yield* changeRoom(one, (now) => now && { ...now, ...ended });
+        yield* changeRoom(other, () => undefined);
+        expect(yield* own).toEqual([
+          { ...room, ...ended },
+          { ...room, provider: other },
+        ]);
       }),
     );
 

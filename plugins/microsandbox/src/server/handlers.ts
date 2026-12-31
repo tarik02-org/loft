@@ -17,7 +17,7 @@ export const handlers = MicrosandboxRpcs.toLayer(
       missing: ({ environmentId }) => onEnvironments.missing(environmentId),
       addOn: ({ environmentId, origin, folders }) => onEnvironments.add(environmentId, origin, folders),
       newKey: ({ providerId }) => servers.newKey(providerId),
-      limit: ({ providerId, most, together }) => servers.limit(providerId, most, together),
+      limit: ({ providerId, ...said }) => servers.limit(providerId, said),
       remove: ({ providerId }) => servers.remove(providerId),
     });
   }),
