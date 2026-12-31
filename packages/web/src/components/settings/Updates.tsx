@@ -15,7 +15,7 @@ import { settingsParts } from "@loft/domain/SettingsPart";
 import { LOFT_ITSELF } from "@loft/domain/Updatable";
 import type { UpdatableKind } from "@loft/domain/Updatable";
 import { describeSource, usualSource } from "@loft/domain/Update";
-import type { UpdateSettings, UpdateSource } from "@loft/domain/Update";
+import type { RestartMode, UpdateSettings, UpdateSource } from "@loft/domain/Update";
 import type { UpdateState } from "@loft/domain/UpdateState";
 import { useCredentialField } from "@loft/plugin/kit/CredentialField";
 import { Button } from "@loft/ui/button";
@@ -39,7 +39,7 @@ import { UpdatableList } from "#/components/settings/UpdatableList.tsx";
 const PARTS = settingsParts({
   updates: { title: "Updates", words: "newer version check update now install all plugins loft link sandbox server" },
   loft: { title: "Loft" },
-  restart: { title: "Server", words: "restart server" },
+  restart: { title: "Server", words: "restart server soft hard" },
   build: { title: "Agent's build", words: "own custom build go back published version thread" },
   mode: { title: "When there is a newer version", words: "automatic self update tell off" },
   from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
@@ -99,7 +99,13 @@ function Updates() {
           />
         )}
         {restartableServer !== undefined && (
-          <RestartRow server={restartableServer} version={version} isUpdating={isUpdating} />
+          <RestartRow
+            key={restartableServer}
+            canHardRestart={state.canHardRestart}
+            server={restartableServer}
+            version={version}
+            isUpdating={isUpdating}
+          />
         )}
         <DeveloperRow isOn={isDeveloperMode} />
       </SettingsSection>
@@ -120,45 +126,55 @@ function Updates() {
 }
 
 function RestartRow({
+  canHardRestart,
   server,
   version,
   isUpdating,
 }: {
+  readonly canHardRestart: boolean;
   readonly server: string;
   readonly version: string;
   readonly isUpdating: boolean;
 }) {
   const restart = useRestartServer();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<RestartMode>();
+  const soft = canHardRestart ? "Restart" : "Restart server";
   return (
     <>
       <SettingsRow
         {...PARTS.restart}
         description={version}
         control={
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={isUpdating}
-            isBusy={restart.isPending || (restart.variables === server && isUpdating)}
-            onClick={() => {
-              setAsking(true);
-            }}
-          >
-            Restart server
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={isUpdating}
+              isBusy={restart.variables?.mode === "soft" && (restart.isPending || isUpdating)}
+              onClick={() => setAsking("soft")}
+            >
+              {soft}
+            </Button>
+            {canHardRestart && (
+              <Button size="xs" variant="outline" onClick={() => setAsking("hard")}>
+                Hard restart
+              </Button>
+            )}
+          </div>
         }
       />
       <DialogPresence>
-        {asking ? (
+        {asking !== undefined ? (
           <ConfirmDialog
-            title="Restart server?"
-            description="Loft will keep the same version. Running threads will reconnect and background tasks will restart."
+            title={asking === "hard" ? "Hard restart?" : `${soft}?`}
+            description={
+              asking === "hard"
+                ? "Loft will stop the launcher and all running versions of Loft. This interrupts active work until your service manager starts Loft again."
+                : "Loft will start the same version again. Agents can finish their current step and threads will reconnect."
+            }
             action="Restart now"
-            onConfirm={() => restart.mutateAsync(server)}
-            onClose={() => {
-              setAsking(false);
-            }}
+            onConfirm={() => restart.mutateAsync({ server, mode: asking })}
+            onClose={() => setAsking(undefined)}
           />
         ) : undefined}
       </DialogPresence>

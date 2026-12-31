@@ -7,6 +7,9 @@ export const UpdateMode = Schema.Literals(["off", "tell", "itself"]);
 export type UpdateMode = typeof UpdateMode.Type;
 export const USUAL_MODE: UpdateMode = "tell";
 
+export const RestartMode = Schema.Literals(["soft", "hard"]);
+export type RestartMode = typeof RestartMode.Type;
+
 export const UpdateSource = Schema.Union([
   Schema.TaggedStruct("Stable", {}),
   Schema.TaggedStruct("Nightly", {}),

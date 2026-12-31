@@ -5,7 +5,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import { NotFound, Rejected } from "./error.ts";
 import { SessionNeeded } from "./Secret.ts";
 import { UpdatableId, Updatables } from "./Updatable.ts";
-import { UpdateMode } from "./Update.ts";
+import { RestartMode, UpdateMode } from "./Update.ts";
 import { UpdateState } from "./UpdateState.ts";
 
 /** Newer versions of Loft itself, and of all that it works with. */
@@ -24,7 +24,10 @@ export class UpdateRpcs extends RpcGroup.make(
   /** What becomes of newer versions of a kind. */
   Rpc.make("say", { payload: { kind: Schema.String, mode: UpdateMode }, error: NotFound }),
   /** A retry after reconnecting must not restart the replacement too. */
-  Rpc.make("restart", { payload: { server: Schema.String }, error: Schema.Union([SessionNeeded, Rejected]) }),
+  Rpc.make("restart", {
+    payload: { server: Schema.String, mode: RestartMode },
+    error: Schema.Union([SessionNeeded, Rejected]),
+  }),
   /** Has the published version take the place of a build that an agent has made. */
   Rpc.make("goBack", { error: Rejected }),
 ).prefix("updates.") {}

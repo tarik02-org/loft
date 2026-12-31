@@ -30,7 +30,7 @@ export const signInToHarness = Effect.fn("signInToHarness")(function* (name: str
     // Expand every ~/ against the original home before env changes it.
     const variables = Object.entries(env).map(([key, value]) => `${key}=${valueOf(value)}`);
     const command = `set -- ${variables.join(" ")} PATH=${valueOf(PosixPath.parent(program))}:"$PATH"\n${SHELL}`;
-    yield* terminals.openOwn({ id, title: `Sign in to ${name}`, command, environment });
+    yield* terminals.openOwn({ id, title: `Shell for ${name}`, command, environment });
   }
   return id;
 });
