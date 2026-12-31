@@ -9,6 +9,7 @@ import type { Place } from "#/connection/place.ts";
 
 /** A message field that is there, for menus elsewhere that put something in it. */
 export interface ComposerHandle {
+  readonly focusForCitation: () => void;
   /** For words that are from nowhere in a thread. */
   readonly insertQuote: (text: string) => void;
   /** Cites places in threads below the text, and lets the person say something of the last. */
