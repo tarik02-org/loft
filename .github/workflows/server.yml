@@ -39,6 +39,11 @@ jobs:
         with:
           packages: --ignore-scripts --filter loft --filter @loft/ci...
 
+      # Changesets compare with it by this name.
+      - name: Know master beside the pull request
+        if: inputs.preview
+        run: git branch --force master origin/master
+
       - name: Name the version
         run: node packages/ci/src/main.ts nightly-version
         id: version
