@@ -29,6 +29,7 @@ export class Machines extends Context.Service<
       by?: MachineCall,
       newId?: string,
     ) => Effect.Effect<Environment, NotFound | Rejected>;
+    readonly restOnSettle: (projectIds: ReadonlyArray<ProjectId>) => Effect.Effect<void>;
     /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
     readonly inUseOnSettle: (
       inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>,
@@ -44,6 +45,8 @@ export class Machines extends Context.Service<
     readonly gives: (environment: Environment) => Effect.Effect<ReadonlyArray<Machine.CredentialWay>>;
     /** Whether files that agents show from there are copied; for any environment. */
     readonly copies: (environment: Environment) => Effect.Effect<CopyRule>;
+    /** A silent background command keeps its machine awake only during agent turns. */
+    readonly watch: (environment: Environment, projectId: ProjectId) => Effect.Effect<void, never, Scope.Scope>;
     /** Somebody works there, though nothing runs that `use` knows of. It wakes nothing. */
     readonly touch: (environment: Environment) => Effect.Effect<void>;
     /** Returns when it is not awake any more; never for an environment that Loft did not make. */

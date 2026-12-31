@@ -490,7 +490,8 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
       );
     }),
-    inUseOnSettle: yield* makeRestOnSettle(holds, keeper.stir),
+    ...(yield* makeRestOnSettle(holds, keeper.stir)),
+    watch: (environment, projectId) => (isMade(environment) ? holds.watch(environment.id, projectId) : Effect.void),
     touch: holds.touch,
     slept: (environment) =>
       isMade(environment)

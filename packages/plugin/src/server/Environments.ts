@@ -43,6 +43,8 @@ export class Environments extends Opening<
       id: ProjectId,
       threadId?: ThreadId,
     ) => Effect.Effect<{ readonly main: Environment | undefined; readonly all: ReadonlyArray<Environment> }>;
+    /** Activity on a live connection. Never wakes a sleeping sandbox. */
+    readonly touch: (environment: Environment) => Effect.Effect<void>;
     /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
     readonly inUseOnSettle: (
       inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>,

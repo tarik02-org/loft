@@ -51,8 +51,8 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 
 **Loft has the clock, not the provider.** A provider only does what it's told, so the same rules hold for each.
 
-- **Settling by hand** lets a sandbox sleep early. After commit, `restOnSettle` checks every project that has it, even through a single thread. All must be settled or have all their threads settled. A running terminal, a plugin that still uses it (an open portal), or a hold prevents early sleep. The idle timeout is unchanged.
-- **Activity** is a running command, for four hours at most, a person typing, an open `loft ssh`, or **Keep awake**. An open terminal in the app or a look isn't.
+- **Settling by hand** lets a sandbox sleep early. After commit, `onSettle` stops background `bash` calls in the settled threads and their subagents. Then `restOnSettle` checks every project that has it, even through a single thread. All must be settled or have all their threads settled. A running terminal, a plugin that still uses it (an open portal), or a hold prevents early sleep. The idle timeout is unchanged.
+- **Activity** is a running command, for four hours at most, a person typing, an open `loft ssh`, traffic through a portal, or **Keep awake**. For a `bash` command started with both `background` and `silent`, only a turn in its project or terminal input or output counts. An open terminal in the app or a look isn't.
 - **Who uses one** writes that into its row every 20 seconds. Two servers decide by that, and only one changes a machine at a time. The app isn't told: it asks again only while somebody reads when a sandbox goes to sleep (`useSleepTimes`).
 - **Before a machine leaves**, the database says so. If a server dies halfway, the next one continues, and nobody finds a machine half asleep.
 - **Before a machine sleeps**, Loft looks at the checkouts in it, for up to 30 seconds: [Settling](projects.md#settling). If that fails, it sleeps all the same.

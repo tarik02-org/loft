@@ -7,7 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
-import { Projects } from "../projects/Projects.ts";
+import type { ProjectId } from "@loft/domain/Project";
 import type { MachineHolds } from "./machineHolds.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
 import { AFRESH } from "./machineSteps.ts";
@@ -20,13 +20,11 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
   stir: MachineKeeper["stir"],
 ) {
   const sql = yield* SqlClient.SqlClient;
-  const projects = yield* Projects;
   const providers = yield* EnvironmentProviders;
   const records = yield* MachineRecords;
   const uses = new Set<Effect.Effect<ReadonlyArray<EnvironmentId>>>();
 
-  const rest = Effect.gen(function* () {
-    const ids = yield* projects.nextSettlement;
+  const restOnSettle = Effect.fn("Machines.restOnSettle")(function* (ids: ReadonlyArray<ProjectId>) {
     const candidates = yield* sql`
       WITH attached AS (
         SELECT environment_id, project_id FROM project_environments
@@ -73,13 +71,8 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
       }
     }
   });
-  yield* rest.pipe(
-    Effect.catchDefect((defect) => Effect.logError("Sandboxes were not put to sleep on settle", { defect })),
-    Effect.forever,
-    Effect.forkScoped,
-  );
 
-  return (inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>) =>
+  const inUseOnSettle = (inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         uses.add(inUse);
@@ -89,4 +82,5 @@ export const makeRestOnSettle = Effect.fn("makeRestOnSettle")(function* (
           uses.delete(inUse);
         }),
     );
+  return { restOnSettle, inUseOnSettle };
 });

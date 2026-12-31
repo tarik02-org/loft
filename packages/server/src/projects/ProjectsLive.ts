@@ -23,7 +23,7 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { Spendings } from "../history/Spendings.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Projects } from "./Projects.ts";
-import type { BeginningWithZones, Brought } from "./Projects.ts";
+import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import { makeEquipped } from "./equipped.ts";
 import { ProjectStoreLive } from "./ProjectStoreLive.ts";
@@ -135,9 +135,8 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
 
   const followTitle = (id: Project.ProjectId) => ask(store.followTitle(id));
 
-  const settlements = yield* Queue.unbounded<ReadonlyArray<Project.ProjectId>>();
-  const notify = (ids: ReadonlyArray<Project.ProjectId>) =>
-    sql.afterCommit(Effect.asVoid(Queue.offer(settlements, ids)));
+  const settlements = yield* Queue.unbounded<Settlement>();
+  const notify = (work: Settlement) => sql.afterCommit(Effect.asVoid(Queue.offer(settlements, work)));
 
   const settle = Effect.fnUntraced(function* (id: Project.ProjectId, settled: boolean) {
     yield* store.settle(id, settled);
@@ -145,7 +144,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
       // Who is done with it does not want its agents to begin again.
       const ids = yield* store.settledIn(id);
       yield* threads.cancelResumesIn(ids);
-      yield* notify(ids);
+      yield* notify({ projectIds: ids });
     }
   });
 
@@ -165,7 +164,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
 
   return Projects.of({
     nextSettlement: Queue.take(settlements),
-    settledThread: (id) => notify([id]),
+    settledThread: ({ id, projectId }) => notify({ projectIds: [projectId], threadId: id }),
     list: ask(store.list),
     some: (ids) => ask(store.some(ids)),
     get,

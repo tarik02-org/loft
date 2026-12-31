@@ -58,6 +58,7 @@ export const makePluginEnvironments = Effect.fn("makePluginEnvironments")(functi
         main: environmentMeant(equipped, undefined),
         all: equipped.environments,
       })),
+    touch: machines.touch,
     inUseOnSettle: machines.inUseOnSettle,
     use: machines.use,
     open: programs.open,

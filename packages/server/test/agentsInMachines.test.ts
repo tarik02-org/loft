@@ -58,6 +58,57 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
     return { thread: created, box, zoneId, output };
   });
 
+  const serve = Effect.fnUntraced(function* (isSilent: boolean) {
+    const of = yield* folders();
+    yield* bringProvider(of);
+    const { thread: here, box, zoneId } = yield* workplace(of);
+    yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
+    yield* say(here.id, call("bash", { command: "echo serving; sleep 300", background: true, silent: isSilent }));
+    const terminals = yield* Terminals;
+    const running = terminals.runningIn(box.id);
+    const [server] = yield* running.pipe(waitUntil("the server to start", (all) => all.length === 1));
+    const { terminalId } = yield* Effect.fromNullishOr(server);
+    yield* terminals.text(terminalId).pipe(waitUntil("the server to print", (text) => text.includes("serving")));
+    const runner = yield* AgentRunner;
+    yield* Effect.addFinalizer(() => runner.stop(here.id));
+    return { here, box, running };
+  });
+
+  it.effect("stops a background command before sleeping on thread settlement", () =>
+    Effect.gen(function* () {
+      const { here, box, running } = yield* serve(false);
+      yield* later("16 minutes");
+      expect(yield* machine(box.id)).toMatchObject({ wanted: "hot" });
+      const threads = yield* Threads;
+      yield* threads.update(here.id, { settled: true });
+      yield* running.pipe(waitUntil("the background command to stop", (all) => all.length === 0));
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      expect((yield* threads.get(here.id)).closedAt).not.toBeNull();
+    }),
+  );
+
+  it.effect("keeps a silent server awake during a turn", () =>
+    Effect.gen(function* () {
+      const { here, box } = yield* serve(true);
+      yield* askedFor(here.id, call("ask_person", { questions: [{ name: "Color", question: "Which color?" }] }));
+      yield* later("16 minutes");
+      expect(yield* machine(box.id)).toMatchObject({ wanted: "hot" });
+    }),
+  );
+
+  it.effect("sleeps an idle silent server, resumes it on use and stops it on project settlement", () =>
+    Effect.gen(function* () {
+      const { here, box, running } = yield* serve(true);
+      yield* later("16 minutes");
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      yield* Effect.scoped((yield* Machines).use(box));
+      expect(yield* running).toHaveLength(1);
+      yield* (yield* Projects).update(here.projectId, { settled: true });
+      yield* running.pipe(waitUntil("the silent server to stop", (all) => all.length === 0));
+      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+    }),
+  );
+
   it.effect("archives a sandbox on settling a project without threads if its provider keeps nothing", () =>
     Effect.gen(function* () {
       const of = yield* folders({ suspend: false, keepsDisk: false });
@@ -117,9 +168,9 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       const machines = yield* Machines;
       const { id: templateId } = yield* template(of, [zoneId]);
       const make = Effect.gen(function* () {
-        const made = yield* machines.create({ templateId, projectId });
-        yield* arrived(made.id, "hot");
-        return made;
+        const created = yield* machines.create({ templateId, projectId });
+        yield* arrived(created.id, "hot");
+        return created;
       });
       const shared = yield* make;
       yield* machines.update(shared.id, { kept: true });

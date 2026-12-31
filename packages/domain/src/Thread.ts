@@ -132,8 +132,8 @@ export const Thread = Schema.Struct({
     }),
   ),
   /**
-   * When a person settled it, in milliseconds since the epoch; none while it is open. That stops nothing, and whatever
-   * comes for it opens it again. That one settles by itself is worked out: `settlingOfThreads`.
+   * When a person settled it, in milliseconds since the epoch; none while it is open. Settling stops background commands,
+   * not the agent. A new message opens it again. That one settles by itself is worked out: `settlingOfThreads`.
    */
   closedAt: Schema.NullOr(Schema.Finite),
   /** When a person last reopened it or wrote there. What its work had come to before does not settle it. */
