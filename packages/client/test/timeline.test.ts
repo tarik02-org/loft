@@ -931,7 +931,7 @@ it("says with which model or profile a thread goes on, after what was said befor
   ]);
   const labels = rows.flatMap((row) => (row.kind === "note" ? [row.label] : []));
   expect(labels).toEqual([
-    "Continues with gpt-6-sol, effort low",
+    "Continues with gpt-6-sol · Low reasoning",
     "Continues with the profile “Careful” as it is now: gpt-6-sol",
   ]);
 });
@@ -972,6 +972,20 @@ it("says in one line that a provider could not go on, and what does instead", ()
   expect(rowsAfter({})).toEqual(["harbor couldn't answer · Continues with gpt-6-sol through lighthouse (Busy)"]);
   // Where a person had to do something, it is an error.
   expect(rowsAfter({}, false)).toContain("error");
+});
+
+it("keeps the handoff and its new model together, apart from the request to continue", () => {
+  const rows = rowsFor([
+    userAt(1, "go"),
+    itemAt(2, says("Yes")),
+    itemAt(3, { _tag: "Handover", engine: "Pi", because: "engine", how: "Record", way: "record", instead: "Summary" }),
+    itemAt(4, { _tag: "Choice", engine: EngineId.make("pi"), model: ModelId.make("cpa/gone"), effort: "xhigh" }),
+    itemAt(5, { _tag: "Restart", calls: [], said: [], after: "failed" }),
+  ]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual([
+    "Pi continues with gone · Extra high reasoning · Summary didn't work",
+    "You asked the agent to continue",
+  ]);
 });
 
 const noteOf = (more: Partial<Thread.HandoverItem>) => {

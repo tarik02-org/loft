@@ -229,9 +229,18 @@ export function shownTurn(
       case "Plugin":
         entries.push({ _tag: "Plugin", id, at, item, content });
         break;
-      case "Choice":
-        note(chosenAnew(content));
+      case "Choice": {
+        const choice = chosenAnew(content, around.models);
+        const before = entries.at(-1);
+        if (before?._tag === "Note" && before.item.content._tag === "Handover" && before.choice === undefined) {
+          const handoff = before.item.content;
+          const label = [plainHandover(handoff, choice), ...cameTo(handoff)].join(" · ");
+          entries.splice(-1, 1, { ...before, label, choice });
+        } else {
+          note(`Continues with ${choice}`);
+        }
         break;
+      }
       case "Environment":
         break;
     }

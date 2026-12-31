@@ -11,6 +11,7 @@ export type OutcomeHead = Thread.ItemHead & { readonly content: Thread.OutcomeIt
 
 /** What a turn shows that is not in its items: subagents, their answers, and what was asked of the person. */
 export interface Around {
+  readonly models: TimelineInput["models"];
   /** What calls came to that the agent went on without, and what those are that still run. */
   readonly outcomes: ReadonlyArray<OutcomeHead>;
   readonly left: ReadonlyArray<Thread.Live["tools"][number]>;
@@ -33,6 +34,7 @@ const isLater = (item: Thread.ItemHead, known: Thread.ItemHead | undefined) =>
 /** Finds what is around each turn without going through all of it for each. */
 export function surroundings({
   turns,
+  models,
   live,
   ended = [],
   children,
@@ -80,7 +82,7 @@ export function surroundings({
     }
   }
   return (turn: Thread.Turn): Around => {
-    const elsewhere = { insteadOf: insteadOf.get(turn.first) };
+    const elsewhere = { models, insteadOf: insteadOf.get(turn.first) };
     if (children.length + requests.length + outcomes.size + going.length + ended.length === 0) {
       return { outcomes: [], left: [], ended, children, reports: [], waiting: [], requests, ...elsewhere };
     }

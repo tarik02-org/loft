@@ -8,6 +8,7 @@ import type { LevelChoice } from "#/choosing/levelNow.ts";
 import { waysOf } from "#/choosing/picking.ts";
 import type { Picked } from "#/choosing/picking.ts";
 import { EFFORTS } from "#/models/efforts.ts";
+import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import { useEngineNames } from "#/queries/engineNames.ts";
 import { useEngines } from "#/queries/models.ts";
@@ -49,8 +50,7 @@ export function useModelNow({
   const engineName = useEngineNames();
   const ways = modelId === undefined ? [] : waysOf(settings, models, modelId);
   const agent = profile?.engine ?? value?.engine ?? (ways.find(({ id }) => id === modelId) ?? ways[0])?.engine;
-  const current =
-    models.find((model) => model.id === modelId && model.engine === agent) ?? models.find(({ id }) => id === modelId);
+  const current = modelFor(models, modelId, agent);
   // They come later than the page, which does not wait for them. Until then none is missed, and none is named.
   const isKnown = running.length > 0;
   const missed = current === undefined || !isKnown ? undefined : missedFor(settings, running, current);

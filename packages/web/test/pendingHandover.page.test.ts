@@ -18,11 +18,11 @@ const PREVIEW: HandoverPreview = {
   missing: null,
 };
 
-const app = await openApp(["switched", "same"], (server) => {
+const app = await openApp(["switched", "same", "changed"], (server) => {
   server.answer("handover.preview", ({ threadId }) => (threadId === "switched" ? PREVIEW : null));
   server.answer("providers.models", () => [
     MODEL,
-    { ...MODEL, id: ModelId.make("pi/one"), engine: EngineId.make("pi") },
+    { ...MODEL, id: ModelId.make("pi/one"), name: "One", engine: EngineId.make("pi") },
   ]);
 });
 
@@ -51,4 +51,19 @@ it("says nothing where nothing is handed over", async () => {
     app.server.asked("handover.preview").some(({ threadId }) => threadId === "same"),
   );
   expect(app.count("→")).toBe(0);
+});
+
+it("shows the harness and the model from the picker in one line", async () => {
+  app.say("changed", "idle", [
+    user("First."),
+    agent("First answer."),
+    { _tag: "Handover", engine: "Pi", because: "engine", how: "Record", way: "record" },
+    { _tag: "Choice", engine: EngineId.make("pi"), model: ModelId.make("pi/one"), effort: "high" },
+    user("Next."),
+    agent("Next answer."),
+  ]);
+  await app.open("changed");
+  await app.sees("Next answer.");
+  expect(app.count("Pi continues with One · High reasoning")).toBe(1);
+  expect(app.count("Continues with")).toBe(0);
 });

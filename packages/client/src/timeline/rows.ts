@@ -742,8 +742,8 @@ function rowsOf(
         rows.push({ kind: "report", id: entry.id, at: entry.at, report: entry.report });
         break;
       case "Note": {
-        const { id, at, label, text, item } = entry;
-        rows.push({ kind: "note", id, at, label, text, item, expanded: expanded.has(id) });
+        const { id, at, label, text, item, choice } = entry;
+        rows.push({ kind: "note", id, at, label, text, item, choice, expanded: expanded.has(id) });
         break;
       }
       case "Plugin": {

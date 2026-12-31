@@ -1,11 +1,14 @@
+import { RECORD } from "@loft/domain/Handover";
 import type { HandoverOption } from "@loft/domain/Handover";
 import { partsOf } from "@loft/domain/Model";
-import type { ModelId } from "@loft/domain/Model";
+import type { Model, ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { spentOf, tokensOf } from "@loft/domain/Usage";
 
 import { dollars, shortTokens, spentLabel } from "@loft/domain/usageWords";
 import { hasNothingLeft, inWords } from "@loft/domain/providerWords";
+import { EFFORTS } from "#/models/efforts.ts";
+import { modelFor } from "#/models/modelChoice.ts";
 import type { PendingHandover } from "#/timeline/row.ts";
 
 /** `~12K tokens, about $0.04` */
@@ -34,9 +37,12 @@ export const cameTo = ({ instead, why, used }: Thread.HandoverItem): ReadonlyArr
 ];
 
 /** What can be said of a handover without its way: also where the plugin of that is off. */
-export const plainHandover = ({ engine, because, how }: Thread.HandoverItem): string => {
+export const plainHandover = ({ engine, because, how, way }: Thread.HandoverItem, choice?: string): string => {
   const goesOn = because === "lost" ? `${engine} lost its session and continues` : `${engine} continues`;
-  return `${goesOn} · ${how}`;
+  if (choice === undefined) {
+    return `${goesOn} · ${how}`;
+  }
+  return `${goesOn} with ${choice}${way === RECORD ? "" : ` · ${how}`}`;
 };
 
 /** Why something else goes on, by the name of the provider that did not. */
@@ -50,9 +56,11 @@ export const couldNot = (model: ModelId, failed: Thread.ItemContent, why: string
 };
 
 /** Said where it counts from: with the message after it. */
-export const chosenAnew = ({ model, effort, profile, through }: Thread.ChoiceItem) => {
-  const plain = `${partsOf(model).name}${through === undefined ? "" : ` through ${through}`}${effort === null ? "" : `, effort ${effort}`}`;
-  return profile === undefined
-    ? `Continues with ${plain}`
-    : `Continues with the profile “${profile}” as it is now: ${plain}`;
+export const chosenAnew = (
+  { model, engine, effort, profile, through }: Thread.ChoiceItem,
+  models: ReadonlyArray<Model> = [],
+) => {
+  const name = modelFor(models, model, engine)?.name ?? partsOf(model).name;
+  const plain = `${name}${through === undefined ? "" : ` through ${through}`}${effort === null ? "" : ` · ${EFFORTS[effort]} reasoning`}`;
+  return profile === undefined ? plain : `the profile “${profile}” as it is now: ${plain}`;
 };

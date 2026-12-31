@@ -51,6 +51,7 @@ export type Entry =
   /** What happened to the conversation itself. */
   | {
       readonly _tag: "Note";
+      readonly choice?: string | undefined;
       readonly id: string;
       readonly at: number;
       readonly label: string;

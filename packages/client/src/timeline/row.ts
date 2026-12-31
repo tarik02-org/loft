@@ -8,6 +8,7 @@ import type { Capture } from "@loft/domain/Capture";
 import type { Along } from "@loft/domain/Citation";
 import type { CredentialCard } from "@loft/domain/CredentialCard";
 import type { NewLineComment } from "@loft/domain/LineComment";
+import type { Model } from "@loft/domain/Model";
 import type { MessageCredential } from "@loft/domain/MessageCredential";
 import type { Ending, Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/Theme";
@@ -293,6 +294,7 @@ export type Row =
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";
+      readonly choice?: string | undefined;
       readonly id: string;
       readonly at: number;
       readonly label: string;
@@ -355,6 +357,7 @@ export const isWork = (row: Row | undefined): row is RowOf<WorkKind> => row !== 
 export type Expanded = Pick<ReadonlySet<string>, "has">;
 
 export interface TimelineInput {
+  readonly models?: ReadonlyArray<Model>;
   /** As the server puts items together. Of the first one the beginning may be missing. */
   readonly turns: ReadonlyArray<LoadedTurn>;
   /** Where something is missing between them, and what stands there of the calls that are here. */

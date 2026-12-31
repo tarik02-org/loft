@@ -1,3 +1,4 @@
+import { RECORD } from "@loft/domain/Handover";
 import { vendorOf } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, InfoIcon, Minimize2Icon } from "lucide-react";
@@ -15,7 +16,7 @@ import { Files } from "#/components/timeline/Files.tsx";
 import { LogRow, RowChevron, RowDetails } from "@loft/ui/LogRow";
 import { reasonIn } from "@loft/client/timeline/failure";
 import { useBefore, useLongText } from "@loft/client/thread/longParts";
-import { cameTo, plainHandover } from "@loft/client/timeline/handoverWords";
+import { cameTo } from "@loft/client/timeline/handoverWords";
 import type { RowOf } from "@loft/client/timeline/row";
 import { moreIn } from "@loft/client/timeline/rowWords";
 
@@ -55,20 +56,32 @@ function Heard({ item }: { readonly item: Thread.ItemHead }) {
     </div>
   );
 }
-function HandedOver({ item }: { readonly item: Thread.HandoverItem }) {
+function HandedOver({
+  item,
+  choice,
+  label,
+}: Pick<RowOf<"note">, "choice" | "label"> & { readonly item: Thread.HandoverItem }) {
   const { engine, because, way, details } = item;
+  if (way === RECORD && choice !== undefined) {
+    return label;
+  }
   return (
-    <>
-      <Looked way={way} plain={plainHandover(item)}>
-        {({ Note: Look }) => Look && <Look engine={engine} because={because} details={details} />}
-      </Looked>
-      {cameTo(item).map((said) => ` · ${said}`)}
-    </>
+    <Looked way={way} plain={label}>
+      {({ Note: Look }) =>
+        Look && (
+          <>
+            <Look engine={engine} because={because} details={details} />
+            {choice !== undefined && ` · ${choice}`}
+            {cameTo(item).map((said) => ` · ${said}`)}
+          </>
+        )
+      }
+    </Looked>
   );
 }
 
 /** Something that happened to the conversation, with more to read if there is any. */
-export function Note({ row: { id, at, label, text, item, expanded } }: { readonly row: RowOf<"note"> }) {
+export function Note({ row: { id, at, label, text, item, choice, expanded } }: { readonly row: RowOf<"note"> }) {
   const { open, changes } = useContext(TimelineContext);
   if (text === undefined) {
     const goesOn = <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />;
@@ -77,7 +90,7 @@ export function Note({ row: { id, at, label, text, item, expanded } }: { readonl
       <LogRow
         wrapLabel
         icon={content._tag === "Choice" ? <MakerMark vendor={vendorOf({ id: content.model })} /> : goesOn}
-        label={content._tag === "Handover" ? <HandedOver item={content} /> : label}
+        label={content._tag === "Handover" ? <HandedOver item={content} choice={choice} label={label} /> : label}
         trailing={<RowTimestamp at={at} />}
       />
     );
