@@ -14,6 +14,7 @@ import {
   MessagesSquareIcon,
   PlugIcon,
   Redo2Icon,
+  ReplyIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
@@ -97,11 +98,7 @@ const wholeOf = (threadId: ReturnType<typeof useThreadId>, position: number | un
   ),
 });
 
-/**
- * By touch, what `MessageMenu` has and no button beside this: a finger that stays on the words selects them. Others have
- * the right button.
- */
-function MoreActions({
+function ReferenceActions({
   position,
   long,
   isOwn,
@@ -115,28 +112,32 @@ function MoreActions({
   const { changes } = useContext(TimelineContext);
   const { cite, forward, link, more } = refer([wholeOf(threadId, position, long)]);
   return (
-    <MenuButton
-      entries={[
-        link,
-        "separator",
-        cite,
-        forward,
-        ...more,
-        "separator",
-        isOwn && changes !== undefined && forkEntry(changes, position),
-      ]}
-      render={
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          aria-label="More for this message"
-          title="More"
-          className="hidden pointer-coarse:inline-flex"
-        />
-      }
-    >
-      <EllipsisIcon className="size-3" />
-    </MenuButton>
+    <>
+      <Action label="Reply" icon={ReplyIcon} onClick={cite.onSelect} />
+      {forward !== false && <Action label={forward.label} icon={ForwardIcon} onClick={forward.onSelect} />}
+      <MenuButton
+        entries={[
+          link,
+          "separator",
+          cite,
+          forward,
+          ...more,
+          "separator",
+          isOwn && changes !== undefined && forkEntry(changes, position),
+        ]}
+        render={
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            aria-label="More for this message"
+            title="More"
+            className="hidden pointer-coarse:inline-flex"
+          />
+        }
+      >
+        <EllipsisIcon className="size-3" />
+      </MenuButton>
+    </>
   );
 }
 
@@ -289,11 +290,11 @@ function OwnMessage({ row }: { readonly row: RowOf<"user"> }) {
         )}
         <div
           className={cn(
-            "flex items-center justify-end gap-1 pe-1 text-xs tabular-nums",
-            !row.steer && "w-full max-w-[80%]",
+            "flex max-w-full flex-wrap items-center justify-end gap-1 pe-1 text-xs tabular-nums",
+            !row.steer && "w-full",
           )}
         >
-          <div className="flex shrink-0 items-center justify-end gap-x-2 gap-y-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             {row.steer && (
               <Tip says="Sent while the agent worked">
                 <span className="flex items-center gap-1 text-muted-foreground">
@@ -309,7 +310,7 @@ function OwnMessage({ row }: { readonly row: RowOf<"user"> }) {
               {held !== undefined && <Action {...TAKE_BACK} onClick={takeBack} />}
               <CopyButton text={() => wholeText(threadId, long)} label="Copy message" />
               {position !== undefined && hasText && (
-                <MoreActions position={position} long={long} isOwn={!row.isAutomatic} />
+                <ReferenceActions position={position} long={long} isOwn={!row.isAutomatic} />
               )}
             </div>
           </div>
@@ -744,7 +745,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
           <div className={cn("peer/actions flex items-center gap-0.5 focus-within:opacity-100", POINTED_AT)}>
             <CopyButton text={() => wholeAnswer(threadId, row.answer)} label="Copy message" />
             {position !== undefined && <MessageActions position={position} isOwn={false} />}
-            {position !== undefined && <MoreActions position={position} long={long} isOwn={false} />}
+            {position !== undefined && <ReferenceActions position={position} long={long} isOwn={false} />}
           </div>
           <Timestamp at={row.at} className={cn("peer-focus-within/actions:opacity-100", POINTED_AT)} />
           {row.spent !== undefined && <TurnCost {...row.spent} />}

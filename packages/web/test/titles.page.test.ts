@@ -13,8 +13,7 @@ import { beforeAll, expect, it } from "vite-plus/test";
 
 // "Regenerate title", as a person finds it and hears what came of it.
 
-const NAMED = "cellar";
-const NAMES = ["tides", "harbour", "charts", NAMED];
+const NAMES = ["tides", "harbour", "charts"];
 const TITLES = { ...coding, id: PluginId.make("titles"), name: "Automatic titles" };
 let app: Awaited<ReturnType<typeof openApp>>;
 let found: () => string = () => "High water";
@@ -23,12 +22,12 @@ const asked = (what: "regenerate" | "retitle") =>
 
 beforeAll(async () => {
   app = await openApp(NAMES, (server) => {
-    // Called as their threads are, but for one that somebody has named.
+    // Called as their threads are.
     server.answer("projects.list", () =>
       NAMES.map((name) =>
         projectOf(`project of ${name}`, {
           name,
-          isNamed: name === NAMED,
+          isNamed: false,
           zoneId: ZoneId.make("personal"),
           touchedAt: Date.now(),
         }),
@@ -62,11 +61,6 @@ const openMenu = async (name: string) => {
 const shown = (text: string) => app.until(`“${text}”`, () => document.body.textContent.includes(text));
 
 it("is below Rename, says the new title, and takes it back", async () => {
-  await openMenu(NAMED);
-  // There it is with what is done to the thread.
-  expect(entries()).toContain("Thread");
-  expect(entries()).not.toContain("Regenerate title");
-  app.key("Escape", { on: document.querySelector("[role=menu]") });
   await openMenu("harbour");
   expect(entries()[entries().findIndex((entry) => entry.startsWith("Rename")) + 1]).toBe("Regenerate title");
   await app.press("Regenerate title");
@@ -78,13 +72,13 @@ it("is below Rename, says the new title, and takes it back", async () => {
   expect(asked("retitle")).toEqual([{ threadId: "harbour", was: "High water", is: "harbour" }]);
 });
 
-it("is on a project of several threads too, for the one that it is called as", async () => {
-  app.fork("harbour");
-  await app.until("both threads", () => app.besides("Fork of harbour") !== undefined);
-  await openMenu("harbour");
-  await app.press("Regenerate title");
-  await app.until("the question", () => asked("regenerate").length === 2);
-  expect(asked("regenerate").at(-1)).toEqual({ threadId: "harbour" });
+it("is not on a project of several threads, which has a name of its own", async () => {
+  app.fork("tides");
+  await app.until("a project", () => row("tides")?.querySelector("[aria-label=Project]") !== null);
+  await openMenu("tides");
+  expect(entries()).toContain("Project page");
+  expect(entries()).not.toContain("Regenerate title");
+  app.key("Escape", { on: document.querySelector("[role=menu]") });
 });
 
 it("is a command for the thread that is open", async () => {

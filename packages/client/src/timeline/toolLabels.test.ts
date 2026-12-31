@@ -53,7 +53,7 @@ it("says with what something was started, as far as the agent said it", () => {
     "Started the thread Tides with opus, Pi, high",
   );
   expect(workLabel(call("start_project", { name: "Tides", task: "Look", profile: "Careful" }))).toBe(
-    "Started the project Tides with Careful",
+    "Started the thread Tides with Careful",
   );
 });
 

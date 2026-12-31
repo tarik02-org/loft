@@ -202,8 +202,8 @@ function Work({ branch, now }: { readonly branch: Branch; readonly now: number }
   return (
     <>
       {isPhone && <Threads branch={branch} now={now} />}
-      {/* There its menu has "New project inside". One that nothing is in was likely made for that. */}
-      {!(isPhone && children.length + done.length === 0 && !isEmpty(branch)) && (
+      {/* There the menu of a project has "New project in it". One that nothing is in was likely made for that. */}
+      {!(isPhone && branch.isProject && children.length + done.length === 0 && !isEmpty(branch)) && (
         <SettingsSection
           {...PARTS.inside}
           action={

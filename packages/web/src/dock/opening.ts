@@ -10,7 +10,7 @@ import * as Equal from "effect/Equal";
 
 import type { Arrangement, Taken } from "#/dock/Arrangement.ts";
 import { focusPanel } from "#/dock/panel.ts";
-import type { Press } from "@loft/client/tabs/placement";
+import type { At, Press } from "@loft/client/tabs/placement";
 import { opensAtSide } from "#/dock/placing.ts";
 import type { NewTab } from "#/dock/placing.ts";
 import { pressNow } from "#/dock/press.ts";
@@ -67,6 +67,11 @@ const threadTab = (threadId: ThreadId): NewTab => ({
 
 export function showThread(dock: Arrangement, threadId: ThreadId, asked?: Asked) {
   openTab(dock, threadTab(threadId), asked);
+}
+
+/** A thread from the list of this project, dropped on a group, between tabs or at an edge. */
+export function dropThread(dock: Arrangement, threadId: ThreadId, at: At | undefined) {
+  activate(dock.placeAt(threadTab(threadId), at));
 }
 
 /** Shows a tab as it was, where it is, or where the rule puts it if it is not open any more. */
@@ -410,7 +415,7 @@ export function splitTerminal(
   { id, title }: Pick<Terminal.Terminal, "id" | "title">,
   direction: "right" | "below",
 ) {
-  activate(dock.placeBeside(terminalTab({ id, title, callId: null }), direction));
+  activate(dock.placeAt(terminalTab({ id, title, callId: null }), { beside: dock.api.activeGroup?.id, direction }));
 }
 
 /** Goes to the conversation that the person was in last, also where another tab covers it. */

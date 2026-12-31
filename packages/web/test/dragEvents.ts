@@ -55,3 +55,16 @@ export function pickUp(on: Element, pointerType = "mouse") {
     },
   };
 }
+
+/** The dock shows two tabs beside each other only where it has room for them. */
+export function roomInDock(): void {
+  const DOCK = "[data-dock] [role=presentation].isolate";
+  for (const [side, size] of Object.entries({ clientWidth: 1000, clientHeight: 800 })) {
+    const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, side);
+    Object.defineProperty(HTMLElement.prototype, side, {
+      get(this: HTMLElement): unknown {
+        return this.matches(DOCK) ? size : before?.get?.call(this);
+      },
+    });
+  }
+}

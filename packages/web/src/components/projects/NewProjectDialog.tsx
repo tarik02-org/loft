@@ -1,6 +1,6 @@
 import { useZoneForNew } from "@loft/client/finding/shownZone";
 import { newChoiceOf } from "@loft/client/projects/projectChoices";
-import { useProjects, useZones } from "@loft/client/queries/lists";
+import { useProjectsToPick, useProjects, useZones } from "@loft/client/queries/lists";
 import { useCreateProject } from "@loft/client/queries/projects";
 import type { ProjectId } from "@loft/domain/Project";
 import { FormDialog } from "@loft/ui/dialogs";
@@ -20,6 +20,7 @@ export interface NewProjectDialogProps {
 /** Makes a project without a thread, and goes to its page. */
 export function NewProjectDialog({ parentId: asked, onClose }: NewProjectDialogProps) {
   const projects = useProjects();
+  const known = useProjectsToPick();
   const zones = useZones();
   const forNew = useZoneForNew();
   const create = useCreateProject();
@@ -60,7 +61,7 @@ export function NewProjectDialog({ parentId: asked, onClose }: NewProjectDialogP
       />
       <FieldGroup label="Inside">
         <div className="flex">
-          <ProjectPicker none="No other project" side="bottom" value={parentId} onPick={setParentId} />
+          <ProjectPicker projects={known} none="No other project" side="bottom" value={parentId} onPick={setParentId} />
         </div>
       </FieldGroup>
       {zones.length > 1 && parentId === null && (

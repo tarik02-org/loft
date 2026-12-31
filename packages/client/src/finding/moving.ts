@@ -5,7 +5,7 @@ import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useState } from "react";
 
 import { keptInWords, listed } from "#/projects/keptInWords.ts";
-import { useProjects } from "#/queries/lists.ts";
+import { useProjects, useProjectsToPick } from "#/queries/lists.ts";
 import { useMovePreviews, useMoveProjects } from "#/queries/projects.ts";
 
 /**
@@ -25,13 +25,16 @@ export function useMoving(moved: ReadonlyArray<Project.Project>, wanted?: Projec
   const target = to?.parentId;
   const move = useMoveProjects(ids);
   const previews = useMovePreviews(ids, target ?? null, target !== undefined);
+  const known = useProjectsToPick();
   const inside = new Set([...ids, ...ids.flatMap((id) => insideOf(projects, id).map((one) => one.id))]);
   const refused = previews.find(({ data }) => (data?.problem ?? null) !== null)?.data?.problem ?? null;
   return {
-    title: `Move ${moved.length === 1 ? `“${first?.name}”` : `${moved.length} projects`} into…`,
+    title: `Move ${moved.length === 1 ? `“${first?.name}”` : `${moved.length} rows`} into a project`,
     isAtTheTop: parentId === null,
-    /** Those that they can go into. */
-    offered: projects.filter((one) => one.id !== parentId && !inside.has(one.id)),
+    /** Those that they can go into, with a thread that they were dropped on. */
+    offered: [...projects.filter((one) => one.id === wanted && !known.includes(one)), ...known].filter(
+      (one) => one.id !== parentId && !inside.has(one.id),
+    ),
     /** What is chosen. */
     target,
     /** That of a new one, which is made for them there. */
