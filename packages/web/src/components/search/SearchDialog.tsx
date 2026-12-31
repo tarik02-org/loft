@@ -363,7 +363,7 @@ function Search({ entries, commands, isForCommands, onClose }: SearchProps) {
           id={listId}
           role="listbox"
           aria-label="Results"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-2"
         >
           {isToDo
             ? groupsOf(found.commands.map(({ command }) => command)).map(({ title, commands: own }) => (

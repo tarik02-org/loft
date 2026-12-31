@@ -62,7 +62,10 @@ export function CitationFields({ ref, citations, fresh, onComment, onRemove, onL
   }, [freshThere]);
 
   return citations.length === 0 ? null : (
-    <ul aria-label="Citations" className="mt-2 grid max-h-[min(14rem,30cqh)] gap-3 overflow-y-auto overscroll-contain">
+    <ul
+      aria-label="Citations"
+      className="mt-2 grid max-h-[min(14rem,30cqh)] gap-3 overflow-y-auto overscroll-y-contain"
+    >
       {citations.map(({ key, label, comment, draw }, index) => (
         <li key={key} className="relative min-w-0 pe-9">
           {draw(

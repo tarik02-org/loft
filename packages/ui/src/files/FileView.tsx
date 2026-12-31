@@ -76,7 +76,7 @@ function Picture({ url, name }: { readonly url: string; readonly name: string })
     },
   );
   return (
-    <div ref={frame} className="grid min-h-0 flex-1 place-items-center-safe overflow-auto overscroll-contain p-4">
+    <div ref={frame} className="grid min-h-0 flex-1 place-items-center-safe overflow-auto overscroll-y-contain p-4">
       <img
         ref={picture}
         src={url}
@@ -104,7 +104,10 @@ export function FileView({ path, content, kept, wrap = true, marked, handle }: F
           // The keys scroll what has the focus.
           tabIndex={-1}
           {...(handle === undefined ? {} : { handle })}
-          className="min-h-0 flex-1 cursor-text overflow-auto overscroll-contain px-3 py-2 font-mono text-(length:--font-size-code,var(--text-xs)) leading-relaxed outline-none"
+          className={cn(
+            "min-h-0 flex-1 cursor-text overflow-auto overscroll-y-contain px-3 py-2 font-mono text-(length:--font-size-code,var(--text-xs)) leading-relaxed outline-none",
+            !wrap && "overscroll-x-contain",
+          )}
         >
           <CodeLines code={content.code} path={path}>
             {(lines) => (

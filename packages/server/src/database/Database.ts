@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
+import { postgresOptions } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
 import { isOwnBuild } from "@loft/domain/Update";
 
@@ -45,6 +46,8 @@ import QueuedMachines from "./migrations/0023_QueuedMachines.ts";
 import Tags from "./migrations/0024_Tags.ts";
 import ViewOfThreads from "./migrations/0025_ViewOfThreads.ts";
 import ModelSpeed from "./migrations/0026_ModelSpeed.ts";
+import MakingRoom from "./migrations/0027_MakingRoom.ts";
+import SealedCalls from "./migrations/0028_SealedCalls.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -73,6 +76,8 @@ export const migrations = {
   "0024_Tags": Tags,
   "0025_ViewOfThreads": ViewOfThreads,
   "0026_ModelSpeed": ModelSpeed,
+  "0027_MakingRoom": MakingRoom,
+  "0028_SealedCalls": SealedCalls,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
@@ -149,7 +154,7 @@ export const DatabaseLive = Layer.unwrap(
             PgliteClient.layer({ dataDir: `${dataDir}/pglite`, startParams: START_PARAMS }),
           ),
         ),
-      onSome: (value) => migrated(PgClient.layer({ url: value })),
+      onSome: (value) => migrated(PgClient.layer(postgresOptions(value))),
     });
   }),
 );

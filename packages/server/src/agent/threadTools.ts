@@ -116,7 +116,7 @@ const SOURCES = [
   alone("all", ({ thread }) => makeCreateTool(thread.id, thread.projectId)),
   alone("all", ({ thread }) => makeChangeTool(thread.id, thread.projectId)),
   // A subagent asks the agent that it works for, by what it answers.
-  alone("main", ({ thread }) => makeAskPerson(thread)),
+  alone("main", ({ thread, images }) => makeAskPerson(thread, images)),
   // What a subagent shows is in a thread that nobody looks at.
   alone("main", ({ thread }) => makeShowCredentials(thread)),
   source("main", ({ thread }) =>

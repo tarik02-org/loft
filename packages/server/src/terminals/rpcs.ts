@@ -41,6 +41,8 @@ export const terminalRpcs = TerminalRpcs.toLayer(
           ? yield* open(at, folder)
           : yield* new NotFound({ entity: "Folder", id: folderId });
       }),
+      "terminals.openAlone": ({ environmentId }) => Effect.flatMap(environment(environmentId), store.openAlone),
+      "terminals.closeAlone": ({ environmentId }) => store.closeAlone(environmentId),
       "terminals.close": ({ terminalId }) => store.close(terminalId),
     });
   }),

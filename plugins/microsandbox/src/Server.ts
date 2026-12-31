@@ -1,4 +1,5 @@
 import { PluginId } from "@loft/domain/Plugin";
+import { SaidRoom } from "@loft/domain/Room";
 import { MostSize, ProviderId } from "@loft/domain/Template";
 import type { Variables } from "@loft/domain/ownTls";
 import * as Schema from "effect/Schema";
@@ -41,6 +42,8 @@ export const Server = Schema.Struct({
   system: Schema.NullOr(Schema.String),
   /** What a person lets all of them have together, and what it goes by where they have said nothing; `null` for one that has no such limits. */
   together: Schema.NullOr(Schema.Struct({ said: Together, usual: Together })),
+  /** What a person says of how much of its disk stays free. */
+  room: SaidRoom,
 });
 export type Server = typeof Server.Type;
 

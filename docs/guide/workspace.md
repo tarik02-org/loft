@@ -6,6 +6,8 @@ Everything about a project opens in tabs around its threads. Each project rememb
 
 ## The sidebar
 
+The **Back** and **Forward** arrows follow the history of this window. In the desktop app you can also swipe sideways with two fingers on a trackpad. An arrow fills as you swipe. Stop before it fills to stay where you are. Over a wide table or long lines of code, the same gesture scrolls the text instead.
+
 At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues** and **Environments** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you on a page.
 
 **Drag a page** to where you want it, also over **Show more** to put it behind that or bring it out. If you hold it there, **Show more** unfolds until you let go.
@@ -21,6 +23,7 @@ A row's mark tells you what's going on in it:
 | Mark                | Means                                                   |
 | ------------------- | ------------------------------------------------------- |
 | Amber question mark | it needs you: an agent waits for your answer, or failed |
+| Red spinner         | the last turn failed while a subagent is still working  |
 | Spinner             | an agent is working                                     |
 | Colored dot         | an agent finished, and you haven't looked               |
 | Gray hourglass      | it waits for something and continues by itself          |

@@ -90,7 +90,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           yield* Effect.sync(() => workshop.waiting.size).pipe(waitUntil("the call after it", (size) => size === 1));
           // The journal of the script, and what its calls answered, are still there.
           expect(yield* tablesWith(CLIENT.secret)).toEqual([]);
-          expect(yield* tablesWith("Client secret: ")).toEqual(expect.arrayContaining(["mcp_calls", "script_calls"]));
+          expect(yield* tablesWith("Client secret: ")).toEqual([]);
           return started;
         }),
       );

@@ -67,7 +67,8 @@ export const Told = Schema.Struct({
   id: Schema.String,
   /** As `Pushed` has it. */
   tag: Schema.String,
-  threadId: ThreadId,
+  /** Nothing where it is of none. */
+  threadId: Schema.NullOr(ThreadId),
   kind: NotificationKind,
   title: Schema.String,
   body: Schema.String,

@@ -2,6 +2,8 @@
 
 A project keeps related work together: threads, files, tabs, environments and settings. In the sidebar it is one row, and you find its threads [inside it](workspace.md#the-threads-of-a-project).
 
+On **Projects**, search by project or thread name, or filter by status or zone. To act on several projects, click the circle over a folder, hold a row on a phone, or press Space on a row. Then choose the others. **Select all** takes only the visible rows.
+
 ## Create a project
 
 You rarely have to. A new thread has files and settings of its own, and is only called a thread. Begin a second one beside it, and the two are a project, which shares them. To begin work with its own files inside a project, use **In …** under the message: choose one, or type a new name. It's then a row below that project.

@@ -91,24 +91,6 @@ export const scriptJournalContract = <E>(where: Layer.Layer<ScriptJournal | Scri
       }),
     );
 
-    it.effect("hides something in all that there is of one script, and in no other", () =>
-      Effect.gen(function* () {
-        const { journal, id } = yield* script;
-        const beside = { ...id, callId: CallId.make("beside") };
-        for (const one of [id, beside]) {
-          yield* journal.open(one, START);
-          yield* journal.made(one, [madeCall(1, "pearl"), madeCall(2, "pearl")]);
-          yield* journal.answered(one, [answerOf(1, "pearl")], 0);
-        }
-        yield* journal.hide(id, (value) => (value === "pearl" ? "***" : value));
-        const [hidden, other] = [yield* journal.find(id), yield* journal.find(beside)];
-        expect(hidden).toMatchObject({ made: [{ input: "***" }, { input: "***" }], answers: [answerOf(1, "***")] });
-        // One that had no answer has none now either.
-        expect(hidden?.answers).toHaveLength(1);
-        expect(other).toMatchObject({ made: [{ input: "pearl" }, { input: "pearl" }], answers: [{ value: "pearl" }] });
-      }),
-    );
-
     it.effect("forgets a script with its calls", () =>
       Effect.gen(function* () {
         const { journal, id } = yield* script;

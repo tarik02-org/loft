@@ -117,7 +117,7 @@ const toldOfRules = Told.addMade(
         : rulesTold(
             all.map(({ id, name, serviceName }) => ({
               name: `${name} (${serviceName})`,
-              url: UrlPath.make`${UrlPath.raw(home)}/?settings=${id.slice(0, id.indexOf(":"))}&row=${id}`,
+              url: UrlPath.make`${UrlPath.raw(home)}/connections?bot=${id}`,
             })),
           );
     }),

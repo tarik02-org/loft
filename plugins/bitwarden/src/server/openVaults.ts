@@ -22,7 +22,7 @@ import type { VaultTable } from "./vaultTable.ts";
 /** The program takes some 200 MB, so it goes when nobody has asked for a while. It is back in two seconds. */
 const RESTS_AFTER = Duration.minutes(10);
 
-const lockedWords = ({ name }: Vault) => `${name} is locked. Unlock it in Settings → Passwords.`;
+const lockedWords = ({ name }: Vault) => `${name} is locked. Unlock it in Connections → Passwords.`;
 
 /** Bitwarden's program, once for each vault that somebody asks something of, and the folders that it keeps them in. */
 export const makeOpenVaults = Effect.fn("makeOpenVaults")(function* (table: VaultTable) {

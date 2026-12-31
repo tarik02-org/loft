@@ -133,6 +133,7 @@ const STATES: Readonly<Record<Mark, State>> = {
   needsYou: "needsYou",
   asks: "asks",
   failed: "failed",
+  failedRunning: "failed",
   hasFailed: "failed",
   running: "works",
   awaits: "awaits",
@@ -142,6 +143,8 @@ const STATES: Readonly<Record<Mark, State>> = {
 interface CardAsked {
   readonly thread: Thread.Thread;
   readonly mark: Mark | undefined;
+  /** Whether a subagent below it is still running. */
+  readonly worksBelow?: boolean;
   /** The open ones of the thread and of its subagents. */
   readonly requests: ReadonlyArray<Request>;
   readonly awaited: ReadonlyArray<WaitsFor>;
@@ -172,7 +175,7 @@ function worksWords(card: ThreadCard | undefined, now: number): string {
 }
 
 /** What the card says of a thread, first with what the lists know, and then with the rest. */
-export function cardIn({ thread, mark, requests, awaited, card, actions, now }: CardAsked): Says {
+export function cardIn({ thread, mark, worksBelow = false, requests, awaited, card, actions, now }: CardAsked): Says {
   const state = mark === undefined ? "rests" : STATES[mark];
   const said: Next = {
     _tag: "Said",
@@ -193,7 +196,7 @@ export function cardIn({ thread, mark, requests, awaited, card, actions, now }: 
     case "failed":
       return {
         state,
-        says: MARK_WORDS.failed,
+        says: mark === "failedRunning" || worksBelow ? MARK_WORDS.failedRunning : MARK_WORDS.failed,
         // One that was asked for may have said something since.
         next: { _tag: "Failed", why: card?.said?.isError === true ? card.said.text : undefined },
       };
@@ -376,6 +379,7 @@ export function useCardOfThread(
   const standing = standingOf(threads, requests, waits);
   const own = markOfThread(standing, thread, isOpen);
   const subagents = below(standing.subagents, thread.id);
+  const worksBelow = subagents.some(({ state }) => state === "running");
   // A subagent that needs the person holds up the thread that it works for.
   const asking = [thread, ...subagents].find(({ id }) => standing.waiting.includes(id));
   const mark = asking === undefined ? own : "needsYou";
@@ -384,6 +388,7 @@ export function useCardOfThread(
     ...cardIn({
       thread,
       mark,
+      worksBelow,
       requests: requests.filter(({ threadId }) => threadId === about.id),
       awaited: standing.awaited[thread.id] ?? [],
       card,
@@ -391,6 +396,7 @@ export function useCardOfThread(
       now,
     }),
     mark,
+    worksBelow,
     awaited: standing.awaited[thread.id] ?? [],
     /** Where the person sees all of it: a subagent that asks has a page of its own. */
     leadsTo: about.id,
@@ -427,13 +433,17 @@ export function useCardOfProject(project: Project) {
   const within = new Set([project.id, ...insideOf(projects, project.id).map(({ id }) => id)]);
   const all = threads
     .filter(({ projectId, parent, closedAt }) => within.has(projectId) && parent === null && closedAt === null)
-    .map((thread) => ({
-      thread,
-      mark: below(standing.subagents, thread.id).some(({ id }) => standing.waiting.includes(id))
-        ? ("needsYou" as const)
-        : markOfThread(standing, thread),
-      awaited: standing.awaited[thread.id] ?? [],
-    }));
+    .map((thread) => {
+      const helpers = below(standing.subagents, thread.id);
+      return {
+        thread,
+        mark: helpers.some(({ id }) => standing.waiting.includes(id))
+          ? ("needsYou" as const)
+          : markOfThread(standing, thread),
+        worksBelow: helpers.some(({ state }) => state === "running"),
+        awaited: standing.awaited[thread.id] ?? [],
+      };
+    });
   const busy = all
     .filter(({ mark }) => mark !== undefined)
     .toSorted((one, other) => byPress({ ...one, press: one.mark }, { ...other, press: other.mark }));

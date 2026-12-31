@@ -3,11 +3,13 @@ import { PartBoundary } from "@loft/ui/Boundary";
 import { Problem } from "@loft/ui/notes";
 import { RowsHereContext, ZoneHereContext } from "@loft/plugin/host/zoneHere";
 import { useIsUsableHere } from "@loft/plugin/kit/usableHere";
+import { OpenConnectionItemContext } from "@loft/plugin/web/Connections";
 import type { Connected } from "@loft/plugin/web/Connections";
 import { OpenSource } from "@loft/ui/settingsLayout";
 import { useContext } from "react";
 import type { ComponentType } from "react";
 
+import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { ConnectionChoices } from "#/components/settings/connections/ConnectionChoices.tsx";
 import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
 import type { Service } from "#/components/settings/connections/service.ts";
@@ -49,9 +51,20 @@ export function ServicePage({ service, connected }: ServicePageProps) {
   const here = isEverywhere
     ? undefined
     : new Set(connected.filter(({ inZones }) => isUsableHere(inZones)).map(({ key }) => key));
+  const open = useContext(OpenConnectionItemContext);
+  const openSettings = useOpenSettings();
   const body = (
     <RowsHereContext value={here}>
-      <Body />
+      <OpenConnectionItemContext
+        value={
+          open ??
+          ((key) => {
+            openSettings(service.name, key);
+          })
+        }
+      >
+        <Body />
+      </OpenConnectionItemContext>
     </RowsHereContext>
   );
   return (

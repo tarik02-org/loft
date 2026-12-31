@@ -48,6 +48,8 @@ beforeAll(async () => {
         return { image: PIXEL, title: "Low water", url: "https://tides.example/low" };
       },
       servers: () => [server],
+      statuses: () => [],
+      unable: () => [],
       browsers: () => browsers,
       tabs: () =>
         browsers.flatMap(({ id }) => [

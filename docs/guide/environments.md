@@ -33,6 +33,8 @@ You can create a sandbox from a thread: press a template in the list of environm
 | **Archived** | after 3 days asleep                               | the folders its template keeps            |
 | **Deleted**  | after 30 days in the archive, or with its project | nothing                                   |
 
+**If the disk of their server is almost full**, sandboxes are archived earlier than that, [the longest unused first](../server/sandboxes.md#limits-of-a-server). The row of a sandbox says so.
+
 **If too many are awake**, or the server that runs them is away, agents are told why and wait: a line above the message field says for which sandbox. Loft wakes them one after another once there is one again, and whoever asked first comes first. You never wait behind them.
 
 When you settle a project or its last open thread, unused sandboxes [go to sleep early](../server/sandboxes.md#when-sandboxes-sleep). The next command wakes a sandbox. To keep it, choose **Keep awake** for a while or **Keep for good** in its menu. Change the times in Settings, or in its template.
@@ -73,11 +75,13 @@ Loft then changes three at a time, also when you leave the page. **Stop** keeps 
 
 After [signing in from your computer](your-computer.md#the-program-loft), `loft ssh nimbus` opens a shell in the environment `nimbus`, even in one without an SSH server.
 
-**Open in an editor…**, at files, folders and environments, opens VS Code, Cursor or Zed on your computer. The first time, you choose the editor, and Loft shows the two commands that set this up.
+**Open in an editor…**, at files, folders and environments, opens VS Code, Cursor or Zed on your computer, or gives an **SSH** command to copy for your own terminal. The first time, you choose the editor, and Loft shows the setup commands.
+
+In a sandbox's menu, **Terminal** opens a terminal tab for that sandbox directly in Loft, waking it if asleep.
 
 ## SSH hosts
 
-Servers that you only look after belong in **Settings → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
+Servers that you only look after belong in **Connections → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
 
 By default, agents can read there, and ask before every command and change. **Permissions…**, in the menu of a group, sets that for all its hosts at once.
 

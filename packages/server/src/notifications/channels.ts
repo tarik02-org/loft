@@ -1,7 +1,8 @@
 import { ask } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
-import type { Channel, ChannelId } from "@loft/domain/Notification";
+import type { Channel, ChannelId, Pushed } from "@loft/domain/Notification";
 import { NotTold } from "@loft/plugin/server/NotificationChannels";
+import type { NotificationChannel, ToNotify } from "@loft/plugin/server/NotificationChannels";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -103,6 +104,17 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
     );
   });
 
+  /** Something that is of no thread, and that nobody takes back. */
+  const tellApart = Effect.fnUntraced(function* (
+    id: ChannelId,
+    channel: Pick<NotificationChannel, "tell">,
+    { title, body, url }: Pick<ToNotify, "title" | "body" | "url">,
+  ) {
+    const one = { threadId: undefined, kind: undefined, title, body, url, isQuiet: false, before: undefined };
+    yield* within(id, channel.tell(one));
+    yield* ask(store.reachedByChannel(id));
+  });
+
   const round = Effect.gen(function* () {
     const ids = [...(yield* channelsNow).keys()];
     const claimed = yield* ask(store.claimForChannels(ids, AT_ONCE, BUSY));
@@ -135,19 +147,30 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
       if (channel === undefined) {
         return yield* new NotFound({ entity: "Plugin", id });
       }
-      yield* within(
-        id,
-        channel.tell({
-          threadId: undefined,
-          kind: undefined,
-          title: "Loft",
-          body: "Notifications work here",
-          url: home,
-          isQuiet: false,
-          before: undefined,
-        }),
-      ).pipe(Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })));
-      yield* ask(store.reachedByChannel(id));
+      yield* Effect.mapError(
+        tellApart(id, channel, { title: "Loft", body: "Notifications work here", url: home }),
+        ({ detail }) => new Rejected({ reason: "Unavailable", detail }),
+      );
+    }),
+    /** Tells it by all that are on. */
+    tell: Effect.fn("Notifications.tellChannels")(function* ({
+      path,
+      ...said
+    }: Pick<Pushed, "title" | "body" | "path">) {
+      const channels = yield* channelsNow;
+      yield* Effect.forEach(
+        yield* ask(store.channels),
+        ({ id }) => {
+          const channel = channels.get(id);
+          return channel === undefined
+            ? Effect.void
+            : Effect.ignore(tellApart(id, channel, { ...said, url: `${home}${path}` }), {
+                log: "Warn",
+                message: "A channel did not take a notification",
+              });
+        },
+        { concurrency: AT_ONCE, discard: true },
+      );
     }),
     work: keepLooking({
       round,

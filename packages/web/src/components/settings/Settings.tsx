@@ -16,22 +16,12 @@ import { offerOf } from "@loft/client/commands/offers";
 import { useZones } from "@loft/client/queries/lists";
 import { ProjectDialogs } from "#/components/projects/ProjectDialogs.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
-import { FirstConnected } from "#/components/settings/connections/FirstConnected.tsx";
 import { RowElsewhere } from "#/components/settings/RowElsewhere.tsx";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { bringKeyboard } from "@loft/ui/standIn";
 import { bringsKeyboard } from "@loft/ui/useIsPhone";
-import {
-  ALL_CONNECTIONS,
-  allPages,
-  hasPlaces,
-  isSameEverywhere,
-  ofPhone,
-  pageFor,
-  TO_COME,
-  settingsPages,
-} from "#/components/settings/pages.ts";
+import { hasPlaces, isSameEverywhere, ofPhone, pageFor, TO_COME, settingsPages } from "#/components/settings/pages.ts";
 import {
   ALL_SETTINGS,
   EVERYWHERE,
@@ -95,12 +85,9 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
       onClose={onClose}
       groups={pages.groups}
       page={page}
-      searchedPages={[...allPages(pages), ...elsewhere(contributed)]}
+      searchedPages={[...pages.pages, ...elsewhere(contributed)]}
       current={isToCome ? section : (page.under?.name ?? page.name)}
     >
-      {section === ALL_CONNECTIONS && shownRow === undefined && (
-        <FirstConnected of={page.name} pages={pages.connections} />
-      )}
       {isFormer && shownRow !== undefined && <RowElsewhere of={page.name} row={shownRow} />}
     </SettingsWindow>
   );

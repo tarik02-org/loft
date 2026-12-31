@@ -1,6 +1,6 @@
 import type { Proof } from "@loft/domain/Auth";
 import type { UpdatableId } from "@loft/domain/Updatable";
-import type { UpdateMode } from "@loft/domain/Update";
+import type { RestartMode, UpdateMode } from "@loft/domain/Update";
 import { ask } from "@loft/plugin/host/ask";
 import { useQuery } from "@tanstack/react-query";
 import * as Duration from "effect/Duration";
@@ -54,7 +54,10 @@ export const useSayOfUpdates = () =>
   });
 
 export const useRestartServer = () =>
-  useChange((server: string) => loft["updates.restart"]({ server }), { reads: READS, scope: "update" });
+  useChange((request: { readonly server: string; readonly mode: RestartMode }) => loft["updates.restart"](request), {
+    reads: READS,
+    scope: "update",
+  });
 
 export const useGoBack = () =>
   useChange(() => loft["updates.goBack"](), { reads: [KEYS.updateState], scope: "update" });

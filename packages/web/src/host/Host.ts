@@ -65,6 +65,8 @@ export interface Host {
   readonly canSkipHidden: boolean;
   /** Whether only a service worker can open the app while the server is away. */
   readonly needsWorker: boolean;
+  /** Whether the page itself turns two-finger horizontal trackpad swipes into history navigation. */
+  readonly swipesHistory: boolean;
   /** Where no push service brings them. It is nothing in a shell that has none yet. */
   readonly notifier: Notifier | undefined;
   /** Only the shell has one. */

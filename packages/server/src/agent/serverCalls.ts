@@ -253,7 +253,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     const { text } = problemOf(server, needed);
     if (needed.reason === "Forbidden" || server.signIn._tag === "Credential") {
       return yield* Tool.failed(
-        `The call to ${name} was not made. ${text} Tell the person, who can change how Loft signs in to it in Settings, under MCP.`,
+        `The call to ${name} was not made. ${text} Tell the person, who can change how Loft signs in to it in Connections, under MCP.`,
       );
     }
     const answer = yield* requests.ask({
@@ -331,7 +331,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
           waitsAgain?.();
           if (isOwn) {
             return yield* Tool.failed(
-              `The call to ${name} was not made. ${problemOf(server, step.needed).text} Connect it again with a \`credential\`, or ask the person to add it in Settings, under MCP, where they can sign in on its page.`,
+              `The call to ${name} was not made. ${problemOf(server, step.needed).text} Connect it again with a \`credential\`, or ask the person to add it in Connections, under MCP, where they can sign in on its page.`,
             );
           }
           yield* signIn(server, step.needed, called ?? target, { callId, key: `mcp-sign-in:${signIns}` });

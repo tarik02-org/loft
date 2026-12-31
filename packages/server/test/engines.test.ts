@@ -18,6 +18,7 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
+import { oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import { afterEach, describe, expect, layer } from "@effect/vitest";
 import { databaseNow, now } from "@loft/database/time";
 
@@ -51,6 +52,7 @@ const pluginOf = (id: keyof typeof stores, options: Pick<SimpleOptions, "keeps" 
   });
 /** So many times its sessions are not opened. */
 let failures = 0;
+let failureCause: Error = new Error("not now");
 const steady = makeSimpleEngine({ id: "shaky", store: new Map() });
 const shaky = ServerPlugin.make({
   id: "shaky",
@@ -65,7 +67,7 @@ const shaky = ServerPlugin.make({
             return steady.open(options);
           }
           failures -= 1;
-          return Effect.fail(new EngineFailed({ operation: "open", cause: new Error("not now") }));
+          return Effect.fail(new EngineFailed({ operation: "open", cause: failureCause }));
         }),
     }),
   ),
@@ -82,6 +84,8 @@ const plugins = [
 
 afterEach(() => {
   loseDatabase(false);
+  failures = 0;
+  failureCause = new Error("not now");
 });
 
 const PI = { engine: EngineId.make("pi"), model: ModelId.make("demo/echo") };
@@ -593,6 +597,20 @@ layer(
         const stopped = tagsOf(yield* itemsOf(id));
         const items = yield* say(id, "and now");
         expect(stopped).toEqual([]);
+        expect(items.at(-1)?.content._tag).toBe("Assistant");
+      }),
+    ),
+  );
+
+  it.effect("gives up instead of staying running when opening a session hits a database protocol error", () =>
+    onServer(
+      Effect.gen(function* () {
+        failures = 4;
+        failureCause = yield* oversizedRowError;
+        const id = yield* threadOn(SHAKY);
+        expect((yield* (yield* Threads).get(id)).state).toBe("failed");
+        expect(tagsOf(yield* itemsOf(id))).toEqual(["Failure"]);
+        const items = yield* say(id, "again");
         expect(items.at(-1)?.content._tag).toBe("Assistant");
       }),
     ),

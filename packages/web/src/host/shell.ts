@@ -78,6 +78,8 @@ export const makeShell = (bridge: ShellBridge): Host => ({
   canSkipHidden: !/\bElectron\/4[56]\./.test(navigator.userAgent),
   // It has a page of its own for that, which also tells of a certificate that is not valid. A worker would hide it.
   needsWorker: false,
+  // Electron has no built-in two-finger overscroll swiper; default on for older shells, respect macOS setting when given.
+  swipesHistory: bridge.swipesHistory ?? true,
   notifier: notifierOf(bridge),
   computer: computerOf(bridge),
   desktop: desktopOf(bridge),

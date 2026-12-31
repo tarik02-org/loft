@@ -467,7 +467,7 @@ export function Composer({
             isLine
               ? "order-1 min-w-0 py-2 ps-1 [&_.message-editor]:min-h-0 cramped:[&_.message-editor]:max-h-24"
               : isPage
-                ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-3 text-lg [&_.message-editor]:max-h-none"
+                ? "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-1 pb-3 text-lg [&_.message-editor]:max-h-none"
                 : isFloating
                   ? "px-3.5 pt-3 pb-1 [&_.message-editor]:min-h-7"
                   : "px-4 pt-4 pb-2",

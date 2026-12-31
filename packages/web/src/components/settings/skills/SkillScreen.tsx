@@ -100,7 +100,7 @@ export function SkillScreen({ one, offer, ticks, naming, onTick, onBack }: Skill
 }
 
 const TICK = "flex h-full cursor-pointer items-center gap-2.5 px-2 text-base";
-const ABOUT = "grid content-start gap-3 overflow-y-auto overscroll-contain px-6 pt-1 pb-3 text-sm";
+const ABOUT = "grid content-start gap-3 overflow-y-auto overscroll-y-contain px-6 pt-1 pb-3 text-sm";
 
 interface TakenProps {
   readonly skill: Skill;

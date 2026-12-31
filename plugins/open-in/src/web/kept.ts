@@ -36,7 +36,7 @@ export function keep(kept: Kept): void {
   }
 }
 /** Says for one environment how this computer reaches it: without a way by `loft ssh`. */
-export function keepWay(editor: EditorId, environmentId: string, way: Way | undefined): void {
+export function keepWay(editor: EditorId | null, environmentId: string, way: Way | undefined): void {
   const { [environmentId]: _, ...others } = keptNow().ways;
   keep({ editor, ways: way === undefined ? others : { ...others, [environmentId]: way } });
 }

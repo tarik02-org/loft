@@ -11,7 +11,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
-| `Connections`                                                       | an account or server, under **Connections** in Settings                  |
+| `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
 
@@ -185,7 +185,7 @@ Without them, an item shows its plain text and a call the name of its tool.
 | `push`, `pull`, `service`                  | changes something in another service                     |
 | `loft`, `wait`, `server`                   | is about Loft itself, waits, or calls an MCP server      |
 
-For a tool whose `code` is JavaScript, `scripts` maps its name to a function of the call. The strings it returns appear as badges above the code, as the tab and browser do for Aperture.
+For a tool whose `code` is JavaScript, `scripts` maps its name to a function of the call. The strings it returns appear as badges above the code, as the tab and browser do for Aperture. For other tools that need a view of their own when opened, add a `Looks` entry with `of: "call"` mapping tool names to React components.
 
 If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 

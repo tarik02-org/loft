@@ -4,7 +4,7 @@ Loft shows changes, pull requests and issues beside the thread that works on the
 
 ## Connect an account
 
-Add GitHub, GitLab or Atlassian in **Settings → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
+Add GitHub, GitLab or Atlassian in **Connections → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
 
 The account belongs to [zones](projects.md#zones), so your work account isn't used for private projects. Agents work with it, but don't see its token.
 

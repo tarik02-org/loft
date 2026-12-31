@@ -1,7 +1,7 @@
-import { canUpdate, describeMachine, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
+import { canUpdate, describeMachine, isAwake, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
 import { useLinksTo } from "@loft/client/queries/files";
 import { useRemoveMachine, useSleepTimes, useUpdateMachine } from "@loft/client/queries/machines";
-import { useEnvironmentProviders, useEnvironments } from "@loft/client/queries/lists";
+import { useEnvironmentProviders, useEnvironments, useProjects } from "@loft/client/queries/lists";
 import { useEnvironment, useTemplateUpdate } from "@loft/client/queries/together";
 import { snoozeOptions } from "@loft/client/waking/snooze";
 import type { Machine, UpdateMachine } from "@loft/domain/Machine";
@@ -11,6 +11,7 @@ import type { MenuEntry, Opening } from "@loft/ui/ContextMenu";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { useNow } from "@loft/ui/useNow";
 import { wakeTime } from "@loft/utils/wallClock";
+import { useNavigate } from "@tanstack/react-router";
 import {
   AlarmClockIcon,
   ArchiveIcon,
@@ -19,14 +20,42 @@ import {
   PinIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
+  SquareTerminalIcon,
   SunIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
+import { ProjectContext } from "#/components/dock/DockContext.tsx";
 import { RenewDialog } from "#/components/environments/RenewDialog.tsx";
 import { SizeDialog } from "#/components/environments/SizeDialog.tsx";
+
+/** Opens a terminal tab for a sandbox: inside its project's dock when it has one, or as a page of its own. */
+export function useOpenSandboxTerminal() {
+  const project = useContext(ProjectContext);
+  const projects = useProjects();
+  const navigate = useNavigate();
+  return (machine: Machine) => {
+    const { environmentId, projectId } = machine;
+    // Always route through the persistent project dock so unmounting a transient menu (like EnvironmentNotices) cannot drop the opened tab.
+    const targetProjectId =
+      project !== undefined && (projectId === project.id || project.environmentIds.includes(environmentId))
+        ? project.id
+        : projectId !== null && projects.some(({ id }) => id === projectId)
+          ? projectId
+          : undefined;
+    if (targetProjectId !== undefined) {
+      void navigate({
+        to: "/projects/$projectId",
+        params: { projectId: targetProjectId },
+        search: { terminal: environmentId },
+      });
+      return;
+    }
+    void navigate({ to: "/sandboxes/$environmentId/terminal", params: { environmentId } });
+  };
+}
 
 type EnvironmentMenuProps = Opening & {
   readonly machine: Machine;
@@ -47,6 +76,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   const { name } = useEnvironment(environmentId);
   const environment = useEnvironments().find(({ id }) => id === environmentId);
   const placeEntries = usePlaceEntries();
+  const openTerminal = useOpenSandboxTerminal();
   const now = useNow();
   const update = useUpdateMachine();
   const change = (wanted: UpdateMachine) => {
@@ -128,6 +158,14 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
       icon: SlidersHorizontalIcon,
       onSelect: () => {
         setResizing(true);
+      },
+    },
+    ways.canTerminal && {
+      label: "Terminal",
+      icon: SquareTerminalIcon,
+      ...(!isAwake(machine) && wanted !== "hot" ? { detail: "Wakes it up" } : {}),
+      onSelect: () => {
+        openTerminal(machine);
       },
     },
     ...(environment === undefined ? [] : placeEntries({ environment })),

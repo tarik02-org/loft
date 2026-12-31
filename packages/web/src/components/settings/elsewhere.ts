@@ -1,6 +1,6 @@
 import { sandboxesPage } from "#/components/environments/Sandboxes.tsx";
 import { byItselfPage, projectsPage } from "#/components/projects/ProjectsPage.tsx";
-import { alone, environments, pageOf, pagesOfPlugins } from "#/components/settings/pages.ts";
+import { alone, connectionPages, environments, pageOf, pagesOfPlugins } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
 import type { Contributed } from "@loft/plugin/host/contributed";
 
@@ -10,5 +10,6 @@ export const elsewhere = (contributed: ReadonlyArray<Contributed>): ReadonlyArra
   byItselfPage(contributed),
   environments(contributed),
   pageOf(alone(sandboxesPage)),
+  ...connectionPages(contributed),
   ...pagesOfPlugins(contributed),
 ];

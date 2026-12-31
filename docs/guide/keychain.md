@@ -80,7 +80,7 @@ If the service doesn't accept the address of your Loft, enter another one, such 
 
 ## Bitwarden
 
-Connect a Bitwarden or Vaultwarden account in **Settings → Passwords**, and agents can use what is in it. You need its API key and your master password, which Loft doesn't keep.
+Connect a Bitwarden or Vaultwarden account in **Connections → Passwords**, and agents can use what is in it. You need its API key and your master password, which Loft doesn't keep.
 
 - **Choose one folder or collection**, and Loft reads nothing else.
 - **It locks again** after the time you choose. If an agent needs something then, it asks you to unlock it.

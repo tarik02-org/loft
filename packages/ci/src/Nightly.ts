@@ -91,7 +91,22 @@ export const changes = Effect.fn("Nightly.changes")(function* (cwd: string) {
   return exitCode === 0 ? lines : yield* ChildProcessUtils.broken("git", exitCode);
 }, Effect.scoped);
 
-export const plan = Effect.flatMap(changes("."), (lines) => Workflow.setOutputs({ build: String(lines.length > 0) }));
+export const planIn = Effect.fn("Nightly.planIn")(function* (cwd: string) {
+  const lines = yield* changes(cwd);
+  const build = lines.length > 0;
+  const github = yield* GitHub.GitHub;
+  const hasPassed =
+    build &&
+    (yield* github
+      .hasPassedCheck(yield* Workflow.commit, "passed")
+      .pipe(Effect.catchTag("GitHubError", (error) => Effect.as(Effect.logWarning(error.message), false))));
+  yield* Workflow.setOutputs({
+    build: String(build),
+    needs_checks: String(build && !hasPassed),
+  });
+});
+
+export const plan = planIn(".");
 
 export const notes = (lines: ReadonlyArray<string>) => {
   const groups: Record<"Features" | "Fixes" | "Other", Array<string>> = { Features: [], Fixes: [], Other: [] };

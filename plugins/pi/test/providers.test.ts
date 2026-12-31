@@ -1,19 +1,22 @@
+import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { ModelId, NOTHING_KNOWN } from "@loft/domain/Model";
 import type { ModelFacts } from "@loft/domain/Model";
 import type { Protocol } from "@loft/domain/Provider";
 import { LeaseLost } from "@loft/engine/Engine";
 import type { EngineQuestion, SessionSettings, Sink, Used } from "@loft/engine/Engine";
-import { begin, makeKept } from "@loft/engine/testing/kit";
+import { begin, makeKept, settingsFor } from "@loft/engine/testing/kit";
 import { KEY, serveModelApis } from "@loft/engine/testing/modelApis";
 import { Models as OfferedModels } from "@loft/plugin/server/Models";
 import type { ProvidedModel } from "@loft/plugin/server/Models";
 import * as JsonText from "@loft/utils/JsonText";
 import { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
+import { Models } from "../src/server/models/Models.ts";
 import { ModelsLive } from "../src/server/models/ModelsLive.ts";
 import { makePiEngine } from "../src/server/plugin.ts";
 import { storagesTest } from "../src/server/storage/StoragesTest.ts";
@@ -390,5 +393,51 @@ it.live("asks for Fast on both OpenAI protocols and Ultrafast only on Responses"
       undefined,
       ...none,
     ]);
+  }),
+);
+
+it.live("runs a message queued while an earlier turn failed with a stream disconnect", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const failNow = yield* Deferred.make<void>();
+    const faux = fauxProvider();
+    const run = Effect.runPromiseWith(yield* Effect.context());
+    faux.setResponses([
+      () =>
+        run(
+          Effect.gen(function* () {
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(failNow);
+            return fauxAssistantMessage("", {
+              stopReason: "error",
+              errorMessage:
+                "stream error: stream disconnected before completion: stream closed before response.completed",
+            });
+          }),
+        ),
+      fauxAssistantMessage("answered queued"),
+    ]);
+    const model = faux.getModel();
+    const around = Layer.merge(
+      storagesTest(),
+      Layer.succeed(Models, { own: [], get: () => Effect.succeed({ model, provider: faux.provider }) }),
+    );
+    const engine = yield* Effect.provide(makePiEngine(), around);
+    const kept = makeKept();
+    const { session, submit } = yield* begin(engine, kept, {
+      settings: { ...settingsFor(ModelId.make(`${model.provider}/${model.id}`)), options: { retries: 0 } },
+    });
+    yield* submit("first turn", "m1");
+    yield* Deferred.await(started);
+    yield* submit("queued while failing", "m2");
+    yield* Deferred.succeed(failNow, undefined);
+    yield* session.settled;
+    expect(kept.once().filter((event) => event._tag === "Taken" || event._tag === "Ended")).toMatchObject([
+      { _tag: "Taken", messageId: "m1" },
+      { _tag: "Ended", state: "failed" },
+      { _tag: "Taken", messageId: "m2" },
+      { _tag: "Ended", state: "done" },
+    ]);
+    expect(kept.items().at(-1)).toMatchObject({ _tag: "Assistant", text: "answered queued" });
   }),
 );

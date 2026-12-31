@@ -276,7 +276,6 @@ it("lists the settings in groups, in the order that was agreed", () => {
   expect(settings.all.groups.map(({ title, pages }) => [title, pages.map((page) => page.title)])).toEqual([
     ["App", ["General", "Appearance", "Thread view", "Panels", "Shortcuts", "Notifications"]],
     ["Agents", ["Models", "Skills"]],
-    ["Connections", ["Coding", "Chats", "Aperture", "Passwords", "MCP", "SSH", "Other"]],
     ["Access", ["Zones", "Permissions", "Keychain", "Portal"]],
     ["Plugins", ["All plugins", "Bitwarden"]],
     ["Loft", ["Storage", "Sign-in", "Updates", "Diagnostics", "Licenses"]],
@@ -284,10 +283,19 @@ it("lists the settings in groups, in the order that was agreed", () => {
   // Pages of the app, which the search knows too.
   const inSettings = new Set(settings.all.pages.map(({ name }) => name));
   const ofApp = settings.pages.filter(({ name, under }) => !inSettings.has(name) && under === undefined);
+  expect(ofApp.slice(4, 11).map(({ title }) => title)).toEqual([
+    "Coding",
+    "Chats",
+    "Aperture",
+    "Passwords",
+    "MCP",
+    "SSH",
+    "Other",
+  ]);
   expect(ofApp.slice(0, 4).map(({ title }) => title)).toEqual(["Projects", "Automations", "Environments", "Sandboxes"]);
   expect(
     ofApp
-      .slice(4)
+      .slice(11)
       .map(({ title }) => title)
       .toSorted(),
   ).toEqual(["Contacts", "Memory", "Problems", "Usage"]);
@@ -377,16 +385,6 @@ it("leads old links to where things are now", () => {
     ["general", "part:instructions", "general"],
     ["server", undefined, "files"],
     ["server", "page:diagnostics", "diagnostics"],
-    ["connections", "page:mcp", "mcp"],
-    ["connections", "page:coding", "coding"],
-    ["connections", undefined, "coding"],
-    ["coding", undefined, "coding"],
-    ["issues", undefined, "coding"],
-    // With more than one service for chats, each has a page of its own.
-    ["slack", undefined, "slack"],
-    ["browsers", undefined, "browsers"],
-    ["aperture", undefined, "browsers"],
-    ["chat", undefined, "chats"],
   ] as const;
   expect(cut.map(([name, row]) => [name, row, settings.pageFor(settings.all, name, row).page.name])).toEqual(cut);
 });
@@ -398,7 +396,6 @@ it("leads to the page of a plugin by its ID, also where it has nothing to set, a
     ["plugins", "notes", "plugin.notes"],
     ["plugin.notes", undefined, "plugin.notes"],
     ["notes", undefined, "plugin.notes"],
-    ["bitwarden", undefined, "passwords"],
     // It is there no more.
     ["plugin.gone", undefined, "plugins"],
   ] as const;
@@ -438,8 +435,7 @@ const goesTo = (name: string, row: string) => {
 
 it("finds the row of an old link on the page that has it now", () => {
   expect(goesTo("access", "zone")).toBeUndefined();
-  expect(goesTo("connections", "tracker")).toBe("mcp");
-  expect(goesTo("coding", "account")).toBe("stays");
+
   expect(goesTo("server", "part:tokens")).toBe("security");
   expect(goesTo("zones", "zone")).toBe("stays");
 });
@@ -459,6 +455,26 @@ it("has a place for each name that a link may have", () => {
 it("leads links to what was a setting once to its page of the app", () => {
   const projects = [{ id: ProjectId.make("project") }];
   const movedTo = (section: string, row?: string) => settings.movedTo(section, row, projects, contributed);
+  for (const [name, row, section] of [
+    ["connections", "page:mcp", "mcp"],
+    ["connections", "page:coding", "coding"],
+    ["connections", undefined, undefined],
+    ["coding", undefined, "coding"],
+    ["issues", undefined, "coding"],
+    // With more than one service for chats, each has a page of its own.
+    ["slack", undefined, "slack"],
+    ["browsers", undefined, "browsers"],
+    ["aperture", undefined, "browsers"],
+    ["chat", undefined, "chats"],
+    ["bitwarden", undefined, "passwords"],
+  ] as const) {
+    expect(movedTo(name, row)).toEqual({ to: "/connections", search: { section } });
+  }
+  expect(movedTo("connections", "tracker")).toEqual({ to: "/connections", search: { row: "tracker" } });
+  expect(movedTo("telegram", "telegram:7")).toEqual({
+    to: "/connections",
+    search: { section: "telegram", row: "telegram:7" },
+  });
   expect(movedTo("environments", "env")).toEqual({ to: "/environments", search: { row: "env" } });
   expect(movedTo("sandboxes", "env")).toEqual({ to: "/sandboxes", search: { row: "env" } });
   expect(movedTo("templates")).toEqual({ to: "/environments", search: { row: "page:templates" } });

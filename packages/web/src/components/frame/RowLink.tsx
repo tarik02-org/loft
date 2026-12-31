@@ -42,13 +42,15 @@ function Counted({ rows, children }: WaitingInProps): ReactNode {
     return children(undefined);
   }
   const { plugin, Count } = first;
-  if (plugin === undefined || Count === undefined) {
+  if (Count === undefined) {
     return <Counted rows={rest}>{children}</Counted>;
   }
   const withRest = (count: number | undefined) => (
     <Counted rows={rest}>{(others) => children(count === undefined ? others : count + (others ?? 0))}</Counted>
   );
-  return (
+  return plugin === undefined ? (
+    <Count>{withRest}</Count>
+  ) : (
     <PluginBoundary plugin={plugin} instead={withRest(undefined)}>
       <Count>{withRest}</Count>
     </PluginBoundary>

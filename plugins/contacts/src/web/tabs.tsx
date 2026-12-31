@@ -35,7 +35,7 @@ export const makeTabs = (inContacts: In) => {
   const person = makeTab(PERSON_TAB, {
     render: ({ params: { contactId }, become }) =>
       inContacts(
-        <div className="h-full overflow-y-auto overscroll-contain bg-background p-4">
+        <div className="h-full overflow-y-auto overscroll-y-contain bg-background p-4">
           <Person
             key={contactId}
             contactId={contactId}

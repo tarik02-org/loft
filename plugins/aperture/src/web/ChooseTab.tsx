@@ -79,7 +79,7 @@ export function ChooseTab({ project, shown, onChosen }: ChooseTabProps) {
     );
   }
   return (
-    <div className="flex size-full flex-col overflow-y-auto overscroll-contain bg-background p-6">
+    <div className="flex size-full flex-col overflow-y-auto overscroll-y-contain bg-background p-6">
       <div className="m-auto grid w-full max-w-md gap-4">
         <div className="flex items-center gap-2">
           <Button

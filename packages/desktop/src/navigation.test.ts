@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Server } from "./address.ts";
 import { Tell } from "./contract.ts";
 import { isOf } from "./hearing.ts";
-import { destinationOf, isApp, isPermitted, isSignInPage } from "./navigation.ts";
+import { appCommandStep, destinationOf, isApp, isPermitted, isSignInPage, swipeStep } from "./navigation.ts";
 
 const SERVER = Server.make("https://loft.example.com");
 
@@ -95,5 +95,22 @@ describe("what a page tells the shell", () => {
     }
     expect(Tell.decode({ _tag: "Mode", mode: "dark" })).toEqual(Option.some({ _tag: "Mode", mode: "dark" }));
     expect(Tell.decode({ _tag: "Unread", count: 3 })).toEqual(Option.some({ _tag: "Unread", count: 3 }));
+  });
+});
+
+describe("window navigation gestures and commands", () => {
+  it("maps macOS swipe directions to history steps", () => {
+    expect(swipeStep("left")).toBe("back");
+    expect(swipeStep("right")).toBe("forward");
+    expect(swipeStep("up")).toBeUndefined();
+    expect(swipeStep("down")).toBeUndefined();
+    expect(swipeStep("")).toBeUndefined();
+  });
+
+  it("maps Windows and Linux app-commands to history steps", () => {
+    expect(appCommandStep("browser-backward")).toBe("back");
+    expect(appCommandStep("browser-forward")).toBe("forward");
+    expect(appCommandStep("browser-refresh")).toBeUndefined();
+    expect(appCommandStep("")).toBeUndefined();
   });
 });

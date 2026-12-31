@@ -12,7 +12,6 @@ import { cn } from "@loft/ui/utils";
 import { ChevronLeftIcon, XIcon } from "lucide-react";
 
 import { useGoBack } from "#/components/phone/BackButton.tsx";
-import { AddTo } from "#/components/settings/connections/AddTo.tsx";
 import { PlacePicker } from "#/components/settings/PlacePicker.tsx";
 import { hasPlaces } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
@@ -110,7 +109,7 @@ interface PageHeadProps {
 
 /** Over a page: where it is, the way back, and what adds to it. */
 export function PageHead({ page, place, isSearching, project, actions }: PageHeadProps) {
-  const { name, title, services, under } = page;
+  const { title, under } = page;
   const zones = useZones();
   return (
     <header
@@ -135,9 +134,6 @@ export function PageHead({ page, place, isSearching, project, actions }: PageHea
         </>
       )}
       <DialogPrimitive.Title className="flex-1 truncate">{isSearching ? "Search" : title}</DialogPrimitive.Title>
-      {!isSearching && services !== undefined && (
-        <AddTo key={name} services={services} hasChoices={under === undefined} />
-      )}
       {!isSearching && hasPlaces(page, zones.length) && <PlacePicker of={place} />}
       {actions}
       <Close />

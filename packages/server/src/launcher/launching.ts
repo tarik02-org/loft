@@ -1,3 +1,4 @@
+import * as Config from "effect/Config";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import { isOwnBuild } from "@loft/domain/Update";
-import { BESIDE, FromServer, GiveOver, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
+import { BESIDE, FromServer, GiveOver, HARD_RESTARTABLE, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
 import { BESIDE_ANOTHER, TO_CLOSE } from "../stopPatience.ts";
 import type { Desk, Wanted } from "./desk.ts";
 import type { Version, Versions } from "./versions.ts";
@@ -17,6 +18,7 @@ import type { Version, Versions } from "./versions.ts";
 const WELL_WITHIN = Duration.minutes(2);
 /** It is on trial for this time after that: if it ends by itself, the last one that has lasted is started again. */
 const TRIED_FOR = Duration.minutes(10);
+const AFTER_TERM = Duration.seconds(10);
 
 export type Signal = "SIGINT" | "SIGKILL" | "SIGTERM";
 /** Starts a file with Node.js, and is told what it says and the code that it ends with. */
@@ -74,6 +76,8 @@ export const launching = Effect.fn("launching")(function* ({
   readonly onLasted?: (version: Version) => Effect.Effect<void>;
 }) {
   const running = new Set<Server>();
+  const canHardRestart = yield* Config.Boolean("LOFT_HARD_RESTART").pipe(Config.withDefault(false));
+  const hardRestart = yield* Deferred.make<void>();
 
   const launchOne = (version: Version, isBeside: boolean) =>
     Effect.sync((): Server => {
@@ -81,7 +85,12 @@ export const launching = Effect.fn("launching")(function* ({
       const ended = Deferred.makeUnsafe<number>();
       const { tell, kill, log } = start(
         version.file,
-        { ...version.env, [BESIDE]: String(isBeside), [RESTARTABLE]: "true" },
+        {
+          ...version.env,
+          [BESIDE]: String(isBeside),
+          [RESTARTABLE]: "true",
+          [HARD_RESTARTABLE]: String(canHardRestart),
+        },
         {
           hear: (message) => {
             if (!isFromServer(message)) {
@@ -89,6 +98,10 @@ export const launching = Effect.fn("launching")(function* ({
             }
             if (message._tag === "Well") {
               Deferred.doneUnsafe(well, Effect.void);
+            } else if (message._tag === "HardRestart") {
+              if (canHardRestart) {
+                Deferred.doneUnsafe(hardRestart, Effect.void);
+              }
             } else {
               waiting.add(message.version);
               Queue.offerUnsafe(wanted, { name: message.version, onlyIfNewer: false, from: server });
@@ -127,7 +140,7 @@ export const launching = Effect.fn("launching")(function* ({
     }
     yield* Effect.logWarning(`Loft ${server.version.name} did not end after giving over`);
     server.kill("SIGTERM");
-    if (Option.isNone(yield* Effect.timeoutOption(ended, "10 seconds"))) {
+    if (Option.isNone(yield* Effect.timeoutOption(ended, AFTER_TERM))) {
       server.kill("SIGKILL");
     }
   });
@@ -227,7 +240,10 @@ export const launching = Effect.fn("launching")(function* ({
   });
 
   const fiber = yield* Effect.forkChild(Effect.flatMap(Effect.flatMap(versions.first, launch), serve));
-  const next = yield* Effect.raceFirst(Fiber.join(fiber), Queue.take(signals));
+  const next = yield* Effect.raceFirst(
+    Fiber.join(fiber),
+    Effect.raceFirst(Queue.take(signals), Deferred.await(hardRestart)),
+  );
   if (typeof next === "number") {
     return next;
   }
@@ -244,5 +260,13 @@ export const launching = Effect.fn("launching")(function* ({
     // A computer is turned off at any time. The one before may not know the database any more that this one has converted.
     yield* versions.choose(last.version);
   }
-  return yield* stopping(next);
+  if (next !== undefined) {
+    return yield* stopping(next);
+  }
+  yield* Effect.timeoutOption(stopping("SIGTERM"), AFTER_TERM);
+  for (const server of running) {
+    server.kill("SIGKILL");
+  }
+  // NodeRuntime exits even if a server left a pipe open, and supervisors also restart on failure.
+  return 1;
 });

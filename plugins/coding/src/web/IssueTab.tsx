@@ -117,7 +117,7 @@ function IssuePage({ issue, project, shown, open, isFetching, onRefresh }: Issue
       <AnchoredScroll
         kept={kept}
         handle={scroll}
-        className="[container:item/size] min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="[container:item/size] min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
         contentClassName="grid min-h-full grid-cols-1 grid-rows-[auto_auto_1fr] @min-[44rem]/item:grid-cols-[minmax(0,1fr)_13rem] @min-[44rem]/item:grid-rows-[auto_1fr]"
       >
         <Head item={issue} titleRef={title.pageRef} editing={mayEdit ? editing : undefined} />

@@ -3,12 +3,15 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
-import { app, BaseWindow, dialog, nativeTheme, screen, WebContentsView } from "electron";
+import { app, BaseWindow, dialog, nativeTheme, screen, systemPreferences, WebContentsView } from "electron";
 import type { BaseWindowConstructorOptions, WebPreferences } from "electron";
 
 import type { ShellChosen } from "@loft/domain/Shell";
+import { NO_SWIPE_ARGUMENT } from "../channels.ts";
 import { isCrash } from "../Crash.ts";
 import type { Question } from "../leaving.ts";
+import { appCommandStep, swipeStep } from "../navigation.ts";
+import type { HistoryStep } from "../navigation.ts";
 import { ElectronWindow, WindowEvent } from "./ElectronWindow.ts";
 import type { OpenWindow, WindowOptions } from "./ElectronWindow.ts";
 import { openMenuWithAlt, showContextMenus } from "./menu.ts";
@@ -89,7 +92,12 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   const webPreferencesOf = ({ partition, preload, args = [] }: WindowOptions): WebPreferences => ({
     ...CLOSED_IN,
     partition,
-    additionalArguments: [...args],
+    additionalArguments: [
+      ...args,
+      ...(process.platform === "darwin" && !systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
+        ? [NO_SWIPE_ARGUMENT]
+        : []),
+    ],
     ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
   });
 
@@ -259,17 +267,26 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         going.add(window);
         tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
       };
-      // Only a Mac tells, and calls it by where the page comes from. Buttons of a mouse are Chromium's own.
-      const onSwipe = (_event: Electron.Event, direction: string) => {
+      const step = (way: HistoryStep | undefined) => {
+        if (webContents.isDestroyed()) {
+          return;
+        }
         const { navigationHistory } = webContents;
-        if (direction === "left" && navigationHistory.canGoBack()) {
+        if (way === "back" && navigationHistory.canGoBack()) {
           navigationHistory.goBack();
-        } else if (direction === "right" && navigationHistory.canGoForward()) {
+        } else if (way === "forward" && navigationHistory.canGoForward()) {
           navigationHistory.goForward();
         }
       };
+      const onSwipe = (_event: Electron.Event, direction: string) => {
+        step(swipeStep(direction));
+      };
+      const onAppCommand = (_event: Electron.Event, command: string) => {
+        step(appCommandStep(command));
+      };
       window.on("close", onClose);
       window.on("swipe", onSwipe);
+      window.on("app-command", onAppCommand);
 
       const detach = () => {
         isDetached = true;
@@ -277,6 +294,7 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         if (!window.isDestroyed()) {
           window.off("close", onClose);
           window.off("swipe", onSwipe);
+          window.off("app-command", onAppCommand);
         }
       };
       const onClosed = () => {

@@ -3,7 +3,7 @@ import { waitingIn } from "@loft/client/projects/waiting";
 import { ButtonDot } from "@loft/ui/ButtonDot";
 import { Button } from "@loft/ui/button";
 import { atStart } from "@loft/ui/titleBar";
-import { useNavigate, useParams, useRouter, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
@@ -41,8 +41,11 @@ export function BackButton() {
         : { to: THREADS_PAGE, search: toSettings(isInSettings ? ALL_SETTINGS : undefined), replace: true },
     );
   });
+  const { section, bot, row } = useSearch({ strict: false });
+  const inConnections =
+    pathname === "/connections" && (section !== undefined || bot !== undefined || row !== undefined);
   const isFirst = pathname === THREADS_PAGE || bar.some(({ id }) => id === pathname);
-  return isFirst ? null : (
+  return isFirst && !inConnections ? null : (
     <div
       ref={atStart}
       className="absolute start-(--safe-left) top-(--safe-top) z-10 flex cramped:hidden h-(--strip-height) items-center ps-1"
@@ -54,7 +57,9 @@ export function BackButton() {
         className="glass size-10 rounded-full border-edge bg-popover/(--glass-opacity)"
         aria-label={isAsked ? "Back. An agent needs you" : "Back"}
         onClick={() => {
-          if (!wentWithin()) {
+          if (inConnections) {
+            void navigate({ to: "/connections", search: ({ place }) => ({ place }), replace: true });
+          } else if (!wentWithin()) {
             goBack();
           }
         }}

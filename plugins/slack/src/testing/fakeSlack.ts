@@ -264,10 +264,13 @@ export const startSlack = Effect.fnUntraced(function* () {
       }
       case "users.list":
         return usersIn(form);
-      case "conversations.info":
-        return form["channel"] === "D0MIRA"
-          ? { ok: true, channel: { id: "D0MIRA", is_im: true, user: "U0MIRA" } }
-          : { ok: true, channel: { id: form["channel"], is_im: false, name: "tides" } };
+      case "conversations.info": {
+        if (form["channel"] === "D0MIRA") {
+          return { ok: true, channel: { id: "D0MIRA", is_im: true, user: "U0MIRA" } };
+        }
+        const found = now.places.find((one) => one.id === form["channel"]);
+        return found === undefined ? { ok: false, error: "channel_not_found" } : { ok: true, channel: found };
+      }
       case "conversations.history":
         return { ok: true, messages: (now.messages.get(form["channel"] ?? "") ?? []).toReversed(), has_more: false };
       case "users.conversations":

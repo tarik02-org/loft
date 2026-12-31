@@ -176,6 +176,8 @@ export interface ShellBridge {
   readonly heedMenus?: (heed: (menu: ShellMenu) => void) => () => void;
   /** Hears of the desktop shell's saved servers and local server status, until what it answers is called. */
   readonly heedDesktop?: (heed: (now: ShellDesktop) => void) => () => void;
+  /** Whether the page should turn two-finger trackpad swipes into history steps; `false` only when macOS turns it off. */
+  readonly swipesHistory?: boolean;
 }
 /** The window of a page that runs in the shell has it before the page begins. */
 export interface ShellWindow {

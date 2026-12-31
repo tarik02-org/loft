@@ -1,13 +1,29 @@
 import type { Mention } from "@loft/domain/Mention";
 import type { Request } from "@loft/domain/Request";
-import type { ThreadId } from "@loft/domain/Thread";
+import type { ThreadId, ToolCall } from "@loft/domain/Thread";
 import type { Known } from "@loft/domain/Who";
+import type { Toggles } from "@loft/ui/kept";
 import type { ComponentType, ReactNode } from "react";
 
 import { Opening } from "../Opening.ts";
 import type { TabAddress } from "../client/Tab.ts";
 import type { HandoverLook } from "./Handover.ts";
 import type { Icon } from "./Tab.tsx";
+
+/** What a plugin's call details component receives when a row of its tool call is opened. */
+export interface CallViewProps {
+  readonly call: ToolCall;
+  /** What the call answered, without what its tool added for the agent; empty while it still runs or was cleaned up. */
+  readonly answer: string;
+  /** Whether the call has finished and produced a result; false while it is still running. */
+  readonly isDone: boolean;
+  readonly isError: boolean;
+  readonly isCleaned: boolean;
+  /** For the code blocks in its Markdown texts. */
+  readonly wraps: Toggles;
+  /** The generic view of the call, when the answer cannot be read as expected. */
+  readonly fallback: ReactNode;
+}
 
 /** How something looks that the plugin has in the server. Without a look, Loft shows it in words. */
 export type Look =
@@ -73,6 +89,11 @@ export type Look =
       readonly tab?: (row: string) => TabAddress;
       /** A dialog in which a person looks at the host key of one that is `isUntrusted`. */
       readonly Trust?: ComponentType<{ readonly row: string; readonly onClose: () => void }>;
+    }
+  /** How opened rows of the plugin's tool calls look, by the names that agents call them by. */
+  | {
+      readonly of: "call";
+      readonly views: Readonly<Record<string, ComponentType<CallViewProps>>>;
     };
 
 export class Looks extends Opening<Looks, Look>()("@loft/plugin/web/Looks") {}

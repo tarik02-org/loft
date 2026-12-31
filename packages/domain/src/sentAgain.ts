@@ -253,8 +253,11 @@ export const SENT_AGAIN = {
   "subscriptions.subscribe": "once",
   "terminals.atWork": "read",
   "terminals.close": "gone",
+  "terminals.closeAlone": "gone",
   "terminals.commands": "read",
   "terminals.open": "once",
+  // The second time it answers with the shell that is there.
+  "terminals.openAlone": "same",
   "terminals.running": "read",
   "terminals.shells": "read",
   "themes.appearance": "read",

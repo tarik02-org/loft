@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
+import type { Images } from "../environments/fileTools.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { alongOf } from "../threads/Forwards.ts";
@@ -199,29 +200,30 @@ const outputOf = (
 };
 
 /** Lets an agent ask the person who it works for. */
-export const makeAskPerson = Effect.fn("makeAskPerson")(function* ({
-  id: threadId,
-  projectId,
-}: Pick<Thread.Thread, "id" | "projectId">) {
+export const makeAskPerson = Effect.fn("makeAskPerson")(function* (
+  { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
+  imageProcessor: Images,
+) {
   const attachments = yield* Attachments;
   const handing = yield* makeHandingOn({ id: threadId, projectId });
   const requests = yield* Requests;
 
   /** Files are read from the workspace by who needs them later. An image is also shown at once, as with a message. */
   const imagesOf = (files: ReadonlyArray<Attachment>) =>
-    Effect.map(shownImages(attachments, files), (all) => ({
-      numbers: imageNumbers(all),
-      images: all.map(({ mimeType, bytes }) => ({ mimeType, bytes, isInText: true as const })),
+    Effect.map(shownImages(attachments, imageProcessor, files), ({ images, undecodable }) => ({
+      numbers: imageNumbers(images),
+      undecodable,
+      images: images.map(({ mimeType, bytes }) => ({ mimeType, bytes, isInText: true as const })),
     }));
 
   const told = Effect.fnUntraced(function* (asked: Asked, ending: Ending) {
     const files = ending._tag === "Said" ? (ending.attachments ?? []) : [];
     const paths = files.length === 0 ? new Map<string, string>() : pathsOf(yield* attachments.list(projectId));
-    const { images, numbers } = yield* imagesOf(files);
+    const { images, numbers, undecodable } = yield* imagesOf(files);
     const output = outputOf(asked, ending, (all, isNumbered) =>
       renderAttached(
         all.map((file) => Object.assign({}, file, { path: paths.get(file.id) ?? file.name })),
-        isNumbered ? { images: numbers } : undefined,
+        { ...(isNumbered ? { images: numbers } : {}), undecodable },
       ),
     );
     return images.length === 0 ? output : { ...output, images };

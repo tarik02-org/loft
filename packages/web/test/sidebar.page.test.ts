@@ -1,5 +1,8 @@
 import { openApp } from "./app.ts";
 
+import { CallId } from "@loft/domain/CallId";
+import { ProjectId } from "@loft/domain/Project";
+import { ThreadId } from "@loft/domain/Thread";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 let app: Awaited<ReturnType<typeof openApp>>;
@@ -84,4 +87,34 @@ it("has a check in the menu of a project that is not to settle by itself, and ta
     { projectId: "project of tides", settlesOnlyByHand: true },
     { projectId: "project of tides", settlesOnlyByHand: false },
   ]);
+});
+
+const rowOf = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("nav[aria-label=Projects] a")].find(({ textContent }) =>
+    textContent.includes(name),
+  );
+
+it("shows a destructive spinner when a thread fails while its subagent is still running", async () => {
+  await app.open("charts");
+  app.know("tides", { state: "failed", unread: true });
+  app.know("tides-helper", {
+    projectId: ProjectId.make("project of tides"),
+    parent: { threadId: ThreadId.make("tides"), callId: CallId.make("c") },
+    state: "running",
+  });
+  const unseenLabel = "Needs you: the last turn failed, subagent still working";
+  await app.until("red spinner for unseen failure", () =>
+    Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)),
+  );
+  expect(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)).not.toBeNull();
+  // Once seen, the spinner stays destructive instead of turning into a healthy working spinner.
+  app.know("tides", { state: "failed", unread: false });
+  const seenLabel = "The last turn failed, subagent still working";
+  await app.until("red spinner for seen failure", () =>
+    Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`)),
+  );
+  expect(rowOf("tides")?.querySelector(`[role=status][aria-label="${seenLabel}"] .text-destructive`)).not.toBeNull();
+  // Clean up for any later tests.
+  app.know("tides-helper", { state: "idle" });
+  app.know("tides", { state: "idle", unread: false });
 });

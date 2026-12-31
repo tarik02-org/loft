@@ -140,7 +140,10 @@ beforeEach(async () => {
   ofBot = WORK.id;
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["zones", "credentials", "projects"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 /** The dialog in front, which lies over that of the settings. */
@@ -224,12 +227,13 @@ it("asks for no zones where there is only one", async () => {
 });
 
 it("puts a chat into another zone, as it is in one only", async () => {
-  window.history.pushState(null, "", "/?settings=chats");
+  window.history.pushState(null, "", "/connections");
   await app.sees("@loft_bot");
-  await app.press("@loft_bot");
-  await says("Threads started from this bot are in this zone.");
-  await press("Home");
-  await press("Save");
+  await app.touch("@loft_bot");
+  await app.sees("Threads started from this bot are in this zone.");
+  expect(app.asksSomething()).toBe(false);
+  await app.press("Home");
+  await app.press("Save");
   await app.until("the change", () => ofBot === HOME.id);
   expect(ofBot).toBe(HOME.id);
 });

@@ -19,7 +19,8 @@ import { signInPlace } from "../credentials/startedSignIns.ts";
 import { subscriptionPlace } from "../events/webhookStore.ts";
 import { StoredFileId } from "../files/StoredFiles.ts";
 import { archivePlace } from "../machines/archive.ts";
-import { callPlace } from "../mcp/SentCallsLive.ts";
+import { scriptPlace } from "../scripts/ScriptJournalLive.ts";
+import { callPlace, outputPlace } from "../mcp/SentCallsLive.ts";
 import { headersPlace, readHeaders } from "../providers/providerKeys.ts";
 import { Plugins } from "../plugins/Plugins.ts";
 import {
@@ -56,6 +57,23 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const plugins = yield* Plugins;
   const secrets = yield* Secrets;
+
+  const scriptPayloads = (part: "input" | "answer") => {
+    const column = sql(`sealed_${part}`);
+    return sql`
+      SELECT thread_id::text AS "threadId", call_id AS "callId", n, ${column} AS sealed
+      FROM script_calls WHERE ${column} IS NOT NULL
+    `.pipe(
+      rows(Schema.Struct({ threadId: ThreadId, callId: CallId, n: Schema.Int, sealed: Schema.Uint8Array })),
+      Effect.map((all) =>
+        all.map(({ threadId, callId, n, sealed }): Sealed => ({
+          of: `${callId}/${n}`,
+          place: scriptPlace({ threadId, callId }, n, part),
+          sealed,
+        })),
+      ),
+    );
+  };
 
   const columns = {
     "credentials.sealed": {
@@ -191,6 +209,23 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
         ),
       ),
     },
+    "mcp_calls.sealed_output": {
+      what: "Tool output for running scripts",
+      rows: sql`
+        SELECT thread_id::text AS "threadId", call_id AS "callId", sealed_output AS sealed FROM mcp_calls WHERE sealed_output IS NOT NULL
+      `.pipe(
+        rows(Schema.Struct({ threadId: ThreadId, callId: CallId, sealed: Schema.Uint8Array })),
+        Effect.map((all) =>
+          all.map(({ threadId, callId, sealed }): Sealed => ({
+            of: callId,
+            place: outputPlace({ threadId, callId }),
+            sealed,
+          })),
+        ),
+      ),
+    },
+    "script_calls.sealed_input": { what: "Arguments of running scripts", rows: scriptPayloads("input") },
+    "script_calls.sealed_answer": { what: "Answers to running scripts", rows: scriptPayloads("answer") },
     "push_keys.sealed": {
       what: "Notification key",
       rows: sql`

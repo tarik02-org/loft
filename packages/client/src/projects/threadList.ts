@@ -254,11 +254,12 @@ export function threadList(known: Known, query: string, now = 0): ReadonlyArray<
 }
 
 /** What a person would want to know of a project, or of folded ones: the first of these that is so. `needsYou` is loudest: a person has to answer. `awaits` goes on by itself. */
-export type Mark = "needsYou" | "failed" | "unread" | "running" | "awaits" | "asks" | "hasFailed";
+export type Mark = "needsYou" | "failed" | "unread" | "failedRunning" | "running" | "awaits" | "asks" | "hasFailed";
 const MARKS = [
   "needsYou",
   "failed",
   "unread",
+  "failedRunning",
   "running",
   "awaits",
   "asks",
@@ -287,15 +288,17 @@ const markOf = (entry: Entry, now: number): Mark | undefined => {
       ? "failed"
       : isBack(entry.project, now) || all.some((thread) => isNews(entry.awaited, thread))
         ? "unread"
-        : all.some(({ state }) => state === "running")
-          ? "running"
-          : awaitedOf(entry).length > 0
-            ? "awaits"
-            : entry.asking.length > 0
-              ? "asks"
-              : entry.threads.some(({ state }) => state === "failed")
-                ? "hasFailed"
-                : undefined;
+        : [...entry.threads, ...entry.settled].some(({ id, state }) => state === "failed" && worksBelow(entry, id))
+          ? "failedRunning"
+          : all.some(({ state }) => state === "running")
+            ? "running"
+            : awaitedOf(entry).length > 0
+              ? "awaits"
+              : entry.asking.length > 0
+                ? "asks"
+                : entry.threads.some(({ state }) => state === "failed")
+                  ? "hasFailed"
+                  : undefined;
 };
 
 /** Whether an agent works that one below it has started, or one of theirs. */
@@ -324,7 +327,7 @@ export function markOfThread(
   }
   // As its project does, which has nothing but this mark for all of them.
   if (parent === null && worksBelow({ subagents }, id)) {
-    return "running";
+    return state === "failed" ? "failedRunning" : "running";
   }
   return awaited[id] !== undefined
     ? "awaits"
@@ -386,6 +389,7 @@ const HELD_BY: Readonly<Record<Mark, string>> = {
   needsYou: "needs your answer",
   failed: "last turn failed",
   unread: "not read yet",
+  failedRunning: "last turn failed",
   running: "still working",
   awaits: "still waiting",
   asks: "has a question",
@@ -735,12 +739,13 @@ const PLACES: Readonly<Record<Mark, number>> = {
   needsYou: 0,
   failed: 1,
   unread: 2,
-  running: 3,
-  awaits: 3,
-  asks: 4,
-  hasFailed: 5,
+  failedRunning: 3,
+  running: 4,
+  awaits: 4,
+  asks: 5,
+  hasFailed: 6,
 };
-const AT_REST = 6;
+const AT_REST = 7;
 
 interface Placed {
   readonly thread: Pick<Thread.Thread, "updatedAt">;
