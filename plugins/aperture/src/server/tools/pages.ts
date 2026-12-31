@@ -27,7 +27,7 @@ import { Tunnels } from "../Tunnels.ts";
 import { Ways } from "../Ways.ts";
 import { makeKeeping, To } from "./keeping.ts";
 import type { Place } from "./keeping.ts";
-import { Chosen, cut, encodeAnswer, failing, makeKit, tabsOf } from "./kit.ts";
+import { Chosen, cut, encodeAnswer, failing, linkBrowser, makeKit, tabsOf } from "./kit.ts";
 
 const DEFAULT_SECONDS = 60;
 const MOST_SECONDS = 600;
@@ -140,14 +140,14 @@ export const makePageTools = Effect.gen(function* () {
     }
     return meant;
   });
-  /** The tab for the next page: the empty one, or one of the size that is set. Without either, the page opens its own. */
+  /** Reserve the tab before running code so even concurrent calls can point at their own page. */
   const tabFor = Effect.fnUntraced(function* ({ projectId }: Browser, routes: SessionRoutes, empty?: Target) {
     const size = yield* tabSize(projectId);
-    if (size === undefined) {
-      return empty?.tab;
-    }
     if (empty === undefined) {
       return yield* openTab(routes, NEW_TAB, { size });
+    }
+    if (size === undefined) {
+      return empty.tab;
     }
     const { tab, width, height } = empty;
     yield* sizeTab(routes, tab, { ...(width === undefined || height === undefined ? {} : { width, height }), ...size });
@@ -192,7 +192,7 @@ export const makePageTools = Effect.gen(function* () {
       ),
     }),
     output: Opened,
-    run: ({ browser: wanted, url, isNew = false, aperture }) =>
+    run: ({ browser: wanted, url, isNew = false, aperture }, call) =>
       Effect.gen(function* () {
         const { projectId, threadId } = yield* Caller;
         const meant = url === undefined ? undefined : yield* mustLead(projectId, url);
@@ -209,6 +209,7 @@ export const makePageTools = Effect.gen(function* () {
         const isGone = isLast && found === undefined;
         const browser =
           last === undefined || found === undefined ? yield* browsers.create(projectId, threadId, aperture) : last;
+        linkBrowser(call, browser);
         const routes = found ?? (yield* browsers.reach(browser, { threadId, resume: true }));
         if (meant !== undefined) {
           // One that a person attached has a tunnel only from then on.
@@ -222,6 +223,9 @@ export const makePageTools = Effect.gen(function* () {
         const empty = first !== undefined && isBlank(first) ? first : undefined;
         yield* browsers.use(browser, empty?.tab, threadId);
         const tab = url === undefined && empty === undefined ? undefined : yield* tabFor(browser, routes, empty);
+        if (tab !== undefined) {
+          linkBrowser(call, browser, tab);
+        }
         const opened =
           url === undefined
             ? undefined
@@ -246,7 +250,7 @@ export const makePageTools = Effect.gen(function* () {
     category: "write",
     description: [
       "Runs JavaScript that drives a browser, with a `page` as in Playwright. The person sees what it does. The code is the body of an async function: `return` a value to get it back.",
-      "`page` is the `tab` given, or without one the tab that its first `page.goto(url)` opens; the answer begins with `tab: <number>`, to go on there with the next call.",
+      "`page` is the `tab` given, or without one a new tab; the answer begins with `tab: <number>`, to go on there with the next call.",
       "It has goto, url, title, content, evaluate, click, fill, press, locator, getByRole/Text/Label/Placeholder, waitForSelector/URL/LoadState/Timeout, keyboard, screenshot (`return await page.screenshot()` shows it to you, and `to` puts it into a file), setViewportSize and close.",
       '`await snapshot()` is a short outline of the page with refs, and `ref("e12")` a locator for one: prefer these to guessed selectors. `state` is an object kept with the tab between calls. There is no Node, `require` or `fetch`, except in `page.evaluate`.',
     ].join(" "),
@@ -264,12 +268,16 @@ export const makePageTools = Effect.gen(function* () {
     run: ({ browser: wanted, code, tab, timeout = DEFAULT_SECONDS, to }, call) =>
       Effect.gen(function* () {
         const browser = yield* chosen(wanted);
+        linkBrowser(call, browser, tab);
         const calling = Effect.gen(function* () {
           const routes = yield* working(browser, tab);
           const within = tab ?? (yield* tabFor(browser, routes));
+          if (tab === undefined) {
+            linkBrowser(call, browser, within);
+          }
           return yield* run(browser, routes, {
             code,
-            ...(within === undefined ? {} : { tab: within }),
+            tab: within,
             timeoutMs: Math.round(Math.min(Math.max(timeout, 1), MOST_SECONDS) * 1000),
           });
         });
@@ -292,7 +300,10 @@ export const makePageTools = Effect.gen(function* () {
     run: ({ browser: wanted, tab, to }, call) =>
       Effect.gen(function* () {
         const browser = yield* chosen(wanted);
-        const { shown, images } = yield* shownTab(yield* working(browser, tab), tab);
+        linkBrowser(call, browser, tab);
+        const { shown, images } = yield* shownTab(yield* working(browser, tab), tab, (number) =>
+          linkBrowser(call, browser, number),
+        );
         const kept = to === undefined ? {} : { file: (yield* keep(images, to, call)).join() };
         return { text: encodeAnswer({ ...shown, ...kept }), images } satisfies ToolOutput;
       }).pipe(withHttp, failing),

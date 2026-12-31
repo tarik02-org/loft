@@ -1,4 +1,6 @@
-import { agent, openApp, user } from "./app.ts";
+import { CallId } from "@loft/domain/CallId";
+import { PIXEL } from "@loft/domain/testing/pixel";
+import { agent, calls, openApp, user } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 import { Refused } from "./standInServer.ts";
 
@@ -36,13 +38,22 @@ let browsers: ReadonlyArray<Browser> = [browser("known")];
 let attached: ReadonlyArray<unknown> = [];
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["tides"], (loft) => {
+  app = await openApp(["tides", "shore"], (loft) => {
     loft.answer("plugins.watch", () => [[{ ...coding, id: PluginId.make("aperture"), name: "Aperture" }]]);
     loft.answerFor("aperture", ApertureRpcs, {
+      shoot: ({ id, tab, width }) => {
+        if (id !== "browser-known" || tab !== 4 || width !== 320) {
+          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "no tab" }));
+        }
+        return { image: PIXEL, title: "Low water", url: "https://tides.example/low" };
+      },
       servers: () => [server],
       browsers: () => browsers,
       tabs: () =>
-        browsers.map(({ id }) => ({ id, tab: 3, title: "Tide tables", url: "https://tides.example/", isOpen: true })),
+        browsers.flatMap(({ id }) => [
+          { id, tab: 3, title: "Tide tables", url: "https://tides.example/", isOpen: true },
+          { id, tab: 4, title: "Low water", url: "https://tides.example/low", isOpen: true },
+        ]),
       attach: (wanted) => {
         attached = [...attached, wanted];
         if (wanted.sessionId === "gone") {
@@ -118,4 +129,41 @@ it("says of one that is gone that it is, and has the way outside", async () => {
 it("leaves other pages of Aperture, and Apertures that are not connected, to the browser", () => {
   expect(press("all of them")).toBe(true);
   expect(press("another")).toBe(true);
+});
+
+const row = () => document.querySelector('[aria-label="Worked in a browser"]');
+
+it("previews and opens the page without unfolding the browser call", async () => {
+  const name = "aperture__execute";
+  app.say("shore", "idle", [
+    user("Check the tides"),
+    calls("read", name, { code: "return page.title()" }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("read"),
+      name,
+      text: "Tide tables",
+      isError: false,
+      callLink: { plugin: PluginId.make("aperture"), kind: "browser", id: "browser-known/4" },
+    },
+  ]);
+  await app.open("shore");
+  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  await app.until("the browser row", () => row() !== null);
+  const button = document.querySelector<HTMLButtonElement>('[aria-label="Open browser tab"]');
+  expect(button).not.toBeNull();
+  expect(row()?.getAttribute("aria-expanded")).toBe("false");
+  button?.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }));
+  for (const type of ["mouseover", "mouseenter", "mousemove"]) {
+    button?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  }
+  await app.until("the preview", () => document.querySelector("[data-slot=tooltip-viewport] img") !== null);
+  document.querySelector("[data-slot=tooltip-viewport] img")?.dispatchEvent(new Event("error"));
+  await app.until(
+    "only the hint",
+    () => document.querySelector("[data-slot=tooltip-viewport]")?.textContent === "Open browser tab",
+  );
+  button?.click();
+  await app.until("the tab", () => app.tabs().some((words) => words.includes("Low water")));
+  expect(row()?.getAttribute("aria-expanded")).toBe("false");
 });

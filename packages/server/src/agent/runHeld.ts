@@ -1,3 +1,4 @@
+import { factsOf } from "@loft/domain/ToolFacts";
 import * as Tool from "@loft/engine/Tool";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Clock from "effect/Clock";
@@ -93,6 +94,10 @@ export const makeRunHeld = Effect.gen(function* () {
       .run(one.input, {
         callId: one.callId,
         inScript: false,
+        linkTo: (target) => {
+          one.callLink = target;
+          changed();
+        },
         output: (more, unfinished = () => "") => {
           one.unfinished = unfinished;
           one.output = Excerpt.clipEnd(`${one.output}${more}`, LONGEST_SHOWN);
@@ -103,6 +108,14 @@ export const makeRunHeld = Effect.gen(function* () {
         resumes: () => (isLeft(one) ? endingOf(one) === undefined : resumes()),
       })
       .pipe(
+        Effect.mapBoth({
+          onSuccess: (output) =>
+            one.callLink === undefined ? output : { ...Tool.outputOf(output), callLink: one.callLink },
+          onFailure: (failure) =>
+            one.callLink === undefined
+              ? failure
+              : new Tool.ToolFailure({ ...factsOf(failure), message: failure.message, callLink: one.callLink }),
+        }),
         Effect.provideService(Tool.CallWaits, waiting),
         Effect.provideService(Tool.CallSilences, silences),
         Effect.provideService(Tool.CallNeedsEnd, needsEnd),

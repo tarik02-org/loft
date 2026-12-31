@@ -79,6 +79,23 @@ layer(LoftTest({ plugins: [aperturePlugin, app.plugin], clock: hastened("5 secon
   excludeTestServices: true,
   timeout: "1 minute",
 })((it) => {
+  it.effect("keeps the browser and the tab each call used, even where neither was named", () =>
+    Effect.gen(function* () {
+      const { id, projectId, browsers } = yield* working;
+      const first = yield* browsers.create(projectId);
+      const shot = yield* ask(id, "screenshot");
+      const worked = yield* ask(id, "execute", { code: "return 1", tab: 1 });
+      const opened = yield* ask(id, "open_browser", { isNew: true, url: "https://shop.example/" });
+      const [next] = yield* browsers.ofProject(projectId);
+      expect(shot?.callLink).toEqual({ plugin: "aperture", kind: "browser", id: `${first.id}/2` });
+      expect(worked?.callLink?.id).toBe(`${first.id}/1`);
+      expect(next?.id).not.toBe(first.id);
+      const tab = next === undefined ? undefined : aperture.sessions.get(next.sessionId)?.tabs.at(-1)?.tab;
+      expect(tab).toBeDefined();
+      expect(opened?.callLink?.id).toBe(`${next?.id}/${tab}`);
+    }),
+  );
+
   it.effect("names a sign-in after the account that Aperture says the token is of", () =>
     Effect.gen(function* () {
       const connections = yield* Connections;

@@ -54,6 +54,7 @@ export interface HeldCall {
   readonly kept: Deferred.Deferred<number | undefined>;
   readonly over: Deferred.Deferred<void>;
   readonly calls: () => ReadonlyArray<Thread.ScriptCall>;
+  callLink?: NonNullable<Tool.ToolOutput["callLink"]>;
   state: CallState;
   output: string;
   /** How many characters it printed in all, as only the last of them are here. */

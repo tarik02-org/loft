@@ -25,6 +25,8 @@ interface LogLine {
   /** Right after the label, and no part of the button: what is in one is not told to screen readers. */
   readonly beside?: ReactNode;
   readonly trailing?: ReactNode;
+  /** Keep an action at the end out of the button that unfolds the row. */
+  readonly hasAction?: boolean;
   /** Whether the label may take several lines, instead of being cut. */
   readonly wrapLabel?: boolean;
 }
@@ -39,8 +41,8 @@ interface LineProps extends LogLine {
   readonly button?: Omit<ComponentProps<"div">, "className" | "children"> | undefined;
 }
 
-function Line({ icon, label, beside, trailing, wrapLabel = false, button }: LineProps) {
-  const isApart = beside !== undefined;
+function Line({ icon, label, beside, trailing, hasAction = false, wrapLabel = false, button }: LineProps) {
+  const isApart = beside !== undefined || hasAction;
   const ring = button !== undefined && RING;
   return (
     <div
@@ -51,7 +53,10 @@ function Line({ icon, label, beside, trailing, wrapLabel = false, button }: Line
         !isApart && ring,
       )}
     >
-      <div {...(isApart ? button : {})} className={cn("flex min-w-0 gap-1.5", isApart ? ring : "flex-1")}>
+      <div
+        {...(isApart ? button : {})}
+        className={cn("flex min-w-0 gap-1.5", isApart && ring, beside === undefined && "flex-1")}
+      >
         {/* As high as a line of the text, to stand in the middle of the first one. */}
         <span className="flex h-lh min-w-6 shrink-0 items-center justify-center">{icon}</span>
         <div
@@ -63,7 +68,9 @@ function Line({ icon, label, beside, trailing, wrapLabel = false, button }: Line
           {label}
         </div>
       </div>
-      {isApart && <div className="me-auto flex max-w-1/2 shrink-0 flex-wrap items-baseline gap-x-1.5">{beside}</div>}
+      {beside !== undefined && (
+        <div className="me-auto flex max-w-1/2 shrink-0 flex-wrap items-baseline gap-x-1.5">{beside}</div>
+      )}
       {trailing}
     </div>
   );

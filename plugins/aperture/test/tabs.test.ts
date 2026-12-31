@@ -188,7 +188,7 @@ it.live("knows what agents open and close, and what tabs were called while their
     const { aperture, browsers, working, ask, known } = yield* makeBrowsersHere;
     const { thread, projectId } = yield* working();
     const { id, sessionId } = yield* browsers.create(projectId);
-    yield* ask(thread, "execute", { code: "return 1" });
+    yield* ask(thread, "execute", { code: "return 1", tab: 1 });
     const before = yield* known(id);
     const session = aperture.sessions.get(sessionId);
     if (session !== undefined) {
@@ -197,7 +197,7 @@ it.live("knows what agents open and close, and what tabs were called while their
         { tab: 3, title: "News", url: "https://news.example/" },
       ];
     }
-    yield* ask(thread, "execute", { code: "return 2" });
+    yield* ask(thread, "execute", { code: "return 2", tab: 2 });
     yield* browsers.suspend(id);
     const listed = yield* ask(thread, "list_browsers");
     const seen = { before: [...before.keys()], after: yield* known(id), listed: listed.text };
