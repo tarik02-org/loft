@@ -16,7 +16,7 @@ const begun = (name: string, fate: Fate, isProject = true): BegunWork => ({
 });
 
 it("tells an agent once what became of what it started, and nobody else", () => {
-  const last = { isForgotten: false, isForOutside: false };
+  const last = { isForOutside: false };
   const old = begun("Old", "settled");
   const first = startedNews([old, begun("Tides", "goesOn")], { ...last, known: undefined });
   const later = [old, begun("Tides", "settled"), begun("Lamp", "stopped"), begun("Pier", "deleted", false)];

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use loft_microsandbox::folders::Folders;
 use loft_microsandbox::library::{Change, Library, Most, Result, Status, unavailable};
 use loft_microsandbox::machines::{Bounds, Machines, May};
 use loft_microsandbox::protocol::{Cost, Kept, MachineId, MachineState, NewMachine, Reason, Together};
@@ -213,6 +214,26 @@ async fn nobody_takes_it_for_gone_who_cannot_look() {
 }
 
 #[tokio::test]
+async fn says_how_much_of_the_disk_each_takes_whether_it_sleeps_or_not() {
+    let (machines, folder) = with_one().await;
+    let written = vec![7; 256 * 1024];
+    let disk = folder.path().join("sandboxes/loft-one/layers");
+    std::fs::create_dir_all(&disk).unwrap();
+    assert!(machines.takes(&id()) < 100_000);
+    std::fs::write(disk.join("upper.ext4"), &written).unwrap();
+    // What is not written does not count, however large its disk is. Windows makes a file so only if it is asked to.
+    if cfg!(unix) {
+        let empty = std::fs::File::create(disk.join("empty")).unwrap();
+        empty.set_len(1 << 34).unwrap();
+    }
+    let awake = machines.takes(&id());
+    assert!((256 * 1024..1_000_000).contains(&awake), "{awake}");
+    std::fs::write(folder.path().join("asleep/loft-one.msb"), &written).unwrap();
+    assert!(machines.takes(&id()) >= awake + 256 * 1024);
+    assert_eq!(machines.takes(&"other".parse().unwrap()), 0);
+}
+
+#[tokio::test]
 async fn clears_what_an_end_in_the_middle_has_left() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir(folder.path().join("asleep")).unwrap();
@@ -363,6 +384,37 @@ const NONE: Together = Together {
 };
 
 /// On somebody's own computer, which has 4 CPUs and 4 GB for all of them.
+#[tokio::test]
+async fn takes_none_for_gone_while_their_drive_is_away() {
+    let (home, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let folders = Folders {
+        asleep: drive.path().join("ab12/asleep"),
+        ..Folders::from(home.path())
+    };
+    std::fs::create_dir_all(&folders.asleep).unwrap();
+    let start = || Machines::new(InMemory::default(), folders.clone(), None);
+    let machines = start().await.unwrap();
+    machines.create(&new("one", 1, 512)).await.unwrap();
+    machines.sleep(&id()).await.unwrap();
+
+    let (there, away) = (drive.path().join("ab12"), drive.path().join("away"));
+    std::fs::rename(&there, &away).unwrap();
+    // As after a restart of the server, before its drives are there.
+    let machines = start().await.unwrap();
+    assert_eq!(machines.list().await.unwrap_err().reason, Reason::Unavailable);
+    assert_eq!(machines.wake(&id()).await.unwrap_err().reason, Reason::Unavailable);
+    assert_eq!(machines.destroy(&id()).await.unwrap_err().reason, Reason::Unavailable);
+    assert!(machines.create(&new("two", 1, 512)).await.is_err());
+    assert!(!there.exists());
+    machines.library.become_("loft-three", Status::Running);
+    machines.destroy_all().await.unwrap();
+    assert!(machines.library.names().await.unwrap().is_empty());
+
+    std::fs::rename(&away, &there).unwrap();
+    assert_eq!(machines.list().await.unwrap()["one"], MachineState::Asleep);
+    machines.wake(&id()).await.unwrap();
+}
+
 async fn on_computer(keeps_free: u64) -> (Machines<InMemory>, TempDir) {
     let folder = tempfile::tempdir().unwrap();
     let library = InMemory {

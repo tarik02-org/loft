@@ -1,5 +1,6 @@
 import { PluginId } from "@loft/domain/Plugin";
 import { MostSize, ProviderId } from "@loft/domain/Template";
+import type { Variables } from "@loft/domain/ownTls";
 import * as Schema from "effect/Schema";
 
 export const PLUGIN = PluginId.make("microsandbox");
@@ -58,6 +59,25 @@ export type Invitation = typeof Invitation.Type;
 
 /** The address by which a server calls this Loft: that of the page, as in the command. */
 export const Origin = Schema.String.check(Schema.isPattern(/^https?:\/\/[\w.:[\]-]+$/));
+
+/** Where a server keeps what takes room, as full paths there. What is not said goes into `all`, and that into its user's home folder. */
+export const Folders = Schema.Struct({
+  all: Schema.optionalKey(Schema.NonEmptyString),
+  /** Disks of those that are awake or stopped. */
+  sandboxes: Schema.optionalKey(Schema.NonEmptyString),
+  /** Disk and memory of those that sleep. */
+  asleep: Schema.optionalKey(Schema.NonEmptyString),
+  images: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type Folders = typeof Folders.Type;
+
+/** As the program reads them: `folders.rs`. */
+export const variablesOf = ({ all, sandboxes, asleep, images }: Folders): Variables => ({
+  ...(all === undefined ? {} : { LOFT_FOLDER: all }),
+  ...(sandboxes === undefined ? {} : { LOFT_SANDBOXES: sandboxes }),
+  ...(asleep === undefined ? {} : { LOFT_ASLEEP: asleep }),
+  ...(images === undefined ? {} : { LOFT_IMAGES: images }),
+});
 
 /** What came of the script in an environment. */
 export const AddedServer = Schema.Struct({

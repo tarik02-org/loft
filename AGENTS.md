@@ -46,7 +46,7 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 1. Branch from `origin/master` in a worktree of its own. One pull request is about one thing.
 2. Commits and titles are short and in lower case, and name no agent's program.
 3. `pnpm check` and `pnpm typecheck` both pass: each finds what the other misses.
-4. Docs change with the code they are about. What a person notices also goes into the description of the first release, by editing [its changeset](.changeset/README.md): no new files.
+4. Docs change with the code they are about. `.changeset` stays as it is [until the first release](docs/internals/releasing.md#versions-and-changelogs).
 5. Pictures go into the pull request, not into the repository. `docs/images/` is the exception, for those that a command makes.
 6. **Another model reads it**, once the checks are green and before you report, for one round. [Reviews](docs/internals/reviews.md) says which model, and which findings are worth mending.
 7. Say plainly what you have not tried.

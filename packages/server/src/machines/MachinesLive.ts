@@ -8,6 +8,7 @@ import type * as Machine from "@loft/domain/Machine";
 import { sizeOf } from "@loft/domain/Template";
 import { isIn, isInNone, NO_ZONE, onlyIn } from "@loft/domain/Zones";
 import type { EnvironmentProvider, ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,6 +19,7 @@ import { whyOff } from "../environments/mayBeUsed.ts";
 import { closedBecause } from "../environments/door.ts";
 import { unavailable } from "../environments/failures.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
+import type { LeftCheckout } from "../environments/LeftCheckout.ts";
 import { sizeOf as sizeOfArchive } from "../environments/MachineArchive.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import { MachineStore } from "../environments/MachineStore.ts";
@@ -27,6 +29,8 @@ import { Instances } from "../equipment/Instances.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
 import { Projects } from "../projects/Projects.ts";
+import { CheckoutStore } from "../repositories/CheckoutStore.ts";
+import type { PlacedCheckout } from "../repositories/CheckoutStore.ts";
 import { CheckoutStoreLive } from "../repositories/CheckoutStoreLive.ts";
 import { AskedBy } from "./AskedBy.ts";
 import { isMade, makeMachineHolds } from "./machineHolds.ts";
@@ -34,7 +38,9 @@ import { makeMachineKeeper } from "./machineKeeper.ts";
 import { makeMachineLimits } from "./machineLimits.ts";
 import { Machines } from "./Machines.ts";
 import { AFRESH } from "./machineSteps.ts";
-import { makeRenewing } from "./renewing.ts";
+import { makeMachineQueue } from "./machineQueue.ts";
+import type { StillWaits } from "./machineQueue.ts";
+import { isTooMuch, makeRenewing } from "./renewing.ts";
 import { makeResizing } from "./resizing.ts";
 import { restOf } from "./retention.ts";
 import { checkRoom } from "./room.ts";
@@ -65,6 +71,14 @@ const shownAs = (target: Environment["target"]): string => {
 const TOLD_LATER =
   "You are told here as soon as you can have it, and woken for that. So don't try again and set no timer: go on with something else, or end your turn";
 
+/** Its days in the archive may be over long since, and it would be deleted at once. */
+const released = (state: MachineRecord["state"]) => ({
+  kept: false,
+  ...(state === "archived" || state === "lost" ? { since: "now" as const } : {}),
+});
+const CHANGED_AGAIN = "Its template changed again, and it would have to be made anew for that";
+const WOKEN = "It was woken before its turn came";
+
 const gone = (id: string) => new NotFound({ entity: "Environment", id });
 
 /** Its state for people, to whom one is on its way for as long as `state` is not what is wanted. */
@@ -78,6 +92,21 @@ const shownState = ({ state, wanted, leaving }: MachineRecord): Machine.MachineS
   return state === "hot" ? "cold" : "hot";
 };
 
+/** What was only there in its checkouts as it was put to sleep, of all that are known to be there. */
+const unsavedIn = (
+  looked: ReadonlyArray<LeftCheckout>,
+  known: ReadonlyArray<Pick<PlacedCheckout, "path">>,
+): ReadonlyArray<Machine.UnsavedWork> => [
+  ...looked.flatMap(({ path, hasChanges, commits, hasNoRemote }) =>
+    hasChanges || commits.length > 0 || hasNoRemote
+      ? [{ path, hasChanges, unpushed: commits.length, ...(hasNoRemote ? { hasNoRemote } : {}) }]
+      : [],
+  ),
+  ...Array.from(new Set(known.map(({ path }) => path)))
+    .filter((path) => !looked.some((one) => one.path === path))
+    .map((path) => ({ path, hasChanges: false, unpushed: null })),
+];
+
 export const makeMachines = Effect.fn("makeMachines")(function* () {
   const store = yield* MachineStore;
   const atomically = yield* makeAtomically;
@@ -88,6 +117,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const projects = yield* Projects;
   const random = yield* SecureRandom.SecureRandom;
   const marks = yield* MarkStore;
+  const checkouts = yield* CheckoutStore;
 
   yield* (yield* Instances).register({
     list: Effect.gen(function* () {
@@ -164,7 +194,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   /** Has it awake again, or for the first time. */
   const wake = Effect.fnUntraced(function* (
     record: MachineRecord,
-    more: Pick<MachineChange, "kept" | "heldUntil"> = {},
+    more: Pick<MachineChange, "kept" | "heldUntil" | "since"> = {},
   ) {
     yield* providerOf(record.spec);
     yield* Effect.gen(function* () {
@@ -172,14 +202,22 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       if (record.wanted !== "hot" || record.problem !== null) {
         yield* limits.checkLimit((yield* limits.settingsOf(record)).atOnce, record.id);
       }
-      yield* records.change(record.id, ({ wanted, renewing, problem }) => {
+      yield* records.change(record.id, ({ wanted, renewing, problem, queued }) => {
         if (wanted === "deleted") {
           return undefined;
         }
         // It is there soon, as its template says by now. Where that does not go, it stays what it was.
         return renewing !== null && problem === null
           ? { ...more, renewing: { ...renewing, wakes: true } }
-          : { ...more, ...AFRESH, wanted: "hot", renewing: null, lastActiveAt: "now" };
+          : {
+              ...more,
+              ...AFRESH,
+              wanted: "hot",
+              renewing: null,
+              lastActiveAt: "now",
+              // Somebody needs it, which nobody knew who asked for that.
+              queued: queued === null || queued.refused !== null ? null : { ...queued, refused: WOKEN },
+            };
       });
     }).pipe(atomically, orDieAway);
     // Heard of before it was stored, it would not be seen.
@@ -189,6 +227,77 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
 
   const resizing = yield* makeResizing(keeper);
   const renewing = yield* makeRenewing(keeper, resizing);
+
+  const update = Effect.fn("Machines.update")(function* (
+    id: EnvironmentId,
+    { wanted, kept, heldUntil }: Machine.UpdateMachine,
+    isStill: StillWaits = () => true,
+  ) {
+    const record = yield* find(id);
+    if (kept === false && record.projectId === null) {
+      return yield* new Rejected({ reason: "Invalid", detail: `${record.name} has no project that it could go with` });
+    }
+    const provider = wanted === undefined ? undefined : yield* providerOf(record.spec);
+    const said = {
+      ...(kept === undefined ? {} : kept ? { kept } : released(record.state)),
+      ...(heldUntil === undefined ? {} : { heldUntil }),
+    };
+    // All of it or nothing: whoever is refused one thing has changed none.
+    if (wanted === "hot") {
+      yield* wake(record, said);
+    } else if (provider === undefined) {
+      yield* records.change(id, () => said);
+    } else {
+      const could = yield* records.change(id, (now) =>
+        isStill(now) && (now.state === "hot" || now.state === "cold") && now.wanted !== "deleted"
+          ? {
+              ...said,
+              ...AFRESH,
+              wanted: wanted === "cold" ? restOf(provider.can) : "archived",
+              heldUntil: null,
+              renewing: null,
+              queued: null,
+            }
+          : undefined,
+      );
+      if (!could) {
+        return yield* new Rejected({ reason: "Invalid", detail: `${record.name} isn't awake` });
+      }
+      yield* keeper.stir;
+    }
+    return undefined;
+  });
+  const renew = Effect.fn("Machines.renew")(function* (
+    id: EnvironmentId,
+    change: Machine.RenewMachine,
+    isStill?: StillWaits,
+  ) {
+    const record = yield* find(id);
+    const { target } = yield* Effect.orDie(catalog.environment(id));
+    const template = target._tag === "Made" ? yield* templates.get(target.templateId) : yield* gone(id);
+    return yield* renewing(record, template, change, isStill);
+  });
+  const remove = Effect.fn("Machines.remove")(function* (id: EnvironmentId, isStill: StillWaits = () => true) {
+    yield* find(id);
+    yield* records.change(id, (now) => (isStill(now) ? { ...AFRESH, wanted: "deleted", queued: null } : undefined));
+    yield* keeper.stir;
+  });
+  const queue = yield* makeMachineQueue(
+    Effect.fnUntraced(function* (id, { to, may = "restart" }, stillWaits) {
+      switch (to) {
+        case "cold":
+        case "archived":
+          // It may have come there by itself.
+          return (yield* find(id)).state === "archived" ? undefined : yield* update(id, { wanted: to }, stillWaits);
+        case "deleted":
+          return yield* remove(id, stillWaits);
+        case "renewed":
+          return isTooMuch(yield* renew(id, { may }, stillWaits), may)
+            ? yield* new Rejected({ reason: "Invalid", detail: CHANGED_AGAIN })
+            : undefined;
+      }
+    }),
+  );
 
   const create = Effect.fn("Machines.create")(function* (
     { templateId, projectId, threadId }: Machine.NewMachine,
@@ -274,10 +383,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     list: Effect.gen(function* () {
       const all = yield* providers.all;
       const off = new Set((yield* providers.off).map(({ id }) => id));
+      const alive = yield* records.alive;
+      const looked = alive.filter((record) => record.checkouts !== null).map(({ id }) => id);
+      const places = Map.groupBy(yield* ask(checkouts.at(looked)), ({ environmentId }) => environmentId);
       const list = Effect.forEach(
-        yield* records.alive,
+        alive,
         Effect.fnUntraced(function* (record) {
           const { id: environmentId, spec, projectId, kept, state, wanted, problem, heldUntil, archive } = record;
+          const takes = record.ref === null ? undefined : keeper.takenBy(environmentId);
           const { can, away } = all.find(({ id }) => id === spec.provider) ?? {};
           return {
             environmentId,
@@ -296,6 +409,11 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             keepsPrograms: state === "cold" ? record.keepsPrograms : (can?.suspend ?? false),
             archive: archive === null ? null : { at: archive.at, size: sizeOfArchive(archive) },
             next: yield* limits.nextFor(record),
+            ...(record.queued === null ? {} : { queued: { to: record.queued.to, refused: record.queued.refused } }),
+            ...(record.checkouts === null
+              ? {}
+              : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
+            ...(takes === undefined ? {} : { takes }),
           };
         }),
       );
@@ -389,52 +507,45 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
             (record) => record !== undefined && isAwake(record),
           )
         : Effect.succeed(true),
-    update: Effect.fn("Machines.update")(function* (id, { wanted, kept, heldUntil }) {
-      const record = yield* find(id);
-      const provider = wanted === undefined ? undefined : yield* providerOf(record.spec);
-      const said = {
-        ...(kept === undefined ? {} : { kept }),
-        ...(heldUntil === undefined ? {} : { heldUntil }),
-      };
-      // All of it or nothing: whoever is refused one thing has changed none.
-      if (wanted === "hot") {
-        yield* wake(record, said);
-      } else if (provider === undefined) {
-        yield* records.change(id, () => said);
-      } else {
-        const could = yield* records.change(id, (now) =>
-          (now.state === "hot" || now.state === "cold") && now.wanted !== "deleted"
-            ? {
-                ...said,
-                ...AFRESH,
-                wanted: wanted === "cold" ? restOf(provider.can) : "archived",
-                heldUntil: null,
-                renewing: null,
-              }
-            : undefined,
-        );
-        if (!could) {
-          return yield* new Rejected({ reason: "Invalid", detail: `${record.name} isn't awake` });
-        }
-        yield* keeper.stir;
-      }
-      return undefined;
-    }),
+    update: (id, change) => update(id, change),
     resize: Effect.fn("Machines.resize")(function* (id, change) {
       const record = yield* find(id);
       return yield* resizing(record, yield* providerOf(record.spec), change);
     }),
-    renew: Effect.fn("Machines.renew")(function* (id, change) {
-      const record = yield* find(id);
-      const { target } = yield* Effect.orDie(catalog.environment(id));
-      const template = target._tag === "Made" ? yield* templates.get(target.templateId) : yield* gone(id);
-      return yield* renewing(record, template, change);
+    renew: (id, change) => renew(id, change),
+    remove: (id) => remove(id),
+    changeMany: Effect.fn("Machines.changeMany")(function* ({ environmentIds, to, may, newId }) {
+      const at = yield* Clock.currentTimeMillis;
+      const change = ({ projectId, state, wanted, askedBy }: MachineRecord): MachineChange | undefined => {
+        // Somebody may have woken it since the same request came first, and this would delete what is new in it.
+        if (wanted === "deleted" || (newId !== undefined && askedBy === newId)) {
+          return undefined;
+        }
+        const by = newId === undefined ? {} : { askedBy: newId };
+        switch (to) {
+          case "kept":
+            return { ...by, kept: true };
+          case "released":
+            return projectId === null ? undefined : { ...by, ...released(state) };
+          case "cold":
+          case "archived":
+          case "deleted":
+          case "renewed":
+            return { ...by, queued: { to, ...(may === undefined ? {} : { may }), at, refused: null } };
+        }
+      };
+      yield* Effect.forEach(environmentIds, (id) => records.change(id, change), { discard: true });
+      yield* queue.stir;
     }),
-    remove: Effect.fn("Machines.remove")(function* (id) {
-      yield* find(id);
-      yield* records.change(id, () => ({ ...AFRESH, wanted: "deleted" }));
-      yield* keeper.stir;
-    }),
+    stopMany: Effect.fn("Machines.stopMany")((ids) =>
+      Effect.forEach(
+        ids,
+        (id) => records.change(id, ({ queued }) => (queued === null ? undefined : { queued: null })),
+        {
+          discard: true,
+        },
+      ),
+    ),
     isDeleted: (projectId, name) => orDieAway(asked(store.hadDeleted(projectId, name))),
     needsNone: Effect.fnUntraced(function* (id) {
       waiting.delete(id);

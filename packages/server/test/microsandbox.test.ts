@@ -99,7 +99,7 @@ layer(LoftTest({ plugins: microsandboxPlugins, variables: { LOFT_LINK_DIR: files
         }),
       );
       const { id } = yield* environment((yield* zone).id);
-      const adding = yield* Effect.forkChild((yield* serversOnEnvironments).add(id, origin));
+      const adding = yield* Effect.forkChild((yield* serversOnEnvironments).add(id, origin, {}));
       const path = yield* Deferred.await(asked);
       expect(path).toMatch(/^\/link\/loft-microsandbox\/[\da-f]{32}$/);
       const program = yield* makeProgram(yield* makeFolderMachines({ ...(yield* folders()), missing: MISSING_IMAGE }));
@@ -117,17 +117,21 @@ layer(LoftTest({ plugins: microsandboxPlugins, variables: { LOFT_LINK_DIR: files
   it.effect("has the last that the script printed if it fails, and what is wrong if it does not come", () =>
     Effect.gen(function* () {
       const origin = yield* serveHere(
-        Effect.succeed(HttpServerResponse.text("for i in $(seq 40); do echo line $i; done; echo no room >&2; exit 3")),
+        Effect.succeed(
+          HttpServerResponse.text(
+            'for i in $(seq 40); do echo line $i; done; echo "$LOFT_SANDBOXES" is full >&2; exit 3',
+          ),
+        ),
       );
       const { id, name } = yield* environment((yield* zone).id);
       const { add } = yield* serversOnEnvironments;
-      const failed = yield* Effect.flip(add(id, origin));
+      const failed = yield* Effect.flip(add(id, origin, { sandboxes: "/tank/Kim's $HOME" }));
       expect(failed).toMatchObject({ _tag: "ScriptFailed", environment: name });
       const printed = "printed" in failed ? failed.printed : "";
       expect(printed).toContain("line 40");
-      expect(printed).toContain("no room");
+      expect(printed).toContain("/tank/Kim's $HOME is full");
       expect(printed).not.toContain("line 1\n");
-      expect(yield* Effect.flip(add(id, "http://127.0.0.1:1"))).toMatchObject({
+      expect(yield* Effect.flip(add(id, "http://127.0.0.1:1", {}))).toMatchObject({
         _tag: "ScriptFailed",
         printed: expect.stringContaining("curl: "),
       });

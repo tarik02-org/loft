@@ -16,6 +16,7 @@ use microsandbox_protocol::tcp::{TcpClose, TcpConnect, TcpData, TcpEof, TcpFaile
 use tokio::sync::mpsc;
 
 use crate::calls::Word;
+use crate::folders::Folders;
 use crate::library::{Change, Microsandbox, Result, fitting, missing, refused, unavailable};
 use crate::machines::{Machines, May, name_of};
 use crate::protocol::{MachineProblemEncoded as Problem, *};
@@ -291,9 +292,7 @@ impl Rpcs for Answers {
     }
 
     async fn leave(&self) -> Result<()> {
-        for id in self.machines.list().await?.into_keys() {
-            self.machines.destroy(&id.parse().map_err(unavailable)?).await?;
-        }
+        self.machines.destroy_all().await?;
         self.say(Word::Leave);
         Ok(())
     }
@@ -301,8 +300,10 @@ impl Rpcs for Answers {
     async fn list(&self) -> Result<Having> {
         let all = self.machines.list().await?.into_iter();
         let machines = all.map(|(id, state)| {
+            let id = id.parse().map_err(unavailable)?;
             Ok(Machine {
-                id: id.parse().map_err(unavailable)?,
+                takes: self.machines.takes(&id).try_into().ok(),
+                id,
                 state,
             })
         });
@@ -318,11 +319,13 @@ impl Rpcs for Answers {
     }
 
     async fn vitals(&self) -> std::result::Result<Vitals, VitalsError> {
-        let folder = self.machines.folder().to_owned();
-        let all = vitals::home()
-            .into_iter()
-            .chain([(folder.display().to_string(), folder)]);
-        let measured = vitals::measure(all.collect()).await;
+        let Folders { sandboxes, asleep, .. } = &self.machines.folders;
+        let home = vitals::home();
+        let all = [sandboxes, asleep].map(|folder| match &home {
+            Some((name, home)) if vitals::is_same_volume(home, folder) => (name.clone(), folder.clone()),
+            _ => (folder.display().to_string(), folder.clone()),
+        });
+        let measured = vitals::measure(all.into()).await;
         Ok(Vitals {
             system: measured.system,
             started_at: measured.started_at.map(|at| at as f64),

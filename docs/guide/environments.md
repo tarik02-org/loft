@@ -59,6 +59,16 @@ The page **Sandboxes** has all of them. You find it behind **Show more** in the 
 
 Search by project, name or template, and press `/` to get to the search. **Filter** narrows the list down by state, template and server, or to those whose template has changed. What you chose stays until you change it. If you show only one [zone](projects.md#zones), you see those of that zone.
 
+Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most.
+
+### Change many at once
+
+Point at a row and press the circle in front of it. On a phone, hold the row. Then press more rows, or hold `Shift` for all between two of them. **Select all** takes everything that the filter shows, also what is further down. With the keyboard, go through the list with the arrows: `Space` selects a row, `Shift` with the arrows selects several, `Ctrl+A` or `⌘A` all, and `Esc` none. What the filter no longer shows is no longer selected.
+
+You can archive the sandboxes, put them to sleep, update them to their templates, delete them, and turn **Keep for good** on or off. "Archive 14 of 20" means that it makes sense only for 14 of them. Before anything is done, Loft names the sandboxes with work that isn't committed or pushed, those where it couldn't look for that, before deleting also those with repositories that have no remote, those whose projects are at work, and those that are awake.
+
+Loft then changes three at a time, also when you leave the page. **Stop** keeps those that haven't begun as they are. If a sandbox can't be changed, its row says why, and the others go on. A sandbox that is woken before its turn is left alone.
+
 ## Open one from your terminal or editor
 
 After [signing in from your computer](your-computer.md#the-program-loft), `loft ssh nimbus` opens a shell in the environment `nimbus`, even in one without an SSH server.

@@ -77,6 +77,16 @@ export const useRemoveMachine = () =>
     reads: [KEYS.environments, KEYS.machines],
   });
 
+/** The server does it to all of them, and goes on with that also once nobody looks. */
+export const useChangeMany = () =>
+  useChange((change: Machine.ChangeMany) => loft["machines.changeMany"](change), { reads: [KEYS.machines] });
+
+export const useStopMany = () =>
+  useChange(
+    (environmentIds: ReadonlyArray<Environment.EnvironmentId>) => loft["machines.stopMany"]({ environmentIds }),
+    { reads: [KEYS.machines] },
+  );
+
 export const useSaveTemplate = () =>
   useChange(
     ({ id, ...template }: Template.SaveTemplate & { readonly id?: Template.TemplateId | undefined }) =>

@@ -27,7 +27,7 @@ export const mayGoOn = ({ wanted }: Pick<MachineRecord, "wanted">, provider: Env
   provider !== undefined && (provider.away === undefined || wanted === "deleted" || wanted === "hot");
 
 /** It is where it should be, and nobody is about to do anything with it. */
-const isSettled = ({ state, wanted, leaving }: MachineRecord) => state === wanted && leaving === null;
+export const isSettled = ({ state, wanted, leaving }: MachineRecord) => state === wanted && leaving === null;
 
 /** Brings each machine to where it should be, by one worker at a time. */
 export const makeMachineWork = Effect.fn("makeMachineWork")(function* (steps: MachineSteps) {

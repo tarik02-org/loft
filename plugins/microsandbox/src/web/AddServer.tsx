@@ -3,8 +3,10 @@ import { scriptCommand, scriptCommandForWindows } from "@loft/domain/ownTls";
 import { asking } from "@loft/plugin/client/ask";
 import { SHOWN_HERE, UNSAID, usePluginChange } from "@loft/plugin/client/change";
 import { useEnvironments } from "@loft/plugin/client/known";
+import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Button } from "@loft/ui/button";
 import { ViewDialog } from "@loft/ui/dialogs";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "@loft/ui/disclosure";
 import { Field, FieldGroup, Labeled } from "@loft/ui/fields";
 import { Failed, Note, OpenWay } from "@loft/ui/notes";
 import { CopyButton } from "@loft/ui/parts";
@@ -14,8 +16,8 @@ import { useNow } from "@loft/ui/useNow";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { isScriptFailed, PLUGIN } from "../Server.ts";
-import type { Invitation, Server } from "../Server.ts";
+import { isScriptFailed, PLUGIN, variablesOf } from "../Server.ts";
+import type { Folders, Invitation, Server } from "../Server.ts";
 import { useServers } from "./useServers.ts";
 import type { ServersProps } from "./useServers.ts";
 
@@ -82,8 +84,8 @@ function useAddingOn({ client }: ServersProps, environmentId: EnvironmentId | un
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const added = usePluginChange(PLUGIN, (id: EnvironmentId) =>
-    client.addOn({ environmentId: id, origin: window.location.origin }),
+  const added = usePluginChange(PLUGIN, (on: { readonly environmentId: EnvironmentId; readonly folders: Folders }) =>
+    client.addOn({ ...on, origin: window.location.origin }),
   );
   return { looked, added };
 }
@@ -94,9 +96,82 @@ const SeeIt = ({ address }: { readonly address: string }) => (
   </a>
 );
 
+const USUAL_FOLDER = "~/.loft-microsandbox";
+const FOLDERS = [
+  { id: "all", label: "Folder", hint: "For everything that has no folder of its own below." },
+  { id: "sandboxes", label: "Sandboxes", hint: "The disks of those that are awake or stopped. Best on a fast drive." },
+  {
+    id: "asleep",
+    label: "Sleeping sandboxes",
+    hint: "Their disks and memory, usually the largest part. On a slow drive, they take longer to wake.",
+  },
+  { id: "images", label: "Images", hint: "What sandboxes are made from." },
+] as const satisfies ReadonlyArray<{ readonly id: keyof Folders; readonly label: string; readonly hint: string }>;
+
+function withFolder(folders: Folders, id: keyof Folders, folder: string): Folders {
+  const { [id]: _, ...others } = folders;
+  return folder === "" ? others : { ...others, [id]: folder };
+}
+
+interface AdvancedProps {
+  readonly folders: Folders;
+  readonly disabled: boolean;
+  readonly onChange: (folders: Folders) => void;
+}
+
+/** Where a new server keeps what takes room. What was chosen is in sight while it is folded, too. */
+function Advanced({ folders, disabled, onChange }: AdvancedProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const chosen = FOLDERS.flatMap(({ id }) => folders[id] ?? []);
+  return (
+    <div className="min-w-0">
+      <Disclosure open={isOpen} onOpenChange={setIsOpen}>
+        <DisclosureTrigger className="flex max-w-full items-center gap-1.5 rounded-sm text-base font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm">
+          <FoldChevron isOpen={isOpen} className="size-4 shrink-0 text-icon-muted" />
+          Advanced
+          {!isOpen && chosen.length > 0 && (
+            <span className="truncate font-mono text-xs font-normal text-muted-foreground">{chosen.join(", ")}</span>
+          )}
+        </DisclosureTrigger>
+        <DisclosurePanel>
+          <div className="grid gap-4 pt-3">
+            <p className="text-xs text-pretty text-muted-foreground">
+              Full paths of folders on the server. You can't change them later.
+            </p>
+            {FOLDERS.map(({ id, label, hint }) => (
+              <Field
+                key={id}
+                label={label}
+                hint={hint}
+                placeholder={id === "all" ? USUAL_FOLDER : (folders.all ?? USUAL_FOLDER)}
+                defaultValue={folders[id]}
+                disabled={disabled}
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={({ currentTarget: { value } }) => {
+                  onChange(withFolder(folders, id, value.trim()));
+                }}
+              />
+            ))}
+            <p className="text-xs text-pretty text-muted-foreground">
+              Archives aren't kept on the server. Choose their place in Settings → Storage.
+            </p>
+          </div>
+        </DisclosurePanel>
+      </Disclosure>
+    </div>
+  );
+}
+
+interface CommandsProps {
+  readonly invited: Invitation;
+  readonly renews: Server | undefined;
+  readonly folders: Folders;
+}
+
 /** Both, or the one for the system that a server has, where that is known. */
-function Commands({ invited, renews }: { readonly invited: Invitation; readonly renews: Server | undefined }) {
-  const [folder, setFolder] = useState("");
+function Commands({ invited, renews, folders }: CommandsProps) {
+  const variables = variablesOf(folders);
   const { origin } = window.location;
   const { path, windowsPath, pin } = invited;
   const system = renews?.system ?? null;
@@ -115,39 +190,26 @@ function Commands({ invited, renews }: { readonly invited: Invitation; readonly 
             </>
           }
         >
-          <Command text={scriptCommand(origin, { path, pin })} />
+          <Command text={scriptCommand(origin, { path, pin }, variables)} />
         </FieldGroup>
       )}
       {(system === null || system === "windows") && (
-        <>
-          <FieldGroup
-            label={system === null ? "On Windows, in PowerShell" : "Run this in PowerShell"}
-            hint={
-              <>
-                {renews === undefined
-                  ? "Not as an administrator. Sandboxes run while you're signed in there, and use at most half of its CPU and memory unless you change that."
-                  : "Not as an administrator. Works for ten minutes."}{" "}
-                <SeeIt address={windowsPath} />
-              </>
-            }
-          >
-            <Command
-              text={scriptCommandForWindows(origin, { path: windowsPath, pin }, folder.trim())}
-              label="Copy the command for Windows"
-            />
-          </FieldGroup>
-          {renews === undefined && (
-            <Field
-              label="Folder on Windows"
-              hint="Sandboxes can take a lot of space. Choose a drive that has it."
-              placeholder="In your user folder"
-              value={folder}
-              onChange={({ currentTarget }) => {
-                setFolder(currentTarget.value);
-              }}
-            />
-          )}
-        </>
+        <FieldGroup
+          label={system === null ? "On Windows, in PowerShell" : "Run this in PowerShell"}
+          hint={
+            <>
+              {renews === undefined
+                ? "Not as an administrator. Sandboxes run while you're signed in there, and use at most half of its CPU and memory unless you change that."
+                : "Not as an administrator. Works for ten minutes."}{" "}
+              <SeeIt address={windowsPath} />
+            </>
+          }
+        >
+          <Command
+            text={scriptCommandForWindows(origin, { path: windowsPath, pin }, variables)}
+            label="Copy the command for Windows"
+          />
+        </FieldGroup>
       )}
     </>
   );
@@ -162,6 +224,7 @@ export function AddServerDialog({ client, renews, onClose }: AddServerDialogProp
   const host = hosts.find(({ id }) => id === chosen);
   const { begin, invited, hasRunOut, error } = useInvitation({ client }, host === undefined);
   const { looked, added } = useAddingOn({ client }, host?.id);
+  const [folders, setFolders] = useState<Folders>({});
   const server = servers.find(({ providerId, state }) => {
     if (state !== "Here") {
       return false;
@@ -217,7 +280,7 @@ export function AddServerDialog({ client, renews, onClose }: AddServerDialogProp
             isBusy={looked.isFetching || isAdding}
             disabled={looked.data === undefined || missing.length > 0}
             onClick={() => {
-              added.mutate(host.id, { failed: SHOWN_HERE });
+              added.mutate({ environmentId: host.id, folders }, { failed: SHOWN_HERE });
             }}
           >
             Add
@@ -258,14 +321,13 @@ export function AddServerDialog({ client, renews, onClose }: AddServerDialogProp
         </>
       )}
       {host === undefined && hasRunOut && <p>This command has expired.</p>}
+      {host === undefined && invited !== undefined && <Commands invited={invited} renews={renews} folders={folders} />}
+      {renews === undefined && <Advanced folders={folders} disabled={isAdding} onChange={setFolders} />}
       {host === undefined && invited !== undefined && (
-        <>
-          <Commands invited={invited} renews={renews} />
-          <p role="status" className="flex items-center gap-2 text-muted-foreground">
-            <Spinner size="xs" tone="muted" />
-            Waiting for the server to connect
-          </p>
-        </>
+        <p role="status" className="flex items-center gap-2 text-muted-foreground">
+          <Spinner size="xs" tone="muted" />
+          Waiting for the server to connect
+        </p>
       )}
     </ViewDialog>
   );
