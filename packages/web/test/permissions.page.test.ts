@@ -3,8 +3,9 @@ import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
 
 import { MadeLevelId } from "@loft/domain/LevelId";
-import { Tag } from "@loft/domain/MayAsk";
-import type { MayAsk } from "@loft/domain/MayAsk";
+import { MayAskId, Tag } from "@loft/domain/MayAsk";
+import type { MayAsk, Tagged } from "@loft/domain/MayAsk";
+import { whoKey } from "@loft/domain/Who";
 import type { Policy } from "@loft/domain/Policy";
 import { PolicyId } from "@loft/domain/Policy";
 import type { Settings } from "@loft/domain/Settings";
@@ -22,6 +23,8 @@ let settings: Settings = {};
 let policies: ReadonlyArray<Policy> = [];
 let mayAsk: ReadonlyArray<MayAsk> = [];
 const ROBIN = { service: "slack", place: "T0AC", id: "U8" };
+let tagged: ReadonlyArray<Tagged> = [{ tag: Tag.make("work"), name: "Robin", who: ROBIN }];
+let taggedFails = false;
 let words: ToolWords = { set: "code", categories: {}, tools: {} };
 
 const app = await openApp(["Tidewatch"], (server) => {
@@ -46,9 +49,18 @@ const app = await openApp(["Tidewatch"], (server) => {
   });
   server.answer("requests.byHand", () => []);
   server.answer("requests.mayAsk", () => mayAsk);
-  server.answer("requests.tagged", () => [{ tag: Tag.make("work"), name: "Robin", who: ROBIN }]);
+  server.answer("requests.tagged", () => {
+    if (taggedFails) {
+      throw new Error("tagged unavailable");
+    }
+    return tagged;
+  });
   server.answer("requests.letAsk", (one) => {
     mayAsk = [{ ...one, accounts: [ROBIN], saidAt: 1, used: 0, lastUsed: null }];
+  });
+  server.answer("requests.takeTag", ({ tag, accounts }) => {
+    const gone = new Set(accounts.map(whoKey));
+    tagged = tagged.filter((one) => one.tag !== tag || !gone.has(whoKey(one.who)));
   });
   server.answer("plugins.watch", () => [
     [
@@ -107,6 +119,9 @@ const usual = () =>
 beforeEach(async () => {
   settings = {};
   policies = [];
+  mayAsk = [];
+  tagged = [{ tag: Tag.make("work"), name: "Robin", who: ROBIN }];
+  taggedFails = false;
   words = { set: "code", categories: {}, tools: {} };
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["settings", "policies"]]);
@@ -166,7 +181,9 @@ it("lets everybody with a tag ask for something, and says who that is", async ()
   await press("Add to Others may ask for");
   await write("textarea[name=words]", "a deploy to staging");
   await press("Save");
-  await app.until("what is missing", () => document.body.textContent.includes("Choose a tag"));
+  await app.until("what is missing", () =>
+    Boolean(document.querySelector("[role=alert]")?.textContent.includes("Choose a tag")),
+  );
   expect(app.server.asked("requests.letAsk")).toEqual([]);
   await press("Tag: Choose a tag");
   await press("work");
@@ -176,4 +193,34 @@ it("lets everybody with a tag ask for something, and says who that is", async ()
     { words: "a deploy to staging", whom: { _tag: "Tag", tag: "work" }, projectId: null },
   ]);
   expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).toContain("Robin · In any project");
+  await press("work: a deploy to staging");
+  await press("Remove Robin from work");
+  await app.until("taken away", () => app.server.asked("requests.takeTag").length === 1);
+  expect(app.server.asked("requests.takeTag")).toMatchObject([{ tag: "work", accounts: [ROBIN] }]);
+});
+
+it("does not pretend nobody has a tag when tagged accounts fail to load", async () => {
+  taggedFails = true;
+  mayAsk = [
+    {
+      id: MayAskId.make("00000000-0000-4000-8000-000000000099"),
+      words: "a deploy to staging",
+      whom: { _tag: "Tag", tag: Tag.make("work") },
+      accounts: [ROBIN],
+      projectId: null,
+      saidAt: 1,
+      used: 0,
+      lastUsed: null,
+    },
+  ];
+  window.history.pushState(null, "", "/?settings=permissions");
+  app.server.tell("changes.watch", [["policies"]]);
+  await app.until("its row", () => document.body.textContent.includes("work: a deploy to staging"));
+  await app.until("load error", () => document.querySelector("[role=alert]") !== null);
+  expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).not.toContain(
+    "No contact has this tag",
+  );
+  expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).toContain(
+    "Couldn’t load who has this tag",
+  );
 });

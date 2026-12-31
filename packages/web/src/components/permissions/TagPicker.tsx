@@ -10,11 +10,14 @@ import { useState } from "react";
 const NEW = " ";
 
 /** All that somebody has, or that something may be asked for by. */
-function useTags(): ReadonlyArray<Tag> {
-  const { data: tagged = [] } = useTagged();
+function useTags(): { readonly tags: ReadonlyArray<Tag>; readonly isReady: boolean; readonly isFailed: boolean } {
+  const { data: tagged, isPending, error } = useTagged();
   const { data: mayAsk = [] } = useMayAsk();
   const named = mayAsk.flatMap(({ whom }) => (whom._tag === "Tag" ? [whom.tag] : []));
-  return [...new Set([...tagged.map(({ tag }) => tag), ...named])].toSorted((one, other) => one.localeCompare(other));
+  const tags = [...new Set([...(tagged ?? []).map(({ tag }) => tag), ...named])].toSorted((one, other) =>
+    one.localeCompare(other),
+  );
+  return { tags, isReady: !isPending && error === null, isFailed: error !== null };
 }
 
 interface TagPickerProps {
@@ -58,12 +61,12 @@ export function TagPicker({ label, none, chosen, several = false, isBusy = false
 }
 
 function TagList({ chosen, onPick }: Pick<TagPickerProps, "chosen" | "onPick">) {
-  const all = useTags();
+  const { tags: all, isReady, isFailed } = useTags();
   const [query, setQuery] = useState("");
   const name = query.trim().slice(0, LONGEST_TAG).trim();
   const known = [...new Set([...all, ...chosen])];
   const found = known.filter((tag) => SearchWords.areIn(tag, SearchWords.of(query)));
-  const isNew = name !== "" && !known.some((tag) => tag.toLowerCase() === name.toLowerCase());
+  const isNew = isReady && name !== "" && !known.some((tag) => tag.toLowerCase() === name.toLowerCase());
   return (
     <div className={PICKER_LIST}>
       <SearchList items={[...found, ...(isNew ? [NEW] : [])]} words={query} onWords={setQuery}>
@@ -92,7 +95,9 @@ function TagList({ chosen, onPick }: Pick<TagPickerProps, "chosen" | "onPick">) 
               }}
             />
           )}
-          {found.length === 0 && !isNew && <SearchLine>No tags yet. Type a name.</SearchLine>}
+          {found.length === 0 && !isNew && (
+            <SearchLine>{isFailed ? "Couldn’t load tags." : "No tags yet. Type a name."}</SearchLine>
+          )}
         </SearchRows>
       </SearchList>
     </div>

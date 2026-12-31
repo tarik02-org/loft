@@ -1,5 +1,4 @@
 import { useEndMayAsk, useGiveTag, useLetAsk, useMayAsk, useTagged, useTakeTag } from "@loft/client/queries/requests";
-import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useProjects } from "@loft/client/queries/lists";
 import { MayAskId } from "@loft/domain/MayAsk";
 import type { ForWhom, MayAsk, Tag, Tagged } from "@loft/domain/MayAsk";
@@ -14,7 +13,7 @@ import { Textarea } from "@loft/ui/textarea";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Plural from "@loft/utils/Plural";
-import { MessageCircleQuestionIcon, TagIcon } from "lucide-react";
+import { MessageCircleQuestionIcon, TagIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -44,10 +43,21 @@ function useDetail() {
 
 /** Everybody who has a tag, by their names. */
 function usePeople() {
-  const { data = NOBODY } = useTagged();
-  return (tag: Tag): string => {
-    const names = new Set(data.flatMap((one) => (one.tag === tag ? [one.name] : [])));
-    return names.size === 0 ? "No contact has this tag" : [...names].join(", ");
+  const { data, isPending, error } = useTagged();
+  return {
+    tagged: data ?? NOBODY,
+    isPending,
+    error,
+    named: (tag: Tag): string => {
+      if (error !== null) {
+        return "Couldn’t load who has this tag";
+      }
+      if (isPending) {
+        return "Loading…";
+      }
+      const names = new Set(data.flatMap((one) => (one.tag === tag ? [one.name] : [])));
+      return names.size === 0 ? "No contact has this tag" : [...names].join(", ");
+    },
   };
 }
 
@@ -145,15 +155,20 @@ function AccountsDialog({ one, name, isBot, accounts = NO_ACCOUNTS, onClose }: A
 
 function TagDialog({ one, tag: its, onClose }: Pick<WordsDialogProps, "one" | "onClose"> & { readonly tag?: Tag }) {
   const people = usePeople();
+  const take = useTakeTag();
   const [tag, setTag] = useState(its);
+  const members = tag === undefined ? NOBODY : people.tagged.filter((entry) => entry.tag === tag);
   return (
     <WordsDialog
       one={one}
       title={its === undefined ? "What a tag lets people ask for" : `What “${its}” lets people ask for`}
-      {...(tag === undefined ? {} : { description: people(tag) })}
+      {...(tag === undefined ? {} : { description: people.named(tag) })}
       whom={() => {
         if (tag === undefined) {
           throw new Error("Choose a tag");
+        }
+        if (people.error !== null || people.isPending) {
+          throw new Error("Wait until who has this tag is loaded");
         }
         return { _tag: "Tag", tag };
       }}
@@ -165,7 +180,35 @@ function TagDialog({ one, tag: its, onClose }: Pick<WordsDialogProps, "one" | "o
           }
         : {})}
       onClose={onClose}
-    />
+    >
+      {tag !== undefined && members.length > 0 && (
+        <FieldGroup label="Who has this tag">
+          <div className="flex flex-wrap gap-1.5">
+            {members.map(({ name, who }) => (
+              <span
+                key={whoKey(who)}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle px-2 py-1 text-xs"
+              >
+                <span>
+                  {name} ({who.service})
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${name} from ${tag}`}
+                  disabled={take.isPending}
+                  className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  onClick={() => {
+                    take.mutate({ tag, accounts: [who] }, { failed: "Couldn’t take the tag away" });
+                  }}
+                >
+                  <XIcon className="size-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </FieldGroup>
+      )}
+    </WordsDialog>
   );
 }
 
@@ -196,11 +239,9 @@ export function MayAskFor({ name, isBot, accounts }: MayAskForProps) {
           onPick={(tag) => {
             const all = accounts.map(({ who }) => who);
             if (tags.includes(tag)) {
-              give.reset();
-              take.mutate({ tag, accounts: all }, { failed: SHOWN_HERE });
+              take.mutate({ tag, accounts: all }, { failed: "Couldn’t take the tag away" });
             } else {
-              take.reset();
-              give.mutate({ tag, name, accounts: all }, { failed: SHOWN_HERE });
+              give.mutate({ tag, name, accounts: all }, { failed: "Couldn’t give the tag" });
             }
           }}
         />
@@ -209,7 +250,7 @@ export function MayAskFor({ name, isBot, accounts }: MayAskForProps) {
             Whoever can get text into this bot’s messages can ask for what its tags allow, too.
           </Note>
         )}
-        <Problem error={untold ?? give.error ?? take.error} />
+        <Problem error={untold} />
       </div>
       <Things
         id="may-ask-for"
@@ -257,11 +298,11 @@ export function MayAskList({ part }: { readonly part: SettingsPart }) {
       {...part}
       empty="Nothing without asking you."
       things={data}
-      error={error ?? end.error}
+      error={error ?? people.error ?? end.error}
       keyOf={({ id }) => id}
       nameOf={({ whom, words }) => `${calledIn(whom)}: ${words}`}
       iconOf={({ whom }) => (whom._tag === "Tag" ? TagIcon : MessageCircleQuestionIcon)}
-      detail={(one) => (one.whom._tag === "Tag" ? `${people(one.whom.tag)} · ${detail(one)}` : detail(one))}
+      detail={(one) => (one.whom._tag === "Tag" ? `${people.named(one.whom.tag)} · ${detail(one)}` : detail(one))}
       dialog={(one, onClose) =>
         one?.whom._tag === "Accounts" ? (
           <AccountsDialog
