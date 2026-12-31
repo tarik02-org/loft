@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 
 import { isAside } from "./askPerson.ts";
 import { GoingCalls } from "./GoingCalls.ts";
-import { isLeft } from "./heldCall.ts";
+import { awaitsOutcome, isLeft } from "./heldCall.ts";
 import type { HeldCall } from "./heldCall.ts";
 
 /** Calls by their threads and IDs. A thread without any is not in it. */
@@ -35,7 +35,7 @@ const makeGoingCalls = () => {
     find: going.find,
     hasSome: going.has,
     // It has done already what it does without an answer.
-    isAwaited: (id) => going.of(id).some((call) => !isAside(call)),
+    isAwaited: (id) => going.of(id).some((call) => !isAside(call) && awaitsOutcome(call)),
     add: going.add,
     remove: going.remove,
     awaited: (id) => running.of(id).filter((call) => !isLeft(call)),
