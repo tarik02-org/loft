@@ -46,6 +46,8 @@ const IN_ROW: { readonly [Name in keyof ReadArguments]?: ReadonlyArray<keyof Rea
   bash: ["description", "command"],
   codemode: ["code"],
   look: ["text", "path", "commit"],
+  search_threads: ["words", "who"],
+  read_thread: [],
   read: ["path"],
   write: ["path", "content"],
   edit: ["path", "edits"],

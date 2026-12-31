@@ -6,6 +6,7 @@ import { FolderChanges } from "@loft/plugin/web/FolderChanges";
 import { FolderWays } from "@loft/plugin/web/FolderWays";
 import { Items, makeItemRow } from "@loft/plugin/web/Item";
 import { Listed } from "@loft/plugin/web/Listed";
+import { Looks } from "@loft/plugin/web/Looks";
 import { Mentions } from "@loft/plugin/web/Mentions";
 import { Connections } from "@loft/plugin/web/Connections";
 import { TabKinds } from "@loft/plugin/web/Tab";
@@ -25,6 +26,7 @@ import { Client } from "../client/coding.ts";
 import { codingClient } from "../client/plugin.ts";
 import { CHANGES_TAB, ITEM, LIST } from "../client/tabs.ts";
 import { ACCOUNTS, AccountsKnown, TITLE } from "./AccountsKnown.tsx";
+import { CODING_CALL_VIEWS } from "./CallViews.tsx";
 import { NoticeLook } from "./NoticeLook.tsx";
 import { ChangesIn } from "./ChangesIn.tsx";
 import { ChangesControl, CheckoutRows } from "./ThreadCheckouts.tsx";
@@ -44,6 +46,7 @@ export const codingWebPlugin = WebPlugin.drawn(codingClient, {
       return Layer.mergeAll(
         TabKinds.add(...kinds),
         Mentions.add(...mentions),
+        Looks.add({ of: "call", views: CODING_CALL_VIEWS }),
         Items.add(
           makeItemRow(NOTICE, ({ data, children }) => (
             <NoticeLook data={data} open={ITEM.at}>

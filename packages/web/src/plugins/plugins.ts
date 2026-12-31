@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import { useStore } from "zustand";
 
 import { makeBuiltApart } from "#/plugins/builtApart.ts";
-import { addedTo } from "@loft/plugin/host/contributed";
+import { addedTo, lookedOf } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
 import { showCallsOf } from "@loft/client/timeline/pluginCalls";
 import { showNewsOf } from "@loft/client/timeline/pluginNews";
@@ -50,6 +50,17 @@ export const mentionOf = (
 /** How an item of a plugin looks; nothing while the plugin does not run, or if it says nothing of it. */
 export const itemRowOf = (contributed: ReadonlyArray<Contributed>, kind: PluginItemKind) =>
   addedTo(contributed, Items).find(({ thing }) => thing.kind === kind)?.thing;
+
+/** How an opened row of a plugin's tool call looks; nothing while the plugin does not run, or if it says nothing of it. */
+export const callViewOf = (contributed: ReadonlyArray<Contributed>, name: string) => {
+  for (const { plugin, thing } of lookedOf(contributed, "call")) {
+    const View = thing.views[name];
+    if (View !== undefined) {
+      return { plugin, View };
+    }
+  }
+  return undefined;
+};
 
 const untilNone = (isOne: (one: Contributed) => boolean): Effect.Effect<void> =>
   Effect.callback((resume) => {

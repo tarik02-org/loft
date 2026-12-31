@@ -1,6 +1,6 @@
 import type { PluginTarget } from "@loft/domain/Mention";
 import { OpenMentionContext } from "@loft/ui/MentionChip";
-import { mentionOf, usePlugins } from "#/plugins/plugins.ts";
+import { callViewOf, mentionOf, usePlugins } from "#/plugins/plugins.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import * as Effect from "effect/Effect";
 import { CopyIcon, SquareIcon, TerminalIcon } from "lucide-react";
@@ -94,6 +94,8 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
   const failed = work.status === "failed";
   const refused = failed && isRefused(work.content);
   const { content } = work;
+  const { contributed } = usePlugins();
+  const hasPluginView = content._tag === "Call" && callViewOf(contributed, content.call.name) !== undefined;
   const { button, preview } = useCallAction(content._tag === "Call" ? content.callLink : undefined);
   const threadId = useThreadId();
   const end = useEndCall(threadId);
@@ -192,7 +194,10 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
         icon={<RowIcon name={refused ? "ban" : kindOf(work).icon} failed={failed} />}
         label={
           <p className="flex w-full min-w-0 items-baseline gap-1.5 text-sm leading-relaxed">
-            <span className="min-w-0 flex-1 truncate text-secondary-label" data-find={saysMore(work) ? "" : undefined}>
+            <span
+              className="min-w-0 flex-1 truncate text-secondary-label"
+              data-find={saysMore(work) || hasPluginView ? "" : undefined}
+            >
               {thought && expanded ? (work.status === "running" ? "Thinking" : "Thought") : label}
             </span>
           </p>
