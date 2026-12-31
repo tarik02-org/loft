@@ -35,7 +35,7 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
       keep_running: Schema.optionalKey(
         Schema.Array(Schema.NonEmptyString).annotate({
           description:
-            "Only for servers or watchers you leave running: their call names, such as `call-1`, from `bash` with `background: true`. Never for tests or builds",
+            "Only for servers or watchers you leave running: their call names, such as `call-1`, from `bash` with `background: true`. Never for tests or builds. This does not keep a sandbox awake or wake it for a portal",
         }),
       ),
       forward: Forward,
@@ -47,22 +47,33 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
       yield* machines.needsNone(thread.id);
       const [first] = status === "completed" ? yield* threads.unanswered(thread.id) : [];
       const holds = first === undefined ? [] : (yield* holdsOf(thread, { isStopped: false }))(first);
-      const waits = holds.filter((one) => {
-        if (one._tag !== "Call" || keep_running.length === 0) {
-          return true;
+      const waits: string[] = [];
+      let hasBackground = false;
+      for (const one of holds) {
+        // A message back to the parent can itself wait for this answer.
+        if (one._tag === "Thread" && one.threadId === thread.parent?.threadId) {
+          continue;
         }
-        const call = going.find(thread.id, one.callId);
-        if (call?.name !== "bash" || !isBackgroundCommand(call.input)) {
-          return true;
+
+        const call = one._tag === "Call" ? going.find(thread.id, one.callId) : undefined;
+        const n = call?.name === "bash" && isBackgroundCommand(call.input) ? numberOf(call) : undefined;
+        if (n === undefined) {
+          waits.push(`“${one.name}”`);
+        } else if (!keep_running.includes(nameOfLeft(n))) {
+          hasBackground = true;
+          waits.push(`“${one.name}” (${nameOfLeft(n)})`);
         }
-        const n = numberOf(call);
-        return n === undefined || !keep_running.includes(nameOfLeft(n));
-      });
+      }
+
       if (waits.length > 0) {
+        const hint = hasBackground
+          ? " To leave servers or watchers running, pass their call names in `keep_running`. Never do that for tests or builds."
+          : "";
         return yield* Tool.failed(
-          `Not yet: you still wait for ${waits.map(({ name }) => `“${name}”`).join(", ")}. End your turn, and finish once it has come. If you do not need it, stop or end it first.`,
+          `Not yet: you still wait for ${waits.join(", ")}. End your turn, and finish once it has come. If you do not need it, stop or end it first.${hint}`,
         );
       }
+
       const handed = yield* handing.take({ forward, files }, { threadId: thread.id, callId });
       yield* handing.keep(handed);
       return { text: "The answer is given.", endsTurn: true, ...alongOf(handed) };

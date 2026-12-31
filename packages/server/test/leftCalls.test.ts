@@ -24,7 +24,7 @@ import { askedFor, environment, quiet, say, start, zone } from "./support/loft/a
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, linesIn, make, programEnd, reportsIn, texts, untilMade } from "./support/plain.ts";
-import { itemsOf } from "./support/threads.ts";
+import { itemsOf, linkTo } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { turnOnClaude, CLAUDE } from "./support/kits/claude.ts";
 
@@ -412,6 +412,9 @@ layer(
         const refused = (yield* rested(id)).findLast(({ content }) => content._tag === "ToolResult")?.content;
         expect(refused).toMatchObject({ name: "finish", isError: true, text: expect.stringContaining("Build") });
         expect(refused).toMatchObject({ text: expect.stringContaining("Check") });
+        expect(refused).toMatchObject({ text: expect.stringContaining("keep_running") });
+        expect(refused).toMatchObject({ text: expect.stringContaining("call-2") });
+        expect(refused).toMatchObject({ text: expect.not.stringContaining("call-3") });
         expect(refused).toMatchObject({ text: expect.not.stringContaining("Preview") });
         yield* linesIn(made.began, 1);
 
@@ -430,7 +433,7 @@ layer(
     ),
   );
 
-  it.effect("ends a server kept by a finished subagent when its parent is settled", () =>
+  it.effect("lets a subagent finish after writing to its parent and keeps its server until the parent is settled", () =>
     onServer(
       Effect.gen(function* () {
         const made = yield* threadWith(PI);
@@ -440,16 +443,23 @@ layer(
             at: made.env.name,
             command: `echo ready > ${made.began}; ${untilMade(made.go)}`,
             background: true,
-            silent: true,
           }),
+          call("tell_thread", { thread: linkTo(made.id), message: "Here is the preview" }),
           call("finish", { status: "completed", answer: "Preview ready", keep_running: ["call-1"] }),
         ].join("\nthen ");
         yield* say(made.id, call("delegate", { title: "Preview", task }));
-        yield* quiet(made.id, 1);
         const threads = yield* Threads;
         const { id } = yield* Effect.fromNullishOr((yield* threads.children(made.id))[0]);
+
         yield* linesIn(made.began, 1);
+        const results = (yield* rested(id)).flatMap(({ content }) => (content._tag === "ToolResult" ? [content] : []));
+        expect(results.slice(-2)).toMatchObject([
+          { name: "tell_thread", isError: false },
+          { name: "finish", isError: false },
+        ]);
+        expect(reportsIn(yield* quiet(made.id, 1))).toMatchObject([{ state: "done", text: "Preview ready" }]);
         expect(yield* liveIn(id)).toHaveLength(1);
+
         yield* threads.update(made.id, { settled: true });
         yield* liveIn(id).pipe(waitUntil("the kept command to end", (all) => all.length === 0));
         expect((yield* threads.get(made.id)).closedAt).not.toBeNull();

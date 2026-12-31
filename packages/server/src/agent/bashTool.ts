@@ -88,7 +88,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       silent: Schema.optionalKey(
         Schema.Boolean.annotate({
           description:
-            "Whether it is meant to print nothing for long, such as a server or a watcher: you are not told of that then",
+            "If true, you are not told when it prints nothing for long. A silent background server lets an idle sandbox sleep even behind a portal. Without `silent`, it keeps the sandbox awake up to the command limit",
         }),
       ),
       credentials: Schema.optionalKey(
