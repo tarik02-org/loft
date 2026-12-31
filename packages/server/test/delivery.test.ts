@@ -6,6 +6,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { makeDelivery } from "../src/agent/delivery.ts";
 import type { Delivery } from "../src/agent/delivery.ts";
+import { Attachments } from "../src/files/Attachments.ts";
 import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";
@@ -250,21 +251,33 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("resolves the saved path when an image-only outcome carries a corrupt image", () =>
     Effect.gen(function* () {
       const { session, submitted } = played({});
-      const corrupt = yield* attach("corrupt-outcome.png", yield* makePng({ varied: true, sliceIdat: 6 }), "image/png");
-      yield* handOver(session, {
+      const { id, projectId } = yield* thread();
+      const [attachments, threads] = [yield* Attachments, yield* Threads];
+      const callId = CallId.make("c1");
+      const bytes = yield* makePng({ varied: true, sliceIdat: 6 });
+      yield* attachments.see([{ name: "corrupt-outcome.png", mimeType: "image/png", bytes }], projectId, {
+        threadId: id,
+        callId,
+      });
+      const seen = (yield* attachments.seenBy(id, callId)).get(callId) ?? [];
+      yield* threads.enqueue(id, {
         source: "call",
         outcome: {
-          callId: CallId.make("c1"),
+          callId,
           call: "call-1",
           name: "read",
           state: "done",
           text: "[Image]",
-          images: [corrupt],
+          images: seen,
         },
       });
+      yield* threads.hold(id);
+      yield* threads.setState(id, "idle");
+      const { deliver } = yield* makeDelivery();
+      yield* deliver(id, session, goesOn);
       expect(submitted).toHaveLength(1);
       expect(submitted[0]?.images).toEqual([]);
-      expect(submitted[0]?.text).toContain("/attachments/corrupt-outcome.png");
+      expect(submitted[0]?.text).toMatch(/\/attachments\/seen\/\d{4}-\d\d-\d\d\/corrupt-outcome\.png/);
       expect(submitted[0]?.text).toContain("couldn't be decoded");
     }),
   );
