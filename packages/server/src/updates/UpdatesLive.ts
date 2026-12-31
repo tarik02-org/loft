@@ -194,6 +194,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
         yield* fs
           .makeDirectory(folder, { recursive: true })
           .pipe(Effect.mapError(({ message }) => new Rejected({ reason: "Unavailable", detail: message })));
+        problem = null;
         yield* start(version);
       },
       Semaphore.withPermits(inTurn, 1),
@@ -203,6 +204,14 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
       const build = yield* builds.running;
       const wanted = [newer?.version, build?.published];
       const isGoing = (yield* going) !== undefined;
+      let shown = problem;
+      if (shown === null && !isGoing && last !== undefined) {
+        if (canRestart && last.version === version) {
+          shown = `Restart failed. ${last.why}`;
+        } else if (wanted.includes(last.version)) {
+          shown = didNotWork("Starting the new version", last.why);
+        }
+      }
       return {
         version,
         restartableServer: canRestart ? changes.server : undefined,
@@ -211,13 +220,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
         notes: newer?.notes,
         isUpdating: getting !== undefined || isGoing,
         checkedAt,
-        problem:
-          !isGoing && last?.version === version
-            ? `Restart failed. ${last.why}`
-            : (problem ??
-              (!isGoing && last !== undefined && wanted.includes(last.version)
-                ? didNotWork("Starting the new version", last.why)
-                : null)),
+        problem: shown,
         build,
         isDeveloperMode: yield* isDeveloperMode,
       };

@@ -1,5 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 // What the launcher and a server that it has started say to each other, as messages between processes.
@@ -40,6 +42,20 @@ export const FAILED = "failed.json";
 export const Failed = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String, why: Schema.String, log: Schema.String }),
 );
+
+const decodeFailed = Schema.decodeEffect(Failed);
+
+export const failuresAt = (fs: FileSystem.FileSystem, file: string) => {
+  const failed = Effect.option(Effect.flatMap(fs.readFileString(file), decodeFailed)).pipe(
+    Effect.map(Option.getOrUndefined),
+  );
+  const clearFor = Effect.fnUntraced(function* (version: string) {
+    if ((yield* failed)?.version === version) {
+      yield* fs.remove(file, { force: true });
+    }
+  });
+  return { failed, clearFor };
+};
 
 /** Says something to the launcher, if there is one. */
 export const tellLauncher = (message: FromServer) => Effect.sync(() => void process.send?.(message));

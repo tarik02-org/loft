@@ -157,7 +157,7 @@ layer(NodeServices.layer)((it) => {
 
   it.effect("goes on with the version before where the other does not get well", () =>
     Effect.gen(function* () {
-      const { log, launch, until, well, wants, ends, read } = yield* machine("2", "3");
+      const { log, launch, until, well, wants, ends, read, files } = yield* machine("2", "3");
       const { fiber } = yield* launch("1");
       yield* until(1);
       well(0);
@@ -180,6 +180,10 @@ layer(NodeServices.layer)((it) => {
         why: "It didn't start within two minutes",
         log: "log of 2",
       });
+      // Starting that version by hand isn't a failed restart.
+      yield* launch("3");
+      yield* until(6);
+      expect(yield* files).not.toContain("failed.json");
     }),
   );
 

@@ -9,11 +9,10 @@ import * as Semaphore from "effect/Semaphore";
 
 import { BundleAbout, NAME } from "../site/BundleAbout.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
-import { BESIDE, FAILED, Failed, tellLauncher, VERSIONS } from "../site/launching.ts";
+import { BESIDE, FAILED, failuresAt, tellLauncher, VERSIONS } from "../site/launching.ts";
 import { Successor } from "./Successor.ts";
 
 const decodeAbout = Schema.decodeEffect(BundleAbout);
-const decodeFailed = Schema.decodeEffect(Failed);
 
 export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
   { isLaunched, own }: Pick<Successor["Service"], "isLaunched" | "own">,
@@ -23,9 +22,7 @@ export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
   const path = yield* Path.Path;
   const folder = path.join((yield* DataDirectory).path, VERSIONS);
   let started: string | undefined;
-  const failed = Effect.option(
-    Effect.flatMap(fs.readFileString(path.join(folder, FAILED)), (text) => decodeFailed(text)),
-  ).pipe(Effect.map(Option.getOrUndefined));
+  const { failed, clearFor } = failuresAt(fs, path.join(folder, FAILED));
   return Successor.of({
     isLaunched,
     own,
@@ -33,9 +30,7 @@ export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
     inTurn: yield* Semaphore.make(1),
     start: Effect.fn("Successor.start")(function* (version) {
       // One that did not get well may be tried again.
-      if ((yield* failed)?.version === version) {
-        yield* Effect.orDie(fs.remove(path.join(folder, FAILED), { force: true }));
-      }
+      yield* Effect.orDie(clearFor(version));
       started = version;
       yield* tell(version);
     }),

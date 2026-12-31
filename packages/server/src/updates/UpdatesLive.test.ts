@@ -218,7 +218,7 @@ const NOT_SIGNED = "The newest version isn't signed by Loft, so it wasn't instal
 layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
   it.effect("restarts only the server asked for, without checking for a release or downloading one", () =>
     Effect.gen(function* () {
-      const { updates, started, asked, fail } = yield* machine;
+      const { updates, started, asked, fail, there } = yield* machine;
       expect((yield* updates.state).restartableServer).toBe("this one");
       yield* updates.restart("another");
       expect(started).toEqual([]);
@@ -232,6 +232,9 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         isUpdating: false,
         problem: "Restart failed. It ended with code 1",
       });
+      there.set(NIGHTLY, new Response(null, { status: 503 }));
+      yield* updates.check;
+      expect((yield* updates.state).problem).toBe("api.github.com answered 503");
     }).pipe(Effect.scoped),
   );
 
