@@ -182,7 +182,7 @@ What an agent writes to another thread has the level of its own thread on it, as
 
 An agent can also ask `tell_thread` to switch an existing thread's `model`, `agent` (harness) and `effort`, or use a `profile`. It uses the choices of `start_thread` in the target project and `Threads.update`, as in the app. Give a `message` or, instead, `continue: true` for `Threads.goOn`. The latter resumes the original work without a message or a new request for an answer. If the other thread can go further, this needs the same approval as `keep_level`.
 
-The switch takes effect on the next turn (`when: "next_turn"` by default). With `when: "now"` the agent asks to stop a running turn as with `stop_thread`, including its calls and subagents. Loft checks permission and the levels first, waits for the run to end, then saves the switch and the message or continuation together. This needs a model choice and a wake. Subagents cannot stop a turn.
+By default (`when: "next_turn"`), the switch does not interrupt the current turn. A harness that can reconfigure between steps may use the new model before that turn ends. With `when: "now"` the agent asks to stop a running turn as with `stop_thread`, including its calls and subagents. Loft checks permission and the levels first, waits for the run to end, then saves the switch and the message or continuation together. As with a separate stop, the caller no longer waits for the old answer. Give a message to ask for a new one. An immediate switch needs a model choice and a wake. Subagents cannot stop a turn.
 
 Apps outside and agents acting for them can send messages but cannot switch models or resume work. A model change outlasts their turn, and continuing could release work that isn't theirs.
 

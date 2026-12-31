@@ -173,11 +173,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           text: expect.stringContaining('when: "now"'),
         });
       }
+      yield* (yield* Threads).enqueue(other.id, { source: "user", text: "Mind the crane" });
       const sent = resultOf(yield* say(asker.id, call("tell_thread", change)));
       expect(sent).toMatchObject({ isError: false });
-      expect(sent?.text).not.toContain("Which port?");
+      expect(sent?.text).not.toMatch(/Which port|once the person/);
       expect(yield* toldIn(other.id, 1)).toMatchObject([{ text: to.message }]);
       expect(apis.asked.at(-1)).toMatchObject({ model: "next", text: expect.stringContaining(to.message) });
+      expect(apis.asked.some(({ text }) => text.includes("Mind the crane"))).toBe(true);
     }),
   );
 

@@ -93,7 +93,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
     description: [
       "Write to the agent of another thread: more to do, a correction while it works, a question, or news that it needs. It knows nothing of this conversation. The person sees the message in both.",
       "Give a `message` or `continue: true` to resume failed or stopped work without a message. To switch first, choose as in `start_thread` (`start_options` lists the choices).",
-      'A switch lets the current turn finish (`when: "next_turn"`, the default). With `when: "now"`, stop it as with `stop_thread` and start the next turn with your message or `continue: true`.',
+      'A switch lets the current turn finish (`when: "next_turn"`, the default). With `when: "now"`, stop it as with `stop_thread` and start the next turn. This cancels your wait for its answer: send a `message` to ask again, or `continue: true` to resume without one.',
       "By default you get its answer once it is done: do not poll. With `wake: false` you neither wait for an answer nor resume work with `continue`. To only see how it stands or what was said there, `read_mention` is enough.",
     ].join(" "),
     input: Schema.Struct({
@@ -258,8 +258,13 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           text: `Continued ${renderMention({ kind: "thread", id: target.id, label: target.title })}`,
         };
       }
-      const before = interrupt ? yield* threads.get(target.id).pipe(Effect.mapError(refusedBy)) : now;
-      const read = wakes ? yield* reads(before, { by: child ? "itsAgent" : "agent", isToldOf }) : WITHOUT_WAKING;
+      const resume =
+        interrupt && !child && (yield* threads.pending(target.id)).some((one) => one.isHeld && !one.isThrottled);
+      const read = interrupt
+        ? "The current turn was stopped for the switch."
+        : wakes
+          ? yield* reads(now, { by: child ? "itsAgent" : "agent", isToldOf })
+          : WITHOUT_WAKING;
       const letter = { text: message, handed, key, script, keepsLevel: isFurther };
       // A message without a teller is a new task for a subagent, which always owes an answer.
       if (child && wakes) {
@@ -267,7 +272,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         yield* wake(target.id);
         return sent(read, handed);
       }
-      const signal = yield* deliver(threads.tell(target.id, { ...letter, by: { ...asker, isAwaited }, wake: wakes }));
+      const tell = threads.tell(target.id, { ...letter, by: { ...asker, isAwaited }, wake: wakes });
+      const signal = yield* deliver(resume ? Effect.andThen(threads.goOn(target.id), tell) : tell);
       if (signal) {
         yield* wake(target.id);
       }
