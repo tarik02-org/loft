@@ -190,7 +190,9 @@ it("comes with what a person types to sign in", () => {
     } as unknown as HostServers,
   });
   expect(id).toBe(KIND);
-  expect(signIn({ folder: "~/account", program: "opencode" })).toBe(
-    "XDG_DATA_HOME=~/account/data XDG_CONFIG_HOME=~/account/config HOME=~/account/home opencode auth login --standalone",
-  );
+  expect(signIn({ folder: "~/account", program: "opencode" })).toMatchObject({
+    program: "opencode",
+    args: "auth login --standalone",
+    env: { HOME: "~/account/home", XDG_CONFIG_HOME: "~/account/config", XDG_DATA_HOME: "~/account/data" },
+  });
 });

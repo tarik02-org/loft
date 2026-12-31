@@ -55,8 +55,12 @@ export interface HarnessLook {
 
 /** A program that people sign in to themselves, and how it is asked about that. Nothing here reads what it keeps. */
 export interface HarnessProgram extends HarnessKind {
-  /** What signs in, for Bash there. Loft runs it in a terminal for the person, who may also type it themselves. */
-  readonly signIn: (place: Omit<HarnessPlace, "environment">) => string;
+  /** The program to put on PATH, its variables and the arguments to suggest, never to run. */
+  readonly signIn: (place: Omit<HarnessPlace, "environment">) => {
+    readonly program: string;
+    readonly env: Readonly<Record<string, string>>;
+    readonly args: string;
+  };
   readonly look: (place: HarnessPlace) => Effect.Effect<HarnessLook, EnvironmentUnavailable>;
   /** The newest version that its maker has. Without it, nobody is offered another one than that of the plugin. */
   readonly newest?: Effect.Effect<MakerVersion, SetupFailed> | undefined;

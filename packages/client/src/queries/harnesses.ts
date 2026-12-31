@@ -34,7 +34,7 @@ export const useRemoveHarness = () =>
     reads: [KEYS.providers, KEYS.models],
   });
 
-/** Has the line that signs in run on its host, and answers with the terminal. */
+/** Opens the private shell on the host of the harness. */
 export const useSignInTo = () =>
   useChange((name: Harness["name"]) => loft["harnesses.signIn"]({ name }), { reads: [] });
 

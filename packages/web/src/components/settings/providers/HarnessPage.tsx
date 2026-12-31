@@ -12,7 +12,6 @@ import { useClosedByBack } from "@loft/ui/closing";
 import { DialogPresence, FormDialog, dialogLater } from "@loft/ui/dialogs";
 import { State } from "@loft/ui/notes";
 import type { Tone } from "@loft/ui/notes";
-import { CopyButton } from "@loft/ui/parts";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { modelIdOf, vendorOf } from "@loft/domain/Model";
@@ -188,8 +187,8 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
         {signIn !== null && host !== undefined && isThere(state) && (
           <SettingsRow
             id={null}
-            title="Sign in"
-            description={`In a terminal on ${host}`}
+            title={`Sign in on ${host}`}
+            description={<code className="font-mono select-all">{signIn}</code>}
             control={
               <Button
                 size="xs"
@@ -199,15 +198,10 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
                   setSigningIn(true);
                 }}
               >
-                {state?._tag === "Ready" ? "Sign in again…" : "Sign in…"}
+                Open shell
               </Button>
             }
-          >
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <code className="min-w-0 truncate font-mono text-xs">{signIn}</code>
-              <CopyButton text={signIn} label="Copy the command" size="icon-xs" />
-            </div>
-          </SettingsRow>
+          />
         )}
       </SettingsSection>
       {models.length > 0 && (
@@ -242,6 +236,7 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
           <SignInTerminal
             name={name}
             host={host}
+            hint={signIn}
             opening={opening}
             onOpenAgain={openSignIn}
             onEnded={() => {

@@ -487,9 +487,6 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
 });
 export type HarnessHome = Effect.Success<ReturnType<typeof makeHarnessHome>>;
 
-/** For a line that a person types in a shell: `~` stays what it is there. */
-export const typed = (text: string): string => (/^[\w./~-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
-
 /** Whether a version, as `2.1.9`, comes before another one. */
 export const isOlder = (version: string, least: string): boolean => {
   const [own, other] = [version, least].map((one) => one.split(".").map(Number));

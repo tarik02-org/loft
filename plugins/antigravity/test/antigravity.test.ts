@@ -46,9 +46,11 @@ describe("the state of an Antigravity", () => {
   it.live("comes with what a person types to sign in, which stays in its own folder", () =>
     Effect.gen(function* () {
       const { program } = yield* run(makeAntigravity());
-      expect(program.signIn({ folder: "~/account", program: "antigravity" })).toBe(
-        "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1 HOME=~/account/home antigravity login --no-browser",
-      );
+      expect(program.signIn({ folder: "~/account", program: "antigravity" })).toMatchObject({
+        program: "antigravity",
+        args: "login --no-browser",
+        env: { HOME: "~/account/home", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
+      });
     }),
   );
 

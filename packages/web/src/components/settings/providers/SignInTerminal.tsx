@@ -18,6 +18,7 @@ interface SignInTerminalProps {
   readonly name: Harness["name"];
   /** The environment that the program is on. */
   readonly host: string;
+  readonly hint: Harness["signIn"];
   readonly opening: {
     readonly data: TerminalId | undefined;
     readonly error: Error | null;
@@ -28,8 +29,8 @@ interface SignInTerminalProps {
   readonly onClose: () => void;
 }
 
-/** The program that signs in, as it runs on its host. What it wants opened or typed elsewhere is above it, to press. */
-export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onClose }: SignInTerminalProps) {
+/** The private shell on the host. What it wants opened or typed elsewhere is above it, to press. */
+export function SignInTerminal({ name, host, hint, opening, onOpenAgain, onEnded, onClose }: SignInTerminalProps) {
   const { data: terminalId, error, isPending } = opening;
   const end = useEndSignInTo();
   const [hasEnded, setHasEnded] = useState(false);
@@ -55,6 +56,12 @@ export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onCl
         <DialogDescription>On {host}</DialogDescription>
       </DialogHeader>
       <div className="flex h-9 shrink-0 items-center gap-1 px-6 text-sm">
+        {address === undefined && code === undefined && hint !== null && (
+          <>
+            Run <code className="min-w-0 truncate font-mono select-all">{hint}</code>
+            <CopyButton text={hint} label="Copy the command" size="icon-xs" />
+          </>
+        )}
         {address !== undefined && (
           <>
             <a href={address} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link underline">
@@ -99,10 +106,15 @@ export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onCl
       <DialogPresence>
         {isAsking && !hasEnded ? (
           <ConfirmDialog
-            title="End the sign-in?"
+            title="End the shell?"
             description={`It's still running on ${host}.`}
             action="End"
-            onConfirm={() => Effect.tap(end.run(name), () => Effect.sync(onClose))}
+            onConfirm={() =>
+              Effect.map(end.run(name), () => {
+                onEnded();
+                onClose();
+              })
+            }
             onClose={() => {
               setIsAsking(false);
             }}

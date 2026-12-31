@@ -31,7 +31,7 @@ const begun = Effect.fnUntraced(function* (variables: Readonly<Record<string, st
     version: "2.1.0",
     home: "https://oars.invalid/install",
     mark: "Claude",
-    signIn: ({ folder, program: own }) => `HOME=${folder} ${own ?? "oars"} login`,
+    signIn: ({ folder, program: own }) => ({ program: own ?? `${folder}/oars`, env: { HOME: folder }, args: "login" }),
     look: Effect.fnUntraced(function* ({ environment: { name }, folder }: HarnessPlace) {
       const state = says.get(folder);
       return state === undefined
@@ -75,7 +75,7 @@ it.effect("offers the models of a program on its engine, with what is known of t
     yield* harnesses.know(program, ENGINE);
     const saved = yield* add(NAME);
     const [offered] = yield* harnesses.offered;
-    expect(saved).toMatchObject({ state: READY, signIn: "HOME=~/rowing oars login" });
+    expect(saved).toMatchObject({ state: READY, signIn: "oars login" });
     expect(offered).toMatchObject({
       provider: NAME,
       engine: ENGINE,

@@ -9,6 +9,9 @@ import { PROVIDERS } from "@loft/domain/TurnedOff";
 import { HARNESSES } from "@loft/domain/Updatable";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import type { HarnessProgram } from "@loft/plugin/server/Harnesses";
+import * as PosixPath from "@loft/utils/PosixPath";
+import * as Result from "effect/Result";
+import * as CommandLine from "effect/process/CommandLine";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
@@ -66,10 +69,20 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   const atomically = yield* makeAtomically;
   const running = new Map<HarnessKindId, { readonly program: HarnessProgram; readonly engine: EngineId }>();
 
-  const described = ({ chosen, ...one }: StoredHarness): Harness => {
+  const signInOf = (one: StoredHarness) => {
     const kind = running.get(one.kind)?.program;
-    const signIn = kind?.signIn({ folder: one.folder, ...programOf(repositories, kind, { ...one, chosen }) });
-    return { ...one, signIn: signIn ?? null };
+    return kind?.signIn({ folder: one.folder, ...programOf(repositories, kind, one) });
+  };
+  const described = (stored: StoredHarness): Harness => {
+    const { chosen: _chosen, ...one } = stored;
+    const signIn = signInOf(stored);
+    return {
+      ...one,
+      signIn:
+        signIn === undefined
+          ? null
+          : `${Result.getOrThrow(CommandLine.quote(PosixPath.name(signIn.program)))} ${signIn.args}`,
+    };
   };
   const find = Effect.fnUntraced(function* (name: string) {
     const one = (yield* asked(store.list)).find((harness) => harness.name === name);
@@ -179,6 +192,14 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     updates: newerOnes.all,
     check: newerOnes.check,
     list: orDieAway(Effect.map(asked(store.list), (all) => all.map(described))),
+    shell: Effect.fn("Harnesses.shell")(function* (name) {
+      const one = yield* find(name);
+      const signIn = signInOf(one);
+      if (one.environmentId === null || signIn === undefined) {
+        return yield* new NotFound({ entity: "Provider", id: name });
+      }
+      return { environmentId: one.environmentId, program: signIn.program, env: signIn.env };
+    }, orDieAway),
     kinds: Effect.sync(() =>
       [...running.values()].map(({ program }) => Struct.pick(program, ["id", "name", "version", "home", "mark"])),
     ),

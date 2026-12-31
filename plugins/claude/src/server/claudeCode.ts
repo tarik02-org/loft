@@ -5,7 +5,7 @@ import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
 import { EngineFailed } from "@loft/engine/Engine";
 import { Environments } from "@loft/plugin/server/Environments";
-import { isOlder, makeHarnessHome, typed } from "@loft/plugin/server/HarnessHome";
+import { isOlder, makeHarnessHome } from "@loft/plugin/server/HarnessHome";
 import type { FoundHarness, HarnessRelease } from "@loft/plugin/server/HarnessHome";
 import type { HarnessPlace, HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as DateTime from "effect/DateTime";
@@ -160,9 +160,7 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     home: "https://code.claude.com/docs/en/setup",
     mark: "Claude",
     newest,
-    // The home last: a shell finds `~` by it.
-    signIn: ({ folder, ...place }) =>
-      `CLAUDE_CONFIG_DIR=${typed(`${folder}/claude`)} HOME=${typed(`${folder}/home`)} ${typed(programOf({ folder, ...place }))} auth login`,
+    signIn: (place) => ({ program: programOf(place), env: variablesOf(place), args: "auth login" }),
     look: Effect.fn("ClaudeCode.look")(function* (place) {
       const where = yield* whereabouts(place);
       if (where._tag === "Elsewhere") {

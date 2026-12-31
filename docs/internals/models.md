@@ -68,9 +68,9 @@ How a model is asked is its protocol, and a plugin that adds to `Generators` kno
 
 ## Programs with a person's own sign-in
 
-Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft runs the program's command in a terminal there, and asks whether it worked. It never reads or copies a token.
+Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft opens an interactive shell with the program's folder first on `PATH` and the same `HOME` and other variables as for the check. It shows the command but never runs it. It checks the account when the shell ends. It never reads or copies a token.
 
-**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Sign in…** leads back to it. Closing it ends the program and deletes what was printed.
+**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Open shell** leads back to it. Closing it ends the shell and deletes what was printed.
 
 Loft installs the program there in a fixed version, with a checksum, into a folder of its own. It deletes only files it put there.
 

@@ -32,7 +32,7 @@ const oarsPlugin = ServerPlugin.make({
       version: "2.1.0",
       home: "https://oars.invalid/install",
       mark: "Claude",
-      signIn: ({ folder, program }) => `HOME=${folder} ${program ?? "oars"} login`,
+      signIn: ({ folder, program }) => ({ program: program ?? `${folder}/oars`, env: { HOME: folder }, args: "login" }),
       look: () =>
         Effect.succeed({
           state: READY,
