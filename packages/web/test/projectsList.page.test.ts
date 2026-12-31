@@ -1,5 +1,6 @@
 import { allHere, openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
+import { actionsAtBottom } from "./listActions.ts";
 
 import { ProjectId } from "@loft/domain/Project";
 import { projectOf } from "@loft/domain/testing/threads";
@@ -125,6 +126,11 @@ beforeEach(async () => {
     press(chip);
   }
   await app.until("all active rows shown", () => rowOf(HARBOUR) !== null && rowOf(BILLING) !== null);
+});
+
+it("keeps actions at the bottom of the page on a short list", () => {
+  press(boxOf(HARBOUR));
+  expect(actionsAtBottom()).toBe(true);
 });
 
 it("filters projects by search words and facets while preserving tree folding", async () => {

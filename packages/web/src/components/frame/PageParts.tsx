@@ -36,7 +36,7 @@ const Part = memo(function Part({ part: { name, plugin, page }, isPart, of, onGo
     <div
       data-setting={isPart ? partKey(name) : undefined}
       className={cn(
-        "group/part relative flex flex-col gap-8 rounded-xl",
+        "group/part relative flex flex-col gap-8 rounded-xl has-[[data-list-actions]]:grow",
         isSearched
           ? "gap-5 not-has-[[data-found]]:hidden"
           : // One may have nothing to say yet, or another one takes the whole page for a while.

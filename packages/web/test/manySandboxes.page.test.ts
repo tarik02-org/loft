@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
+import { actionsAtBottom } from "./listActions.ts";
 
 import { EnvironmentId, EnvironmentName } from "@loft/domain/Environment";
 import type { Machine } from "@loft/domain/Machine";
@@ -131,6 +132,11 @@ const chosen = () =>
   );
 const bar = () => document.querySelector("main [aria-label='Sandboxes']")?.lastElementChild?.textContent ?? "";
 const dialog = () => document.querySelector("[role=dialog]")?.textContent ?? "";
+
+it("keeps actions at the bottom of the page on a short list", () => {
+  press(boxOf("node-1"));
+  expect(actionsAtBottom()).toBe(true);
+});
 
 it("chooses with the pointer, a range with Shift, and all that is shown", () => {
   press(boxOf("node-2"));

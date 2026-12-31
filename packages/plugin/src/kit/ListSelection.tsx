@@ -106,6 +106,17 @@ export function RowCheckbox({ name, choice }: RowCheckboxProps) {
   );
 }
 
+/** Leaves room below the last row, including when a sandbox action is still queued. */
+export function ListActions({ children }: { readonly children: ReactNode }) {
+  return (
+    <div data-list-actions="" className="sticky bottom-0 z-10 mt-auto py-4 max-md:pb-3">
+      <div className="glass divide-y rounded-xl border border-edge bg-popover/(--glass-opacity) text-sm shadow-lg">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 interface SelectionBarProps {
   /** For assistive tech, such as "Actions for selected projects". */
   readonly label: string;
@@ -122,27 +133,21 @@ export function SelectionBar({ label, chosenCount, totalCount, onAll, onNone, ch
     return null;
   }
   return (
-    <div className="sticky bottom-4 z-10 mt-auto pt-4 max-md:bottom-[max(var(--safe-bottom,0px),--spacing(3))]">
-      <div className="glass divide-y rounded-xl border border-edge bg-popover/(--glass-opacity) text-sm shadow-lg">
-        <div
-          role="toolbar"
-          aria-label={label}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3"
-        >
-          <span className="tabular-nums">{chosenCount} selected</span>
-          {chosenCount < totalCount && (
-            <Button size="xs" variant="ghost-muted" onClick={onAll}>
-              Select all {totalCount}
-            </Button>
-          )}
-          <span className="ms-auto flex items-center gap-1.5">
-            {children}
-            <Button size="icon-sm" variant="ghost-muted" aria-label="Clear selection" onClick={onNone}>
-              <XIcon />
-            </Button>
-          </span>
-        </div>
+    <ListActions>
+      <div role="toolbar" aria-label={label} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3">
+        <span className="tabular-nums">{chosenCount} selected</span>
+        {chosenCount < totalCount && (
+          <Button size="xs" variant="ghost-muted" onClick={onAll}>
+            Select all {totalCount}
+          </Button>
+        )}
+        <span className="ms-auto flex items-center gap-1.5">
+          {children}
+          <Button size="icon-sm" variant="ghost-muted" aria-label="Clear selection" onClick={onNone}>
+            <XIcon />
+          </Button>
+        </span>
       </div>
-    </div>
+    </ListActions>
   );
 }

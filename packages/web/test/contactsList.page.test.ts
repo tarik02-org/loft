@@ -1,5 +1,6 @@
 import { allHere, openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
+import { actionsAtBottom } from "./listActions.ts";
 import { coding } from "./runningPlugin.ts";
 
 import { PluginId } from "@loft/domain/Plugin";
@@ -201,6 +202,11 @@ beforeEach(async () => {
     press(chip);
   }
   await app.until("known contacts shown", () => rowOf(OLENA) !== null && rowOf(DMYTRO) !== null);
+});
+
+it("keeps actions at the bottom of the page on a short list", () => {
+  press(boxOf(OLENA));
+  expect(actionsAtBottom()).toBe(true);
 });
 
 it("finds contacts by words and service, and shows both notes and identities", async () => {
