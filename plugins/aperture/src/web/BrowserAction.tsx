@@ -21,7 +21,7 @@ function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
     gcTime: 0,
   });
   if (isError || image === "broken") {
-    return OPEN;
+    return <div className="px-1.5 py-0.5">{OPEN}</div>;
   }
   return (
     <div className="w-72 max-w-full">
@@ -55,7 +55,11 @@ interface Props {
 }
 
 export function BrowserPreview({ of: { id, tab }, client }: Props & Pick<Aperture, "client">) {
-  return tab === undefined ? BROWSER : <Preview client={client} id={id} tab={tab} />;
+  return tab === undefined ? (
+    <div className="px-1.5 py-0.5">{BROWSER}</div>
+  ) : (
+    <Preview client={client} id={id} tab={tab} />
+  );
 }
 
 export function BrowserAction({ of: { tab }, open }: Props & { readonly open: () => void }) {
