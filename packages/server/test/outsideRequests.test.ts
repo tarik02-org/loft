@@ -1,7 +1,7 @@
 // @module-tag database
 import { TokenId } from "@loft/domain/Auth";
 import { AttachmentId } from "@loft/domain/Attachment";
-import { MayAskId } from "@loft/domain/MayAsk";
+import { MayAskId, Tag } from "@loft/domain/MayAsk";
 import { ModelId } from "@loft/domain/Model";
 import type { News } from "@loft/domain/Change";
 import { LoftRpcs } from "@loft/domain/LoftRpcs";
@@ -428,8 +428,11 @@ it.live("has only a person say what others may ask for, and nobody take a place 
     const one = {
       id: MayAskId.make(crypto.randomUUID()),
       words: "a deploy to staging",
-      name: "Anna",
-      accounts: [{ service: "quay", place: "harbour", id: "7", name: "Anna K" }],
+      whom: {
+        _tag: "Accounts",
+        name: "Anna",
+        accounts: [{ service: "quay", place: "harbour", id: "7", name: "Anna K" }],
+      } as const,
       projectId: mine.projectId,
     };
     const scripted = yield* client((yield* token(null)).bearer);
@@ -446,6 +449,13 @@ it.live("has only a person say what others may ask for, and nobody take a place 
     expect(yield* Effect.flip(scripted["requests.endMayAsk"]({ id: one.id }))).toMatchObject({ _tag: "SessionNeeded" });
     yield* owner["requests.endMayAsk"]({ id: one.id });
     expect(yield* owner["requests.mayAsk"]()).toEqual([]);
+    const given = { tag: Tag.make("work"), name: "Anna", accounts: [{ service: "quay", place: "harbour", id: "7" }] };
+    expect(yield* Effect.flip(scripted["requests.giveTag"](given))).toMatchObject({ _tag: "SessionNeeded" });
+    yield* owner["requests.giveTag"](given);
+    expect(yield* Effect.flip(scripted["requests.takeTag"](given))).toMatchObject({ _tag: "SessionNeeded" });
+    expect(yield* owner["requests.tagged"]()).toEqual([{ tag: "work", name: "Anna", who: given.accounts[0] }]);
+    yield* owner["requests.takeTag"](given);
+    expect(yield* owner["requests.tagged"]()).toEqual([]);
   }),
 );
 

@@ -1,5 +1,5 @@
 import { Action } from "@loft/domain/Access";
-import type { MayAsk, MayAskId, SaveMayAsk } from "@loft/domain/MayAsk";
+import type { GiveTag, MayAsk, MayAskId, SaveMayAsk, Tagged, TakeTag } from "@loft/domain/MayAsk";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -12,7 +12,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 export const Done = Schema.Struct({ action: Action, message: WordsPlace });
 export type Done = typeof Done.Type;
 
-/** What the person has said that others may ask agents for. Only somebody who is signed in changes it, and no tool does. */
+/** What the person has said that others may ask agents for, and who has which tag. Only somebody who is signed in changes it, and no tool does. */
 export class MayAsks extends Context.Service<
   MayAsks,
   {
@@ -22,5 +22,9 @@ export class MayAsks extends Context.Service<
     readonly done: (threadIds: ReadonlyArray<ThreadId>) => Effect.Effect<ReadonlyArray<Done>>;
     readonly save: (one: SaveMayAsk) => Effect.Effect<void, NotFound | Rejected>;
     readonly remove: (id: MayAskId) => Effect.Effect<void>;
+    /** By the tag, and then by the name. */
+    readonly tagged: Effect.Effect<ReadonlyArray<Tagged>>;
+    readonly giveTag: (one: GiveTag) => Effect.Effect<void>;
+    readonly takeTag: (one: TakeTag) => Effect.Effect<void>;
   }
 >()("@loft/server/access/MayAsks") {}
