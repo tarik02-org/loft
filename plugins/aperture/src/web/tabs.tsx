@@ -15,6 +15,7 @@ import { isOfEnvironment } from "../client/leading.ts";
 import { hostOf, titleOf } from "../client/pages.ts";
 import { isAtAperture, sessionAtAddress } from "../client/sessionLinks.ts";
 import { idOfSession, MENTIONED, PLUGIN, SESSION, browserOfMention, sessionOfMention } from "../mention.ts";
+import { BrowserAction } from "./BrowserAction.tsx";
 import { BrowserChoices } from "./BrowserChoices.tsx";
 import { KeptBrowser } from "./KeptBrowser.tsx";
 import { PageIcon } from "./PageIcon.tsx";
@@ -86,6 +87,9 @@ export const makeTabs = (aperture: Aperture) => {
   });
   const page = Mentions.add({
     kind: MENTIONED,
+    CallAction: ({ id, open }) => (
+      <BrowserAction key={id} of={browserOfMention(id)} open={open} client={aperture.client} />
+    ),
     // A message keeps what the page was called when it was written.
     Label: ({ written, children }) => children({ title: written, icon: ICON }),
     tab: (id) => browserAt(browserOfMention(id)),

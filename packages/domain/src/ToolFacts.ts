@@ -1,10 +1,13 @@
 import * as Schema from "effect/Schema";
 
+import { PluginId } from "./Plugin.ts";
 import { Along } from "./Citation.ts";
 import { Met } from "./Who.ts";
 
 /** What a tool knows of its answer and says beside the text. Of one that says nothing, all of the text is shown. */
 export const ToolFacts = Schema.Struct({
+  /** The plugin mention that the person can open from the row of this call. */
+  callLink: Schema.optionalKey(Schema.Struct({ plugin: PluginId, kind: Schema.String, id: Schema.String })),
   /** Of a command that ended by itself, also 0. One without it was stopped, killed or lost, which is no success. */
   exitCode: Schema.optionalKey(Schema.Int),
   /**
@@ -38,6 +41,7 @@ export type ToolFacts = typeof ToolFacts.Type;
 
 /** These alone, of something that has more. */
 export const factsOf = ({
+  callLink,
   exitCode,
   answer,
   byPerson,
@@ -48,6 +52,7 @@ export const factsOf = ({
   along,
   isCleaned,
 }: ToolFacts): ToolFacts => ({
+  ...(callLink === undefined ? {} : { callLink }),
   ...(exitCode === undefined ? {} : { exitCode }),
   ...(answer === undefined ? {} : { answer }),
   ...(byPerson === undefined ? {} : { byPerson }),

@@ -101,6 +101,7 @@ Browsers are sessions of [Aperture](https://github.com/tarik02/aperture). `@aper
 - **Ports of environments** reach a browser through a tunnel whose other end is Loft. So a dev server needs no public address.
 - **Whoever has a site's name gets its cookies.** So an agent asks before a port takes the place of a real address, except for `localhost` and `.test`.
 - **Going out another way**, through an environment or an SSH host, uses the same tunnel. If that way is down, nothing goes out directly.
+- **A browser call points to its own tab.** Loft reserves a tab before running code without a tab number, even at the default size. That way the person can follow a long call without guessing which of several pages it opened. A preview uses `shoot` without waking the browser.
 - **A tunnel keeps the session awake.** So it's only there while somebody watches, or for ten minutes after an agent used it.
 - **Filling in a login** runs in a world of its own in the page, which the page's scripts can't reach. An agent's code can read what stands in a field, but no answer or history of Loft has it.
 

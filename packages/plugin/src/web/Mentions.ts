@@ -30,6 +30,8 @@ export interface MentionLook {
   }>;
   /** The tab that shows it, among those of a project if there is one; nothing for an ID that is none. */
   readonly tab: (id: string, projectId: ProjectId | undefined) => TabAddress | undefined;
+  /** A button on the row of a tool that links to this mention. */
+  readonly CallAction?: ComponentType<{ readonly id: string; readonly open: () => void }>;
   /** For what has no tab: its page on the web, where the browser opens it. */
   readonly addressOf?: (id: string) => string | undefined;
   /**

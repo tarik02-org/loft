@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { Browsers } from "../Browsers.ts";
 import { Filled, Filling } from "../Filling.ts";
-import { Chosen, failing, makeKit, WHY } from "./kit.ts";
+import { Chosen, failing, linkBrowser, makeKit, WHY } from "./kit.ts";
 
 /** Has a login of the person put into a page. All else there the agent does itself. */
 export const makeFillLogin = Effect.gen(function* () {
@@ -36,13 +36,20 @@ export const makeFillLogin = Effect.gen(function* () {
       login: Schema.String,
       filled: Schema.Array(Filled),
     }),
-    run: ({ browser: wanted, tab, login, why }, { callId }) =>
+    run: ({ browser: wanted, tab, login, why }, call) =>
       Effect.gen(function* () {
         const { threadId, projectId } = yield* Caller;
         const browser = yield* chosen(wanted);
+        linkBrowser(call, browser, tab);
         const routes = yield* working(browser, tab);
-        const by = { threadId, projectId, callId };
-        const done = yield* filling.forAgent(by, browser, { routes, tab, login, why });
+        const by = { threadId, projectId, callId: call.callId };
+        const done = yield* filling.forAgent(by, browser, {
+          routes,
+          tab,
+          login,
+          why,
+          onTab: (number) => linkBrowser(call, browser, number),
+        });
         yield* browsers.use(browser, done.tab, threadId);
         return { value: { browser: browser.id, ...done } };
       }).pipe(Effect.provideService(HttpClient.HttpClient, http), failing),

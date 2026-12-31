@@ -105,10 +105,14 @@ export const handlers = Answered.toLayer(
       }),
       blocked: () => ways.blocked,
       shoot: Effect.fnUntraced(
-        function* ({ id, tab }) {
-          const routes = yield* browsers.reach(yield* browsers.get(id));
+        function* ({ id, tab, width }) {
+          const browser = yield* browsers.get(id);
+          const routes = yield* width === undefined ? browsers.reach(browser) : browsers.awake(browser);
+          if (routes === null) {
+            return yield* new ApertureProblem({ reason: "Suspended", detail: "This browser is asleep" });
+          }
           const target = (yield* targetsOf(routes)).find((one) => one.tab === tab);
-          return { image: yield* pictureOf(routes, tab), title: target?.title ?? "", url: target?.url ?? "" };
+          return { image: yield* pictureOf(routes, tab, width), title: target?.title ?? "", url: target?.url ?? "" };
         },
         Effect.provideService(HttpClient.HttpClient, http),
       ),

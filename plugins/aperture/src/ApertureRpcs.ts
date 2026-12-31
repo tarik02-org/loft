@@ -111,7 +111,7 @@ export class ApertureRpcs extends RpcGroup.make(
   /** What was in the way of pages, as it happens, and when it is no more. */
   Rpc.make("blocked", { success: Blocked, stream: true }),
   Rpc.make("shoot", {
-    payload: TabRef,
+    payload: { ...TabRef.fields, width: Schema.optionalKey(Schema.Int) },
     success: Shot,
     error: ApertureProblem,
   }),

@@ -7,12 +7,15 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { ApertureProblem, Browser } from "../../Browser.ts";
+import { PLUGIN, mentionOf } from "../../mention.ts";
 import { Browsers } from "../Browsers.ts";
 import { Servers } from "../Servers.ts";
 import type { Target } from "../session.ts";
 import { Tunnels } from "../Tunnels.ts";
 
-// What the tools have in common.
+export const linkBrowser = (call: Tool.ToolCall, { id }: Browser, tab?: number) => {
+  call.linkTo?.({ plugin: PLUGIN, ...mentionOf(id, tab) });
+};
 
 /** The most characters of what a tool answers. */
 const LONGEST = 60_000;
