@@ -34,6 +34,23 @@ const enableWithNeeds = (plugin: PluginInfo, byId: ReadonlyMap<PluginId, PluginI
     yield* turnPlugin(plugin.id, true);
   });
 
+const turnToPreset = (byId: ReadonlyMap<PluginId, PluginInfo>, targets: ReadonlyMap<PluginId, boolean>) =>
+  Effect.gen(function* () {
+    // Turn additions on first (with their dependencies), then turn off the rest.
+    for (const [id, wantOn] of targets) {
+      const plugin = byId.get(id);
+      if (plugin !== undefined && wantOn && !isPluginEnabled(plugin)) {
+        yield* enableWithNeeds(plugin, byId);
+      }
+    }
+    for (const [id, wantOn] of targets) {
+      const plugin = byId.get(id);
+      if (plugin !== undefined && !wantOn && isPluginEnabled(plugin)) {
+        yield* turnPlugin(id, false);
+      }
+    }
+  });
+
 /** Step 0 of post-login onboarding: compact modal to decide which built-in plugins stay on. */
 export function PluginsModal({ onSkip, onStartTour }: PluginsModalProps) {
   const { infos = [] } = usePlugins();
@@ -45,24 +62,7 @@ export function PluginsModal({ onSkip, onStartTour }: PluginsModalProps) {
     isOn ? enableWithNeeds(plugin, byId) : turnPlugin(plugin.id, false),
   );
 
-  const applyPreset = useChanging((preset: PluginPreset) =>
-    Effect.gen(function* () {
-      const targets = presetTargets(infos, preset, isLocal);
-      // Turn additions on first (with their dependencies), then turn off the rest.
-      for (const [id, wantOn] of targets) {
-        const plugin = byId.get(id);
-        if (plugin !== undefined && wantOn && !isPluginEnabled(plugin)) {
-          yield* enableWithNeeds(plugin, byId);
-        }
-      }
-      for (const [id, wantOn] of targets) {
-        const plugin = byId.get(id);
-        if (plugin !== undefined && !wantOn && isPluginEnabled(plugin)) {
-          yield* turnPlugin(id, false);
-        }
-      }
-    }),
-  );
+  const applyPreset = useChanging((preset: PluginPreset) => turnToPreset(byId, presetTargets(infos, preset, isLocal)));
 
   const curated = groups.flatMap(({ plugins }) => plugins);
   const enabledCount = curated.filter(isPluginEnabled).length;

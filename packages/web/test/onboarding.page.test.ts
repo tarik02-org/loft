@@ -1,3 +1,4 @@
+import { queries } from "@loft/client/queries/lists";
 import { authQuery, queryClient } from "@loft/client/connection/client";
 import { openApp } from "./app.ts";
 
@@ -42,7 +43,8 @@ let infos: Array<PluginInfo> = [
   plugin("crafts", "Crafts"),
 ];
 
-const app = await openApp([], (server) => {
+const app = await openApp(["Other thread"], (server) => {
+  server.answer("threads.list", () => []);
   server.answer("providers.models", () => []);
   server.answer("providers.list", () => []);
   server.answer("harnesses.list", () => []);
@@ -118,6 +120,11 @@ it("auto-opens Step 0 plugin picker on a fresh Loft, toggles plugins with depend
     () => document.querySelector("[data-onboarding-resume]") !== null,
   );
 
+  app.know("Other thread", {});
+  await app.until(
+    "thread created while skipped",
+    () => queryClient.getQueryData(queries.threads.queryKey)?.length === 1,
+  );
   const resumeBtn = document.querySelector<HTMLButtonElement>("[data-onboarding-resume] button");
   flushSync(() => {
     resumeBtn?.click();

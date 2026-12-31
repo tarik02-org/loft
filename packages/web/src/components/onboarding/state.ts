@@ -1,3 +1,5 @@
+import { addedTo } from "@loft/plugin/host/contributed";
+import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { useAuthStatus } from "@loft/client/auth/entering";
 import { useHarnesses, useModels, useOlder, useProviders, useThreads } from "@loft/client/queries/lists";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
@@ -23,7 +25,9 @@ export const Progress = Schema.Literals([
   "done",
 ]);
 export type Progress = typeof Progress.Type;
-export const PhoneTour = createContext<ReactNode>(null);
+export const ComposerTour = createContext<{ readonly phone: ReactNode; readonly finish: () => void } | undefined>(
+  undefined,
+);
 export const SettingsTour = createContext<ReactNode>(null);
 export const Resume = createContext<
   { readonly label: string; readonly start: () => void; readonly dismiss: () => void } | undefined
@@ -80,7 +84,9 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       title: isLocal ? "Work on this computer" : "Give agents somewhere to work",
       body: isLocal
         ? "This computer is already connected. Choose a folder under your first message. Agents run as you, with access to your files."
-        : "Add a computer with Loft Link, a server over SSH or a sandbox template. You can also start in the server workspace.",
+        : addedTo(contributed, EnvironmentServers).length > 0
+          ? "Add a computer with Loft Link, a server over SSH or a sandbox template. You can also start in the server workspace."
+          : "Add a computer with Loft Link or a server over SSH. You can also start in the server workspace.",
       selector: '[data-onboarding-target="environments"]',
     },
   ];

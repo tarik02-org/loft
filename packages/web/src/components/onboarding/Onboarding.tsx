@@ -1,10 +1,10 @@
+import { useLeave } from "@loft/ui/unsaved";
 import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
-import { useThreads } from "@loft/client/queries/lists";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { usePreference } from "@loft/plugin/client/view";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
@@ -13,7 +13,7 @@ import { SpotlightTour } from "#/components/onboarding/SpotlightTour.tsx";
 import {
   Progress,
   Resume,
-  PhoneTour,
+  ComposerTour,
   SettingsTour,
   useIsFreshLoft,
   useOnboardingSteps,
@@ -42,13 +42,6 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
   const here = inSettings ? settings === active : path === (active === "environments" ? "/environments" : "/");
   const [seen, setSeen] = useState<Progress>();
   const phone = useIsPhone();
-  const threads = useThreads();
-  const finished = active === "composer" && seen === active && threads.length > 0;
-  useEffect(() => {
-    if (finished) {
-      save("done");
-    }
-  }, [finished, save]);
   if (active !== undefined && active !== "plugins") {
     if (step === undefined || (!here && seen === active) || saved === "done") {
       setActive(undefined);
@@ -57,21 +50,29 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
     }
   }
   const onPhone = phone && active === "composer";
+  const leave = useLeave();
   const go = (next: Progress) => {
-    setSeen(undefined);
-    save(next);
-    setActive(next === "done" ? undefined : next);
-    if (next === "done" || next === "new") {
+    if (next === "done") {
+      save("done");
+      setActive(undefined);
       return;
     }
-    if (next === "plugins" || next === "composer" || next === "environments") {
-      void navigate({
-        to: next === "environments" ? "/environments" : next === "composer" ? "/" : ".",
-        search: (search) => ({ ...search, ...toSettings(undefined) }),
-      });
-    } else {
-      openSettings(next, next === "security" ? "passkeys" : undefined);
-    }
+    leave(() => {
+      setSeen(undefined);
+      save(next);
+      setActive(next);
+      if (next === "new") {
+        return;
+      }
+      if (next === "plugins" || next === "composer" || next === "environments") {
+        void navigate({
+          to: next === "environments" ? "/environments" : next === "composer" ? "/" : ".",
+          search: (search) => ({ ...search, ...toSettings(undefined) }),
+        });
+      } else {
+        openSettings(next, next === "security" ? "passkeys" : undefined);
+      }
+    });
   };
   const skip = () => {
     setActive(undefined);
@@ -114,7 +115,20 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
   return (
     <Resume value={resume}>
       <SettingsTour value={inSettings ? tour : null}>
-        <PhoneTour value={onPhone ? tour : null}>{children}</PhoneTour>
+        <ComposerTour
+          value={
+            active === "composer" && here
+              ? {
+                  phone: onPhone ? tour : null,
+                  finish: () => {
+                    save("done");
+                  },
+                }
+              : undefined
+          }
+        >
+          {children}
+        </ComposerTour>
       </SettingsTour>
       <DialogPresence>
         {showPicker ? (

@@ -33,7 +33,7 @@ import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import { PhoneTour } from "#/components/onboarding/state.ts";
+import { ComposerTour } from "#/components/onboarding/state.ts";
 import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
@@ -179,7 +179,8 @@ function StartPage({
   const leavingMessage = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const tour = useContext(PhoneTour);
+  const guided = useContext(ComposerTour);
+  const tour = isWithoutTabs ? guided : undefined;
   const composer = useRef<Pick<EditorHandle, "element">>(null);
   const [leaving, setLeaving] = useState<Sent>();
   const isPhone = useIsPhone();
@@ -191,7 +192,7 @@ function StartPage({
     >
       {isPhone && isWithoutTabs && <NewHead draft={id} />}
       {isPhone && isWithoutTabs && <ResumeTourChip className="mx-3 mt-2" />}
-      {isPhone && tour}
+      {tour?.phone}
       {leaving !== undefined && (
         <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
       )}
@@ -201,7 +202,7 @@ function StartPage({
       </h1>
       <div
         ref={field}
-        data-onboarding-target="composer"
+        data-onboarding-target={isWithoutTabs ? "composer" : undefined}
         inert={isStarting}
         className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
       >
@@ -297,6 +298,7 @@ function StartPage({
                 handOver: (sent, started) =>
                   Effect.suspend(() => handOverTo(sent, leavingMessage.current, field.current)).pipe(
                     Effect.map(() => {
+                      tour?.finish();
                       onStarted(started);
                     }),
                   ),
