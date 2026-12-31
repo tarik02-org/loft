@@ -18,21 +18,18 @@ import {
   beside,
   countIn,
   firstOf,
-  goingOn,
   namesakeOf,
-  hasThread,
   helpersOf,
   inOrder,
+  leadOf,
   markOfThread,
-  presses,
-  rowOf,
   sectionsOf,
   plannedIn,
   putAwayBy,
   standingOf,
   threadList,
 } from "#/projects/threadList.ts";
-import type { Branch, Folds, Helpers, Places, Whereabouts } from "#/projects/threadList.ts";
+import type { Branch, Helpers, Places } from "#/projects/threadList.ts";
 import { endingWords } from "#/projects/markWords.ts";
 import { projectOf, threadOf } from "@loft/domain/testing/threads";
 import { onlyIn } from "@loft/domain/Zones";
@@ -597,50 +594,6 @@ it("shows of a folded one what is most pressing in all that is inside", () => {
   expect(marks([{ state: "running" }, {}, { unread: true }], ["1"])).toEqual([undefined, "needsYou"]);
 });
 
-/** What the row of the first project shows, with what is inside of it behind. */
-const rowWith = (
-  all: ReadonlyArray<Row>,
-  { folds = {}, at = {}, ...options }: Options & { readonly folds?: Folds; readonly at?: Whereabouts } = {},
-) => {
-  const [branch] = sectionsWith(all, options).active;
-  return branch === undefined ? undefined : rowOf(branch, { folds, level: 1, at });
-};
-const FOLDED = { folds: { top: false } };
-
-it("tells in the row of a project what its thread does, and of what is inside only while that is folded", () => {
-  const working = ["top", {}, { state: "running", unread: true }] as const;
-  const inside = ["inside", within("top"), { unread: true }] as const;
-  expect(rowWith([working])).toMatchObject({ isFoldable: false, mark: "running" });
-  expect(rowWith([["top", {}], inside])).toMatchObject({ isFoldable: true, isOpen: true, mark: undefined });
-  expect(rowWith([["top", {}], inside], FOLDED)).toMatchObject({ isOpen: false, mark: "unread" });
-  expect(rowWith([working, inside], FOLDED)?.mark).toBe("unread");
-  expect(rowWith([working, inside], { ...FOLDED, asking: ["inside"] })?.mark).toBe("needsYou");
-});
-
-it("does not tell of what the person looks at, but of what is folded there", () => {
-  const at = { threadId: "top" };
-  const unread = ["top", {}, { unread: true }] as const;
-  expect(rowWith([unread])?.mark).toBe("unread");
-  expect(rowWith([unread], { at })).toMatchObject({ isHere: true, mark: undefined });
-  expect(rowWith([["top", {}, { state: "running" }]], { at })?.mark).toBe("running");
-  expect(
-    rowWith(
-      [
-        ["top", {}],
-        ["inside", within("top"), { unread: true }],
-      ],
-      { at, ...FOLDED },
-    )?.mark,
-  ).toBe("unread");
-});
-
-it("shows where the person is by the row of the project only where no other row says it", () => {
-  // The link of the row leads to the thread, and shows by itself that one is there.
-  expect(rowWith([["top", {}]], { at: { threadId: "top" } })?.isCurrent).toBe(false);
-  expect(rowWith([["top", {}]], { at: { projectId: "top" } })?.isCurrent).toBe(true);
-  expect(rowWith([["top", {}]])?.isCurrent).toBe(false);
-});
-
 const LEFT = { leftCalls: [{ callId: CallId.make("c"), tool: "bash" }] };
 
 it("says that a thread waits for what its agent has begun only where nothing else is to be said", () => {
@@ -662,8 +615,10 @@ it("says that a thread waits for what its agent has begun only where nothing els
 
 it("tells of news in a thread that only listens to something, and that it does", () => {
   const listens = ["top", {}, { unread: true }] as const;
-  expect(rowWith([listens], { listening: ["top"] })?.mark).toBe("unread");
-  expect(sectionsWith([listens], { listening: ["top"] }).active[0]?.listening).toEqual({ top: "hears" });
+  expect(sectionsWith([listens], { listening: ["top"] }).active[0]).toMatchObject({
+    mark: "unread",
+    listening: { top: "hears" },
+  });
 });
 
 it("goes on saying that a thread has failed after somebody has seen it, below all else, and without holding anything up", () => {
@@ -671,11 +626,6 @@ it("goes on saying that a thread has failed after somebody has seen it, below al
   expect(marks([seen])).toEqual([undefined, "hasFailed"]);
   expect(marks([seen, { state: "running" }])).toEqual([undefined, "running"]);
   expect(marks([seen, { unread: true }])).toEqual([undefined, "unread"]);
-  expect(presses("failed")).toBe(true);
-  expect(presses("hasFailed")).toBe(false);
-  const at = { threadId: "top" };
-  expect(rowWith([["top", {}, { ...seen, unread: true }]], { at })?.mark).toBe("hasFailed");
-  expect(rowWith([["top", {}, seen]], { at })?.mark).toBe("hasFailed");
   // As one that ended well, it settles in time, and stays away while it is snoozed.
   expect(sections([["quiet", old, seen]])).toMatchObject({ active: [], settled: ["quiet"] });
   expect(sections([["later", { snoozedUntil: now + DAY }, seen]])).toMatchObject({ active: [], snoozed: ["later"] });
@@ -885,14 +835,6 @@ it("has subagents under the one that started them, which counts as they do while
     ["rests over work", [["below", ["works"]]]],
     "rests",
   ]);
-  expect(found.busy.map((one) => hasThread(one, "works"))).toEqual([false, true]);
-  // Where nobody looks at the project, only what goes on is told.
-  expect(names(goingOn(under([...all, helper("failed", 7, FAILED), helper("done", 8, {}, "asks")], ["asks"])))).toEqual(
-    [
-      ["rests over a question", ["asks"]],
-      ["rests over work", [["below", ["works"]]]],
-    ],
-  );
 });
 
 const marked = (
@@ -929,37 +871,19 @@ it("says that a thread works while only its subagents do, and what one of them d
   expect(marked([], { ...thread("other", "old", 1), ...FAILED })).toBe("hasFailed");
 });
 
-it("has a row for a project whose threads are all old, which leads to the first that is open", () => {
+it("leads to the first thread that is open also where all are old", () => {
   const lead = ThreadId.make("lead");
   const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3, namesake: null };
   const ofOld = (more: Partial<typeof known>, leadsTo: ThreadId | null = lead) =>
     threadList({ ...known, threads: [], older: [{ ...older, leadsTo }], ...more }, "")[0] ?? noEntry();
-  const rowIn = (entry: ReturnType<typeof ofOld>) =>
-    rowOf(
-      {
-        ...entry,
-        ends: {},
-        children: [],
-        done: [],
-        isSettled: false,
-        settledBecause: undefined,
-        ending: undefined,
-        isTold: false,
-        isLow: false,
-        own: undefined,
-        mark: undefined,
-      },
-      { folds: {}, level: 1, at: {} },
-    );
-
   const alone = ofOld({});
-  expect([alone.project.id, countIn(alone), alone.updatedAt, rowIn(alone).open]).toEqual(["old", 4, 3, "lead"]);
+  expect([alone.project.id, countIn(alone), alone.updatedAt, leadOf(alone)]).toEqual(["old", 4, 3, "lead"]);
   // One that has come since is what a person looks at.
   const joined = ofOld({ threads: [thread("a", "old", 9)] });
-  expect([countIn(joined), joined.updatedAt, rowIn(joined).open]).toEqual([4, 9, "a"]);
+  expect([countIn(joined), joined.updatedAt, leadOf(joined)]).toEqual([4, 9, "a"]);
   // Going to a closed one would open it again.
-  expect(rowIn(ofOld({}, null)).open).toBeUndefined();
-  expect(rowIn(ofOld({ threads: [{ ...thread("lead", "old", 9), closedAt: 9 }] })).open).toBeUndefined();
+  expect(leadOf(ofOld({}, null))).toBeUndefined();
+  expect(leadOf(ofOld({ threads: [{ ...thread("lead", "old", 9), closedAt: 9 }] }))).toBeUndefined();
 });
 
 it("settles a project whose threads are all old as any other, and keeps one that is pinned in sight", () => {

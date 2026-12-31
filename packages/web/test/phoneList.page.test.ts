@@ -119,17 +119,12 @@ it("shows what can be done to a row that is drawn less far, and asks until when 
   expect(updates().at(-1)).toEqual({ projectId: "project of charts", snoozedUntil: null });
 });
 
-it("has the menu of a row that is held in a sheet, and what is behind an entry in the place of the others", async () => {
+it("has the menu of a row that is held in a sheet, with each thing once", async () => {
   expect(lift("lights")).toBe(false);
   hold("lights");
   // The browser would press what came under the finger.
   expect(lift("lights")).toBe(true);
-  await app.until("the menu", () => sheet()?.textContent.includes("Move into…") === true);
-  await app.touch("Copy");
-  await app.until("what can be copied", () => sheet()?.textContent.includes("Mention") === true);
-  expect(sheet()?.textContent).not.toContain("Move into…");
-  await app.touch("Copy");
-  await app.until("the menu again", () => sheet()?.textContent.includes("Move into…") === true);
+  await app.until("the menu", () => sheet()?.textContent.includes("Move into a project…") === true);
   await app.touch("Pin");
   await app.until("a pinned one", () => document.querySelector("section")?.textContent.startsWith("Pinned") === true);
   expect(updates().at(-1)).toEqual({ projectId: "project of lights", pinned: true });
@@ -165,31 +160,51 @@ it("settles several at once, and takes that back for all of them", async () => {
   await app.until("both again", () => isOpen("harbors") && isOpen("piers"));
 });
 
-const choice = (name: string) =>
-  [...document.querySelectorAll("[role=checkbox]")].find(({ textContent }) => textContent.startsWith(name));
 const isDisabled = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[role=toolbar] button")].find(
     ({ textContent }) => textContent === name,
   )?.disabled;
 
-it("chooses a single thread of a project, which can be settled but neither moved nor deleted", async () => {
+it("has one row for a project with several threads, which leads into it, and is settled as one", async () => {
   hold("buoys");
-  await app.until("the menu", () => sheet()?.textContent.includes("Move into…") === true);
-  await app.touch("Thread");
+  await app.until("the menu", () => sheet()?.textContent.includes("Move into a project…") === true);
   await app.touch("Fork");
   await app.comesTo("Fork of buoys");
   await app.touch("Back");
   await app.until("the threads", () => title() === "Threads");
-  await app.touch("Select");
+  await app.until("both of them in one", () => row("buoys")?.textContent.includes("2 threads") === true);
+  expect(isOpen("Fork of buoys")).toBe(false);
+  draw("buoys", 260);
+  await undo("Settled: buoys");
+  await app.until("it again", () => isOpen("buoys"));
+  await app.touch("buoys");
+  await app.comesTo("Fork of buoys");
+  // Its own commands go by the address.
+  await app.until("its address", () => window.location.pathname === "/threads/fork-of-buoys");
+  // The others are below what there is to know of this one.
   await app.touch("Fork of buoys");
-  await app.until("one", () => title() === "1 selected");
-  expect(["Settle", "Move", "Delete"].map(isDisabled)).toEqual([false, true, true]);
-  expect(choice("buoys")?.getAttribute("aria-checked")).toBe("false");
-  await app.touch("Settle");
-  await undo("Settled: Fork of buoys");
-  const closings = () => app.server.asked("threads.update").flatMap(({ settled }) => settled ?? []);
-  await app.until("it closed and opened", () => closings().length === 2);
-  expect(closings()).toEqual([true, false]);
+  await app.until("all threads", () => sheet()?.querySelector("nav[aria-label='Threads of buoys']") !== null);
+  expect(sheet()?.querySelector("nav [aria-current=page]")?.textContent).toContain("Fork of buoys");
+  // One that is begun there leads to them too.
+  await app.touch("New thread");
+  await app.until("no sheet", () => sheet() === null);
+  await app.touch("All threads of buoys");
+  await app.until("all threads", () => sheet()?.querySelector("nav[aria-label='Threads of buoys']") !== null);
+  await app.touch("Fork of buoys");
+  await app.comesTo("Fork of buoys");
+  await app.touch("Back");
+});
+
+it("keeps one that has failed where a finger settles it", async () => {
+  app.say("lights", "failed", [user("Go on.")]);
+  app.know("lights", { unread: true });
+  await app.until("that it failed", () => row("lights")?.textContent.includes("the last turn failed") === true);
+  const before = updates().length;
+  draw("lights", 260);
+  await undo("Settled: lights");
+  await app.until("it again", () => isOpen("lights"));
+  expect(updates().slice(before)[0]).toEqual({ projectId: "project of lights", settled: true });
+  app.know("lights", { unread: false, state: "idle" });
 });
 
 it("deletes several projects at once, and restores all of them with one press", async () => {
@@ -225,20 +240,24 @@ it("has the way back for those that were deleted where one of several was refuse
   ).toEqual(["project of harbors"]);
 });
 
-it("tells of each of two threads that are settled one right after the other", async () => {
-  await app.until("both threads", () => isOpen("buoys") && isOpen("Fork of buoys"));
-  draw("Fork of buoys", 260);
-  draw("buoys", 260);
-  await undo("Settled: Fork of buoys");
-  await undo("Settled: buoys");
-  await app.until("both threads again", () => isOpen("buoys") && isOpen("Fork of buoys"));
-  const closed = app.server.asked("threads.update").flatMap(({ threadId, settled }) => (settled ? [threadId] : []));
-  expect(closed.slice(-2)).toEqual(["fork-of-buoys", "buoys"]);
+it("tells of each of two that are settled one right after the other", async () => {
+  await app.until("both", () => isOpen("piers") && isOpen("lights"));
+  const before = updates().length;
+  draw("piers", 260);
+  draw("lights", 260);
+  await undo("Settled: piers");
+  await undo("Settled: lights");
+  await app.until("both again", () => isOpen("piers") && isOpen("lights"));
+  expect(
+    updates()
+      .slice(before)
+      .flatMap(({ projectId, settled }) => (settled === true ? [projectId] : [])),
+  ).toEqual(["project of piers", "project of lights"]);
 });
 
-it("chooses no thread that has no box of its own, once its project is let go of", async () => {
+it("chooses a row with all below it, and lets go of it with one of those", async () => {
   app.moveUnder("tides", "charts");
-  await app.until("one inside of the other", () => document.querySelector("[aria-label='More of charts']") !== null);
+  await app.until("one inside of the other", () => document.querySelector("[aria-label='Fold charts']") !== null);
   await app.touch("Select");
   await app.touch("charts");
   await app.until("both", () => title() === "2 selected");

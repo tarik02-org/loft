@@ -83,6 +83,13 @@ export const useHarnesses = () => useSuspenseQuery(queries.harnesses).data;
 export const useProjects = () => useSuspenseQuery(queries.projects).data;
 /** What threads can be narrowed to. */
 export const useGroups = () => groupsAmong(useProjects(), useThreads(), useOlder());
+/** Those that a person may want something in: they have named also what has a single thread so far. */
+export const useProjectsToPick = () => {
+  const groups = useGroups();
+  return useProjects()
+    .filter((one) => one.isNamed || groups.includes(one))
+    .toSorted((one, other) => one.name.localeCompare(other.name));
+};
 export const useOlder = () => useSuspenseQuery(queries.older).data;
 export const useThreads = () => useSuspenseQuery(queries.threads).data;
 /** What is read of the threads: another thing only where that is, and not with each word that is said in any of them. */

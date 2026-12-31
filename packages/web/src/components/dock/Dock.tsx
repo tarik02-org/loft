@@ -20,6 +20,7 @@ import { useFork } from "@loft/plugin/client/effects";
 import { AddTab } from "#/components/addTab/AddTab.tsx";
 import { DockCommands } from "#/components/commands/DockCommands.tsx";
 import { HomeBeside } from "#/components/home/Home.tsx";
+import { ProjectHead } from "#/components/dock/ProjectHead.tsx";
 import { CornerButtons } from "#/components/dock/CornerButtons.tsx";
 import { Maximize, OutOfSight } from "#/components/dock/OutOfSight.tsx";
 import { TabOnPhone } from "#/components/phone/TabHead.tsx";
@@ -120,7 +121,10 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
   const [id] = useState(() => crypto.randomUUID());
   return (
     <InDock dock={dock}>
-      <div className="flex size-full overflow-y-auto overscroll-contain">
+      <div className="flex size-full flex-col overflow-y-auto overscroll-contain">
+        <div className="h-(--strip-height) shrink-0 empty:hidden max-md:hidden">
+          <ProjectHead dock={dock} group={undefined} />
+        </div>
         <HomeBeside
           id={id}
           project={project}
@@ -143,6 +147,14 @@ const StripEnd = inDock(({ dock, group }: IDockviewHeaderActionsProps & OfDock) 
       <TabHeaderEnd group={group} />
       <CornerButtons dock={dock} group={group} />
     </div>
+  ),
+);
+
+const BeforeTabs = inDock(({ dock, group }: IDockviewHeaderActionsProps & OfDock) =>
+  useIsPhone() ? null : (
+    <InDock dock={dock} from={group.id}>
+      <ProjectHead dock={dock} group={group} />
+    </InDock>
   ),
 );
 
@@ -297,6 +309,7 @@ function ArrangedDock({
               components={PANELS}
               defaultTabComponent={Tab}
               watermarkComponent={Empty}
+              prefixHeaderActionsComponent={BeforeTabs}
               leftHeaderActionsComponent={AddTabHere}
               rightHeaderActionsComponent={StripEnd}
               // Keeps what is typed and where it is scrolled while another tab is in front.

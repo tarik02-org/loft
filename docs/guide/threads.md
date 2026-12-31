@@ -95,9 +95,9 @@ Choose another model at any time. If it runs on another [harness](models.md#harn
 
 ## Settle a thread
 
-**Closing its tab only hides a thread.** It stays in the sidebar, and its agent continues and hears of all that it waits for. A click on its row brings the tab back.
+**Closing its tab only hides a thread.** Its agent continues and hears of all that it waits for. The [list of threads](workspace.md#the-threads-of-a-project) in its project brings the tab back.
 
-When you're done with a thread, choose **Settle** in its menu, or swipe its row to the right on a phone. It then moves out of the list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
+When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
 
 **A thread also settles by itself,** by the same rules and settings as its project:
 
@@ -108,4 +108,4 @@ It never does while its agent works, waits or asks something, while there's an a
 
 **The last open thread stays,** and goes with its project. If a project has only one thread, **Settle** settles the project. Once you've settled each of several, the project's work counts as done.
 
-Settled threads are behind a line such as "3 settled" below the project's others, on the project's page, and behind **+**. A project with only one open thread stays a single row without that line. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.
+Settled threads are behind a line such as "3 settled" in the list of threads, on the project's page, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.

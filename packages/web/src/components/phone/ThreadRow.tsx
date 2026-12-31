@@ -4,7 +4,6 @@ import { sinceWhen } from "@loft/client/projects/waiting";
 import type { Waiting } from "@loft/client/projects/waiting";
 import { sizeWords } from "@loft/client/equipment/machines";
 import { useEnvironments, useMachines, useModels, useProjects, useThreads } from "@loft/client/queries/lists";
-import { useBranch } from "@loft/client/queries/together";
 import { asked } from "@loft/client/requests/requests";
 import type { Project } from "@loft/domain/Project";
 import type { Machine } from "@loft/domain/Machine";
@@ -16,7 +15,7 @@ import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
-import { CpuIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
+import { CpuIcon, FolderIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cardOfThread } from "#/components/cards/PhoneCard.tsx";
@@ -24,7 +23,7 @@ import { Holding } from "#/components/phone/Holding.tsx";
 import { SwipeRow } from "#/components/phone/SwipeRow.tsx";
 import { useThreadMenu } from "#/components/projects/menus.ts";
 import { ThreadName } from "#/components/projects/ThreadName.tsx";
-import { NeedsYou } from "#/components/sidebar/marks.tsx";
+import { Marker } from "#/components/sidebar/marks.tsx";
 
 interface PhoneRowProps {
   /** What it is known by as it goes to another place of its list. */
@@ -35,6 +34,9 @@ interface PhoneRowProps {
   readonly to: Pick<LinkProps, "to" | "params" | "search">;
   /** In the room before the title. */
   readonly mark?: ReactNode;
+  readonly isProject?: boolean;
+  /** Behind the title, where that room is taken. */
+  readonly after?: ReactNode;
   readonly time?: string | undefined;
   /** Below the title, and at the end of that line. */
   readonly below?: ReactNode;
@@ -58,6 +60,8 @@ export function PhoneRow({
   speaksFor,
   to,
   mark,
+  isProject = false,
+  after,
   time,
   below,
   aside,
@@ -80,13 +84,14 @@ export function PhoneRow({
       <span className="flex h-6 w-4.5 shrink-0 items-center justify-center">{mark}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-base leading-6">
-          <ThreadName
-            of={speaksFor}
-            className={cn("min-w-0 flex-1 truncate", isPressing && "font-medium text-foreground")}
-          >
+          {isProject && <FolderIcon aria-label="Project" className="size-4 shrink-0 text-faint-foreground" />}
+          <ThreadName of={speaksFor} className={cn("min-w-0 truncate", isPressing && "font-medium text-foreground")}>
             {title}
           </ThreadName>
-          {time !== undefined && <span className="shrink-0 text-sm text-faint-foreground tabular-nums">{time}</span>}
+          {after}
+          {time !== undefined && (
+            <span className="ms-auto shrink-0 text-sm text-faint-foreground tabular-nums">{time}</span>
+          )}
         </span>
         <span className="group/below flex items-center gap-1.5 text-sm text-faint-foreground">
           {below}
@@ -179,20 +184,16 @@ const askedFirst = (ask: Ask) => (ask._tag === "Questions" ? ask.questions[0]?.q
 export function WaitingRow({ waiting, now }: { readonly waiting: Waiting; readonly now: number }) {
   const { thread, request } = waiting;
   const actions = usePluginActions();
-  const project = useProjects().find(({ id }) => id === thread.projectId);
-  const isOnly = useBranch(thread.projectId, now)?.threads.length === 1;
-  const menu = useThreadMenu(thread);
   return (
     <PhoneRow
       name={`waiting:${thread.id}`}
       isPressing
-      // A project speaks for its only thread, as everywhere.
-      title={thread.parent === null && isOnly ? (project?.name ?? thread.title) : thread.title}
+      title={thread.title}
       speaksFor={thread.id}
       to={toThread(thread)}
-      mark={<NeedsYou className="size-4.5" />}
+      mark={<Marker mark="needsYou" />}
       time={Elapsed.since(sinceWhen(waiting), now)}
-      entries={menu}
+      entries={useThreadMenu(thread)}
       card={cardOfThread(thread)}
       below={
         <span className="min-w-0 truncate text-warning-foreground">

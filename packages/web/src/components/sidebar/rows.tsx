@@ -1,12 +1,12 @@
-import { ofDone, ofProject, ofSettled, ofThread } from "@loft/client/projects/homes";
-import { useUpdateProject } from "@loft/client/queries/projects";
-import { useUpdateThread } from "@loft/client/queries/threads";
+import { ofDone, ofProject } from "@loft/client/projects/homes";
+import type { ProjectId } from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import { slides } from "@loft/ui/Slides";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
+import { ButtonDot } from "@loft/ui/ButtonDot";
 import { Tip } from "@loft/ui/Tip";
 import { carded } from "@loft/ui/carded";
 import { Button } from "@loft/ui/button";
@@ -15,44 +15,34 @@ import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { wakeTime } from "@loft/utils/wallClock";
 import { Link, useParams } from "@tanstack/react-router";
-import { AlarmClockOffIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { AlarmClockOffIcon, FolderIcon } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { useStore } from "zustand";
 
 import { useFolds } from "@loft/client/finding/folds";
-import { nameFrom } from "@loft/client/projects/branchFacts";
+import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
 import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
 import { indented, ROW } from "#/components/sidebar/rowLook.ts";
 import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
-import { ICONS, useProjectMenu, useThreadMenu } from "#/components/projects/menus.ts";
+import { ICONS, useProjectMenu } from "#/components/projects/menus.ts";
 import { ThreadName } from "#/components/projects/ThreadName.tsx";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
-import { useThreadChanges } from "@loft/client/finding/threadChanges";
-import { DraggableEntry, OpenEntry, UnderEntry } from "#/components/sidebar/SidebarDrag.tsx";
-import { Listening, Marker } from "#/components/sidebar/marks.tsx";
-import {
-  awaitedIn,
-  firstOf,
-  isEmpty,
-  namesakeOf,
-  listeningOf,
-  markIn,
-  isBack,
-  markOfThread,
-  pathOf,
-  presses,
-  rowOf,
-  rowsOfHelpers,
-} from "@loft/client/projects/threadList";
-import type { Branch, Helper, Helpers } from "@loft/client/projects/threadList";
+import { DraggableEntry, UnderEntry } from "#/components/sidebar/SidebarDrag.tsx";
+import { Sign } from "#/components/sidebar/marks.tsx";
+import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
+import { isPressing as asksForLook } from "@loft/client/projects/standing";
+import type { Stand } from "@loft/client/projects/standing";
+import { everyBranch, isAt, isEmpty, isUnfolded, pathOf } from "@loft/client/projects/threadList";
+import type { Branch } from "@loft/client/projects/threadList";
 
 interface FoldButtonProps {
   /** What it is known by as it goes to another place: `homes.ts`. */
   readonly name: string;
   readonly open: boolean;
-  /** What is under it: the most pressing of that is told of while it is folded. */
-  readonly holds: ReadonlyArray<Branch>;
+  /** The most pressing of what is under it, which is told of while it is folded. */
+  readonly holds?: Stand | undefined;
   /** At its end, where its name does not say it. */
   readonly count?: number;
   readonly level?: number;
@@ -72,7 +62,7 @@ export const FoldButton = ({ name, open, holds, count, level = 1, children, onTo
   >
     <FoldChevron isOpen={open} className="size-3 shrink-0" />
     <span className="truncate">{children}</span>
-    {!open && markIn(holds) !== undefined && <Marker mark={markIn(holds)} awaited={awaitedIn(holds)} />}
+    {!open && holds !== undefined && <Sign stand={holds} />}
     {count !== undefined && <span className="ms-auto font-normal tabular-nums text-faint-foreground">{count}</span>}
   </button>
 );
@@ -91,18 +81,24 @@ interface RowProps {
   readonly below?: ReactNode;
   readonly time?: string | undefined;
   readonly isPressing: boolean;
-  /** Something goes on there, which a person may want to follow. */
-  readonly isLively?: boolean;
   /** Where one is, though the link of the row leads elsewhere. */
   readonly isCurrent?: boolean;
   readonly isSmall?: boolean;
-  /** A project without threads has only its page; one without open threads offers to begin one. */
+  readonly isProject?: boolean;
+  /** A project without threads has only its page. */
   readonly to: { readonly threadId: Thread.ThreadId } | (Pick<Branch["project"], "id"> & { readonly isEmpty: boolean });
   /** What the card is of that comes as somebody points at it. */
   readonly card: Parameters<typeof carded>;
   readonly entries: () => ReadonlyArray<MenuEntry>;
   /** What is typed in the place of the name; none while nobody does. */
-  readonly renaming: { readonly label: string; readonly onDone: (typed: string | undefined) => void } | undefined;
+  readonly renaming:
+    | {
+        readonly label: string;
+        /** Whether nobody has asked for it, so that it takes the focus from nothing. */
+        readonly isOffered: boolean;
+        readonly onDone: (typed: string | undefined) => void;
+      }
+    | undefined;
   readonly onRename: () => void;
   /** Over the leading one, for what is folded with it. */
   readonly fold?: ReactNode;
@@ -121,9 +117,9 @@ function Row({
   below,
   time,
   isPressing,
-  isLively = false,
   isCurrent = false,
   isSmall = false,
+  isProject = false,
   to,
   card,
   entries,
@@ -133,14 +129,6 @@ function Row({
   action,
   isLeaving = false,
 }: RowProps) {
-  const link =
-    "threadId" in to
-      ? ({ to: "/threads/$threadId", params: to } as const)
-      : ({
-          to: to.isEmpty ? "/projects/$projectId/about" : "/projects/$projectId",
-          params: { projectId: to.id },
-          search: {},
-        } as const);
   return (
     <ContextMenu
       entries={entries}
@@ -154,14 +142,15 @@ function Row({
       ) : (
         <Tip says={title} whenCut side="right">
           <Link
-            {...link}
+            {...linkTo(to)}
             // The row is dragged as we do it, not as a link.
             draggable={false}
+            aria-current={isCurrent ? "page" : undefined}
             className={cn(
               ROW,
               "py-1 group-data-carded/row:bg-sidebar-row-hover group-data-carded/row:text-sidebar-foreground",
               isSmall && "min-h-7 text-xs",
-              (isPressing || isLively) && "text-sidebar-foreground",
+              isPressing && "text-sidebar-foreground",
               isCurrent && "bg-sidebar-row-active text-sidebar-foreground",
               isLeaving &&
                 "opacity-60 group-focus-within/row:pe-13.5 group-focus-within/row:opacity-100 group-hover/row:pe-13.5 group-hover/row:opacity-100",
@@ -172,6 +161,7 @@ function Row({
             {leading}
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
+                {isProject && <FolderIcon aria-label="Project" className="size-3.5 shrink-0 text-faint-foreground" />}
                 <ThreadName of={speaksFor} className={cn("truncate", isPressing && "font-medium")}>
                   {title}
                 </ThreadName>
@@ -205,12 +195,21 @@ function Row({
   );
 }
 
+const linkTo = (to: RowProps["to"]) =>
+  "threadId" in to
+    ? ({ to: "/threads/$threadId", params: to } as const)
+    : ({
+        to: to.isEmpty ? "/projects/$projectId/about" : "/projects/$projectId",
+        params: { projectId: to.id },
+        search: {},
+      } as const);
+
 interface NameFieldProps extends Pick<RowProps, "level" | "title"> {
   readonly renaming: NonNullable<RowProps["renaming"]>;
 }
 
 /** Stays while one goes elsewhere in the app, so only who leaves the page is asked for what is typed in it. */
-function NameField({ title, level, renaming: { label, onDone } }: NameFieldProps) {
+function NameField({ title, level, renaming: { label, isOffered, onDone } }: NameFieldProps) {
   const [typed, setTyped] = useState(title);
   useUnsaved(typed.trim() !== title, {
     name: label,
@@ -222,7 +221,7 @@ function NameField({ title, level, renaming: { label, onDone } }: NameFieldProps
   });
   return (
     <input
-      autoFocus
+      autoFocus={!isOffered}
       value={typed}
       aria-label={label}
       className={cn(ROW, "w-full bg-sidebar-row-active text-sidebar-foreground ring-2 ring-ring ring-inset")}
@@ -249,19 +248,26 @@ function NameField({ title, level, renaming: { label, onDone } }: NameFieldProps
 }
 
 /** Has a name typed in the place of the one in a row. `save` gets it without the space around it. */
-function useRenaming(label: string, save: (typed: string) => void) {
+function useRenaming(id: ProjectId, save: (typed: string) => void) {
   const [isRenaming, setIsRenaming] = useState(false);
-  const renaming: RowProps["renaming"] = isRenaming
-    ? {
-        label,
-        onDone: (typed) => {
-          setIsRenaming(false);
-          if (typed !== undefined) {
-            save(typed.trim());
-          }
-        },
-      }
-    : undefined;
+  const { threadId } = useParams({ strict: false });
+  const isAsked = useStore(namingNow, (asked) => asked.id === id && asked.at === threadId);
+  const renaming: RowProps["renaming"] =
+    isRenaming || isAsked
+      ? {
+          label: "Name",
+          isOffered: !isRenaming,
+          onDone: (typed) => {
+            setIsRenaming(false);
+            if (isAsked) {
+              namingNow.setState(NOT_ASKED);
+            }
+            if (typed !== undefined) {
+              save(typed.trim());
+            }
+          },
+        }
+      : undefined;
   return {
     renaming,
     rename: () => {
@@ -272,167 +278,7 @@ function useRenaming(label: string, save: (typed: string) => void) {
 
 const KEEPS_OPEN = "Keep open: it doesn't settle this time";
 
-/** Of the threads of a project that it does not speak for itself with. */
-function ThreadRow({
-  branch,
-  thread,
-  level,
-  now,
-}: {
-  readonly branch: Branch;
-  readonly thread: Thread.Thread;
-  readonly level: number;
-  readonly now: number;
-}) {
-  const update = useUpdateThread(thread.id);
-  const { threadId } = useParams({ strict: false });
-  const { rename, renaming } = useRenaming("Title", (typed) => {
-    if (typed !== "" && typed !== thread.title) {
-      update.mutate({ title: typed }, { failed: "Couldn't rename the thread" });
-    }
-  });
-  const entries = useThreadMenu(thread, { onRename: rename });
-  const isSubagent = thread.parent !== null;
-  // The one that is open is being looked at.
-  const mark = markOfThread(branch, thread, thread.id === threadId);
-  const end = branch.ends[thread.id];
-  const isLeaving = end?.ending?._tag === "Leaving";
-  const title = update.isPending ? (update.variables.title ?? thread.title) : thread.title;
-  return (
-    <OpenEntry id={thread.id} isStill={renaming !== undefined}>
-      <Row
-        isSmall
-        name={ofThread(thread.id)}
-        level={level}
-        title={title}
-        speaksFor={thread.id}
-        to={{ threadId: thread.id }}
-        card={["thread", thread.id]}
-        entries={entries}
-        isPressing={presses(mark)}
-        isLively={isSubagent && mark !== undefined}
-        isLeaving={isLeaving}
-        below={
-          end?.settledBecause ??
-          (end?.isTold === true && end.ending !== undefined ? <EndingWords ending={end.ending} /> : undefined)
-        }
-        action={isLeaving && <ThreadAction branch={branch} thread={thread} />}
-        time={isSubagent ? Elapsed.since(thread.updatedAt, now) : undefined}
-        leading={
-          <Marker
-            mark={mark}
-            awaited={branch.awaited[thread.id] ?? []}
-            isFork={thread.forkedFrom !== null}
-            subagent={isSubagent ? thread.state : undefined}
-          />
-        }
-        renaming={renaming}
-        onRename={rename}
-      >
-        <Listening state={branch.listening[thread.id]} />
-      </Row>
-    </OpenEntry>
-  );
-}
-
-/** What is done to a thread that is about to settle by itself. */
-function ThreadAction({ branch, thread }: { readonly branch: Branch; readonly thread: Thread.Thread }) {
-  const { settle, keepOpen } = useThreadChanges()(thread, branch);
-  return [keepOpen, settle].map((change) => {
-    if (change === undefined) {
-      return null;
-    }
-    const Icon = ICONS[change.sign];
-    return (
-      <Button
-        key={change.label}
-        size="icon-xs"
-        variant="ghost-muted"
-        aria-label={`${change.label} ${thread.title}`}
-        title={change === settle ? change.label : KEEPS_OPEN}
-        onClick={change.onSelect}
-      >
-        <Icon />
-      </Button>
-    );
-  });
-}
-
-interface SettledThreadsProps {
-  readonly branch: Branch;
-  readonly level: number;
-  readonly now: number;
-}
-
-/** Those that a person is done with, behind one line. The one that is open is not folded away with the others. */
-function SettledThreads({ branch, level, now }: SettledThreadsProps) {
-  const { threadId } = useParams({ strict: false });
-  const [isOpen, setIsOpen] = useState(false);
-  const draw = (thread: Thread.Thread) => (
-    <ThreadRow key={thread.id} branch={branch} thread={thread} level={level + 1} now={now} />
-  );
-  return (
-    <div className="[--sidebar-muted-foreground:var(--faint-foreground)]">
-      {!isOpen && branch.settled.filter(({ id }) => id === threadId).map(draw)}
-      <FoldButton
-        name={ofSettled(branch.project.id)}
-        open={isOpen}
-        holds={[]}
-        level={level}
-        onToggle={() => {
-          setIsOpen(!isOpen);
-        }}
-      >
-        {branch.settled.length} settled
-      </FoldButton>
-      <Fold open={isOpen}>{branch.settled.map(draw)}</Fold>
-    </div>
-  );
-}
-
-interface HelperRowsProps {
-  readonly branch: Branch;
-  readonly helpers: Helpers;
-  readonly level: number;
-  readonly now: number;
-}
-
-/** The subagents of a thread, or of one of them. */
-function HelperRows({ branch, helpers, level, now }: HelperRowsProps) {
-  const { threadId } = useParams({ strict: false });
-  const [showsAll, setShowsAll] = useState(false);
-  const draw = (helper: Helper) => (
-    <Fragment key={helper.thread.id}>
-      <ThreadRow branch={branch} thread={helper.thread} level={level} now={now} />
-      <HelperRows branch={branch} helpers={helper} level={level + 1} now={now} />
-    </Fragment>
-  );
-  const { shown, folded, ofFolded } = rowsOfHelpers(helpers, threadId);
-  if (folded.length === 0) {
-    return shown.map(draw);
-  }
-  return (
-    <>
-      {shown.map(draw)}
-      {/* The one that is open is not folded away with the others. */}
-      {!showsAll && ofFolded.map(draw)}
-      <FoldButton
-        name={`helpers:${folded[0]?.thread.parent?.threadId}`}
-        open={showsAll}
-        holds={[]}
-        level={level}
-        onToggle={() => {
-          setShowsAll(!showsAll);
-        }}
-      >
-        {folded.length} done
-      </FoldButton>
-      <Fold open={showsAll}>{folded.map(draw)}</Fold>
-    </>
-  );
-}
-
-interface ProjectRowsProps {
+interface BranchRowsProps {
   readonly branch: Branch;
   readonly level?: number;
   readonly now: number;
@@ -441,135 +287,118 @@ interface ProjectRowsProps {
   readonly isSnoozed?: boolean;
 }
 
-/** A project, with its threads where there are several, and what is inside of it. */
-export function ProjectRows({ branch, level = 1, now, isApart = false, isSnoozed = false }: ProjectRowsProps) {
-  const { project, threads, settled, children, done, isSettled, within, updatedAt } = branch;
+/** A project, or a thread that is alone in its own, with all that is below it. */
+export function BranchRows({ branch, level = 1, now, isApart = false, isSnoozed = false }: BranchRowsProps) {
+  const { project, children, done, within, updatedAt, ending } = branch;
+  const { id } = project;
   const { threadId, projectId } = useParams({ strict: false });
   const draftHere = useDraftHere();
-  const drafts = useThreadDrafts(({ at }) => at === project.id, draftHere);
-  const update = useUpdateProject(project.id);
+  const at = draftHere === undefined ? { threadId, projectId } : { projectId };
+  const drafts = useThreadDrafts(({ at: place, isBeside }) => !isBeside && place === id, draftHere);
   const [folds, setFolds] = useFolds();
   const [showsDone, setShowsDone] = useState(false);
-  const { rename, renaming } = useRenaming("Name", (typed) => {
-    if (typed !== project.name) {
-      update.mutate({ name: nameFrom(typed) }, { failed: "Couldn't rename the project" });
-    }
+  const renameRow = useRenameRow();
+  const { rename, renaming } = useRenaming(id, (typed) => {
+    renameRow(branch, typed);
   });
   const entries = useProjectMenu(branch, { onRename: rename });
-  const row = rowOf(branch, { folds, level, at: draftHere === undefined ? { threadId, projectId } : {} });
-  const { isFoldable, isOpen, mark, awaited, open, ofOnly } = row;
-  const isLeaving = branch.ending?._tag === "Leaving";
-  const first = firstOf(branch);
-  const name = update.isPending ? (update.variables.name ?? project.name) : project.name;
+  const canFold = children.length + done.length > 0;
+  const isOpen = canFold && isUnfolded(folds, project, level);
+  const fold = (next: boolean) => {
+    setFolds((current) => ({ ...current, [id]: next }));
+  };
+  const lead = leadOfRow(branch, at);
+  const alone = aloneIn(branch);
+  const name = nameOf(branch);
+  const own = standIn(branch, at, now);
+  const below = isOpen ? undefined : standAmong(children, at, now);
+  const draw = (one: Branch) => <BranchRows key={one.project.id} branch={one} level={level + 1} now={now} />;
   return (
     <div>
       <DraggableEntry
-        id={project.id}
+        id={id}
         isStill={renaming !== undefined}
         onHeld={
-          isFoldable && !isOpen
+          canFold && !isOpen
             ? () => {
-                setFolds((current) => ({ ...current, [project.id]: true }));
+                fold(true);
               }
             : undefined
         }
       >
         <Row
-          name={ofProject(project.id)}
+          name={ofProject(id)}
+          isSmall={level > 1}
+          isProject={branch.isProject}
           level={level}
           title={name}
-          speaksFor={namesakeOf(branch) ?? (threads.length === 1 ? threads[0]?.id : undefined)}
-          to={open === undefined ? { id: project.id, isEmpty: isEmpty(branch) } : { threadId: open }}
-          card={isFoldable || open === undefined ? ["project", project.id] : ["thread", open]}
+          speaksFor={alone?.id}
+          to={lead === undefined ? { id, isEmpty: isEmpty(branch) } : { threadId: lead }}
+          card={alone === undefined ? ["project", id] : ["thread", alone.id]}
           entries={entries}
-          isPressing={presses(mark)}
-          isCurrent={row.isCurrent}
+          isPressing={asksForLook(own)}
+          isCurrent={isAt(branch, at) || (canFold && !isOpen && everyBranch(children).some((one) => isAt(one, at)))}
           below={
             isApart && within.length > 0
               ? pathOf(within)
               : (branch.settledBecause ??
-                (branch.isTold && branch.ending !== undefined ? <EndingWords ending={branch.ending} /> : undefined))
+                (branch.isTold && ending !== undefined ? <EndingWords ending={ending} /> : undefined))
           }
-          isLeaving={isLeaving}
-          time={isSnoozed ? wakeTime(project.snoozedUntil ?? now, now) : Elapsed.since(updatedAt, now)}
-          leading={
-            isFoldable ? (
-              <span className="size-3 shrink-0" />
-            ) : (
-              <Marker
-                mark={mark}
-                awaited={awaited}
-                isBack={isBack(project, now)}
-                isFork={(first?.forkedFrom ?? null) !== null}
-              />
-            )
+          isLeaving={ending?._tag === "Leaving"}
+          time={
+            isSnoozed
+              ? wakeTime(project.snoozedUntil ?? now, now)
+              : level === 1
+                ? Elapsed.since(updatedAt, now)
+                : undefined
           }
+          leading={canFold ? <span className="size-3 shrink-0" /> : <Sign stand={own} />}
           renaming={renaming}
           onRename={rename}
           fold={
-            isFoldable && (
+            canFold && (
               <button
                 type="button"
                 aria-expanded={isOpen}
-                aria-label={`${isOpen ? "Fold" : "Unfold"} ${name}`}
+                aria-label={`${isOpen ? "Fold" : "Unfold"} ${name}${below?.state === "needsYou" ? ". Something there needs you" : ""}`}
                 className="absolute inset-y-0 start-0 flex w-7 cursor-pointer items-center justify-end rounded-(--control-radius) text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 style={{ width: `calc(${String(indented(level).paddingInlineStart)} + var(--spacing) * 3.5)` }}
                 onClick={() => {
-                  setFolds((current) => ({ ...current, [project.id]: !isOpen }));
+                  fold(!isOpen);
                 }}
               >
-                <FoldChevron isOpen={isOpen} className="me-0.5 size-3 shrink-0" />
+                <span className="relative -me-0.5 flex size-5 shrink-0 items-center justify-center">
+                  <FoldChevron isOpen={isOpen} className="size-3" />
+                  {asksForLook(below) && <ButtonDot tone={below?.state === "needsYou" ? "asks" : "new"} />}
+                </span>
               </button>
             )
           }
           action={<RowAction branch={branch} isSnoozed={isSnoozed} />}
         >
-          {isFoldable && mark !== undefined && <Marker mark={mark} awaited={awaited} isBack={isBack(project, now)} />}
-          {threads.length < 2 && <Listening state={listeningOf(branch)} />}
+          {canFold && own !== undefined && <Sign stand={own} />}
         </Row>
       </DraggableEntry>
-      <UnderEntry id={project.id}>
-        <Fold open={row.isBelow || (!isFoldable && drafts.length > 0)}>
-          {ofOnly !== undefined && <HelperRows branch={branch} helpers={ofOnly} level={level + 1} now={now} />}
-          {threads.length > 1 &&
-            threads.map((thread) => (
-              <Fragment key={thread.id}>
-                <ThreadRow branch={branch} thread={thread} level={level + 1} now={now} />
-                <HelperRows branch={branch} helpers={row.helpers(thread)} level={level + 2} now={now} />
-              </Fragment>
-            ))}
-          {/* As the threads beside them, in the order they were begun, and as projects, the last one first. */}
-          <DraftRows
-            drafts={drafts.filter(({ isBeside }) => isBeside).toReversed()}
-            level={level + 1}
-            projectId={project.id}
-          />
-          {isFoldable && settled.length > 0 && <SettledThreads branch={branch} level={level + 1} now={now} />}
-          <DraftRows drafts={drafts.filter(({ isBeside }) => !isBeside)} level={level + 1} />
-          {children.map((child) => (
-            <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
-          ))}
+      <UnderEntry id={id}>
+        <Fold open={canFold ? isOpen : drafts.length > 0}>
+          {children.map(draw)}
+          <DraftRows drafts={drafts} level={level + 1} />
           {done.length > 0 && (
-            <>
+            <div className="[--sidebar-muted-foreground:var(--faint-foreground)]">
+              {/* The one that is open is not folded away with the others. */}
+              {!showsDone && done.filter((one) => isAt(one, at)).map(draw)}
               <FoldButton
-                name={ofDone(project.id)}
+                name={ofDone(id)}
                 open={showsDone}
-                holds={done}
                 level={level + 1}
                 onToggle={() => {
                   setShowsDone(!showsDone);
                 }}
               >
-                {done.length} done
+                {done.length} settled
               </FoldButton>
-              <Fold open={showsDone}>
-                <div className={cn(!isSettled && "[--sidebar-muted-foreground:var(--faint-foreground)]")}>
-                  {done.map((child) => (
-                    <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
-                  ))}
-                </div>
-              </Fold>
-            </>
+              <Fold open={showsDone}>{done.map(draw)}</Fold>
+            </div>
           )}
         </Fold>
       </UnderEntry>
@@ -577,19 +406,20 @@ export function ProjectRows({ branch, level = 1, now, isApart = false, isSnoozed
   );
 }
 
-/** The one thing that is done to projects again and again. */
-function RowAction({ branch, isSnoozed }: { readonly branch: Branch; readonly isSnoozed: boolean }) {
+/** What is done to rows again and again. */
+function RowAction({ branch, isSnoozed }: Pick<BranchRowsProps, "branch" | "isSnoozed">) {
   const { settle, keepOpen, wake } = useProjectChanges({ ...branch, branch });
-  const { name } = branch.project;
+  const isLeaving = branch.ending?._tag === "Leaving";
+  const name = nameOf(branch);
   const SettleIcon = ICONS[settle.sign];
-  const KeepIcon = ICONS[keepOpen.sign];
+  const KeepIcon = ICONS.reopen;
   return isSnoozed ? (
     <Button size="icon-xs" variant="ghost-muted" aria-label={`Wake ${name}`} title="Wake now" onClick={wake}>
       <AlarmClockOffIcon />
     </Button>
   ) : (
     <>
-      {branch.ending?._tag === "Leaving" && (
+      {isLeaving && (
         <Button
           size="icon-xs"
           variant="ghost-muted"
@@ -604,7 +434,7 @@ function RowAction({ branch, isSnoozed }: { readonly branch: Branch; readonly is
         size="icon-xs"
         variant="ghost-muted"
         aria-label={`${settle.label} ${name}`}
-        title={branch.isSettled ? settle.label : "Settle: you are done for now"}
+        title={settle.sign === "settle" ? "Settle: you are done for now" : settle.label}
         onClick={settle.onSelect}
       >
         <SettleIcon />

@@ -1,5 +1,5 @@
 import type { CallId } from "@loft/domain/CallId";
-import { byId, lineTo } from "@loft/domain/projectTree";
+import { byId, groupsAmong, lineTo } from "@loft/domain/projectTree";
 import type * as Settings from "@loft/domain/Settings";
 import { isAwaited } from "@loft/domain/Request";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
@@ -44,6 +44,8 @@ type Awaited = Readonly<Partial<Record<Thread.ThreadId, ReadonlyArray<WaitsFor>>
 /** A project with its own threads, and how these do. All of it is plain data, by which `useOfWork` sees what has changed. */
 export interface Entry {
   readonly project: Project.Project;
+  /** Whether it is one to a person, and not the single thread that it was made for: `groupsAmong`. */
+  readonly isProject: boolean;
   /** Those that are open and no subagents, in the order they were made. */
   readonly threads: ReadonlyArray<Thread.Thread>;
   /** The same of those that are settled, the last to work first. */
@@ -166,6 +168,7 @@ function entriesOf(
   const known = byId(projects);
   const olderIn = new Map(older.map((one) => [one.projectId, one]));
   const ofProjects = Map.groupBy(threads, ({ projectId }) => projectId);
+  const groups = new Set(groupsAmong(projects, threads, older));
   return projects
     .map((project): Entry => {
       const all = ofProjects.get(project.id) ?? [];
@@ -176,6 +179,7 @@ function entriesOf(
       return {
         ...standingOf(all, requests, waits),
         project,
+        isProject: groups.has(project),
         threads: own.filter(({ closedAt }) => closedAt === null),
         settled: lastFirst(own.filter(({ closedAt }) => closedAt !== null)),
         older: more,
@@ -334,13 +338,6 @@ export function markOfThread(
 /** The most pressing one. */
 export const pressing = (marks: ReadonlyArray<Mark | undefined>): Mark | undefined =>
   MARKS.find((mark) => marks.includes(mark));
-
-/** The most pressing one of all in these. */
-export const markIn = (all: ReadonlyArray<Branch>): Mark | undefined => pressing(all.map(({ mark }) => mark));
-
-/** Whether events may wake a thread of it, and all of them can be heard of now. */
-export const listeningOf = ({ listening }: Entry): "hears" | "cannot" | undefined =>
-  Object.keys(listening).length === 0 ? undefined : Object.values(listening).includes("cannot") ? "cannot" : "hears";
 
 /** What becomes of a project or a thread whose work is done, and that is still in the list. */
 export type Ending =
@@ -788,95 +785,23 @@ export function helpersOf(standing: Standing, { id }: Pick<Thread.Thread, "id">)
   };
 }
 
-/** Those that are of interest also where nobody looks at their project: they work, or need the person. */
-export const goingOn = ({ busy }: Helpers): Helpers => ({
-  busy: busy
-    .filter(({ press }) => press !== "failed")
-    .map((helper): Helper => {
-      const below = goingOn(helper);
-      return { thread: helper.thread, press: helper.press, busy: below.busy, atRest: below.atRest };
-    }),
-  atRest: [],
-});
-
-/** Whether a thread is this one, or below it. */
-export const hasThread = ({ thread, busy, atRest }: Helper, id: string | undefined): boolean =>
-  thread.id === id || [...busy, ...atRest].some((helper) => hasThread(helper, id));
-
-/** More that are done stand in one line. */
-const MOST_AT_REST = 3;
-/** The rows of subagents: those that are there, and those that stand in one line. The one that is open is there. */
-export const rowsOfHelpers = ({ busy, atRest }: Helpers, threadId: string | undefined) =>
-  atRest.length <= MOST_AT_REST
-    ? { shown: [...busy, ...atRest], folded: [], ofFolded: [] }
-    : { shown: busy, folded: atRest, ofFolded: atRest.filter((helper) => hasThread(helper, threadId)) };
-
 /** Which projects somebody has folded, or unfolded, against how they are at first. */
 export type Folds = Readonly<Record<string, boolean>>;
 /** From this level on, what is inside is folded at first. */
 const FOLDED_FROM = 3;
-const isUnfolded = (folds: Folds, { id }: Pick<Project.Project, "id">, level: number): boolean =>
+export const isUnfolded = (folds: Folds, { id }: Pick<Project.Project, "id">, level: number): boolean =>
   folds[id] ?? level < FOLDED_FROM;
-
-/** Whether there is something under its row. One thread is what its row leads to, and those that are settled are on its page. */
-const hasInside = ({ children, done, threads }: Branch): boolean =>
-  children.length + done.length > 0 || threads.length > 1;
 
 /** What the address says of where the person is. */
 export interface Whereabouts {
   readonly projectId?: string | undefined;
   readonly threadId?: string | undefined;
 }
-
-/** What nobody has to look at now. */
-const QUIET: ReadonlySet<Mark> = new Set(["asks", "running", "awaits", "hasFailed"]);
-export const presses = (mark: Mark | undefined): boolean => mark !== undefined && !QUIET.has(mark);
+export const isAt = (branch: Branch, { threadId, projectId }: Whereabouts): boolean =>
+  branch.project.id === projectId || membersOf(branch).some(({ id }) => id === threadId);
 
 /** What all in these wait for. */
 export const awaitedIn = (all: ReadonlyArray<Branch>): ReadonlyArray<WaitsFor> => everyBranch(all).flatMap(awaitedOf);
-
-interface RowAsked {
-  readonly folds: Folds;
-  readonly level: number;
-  readonly at: Whereabouts;
-}
-
-/** The row of a project in the sidebar, which tells of its thread if that is the only one, and of all that is folded. */
-export function rowOf(branch: Branch, { folds, level, at }: RowAsked) {
-  const { project, threads, children, own } = branch;
-  const isFoldable = hasInside(branch);
-  const isOpen = isFoldable && isUnfolded(folds, project, level);
-  const isFolded = isFoldable && !isOpen;
-  const isHere = at.projectId === project.id || membersOf(branch).some(({ id }) => id === at.threadId);
-  const open = leadOf(branch);
-  const only = threads.length === 1 ? threads[0] : undefined;
-  // As a single thread is told of, which may be read once it has ended.
-  const itself = own !== "needsYou" && only?.state === "running" ? "running" : own;
-  const told = isFolded ? pressing([itself, ...children.map(({ mark }) => mark)]) : itself;
-  // The one that is open is being looked at.
-  const isLookedAt = isHere && !isFolded && (told === "unread" || told === "failed");
-  const helpers = (thread: Thread.Thread): Helpers =>
-    // Subagents that are done are of interest only where their thread is.
-    isHere ? helpersOf(branch, thread) : goingOn(helpersOf(branch, thread));
-  const ofOnly = only === undefined ? undefined : helpers(only);
-  return {
-    isFoldable,
-    isOpen,
-    isHere,
-    /** Whether what is under the row is in sight. */
-    isBelow: isFoldable ? isOpen : ofOnly !== undefined && ofOnly.busy.length + ofOnly.atRest.length > 0,
-    /** Whether the person is there, though the link of the row leads elsewhere, and no row below says it. */
-    isCurrent: isHere && (!isOpen || threads.length < 2) && at.threadId !== open,
-    mark: !isLookedAt ? told : told === "failed" ? "hasFailed" : undefined,
-    awaited: isFolded ? awaitedIn([branch]) : awaitedOf(branch),
-    /** The thread that the row leads to. */
-    open,
-    /** The thread that the row tells of, as there is no other. */
-    only,
-    ofOnly,
-    helpers,
-  };
-}
 
 /** Those that somebody has written in, also if all of that is settled, from the top of the sidebar to its end, without those in folded ones. */
 export function inOrder({ pinned, active }: Pick<Sections, "pinned" | "active">, folds: Folds): ReadonlyArray<Branch> {
@@ -891,6 +816,10 @@ export function inOrder({ pinned, active }: Pick<Sections, "pinned" | "active">,
 /** All in these with what is inside of them. */
 export const everyBranch = (all: ReadonlyArray<Branch>): ReadonlyArray<Branch> =>
   all.flatMap((one) => [one, ...everyBranch(one.children), ...everyBranch(one.done)]);
+
+/** All of these with what goes on inside of them. */
+export const openIn = (branches: ReadonlyArray<Branch>): ReadonlyArray<Branch> =>
+  branches.flatMap((branch) => [branch, ...openIn(branch.children)]);
 
 /** All that somebody is done with: at the top, and within others. */
 export const settledIn = ({ pinned, active, snoozed, settled }: Sections): ReadonlyArray<Branch> =>

@@ -25,7 +25,7 @@ import { Choosing } from "#/components/phone/Choosing.tsx";
 import { ChosenBar } from "#/components/phone/ChosenBar.tsx";
 import { ListContext } from "#/components/phone/listContext.ts";
 import { useNarrowing } from "@loft/client/finding/narrowing";
-import { FoldRow, PhoneDraftRow, ProjectRows } from "#/components/phone/ProjectRows.tsx";
+import { BranchRows, FoldRow, PhoneDraftRow } from "#/components/phone/ProjectRows.tsx";
 import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
 import { SnoozeSheet } from "#/components/phone/SnoozeSheet.tsx";
 import { WaitingRow } from "#/components/phone/ThreadRow.tsx";
@@ -73,14 +73,13 @@ export function ThreadsPage() {
   // They are in no project yet, so in none that is chosen.
   const atTheTop = isNarrowed ? [] : drafts.filter(({ at }) => !projects.some(({ id }) => id === at));
   const shown = [...pinned, ...active];
-  const { chosen, choose, chooseThread, selected, outermost, loose, isAll, begin, leave, turnAll } = useChoosing(shown);
+  const { chosen, choose, selected, outermost, isAll, begin, leave, turnAll } = useChoosing(shown);
   return (
     <ListContext
       value={{
         ...doings,
         chosen,
         choose,
-        chooseThread,
         snooze: (some) => {
           setSnoozing(some);
           setIsSnoozing(true);
@@ -121,7 +120,7 @@ export function ThreadsPage() {
               {pinned.length > 0 && (
                 <Section title="Pinned">
                   {pinned.map((branch) => (
-                    <ProjectRows key={branch.project.id} branch={branch} now={now} isApart above={above} />
+                    <BranchRows key={branch.project.id} branch={branch} now={now} isApart above={above} />
                   ))}
                 </Section>
               )}
@@ -130,10 +129,10 @@ export function ThreadsPage() {
                   <PhoneDraftRow key={draft.id} draft={draft} />
                 ))}
                 {active.length + atTheTop.length === 0 && (
-                  <p className="px-2 py-2 text-base text-muted-foreground">No open projects</p>
+                  <p className="px-2 py-2 text-base text-muted-foreground">Nothing open</p>
                 )}
                 {active.map((branch) => (
-                  <ProjectRows key={branch.project.id} branch={branch} now={now} above={above} />
+                  <BranchRows key={branch.project.id} branch={branch} now={now} above={above} />
                 ))}
               </Section>
               <OutOfTheWay
@@ -149,7 +148,7 @@ export function ThreadsPage() {
                 <Button variant="ghost" className="h-11 justify-self-start text-base" onClick={leave}>
                   Cancel
                 </Button>
-                <h1 className="text-base font-semibold tabular-nums">{selected.length + loose.length} selected</h1>
+                <h1 className="text-base font-semibold tabular-nums">{selected.length} selected</h1>
                 <Button variant="ghost" className="h-11 justify-self-end text-base" onClick={turnAll}>
                   {isAll ? "None" : "All"}
                 </Button>
@@ -170,7 +169,7 @@ export function ThreadsPage() {
         {chosen === undefined ? (
           <Bar at={THREADS_PAGE} />
         ) : (
-          <ChosenBar chosen={selected} outermost={outermost} threads={loose} onDone={leave} />
+          <ChosenBar chosen={selected} outermost={outermost} onDone={leave} />
         )}
         <SnoozeSheet
           projects={snoozing}
@@ -208,7 +207,7 @@ function OutOfTheWay({ snoozed, settled, now, above }: OutOfTheWayProps) {
           />
           <Fold open={snoozedOpen}>
             {snoozed.map((branch) => (
-              <ProjectRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed above={above} />
+              <BranchRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed above={above} />
             ))}
           </Fold>
         </div>
@@ -224,7 +223,7 @@ function OutOfTheWay({ snoozed, settled, now, above }: OutOfTheWayProps) {
           />
           <Fold open={settledOpen}>
             {shownSettled.map((branch) => (
-              <ProjectRows key={branch.project.id} branch={branch} now={now} above={above} />
+              <BranchRows key={branch.project.id} branch={branch} now={now} above={above} />
             ))}
             {showMore !== undefined && (
               <Button variant="ghost-muted" className="h-11 w-full" onClick={showMore}>

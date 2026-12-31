@@ -11,10 +11,11 @@ import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
 import { ALL_SETTINGS, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import { leadOf, membersOf } from "@loft/client/projects/threadList";
+import { leadOfRow } from "@loft/client/projects/listed";
+import { membersOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
 
-/** Goes from project to project as the sidebar has them, also while that is folded away. */
+/** Goes from row to row as the sidebar has them, also while that is folded away. */
 export function ThreadCommands() {
   const now = useNow();
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ export function ThreadCommands() {
     if (branch === undefined) {
       return undefined;
     }
-    const open = leadOf(branch);
+    const open = leadOfRow(branch, { threadId });
     return () => {
       unheard(
         open === undefined
@@ -88,7 +89,11 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
       ask({ kind: "move", projects: [project] });
     },
     "project.rename": () => {
-      ask({ kind: "rename", project });
+      ask(
+        branch.isProject || project.isNamed || thread === undefined
+          ? { kind: "rename", project }
+          : { kind: "renameThread", thread },
+      );
     },
   });
   return null;

@@ -55,17 +55,15 @@ haveDrags();
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["garden", "charts", "tides"], (server) => {
+  app = await openApp(["garden", "charts", "tides", "buoys"], (server) => {
     server.answer("zones.list", () => ZONES);
   });
   app.enter("garden", HOME);
   app.enter("charts", WORK);
   app.enter("tides", WORK);
-  // So both have a row for each of their threads too.
-  app.fork("tides");
-  app.fork("garden");
+  app.enter("buoys", WORK);
   await app.open("charts");
-  await app.until("the sidebar", () => rows().length === 8);
+  await app.until("the sidebar", () => rows().length === 5);
 });
 
 /** Waits until the list is so, and sees that it stays so: it must not go back and forth under a pointer that rests. */
@@ -132,8 +130,7 @@ it("leaves the first row alone until it is taken away from where it is", async (
   // Where it is counts as pinned for all others.
   await take(app, first);
   moveTo(60, TOP + HIGH + 1);
-  // Without its two threads.
-  await listIs(atRest.toSpliced(2, 2));
+  await listIs(atRest);
   moveTo(60, TOP + HIGH - 1);
   await app.until("it to be pinned", () => shown()[0] === "Pinned" && shown()[1] === first);
   flushSync(() => {
@@ -143,26 +140,26 @@ it("leaves the first row alone until it is taken away from where it is", async (
   expect(place()).toBeUndefined();
 });
 
-it("puts a thread into a message, and moves nothing in the sidebar by that", async () => {
+it("hands a row to a message, and moves nothing in the sidebar by that", async () => {
   const atRest = shown();
   const told = pinnedNow().length;
-  await take(app, "Fork of tides");
-  expect(place()).toBeUndefined();
-  moveTo(60, TOP + 1);
+  const dropped: Array<string> = [];
+  field()?.addEventListener("drop", (event) => {
+    if (event instanceof DragEvent) {
+      dropped.push(event.dataTransfer?.getData("text/plain") ?? "");
+    }
+  });
+  await take(app, "tides");
+  moveTo(FIELD.left, FIELD.top + 50);
   await listIs(atRest);
-  moveTo(FIELD.left + 50, FIELD.top + 50);
+  letGo(FIELD.left, FIELD.top + 50);
   await listIs(atRest);
-  letGo(FIELD.left + 50, FIELD.top + 50);
-  await app.until("it in the message", () => app.written().includes("Fork of tides"));
-  await listIs(atRest);
+  expect(dropped).toEqual(["tides"]);
   expect(pinnedNow()).toHaveLength(told);
-  app.send();
-  await app.until("the message", () => app.server.asked("threads.send").length === 1);
-  expect(app.server.asked("threads.send")[0]?.message.text.trim()).toBe("[@Fork of tides](loft:thread/fork-of-tides)");
 });
 
 it("does not put what is in another zone into it", async () => {
-  await take(app, "Fork of garden");
+  await take(app, "garden");
   moveTo(FIELD.left + 50, FIELD.top + 50);
   await listIs(shown());
   letGo(FIELD.left + 50, FIELD.top + 50);
@@ -171,6 +168,7 @@ it("does not put what is in another zone into it", async () => {
 });
 
 it("puts a pinned one past those that are seen, and so past one between them that is settled", async () => {
+  app.moveUnder("buoys", "tides");
   const pins = ["tides", "garden", "charts"].map((name) => ProjectId.make(`project of ${name}`));
   await ask(loft["projects.pin"]({ projectIds: pins }));
   app.server.tell("changes.watch", [["projects"]]);
@@ -195,9 +193,9 @@ it("is dragged by its row alone, and is open again wherever that ends", async ()
   const pins = ["tides", "charts"].map((name) => ProjectId.make(`project of ${name}`));
   await ask(loft["projects.pin"]({ projectIds: pins }));
   app.server.tell("changes.watch", [["projects"]]);
-  await app.until("both pinned", () => shown().slice(0, 4).join() === "Pinned,tides,tides,Fork of tides");
+  await app.until("both pinned", () => shown().slice(0, 4).join() === "Pinned,tides,buoys,charts");
   const atRest = shown();
-  const alone = atRest.filter((_, index) => index !== 2 && index !== 3);
+  const alone = atRest.filter((name) => name !== "buoys");
 
   await take(app, "tides");
   expect(flying()).toBe(1);
@@ -210,5 +208,5 @@ it("is dragged by its row alone, and is open again wherever that ends", async ()
   await listIs(atRest);
 
   await dragOnto(app, "tides", "charts");
-  await listIs(["Pinned", "charts", "tides", "tides", "Fork of tides", ...atRest.slice(5)]);
+  await listIs(["Pinned", "charts", "tides", "buoys", ...atRest.slice(4)]);
 });

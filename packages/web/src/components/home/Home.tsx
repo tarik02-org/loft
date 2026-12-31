@@ -3,7 +3,7 @@ import { onFailed } from "@loft/utils/ending";
 import type { Written } from "@loft/client/equipment/equipment";
 import { useProjectEquipping } from "@loft/client/queries/equipping";
 import { useShells } from "@loft/client/queries/terminals";
-import { knownNow } from "@loft/client/queries/together";
+import { branchNow, knownNow } from "@loft/client/queries/together";
 import type { Instance } from "@loft/domain/Instance";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
@@ -18,6 +18,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { InDraft } from "@loft/client/drafts/InDraft";
+import { namingNow } from "@loft/client/finding/renaming";
 import { useZoneForNew } from "@loft/client/finding/shownZone";
 
 import { bannersOf } from "#/components/banners/drawn.tsx";
@@ -96,6 +97,8 @@ export const HomeBeside = (props: BesideProps) => (
 function NewBeside({ id, project, onStarted }: BesideProps) {
   const { equip, say, isBusy } = useProjectEquipping(project);
   const folders = useMainFolders(project);
+  const isPhone = useIsPhone();
+  const [isSecond] = useState(() => branchNow(project.id)?.isProject === false);
   return (
     <Start
       id={id}
@@ -107,7 +110,13 @@ function NewBeside({ id, project, onStarted }: BesideProps) {
       onEquip={equip}
       folders={folders}
       onSay={say}
-      onStarted={onStarted}
+      onStarted={(thread) => {
+        // With a second thread it comes to be a project, which has the name of the first one so far.
+        if (!isPhone && isSecond) {
+          namingNow.setState({ id: project.id, at: thread.id });
+        }
+        onStarted(thread);
+      }}
     />
   );
 }

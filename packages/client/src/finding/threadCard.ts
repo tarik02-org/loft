@@ -28,6 +28,7 @@ import { toldBy } from "#/queries/followChanges.ts";
 import {
   useComputers,
   useEnvironments,
+  useGroups,
   useMachines,
   useProjects,
   useRequests,
@@ -258,8 +259,10 @@ const costFact = ({ total, subagents }: ThreadCard["usage"]): ReadonlyArray<Card
 };
 
 interface FactsOfThread {
-  /** The names of its project and what that is inside of, from the top. */
+  /** The names of the projects that it is in, from the top; none for one by itself. */
   readonly within: ReadonlyArray<string>;
+  /** The thread whose agent has started it. */
+  readonly starter: string | undefined;
   /** What it works for, if it is a subagent. */
   readonly parent: string | undefined;
   readonly environments: ReadonlyArray<KnownEnvironment>;
@@ -268,7 +271,14 @@ interface FactsOfThread {
 }
 
 /** What Loft itself knows of a thread. */
-export function ownFacts({ within, parent, environments, subagents, card }: FactsOfThread): ReadonlyArray<FactGroup> {
+export function ownFacts({
+  within,
+  starter,
+  parent,
+  environments,
+  subagents,
+  card,
+}: FactsOfThread): ReadonlyArray<FactGroup> {
   const busy = subagents.filter(({ state }) => state === "running").length;
   return [
     {
@@ -278,7 +288,12 @@ export function ownFacts({ within, parent, environments, subagents, card }: Fact
         ...(parent === undefined
           ? []
           : [{ id: "parent", sign: "subagents", text: `Subagent of ${parent}` } satisfies CardFact]),
-        { id: "project", sign: "project", text: pathOf(within) },
+        ...(within.length === 0
+          ? []
+          : [{ id: "project", sign: "project", text: `In ${pathOf(within)}` } satisfies CardFact]),
+        ...(starter === undefined
+          ? []
+          : [{ id: "starter", sign: "subagents", text: `Started by ${starter}` } satisfies CardFact]),
       ],
     },
     environmentFacts(environments),
@@ -354,6 +369,7 @@ export function useCardOfThread(
   const requests = useRequests();
   const waits = useWaits();
   const actions = usePluginActions();
+  const groups = useGroups();
   const card = useThreadCard(thread.id, thread.state === "running");
   const project = projects.find(({ id }) => id === thread.projectId);
   const environments = useEnvironmentsIn(project, thread);
@@ -382,7 +398,13 @@ export function useCardOfThread(
     project,
     awake: awakeIn(environments),
     facts: ownFacts({
-      within: project === undefined ? [] : lineTo(byId(projects), project.id).map(({ name }) => name),
+      within:
+        project === undefined
+          ? []
+          : lineTo(byId(projects), project.id)
+              .filter((one) => groups.includes(one))
+              .map(({ name }) => name),
+      starter: useTitleOf(thread.startedBy?.threadId),
       parent: useTitleOf(thread.parent?.threadId),
       environments,
       subagents,

@@ -34,8 +34,8 @@ const OWN = {
     repeats: true,
   },
   "thread.settle": { title: "Settle or reopen the project", group: THREADS, keys: ["Mod+Shift+S"] },
-  "thread.snooze": { title: "Snooze the project…", group: THREADS, keys: [] },
-  "thread.pin": { title: "Pin or unpin the project", group: THREADS, keys: [] },
+  "thread.snooze": { title: "Snooze…", group: THREADS, keys: [] },
+  "thread.pin": { title: "Pin or unpin", group: THREADS, keys: [] },
   "thread.origin": { title: "Go to the thread this one came from", group: THREADS, keys: [] },
   // Terminals copy with it.
   "thread.copyLink": {
@@ -49,8 +49,8 @@ const OWN = {
   "project.new": { title: "New project…", group: PROJECTS, keys: [] },
   "project.newInside": { title: "New project inside…", group: PROJECTS, keys: [] },
   "project.open": { title: "Project page", group: PROJECTS, keys: [] },
-  "project.rename": { title: "Rename the project…", group: PROJECTS, keys: [] },
-  "project.move": { title: "Move the project…", group: PROJECTS, keys: [] },
+  "project.rename": { title: "Rename…", group: PROJECTS, keys: [] },
+  "project.move": { title: "Move into a project…", group: PROJECTS, keys: [] },
   "composer.focus": { title: "Go to the message field", group: MESSAGES, keys: ["Mod+I"] },
   // Only in the message field.
   "message.stash": {

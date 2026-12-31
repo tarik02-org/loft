@@ -25,7 +25,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Ref } from "react";
 
 import { useShortcuts, withKeys } from "@loft/client/commands/context";
@@ -38,9 +38,11 @@ import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { useThreadDraft, useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import { AppRows } from "#/components/sidebar/AppRows.tsx";
 import { LABEL, NAV_ROW, ROW } from "#/components/sidebar/rowLook.ts";
-import { FoldButton, ProjectRows } from "#/components/sidebar/rows.tsx";
+import { BranchRows, FoldButton } from "#/components/sidebar/rows.tsx";
+import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
+import { standAmong } from "@loft/client/projects/listed";
 import { sectionsOf } from "@loft/client/projects/threadList";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
 import { needsPerson } from "@loft/client/timeline/awaited";
@@ -214,7 +216,13 @@ function Projects() {
   const projects = useProjects();
   const pins = usePins(pinsOf(projects));
   const { shown } = pins;
-  const drafts = useThreadDrafts(() => true, useDraftHere());
+  const draftHere = useDraftHere();
+  const { threadId } = useParams({ strict: false });
+  useEffect(() => {
+    // Who goes elsewhere leaves the name as it is.
+    namingNow.setState((asked) => (asked.at === threadId ? asked : NOT_ASKED));
+  }, [threadId]);
+  const drafts = useThreadDrafts(() => true, draftHere);
   const begun = new Set(drafts.map(({ at }) => at));
   const zone = useShownZone();
   const sections = useOfWork((lists) => {
@@ -249,7 +257,7 @@ function Projects() {
           <PinnedPlace ids={pinned.map(({ project }) => project.id)}>
             {pinned.map((branch) => (
               <PinnedEntry key={branch.project.id} id={branch.project.id}>
-                <ProjectRows branch={branch} now={now} isApart />
+                <BranchRows branch={branch} now={now} isApart />
               </PinnedEntry>
             ))}
           </PinnedPlace>
@@ -260,18 +268,18 @@ function Projects() {
                 <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">Nothing open</p>
               )}
               {active.map((branch) => (
-                <ProjectRows key={branch.project.id} branch={branch} now={now} />
+                <BranchRows key={branch.project.id} branch={branch} now={now} />
               ))}
             </Section>
           </DropPlace>
           {snoozed.length > 0 && (
             <section className="mt-3">
-              <FoldButton name={SNOOZED} open={snoozedOpen} holds={[]} count={snoozed.length} onToggle={toggleSnoozed}>
+              <FoldButton name={SNOOZED} open={snoozedOpen} count={snoozed.length} onToggle={toggleSnoozed}>
                 Snoozed
               </FoldButton>
               <Fold open={snoozedOpen}>
                 {snoozed.map((branch) => (
-                  <ProjectRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed />
+                  <BranchRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed />
                 ))}
               </Fold>
             </section>
@@ -281,7 +289,7 @@ function Projects() {
               <FoldButton
                 name={SETTLED}
                 open={settledOpen}
-                holds={settled}
+                holds={standAmong(settled, draftHere === undefined ? { threadId } : {}, now)}
                 count={settled.length}
                 onToggle={toggleSettled}
               >
@@ -290,7 +298,7 @@ function Projects() {
               <Fold open={settledOpen}>
                 <div className="[--sidebar-muted-foreground:var(--faint-foreground)]">
                   {shownSettled.map((branch) => (
-                    <ProjectRows key={branch.project.id} branch={branch} now={now} />
+                    <BranchRows key={branch.project.id} branch={branch} now={now} />
                   ))}
                 </div>
                 {showMore !== undefined && (
