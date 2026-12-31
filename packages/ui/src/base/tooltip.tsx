@@ -47,7 +47,7 @@ export const TooltipPopup = ({ side, anchor, row, children }: TooltipPopupProps)
           data-slot="tooltip-popup"
         >
           <div
-            className={cn("min-w-0 [unicode-bidi:plaintext]", row === undefined ? "px-2 py-1" : "p-0.5")}
+            className={cn("min-w-0 [unicode-bidi:plaintext]", row === undefined && "px-2 py-1")}
             data-slot="tooltip-viewport"
           >
             {children}
