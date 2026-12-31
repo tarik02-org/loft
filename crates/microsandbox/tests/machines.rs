@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use loft_microsandbox::folders::Folders;
 use loft_microsandbox::library::{Change, Library, Most, Result, Status, unavailable};
 use loft_microsandbox::machines::{Bounds, Machines, May};
 use loft_microsandbox::protocol::{Cost, Kept, MachineId, MachineState, NewMachine, Reason, Together};
@@ -383,6 +384,37 @@ const NONE: Together = Together {
 };
 
 /// On somebody's own computer, which has 4 CPUs and 4 GB for all of them.
+#[tokio::test]
+async fn takes_none_for_gone_while_their_drive_is_away() {
+    let (home, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let folders = Folders {
+        asleep: drive.path().join("ab12/asleep"),
+        ..Folders::from(home.path())
+    };
+    std::fs::create_dir_all(&folders.asleep).unwrap();
+    let start = || Machines::new(InMemory::default(), folders.clone(), None);
+    let machines = start().await.unwrap();
+    machines.create(&new("one", 1, 512)).await.unwrap();
+    machines.sleep(&id()).await.unwrap();
+
+    let (there, away) = (drive.path().join("ab12"), drive.path().join("away"));
+    std::fs::rename(&there, &away).unwrap();
+    // As after a restart of the server, before its drives are there.
+    let machines = start().await.unwrap();
+    assert_eq!(machines.list().await.unwrap_err().reason, Reason::Unavailable);
+    assert_eq!(machines.wake(&id()).await.unwrap_err().reason, Reason::Unavailable);
+    assert_eq!(machines.destroy(&id()).await.unwrap_err().reason, Reason::Unavailable);
+    assert!(machines.create(&new("two", 1, 512)).await.is_err());
+    assert!(!there.exists());
+    machines.library.become_("loft-three", Status::Running);
+    machines.destroy_all().await.unwrap();
+    assert!(machines.library.names().await.unwrap().is_empty());
+
+    std::fs::rename(&away, &there).unwrap();
+    assert_eq!(machines.list().await.unwrap()["one"], MachineState::Asleep);
+    machines.wake(&id()).await.unwrap();
+}
+
 async fn on_computer(keeps_free: u64) -> (Machines<InMemory>, TempDir) {
     let folder = tempfile::tempdir().unwrap();
     let library = InMemory {

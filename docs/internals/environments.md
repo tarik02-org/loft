@@ -85,6 +85,10 @@ The program in `crates/microsandbox` runs sandboxes on a person's server with [m
 
 - **It decides nothing:** `plugins/microsandbox/src/ProgramRpcs.ts` has everything Loft can ask.
 - **Sleep is a file** with disk and memory. It is complete before the machine goes, and deleted only once the machine is back. So wherever something stops, one of the two exists. If the memory can't be saved, the machine is stopped and keeps its disk.
+- **Folders** (`folders.rs`): `sandboxes`, `asleep` and `cache` can each be elsewhere, and everything else is in the program's home. `folders.json` has what a person chose, and `config.json` tells it to microsandbox. The commands pass them as variables, such as `LOFT_SANDBOXES`: a script that broke off then still runs nothing, which arguments after `main` would change.
+- **They can be on different drives**, since microsandbox 0.8.7 writes and reads a machine that sleeps byte by byte. It links and clones files only within `sandboxes` and within `cache`. Look at that again with a newer version.
+- **A folder elsewhere is only made when the server is added.** If it's missing later, its drive is away, and the program answers with an error. With an empty new folder in its place, Loft would take every sandbox for gone.
+- **Of the drives in `vitals`**, the first is the one with `sandboxes`, and the last the one with `asleep`.
 - **Sandboxes continue** while the program or Loft restarts. Without a connection, they are stopped after a while and keep their disks.
 - **What the systems do differently** is in `src/system`: checks, the service, files of others. In the place of KVM and systemd, a Mac has Apple's hypervisor and launchd, and Windows the Hypervisor Platform and a task at sign-in. Only `msb` needs Apple's entitlement for the hypervisor, and comes signed with it. So this program is built on Linux, as Loft Link is.
 - **At a Mac or a PC with Windows sits a person**, so all machines that are awake share a part of the computer. The program counts, since only it knows what is awake. Loft tells it what the person has set each time it connects.
