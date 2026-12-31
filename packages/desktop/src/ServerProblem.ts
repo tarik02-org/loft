@@ -10,6 +10,8 @@ const Reason = Schema.Literals([
   "open",
   /** Loft is there, and its database is not. */
   "notReady",
+  /** The one on this computer does not run, or did not let the app in. */
+  "local",
   /** Something else answers, or a Loft from before it said how it is. */
   "notLoft",
 ]);

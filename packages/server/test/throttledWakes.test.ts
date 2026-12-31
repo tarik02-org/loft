@@ -115,16 +115,21 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const { env, one, two } = yield* neighbours(ONCE);
         yield* start(two.id, `$ echo > ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}`);
         yield* linesIn(`${env.cwd}/log`, 1);
-        yield* say(one.id, tell(two, "during"));
-        // One that its agent does not have yet as the turn ends begins the next one, and counts.
-        yield* (yield* Threads)
-          .pending(two.id)
-          .pipe(waitUntil("the agent to have the message", (waiting) => waiting.length === 0));
+        for (const input of [
+          tell(two, "during"),
+          call("tell_thread", { thread: linkTo(two.id), message: "note", wake: false }),
+        ]) {
+          const sent = resultOf(yield* say(one.id, input));
+          expect(sent?.isError).toBe(false);
+          yield* (yield* Threads)
+            .pending(two.id)
+            .pipe(waitUntil("the agent to have the message before the call ends", (waiting) => waiting.length === 0));
+        }
         yield* make(`${env.cwd}/go`);
-        yield* toldAll(two.id, 1);
-        yield* say(one.id, tell(two, "after"));
-        const seen = yield* toldAll(two.id, 2);
-        expect(told(seen.items)).toEqual(["during", "after"]);
+        yield* toldAll(two.id, 2);
+        yield* say(one.id, call("tell_thread", { thread: linkTo(two.id), message: "after", wake: true, wait: false }));
+        const seen = yield* toldAll(two.id, 3);
+        expect(told(seen.items)).toEqual(["during", "note", "after"]);
         expect(seen.wakesAt).toBeUndefined();
       }),
     ),

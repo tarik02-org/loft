@@ -35,21 +35,23 @@ export const makeTelling = Effect.gen(function* () {
       // Before anything else, as a message may bring credentials with it, which would be there twice.
       return yield* transaction(Effect.flatMap(isThere, (is) => (is ? Effect.succeed(false) : post(thread, message))));
     }),
-    tell: Effect.fn("Threads.tell")(function* (id, { by, text, handed, key, script, keepsLevel }) {
+    tell: Effect.fn("Threads.tell")(function* (id, { by, text, handed, script, keepsLevel, wake = true, ...key }) {
       yield* turn(id);
-      const once = key === undefined ? {} : { key };
+      const letter = { text, ...key, ...(wake ? {} : { wake: false as const }) };
       const thread = yield* get(id);
+      const signal = wake || thread.state === "running";
       if ("access" in by) {
         yield* checkThread(thread, true);
-        yield* post(thread, { source: "outside", text, access: by.access, ...once });
-        return;
+        yield* post(thread, { source: "outside", access: by.access, ...letter });
+        return signal;
       }
       const { threadId, isAwaited } = by;
       const { title } = yield* get(threadId);
       const teller = { threadId, title, isAwaited };
-      const message = { source: "agent" as const, text, handed, by: teller, sender: by, script, keepsLevel, ...once };
+      const message = { source: "agent" as const, handed, by: teller, sender: by, script, keepsLevel, ...letter };
       yield* checkThread(thread, yield* isForOutside(message));
       yield* post(thread, message);
+      return signal;
     }, transaction),
     report: Effect.fn("Threads.report")(
       function* (asker, messageId, report) {

@@ -1,4 +1,4 @@
-import { client, run, setSignedIn } from "#/connection/client.ts";
+import { authQuery, client, run, setSignedIn } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { useChange } from "#/queries/change.ts";
 import { toldBy } from "#/queries/followChanges.ts";
@@ -30,6 +30,12 @@ export const useSignOut = () =>
 export const useChangePassword = () =>
   useChange((payload: Domain.ChangePassword) => run(client.auth.changePassword({ payload })), {
     reads: [KEYS.sessions],
+  });
+
+/** The first one. */
+export const useSetPassword = () =>
+  useChange((payload: Domain.SetPassword) => run(client.auth.setPassword({ payload })), {
+    reads: [authQuery.queryKey],
   });
 
 export const useSessions = () => useQuery({ queryKey: KEYS.sessions, queryFn: () => run(client.auth.sessions()) });

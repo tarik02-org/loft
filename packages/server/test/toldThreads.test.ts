@@ -11,6 +11,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Engines } from "../src/engines/Engines.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
+import { Waiting } from "../src/threads/Waiting.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import {
   environment,
@@ -28,7 +29,7 @@ import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/p
 import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
-const tell = (id: Thread.ThreadId, message: string, more: { readonly wait?: boolean } = {}) =>
+const tell = (id: Thread.ThreadId, message: string, more: { readonly wait?: boolean; readonly wake?: boolean } = {}) =>
   call("tell_thread", { thread: linkTo(id), message, ...more });
 /** What agents wrote to it, once it rests with so many of these. */
 const toldIn = Effect.fnUntraced(function* (id: Thread.ThreadId, count: number) {
@@ -59,6 +60,59 @@ const askedOf = (id: Thread.ThreadId) =>
   ).pipe(waitUntil(`a request of thread ${id}`, (open) => open.length > 0));
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("leaves a message without waking either thread or asking for an answer", () =>
+    Effect.gen(function* () {
+      const { asker, other } = yield* inProject();
+      const threads = yield* Threads;
+      yield* threads.update(other.id, { settled: true });
+      const result = resultOf(yield* say(asker.id, tell(other.id, "High tide at noon", { wake: false })));
+      expect(result).toMatchObject({ isError: false, text: expect.stringContaining("without waking") });
+      expect(yield* threads.questions(other.id)).toEqual([]);
+      expect(yield* (yield* Waiting).of(other.id)).toEqual([]);
+      expect(yield* threads.get(other.id)).toMatchObject({ state: "idle", closedAt: expect.anything() });
+      expect(yield* itemsOf(other.id)).toHaveLength(2);
+      const next = yield* say(other.id, "Plan the crossing");
+      expect(next.filter(({ content }) => content._tag === "Assistant")).toHaveLength(1);
+      expect(next.map(({ content }) => content).filter(({ _tag }) => _tag === "User")).toMatchObject([
+        { text: "High tide at noon", by: { threadId: asker.id, isAwaited: false } },
+        { text: "Plan the crossing" },
+      ]);
+      expect(reportsIn(yield* itemsOf(asker.id))).toEqual([]);
+      expect(yield* threads.wokeAt(other.id, 0, 1)).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses to wait or continue without waking", () =>
+    Effect.gen(function* () {
+      const { asker, other } = yield* inProject();
+      const wait = resultOf(yield* say(asker.id, tell(other.id, "When?", { wake: false, wait: true })));
+      const resume = resultOf(
+        yield* say(asker.id, call("tell_thread", { thread: linkTo(other.id), wake: false, continue: true })),
+      );
+      for (const result of [wait, resume]) {
+        expect(result).toMatchObject({ isError: true, text: expect.stringContaining("wake: false") });
+      }
+      expect(yield* (yield* Threads).pending(other.id)).toEqual([]);
+      expect(yield* itemsOf(other.id)).toHaveLength(2);
+    }),
+  );
+
+  it.effect("leaves a note for a finished subagent without giving it another task", () =>
+    Effect.gen(function* () {
+      const parent = yield* thread();
+      yield* start(parent.id, "& Check the pier");
+      yield* quiet(parent.id, 1);
+      const threads = yield* Threads;
+      const child = yield* Effect.fromNullishOr((yield* threads.children(parent.id))[0]);
+      const result = resultOf(yield* say(parent.id, tell(child.id, "Mind the tide", { wake: false })));
+      expect(result?.isError).toBe(false);
+      expect(yield* (yield* Waiting).of(parent.id)).toEqual([]);
+      expect(yield* threads.pending(child.id)).toMatchObject([
+        { message: { text: "Mind the tide", by: { isAwaited: false } } },
+      ]);
+    }),
+  );
+
   it.effect("changes the harness before the message reaches the model", () =>
     Effect.gen(function* () {
       yield* (yield* Engines).register(makeSimpleEngine({ store: new Map() }));

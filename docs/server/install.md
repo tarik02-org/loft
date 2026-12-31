@@ -1,6 +1,6 @@
 # Install Loft
 
-Loft is one server for one person. You need a Linux machine with x64 or arm64, or a Mac with Apple silicon, some disk space for its data, and nothing else: a database is built in.
+Loft is one server for one person. If you only want it on your own computer, [the desktop app](#on-your-own-computer) sets up everything. Otherwise you need a Linux machine with x64 or arm64, or a Mac with Apple silicon, some disk space for its data, and nothing else: a database is built in.
 
 Choose one of three ways:
 
@@ -11,6 +11,41 @@ Choose one of three ways:
 | [From a checkout](../internals/development.md) | changing Loft itself         | Node.js and pnpm                                            |
 
 There is no stable release yet. Every three hours, if `master` has changed, a **nightly** is published with a tag of its own. The image `:nightly` follows the newest one. It converts the data of an older one. [Going back](updates.md#while-there-are-only-nightlies) has limits.
+
+## On your own computer
+
+Get the desktop app for your Mac with Apple silicon or for Windows on x64 from the [latest nightly](https://github.com/tarik02-org/loft/releases), start it, and choose **Use this computer**. On Windows, commands run in PowerShell unless you install Git for Windows for its Bash. [The first start](../guide/your-computer.md#the-desktop-app) needs a confirmation, as the app isn't signed by Apple or Microsoft.
+
+- **It runs apart from the app**, from when you sign in to the computer. Agents continue while the app is closed, moved or deleted. It never runs as an administrator.
+- **You need no password.** The app signs you in, because it can read your files. Other users of the computer, and web pages, can't get in. To use Loft in a browser too, set a password in **Settings → Sign-in**.
+- **Agents work as you**, in the environment `local`, beginning in your home folder. No sandbox is around them: they can read and change whatever you can, including your SSH keys, and `secrets.key`, which protects the credentials you save in Loft. Your [permission level](../guide/permissions.md) decides when they ask you first. If that is too much, use [Loft Link](../guide/your-computer.md) with a Loft elsewhere: it has a sandbox and only the folders you choose.
+- **Only this computer reaches it.** It isn't there for your phone.
+
+**To remove it**, open the list of servers in the app, and choose **×** beside **This computer**. Your data stays, and is there again if you use Loft here later. Do that before you delete the app. Deleting the app alone leaves Loft running.
+
+### In a terminal
+
+The [single file](#run-the-single-file) can do the same without the app, also on Linux with systemd:
+
+| Command                | What happens                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `loft service install` | installs Loft for you, or updates it, and starts it. `--port` chooses the port |
+| `loft service status`  | shows whether it runs, its address, and where its data and its log are         |
+| `loft service stop`    | stops it until `start`                                                         |
+| `loft service start`   | starts it again                                                                |
+| `loft service remove`  | removes it. Your data stays, unless you add `--delete-data`                    |
+
+| System  | Its folder                                  | What starts it                        |
+| ------- | ------------------------------------------- | ------------------------------------- |
+| macOS   | `~/Library/Application Support/Loft Server` | the LaunchAgent `loft.server`         |
+| Linux   | `~/.local/share/loft-server`                | `loft-server.service` of your systemd |
+| Windows | `%LOCALAPPDATA%\Loft Server`                | the scheduled task `loft-server`      |
+
+In there, `data` is what to [back up](backup.md), and `logs/server.log` says what went wrong. The variables of a server don't count here.
+
+On Linux, Loft ends when you sign out, unless an administrator runs `loginctl enable-linger` for you.
+
+On Windows, run `install` and `start` in a terminal on the computer itself, not over SSH. Over SSH it also starts, but if it crashes, it stays off until you sign in again.
 
 ## Run the image
 

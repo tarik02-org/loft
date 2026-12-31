@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { canWake } from "../history/throttled.ts";
 import { change, ThreadRows } from "../history/ThreadRowsTest.ts";
 import type { StoredHappening } from "../history/ThreadRowsTest.ts";
 import { HappeningStore } from "./HappeningStore.ts";
@@ -78,7 +79,7 @@ export const HappeningStoreTest = Layer.unwrap(
           ({ threadId }) => threadId,
         );
         const messages = [...inbox.values()].filter(
-          ({ isDelivered, isThrottled, isHeld }) => !isDelivered && isThrottled && !isHeld,
+          ({ isDelivered, isThrottled, isHeld, message }) => !isDelivered && isThrottled && !isHeld && canWake(message),
         );
         return [
           ...[...byThread].map(([threadId, all]) => ({

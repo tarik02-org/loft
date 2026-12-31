@@ -130,7 +130,7 @@ An older program that can't do that yet, or one that Loft has no signature for, 
 
 ## Agents on the server itself
 
-Set `LOFT_LOCAL_ENVIRONMENT=true`, and agents can work on the machine or in the container that Loft runs in. It appears as the environment `local`.
+This is on for [Loft on your own computer](install.md#on-your-own-computer), and off everywhere else. Set `LOFT_LOCAL_ENVIRONMENT=true`, and agents can work on the machine or in the container that Loft runs in. It appears as the environment `local`.
 
 **Only do this if you'd give agents everything Loft has.** What runs there can read Loft's variables, its database and `secrets.key`.
 

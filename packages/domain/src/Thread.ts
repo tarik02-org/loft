@@ -401,7 +401,9 @@ export const UserItem = Schema.TaggedStruct("User", {
    * text is for the agent. It has `from` as well, for versions of Loft that do not know this.
    */
   note: Schema.optionalKey(Schema.String),
-  /** The thread whose agent wrote it, where that is not the one that it works for. */
+  /** A note for a turn that goes on or begins for another reason. */
+  wake: Schema.optionalKey(Schema.Literal(false)),
+  /** The thread whose agent wrote it, unless it gave its own subagent a task. */
   by: Schema.optionalKey(Teller),
   /** The name of the access that it came by from outside, as it was then. */
   access: Schema.optionalKey(Schema.String),

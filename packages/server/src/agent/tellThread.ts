@@ -24,7 +24,13 @@ import { ThreadWakes } from "../threads/ThreadWakes.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { Files, Forward, makeHandingOn, shownWith } from "./handingOn.ts";
 import { Started, startedOf } from "./starts.ts";
-import { APART, makeWhenRead } from "./whenRead.ts";
+import { APART, makeWhenRead, WITHOUT_WAKING } from "./whenRead.ts";
+
+export const Wake = Schema.optionalKey(
+  Schema.Boolean.annotate({
+    description: "With `false`, leave a note for the current or next turn without waking the thread",
+  }),
+);
 
 export const gone = Tool.failed("There is no such thread, or it is in a zone you cannot reach.");
 
@@ -80,7 +86,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
     description: [
       "Write to the agent of another thread: more to do, a correction while it works, a question, or news that it needs. It knows nothing of this conversation. The person sees the message in both.",
       "Give a `message` or `continue: true` to resume failed or stopped work without a message. To switch first, choose as in `start_thread` (`start_options` lists the choices).",
-      "If you write, you get its answer once it is done: do not poll. To only see how it stands or what was said there, `read_mention` is enough.",
+      "By default you get its answer once it is done: do not poll. With `wake: false` you neither wait for an answer nor resume work with `continue`. To only see how it stands or what was said there, `read_mention` is enough.",
     ].join(" "),
     input: Schema.Struct({
       thread: Schema.String.annotate({ description: "Its link, or the ID of your subagent" }),
@@ -89,6 +95,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       ...MODEL_CHOICE,
       forward: Forward,
       files: Files,
+      wake: Wake,
       wait: Schema.optionalKey(
         Schema.Boolean.annotate({
           description: "With `false` its answer does not come to you, unless it is a subagent of yours",
@@ -115,13 +122,17 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         continue: continues = false,
         forward,
         files,
-        wait: isAwaited = true,
+        wake: wakes = true,
+        wait: isAwaited = wakes,
         force = false,
         keep_level: keepsLevel = false,
         ...asked
       },
       call,
     ) {
+      if (!wakes && (continues || isAwaited)) {
+        return yield* Tool.failed("With `wake: false`, leave out `wait: true` and `continue: true`.");
+      }
       if (continues === (message !== undefined)) {
         return yield* Tool.failed("Give either a `message` or `continue: true`.");
       }
@@ -212,17 +223,22 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           text: `Continued ${renderMention({ kind: "thread", id: target.id, label: target.title })}`,
         };
       }
-      const read = yield* reads(now, { by: child ? "itsAgent" : "agent", isToldOf });
+      const read = wakes ? yield* reads(now, { by: child ? "itsAgent" : "agent", isToldOf }) : WITHOUT_WAKING;
       const handed = already ? undefined : yield* handing.take({ forward, files }, asker);
       const letter = { text: message, handed, key, script, keepsLevel: isFurther };
-      if (child) {
+      // A message without a teller is a new task for a subagent, which always owes an answer.
+      if (child && wakes) {
         yield* deliver(threads.enqueue(target.id, { ...letter, source: "agent", sender: asker }));
         yield* wake(target.id);
         return sent(read, handed);
       }
-      yield* deliver(threads.tell(target.id, { ...letter, by: { ...asker, isAwaited } }));
-      // For the turn that goes on there. If there is none, it is woken as soon as that may be.
-      yield* wake(target.id);
+      const signal = yield* deliver(threads.tell(target.id, { ...letter, by: { ...asker, isAwaited }, wake: wakes }));
+      if (signal) {
+        yield* wake(target.id);
+      }
+      if (!wakes) {
+        return sent(read, handed);
+      }
       yield* events.publish({ _tag: "Wakes" });
       const isApart = yield* whenRead.isApart(target.id, (one) => one._tag === "User" && one.by?.threadId === threadId);
       return sent(isApart ? APART : read, handed);

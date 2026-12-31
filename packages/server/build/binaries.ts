@@ -13,11 +13,13 @@ import * as Digest from "effect/crypto/Digest";
 import * as Zip from "effect/encoding/Zip";
 
 import { About } from "../src/binary/About.ts";
+import { BundleAbout, NAME } from "../src/site/BundleAbout.ts";
 import { loftVersion } from "../src/site/version.ts";
 import { pack } from "./pack.ts";
 
 // `pnpm binaries`: puts the bundle of `pnpm bundle` into one file with Node.js, as `vite.config.ts` says.
 
+const decodeBundle = Schema.decodeEffect(BundleAbout);
 const encodeAbout = Schema.encodeEffect(About);
 
 /** With `none`, only what goes into them is made: the bundle in an archive. */
@@ -48,7 +50,11 @@ const binaries = Effect.gen(function* () {
   yield* fs.remove(out, { recursive: true, force: true });
   yield* fs.makeDirectory(out, { recursive: true });
   yield* fs.writeFile(path.join(out, "bundle.zip"), archive);
-  yield* fs.writeFileString(path.join(out, "about.json"), yield* encodeAbout({ id, version: yield* loftVersion }));
+  const { built } = yield* decodeBundle(yield* fs.readFileString(path.join(bundle, NAME)));
+  yield* fs.writeFileString(
+    path.join(out, "about.json"),
+    yield* encodeAbout({ id, version: yield* loftVersion, built }),
+  );
   const systems = yield* targets;
   if (systems !== "none") {
     yield* pack(server, { SEA_TARGETS: systems });

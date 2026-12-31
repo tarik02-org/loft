@@ -1,23 +1,32 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 
 import * as NodeCluster from "./adapters/NodeCluster.ts";
+import * as NodeOutput from "./adapters/NodeOutput.ts";
+import { makeAnswering } from "./launcher/answering.ts";
+import { makeDesk } from "./launcher/desk.ts";
 import { launching } from "./launcher/launching.ts";
 import type { Signal } from "./launcher/launching.ts";
+import { openLogFile } from "./launcher/logFile.ts";
 import { makeVersions } from "./launcher/versions.ts";
 import { BundleAbout, NAME } from "./site/BundleAbout.ts";
 import { DataDirectory } from "./site/DataDirectory.ts";
 import { DataDirectoryLive } from "./site/DataDirectoryLive.ts";
+import { serveControl } from "./service/control.ts";
+import { makePlace, systemOf } from "./service/place.ts";
+import { swapProgram } from "./service/swapProgram.ts";
 import { VERSIONS } from "./site/launching.ts";
+import { serviceFolder } from "./site/ownComputer.ts";
 import { entryOf } from "./telemetry/logEntry.ts";
 import { lineOf, logFormat } from "./telemetry/logLine.ts";
 
@@ -33,10 +42,9 @@ const decodeAbout = Schema.decodeEffect(BundleAbout);
 /** Its log is among that of the servers, and is written as theirs. */
 const loggers = Effect.gen(function* () {
   const line = lineOf(yield* logFormat);
-  const console = yield* Console.Console;
   return new Set([
     Logger.make((options) => {
-      console.log(line(entryOf(options)));
+      NodeOutput.write(`${line(entryOf(options))}\n`);
     }),
   ]);
 });
@@ -54,14 +62,41 @@ const launcher = Effect.gen(function* () {
   const name = isSource
     ? "dev"
     : (yield* decodeAbout(yield* fs.readFileString(yield* path.fromFileUrl(ABOUT)))).version;
-  const versions = yield* makeVersions(path.join((yield* DataDirectory).path, VERSIONS), {
-    name,
-    file: yield* path.fromFileUrl(SERVER),
-    env: isSource ? {} : { LOFT_VERSION: name },
+  const isService = Option.isSome(yield* serviceFolder);
+  const folder = path.join((yield* DataDirectory).path, VERSIONS);
+  const versions = yield* makeVersions(
+    folder,
+    { name, file: yield* path.fromFileUrl(SERVER), env: isSource ? {} : { LOFT_VERSION: name } },
+    { keepsNewer: isService },
+  );
+  const desk = yield* makeDesk;
+  if (!isService) {
+    ended = yield* launching({ start: NodeCluster.start, versions, signals, desk });
+    return;
+  }
+  const place = yield* makePlace(systemOf(process.platform));
+  NodeOutput.keepBy(yield* openLogFile(place.log));
+  if (place.system !== "windows") {
+    // Left by one that was killed. Two at once have the same database, which only one of them gets.
+    yield* fs.remove(place.control, { force: true });
+  }
+  yield* serveControl(place.control, yield* makeAnswering({ desk, versions, folder, signals }));
+  ended = yield* launching({
+    start: NodeCluster.start,
+    versions,
+    signals,
+    desk,
+    onLasted: (version) =>
+      swapProgram(place, version.name).pipe(
+        Effect.catchTag("PlatformError", (error) =>
+          Effect.logWarning("The program of Loft was not replaced by the newer one", { error }),
+        ),
+        Effect.provideService(FileSystem.FileSystem, fs),
+      ),
   });
-  ended = yield* launching({ start: NodeCluster.start, versions, signals });
 }).pipe(
-  Effect.provide(Layer.provideMerge(DataDirectoryLive, NodeServices.layer)),
+  Effect.scoped,
+  Effect.provide(Layer.provideMerge(DataDirectoryLive, Layer.merge(NodeServices.layer, NodeCrypto.layer))),
   Effect.provideServiceEffect(Logger.CurrentLoggers, loggers),
 );
 
