@@ -77,6 +77,8 @@ You also find it in the menu of a step: **Always show Git commands**, for exampl
 
 Your messages, answers, errors and whatever waits for you are always in sight. At first, so are pull requests, comments and messages to chats that the agent wrote.
 
+Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took.
+
 **The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads

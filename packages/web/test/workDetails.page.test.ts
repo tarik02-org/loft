@@ -4,6 +4,8 @@ import { CallId } from "@loft/domain/CallId";
 import * as Thread from "@loft/domain/Thread";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
+import { waitUntil } from "@loft/domain/testing/waiting";
+import * as Effect from "effect/Effect";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 import { queryClient, setSignedIn } from "@loft/client/connection/client";
@@ -44,7 +46,7 @@ function shown(name: string, given: Schema.JsonObject, said: Said, isBrief = fal
       ),
     ),
   );
-  return { all: place.textContent, output: place.querySelector('[aria-label="Output"]')?.textContent };
+  return { place, all: place.textContent, output: place.querySelector('[aria-label="Output"]')?.textContent };
 }
 
 it("shows how a command ended beside what it printed, whatever that looks like", () => {
@@ -119,4 +121,56 @@ it("says in one line that an output was cleaned up, whatever the tool, and shows
   ];
   expect(others.map(({ all }) => all.split("Output cleaned up").length - 1)).toEqual(others.map(() => 1));
   expect(shown("read", { path: "a.txt" }, said).all).not.toContain("L1");
+});
+
+it("groups matches by file, keeps colons in the line and marks literal hits", () => {
+  const { place, all } = shown(
+    "look",
+    { for: "text", path: "src", text: "tide" },
+    {
+      text: "src/a.ts:4:tide: tide\nsrc/a.ts:12:read(tide)\nsrc/b.ts:1:tide",
+    },
+  );
+  expect(all).not.toContain("for text");
+  expect(all).not.toContain("path src");
+  expect(all).not.toContain("text tide");
+  expect(all.split("src/a.ts")).toHaveLength(2);
+  expect([...place.querySelectorAll("code")].map((line) => line.textContent)).toEqual([
+    "tide: tide",
+    "read(tide)",
+    "tide",
+  ]);
+  expect([...place.querySelectorAll("mark")].map((hit) => hit.textContent)).toEqual(["tide", "tide", "tide", "tide"]);
+  expect(all).toContain("12");
+});
+
+it("lists paths and separates commit names from their subjects", () => {
+  const files = shown("look", { for: "files" }, { text: "a.ts\ndir/b c.ts" });
+  expect([...files.place.querySelectorAll("li [data-find][data-answer]")].map((row) => row.textContent)).toEqual([
+    "a.ts",
+    "dir/b c.ts",
+  ]);
+  const history = shown("look", { for: "history" }, { text: "c0ffeba 2026-09-10 Hanna: show high water" });
+  expect(history.place.querySelector("li code")?.textContent).toBe("c0ffeba");
+  expect(history.all).toContain("show high water");
+});
+
+it("keeps the whole answer as text for incomplete searches and errors", () => {
+  const text = "a.ts:4:tide\n\n[There is more: look for less, such as with `path`]";
+  expect(shown("look", { for: "text", text: "tide" }, { text }).all).toBe(text);
+  expect(shown("look", { for: "files" }, { isError: true, text: "No repository" }).all).toBe("No repository");
+});
+
+it("shows a Git patch as a diff and leaves a cut hunk intact", async () => {
+  const given = { for: "change" };
+  const patch = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old";
+  const complete = shown("look", given, { text: `${patch}\n+new` });
+  const cut = shown("look", given, { text: patch });
+  await Effect.runPromise(
+    Effect.sync(() => [complete.place.textContent, cut.place.textContent]).pipe(
+      waitUntil("both patches to load", (texts) => texts.every(Boolean)),
+    ),
+  );
+  expect(complete.place.querySelector("diffs-container")).not.toBeNull();
+  expect(cut.place.textContent).toBe(patch);
 });
