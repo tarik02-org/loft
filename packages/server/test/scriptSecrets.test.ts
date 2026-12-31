@@ -74,7 +74,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       let visits = 0;
       aperture.now.runs = () => {
         visits += 1;
-        return JSON.stringify({ token: APP_TOKEN, signing: SIGNING });
+        return JSON.stringify({ pad: "x".repeat(3960), signing: SIGNING, token: APP_TOKEN, tail: "y".repeat(3000) });
       };
       const code = `
       const page = await tools.aperture__execute({ code: "return page" });
@@ -119,6 +119,10 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           expect(result?.text).toContain(
             `{"signing":"${"*".repeat(SIGNING.length)}","token":"${"*".repeat(APP_TOKEN.length)}"}`,
           );
+          const preview = result?.calls?.[0]?.output;
+          expect(preview).toContain('"signing":"***');
+          expect(preview).toContain("more characters");
+          expect(preview?.length).toBeLessThan(5000);
           expect(visits).toBe(1);
           for (const [name, raw] of [
             ["signing", SIGNING],

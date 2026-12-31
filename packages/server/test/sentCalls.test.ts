@@ -88,7 +88,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(seen.wrong).toBe("The arguments are not a JSON object");
       expect(seen.kept).toEqual(["s/c1"]);
       expect(seen.text).toMatch(/^long long /);
-      expect(seen.text.length).toBeLessThan(5000);
+      expect(seen.text).toBe(`${"long ".repeat(2000)}end`);
     }),
   );
 });

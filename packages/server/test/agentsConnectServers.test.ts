@@ -152,7 +152,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
           ]),
         },
       });
-      expect(called.result?.text).toContain('"TOKEN":"low-water"');
+      expect(called.result?.text).toContain('"TOKEN":"*********"');
     }),
   );
 

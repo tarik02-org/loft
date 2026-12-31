@@ -311,10 +311,8 @@ it.live("writes a huge answer to a file and shows how it begins, but gives a scr
     expect(direct.text.length).toBeLessThan(5000);
     expect(files.get(path)).toHaveLength(3_000_000);
     expect(inScript.text).toHaveLength(300_000);
-    // Of what only the script sees, the person is shown the beginning.
-    const [shown = ""] = seen.values();
-    expect(shown.startsWith("0123456789")).toBe(true);
-    expect(shown.length).toBeLessThan(5000);
+    // The preview is cut only after the script has identified its secrets.
+    expect([...seen.values()]).toEqual([inScript.text]);
   }),
 );
 
