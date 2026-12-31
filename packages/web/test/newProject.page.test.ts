@@ -51,12 +51,20 @@ it("is made by its name with Enter, in the zone that is chosen, and shows its pa
   );
   expect(app.server.asked("threads.start")).toEqual([]);
 
+  app.key("Escape");
+  await app.until("the list", () => dialog() === undefined);
+  const link = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label=Projects] a")].find((one) =>
+    one.textContent.includes("Buoys"),
+  );
+  expect(new URLSearchParams(link?.search).get("projectPage")).toBe("events");
+  link?.click();
+  await comesToPageOf("Buoys");
   await app.press("New thread");
   await app.until("a message to write", () => oneHere("[data-start] [contenteditable=true]") !== null);
 });
 
 it("is inside of the project where it was asked for, in the zone of that, and says that a name is taken", async () => {
-  goTo(`/projects/${encodeURIComponent(HARBOUR)}/about?view=settings`);
+  goTo(`/projects/${encodeURIComponent(HARBOUR)}?projectSettings=${encodeURIComponent(HARBOUR)}`);
   await app.press("New project inside");
   await asksFor("New project");
   expect(oneHere("[role=dialog] [aria-label='In: Harbour']")).not.toBeNull();

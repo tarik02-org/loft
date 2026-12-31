@@ -152,7 +152,7 @@ it.live("lets a call that needs more access go on by itself once the person sign
       _tag: "Visit",
       from: "scoped",
       message: expect.stringContaining("It asks for more access: write."),
-      url: "http://localhost:4401/?settings=mcp&mcp=scoped",
+      url: "http://localhost:4401/connections?section=mcp&row=scoped",
     });
     expect(yield* status("scoped")).toMatchObject({ problem: { kind: "Scope" }, about: { title: "Issue Tracker" } });
 

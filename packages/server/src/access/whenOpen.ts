@@ -1,7 +1,6 @@
 import type { CallId } from "@loft/domain/CallId";
 import { storeOf } from "@loft/domain/Credential";
 import type { CredentialRef } from "@loft/domain/Credential";
-import type { PluginId } from "@loft/domain/Plugin";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import { answererOf } from "@loft/domain/Request";
@@ -16,8 +15,7 @@ type NotHad = Effect.Error<ReturnType<CredentialPlaces["Service"]["current"]>>;
 const isLocked = (error: NotHad): boolean => error._tag === "PlaceClosed" && error.isLocked === true;
 
 /** Where a person opens what a plugin keeps. */
-const placeUrl = (home: string, plugin: PluginId): string =>
-  `${home}/?${new URLSearchParams({ settings: plugin }).toString()}`;
+const placeUrl = (home: string): string => `${home}/connections?section=passwords`;
 
 /** For a call that needs something of a place: a person is asked to open one that is locked, and it goes on then. */
 export const makeWhenOpen = Effect.fn("makeWhenOpen")(function* () {
@@ -37,7 +35,7 @@ export const makeWhenOpen = Effect.fn("makeWhenOpen")(function* () {
     if (place?.lock === undefined || !isLocked(first.failure)) {
       return yield* Tool.toFailure(first.failure);
     }
-    const { name, title, plugin } = place;
+    const { name, title } = place;
     const answer = yield* requests.ask({
       threadId,
       callId,
@@ -46,7 +44,7 @@ export const makeWhenOpen = Effect.fn("makeWhenOpen")(function* () {
         _tag: "Visit",
         from: "Loft",
         message: `The agent needs ${ref}, which is locked. The agent continues automatically once you unlock it.`,
-        url: placeUrl(home, plugin),
+        url: placeUrl(home),
         unlock: { place: name, title, wanted: ref, ...(yield* place.lock.about) },
       },
     });

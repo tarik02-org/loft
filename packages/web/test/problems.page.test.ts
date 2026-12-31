@@ -109,11 +109,11 @@ it("is behind “Show more”, which says what waits there, and only of the zone
   await app.until("the other", () => says("Show more")?.includes("2 waiting for you") === true);
 });
 
-it("is where its old link leads, and has one less there once the person has answered", async () => {
-  window.history.pushState(null, "", "/threads/harbor?settings=problems");
+it("has one less waiting once the person has answered", async () => {
+  await showZone("All");
+  window.history.pushState(null, "", "/pages/problems");
   await app.until("the page", () => document.querySelector("main h1")?.textContent === "Problems");
   expect(window.location.pathname).toBe("/pages/problems");
-  // The thread of the link is in neither zone, so all are shown again.
   await app.until("its row", () => says("Problems")?.includes("3 waiting for you") === true);
   await app.press("No memory");
   await app.until("the report", () => words().includes("Run the linter"));

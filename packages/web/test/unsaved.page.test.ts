@@ -11,7 +11,7 @@ const app = await openApp(["Tides", "Charts"], (server) => {
   server.answer("settings.change", ({ instructions }) => (typeof instructions === "string" ? { instructions } : {}));
 });
 const TIDES = "project of Tides";
-const about = `/projects/${encodeURIComponent(TIDES)}/about`;
+const projectPath = `/projects/${encodeURIComponent(TIDES)}`;
 
 /** The dialog on top. */
 const top = () => [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1);
@@ -43,7 +43,11 @@ const type = async (name: string, text: string) => {
 /** The settings of a project, from a thread of another one: a step further, as the router counts them. */
 const openProjectSettings = async () => {
   await app.open("Charts");
-  window.history.pushState({ __TSR_index: 1 }, "", `${about}?view=settings&row=part:instructions`);
+  window.history.pushState(
+    { __TSR_index: 1 },
+    "",
+    `${projectPath}?projectSettings=${encodeURIComponent(TIDES)}&row=part:instructions`,
+  );
   await app.until("the settings of the project", () => field("Instructions") !== undefined);
 };
 /** Presses the row of the thread in the sidebar. */
@@ -66,7 +70,7 @@ it("asks who goes back from what they typed in the settings of a project, and le
   expect(isLeaving()).toBe(true);
   window.history.back();
   await answer("Cancel");
-  await app.until("the page to be the same", () => window.location.pathname === about);
+  await app.until("the page to be the same", () => window.location.pathname === projectPath);
   expect(field("Instructions")?.value).toBe("Boats come in at dawn.");
   expect(said()).toEqual([]);
   window.history.back();
@@ -81,7 +85,7 @@ it("asks who follows a link, and saves nothing that is not wanted", async () => 
   await type("Instructions", "Boats come in at dusk.");
   await follow("Charts");
   await answer("Cancel");
-  expect(window.location.pathname).toBe(about);
+  expect(window.location.pathname).toBe(projectPath);
   await follow("Charts");
   await answer("Don't save");
   await app.comesTo("Charts");
@@ -97,7 +101,7 @@ it("stays where it could not be saved, with what was typed", async () => {
   window.history.back();
   await answer("Save");
   await app.until("why it was not saved", () => document.body.textContent.includes("The tide is out"));
-  expect(window.location.pathname).toBe(about);
+  expect(window.location.pathname).toBe(projectPath);
   expect(field("Instructions")?.value).toBe("Boats come in at noon.");
   window.history.back();
   await answer("Don't save");

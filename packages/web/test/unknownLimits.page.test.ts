@@ -44,7 +44,7 @@ beforeAll(async () => {
       days: () => [],
     });
   });
-  window.history.pushState(null, "", "/?settings=usage");
+  window.history.pushState(null, "", "/pages/usage");
   await app.until("the limits", () => section() !== null);
 });
 

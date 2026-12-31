@@ -900,7 +900,7 @@ it("marks a failed thread whose subagent still runs as failedRunning instead of 
 
 it("leads to the first thread that is open also where all are old", () => {
   const lead = ThreadId.make("lead");
-  const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3, namesake: null };
+  const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3 };
   const ofOld = (more: Partial<typeof known>, leadsTo: ThreadId | null = lead) =>
     threadList({ ...known, threads: [], older: [{ ...older, leadsTo }], ...more }, "")[0] ?? noEntry();
   const alone = ofOld({});
@@ -920,9 +920,7 @@ it("settles a project whose threads are all old as any other, and keeps one that
     settings: {},
     projects: [project("rests", 1, ages), project("pinned", 1, { ...ages, pin: 1 })],
     threads: [thread("kept", "pinned", 1)],
-    older: [
-      { projectId: ProjectId.make("rests"), count: 1, lastAt: 1, leadsTo: ThreadId.make("rest"), namesake: null },
-    ],
+    older: [{ projectId: ProjectId.make("rests"), count: 1, lastAt: 1, leadsTo: ThreadId.make("rest") }],
     requests: [],
     subscriptions: [],
     waits: [],
@@ -1037,7 +1035,7 @@ it("has a project go once a person has settled its last thread, unless one that 
   expect(branch.ending === undefined ? undefined : endingWords(branch.ending, now)).toBe(
     "all threads settled · settles in 30m",
   );
-  const older = { projectId: ProjectId.make("all"), count: 3, lastAt: 1, leadsTo: THREE, namesake: null };
+  const older = { projectId: ProjectId.make("all"), count: 3, lastAt: 1, leadsTo: THREE };
   expect(threadsWith(threads, { older: [older] }).branch.ending).toBeUndefined();
 });
 
