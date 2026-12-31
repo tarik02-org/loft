@@ -2,7 +2,7 @@ import type { ByHandId } from "@loft/domain/ByHand";
 import type { AttachmentId } from "@loft/domain/Attachment";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { SentCredential } from "@loft/domain/MessageCredential";
-import type { MayAskId, SaveMayAsk } from "@loft/domain/MayAsk";
+import type { GiveTag, MayAskId, SaveMayAsk, TakeTag } from "@loft/domain/MayAsk";
 import type { Thing } from "@loft/domain/Permission";
 import type { ProjectId } from "@loft/domain/Project";
 import type * as Request from "@loft/domain/Request";
@@ -78,6 +78,12 @@ export const useMayAsk = () => useQuery({ ...toldBy(KEYS.mayAsk), queryFn: () =>
 export const useLetAsk = () => useChange((one: SaveMayAsk) => loft["requests.letAsk"](one), { reads: [KEYS.mayAsk] });
 export const useEndMayAsk = () =>
   useChange((id: MayAskId) => loft["requests.endMayAsk"]({ id }), { reads: [KEYS.mayAsk] });
+
+/** Which accounts have which tags, and so may ask for what is said for these. */
+export const useTagged = () => useQuery({ ...toldBy(KEYS.tagged), queryFn: () => ask(loft["requests.tagged"]()) });
+const byTags = { reads: [KEYS.tagged, KEYS.mayAsk] };
+export const useGiveTag = () => useChange((one: GiveTag) => loft["requests.giveTag"](one), byTags);
+export const useTakeTag = () => useChange((one: TakeTag) => loft["requests.takeTag"](one), byTags);
 
 /** What may always be allowed from now on in what the project of a thread is inside of; nothing for one at the top. */
 export const useAllowOffer = (threadId: Thread.ThreadId, hasParent: boolean) =>
