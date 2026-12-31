@@ -6,7 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
 
-import { DatabaseAway, InTransaction, isDatabaseAway, transaction } from "./statements.ts";
+import { DatabaseAway, InTransaction, isDatabaseAway, isOutage, transaction } from "./statements.ts";
 
 // What stores are made of, and those who ask them. A store hands `SqlError` on as it is: only the outermost `atomically`
 // can start again after a conflict, so it has to see one. docs/internals/database.md tells the rest.
@@ -111,7 +111,7 @@ export const asked = <A, E, R>(
       return Effect.fail(error as Exclude<E, SqlError.SqlError>);
     }
     return Effect.gen(function* () {
-      const mayWorkLater = error.reason.isRetryable && !(yield* InTransaction);
+      const mayWorkLater = isOutage(error) && !(yield* InTransaction);
       return yield* mayWorkLater ? new DatabaseAway({ cause: error }) : Effect.die(error);
     });
   });
