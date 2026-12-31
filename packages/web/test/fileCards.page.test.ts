@@ -91,6 +91,11 @@ it("plays videos in the thread and still downloads one saved without its type", 
   await app.touch("Download pier.MP4");
   await app.until("the video on disk", () => saved.length === 1);
   expect(saved).toEqual(["pier.MP4"]);
+  const player = document.querySelector("video");
+  await player?.play();
+  expect(player?.paused).toBe(false);
+  await app.open("archives");
+  await app.until("playback to stop in the hidden thread", () => player?.paused === true);
 });
 
 it("opens a picture in a tab too", async () => {

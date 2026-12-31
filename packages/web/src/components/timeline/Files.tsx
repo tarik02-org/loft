@@ -41,6 +41,7 @@ import {
 import { useContext, useState } from "react";
 
 import { OpenFileContext } from "#/dock/fileOpening.tsx";
+import { useInFront } from "#/dock/panel.ts";
 import { pressNow } from "#/dock/press.ts";
 import { TakeAway } from "#/components/environments/TakeAway.tsx";
 import { saysOf, useTickets } from "#/components/environments/useTickets.ts";
@@ -227,6 +228,7 @@ export function FileInText({ file, now }: FileItemProps) {
 }
 
 function FileItem({ file, now }: FileItemProps) {
+  const inFront = useInFront();
   const machines = useMachines();
   const start = useStart();
   const keep = useKeepFile();
@@ -323,6 +325,7 @@ function FileItem({ file, now }: FileItemProps) {
         <div className="w-112 max-w-full overflow-hidden rounded-xl border bg-card">
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- attachments have no separate caption file */}
           <video
+            ref={inFront ? undefined : (video) => video?.pause()}
             aria-label={file.name}
             src={url}
             controls
@@ -415,7 +418,7 @@ function FileItem({ file, now }: FileItemProps) {
 export function Files({ files, end = false }: { readonly files: ReadonlyArray<Attachment>; readonly end?: boolean }) {
   const now = useFilesNow(files);
   return (
-    <ul className={cn("flex flex-wrap gap-2", end && "justify-end")}>
+    <ul className={cn("flex min-w-0 flex-wrap gap-2", end && "justify-end")}>
       {files.map((file) => (
         <FileItem key={file.id} file={file} now={now.get(file.id)} />
       ))}
