@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { AddedServer, Invitation, Origin, ScriptFailed, Server, Together } from "./Server.ts";
+import { AddedServer, Folders, Invitation, Origin, ScriptFailed, Server, Together } from "./Server.ts";
 
 /** What the app asks of the plugin. */
 export class MicrosandboxRpcs extends RpcGroup.make(
@@ -24,7 +24,7 @@ export class MicrosandboxRpcs extends RpcGroup.make(
   }),
   /** Runs there what a person runs on a server, and answers which one has called by that. */
   Rpc.make("addOn", {
-    payload: { environmentId: EnvironmentId, origin: Origin },
+    payload: { environmentId: EnvironmentId, origin: Origin, folders: Folders },
     success: AddedServer,
     error: Schema.Union([NotFound, Rejected, ScriptFailed]),
   }),

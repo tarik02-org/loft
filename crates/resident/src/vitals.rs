@@ -104,6 +104,12 @@ pub fn free(folder: &Path) -> Option<u64> {
     room(folder).map(|(_, free, _)| free)
 }
 
+/// Whether two folders are on one volume.
+pub fn is_same_volume(one: &Path, other: &Path) -> bool {
+    let volume = |folder| room(folder).map(|(volume, ..)| volume);
+    volume(one) == volume(other)
+}
+
 /// Those that cannot be read are left out.
 fn disks(folders: Vec<Named>) -> Vec<Disk> {
     let mut seen = Vec::new();

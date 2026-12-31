@@ -1,3 +1,6 @@
+import * as Result from "effect/Result";
+import * as CommandLine from "effect/process/CommandLine";
+
 // Without a proxy that has a certificate, Loft answers TLS with a key of its own, at the port where it answers HTTP too.
 // Nobody vouches for that key. Whoever is to go by it is told its hash, the pin: the one of SHA-256 in Base64, as curl
 // takes it.
@@ -20,14 +23,26 @@ interface Script {
 export const scriptDownload = (origin: string, { path, pin }: Script) =>
   pin === null ? `curl -fsSL ${origin}${path}` : `curl -fsSk --pinnedpubkey 'sha256//${pin}' ${overTls(origin)}${path}`;
 
+/** What the program reads of its environment, by its names there. */
+export type Variables = Readonly<Record<string, string>>;
+
+/** Runs the shell with these before it. */
+export const shellWith = (variables: Variables) =>
+  [
+    ...Object.entries(variables).map(([name, value]) => `${name}=${Result.getOrThrow(CommandLine.quote(value))}`),
+    "sh",
+  ].join(" ");
+
 /** What a person runs there, which gets the script and runs it. */
-export const scriptCommand = (origin: string, script: Script) => `${scriptDownload(origin, script)} | sh`;
+export const scriptCommand = (origin: string, script: Script, variables: Variables = {}) =>
+  `${scriptDownload(origin, script)} | ${shellWith(variables)}`;
 
 /** The same in PowerShell, none of whose own commands takes a pin. The curl is the one that comes with Windows. */
-export const scriptCommandForWindows = (origin: string, { path, pin }: Script, folder = "") => {
-  // The script takes it from there. Within such a text PowerShell has a quote written twice.
-  const where = folder === "" ? "" : `$Folder = '${folder.replaceAll("'", "''")}'; `;
+export const scriptCommandForWindows = (origin: string, { path, pin }: Script, variables: Variables = {}) => {
+  const before = Object.entries(variables)
+    .map(([name, value]) => `$env:${name} = ${Result.getOrThrow(CommandLine.quote(value, { format: "powershell" }))}; `)
+    .join("");
   return pin === null
-    ? `${where}irm ${origin}${path} | iex`
-    : `${where}curl.exe -fsSk --pinnedpubkey 'sha256//${pin}' ${overTls(origin)}${path} | Out-String | iex`;
+    ? `${before}irm ${origin}${path} | iex`
+    : `${before}curl.exe -fsSk --pinnedpubkey 'sha256//${pin}' ${overTls(origin)}${path} | Out-String | iex`;
 };

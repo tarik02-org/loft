@@ -328,6 +328,23 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
     }),
   );
 
+  it.effect("says why a server doesn't know its sandboxes, and takes none for gone by that", () =>
+    Effect.gen(function* () {
+      const { id, first, program } = yield* added;
+      const made = yield* boxOn(id);
+      yield* arrived(made.id, "hot");
+      yield* first.gone;
+      const lost = "The folder /tank/sandboxes isn't there";
+      const without = yield* program.stay({ lost });
+      yield* without.word;
+      yield* isHere(id);
+      expect((yield* statusOf(id))?.state).toMatchObject({ says: "Needs attention", why: lost });
+      yield* (yield* Machines).look;
+      expect(yield* machine(made.id)).toMatchObject({ state: "hot" });
+      yield* without.gone;
+    }),
+  );
+
   it.effect("says of a program that does not fit what to do, and loses nothing until it fits again", () =>
     Effect.gen(function* () {
       const { id, first, program } = yield* added;

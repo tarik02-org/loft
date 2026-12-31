@@ -1,6 +1,6 @@
 # Installs a program from your Loft on this computer.
 #
-# It downloads the program into this user's home folder, or into $Folder if you set that before. ABOUT
+# It downloads the program into this user's home folder. ABOUT
 #
 # Loft puts $Title, $Name, $Connects, $Loft, $At, $Pin, $Word, $File, $Hash and $Anyway before it, or $Refused: `linkScript.ts`.
 
@@ -41,13 +41,12 @@
     if ($Anyway) {
       $words += $Anyway
     }
-    if ($Folder) {
-      $words += "--folder=$Folder"
-    }
     & $program @words
   } finally {
     if (Test-Path -Path $program) {
       [IO.File]::Delete($program)
     }
+    # They would hold for the next command in this window too, also where that has none.
+    Remove-Item -Path Env:LOFT_FOLDER, Env:LOFT_SANDBOXES, Env:LOFT_ASLEEP, Env:LOFT_IMAGES -ErrorAction Ignore
   }
 }

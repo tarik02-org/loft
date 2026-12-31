@@ -19,7 +19,26 @@ It can be the machine Loft runs on, but not Loft's own container. It doesn't hav
 - **On an environment you have**, over SSH: choose it. Loft checks that it has what's needed, says what's missing, and runs the command itself. It never uses `sudo` and changes no groups. Agents in that environment run as the same user as the sandboxes, so they can get at them. If the program would stop when that user signs out, the dialog shows the command that prevents it, for an administrator.
 - **On another server**, or a computer with Loft Link, whose rules don't allow this: run the command it shows as the user who will own the sandboxes, not as root. The command works once and for ten minutes.
 
-This installs a small program, Loft Microsandbox, as a service of this user, in `~/.loft-microsandbox`. Loft downloads microsandbox itself, checks it, and passes it on. In a network without internet access, set **Download from** on the plugin's page in **Settings → Plugins** to a mirror.
+This installs a small program, Loft Microsandbox, as a service of this user, in `~/.loft-microsandbox` or in [folders that you choose](#choose-its-folders). Loft downloads microsandbox itself, checks it, and passes it on. In a network without internet access, set **Download from** on the plugin's page in **Settings → Plugins** to a mirror.
+
+### Choose its folders
+
+Open **Advanced** in the dialog before you add the server. This works on Linux, a Mac and Windows, and also where Loft runs the command itself. What has an empty field goes into **Folder**, and that is `~/.loft-microsandbox` if you leave it empty.
+
+| Field                  |                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Folder**             | everything that has no folder of its own: the program, microsandbox, the database and the keys            |
+| **Sandboxes**          | the disks of sandboxes that are awake or stopped, best on a fast drive                                    |
+| **Sleeping sandboxes** | a file for each, with its disk and memory. This is usually the largest part, and may be on a slower drive |
+| **Images**             | what sandboxes are made from                                                                              |
+
+- **Give full paths**, such as `/tank/sandboxes` or `G:\Loft`. The user of the server has to be allowed to write there. In each, Loft makes a folder of its own that nobody else can open. Two servers can't share one, so give each its own on a network drive.
+- **They can be on different drives.** Going to sleep and waking copy the sandbox anyway, so that costs no more room or time than on one drive.
+- **They stay for good:** updates and restarts keep them, and removing the server deletes what is in them. To choose others, remove the server and add it again.
+- **The path of Folder must be short**: up to 49 characters on Linux, 45 on a Mac and 111 on Windows.
+- **If the drive of one of the last three is missing**, as when it isn't mounted yet after a restart, the server's row says which folder isn't there. No sandbox on it is taken for gone, and all go on once it is back.
+
+Archives aren't on this server. They go to the [storage](files.md) that you choose in **Settings → Storage**.
 
 ### On a Mac
 
@@ -43,7 +62,7 @@ Your own PC can run sandboxes while you work at it. It needs
 - Windows 11 on x64,
 - the Windows Hypervisor Platform. If it's off, the command says so, and shows what an administrator has to run once to turn it on. Windows then wants a restart.
 
-Run the command for PowerShell from the same dialog, not as an administrator. Type a folder there first if your user's drive has little room: `G:\Loft`, for example. Only you, the system and administrators can open it.
+Run the command for PowerShell from the same dialog, not as an administrator. If your user's drive has little room, choose [another folder](#choose-its-folders) first: `G:\Loft`, for example. Only you, the system and administrators can open it.
 
 **It starts when you sign in to Windows**, and ends when you sign out. It calls Loft itself, so nothing has to reach the PC.
 

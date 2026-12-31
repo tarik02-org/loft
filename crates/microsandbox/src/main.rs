@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 use data_encoding::HEXLOWER;
 use loft_microsandbox::answers::{Answers, Identity};
 use loft_microsandbox::calls::{Word, serve, stay};
+use loft_microsandbox::folders::{Elsewhere, Folders, check_new, full};
 use loft_microsandbox::library::Microsandbox;
 use loft_microsandbox::machines::{Bounds, Machines};
 use loft_microsandbox::{protocol, runtime, system, update};
@@ -52,9 +53,11 @@ enum What {
         /// The key hash of a Loft server without a certificate, from the command that Loft shows. Only that server is trusted
         #[arg(long, value_name = "HASH")]
         pin: Option<String>,
-        /// Where sandboxes and all else of this program go, such as G:\Loft. A folder in your home folder without it
-        #[arg(long, value_name = "FOLDER", hide = !cfg!(windows))]
+        /// Where all of this program goes, such as /data/loft or G:\Loft. A folder in your home folder without it
+        #[arg(long, value_name = "FOLDER", env = "LOFT_FOLDER")]
         folder: Option<PathBuf>,
+        #[command(flatten)]
+        elsewhere: Elsewhere,
     },
     /// Disconnect this server, and delete all its sandboxes and this program's data
     Remove,
@@ -75,7 +78,8 @@ async fn main() -> ExitCode {
             invitation,
             pin,
             folder,
-        } => connect(address.trim_end_matches('/'), pin, invitation, folder).await,
+            elsewhere,
+        } => connect(address.trim_end_matches('/'), pin, invitation, folder, elsewhere).await,
         What::Remove => remove().await,
         What::Run => run().await,
         What::Put => put_newer().await,
@@ -104,22 +108,33 @@ impl Place {
         let name = HEXLOWER.encode(&digest(&SHA256, loft.as_bytes()).as_ref()[..4]);
         let own = home.join(".loft-microsandbox").join(&name);
         let known = match text_of(&elsewhere(&own))? {
+            Some(place) if !Path::new(&place).exists() => {
+                return Err(Problem::said(format!(
+                    "This server's folder {place} isn't there. Check that its drive is connected. If you don't need its sandboxes any more, delete {}",
+                    elsewhere(&own).display()
+                )));
+            }
             Some(place) => Some(PathBuf::from(place)),
             None => own.join("loft").exists().then(|| own.clone()),
         };
         let Some(folder) = folder else {
-            return Ok(Self(known.unwrap_or(own)));
+            return Self(known.unwrap_or(own)).fitting();
         };
-        if !folder.is_absolute() || folder.starts_with(r"\\") {
-            return Err(Problem::said("Give the full path of a folder on this computer"));
-        }
-        let place = folder.join(&name);
-        if let Some(known) = known.filter(|known| *known != place) {
-            return Err(Problem::said(format!(
-                "Its sandboxes are in {} already. To have them elsewhere, remove it there first: {} remove",
-                known.display(),
-                update::places(&known).now.display()
-            )));
+        let Self(place) = Self(full(&folder)?.join(&name)).fitting()?;
+        match known {
+            Some(known) if known == place => {}
+            Some(known) if known.join("loft").exists() => {
+                return Err(Problem::said(format!(
+                    "Its sandboxes are in {} already. To have them elsewhere, remove it there first: {} remove",
+                    known.display(),
+                    update::places(&known).now.display()
+                )));
+            }
+            cut_off => {
+                check_new(&place)?;
+                // Of a try that was cut off, in which nobody had anything yet.
+                cut_off.map_or(Ok(()), |known| Self(known).clear())?;
+            }
         }
         private_folder(&place).map_err(|error| Problem::at(&place, error))?;
         system::make_private(&place)?;
@@ -128,6 +143,18 @@ impl Place {
         }
         write_private(&elsewhere(&own), place.to_string_lossy().as_bytes(), 0o600)?;
         Ok(Self(place))
+    }
+
+    /// Itself, if sockets fit into it.
+    fn fitting(self) -> Result<Self> {
+        if self.0.as_os_str().len() > system::LONGEST_FOLDER {
+            return Err(Problem::said(format!(
+                "The path {} is too long for what sandboxes have below it. It can have {} characters",
+                self.0.display(),
+                system::LONGEST_FOLDER
+            )));
+        }
+        Ok(self)
     }
 
     /// Of the program that runs, which the service starts from there.
@@ -187,17 +214,19 @@ impl Place {
             .collect()
     }
 
-    /// Starts this program anew with that, unless it has it.
-    fn enter(&self) -> Result<()> {
-        let environment = self.environment();
-        if environment
+    fn is_entered(&self) -> bool {
+        self.environment()
             .iter()
             .all(|(name, value)| std::env::var(name).is_ok_and(|now| now == *value))
-        {
+    }
+
+    /// Starts this program anew with that, unless it has it.
+    fn enter(&self) -> Result<()> {
+        if self.is_entered() {
             return Ok(());
         }
         let mut again = Command::new(std::env::current_exe()?);
-        again.args(std::env::args_os().skip(1)).envs(environment);
+        again.args(std::env::args_os().skip(1)).envs(self.environment());
         Err(system::become_(&mut again))
     }
 
@@ -222,7 +251,8 @@ impl Place {
         mpsc::UnboundedReceiver<Word>,
         Arc<Machines<Microsandbox>>,
     )> {
-        let machines = Machines::new(Microsandbox::default(), self.0.clone(), Self::bounds()).await;
+        let folders = Folders::at(&self.0)?;
+        let machines = Machines::new(Microsandbox::default(), folders, Self::bounds()).await;
         let machines = Arc::new(machines.map_err(|problem| Problem::said(problem.detail))?);
         let keys = Mutex::new(Keys::of(&self.0.join("key"))?);
         let identity = Arc::new(Identity {
@@ -249,7 +279,11 @@ impl Place {
 
     /// Deletes all that it has, which nothing uses any more.
     fn clear(&self) -> Result<()> {
-        runtime::forget()?;
+        // Without that, it would be of another microsandbox of this user.
+        if self.is_entered() {
+            runtime::forget()?;
+        }
+        Folders::at(&self.0)?.delete_elsewhere()?;
         system::delete(&self.0)?;
         // That of all Lofts, which stays if there is another one.
         let _ = self.0.parent().map(std::fs::remove_dir);
@@ -279,23 +313,12 @@ async fn connect(
     pin: Option<String>,
     invitation: Option<String>,
     folder: Option<PathBuf>,
+    elsewhere: Elsewhere,
 ) -> Result<()> {
     if let Some(problem) = system::problem() {
         return Err(Problem::said(problem));
     }
     let place = Place::of(address, folder)?;
-    if place.0.as_os_str().len() > system::LONGEST_FOLDER {
-        let long = format!(
-            "The path {} is too long for what sandboxes have below it",
-            place.0.display()
-        );
-        return Err(Problem::said(long));
-    }
-    private_folder(&place.0).map_err(|error| Problem::at(&place.0, error))?;
-    place.enter()?;
-    // Of this Loft, which nothing else here calls. So it fits, whichever of both is newer.
-    put(&place.program())?;
-
     let known = place.loft()?;
     let is_known = known.is_some();
     let loft = Loft {
@@ -303,22 +326,46 @@ async fn connect(
         // Once it has the key of its Loft, it does not go back to none.
         pin: pin.or(known.and_then(|known| known.pin)),
     };
+    let done = settle(&place, &loft, invitation, elsewhere, is_known).await;
+    if done.is_err()
+        && place.loft()?.is_none()
+        && let Err(problem) = place.clear()
+    {
+        eprintln!("{problem}");
+    }
+    done
+}
+
+/// Puts all of it in its place, and has the service run.
+async fn settle(
+    place: &Place,
+    loft: &Loft,
+    invitation: Option<String>,
+    elsewhere: Elsewhere,
+    is_known: bool,
+) -> Result<()> {
+    private_folder(&place.0).map_err(|error| Problem::at(&place.0, error))?;
+    Folders::choose(&place.0, elsewhere, is_known)?;
+    place.enter()?;
+    // Of this Loft, which nothing else here calls. So it fits, whichever of both is newer.
+    put(&place.program())?;
+
     // Without them it is connected all the same: Loft says what is missing, and the service tries again.
-    if let Err(problem) = runtime::bring(&place.0, &loft).await {
+    if let Err(problem) = runtime::bring(&place.0, loft).await {
         eprintln!("{problem}");
     }
     if invitation.is_some() || !is_known {
-        let paired = pair(&place, &loft, invitation).await;
-        if paired.is_err() && !is_known {
-            place.clear()?;
-        }
-        paired?;
+        pair(place, loft, invitation).await?;
     }
     place.start()?;
     if runtime::is_there(&place.0)? {
-        println!("This server now runs sandboxes for {address}.");
+        println!("This server now runs sandboxes for {}.", loft.address);
     } else {
-        println!("This server is connected to {address}, but {}.", runtime::missing());
+        println!(
+            "This server is connected to {}, but {}.",
+            loft.address,
+            runtime::missing()
+        );
     }
     println!(
         "To disconnect it and delete its sandboxes, run: {} remove",
@@ -393,6 +440,9 @@ async fn remove() -> Result<()> {
     let (answers, ..) = place.answers(&loft, None).await?;
     let done = protocol::Rpcs::leave(&answers(loft.clone())).await;
     done.map_err(|problem| Problem::said(problem.detail))?;
+    if let Some(folder) = Folders::at(&place.0)?.away() {
+        println!("What is in {} stays, as that isn't there now.", folder.display());
+    }
     place.end()?;
     println!(
         "The sandboxes and this program's data are deleted. Remove the server in {} too.",

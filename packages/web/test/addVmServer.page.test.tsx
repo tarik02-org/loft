@@ -129,6 +129,17 @@ it.each([
   expect(dialog().includes(WARNING)).toBe(pin === null);
 });
 
+const field = (label: string) => {
+  const found = [...document.querySelectorAll("[role=dialog] label")].find(
+    ({ firstChild }) => firstChild?.textContent === label,
+  );
+  const input = found?.querySelector("input");
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error(`There is no field ${label}`);
+  }
+  return input;
+};
+
 it("adds an environment that has all that is needed, and says what another one lacks", async () => {
   servePage("https:");
   const [asked, added]: [Array<unknown>, Array<unknown>] = [[], []];
@@ -164,10 +175,15 @@ it("adds an environment that has all that is needed, and says what another one l
   await choose("attic");
   await until("attic to be fit", () => button("Add")?.disabled === false);
   expect(added).toEqual([]);
+  button("Advanced")?.click();
+  await says("Sleeping sandboxes");
+  typeInto(field("Sleeping sandboxes"), " /mnt/hdd ");
+  typeInto(field("Images"), "/mnt");
+  typeInto(field("Images"), "");
   button("Add")?.click();
   await says("attic is connected");
   expect(dialog()).toContain("sudo loginctl enable-linger kim");
-  expect(added).toEqual([{ environmentId: "attic", origin: "https://loft.test" }]);
+  expect(added).toEqual([{ environmentId: "attic", origin: "https://loft.test", folders: { asleep: "/mnt/hdd" } }]);
   expect(asked).toEqual(["attic", "cellar", "attic"]);
 });
 
@@ -192,7 +208,7 @@ it("shows the last that the script printed if it failed, and the command for ano
   expect(button("Add")).toBeUndefined();
 });
 
-it("shows the command for Windows beside it, with the folder that somebody types", async () => {
+it("has the folders that somebody chooses in the commands of all systems, and in sight once they are folded", async () => {
   servePage("https:");
   // SAFETY: the dialog asks these only.
   const client = {
@@ -202,16 +218,18 @@ it("shows the command for Windows beside it, with the folder that somebody types
   } as unknown as Client;
   drawDialog(client);
   await says("irm https://loft.test/link/windows/loft-microsandbox/word | iex");
-  expect(dialog()).not.toContain("$Folder");
-  const folder = [...document.querySelectorAll("[role=dialog] label")].find(({ textContent }) =>
-    textContent.startsWith("Folder on Windows"),
+  await says("https://loft.test/link/loft-microsandbox/word | sh");
+  expect(dialog()).not.toContain("Sleeping sandboxes");
+  button("Advanced")?.click();
+  await says("Sleeping sandboxes");
+  typeInto(field("Folder"), "G:\\Kim's");
+  typeInto(field("Sandboxes"), "/tank/sand boxes");
+  await says(
+    "$env:LOFT_FOLDER = 'G:\\Kim''s'; $env:LOFT_SANDBOXES = '/tank/sand boxes'; irm https://loft.test/link/windows/loft-microsandbox/word | iex",
   );
-  const input = folder?.querySelector("input");
-  expect(input).toBeInstanceOf(HTMLInputElement);
-  if (input instanceof HTMLInputElement) {
-    typeInto(input, "G:\\Kim's");
-  }
-  await says("$Folder = 'G:\\Kim''s'; irm https://loft.test/link/windows/loft-microsandbox/word | iex");
+  await says("word | LOFT_FOLDER='G:'\\\\'Kim'\\''s' LOFT_SANDBOXES='/tank/sand boxes' sh");
+  button("Advanced")?.click();
+  await says("AdvancedG:\\Kim's, /tank/sand boxes");
 });
 
 it("shows only the command for the system of a server whose program has to be put there again", async () => {
@@ -227,5 +245,5 @@ it("shows only the command for the system of a server whose program has to be pu
   drawDialog(client, { renews });
   await says("irm https://loft.test/link/windows/loft-microsandbox/word | iex");
   expect(dialog()).not.toContain("| sh");
-  expect(dialog()).not.toContain("Folder on Windows");
+  expect(dialog()).not.toContain("Advanced");
 });
