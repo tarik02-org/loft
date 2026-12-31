@@ -24,6 +24,8 @@ Up to five threads and projects that one agent started work at the same time. Wh
 
 **Started work at once** in **Settings → General** changes the number, also for a zone or a project. When 20 are waiting, the agent can't start more. What an agent has started can't start threads or projects itself.
 
+With your next message, an agent hears what you did meanwhile with what it started: a pull request you merged or closed, a project you settled or deleted. That doesn't wake it. The same goes for pull requests and issues that were mentioned in its thread.
+
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
 ## Waiting

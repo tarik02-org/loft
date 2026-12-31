@@ -4,6 +4,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import type { MorePieces, PartName, PieceName, PieceText, ThreadContext } from "@loft/domain/ThreadContext";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 
 import type { LeftOut, Part } from "./part.ts";
@@ -18,6 +19,14 @@ export interface News {
   readonly leftOut: ReadonlyArray<LeftOut>;
   /** The IDs of those that the agent was told to forget. */
   readonly gone: ReadonlyArray<string>;
+}
+
+/** What went with messages. */
+export interface Known {
+  /** What the agent still has, not summed up. */
+  readonly parts: ReadonlyArray<Part>;
+  /** By the IDs of the parts that tell what has changed. */
+  readonly changes: ReadonlyMap<string, { readonly known: Schema.Json; readonly isForgotten: boolean }>;
 }
 
 /** What a session has from another one, until a position. */
@@ -43,8 +52,7 @@ export class Contexts extends Context.Service<
     /** What it was told so, by the ID of the part; the record without one. */
     readonly beginning: (sessionId: EngineSessionId, id?: string) => Effect.Effect<string | undefined>;
     readonly told: (sessionId: EngineSessionId, news: News) => Effect.Effect<void>;
-    /** What went with messages that the agent still has, not summed up. */
-    readonly known: (sessionId: EngineSessionId) => Effect.Effect<ReadonlyArray<Part>>;
+    readonly known: (sessionId: EngineSessionId) => Effect.Effect<Known>;
     /** When an agent of the thread last said or did something, in milliseconds since the epoch; nothing if none has. */
     readonly lastSaid: (id: ThreadId) => Effect.Effect<number | undefined>;
     /** The engine has lost what came after a position. */

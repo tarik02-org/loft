@@ -1,7 +1,7 @@
 import { Caller } from "@loft/plugin/server/Caller";
 import * as Effect from "effect/Effect";
 
-import { accountName, itemKey, nameOf } from "../contract/Forge.ts";
+import { accountName, itemKey, nameOf, shortNameOf } from "../contract/Forge.ts";
 import type { Ability, ForgeProblem, ItemRef } from "../contract/Forge.ts";
 import { pictureOnHost } from "../contract/pictures.ts";
 import { itemAt } from "../pages.ts";
@@ -165,11 +165,11 @@ export const makeMeaning = Effect.fn("makeMeaning")(function* () {
         Effect.as(true),
         Effect.catchTag("ForgeProblem", () => Effect.succeed(false)),
       ),
-    /** What each is called: `acme/app#12`, `ABC-12`. */
+    /** What each is called: `acme/app#12`, `ABC-12`; without its repository only `#12`. */
     naming: Effect.gen(function* () {
       const adapters = yield* forges.adapters;
       const its = new Map((yield* accounts.list).map(({ id, kind }) => [id, adapters.get(kind)?.forge]));
-      return (ref: ItemRef) => nameOf(ref, its.get(ref.accountId));
+      return (ref: ItemRef, isShort = false) => (isShort ? shortNameOf : nameOf)(ref, its.get(ref.accountId));
     }),
   };
 });

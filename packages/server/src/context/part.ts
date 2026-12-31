@@ -1,4 +1,5 @@
 import type { ContextPart, PartSource } from "@loft/domain/ThreadContext";
+import type * as Schema from "effect/Schema";
 
 /** Something that an agent is told, before it is known what became of it. */
 export interface Part {
@@ -11,6 +12,8 @@ export interface Part {
   readonly goesOn?: boolean;
   /** Of what was handed over. */
   readonly handover?: NonNullable<ContextPart["handover"]>;
+  /** Of one that tells only what has changed: what the agent knows with it. Without a text only that is new. */
+  readonly known?: Schema.Json;
 }
 
 /** One that has no text because of what went wrong. */

@@ -66,6 +66,8 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
   return (plugin: PluginId) =>
     ({
       get: threads.get,
+      startedBy: (id) =>
+        Effect.map(threads.begunWork(id), (all) => all.flatMap(({ threadId, beside }) => [threadId, ...beside])),
       begun: events.begun,
       begins: events.begins,
       settled: events.settled,

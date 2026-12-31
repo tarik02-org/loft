@@ -135,7 +135,14 @@ export const makeToldHere = Effect.gen(function* () {
       readonly sessionId: EngineSessionId;
     }) {
       const own = yield* Effect.provideContext(
-        makeThreadContext({ thread: { id, projectId: somewhere.own.id, parent: null }, sessionId, own: [], placed }),
+        makeThreadContext({
+          thread: { id, projectId: somewhere.own.id, parent: null },
+          sessionId,
+          own: [],
+          ownChanges: [],
+          isForOutside: Effect.sync(() => mark !== null),
+          placed,
+        }),
         context,
       );
       return {

@@ -1,3 +1,4 @@
+import { ThreadId } from "@loft/domain/Thread";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Schema from "effect/Schema";
 
@@ -5,12 +6,22 @@ import type { Glance } from "../Link.ts";
 import { commentsInWords } from "../Notice.ts";
 import type { News } from "../Notice.ts";
 import type { Unplaced, UnplacedIssue } from "../contract/Adapters.ts";
-import { Checked, PullState, checkedOf, commentsOf, hasFailed, isOver } from "../contract/Forge.ts";
+import { Checked, PullState, Reviewed, checkedOf, commentsOf, hasFailed, isOver } from "../contract/Forge.ts";
 import type { Entry, Pull, Stack, StackPlace } from "../contract/Forge.ts";
 
 /** The most characters of each comment that a thread is woken with. */
 const LONGEST = 600;
 const MOST_COMMENTS = 5;
+
+/** The person, or the thread whose agent it was. */
+export const Who = Schema.Union([Schema.Literal("person"), ThreadId]);
+export type Who = typeof Who.Type;
+
+/** Whether it is over and how, or else open: a draft is that too. */
+export const endOf = (state: PullState): "open" | "merged" | "closed" => (state === "draft" ? "open" : state);
+
+/** For so long after checks were to run again, their host may list neither those that had failed nor the new ones. */
+const UNTIL_LISTED = 30_000;
 
 /** What was known of something at the last look. */
 export const Seen = Schema.Struct({
@@ -35,6 +46,12 @@ export const Seen = Schema.Struct({
   status: Schema.optionalKey(Schema.String),
   /** Whose issue it is. */
   assignees: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Who ended it or opened it again, if that was done in Loft. It holds for as long as the host says the same. */
+  stateBy: Schema.optionalKey(Schema.Struct({ is: Schema.Literals(["open", "merged", "closed"]), who: Who })),
+  /** The same of what a review came to. */
+  reviewedBy: Schema.optionalKey(Schema.Struct({ is: Reviewed, who: Who })),
+  /** When Loft had checks run again last, in milliseconds since the epoch. */
+  ranAgainAt: Schema.optionalKey(Schema.Finite),
 });
 export type Seen = typeof Seen.Type;
 
@@ -114,11 +131,15 @@ const movesOf = (before: Seen, seen: Seen): ReadonlyArray<string> => {
 export function look(
   before: Seen | undefined,
   looked: Looked,
-): { readonly seen: Seen; readonly news: News | undefined } {
+  at: number,
+): { readonly seen: Seen; readonly glance: Glance; readonly news: News | undefined } {
   const { item } = looked;
-  const glance = glanceOf(looked);
+  const found = glanceOf(looked);
   const commit = looked.kind === "pull" ? looked.item.commit : null;
   const isSame = before?.commit === commit;
+  const isUnlisted =
+    isSame && found.checked === "passing" && before.ranAgainAt !== undefined && at - before.ranAgainAt < UNTIL_LISTED;
+  const glance = isUnlisted ? { ...found, checked: "pending" as const } : found;
   const stack = looked.kind === "pull" ? looked.item.stack : undefined;
   /** What was below it is merged, so its host has given it another branch to go into, and mostly other commits. */
   const isMoved =
@@ -150,20 +171,25 @@ export function look(
     ...(hadPassed ? { hadPassed } : {}),
     comments: idsOf(item.entries),
     ...(looked.kind === "pull"
-      ? { isRunning: looked.item.checks.some((check) => check.state === "pending") }
+      ? { isRunning: isUnlisted || looked.item.checks.some((check) => check.state === "pending") }
       : {
           ...(looked.item.status === undefined ? {} : { status: looked.item.status.name }),
           assignees: looked.item.assignees.map(({ login }) => login),
         }),
+    ...(before?.stateBy?.is === endOf(item.state) ? { stateBy: before.stateBy } : {}),
+    ...(before?.reviewedBy !== undefined && before.reviewedBy.is === glance.reviewed
+      ? { reviewedBy: before.reviewedBy }
+      : {}),
+    ...(isUnlisted ? { ranAgainAt: before.ranAgainAt } : {}),
   };
   if (before === undefined) {
-    return { seen, news: undefined };
+    return { seen, glance, news: undefined };
   }
   const known = new Set(before.comments);
   const said = item.entries.flatMap(saidIn).filter(({ id }) => !known.has(id));
   const happened = [
     ...(item.state !== before.state && (isOver(item.state) || isOver(before.state))
-      ? [isOver(item.state) ? item.state : "reopened"]
+      ? [`${isOver(item.state) ? item.state : "reopened"}${seen.stateBy?.who === "person" ? " by the person" : ""}`]
       : []),
     ...movesOf(before, seen),
     ...(checked !== told && checked !== null && !isOver(item.state) && !(isPassing && told === null && hadPassed)
@@ -173,11 +199,12 @@ export function look(
     ...(said.length > 0 ? [commentsInWords(said.length)] : []),
   ];
   if (happened.length === 0) {
-    return { seen, news: undefined };
+    return { seen, glance, news: undefined };
   }
   const failed = looked.kind === "pull" && checked === "failing" && checked !== told ? looked.item.checks : [];
   return {
     seen,
+    glance,
     news: {
       happened,
       title: item.title,

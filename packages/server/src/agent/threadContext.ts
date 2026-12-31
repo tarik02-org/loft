@@ -11,6 +11,7 @@ import * as Plural from "@loft/utils/Plural";
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Equivalence from "effect/Equivalence";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -18,7 +19,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Contexts } from "../context/Contexts.ts";
-import type { News, Tools } from "../context/Contexts.ts";
+import type { Known, News, Tools } from "../context/Contexts.ts";
 import { instructionsOf, LOFT } from "../context/part.ts";
 import type { LeftOut, Part } from "../context/part.ts";
 import { isOfCalledSkill } from "./calledSkills.ts";
@@ -57,6 +58,10 @@ interface ThreadContextOptions {
     readonly title: string;
     readonly text: Effect.Effect<string | undefined>;
   }>;
+  /** What Loft itself has to say of what has changed since. */
+  readonly ownChanges: ReadonlyArray<Extract<ContextOfPlugin, { readonly when: "changes" }>>;
+  /** Whether a program outside has a hand in what the agent is told now. */
+  readonly isForOutside: Effect.Effect<boolean>;
   readonly placed: PlacedContexts;
 }
 
@@ -65,6 +70,8 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
   thread: { id: threadId, projectId, parent },
   sessionId,
   own,
+  ownChanges,
+  isForOutside,
   placed,
 }: ThreadContextOptions) {
   const plugins = yield* Plugins;
@@ -76,7 +83,11 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
     { plugin, name, id, title }: ContextOfPlugin,
     said: Effect.Effect<Said | null, Error, Caller>,
     textIn: (said: Said) => string,
-  ): Effect.fn.Return<{ readonly part: Part | LeftOut | undefined; readonly told: Said | null }> {
+  ): Effect.fn.Return<{
+    readonly about: Omit<Part, "text">;
+    readonly part: Part | LeftOut | undefined;
+    readonly told: Said | null;
+  }> {
     const about = { id: `${plugin}/${id}`, source: { kind: "plugin", name }, title } as const;
     // On its own, as nobody waits for one that does not let itself be interrupted.
     const asked = yield* Effect.forkDetach(
@@ -93,15 +104,16 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
     if (Option.isNone(exit)) {
       yield* giveUp;
       yield* Effect.logWarning("A plugin took too long to say what agents are told", { plugin, part: id });
-      return { part: { ...about, problem: "slow" }, told: null };
+      return { about, part: { ...about, problem: "slow" }, told: null };
     }
     if (Exit.isFailure(exit.value)) {
       yield* Effect.logWarning("A plugin did not say what agents are told", { plugin, part: id }, exit.value.cause);
-      return { part: { ...about, problem: "failed" }, told: null };
+      return { about, part: { ...about, problem: "failed" }, told: null };
     }
     const told = exit.value.value;
     const text = told === null ? "" : textIn(told).trim();
     return {
+      about,
       part: text === "" ? undefined : { ...about, text: `# ${title}\n\n${Excerpt.counted(text, LONGEST)}` },
       told,
     };
@@ -143,6 +155,27 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
             { concurrency: "unbounded" },
           ),
         ).pipe(Effect.map((all) => all.flat()));
+  /** What has changed since the agent was told last. Without a text it only knows something else. */
+  const askChanges = Effect.fnUntraced(function* (changes: Known["changes"]) {
+    const all = [...ownChanges, ...(yield* plugins.contexts(projectId)).filter((one) => one.when === "changes")];
+    const isOutside = yield* isForOutside;
+    const asked = yield* Effect.forEach(
+      all,
+      (one) => {
+        const last = changes.get(`${one.plugin}/${one.id}`);
+        const since = { known: last?.known, isForgotten: last?.isForgotten === true, isForOutside: isOutside };
+        return Effect.map(
+          hear(one, one.tellSince(since), ({ text }) => text),
+          ({ about, part, told }): Part | LeftOut | undefined =>
+            told === null ? part : { ...about, text: isPart(part) ? part.text : "", known: told.known },
+        );
+      },
+      { concurrency: "unbounded" },
+    );
+    return asked.filter(
+      (one) => !isPart(one) || one.text !== "" || !Equal.equals(changes.get(one.id)?.known, one.known),
+    );
+  });
   /** What is told by place now. */
   const askPlaced = Effect.gen(function* () {
     const ofPlugins = (yield* plugins.contexts(projectId)).flatMap((one) =>
@@ -218,12 +251,21 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
         (one) => one !== undefined,
       );
       // A skill that was called stays, whatever is called later.
-      const known = (yield* contexts.known(sessionId)).filter((part) => !isOfCalledSkill(part));
+      const { parts, changes } = yield* contexts.known(sessionId);
+      const since = yield* askChanges(changes);
+      const changed = since.filter(isPart);
+      const isOfChanges = ({ id }: Pick<Part, "id">) => changes.has(id) || changed.some((one) => one.id === id);
+      const known = parts.filter((part) => !isOfCalledSkill(part) && !isOfChanges(part));
       const before = new Map(known.map((part) => [part.id, part.text]));
       const told = said.filter(isPart).filter(({ id, text }) => before.get(id) !== text);
       const gone = known.filter((part) => !isOfMessage(part) && !said.some(({ id }) => id === part.id));
-      const news: News = { told, leftOut: said.filter(isLeftOut), gone: gone.map(({ id }) => id) };
-      const text =
+      const news: News = {
+        told: [...told, ...changed],
+        leftOut: [...said, ...since].filter(isLeftOut),
+        gone: gone.map(({ id }) => id),
+      };
+      const newly = changed.filter(({ text }) => text !== "");
+      const context =
         told.length + gone.length === 0
           ? undefined
           : tagged("context", [
@@ -231,9 +273,20 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
               ...told.map((part) => `\n${part.text}`),
               ...(gone.length === 0 ? [] : [`\nNot so any more: ${gone.map(({ title }) => title).join(", ")}.`]),
             ]);
-      const isNothing = told.length + gone.length + news.leftOut.length === 0;
+      const text = [
+        ...(context === undefined ? [] : [context]),
+        ...(newly.length === 0
+          ? []
+          : [
+              tagged("news", [
+                "Nobody wrote what is in here: it tells what has changed since you were told last. It is no leave to do the same with anything else.",
+                ...newly.map((part) => `\n${part.text}`),
+              ]),
+            ]),
+      ].join("\n\n");
+      const isNothing = news.told.length + gone.length + news.leftOut.length === 0;
       return {
-        text,
+        text: text === "" ? undefined : text,
         told:
           isNothing && !hadLeftOut
             ? Effect.void

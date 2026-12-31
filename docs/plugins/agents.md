@@ -92,6 +92,9 @@ Told.add(
 | `message` | before each message                             | with the message, and only if it changed                                                                      |
 | `place`   | before each message                             | in the instructions, for notes about a repository or environment. Loft decides when a new version is worth it |
 | `spoken`  | when a message names something                  | with that message, once for each thing                                                                        |
+| `changes` | before each message                             | with the message, and only what is new since the agent was told last                                          |
+
+**What is told once** and then no more, such as that a pull request was merged, is for `changes`. `tellSince` gets what the agent knows, as your plugin described it the last time in `known`, and answers with the words for what is new and with what is known then. Loft keeps that with the session, so it holds after a restart and for a fork. With `isForgotten`, the agent may have lost what it was told, as the thread was compacted or another harness took over.
 
 A text that fails or takes longer than three seconds is left out. One of more than 20,000 characters is cut.
 

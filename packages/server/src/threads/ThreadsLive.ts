@@ -15,6 +15,7 @@ import { ThreadInboxLive } from "../history/ThreadInboxLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { makeBeginning } from "./beginning.ts";
+import { makeBegunWork } from "./begunWork.ts";
 import { makeBranching } from "./branching.ts";
 import { makeHandingOut } from "./handingOut.ts";
 import { HappeningStoreLive } from "./HappeningStoreLive.ts";
@@ -78,6 +79,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
     withhold: (id, key) => Effect.asVoid(ask(inbox.withhold(id, key))),
     lastTask: (id) => ask(inbox.lastTask(id)),
     startedBy: (id) => ask(store.startedBy(id)),
+    begunWork: yield* makeBegunWork,
     children: (id) => ask(store.children(id)),
     pending: (id) => Effect.map(ask(inbox.waiting(id)), ({ fitting }) => fitting),
     markOfTurn: (id) => Effect.map(turnOnce(id), ({ mark }) => mark),

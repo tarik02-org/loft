@@ -49,7 +49,7 @@ const pull = (more: Partial<Unplaced<Pull>> = {}): Unplaced<Pull> => ({
 const told = (...states: ReadonlyArray<Partial<Unplaced<Pull>>>) => {
   let seen: Seen | undefined;
   return states.map((more) => {
-    const { seen: next, news } = look(seen, { kind: "pull", item: pull(more) });
+    const { seen: next, news } = look(seen, { kind: "pull", item: pull(more) }, 0);
     seen = next;
     return news;
   });
@@ -173,11 +173,31 @@ const issue = (status: string | undefined, assignees: ReadonlyArray<string>, sta
 const happened = (...looks: ReadonlyArray<ReturnType<typeof issue>>) => {
   let seen: Seen | undefined;
   return looks.map((looked) => {
-    const { seen: next, news } = look(seen, looked);
+    const { seen: next, news } = look(seen, looked, 0);
     seen = next;
     return news;
   });
 };
+
+it("does not take checks for passed while their host lists neither those that failed nor the new ones", () => {
+  const [others, all] = [[check("build", "success")], PASSED];
+  const failed = look(undefined, { kind: "pull", item: pull({ checks: FAILED }) }, 0);
+  const asked: Seen = { ...failed.seen, checked: null, isPassing: false, ranAgainAt: 1000 };
+  const lookAt = (seen: Seen, checks: ReadonlyArray<Check>, at: number) =>
+    look(seen, { kind: "pull", item: pull({ checks }) }, at);
+  const first = lookAt(asked, others, 2000);
+  const second = lookAt(first.seen, others, 4000);
+  const running = lookAt(second.seen, PENDING, 40_000);
+  const passed = lookAt(running.seen, all, 80_000);
+  const sure = lookAt(passed.seen, all, 120_000);
+  expect([first, second, running, passed, sure].map(({ glance, news }) => [glance.checked, news?.happened])).toEqual([
+    ["pending", undefined],
+    ["pending", undefined],
+    ["pending", undefined],
+    ["passing", undefined],
+    ["passing", ["checks passing"]],
+  ]);
+});
 
 it("tells of another status and of whose an issue is now", () => {
   expect(
@@ -201,6 +221,6 @@ it("tells of another status and of whose an issue is now", () => {
 });
 
 it("has no news of what an older look did not note", () => {
-  const { status: _status, assignees: _assignees, ...older } = look(undefined, issue("To Do", ["ann"])).seen;
-  expect(look(older, issue("Doing", ["bob"])).news).toBeUndefined();
+  const { status: _status, assignees: _assignees, ...older } = look(undefined, issue("To Do", ["ann"]), 0).seen;
+  expect(look(older, issue("Doing", ["bob"]), 0).news).toBeUndefined();
 });

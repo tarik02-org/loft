@@ -71,6 +71,8 @@ export class Threads extends Context.Service<
   Threads,
   {
     readonly get: (id: ThreadId) => Effect.Effect<Thread, NotFound>;
+    /** Those in its zone that its agent has started, with all others in a project that it began. */
+    readonly startedBy: (id: ThreadId) => Effect.Effect<ReadonlyArray<ThreadId>>;
     /**
      * Threads that nobody has answered in yet, as their agent begins with the first message, on this server. One is told
      * again if that came to nothing, and another model goes on or somebody writes once more.

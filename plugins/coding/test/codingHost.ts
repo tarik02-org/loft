@@ -2,6 +2,7 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import { Sources } from "@loft/plugin-automation/contract/Sources";
@@ -37,6 +38,8 @@ import { Links } from "../src/server/Links.ts";
 import { Mine } from "../src/server/Mine.ts";
 import { makeLinks } from "../src/server/LinksLive.ts";
 import { Repositories } from "../src/server/Repositories.ts";
+import { Spoken } from "../src/server/Spoken.ts";
+import type { Subject } from "../src/server/Spoken.ts";
 import { linked } from "../src/server/linked.ts";
 import { mentions } from "../src/server/mentions.ts";
 import { makeSearch } from "../src/server/searching.ts";
@@ -191,6 +194,10 @@ export const makeCoding = Effect.fnUntraced(function* (
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();
+  /** What is spoken of in all threads. */
+  const spoken: Array<Subject> = [];
+  /** The thread of an agent that nobody else may read. */
+  const hidden = ThreadId.make("00000000-0000-4000-8000-00000000000f");
   const ProjectFilesHere = Layer.mock(ProjectFiles, {
     take: ({ path }) =>
       Effect.suspend(() => {
@@ -216,7 +223,18 @@ export const makeCoding = Effect.fnUntraced(function* (
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),
         ProjectFilesHere,
-        Layer.mock(Work, {}),
+        Layer.mock(Spoken, { ofThread: () => Effect.sync(() => [...spoken]) }),
+        Layer.mock(Work, {
+          reachOf: () =>
+            Effect.succeed({
+              isForOutside: false,
+              hasProject: () => true,
+              hasZone: () => true,
+              threads: (ids) => Effect.succeed(new Set(ids.filter((id) => id !== hidden))),
+              standing: null,
+              standsBehind: () => Effect.succeed(true),
+            }),
+        }),
       ]),
       Layer.provide(host.layer),
     ),
@@ -226,6 +244,8 @@ export const makeCoding = Effect.fnUntraced(function* (
   return {
     ...host,
     links,
+    spoken,
+    hidden,
     /** What projects have come to, as far as pull requests say it. */
     pulls: Effect.orDie(Context.get(context, LinkStore).pulls),
     files,

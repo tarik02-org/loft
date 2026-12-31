@@ -11,13 +11,14 @@ import type * as Statement from "effect/sql/Statement";
 
 import type { ForgeAdapter } from "../contract/Adapters.ts";
 import { itemKey } from "../contract/Forge.ts";
-import type { Account, ForgeKind, ItemRef } from "../contract/Forge.ts";
+import type { Account, ForgeKind } from "../contract/Forge.ts";
 import { refOfMention } from "../mention.ts";
 import { itemAt } from "../pages.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { Forges } from "./Forges.ts";
 import { Repositories } from "./Repositories.ts";
 import { Spoken } from "./Spoken.ts";
+import type { Subject } from "./Spoken.ts";
 
 const MOST = 200;
 const AT_ONCE = 4;
@@ -27,10 +28,6 @@ type Row = typeof Row.Type;
 const asSpoken = rows(Row);
 const asThreads = rows(Schema.Struct({ id: ThreadId }));
 
-interface Subject extends Omit<ItemRef, "accountId"> {
-  /** Of its host. */
-  readonly address: string;
-}
 const keyOf = ({ address, ...ref }: Subject) => itemKey(address, ref);
 
 /** What a link is of, on one of the hosts that there are accounts on. */
@@ -91,6 +88,13 @@ export const makeSpoken = Effect.fn("makeSpoken")(function* () {
         last.set(threadId, Math.max(at, last.get(threadId) ?? 0));
       }
       return [...last].map(([threadId, at]) => ({ threadId, at })).toSorted((one, other) => other.at - one.at);
+    }),
+    ofThread: Effect.fn("Spoken.ofThread")(function* (id) {
+      const all = yield* accounts.list;
+      const adapters = yield* forges.adapters;
+      return (yield* spoken([id], sql`true`))
+        .slice(0, MOST)
+        .flatMap(({ link }) => subjectOf(link, all, adapters) ?? []);
     }),
     inProject: Effect.fn("Spoken.inProject")(function* (id) {
       const usable = yield* accounts.usableIn(id);

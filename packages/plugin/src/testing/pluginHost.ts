@@ -23,7 +23,7 @@ import type { PluginTool, Shown } from "../server/PluginTool.ts";
 import { Threads } from "../server/Threads.ts";
 import type { Checkout } from "../server/Threads.ts";
 import { Told } from "../server/Told.ts";
-import type { At, PluginContext, Spoken } from "../server/Told.ts";
+import type { At, PluginContext, Spoken, ToldLast } from "../server/Told.ts";
 import { Tools } from "../server/Tools.ts";
 import type { PluginTools } from "../server/Tools.ts";
 
@@ -122,6 +122,8 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
             const thread = threads.get(id);
             return thread === undefined ? Effect.fail(new NotFound({ entity: "Thread", id })) : Effect.succeed(thread);
           }),
+        startedBy: (id) =>
+          Effect.sync(() => [...threads.values()].flatMap((one) => (one.startedBy?.threadId === id ? [one.id] : []))),
         line: noDatabase,
         isShown: noDatabase,
         zones: Statement.fragment([]),
@@ -243,6 +245,16 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
     toldFor: Effect.fnUntraced(function* (thread: Thread, id: string, spoken: Spoken) {
       const found = (yield* told.all).flatMap(({ thing }) => (thing.id === id && "tellOf" in thing ? [thing] : []));
       return (yield* Effect.forEach(found, ({ tellOf }) => Effect.orDie(tellOf(spoken)).pipe(by(thread)))).flat();
+    }),
+    /** The same of what has changed since it was told last. */
+    toldSince: Effect.fnUntraced(function* (thread: Thread, id: string, last: ToldLast) {
+      const found = (yield* told.all).flatMap(({ thing }) =>
+        thing.id === id && thing.when === "changes" ? [thing] : [],
+      );
+      const [changed = null] = yield* Effect.forEach(found, ({ tellSince }) =>
+        Effect.orDie(tellSince(last)).pipe(by(thread)),
+      );
+      return changed;
     }),
     /** The same of what it is told of the places that it works at. */
     toldAt: Effect.fnUntraced(function* (thread: Thread, id: string, at: At) {

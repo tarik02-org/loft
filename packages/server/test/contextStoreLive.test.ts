@@ -37,7 +37,8 @@ const Ground = Layer.effect(
     session: (id) =>
       Effect.flatMap(now, (time) =>
         sql`
-          INSERT INTO engine_sessions (thread_id, engine, seen, created_at) VALUES (${id}, ${EngineId.make("test")}, 0, ${time})
+          INSERT INTO engine_sessions (thread_id, branch_id, engine, seen, created_at)
+          SELECT thread_id, id, ${EngineId.make("test")}, 0, ${time} FROM branches WHERE thread_id = ${id} AND is_current
           RETURNING id::text
         `.pipe(
           sessionRows,

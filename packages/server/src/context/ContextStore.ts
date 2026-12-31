@@ -25,7 +25,11 @@ export const KnownPart = Schema.Struct({
   id: Schema.String,
   source: PartSource,
   title: Schema.String,
-  bytes: Schema.Uint8Array,
+  /** None for one that was summed up, or that has told nothing yet. */
+  bytes: Schema.NullOr(Schema.Uint8Array),
+  isSummedUp: Schema.Boolean,
+  /** Of one that tells what has changed. */
+  known: Schema.NullOr(Schema.Json),
 });
 export type KnownPart = typeof KnownPart.Type;
 
@@ -69,8 +73,9 @@ export class ContextStore extends Context.Service<
     readonly tell: (sessionId: EngineSessionId, news: News) => Stored<void>;
     readonly text: (sessionId: EngineSessionId, place: PartPlace, id: string) => Stored<Uint8Array | undefined>;
     /**
-     * What it was told with messages from a position on, for each message that goes to it. A broken one is left out, and so
-     * told again.
+     * What it was told with messages, for each message that goes to it. What was told before a position is summed up. A
+     * broken one is left out, and so told again. Of what has changed since, one that was not told yet begins with what the
+     * last session before it on the branch knew that knew anything of it, as if that was summed up.
      */
     readonly toldFrom: (sessionId: EngineSessionId, position: number) => Stored<ReadonlyArray<KnownPart>>;
     /** When an agent of the thread last said or did something, in milliseconds since the epoch. */

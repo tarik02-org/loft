@@ -71,7 +71,7 @@ export const makeCalledSkills = Effect.fn("makeCalledSkills")(function* ({
       return undefined;
     }
     const files = yield* Effect.orDie(skills.offeredFiles(projectId, threadId));
-    const known = new Map((yield* contexts.known(sessionId)).map(({ id, text }) => [id, text]));
+    const known = new Map((yield* contexts.known(sessionId)).parts.map(({ id, text }) => [id, text]));
     const all = yield* Effect.forEach(
       names,
       Effect.fnUntraced(function* (name) {

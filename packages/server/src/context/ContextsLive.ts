@@ -118,7 +118,16 @@ export const makeContexts = Effect.fn("makeContexts")(function* () {
         session === undefined || session.branchId === null ? undefined : yield* knowingOf(session.branchId, session);
       const isSummedUp = knowing !== undefined && knowing.summary > 0;
       const known = yield* ask(store.toldFrom(sessionId, isSummedUp ? knowing.first : 0));
-      return known.map(({ id, source, title, bytes }) => ({ id, source, title, text: textOf(bytes) }));
+      return {
+        parts: known.flatMap(({ id, source, title, bytes }) =>
+          bytes === null ? [] : [{ id, source, title, text: textOf(bytes) }],
+        ),
+        changes: new Map(
+          known.flatMap(({ id, isSummedUp: isForgotten, known: knownWith }) =>
+            knownWith === null ? [] : [[id, { known: knownWith, isForgotten }] as const],
+          ),
+        ),
+      };
     }),
     lastSaid: (id) => ask(store.lastSaid(id)),
     lost: (sessionId, position) => ask(store.forgetFrom(sessionId, position)),
