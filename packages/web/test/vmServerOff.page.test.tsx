@@ -1,10 +1,14 @@
 import { draw, typeInto } from "./draw.ts";
 
 import type { ShownProvider } from "@loft/domain/Machine";
+import { USUAL_ROOM } from "@loft/domain/Room";
+import type { SaidRoom } from "@loft/domain/Room";
 import { ProviderId } from "@loft/domain/Template";
+import type { SeenVitals } from "@loft/domain/Vitals";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import type { TurnedOff } from "@loft/domain/TurnedOff";
 import { TurnedOffContext } from "@loft/plugin/host/clientContexts";
+import { VitalsContext } from "@loft/plugin/kit/Vitals";
 import { ServerRow } from "@loft/plugin-microsandbox/web/Servers";
 import { Tips } from "@loft/ui/Tip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,6 +31,7 @@ const ATTIC: ShownProvider = {
 const limits: Array<unknown> = [];
 /** One that nobody works at has no limits for all together. */
 let [system, together]: [string, unknown] = ["linux", null];
+let room: SaidRoom = USUAL_ROOM;
 // SAFETY: the row asks these only.
 const client = {
   servers: () =>
@@ -40,6 +45,7 @@ const client = {
         most: { cpus: 4 },
         system,
         together,
+        room,
       },
     ]),
   limit: (limit: unknown) => Effect.sync(() => void limits.push(limit)),
@@ -123,7 +129,7 @@ it("sets the most that a sandbox there may have, where an empty field is all", a
   });
   await press("[role=dialog] button", "Save");
   await Effect.runPromise(Effect.sync(() => limits.length).pipe(waitUntil("the limits", (count) => count > 0)));
-  expect(limits).toEqual([{ providerId: ATTIC.id, most: { memoryMb: 2560 }, together: null }]);
+  expect(limits).toEqual([{ providerId: ATTIC.id, most: { memoryMb: 2560 }, together: null, room: USUAL_ROOM }]);
 });
 
 it("sets what all of them may have together where somebody works at the computer", async () => {
@@ -156,6 +162,75 @@ it("sets what all of them may have together where somebody works at the computer
   await press("[role=dialog] button", "Save");
   await Effect.runPromise(Effect.sync(() => limits.length).pipe(waitUntil("the limits", (count) => count > 0)));
   expect(limits).toEqual([
-    { providerId: ATTIC.id, most: { cpus: 4 }, together: { cpus: null, memoryMb: 24 * 1024, diskGb: 100 } },
+    {
+      providerId: ATTIC.id,
+      most: { cpus: 4 },
+      together: { cpus: null, memoryMb: 24 * 1024, diskGb: 100 },
+      room: USUAL_ROOM,
+    },
   ]);
+});
+
+const GB = 1024 ** 3;
+const VITALS: SeenVitals = {
+  of: ATTIC.id,
+  at: 0,
+  hour: [],
+  vitals: {
+    system: "Debian 14",
+    startedAt: null,
+    processor: { used: 0, threads: 8 },
+    load: null,
+    memory: { used: 0, size: GB },
+    disks: [
+      { folder: "~", free: GB, size: 100 * GB },
+      { folder: "/srv", free: GB, size: 1300 * GB },
+    ],
+  },
+};
+
+it("sets how much of the disk stays free, which goes by its size without a word of the person, or turns that off", async () => {
+  limits.length = 0;
+  [system, together, room] = ["linux", null, { ...USUAL_ROOM, untilGb: 90 }];
+  draw(
+    <QueryClientProvider client={new QueryClient()}>
+      <Tips>
+        <VitalsContext value={new Map([[ATTIC.id, VITALS]])}>
+          <Page />
+        </VitalsContext>
+      </Tips>
+    </QueryClientProvider>,
+  );
+  const saves = async (count: number) => {
+    await press("[role=dialog] button", "Save");
+    await Effect.runPromise(Effect.sync(() => limits.length).pipe(waitUntil("the limits", (saved) => saved === count)));
+    const dialog = Effect.sync(() => document.querySelector("[role=dialog]"));
+    await Effect.runPromise(dialog.pipe(waitUntil("the dialog to close", (found) => found === null)));
+    return limits.at(-1);
+  };
+  const open = async () => {
+    await press(`[aria-label="More for ${ATTIC.name}"]`);
+    await press("[role=menuitem]", "Limits…");
+    await Effect.runPromise(
+      Effect.sync(() => field("room-until")?.value).pipe(waitUntil("the marks of now", (value) => value === "90")),
+    );
+  };
+  await open();
+  expect([field("room-below")?.placeholder, field("room-until")?.placeholder]).toEqual(["50", "75"]);
+  expect(field("room-until")?.min).toBe("51");
+  flushSync(() => {
+    const input = field("room-below");
+    if (input !== null) {
+      typeInto(input, "60");
+    }
+  });
+  expect(field("room-until")?.placeholder).toBe("90");
+  expect(await saves(1)).toMatchObject({ room: { isKept: true, belowGb: 60, untilGb: 90 } });
+  await open();
+  await press("[role=dialog] label", "before the disk is full");
+  await Effect.runPromise(
+    Effect.sync(() => field("room-until")).pipe(waitUntil("the marks to go", (input) => input === null)),
+  );
+  // They are what they were once it is on again.
+  expect(await saves(2)).toMatchObject({ room: { isKept: false, belowGb: null, untilGb: 90 } });
 });

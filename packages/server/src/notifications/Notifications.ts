@@ -1,6 +1,6 @@
 import type { SessionId } from "@loft/domain/Auth";
 import type { NotFound, Rejected } from "@loft/domain/error";
-import type { Channel, ChannelId, ChannelTells, Device, DeviceId, Told } from "@loft/domain/Notification";
+import type { Channel, ChannelId, ChannelTells, Device, DeviceId, Pushed, Told } from "@loft/domain/Notification";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -27,6 +27,8 @@ export class Notifications extends Context.Service<
     readonly seen: (ids: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
     /** Somebody may see what happens in them. */
     readonly inSight: (ids: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
+    /** Tells something that is of no thread, once. For as long as it holds, `notifications.told` has it too. */
+    readonly tell: (message: Pick<Pushed, "id" | "tag" | "title" | "body" | "path">) => Effect.Effect<void>;
     /** What holds of what was told, the newest first. */
     readonly told: Effect.Effect<ReadonlyArray<Told>>;
   }

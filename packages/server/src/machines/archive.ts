@@ -72,6 +72,15 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
   });
 
   return {
+    /** Whether something can be stored now. */
+    check: Effect.fn("Archives.check")(
+      function* (id: EnvironmentId) {
+        const store = blobs.at(yield* blobs.fresh);
+        const name = `${folderOf(id)}check-${yield* random.uuidV4()}`;
+        yield* Effect.andThen(store.put(name, yield* random.randomBytes(32)), store.remove(name));
+      },
+      Effect.mapError((problem) => notStored(problem.detail, problem)),
+    ),
     /**
      * Stores the folders of a machine that are there, and has read all of it back once it returns. If it fails, nothing
      * of it stays.
