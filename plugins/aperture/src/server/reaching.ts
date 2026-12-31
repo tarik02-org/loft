@@ -52,8 +52,8 @@ export const makeReaching = Effect.gen(function* () {
           Effect.fail(new ApertureProblem({ reason: "Unavailable", detail: "The browser took too long to start" })),
       }),
     );
-    if (wasAsked && onResume !== undefined) {
-      yield* onResume;
+    if (onResume !== undefined) {
+      yield* Effect.when(onResume, Effect.sync(() => wasAsked));
     }
     const { address, token } = yield* servers.open(serverId, threadId);
     return { url: `${address}${path ?? ""}`, token };
