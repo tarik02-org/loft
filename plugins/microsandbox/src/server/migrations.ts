@@ -40,7 +40,21 @@ const Together = Effect.gen(function* () {
   `;
 });
 
-export const migrations = { "0001_Tables": Tables, "0002_Limits": Limits, "0003_Together": Together };
+/** How much of the disk of a server stays free of sandboxes; without a number, that goes by its size. */
+const Room = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE plugin_microsandbox.programs ADD COLUMN keeps_room boolean NOT NULL DEFAULT true,
+      ADD COLUMN room_below_gb integer, ADD COLUMN room_until_gb integer
+  `;
+});
+
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_Limits": Limits,
+  "0003_Together": Together,
+  "0004_Room": Room,
+};
 
 export const topics = { servers: { programs: ["key", "seen_at"] }, statuses: {} } satisfies Record<
   keyof typeof TOPICS,

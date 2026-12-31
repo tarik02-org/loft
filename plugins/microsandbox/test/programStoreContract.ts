@@ -13,6 +13,9 @@ const UNLIMITED = {
   togetherCpus: null,
   togetherMemoryMb: null,
   togetherDiskGb: null,
+  keepsRoom: true,
+  roomBelowGb: null,
+  roomUntilGb: null,
 };
 const seenAt: unknown = expect.any(Number);
 const saying = (more: Partial<Said> = {}): Said => ({ name: "kvm", version: "1.0.0", problem: null, ...more });
@@ -56,8 +59,10 @@ export const programStoreContract = <E>(store: Layer.Layer<ProgramStore, E>) => 
         const key = newKey();
         const { id } = yield* add(key, saying());
         const most = { ...UNLIMITED, mostCpus: 4, mostDiskGb: 64, togetherCpus: 8, togetherMemoryMb: 16_384 };
+        const room = { keepsRoom: false, roomBelowGb: 100, roomUntilGb: 150 };
         expect(yield* limit(id, most)).toEqual({ id, ...saying(), ...most, seenAt });
         expect(yield* called(key, saying({ name: "attic" }))).toMatchObject({ name: "attic", ...most });
+        expect(yield* limit(id, { ...UNLIMITED, ...room })).toMatchObject(room);
         expect(yield* limit(id, UNLIMITED)).toMatchObject(UNLIMITED);
         expect(yield* limit(crypto.randomUUID(), most)).toBeUndefined();
       }),

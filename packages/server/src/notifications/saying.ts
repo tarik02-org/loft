@@ -13,7 +13,7 @@ import type { StoredSend, StoredTold, ToTell } from "./NotificationStore.ts";
 /** That something is done, or failed, is old by then, and is found in the app. */
 const NEWS_LASTS = Duration.toMillis(Duration.hours(6));
 /** What is asked is so for as long as nobody answers, but a device that is off for days is not to be woken by it. */
-const ASKED_LASTS = Duration.toMillis(Duration.days(1));
+export const ASKED_LASTS = Duration.toMillis(Duration.days(1));
 
 const FIRST_PAUSE = 5000;
 export const LONGEST_PAUSE = Duration.toMillis(Duration.hours(1));

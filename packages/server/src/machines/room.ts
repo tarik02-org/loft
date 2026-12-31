@@ -1,4 +1,5 @@
 import { Rejected } from "@loft/domain/error";
+import { marksOf } from "@loft/domain/Room";
 import type { MachineSize } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import * as Effect from "effect/Effect";
@@ -36,4 +37,14 @@ export const checkRoom = Effect.fnUntraced(function* (
     return yield* refuse(`${name} has ${gigabytes(memory.size / 1024 ** 2)} of memory`);
   }
   return undefined;
+});
+
+/** How much room a provider has. Nothing where it is not to be kept, or cannot be known. */
+export const roomOf = Effect.fnUntraced(function* ({ keepsFree, measure }: EnvironmentProvider) {
+  const disks = keepsFree === undefined || measure === undefined ? [] : (yield* measure).disks;
+  const sandboxes = disks[0];
+  const asleep = disks.at(-1);
+  return keepsFree === undefined || sandboxes === undefined || asleep === undefined
+    ? undefined
+    : { free: asleep.free, toWake: sandboxes.free, marks: marksOf(keepsFree, asleep.size) };
 });

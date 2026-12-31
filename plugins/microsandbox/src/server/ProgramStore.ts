@@ -1,4 +1,5 @@
 import type { Stored } from "@loft/database/Store";
+import { SaidRoom } from "@loft/domain/Room";
 import { MachineSize } from "@loft/domain/Template";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
@@ -22,10 +23,24 @@ export const StoredProgram = Schema.Struct({
   togetherCpus: Together.fields.cpus,
   togetherMemoryMb: Together.fields.memoryMb,
   togetherDiskGb: Together.fields.diskGb,
+  /** Whether sandboxes are archived there before the disk is full, and with how much room that begins and ends. */
+  keepsRoom: Schema.Boolean,
+  roomBelowGb: SaidRoom.fields.belowGb,
+  roomUntilGb: SaidRoom.fields.untilGb,
 });
 export type StoredProgram = typeof StoredProgram.Type;
 const Most = StoredProgram.mapFields(
-  Struct.pick(["mostCpus", "mostMemoryMb", "mostDiskGb", "togetherCpus", "togetherMemoryMb", "togetherDiskGb"]),
+  Struct.pick([
+    "mostCpus",
+    "mostMemoryMb",
+    "mostDiskGb",
+    "togetherCpus",
+    "togetherMemoryMb",
+    "togetherDiskGb",
+    "keepsRoom",
+    "roomBelowGb",
+    "roomUntilGb",
+  ]),
 );
 export type Most = typeof Most.Type;
 const Said = StoredProgram.mapFields(Struct.pick(["name", "version", "problem"]));

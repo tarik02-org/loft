@@ -2,6 +2,7 @@ import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { MANY, TRIAL } from "@loft/domain/Notification";
+import type { DeviceId } from "@loft/domain/Notification";
 import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { ItemContent, ThreadId } from "@loft/domain/Thread";
 import type { PrivateHosts } from "@loft/mcp/guardedFetch";
@@ -28,7 +29,7 @@ import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
-import { makeSaying } from "./saying.ts";
+import { ASKED_LASTS, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
@@ -254,6 +255,17 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     }),
     inSight: (ids) => ask(store.wait(ids, mayBeSeen)),
     channels: channels.list,
+    tell: Effect.fn("Notifications.tell")(function* (said) {
+      const message = { ...said, isQuiet: false };
+      const send = Effect.fnUntraced(function* (id: DeviceId) {
+        const device = yield* ask(store.device(id));
+        const outcome =
+          device === undefined ? undefined : yield* push(device, message, { lasts: ASKED_LASTS, isUrgent: true });
+        yield* outcome?._tag === "Sent" ? ask(store.reached(id)) : Effect.void;
+      });
+      yield* Effect.forEach(yield* ask(store.devices(undefined)), ({ id }) => send(id), { discard: true });
+      yield* channels.tell(said);
+    }),
     setChannel: channels.set,
     tryChannel: channels.try,
     told: Effect.map(ask(store.standing), (all) =>
