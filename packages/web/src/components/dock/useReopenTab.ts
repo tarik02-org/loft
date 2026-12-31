@@ -16,7 +16,7 @@ import { useProject } from "#/components/dock/DockContext.tsx";
 import type { Arrangement } from "#/dock/Arrangement.ts";
 import { closedTabsIn, keepClosedTabs } from "#/dock/closedTabs.ts";
 import type { ClosedTab } from "#/dock/closedTabs.ts";
-import { bringTabBack, isTabOpen, pluginTabId } from "#/dock/opening.ts";
+import { bringTabsBack, isTabOpen, pluginTabId } from "#/dock/opening.ts";
 import { tabNow } from "#/plugins/plugins.ts";
 
 interface Around {
@@ -72,29 +72,34 @@ const backOf = Effect.fnUntraced(function* (
   return tab;
 });
 
-/** Takes the last one that can come back, and forgets those that it passes over. */
+const TOGETHER = { concurrency: "unbounded" } as const;
+
+/** Takes those of the last press of which one can come back, and forgets those that it passes over. */
 const takeLast = Effect.fnUntraced(function* (around: Around) {
   const { store } = around;
   for (;;) {
     const all = closedTabsIn(store);
     const last = all.at(-1);
     if (last === undefined) {
-      return undefined;
+      return [];
     }
     // At once: whoever presses again while this is asked for wants the one before.
     keepClosedTabs(store, all.slice(0, -1));
-    const back = yield* Effect.tapError(backOf(around, last), () =>
-      Effect.sync(() => {
-        keepClosedTabs(store, [...closedTabsIn(store), last]);
-      }),
+    const back = yield* Effect.tapError(
+      Effect.forEach(last, (tab) => backOf(around, tab), TOGETHER),
+      () =>
+        Effect.sync(() => {
+          keepClosedTabs(store, [...closedTabsIn(store), last]);
+        }),
     );
-    if (back !== undefined) {
-      return back;
+    const tabs = back.filter((tab) => tab !== undefined);
+    if (tabs.length > 0) {
+      return tabs;
     }
   }
 });
 
-/** Brings back the tab that was closed last, and passes over those that cannot come back. */
+/** Brings back the tab that was closed last, or all that went with it, and passes over those that cannot come back. */
 export function useReopenTab(dock: Arrangement) {
   const { id: projectId } = useProject();
   const store = usePlaceStore();
@@ -102,14 +107,12 @@ export function useReopenTab(dock: Arrangement) {
   const start = useStart();
   const around = { dock, projectId, store, drafts };
   return {
-    canReopen: () => closedTabsIn(store).some((tab) => mayComeBack(around, tab)),
+    canReopen: () => closedTabsIn(store).some((tabs) => tabs.some((tab) => mayComeBack(around, tab))),
     reopen: () => {
       start(
         takeLast(around).pipe(
-          Effect.map((tab) => {
-            if (tab !== undefined) {
-              bringTabBack(dock, tab);
-            }
+          Effect.map((tabs) => {
+            bringTabsBack(dock, tabs);
           }),
           orTell("Couldn't reopen the tab"),
         ),

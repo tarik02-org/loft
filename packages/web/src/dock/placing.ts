@@ -131,13 +131,20 @@ export function place(dock: Arranging, tab: NewTab, asked: Pick<Wanted, "press" 
 export function placeBack(
   dock: Arranging,
   tab: NewTab,
-  { group, index, area }: { readonly group: string; readonly index: number; readonly area: Area },
+  {
+    group,
+    index,
+    area,
+    beside = "",
+  }: { readonly group: string; readonly index: number; readonly area: Area; readonly beside?: string },
 ): IDockviewPanel {
-  const there = groupOf(dock, group);
-  return there === undefined || areaIn(dock, there) !== area
+  const same = groupOf(dock, group);
+  const there =
+    dock.api.getPanel(beside)?.group ?? (same !== undefined && areaIn(dock, same) === area ? same : undefined);
+  return there === undefined
     ? place(dock, tab, { press: "keep" })
     : put(dock, tab, {
-        at: { group, index: Math.min(index, there.panels.length) },
+        at: { group: there.id, index: Math.min(index, there.panels.length) },
         instead: undefined,
         isPreview: false,
         isInFront: true,

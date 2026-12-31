@@ -476,9 +476,20 @@ export const isTabOpen = (dock: Arrangement, { id, component, params }: ClosedTa
           : component === "draft" && decodeDraftTab(panel.params).draftId === params.draftId)),
   );
 
-/** Shows a closed tab again, where it was. */
-export function bringTabBack(dock: Arrangement, { id, component, params, ...place }: ClosedTab) {
-  const panel = dock.placeBack({ id, component, params }, place);
+/** Shows closed tabs again, where they were. */
+export function bringTabsBack(dock: Arrangement, tabs: ReadonlyArray<ClosedTab>) {
+  const isThere = dock.api.getPanel(tabs[0]?.beside ?? "") !== undefined;
+  // Where all went, a conversation says best where they were, and the others come beside it.
+  const first = tabs.find(({ component }) => component === "thread" || component === "draft") ?? tabs[0];
+  const inOrder = isThere || first === undefined ? tabs : [first, ...tabs.filter((tab) => tab !== first)];
+  let panel: IDockviewPanel | undefined;
+  for (const { id, component, params, ...place } of inOrder) {
+    const beside = isThere ? place.beside : panel?.id;
+    panel = dock.placeBack({ id, component, params }, { ...place, ...(beside === undefined ? {} : { beside }) });
+  }
+  if (panel === undefined) {
+    return;
+  }
   // Whoever has gone to another project meanwhile keeps the focus there.
   if (panel.group.element.checkVisibility()) {
     enter(panel);

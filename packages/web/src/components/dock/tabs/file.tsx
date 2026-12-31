@@ -24,6 +24,7 @@ import { TabFrame } from "#/components/dock/TabFrame.tsx";
 import { arrangeEntries, closeEntry, mentionEntry, useMentionTab } from "#/components/dock/tabMenu.ts";
 import { decodeFileTab } from "@loft/client/tabs/tabParams";
 import { useCloseTab } from "#/components/dock/useCloseTab.ts";
+import { useCloseTabsEntry } from "#/components/dock/useCloseTabs.ts";
 import { useReopenEntry } from "#/components/dock/useReopenTab.ts";
 import { useDock } from "#/dock/useDock.ts";
 import { lineAtTop } from "#/dock/linesAtTop.ts";
@@ -50,7 +51,8 @@ function FileTab({ api, dock, params }: TabProps) {
   const placeEntries = usePlaceEntries();
   const environments = useEnvironments();
   const mention = useMentionTab({ api, dock });
-  const closeTab = useCloseTab(dock);
+  const { closeTab } = useCloseTab(dock);
+  const closeTabsEntry = useCloseTabsEntry(dock, api.id);
   const reopenEntry = useReopenEntry(dock);
   const entriesOf = useFileEntries();
   const name = PosixPath.name(address.path);
@@ -70,7 +72,7 @@ function FileTab({ api, dock, params }: TabProps) {
   const fullPath = address.place === null || place === undefined ? address.path : `${place.folder}/${address.path}`;
   const inEnvironment = placeIn(environments, place?.environmentId, fullPath);
   const close = () => {
-    closeTab(api, params);
+    closeTab({ api, params });
   };
   return (
     <TabFrame
@@ -100,6 +102,7 @@ function FileTab({ api, dock, params }: TabProps) {
         ...(inEnvironment === undefined ? [] : placeEntries({ ...inEnvironment, line: lineAtTop(fileTabId(address)) })),
         ...arrangeEntries(dock, api.id, labelOf("tab.maximize")),
         closeEntry(api, { keys: labelOf("tab.close"), onSelect: close }),
+        closeTabsEntry(),
         reopenEntry(),
       ]}
       onClose={close}

@@ -6,6 +6,7 @@ import { TabFrame } from "#/components/dock/TabFrame.tsx";
 import type { TabFrameProps } from "#/components/dock/TabFrame.tsx";
 import { arrangeEntries, closeEntry, mentionEntry, useMentionTab } from "#/components/dock/tabMenu.ts";
 import { useCloseTab } from "#/components/dock/useCloseTab.ts";
+import { useCloseTabsEntry } from "#/components/dock/useCloseTabs.ts";
 import { useReopenEntry } from "#/components/dock/useReopenTab.ts";
 
 interface OwnTabProps extends TabProps, Pick<TabFrameProps, "title" | "icon" | "dot"> {
@@ -18,31 +19,19 @@ interface OwnTabProps extends TabProps, Pick<TabFrameProps, "title" | "icon" | "
 /** A tab of the app itself. */
 export function OwnTab({ api, dock, params, title, icon, dot, begins, closing = "Close" }: OwnTabProps) {
   const mention = useMentionTab({ api, dock });
-  const closeTab = useCloseTab(dock);
+  const { closeTab } = useCloseTab(dock);
+  const closeTabsEntry = useCloseTabsEntry(dock, api.id);
   const reopenEntry = useReopenEntry(dock);
   const { labelOf } = useShortcuts();
   const close = () => {
-    closeTab(api, params);
+    closeTab({ api, params });
   };
   const entries = (): ReadonlyArray<MenuEntry> => {
-    // Beside anything else they would be all threads.
-    const others =
-      api.component === "thread"
-        ? dock.api.panels.filter((panel) => panel.id !== api.id && panel.api.component === "thread")
-        : [];
     return [
       ...(begins === undefined ? [mentionEntry(mention())] : begins()),
       ...arrangeEntries(dock, api.id, labelOf("tab.maximize")),
       closeEntry(api, { label: closing, keys: labelOf("tab.close"), onSelect: close }),
-      // Terminals stay: closing one ends what runs in it.
-      others.length > 0 && {
-        label: "Close other threads",
-        onSelect: () => {
-          for (const panel of others) {
-            closeTab(panel.api, panel.params);
-          }
-        },
-      },
+      closeTabsEntry(),
       reopenEntry(),
     ];
   };

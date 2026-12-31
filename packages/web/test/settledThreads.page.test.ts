@@ -2,7 +2,6 @@ import { agent, allHere, oneHere, openApp, user } from "./app.ts";
 
 import { offerOf } from "@loft/client/commands/offers";
 import { ProjectId } from "@loft/domain/Project";
-import { flushSync } from "react-dom";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 // Threads that a person has settled stay settled, and those that are open stay open, until somebody means them.
@@ -15,21 +14,6 @@ beforeAll(async () => {
     app.say(name, "idle", [user("First."), agent("Answer.")]);
   }
 });
-const entries = () => [...document.querySelectorAll("[role=menuitem]")].map(({ textContent }) => textContent);
-const entriesOf = async (title: string) => {
-  const tab = allHere("main [role=tab]").find((one) => one.textContent.includes(title));
-  flushSync(() => {
-    tab
-      ?.querySelector("[data-tab-menu]")
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
-  });
-  await app.until(`the menu of ${title}`, () => entries().length > 0);
-  const found = entries();
-  app.key("Escape", { on: document.querySelector("[role=menu]") });
-  await app.until("no menu", () => entries().length === 0);
-  return found;
-};
-
 it("goes past a project whose threads are all settled, and opens none of them", async () => {
   await app.open("one");
   await app.until("the sidebar", () => app.besides("Settle two") !== undefined);
@@ -49,18 +33,6 @@ it("goes past a project whose threads are all settled, and opens none of them", 
   offerOf(command, false)?.run();
   await app.until("the project", () => decodeURI(window.location.pathname) === "/projects/project of two");
   expect(app.server.asked("threads.update")).toEqual([]);
-});
-
-it("offers to close the other threads only at a thread", async () => {
-  app.fork("one");
-  await app.open("one");
-  await app.until("its row", () => app.besides("Fork of one") !== undefined);
-  app.besides("Fork of one")?.click();
-  await app.comesTo("Fork of one");
-  window.history.pushState(null, "", "/projects/project of one?draft=true");
-  await app.until("a tab that is none", () => app.tabs().includes("New thread"));
-  expect(await entriesOf("New thread")).not.toContain("Close other threads");
-  expect(await entriesOf("Fork of one")).toContain("Close other threads");
 });
 
 const line = () => oneHere("[data-waits-line]")?.textContent;

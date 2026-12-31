@@ -219,11 +219,13 @@ export function makeArrangement(api: DockviewApi) {
     place: (tab: NewTab, asked: Parameters<typeof place>[2]) => place(dock, tab, asked),
     placeAside: (tab: NewTab, aside: Aside) => placeAside(dock, tab, aside),
     placeBeside: (tab: NewTab, direction: "right" | "below") => placeBeside(dock, tab, direction),
-    /** Where a tab is, for it to be put back there. */
-    placeNow: (id: string) => {
+    /** Where a tab is, for it to be put back there once these have gone. */
+    placeNow: (id: string, going: ReadonlySet<string>) => {
       const group = api.getPanel(id)?.group;
+      const beside = group?.panels.find((panel) => !going.has(panel.id))?.id;
       return (
         group && {
+          ...(beside === undefined ? {} : { beside }),
           group: group.id,
           index: group.panels.findIndex((panel) => panel.id === id),
           area: areaIn(dock, group),
