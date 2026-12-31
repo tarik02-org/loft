@@ -6,6 +6,7 @@ import * as Kdf from "effect/crypto/Kdf";
 import * as Password from "effect/crypto/Password";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { isOnOwnComputer } from "../site/ownComputer.ts";
 import { makeApiTokens } from "./apiTokens.ts";
 import { Auth } from "./Auth.ts";
 import { makeIdentities } from "./identities.ts";
@@ -13,6 +14,7 @@ import { makeOwnerPassword } from "./ownerPassword.ts";
 import { makePasskeys } from "./passkeys.ts";
 import { OwnerStore } from "./OwnerStore.ts";
 import { OwnerStoreLive } from "./OwnerStoreLive.ts";
+import { redeemOwnSignIn } from "./ownSignIn.ts";
 import { makeStarting } from "./sessions.ts";
 import { dropSetupLink, issueSetupLink, redeemSetupLink } from "./setupLink.ts";
 
@@ -24,15 +26,20 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
   const start = yield* makeStarting;
   const tokens = yield* makeApiTokens;
   const { identify, ended, look, revoking } = yield* makeIdentities();
-  const services = yield* Effect.context<Effect.Services<ReturnType<typeof issueSetupLink>>>();
+  const services = yield* Effect.context<
+    Effect.Services<ReturnType<typeof issueSetupLink>> | Effect.Services<ReturnType<typeof redeemOwnSignIn>>
+  >();
+  const isOwnComputer = yield* Effect.orDie(isOnOwnComputer);
   const redeeming = yield* Semaphore.make(1);
 
-  if ((yield* store.password) === undefined) {
+  // On their own computer nobody needs one, and it would be in a log that stays there.
+  if (!isOwnComputer && (yield* store.password) === undefined) {
     const link = yield* issueSetupLink();
     yield* Effect.logInfo("Loft has no password yet. Set it with this link, which works once:", { link });
   }
 
   return Auth.of({
+    isOwnComputer,
     status: Effect.fn("Auth.status")(function* (host) {
       const isFor = (yield* store.passkeys).some((one) => one.host === host);
       return { password: (yield* store.password) !== undefined, passkeys: isFor };
@@ -55,6 +62,17 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
     signIn: Effect.fn("Auth.signIn")(function* ({ password: said, device }, visitor) {
       const known = yield* password.check(said, visitor);
       return yield* password.whileItIs(known, start(visitor, device));
+    }),
+    signInHere: Effect.fn("Auth.signInHere")(function* ({ secret }, visitor) {
+      const isRight =
+        isOwnComputer && (yield* redeemOwnSignIn(secret).pipe(Effect.provideContext(services), Effect.orDie));
+      return isRight ? yield* start(visitor) : yield* new Domain.SignInRefused({ reason: "Here" });
+    }),
+    setPassword: Effect.fn("Auth.setPassword")(function* ({ next }) {
+      if (!(yield* store.addPassword(yield* password.hashOf(next)))) {
+        return yield* new Domain.SignInRefused({ reason: "HasPassword" });
+      }
+      return undefined;
     }),
     changePassword: Effect.fn("Auth.changePassword")(function* ({ current, next }, session, visitor) {
       const known = yield* password.check(current, visitor);

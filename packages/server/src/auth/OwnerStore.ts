@@ -33,6 +33,8 @@ export class OwnerStore extends Context.Service<
     /** Its hash, if there is one. */
     readonly password: Effect.Effect<string | undefined>;
     readonly setPassword: (hash: string) => Effect.Effect<void>;
+    /** Sets the first one. Answers whether there was none. */
+    readonly addPassword: (hash: string) => Effect.Effect<boolean>;
     /** Whether it is still this one, which nobody changes until the transaction ends. */
     readonly holdsPassword: (hash: string) => Effect.Effect<boolean>;
     /** What a person has said of it, if they have. It is here and not in the settings, which more than they can change. */

@@ -75,6 +75,8 @@ export const ShellMessage = Schema.Union([
   Schema.TaggedStruct("Notify", { one: ShellNotification }),
   /** Answers a menu that the shell has asked for, once each: a page has no say in the clipboard by itself. */
   Schema.TaggedStruct("Chosen", { chosen: ShellChosen }),
+  /** Signs the person in again, on a Loft that the shell has on this computer. */
+  Schema.TaggedStruct("SignInHere", {}),
 ]);
 export type ShellMessage = typeof ShellMessage.Type;
 
@@ -113,6 +115,8 @@ export interface ShellBridge {
   readonly follow?: (go: (path: string) => void) => () => void;
   /** It asks the person where a page is not ready to go. An older one would only not close, and say nothing. */
   readonly asksBeforeLeaving?: true;
+  /** This Loft is on the same computer, and the shell signs the person in there without a password. */
+  readonly signsInHere?: true;
   /** It has a window with the terms of what it is made of. */
   readonly hasLicenses?: true;
   /** Hears of this computer, now and as that changes; nothing where agents cannot work on it. */

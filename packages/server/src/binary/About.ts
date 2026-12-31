@@ -6,5 +6,7 @@ export const About = Schema.fromJsonString(
     /** Of its content, so that no two bundles share a folder. */
     id: Schema.String,
     version: Schema.String,
+    /** As the bundle says it: the time of its commit. */
+    built: Schema.DateTimeUtcFromString,
   }),
 );

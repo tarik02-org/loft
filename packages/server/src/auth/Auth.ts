@@ -54,6 +54,8 @@ export interface Issued {
 export class Auth extends Context.Service<
   Auth,
   {
+    /** Whether it is the person's own computer that Loft runs on, for them alone. */
+    readonly isOwnComputer: boolean;
     /** Whether there is a password, and a passkey for this host. */
     readonly status: (host: string) => Effect.Effect<{ readonly password: boolean; readonly passkeys: boolean }>;
     /** Whose secret this is; nobody's if it is unknown, has expired or was revoked. */
@@ -71,6 +73,8 @@ export class Auth extends Context.Service<
       input: Domain.SignIn & Partial<Domain.SignInApp>,
       visitor: Visitor,
     ) => Effect.Effect<Issued, Domain.SignInRefused | Domain.TooManyAttempts>;
+    /** By a secret that somebody has made who can write in the data folder. Only on the person's own computer. */
+    readonly signInHere: (input: Domain.SignInHere, visitor: Visitor) => Effect.Effect<Issued, Domain.SignInRefused>;
     readonly signInWithPasskey: (
       answer: Domain.PasskeyAnswer,
       origin: string,
@@ -82,6 +86,8 @@ export class Auth extends Context.Service<
       origin: string,
       visitor: Visitor,
     ) => Effect.Effect<void, Domain.SignInRefused | Domain.TooManyAttempts>;
+    /** The first one. */
+    readonly setPassword: (input: Domain.SetPassword) => Effect.Effect<void, Domain.SignInRefused>;
     /** Ends all sessions but this one. */
     readonly changePassword: (
       input: Domain.ChangePassword,

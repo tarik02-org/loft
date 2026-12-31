@@ -12,6 +12,7 @@ import {
   HEEDS_COMPUTER,
   HEEDS_MENUS,
   KEEPS_CLEAR,
+  LOCAL_ARGUMENT,
   MENU,
   REFUSED,
   SERVER_ARGUMENT,
@@ -42,6 +43,7 @@ if (window.location.origin === server) {
         ipcRenderer.send(FOLLOWS, false);
       };
     },
+    ...(process.argv.includes(LOCAL_ARGUMENT) ? { signsInHere: true } : {}),
     asksBeforeLeaving: true,
     hasLicenses: true,
     heedRefusals: (heed) => {

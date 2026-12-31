@@ -84,7 +84,7 @@ test("leads to no address of a scheme that a browser or the system knows", () =>
 
 const Programs = Layer.effect(ProgramSignIns, makeProgramSignIns()).pipe(
   Layer.provide([
-    Layer.mock(Auth, {}),
+    Layer.mock(Auth, { isOwnComputer: false }),
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     SecretsHere,
     WithoutDatabase,

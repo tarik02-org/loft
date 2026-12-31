@@ -2,6 +2,7 @@ import { DARK } from "@loft/ui/wornMarks";
 import { Tips } from "@loft/ui/Tip";
 import { followTitleBar } from "@loft/ui/titleBar";
 import { Trouble } from "@loft/ui/Trouble";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
@@ -28,13 +29,18 @@ const reload = () => {
   window.location.reload();
 };
 
+/** For the dialogs, which keep in it how far they are. */
+const queryClient = new QueryClient();
+
 const container = document.querySelector("#root");
 if (container !== null) {
   const root = createRoot(container);
   const show = (page: ReactNode) => {
     root.render(
       <StrictMode>
-        <Tips>{page}</Tips>
+        <QueryClientProvider client={queryClient}>
+          <Tips>{page}</Tips>
+        </QueryClientProvider>
       </StrictMode>,
     );
   };

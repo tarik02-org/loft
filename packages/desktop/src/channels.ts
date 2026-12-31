@@ -25,6 +25,9 @@ export const KEEPS_CLEAR = "loft/keeps-clear";
 /** By this mark in its head, a page says that it does. The app has it in `packages/web/index.html`. */
 export const TITLE_BAR = "loft-title-bar";
 
+/** What the shell is at as it installs Loft on this computer. */
+export const LOCAL_STEP = "loft/local-step";
+
 /** What the shell's own pages ask. */
 export const asks = (name: string): string => `loft/pages/${name}`;
 
@@ -36,3 +39,5 @@ export const TAKE_BACK = "app/take-back";
 export const SERVER_ARGUMENT = "--loft-server=";
 /** And the one with the address by which people know that server. */
 export const ADDRESS_ARGUMENT = "--loft-address=";
+/** Says that this server is on this computer, where the shell signs its person in. */
+export const LOCAL_ARGUMENT = "--loft-local";

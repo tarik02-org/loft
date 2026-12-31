@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 
+import { authQuery, queryClient } from "@loft/client/connection/client";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { CredentialRef, OWN_STORE } from "@loft/domain/Credential";
 import type { UpdateState } from "@loft/domain/UpdateState";
@@ -200,6 +201,20 @@ it("shows at the settings that developer mode is on, and asks who it is before i
   state = { ...state, isDeveloperMode: false };
   app.server.tell("changes.watch", [["updates"]]);
   await app.until("no mark", () => !isMarked());
+});
+
+it("does not ask for a password that has never been set on this computer", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  const status = queryClient.getQueryData(authQuery.queryKey);
+  queryClient.setQueryData(authQuery.queryKey, { ...status, state: "signedIn", passkeys: false, hasNoPassword: true });
+  try {
+    await press("[role=switch]", "Developer mode");
+    await app.until("the way to set a password", () => document.body.textContent.includes("Settings → Sign-in"));
+    expect(document.querySelector('[name="loft-password"]')).toBeNull();
+    await press("button", "Cancel");
+  } finally {
+    queryClient.setQueryData(authQuery.queryKey, status);
+  }
 });
 
 it("has all that is newer in one list, and the rest out of the way", async () => {

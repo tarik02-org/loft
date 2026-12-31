@@ -27,6 +27,12 @@ export const OwnerStoreTest = Layer.sync(OwnerStore, () => {
       Effect.sync(() => {
         password = hash;
       }),
+    addPassword: (hash) =>
+      Effect.sync(() => {
+        const isFirst = password === undefined;
+        password ??= hash;
+        return isFirst;
+      }),
     holdsPassword: (hash) => Effect.sync(() => password === hash),
     developerMode: Effect.sync(() => developerMode),
     setDeveloperMode: (isOn) =>
