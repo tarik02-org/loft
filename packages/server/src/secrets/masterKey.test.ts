@@ -109,7 +109,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
         kept.clear();
         const missing = yield* Effect.flip(restart);
         expect(missing).toBeInstanceOf(KeyUnavailable);
-        expect(missing.message).toContain("exited with 1");
+        expect(missing.message).toContain("ended with 1");
         expect(yield* fs.readFile(file)).toEqual(stored);
       }),
     );

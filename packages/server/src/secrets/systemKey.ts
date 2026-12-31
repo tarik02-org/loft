@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -18,14 +19,15 @@ export class KeyUnavailable extends Schema.TaggedError<KeyUnavailable>()("KeyUna
 
 // Neither the command line nor an error may contain the key. Even stderr may repeat the input.
 const options = { stderr: "ignore", forceKillAfter: "2 seconds" } as const;
-const stdin = (text: string) => Stream.succeed(new TextEncoder().encode(text));
 const checked = Effect.fnUntraced(
-  function* (spawned: ReturnType<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>) {
+  function* (spawned: ChildProcessUtils.Spawn) {
     const process = yield* spawned;
     const text = yield* Stream.mkString(Stream.decodeText(process.stdout));
     const code = yield* process.exitCode;
     if (code !== 0) {
-      return yield* new KeyUnavailable({ reason: `The keychain command exited with ${code}.` });
+      return yield* new KeyUnavailable({
+        reason: `${ChildProcessUtils.broken("The keychain command", code).message}.`,
+      });
     }
     return text.trim();
   },
@@ -63,7 +65,7 @@ export const systemKey = (system: System) => ({
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     if (system === "windows") {
       return yield* spawner
-        .spawn(ChildProcess.make(yield* windows, dpapi("Protect"), { ...options, stdin: stdin(key) }))
+        .spawn(ChildProcess.make(yield* windows, dpapi("Protect"), { ...options, stdin: ChildProcessUtils.stdin(key) }))
         .pipe(checked);
     }
     const id = yield* (yield* SecureRandom.SecureRandom).uuidV4();
@@ -72,11 +74,11 @@ export const systemKey = (system: System) => ({
       system === "macos"
         ? ChildProcess.make(SECURITY, ["-i"], {
             ...options,
-            stdin: stdin(`add-generic-password -s "${SERVICE}" -a ${id} -w ${key}\n`),
+            stdin: ChildProcessUtils.stdin(`add-generic-password -s "${SERVICE}" -a ${id} -w ${key}\n`),
           })
         : ChildProcess.make("secret-tool", ["store", `--label=${SERVICE}`, "application", "loft", "key", id], {
             ...options,
-            stdin: stdin(key),
+            stdin: ChildProcessUtils.stdin(key),
           });
     yield* spawner.spawn(command).pipe(checked);
     return id;
@@ -85,7 +87,10 @@ export const systemKey = (system: System) => ({
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const command =
       system === "windows"
-        ? ChildProcess.make(yield* windows, dpapi("Unprotect"), { ...options, stdin: stdin(reference) })
+        ? ChildProcess.make(yield* windows, dpapi("Unprotect"), {
+            ...options,
+            stdin: ChildProcessUtils.stdin(reference),
+          })
         : system === "macos"
           ? ChildProcess.make(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", reference, "-w"], {
               ...options,
