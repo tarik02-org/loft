@@ -130,6 +130,21 @@
   }
 }
 
+/* Let the pointer enter an answer from where its reply button will be, before the button is there. */
+@media (hover: hover) {
+  [data-said] :is(.prose > p, ol, ul):not([data-cited] *, blockquote *) {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      right: 100%;
+      width: --spacing(5);
+    }
+  }
+}
+
 .message-editor {
   font-size: var(--font-size-prose);
   line-height: var(--leading-prose);

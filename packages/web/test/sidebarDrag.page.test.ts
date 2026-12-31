@@ -47,6 +47,8 @@ placeRows((element) => {
   return element.contains(place() ?? null) && !element.contains(list()) ? new DOMRect(0, TOP, WIDE, HIGH) : undefined;
 });
 Object.assign(document, {
+  // Below the last line, the pointer is after the paragraph, not in it.
+  caretPositionFromPoint: () => ({ offsetNode: field(), offset: 1 }),
   elementsFromPoint: (x: number, y: number) =>
     x >= FIELD.left && y >= FIELD.top ? [field()].filter((one) => one !== null) : [],
 });
@@ -143,16 +145,19 @@ it("leaves the first row alone until it is taken away from where it is", async (
 it("hands a row to a message, and moves nothing in the sidebar by that", async () => {
   const atRest = shown();
   const told = pinnedNow().length;
+  app.leaveField();
   await take(app, "tides");
-  moveTo(FIELD.left, FIELD.top + 50);
+  moveTo(FIELD.left + 50, FIELD.top + 50);
   await listIs(atRest);
-  letGo(FIELD.left, FIELD.top + 50);
+  letGo(FIELD.left + 50, FIELD.top + 50);
+  app.typeAtCaret("here");
+  expect(field()?.children).toHaveLength(1);
+  await app.until("it in the message", () => app.written().includes("tides here"));
   await listIs(atRest);
-  await app.until("it in the message", () => app.written().includes("tides"));
+  expect(pinnedNow()).toHaveLength(told);
   app.send();
   await app.until("the message", () => app.server.asked("threads.send").length === 1);
-  expect(app.server.asked("threads.send")[0]?.message.text.trim()).toBe("[@tides](loft:thread/tides)");
-  expect(pinnedNow()).toHaveLength(told);
+  expect(app.server.asked("threads.send")[0]?.message.text.trim()).toBe("[@tides](loft:thread/tides) here");
 });
 
 it("does not put what is in another zone into it", async () => {

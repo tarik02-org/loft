@@ -100,7 +100,10 @@ const app = await openApp(["tides", "holidays"], (server) => {
 
 it("leaves files where they are, has agents read them there, and says why a folder does not go along", async () => {
   await app.open("tides");
+  app.leaveField();
   drop([sized("talk.mov", LARGE), sized("film.mov", LARGE)], ["site", "holidays", "kim"]);
+  app.typeAtCaret("here");
+  expect(app.written()).toMatch(/here$/);
   await app.until("what was dropped", () => attached().filter(isSettled).length === 5);
   expect(attached().toSorted()).toEqual([
     expect.stringContaining("Your home folder has your keys"),

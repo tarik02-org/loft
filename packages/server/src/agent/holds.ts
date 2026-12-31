@@ -11,7 +11,7 @@ import { Waiting } from "../threads/Waiting.ts";
 import { isTasked } from "./role.ts";
 
 /** Something that is to come before an answer does. */
-export type Hold = Pick<WaitsFor, "name" | "since">;
+export type Hold = WaitsFor | { readonly _tag: "Person"; readonly name: string; readonly since: number };
 
 /** Says what is to come before a thread answers each thing that it was asked. */
 export const makeHolds = Effect.gen(function* () {
@@ -35,7 +35,7 @@ export const makeHolds = Effect.gen(function* () {
       ...waits.filter((one) =>
         one._tag === "Messages" ? isToHear : holdsUp(one, at) && (!isStopped || kindOfWait(one) === "work"),
       ),
-      ...asked.map(({ createdAt }) => ({ name: "an answer of the person", since: createdAt })),
+      ...asked.map(({ createdAt }) => ({ _tag: "Person" as const, name: "an answer of the person", since: createdAt })),
     ];
   });
 });

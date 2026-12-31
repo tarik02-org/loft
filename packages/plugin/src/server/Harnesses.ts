@@ -5,6 +5,7 @@ import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 
 import { Opening } from "../Opening.ts";
+import type { MakerVersion } from "./HarnessMaker.ts";
 import type { SetupFailed } from "./Setup.ts";
 
 /** A program that Loft has, as it is to be on the host. */
@@ -58,7 +59,7 @@ export interface HarnessProgram extends HarnessKind {
   readonly signIn: (place: Omit<HarnessPlace, "environment">) => string;
   readonly look: (place: HarnessPlace) => Effect.Effect<HarnessLook, EnvironmentUnavailable>;
   /** The newest version that its maker has. Without it, nobody is offered another one than that of the plugin. */
-  readonly newest?: Effect.Effect<string, SetupFailed> | undefined;
+  readonly newest?: Effect.Effect<MakerVersion, SetupFailed> | undefined;
 }
 
 /**

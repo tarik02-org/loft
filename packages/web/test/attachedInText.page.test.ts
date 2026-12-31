@@ -33,6 +33,7 @@ vi.mock("../src/connection/resumable.ts", () => ({ resumable }));
 
 const app = await openApp([
   "written",
+  "pasting",
   "undone",
   "taken",
   "emptied",
@@ -108,18 +109,28 @@ const act = (run: () => unknown) => {
   });
 };
 
+it("goes on writing after pasting into the message field", async () => {
+  await begin("pasting");
+  app.leaveField();
+  pasteText("See");
+  app.typeAtCaret(" this");
+  expect(app.written()).toBe("See this");
+});
+
 it("puts several files in where one writes, in their order and at once, with their tiles", async () => {
   sending.set("a.png", Deferred.makeUnsafe());
   await begin("written");
   await app.write("Not that but");
   act(() => editor()?.commands.setTextSelection(9));
+  app.leaveField();
   app.pasteFiles([picture("a.png"), picture("b.png")]);
+  app.typeAtCaret(" here");
   await app.until("both in the text", () => inText().length === 2);
-  expect(app.written()).toMatch(/^Not that a\.png\(uploading\) b\.png.* but$/);
+  expect(app.written()).toMatch(/^Not that a\.png\(uploading\) b\.png.* here but$/);
   expect(tiles()).toEqual(["a.png", "b.png"]);
   Effect.runSync(Deferred.succeed(sending.get("a.png") ?? Deferred.makeUnsafe<void>(), undefined));
   await isThere("a.png", "b.png");
-  expect(app.written()).toBe("Not that a.png b.png but");
+  expect(app.written()).toBe("Not that a.png b.png here but");
 });
 
 it("lets go of a file with the last place that speaks of it, and undoing brings back both", async () => {

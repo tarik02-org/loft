@@ -4,6 +4,7 @@ import { scriptCommand, scriptCommandForWindows } from "@loft/domain/ownTls";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { goesWithAll, LOFT_ITSELF } from "@loft/domain/Updatable";
 import type { Updatable, UpdateDoing } from "@loft/domain/Updatable";
+import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Fold } from "@loft/ui/Fold";
 import { Button } from "@loft/ui/button";
 import { Empty } from "@loft/ui/notes";
@@ -18,6 +19,7 @@ import { useState } from "react";
 import { useSandboxFilter, WITH_UPDATE } from "#/components/environments/sandboxFilter.ts";
 import { useShownSandboxes } from "#/components/environments/useSandboxes.ts";
 import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { ReleaseNotes } from "#/components/settings/ReleaseNotes.tsx";
 import { DoneButton } from "#/components/projects/ProjectTree.tsx";
 import { noteStarted } from "#/connection/mayReload.ts";
 
@@ -112,6 +114,31 @@ export function UpdateControl({ thing }: { readonly thing: Updatable }) {
   );
 }
 
+function WhatsNew({ notes }: { readonly notes: NonNullable<Updatable["notes"]> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="min-w-0 pt-1">
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        className="-ms-1.5"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <FoldChevron isOpen={open} className="size-3" />
+        What's new
+      </Button>
+      <Fold open={open}>
+        <div className="grid min-w-0 gap-2 py-2 text-sm">
+          <ReleaseNotes {...notes} />
+        </div>
+      </Fold>
+    </div>
+  );
+}
+
 function UpdatableRow({ thing }: { readonly thing: Updatable }) {
   const { id, name, at, version, newer, way, doing } = thing;
   const words = wordsOf(thing);
@@ -146,6 +173,7 @@ function UpdatableRow({ thing }: { readonly thing: Updatable }) {
       }
       control={<UpdateControl thing={thing} />}
     >
+      {thing.notes !== undefined && <WhatsNew key={newer} notes={thing.notes} />}
       {command !== undefined && (
         <div className="pt-1.5">
           <Command text={command} label="Copy the command" />

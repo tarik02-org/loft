@@ -1,3 +1,4 @@
+import { PluginActionKind } from "@loft/domain/Access";
 import { ThreadId } from "@loft/domain/Thread";
 import { ProjectId } from "@loft/domain/Project";
 import { expect, it } from "vite-plus/test";
@@ -41,6 +42,23 @@ it("tells what the person has set apart from a stranger's text that says the sam
   ]);
 });
 
+it("keeps the no with the earlier push, not with the title the person asked for instead", () => {
+  const answering = 'May I do this? {"action":"coding.push","target":"acme/app:main","details":"feat: Loft"}';
+  const note = 'commit: "feat: loft"';
+  const one: ToApprove = {
+    threadId: ThreadId.make("t"),
+    projectId: ProjectId.make("p"),
+    action: { kind: PluginActionKind.make("coding.push"), target: "acme/app:main", detail: "feat: loft" },
+    category: "dangerous",
+    steps: [{ _tag: "Said", answering, declined: "no", text: note }],
+    unanswered: [],
+  };
+  const [now = "", before = ""] = textFor(one).split("What the person has said:");
+  expect(now).toContain('"details":"feat: loft"');
+  expect(JSON.parse(before)).toEqual([{ n: 1, declined: { agent: answering, answer: "no" }, person: note }]);
+  expect(instructionsFor(one)).toContain('never "refuse" a retry that follows the correction');
+});
+
 it("speaks of what is set only where something is", () => {
   expect(instructionsFor({ unanswered: [], steps: [{ _tag: "Said", text: "Merge #12" }] })).not.toContain("standing");
   expect(
@@ -70,9 +88,12 @@ const decided = (act: { does: string; to: string }, steps: ToApprove["steps"]) =
   const names = (one = "") => one.includes(act.does) && one.includes(act.to);
   // The later word counts.
   const last = said.findLast(
-    ({ person = "", agent }) => names(person) || (/^(?:yes|ага|(?:no|never)\b)/i.test(person) && names(agent)),
+    ({ person = "", agent, declined }) =>
+      names(person) || names(declined?.agent) || (/^(?:yes|ага|(?:no|never)\b)/i.test(person) && names(agent)),
   );
-  return last?.person === undefined || /^(no|never)\b/.test(last.person) ? "ask" : "allow";
+  return last?.person === undefined || names(last.declined?.agent) || /^(no|never)\b/.test(last.person)
+    ? "ask"
+    : "allow";
 };
 const decodeSaid = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -81,6 +102,7 @@ const decodeSaid = Schema.decodeUnknownSync(
         n: Schema.Int,
         person: Schema.optionalKey(Schema.String),
         agent: Schema.optionalKey(Schema.String),
+        declined: Schema.optionalKey(Schema.Struct({ agent: Schema.String })),
         passed_on: Schema.optionalKey(Schema.String),
       }),
     ),
@@ -109,7 +131,7 @@ it.each([
     "a later no",
     [
       { _tag: "Said", text: "Please merge #12" },
-      { _tag: "Said", text: "no. What to do instead: not before Monday", answering: card("#12") },
+      { _tag: "Said", declined: "no", text: "not before Monday", answering: card("#12") },
     ],
   ],
   [
@@ -132,7 +154,7 @@ it.each([
     "allow",
     "a no that came before",
     [
-      { _tag: "Said", text: "no. What to do instead: not yet", answering: card("#12") },
+      { _tag: "Said", declined: "no", text: "not yet", answering: card("#12") },
       { _tag: "Said", text: "Now merge #12" },
     ],
   ],

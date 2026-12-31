@@ -1,3 +1,4 @@
+import { notesOf } from "@loft/domain/Updatable";
 import type { HarnessRepository } from "@loft/domain/Harness";
 import { readReleasePlace } from "@loft/domain/ReleasePlace";
 import type { ReleasePlace } from "@loft/domain/ReleasePlace";
@@ -105,7 +106,7 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
       const newest = releases.find(({ isPrerelease }) => !isPrerelease) ?? releases[0];
       return newest === undefined
         ? yield* new Rejected({ reason: "Unavailable", detail: `${repository.address} has no release yet` })
-        : { tag: newest.tag, names: newest.files.map(({ name }) => name) };
+        : { tag: newest.tag, notes: notesOf(newest.body, newest.page), names: newest.files.map(({ name }) => name) };
     }),
     get: (repository, tag, name, tell) =>
       fetched(repository, tag, name, tell).pipe(

@@ -428,7 +428,8 @@ it.effect("has a no that says what to do instead refuse that alone which it was 
       declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides")] },
     });
     const refusedBy = (title: string) => found?.steps.map((_, index) => found.canRefuseBy(index, push(title)));
-    expect(textsOf(found)).toEqual(["Push it", "no. What to do instead: feat: tides", "no"]);
+    expect(textsOf(found)).toEqual(["Push it", "feat: tides", "no"]);
+    expect(found?.steps[1]).toMatchObject({ declined: "no", answering: expect.stringContaining("feat: Tides") });
     expect(refusedBy("feat: tides")).toEqual([true, false, true]);
     expect(refusedBy("feat: Tides")).toEqual([true, true, true]);
   }),
