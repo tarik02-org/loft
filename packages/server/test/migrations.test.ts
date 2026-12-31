@@ -1,5 +1,6 @@
 // @module-tag database
 import { runMigrations } from "@loft/database/migrating";
+import * as ErrorText from "@loft/utils/ErrorText";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { unwatched } from "@loft/database/unwatched";
 import * as Effect from "effect/Effect";
@@ -217,13 +218,10 @@ it.live("drops old appearance columns and backfills machines.from_template befor
         FROM machines m JOIN environments e ON e.id = m.environment_id
         ORDER BY e.name
       `;
-      const nullInsert = yield* Effect.exit(
-        sql`
-          INSERT INTO machines (environment_id, spec, from_template, kept, created_at, since, last_active_at)
-          VALUES (gen_random_uuid(), ${specOld}::jsonb, NULL, false, ${now}, ${now}, ${now})
-        `,
+      const nullUpdate = yield* Effect.flip(
+        sql`UPDATE machines SET from_template = NULL WHERE environment_id = ${legacyEnv?.id ?? ""}::uuid`,
       );
-      return { dropped, machines, rejectedNull: nullInsert._tag === "Failure" };
+      return { dropped, machines, nullError: ErrorText.causesOf(nullUpdate).map(String).join("\n") };
     }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
 
     expect(seen.dropped).toEqual([]);
@@ -239,6 +237,6 @@ it.live("drops old appearance columns and backfills machines.from_template befor
         fromTemplate: expect.objectContaining({ cpus: 2 }),
       },
     ]);
-    expect(seen.rejectedNull).toBe(true);
+    expect(seen.nullError).toContain('null value in column "from_template"');
   }),
 );

@@ -12,13 +12,19 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 import { now } from "@loft/database/time";
 
-import { DatabaseLive } from "../src/database/Database.ts";
+import { runMigrations } from "@loft/database/migrating";
+import { unwatched } from "@loft/database/unwatched";
+import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
+
+import { DatabaseLive, migrations } from "../src/database/Database.ts";
 import { AnotherKey } from "../src/database/sameKey.ts";
 import { SecretsLive } from "../src/secrets/SecretsLive.ts";
 import { CredentialValue } from "../src/credentials/value.ts";
 import { credentialPlace, workspaceKeyPlace } from "../src/secrets/places.ts";
 import { Secrets } from "../src/secrets/Secrets.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
+
+const decodeCredentialValue = Schema.decodeUnknownEffect(Schema.fromJsonString(CredentialValue));
 
 /** As a server that has no mark of its key in the database yet, and a credential in there. */
 const beforeMarks = Effect.gen(function* () {
@@ -91,7 +97,6 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dataDir = yield* fs.makeTempDirectoryScoped();
-    const decodeValue = Schema.decodeUnknownSync(Schema.fromJsonString(CredentialValue));
     const projectId = ProjectId.make("00000000-0000-4000-8000-000000000011");
     const tokens = { accessToken: "a", refreshToken: "r", expiresAt: 5 };
     const grant = {
@@ -117,6 +122,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
       ["oauth-over", { _tag: "OAuth", ...tokens, refreshToken: null, grant, over: "Sign in again." }],
       ["oauth-mcp", { _tag: "OAuth", ...tokens, origin }],
     ];
+    const futureOAuth = JSON.stringify({ _tag: "OAuth", ...tokens, renewal: { _tag: "FutureWay", id: "x" } });
 
     const seedLegacy = Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -136,6 +142,14 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
           VALUES (${name}, 'oauth', '', ${sealed}, ${time})
         `;
       }
+      const futureSealed = yield* secrets.seal(
+        Redacted.make(futureOAuth),
+        credentialPlace(credentialRefOf("oauth-future"), "oauth"),
+      );
+      yield* sql`
+        INSERT INTO credentials (name, kind, description, sealed, created_at)
+        VALUES ('oauth-future', 'oauth', '', ${futureSealed}, ${time})
+      `;
     });
 
     yield* starting(dataDir, { during: seedLegacy });
@@ -153,12 +167,18 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
         SELECT name, sealed FROM credentials WHERE kind = 'oauth' ORDER BY name
       `;
       const renewals = new Map<string, unknown>();
+      let futureKept = "";
       for (const { name, sealed } of rows) {
         const opened = yield* secrets.open(sealed, credentialPlace(credentialRefOf(name), "oauth"));
-        const parsed = decodeValue(Redacted.value(opened));
+        const text = Redacted.value(opened);
+        if (name === "oauth-future") {
+          futureKept = text;
+          continue;
+        }
+        const parsed = yield* decodeCredentialValue(text);
         renewals.set(name, parsed._tag === "OAuth" ? parsed.renewal : null);
       }
-      return { keyText: Redacted.value(openedBound), oldAadFails, renewals: Object.fromEntries(renewals) };
+      return { keyText: Redacted.value(openedBound), oldAadFails, futureKept, renewals: Object.fromEntries(renewals) };
     });
 
     const first = yield* Effect.provide(verifyMigrated, databaseAt(dataDir));
@@ -167,6 +187,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     const expected = {
       keyText: "project-key-material",
       oldAadFails: true,
+      futureKept: futureOAuth,
       renewals: {
         "oauth-mcp": { _tag: "McpServer", origin: { ...origin, clientSecret: Redacted.make("s") } },
         "oauth-nobody": { _tag: "Nobody" },
@@ -176,5 +197,49 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     };
     expect(first).toEqual(expected);
     expect(second).toEqual(expected);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("rolls back destructive migrations if key verification fails on startup", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dataDir = yield* fs.makeTempDirectoryScoped();
+    const before = Object.fromEntries(Object.entries(migrations).filter(([key]) => key < "0029_"));
+
+    // Set up a pre-0029 database sealed with the original key.
+    const pglite = PgliteClient.layer({ dataDir: `${dataDir}/pglite` });
+    yield* Effect.provide(
+      Effect.gen(function* () {
+        yield* runMigrations("effect_sql_migrations", unwatched(null, before));
+        const sql = yield* SqlClient.SqlClient;
+        const own = yield* (yield* Secrets).fingerprint(new TextEncoder().encode("the key of this server"));
+        yield* sql`INSERT INTO server_key (fingerprint) VALUES (${own})`;
+      }),
+      Layer.provideMerge(SecretsLive, pglite).pipe(
+        Layer.provide(Layer.succeed(DataDirectory, { path: dataDir })),
+        Layer.provide(NodeCrypto.layer),
+      ),
+    );
+
+    // Replace secrets.key with a wrong key and attempt startup.
+    yield* fs.writeFile(`${dataDir}/secrets.key`, new Uint8Array(32).fill(9));
+    expect(yield* Effect.flip(starting(dataDir))).toBeInstanceOf(AnotherKey);
+
+    // Verify the pre-0029 schema and migration table were rolled back cleanly.
+    const left = yield* Effect.provide(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const cols = yield* sql<{ name: string }>`
+          SELECT column_name AS name FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'appearance'
+            AND column_name IN ('tool_calls', 'thinking', 'work_line')
+          ORDER BY column_name
+        `;
+        const took = yield* sql<{ name: string }>`SELECT name FROM effect_sql_migrations WHERE takes_away`;
+        return { cols: cols.map(({ name }) => name), took };
+      }),
+      pglite,
+    );
+    expect(left).toEqual({ cols: ["thinking", "tool_calls", "work_line"], took: [] });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

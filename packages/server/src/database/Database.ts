@@ -132,7 +132,21 @@ const fits = Effect.flatMap(loftVersion, (version) =>
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
   Layer.provideMerge(
-    Layer.effectDiscard(Effect.andThen(fits, Effect.andThen(migrate, Effect.andThen(sameKey, resealLegacy)))),
+    Layer.effectDiscard(
+      Effect.flatMap(SqlClient.SqlClient, (sql) =>
+        Effect.andThen(
+          fits,
+          sql.withTransaction(
+            Effect.gen(function* () {
+              yield* migrate;
+              yield* sql`SELECT set_config('lock_timeout', '0', true)`;
+              yield* sameKey;
+              yield* resealLegacy;
+            }),
+          ),
+        ),
+      ),
+    ),
     client,
   );
 

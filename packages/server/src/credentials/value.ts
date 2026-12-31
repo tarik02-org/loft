@@ -23,7 +23,7 @@ export const ServiceGrant = Schema.Struct({
 export type ServiceGrant = typeof ServiceGrant.Type;
 
 /** Whom the token of an MCP server is from and what for, which renewing it takes. */
-export const OAuthOrigin = Schema.Struct({
+const OAuthOrigin = Schema.Struct({
   /** The authorization server, and the only one the client's secret may be told. */
   issuer: Schema.String,
   clientId: Schema.String,
