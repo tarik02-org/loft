@@ -5,6 +5,7 @@ import * as Thread from "@loft/domain/Thread";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { waitUntil } from "@loft/domain/testing/waiting";
+import { rangesWithin } from "@loft/ui/findRanges";
 import * as Effect from "effect/Effect";
 import { beforeAll, expect, it } from "vite-plus/test";
 
@@ -142,6 +143,7 @@ it("groups matches by file, keeps colons in the line and marks literal hits", ()
   ]);
   expect([...place.querySelectorAll("mark")].map((hit) => hit.textContent)).toEqual(["tide", "tide", "tide", "tide"]);
   expect(all).toContain("12");
+  expect(rangesWithin(place, ["tideread"])).toHaveLength(0);
 });
 
 it("lists paths and separates commit names from their subjects", () => {
@@ -153,6 +155,7 @@ it("lists paths and separates commit names from their subjects", () => {
   const history = shown("look", { for: "history" }, { text: "c0ffeba 2026-09-10 Hanna: show high water" });
   expect(history.place.querySelector("li code")?.textContent).toBe("c0ffeba");
   expect(history.all).toContain("show high water");
+  expect(rangesWithin(history.place, ["c0ffeba 2026-09-10"])).toHaveLength(1);
 });
 
 it("keeps the whole answer as text for incomplete searches and errors", () => {

@@ -1,4 +1,4 @@
-import { Fragment, Suspense } from "react";
+import { Suspense } from "react";
 
 import { answerOf } from "@loft/client/timeline/callTexts";
 import type { Call } from "@loft/client/timeline/callTexts";
@@ -50,12 +50,12 @@ function matches(call: Call["call"], lines: ReadonlyArray<string>) {
       </div>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 px-2.5 py-1" data-find="" data-answer="">
         {rows.map(({ number, line }) => (
-          <Fragment key={number}>
+          <div key={number} className="contents">
             <span aria-hidden className="text-right text-faint-foreground tabular-nums select-none">
               {number}
             </span>
             <code className="font-mono wrap-anywhere text-foreground/90">{marked(line, text)}</code>
-          </Fragment>
+          </div>
         ))}
       </div>
     </section>
@@ -70,8 +70,8 @@ function history(lines: ReadonlyArray<string>) {
       return undefined;
     }
     commits.push(
-      <li key={hash} className="flex gap-2">
-        <code className="text-muted-foreground">{hash}</code>
+      <li key={hash}>
+        <code className="text-muted-foreground">{hash}</code>{" "}
         <span>
           {by !== undefined && <span className="text-faint-foreground">{by} </span>}
           {subject}
