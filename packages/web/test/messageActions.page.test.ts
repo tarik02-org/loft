@@ -6,20 +6,21 @@ import { expect, it } from "vite-plus/test";
 
 const question = "When is high water?";
 const answer = "At noon today.";
+const reference = (threadId: ThreadId, position: number) => {
+  const words = position === 1 ? question : answer;
+  return {
+    threadId,
+    position,
+    path: "/text",
+    words,
+    start: 0,
+    end: words.length,
+    who: position === 1 ? "person" : "agent",
+    at: 0,
+  } as const;
+};
+
 const app = await openApp(["tides", "harbour"], (server) => {
-  const reference = (threadId: ThreadId, position: number) => {
-    const words = position === 1 ? question : answer;
-    return {
-      threadId,
-      position,
-      path: "/text",
-      words,
-      start: 0,
-      end: words.length,
-      who: position === 1 ? "person" : "agent",
-      at: 0,
-    } as const;
-  };
   server.answer("references.find", ({ threadId, place }) => reference(threadId, place.position));
   server.answer("references.read", ({ threadId, position }) => ({
     reference: reference(threadId, position),
