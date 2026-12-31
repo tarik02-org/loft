@@ -46,7 +46,7 @@ jobs:
         id: programs
         with:
           path: crates/*/dist
-          key: programs-${{ steps.version.outputs.microsandbox-version }}-${{ hashFiles('crates/**', '.github/workflows/programs.yml', 'packages/domain/src/Signed.ts') }}
+          key: programs-${{ steps.version.outputs.link-version }}-${{ steps.version.outputs.microsandbox-version }}-${{ hashFiles('crates/**', '.github/workflows/programs.yml', 'packages/domain/src/Signed.ts') }}
           lookup-only: true
 
   programs:

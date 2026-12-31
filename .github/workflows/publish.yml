@@ -11,6 +11,10 @@ on:
       version:
         required: true
         type: string
+    outputs:
+      is-shown:
+        description: Whether it was published, as text. A newer one may have been there
+        value: ${{ jobs.publish.outputs.is-shown }}
 
 permissions:
   contents: read
@@ -21,6 +25,12 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     environment: signing
+    # One after the other, whatever they are of: they change the same prerelease.
+    concurrency:
+      group: publish
+      queue: max
+    outputs:
+      is-shown: ${{ steps.renewed.outputs.is-shown }}
     permissions:
       contents: write
       packages: write

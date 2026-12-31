@@ -173,6 +173,7 @@ jobs:
 
   publish-files:
     needs: [server, publish-server, files]
+    if: needs.publish-server.outputs.is-shown == 'true'
     uses: ./.github/workflows/publish.yml
     with:
       part: files
