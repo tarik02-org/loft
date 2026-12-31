@@ -4,6 +4,7 @@ import type { NotFound, Rejected } from "@loft/domain/error";
 import { parseMentionHref, renderMention } from "@loft/domain/Mention";
 import * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
@@ -22,6 +23,9 @@ import { Threads } from "../threads/Threads.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { ThreadWakes } from "../threads/ThreadWakes.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { untilOver } from "./endings.ts";
+import { makeBeginOnce } from "./sending.ts";
+import { Subagents } from "./Subagents.ts";
 import { Files, Forward, makeHandingOn, shownWith } from "./handingOn.ts";
 import { Started, startedOf } from "./starts.ts";
 import { APART, makeWhenRead, WITHOUT_WAKING } from "./whenRead.ts";
@@ -65,7 +69,10 @@ const changeOf = (thread: Thread.Thread, { work, inWords }: Picked) => {
 export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   id: threadId,
   projectId,
-}: Pick<Thread.Thread, "id" | "projectId">) {
+  parent,
+}: Pick<Thread.Thread, "id" | "projectId" | "parent">) {
+  const beginOnce = yield* makeBeginOnce(threadId);
+  const { stopFor } = yield* Subagents;
   const starting = yield* makeStarting;
   const atomically = yield* makeAtomically;
   const access = yield* Access;
@@ -86,6 +93,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
     description: [
       "Write to the agent of another thread: more to do, a correction while it works, a question, or news that it needs. It knows nothing of this conversation. The person sees the message in both.",
       "Give a `message` or `continue: true` to resume failed or stopped work without a message. To switch first, choose as in `start_thread` (`start_options` lists the choices).",
+      'A switch lets the current turn finish (`when: "next_turn"`, the default). With `when: "now"`, stop it as with `stop_thread` and start the next turn with your message or `continue: true`.',
       "By default you get its answer once it is done: do not poll. With `wake: false` you neither wait for an answer nor resume work with `continue`. To only see how it stands or what was said there, `read_mention` is enough.",
     ].join(" "),
     input: Schema.Struct({
@@ -93,6 +101,12 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       message: Schema.optionalKey(Schema.NonEmptyString),
       continue: Schema.optionalKey(Schema.Boolean),
       ...MODEL_CHOICE,
+      when: Schema.optionalKey(
+        Schema.Literals(["now", "next_turn"]).annotate({
+          description:
+            '`"now"` needs `model`, `agent`, `effort` or `profile`, and cannot go with `wake: false`. Subagents cannot stop a turn.',
+        }),
+      ),
       forward: Forward,
       files: Files,
       wake: Wake,
@@ -120,6 +134,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         thread: name,
         message,
         continue: continues = false,
+        when = "next_turn",
         forward,
         files,
         wake: wakes = true,
@@ -130,6 +145,12 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       },
       call,
     ) {
+      const changes = Object.keys(asked).length > 0;
+      if (when === "now" && (!changes || !wakes)) {
+        return yield* Tool.failed(
+          'With `when: "now"`, choose a `model`, `agent`, `effort` or `profile` and leave out `wake: false`.',
+        );
+      }
       if (!wakes && (continues || isAwaited)) {
         return yield* Tool.failed("With `wake: false`, leave out `wait: true` and `continue: true`.");
       }
@@ -159,7 +180,6 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const looked = yield* handing.look({ forward, files }, asker);
       const isToldOf = (yield* ceilings.of(asker)) === undefined;
-      const changes = Object.keys(asked).length > 0;
       if ((continues || changes) && isOfOthers(yield* threads.markSent(asker, target.id))) {
         return yield* Tool.failed("Only the person's agents can change a thread's model or continue its work.");
       }
@@ -183,6 +203,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         target: project,
         detail: [
           target.title,
+          ...(when === "now" ? ["Stop the current turn if running, including its calls and subagents."] : []),
           ...(choice === undefined ? [] : [changeOf(target, choice)]),
           message === undefined ? "Continue without a message" : shownWith(message, looked),
         ].join("\n\n"),
@@ -208,6 +229,20 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const key = child ? callId : `tell:${threadId}:${callId}`;
       const already = yield* threads.wasSent(target.id, continues ? `goOn:${key}` : key);
+      const handed = already ? undefined : yield* handing.take({ forward, files }, asker);
+      const interrupt = when === "now" && !already && now.state === "running";
+      if (interrupt) {
+        if (parent !== null) {
+          return yield* Tool.failed('A subagent cannot stop a turn. Use `when: "next_turn"`.');
+        }
+        yield* beginOnce(callId);
+        yield* stopFor(threadId, now);
+        // Stop can return while the run still ends. Until then goOn would do nothing.
+        const ended = yield* untilOver(Effect.map(threads.workOf(target.id), (work) => work.isUnfinished));
+        if (Option.isNone(ended)) {
+          return yield* Tool.failed("The thread is still stopping. Check it before trying again.");
+        }
+      }
       const deliver = <A>(action: Effect.Effect<A, NotFound | Rejected>) => {
         const changed =
           choice === undefined || already
@@ -223,8 +258,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           text: `Continued ${renderMention({ kind: "thread", id: target.id, label: target.title })}`,
         };
       }
-      const read = wakes ? yield* reads(now, { by: child ? "itsAgent" : "agent", isToldOf }) : WITHOUT_WAKING;
-      const handed = already ? undefined : yield* handing.take({ forward, files }, asker);
+      const before = interrupt ? yield* threads.get(target.id).pipe(Effect.mapError(refusedBy)) : now;
+      const read = wakes ? yield* reads(before, { by: child ? "itsAgent" : "agent", isToldOf }) : WITHOUT_WAKING;
       const letter = { text: message, handed, key, script, keepsLevel: isFurther };
       // A message without a teller is a new task for a subagent, which always owes an answer.
       if (child && wakes) {

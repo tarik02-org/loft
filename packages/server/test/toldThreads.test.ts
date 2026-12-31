@@ -1,4 +1,5 @@
 // @module-tag database
+import { ASK_TOOL } from "@loft/domain/OwnTool";
 import { ModelId } from "@loft/domain/Model";
 import { makeSimpleEngine } from "@loft/engine/testing/SimpleEngine";
 import type * as Thread from "@loft/domain/Thread";
@@ -14,6 +15,7 @@ import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Waiting } from "../src/threads/Waiting.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import {
+  askedFor,
   environment,
   quiet,
   removeProject,
@@ -113,6 +115,72 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  const question = call(ASK_TOOL, { questions: [{ name: "Port", question: "Which port?" }] });
+
+  for (const when of [undefined, "next_turn"]) {
+    it.effect(`leaves the turn running and switches on the next one (${when ?? "default"})`, () =>
+      Effect.gen(function* () {
+        const [asker, other] = [yield* thread(), yield* thread()];
+        const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
+        const { id } = yield* askedFor(other.id, question);
+        const change = { thread: linkTo(other.id), model: model("next"), agent: "Pi", when, continue: true };
+        expect(resultOf(yield* say(asker.id, call("tell_thread", change)))).toMatchObject({ isError: false });
+        expect(apis.asked).toHaveLength(0);
+        yield* (yield* Requests).answer(id, { _tag: "Said", said: [{ chosen: [], words: "North" }] });
+        yield* atRest(other.id, 0);
+        yield* say(other.id, "Check the pier");
+        expect(apis.asked.at(-1)).toMatchObject({ model: "next", text: expect.stringContaining("Check the pier") });
+      }),
+    );
+  }
+
+  it.effect("interrupts only after approval and continues the stopped turn on the new profile", () =>
+    Effect.gen(function* () {
+      const [asker, other] = [yield* thread(), yield* thread()];
+      const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
+      const next = yield* profile({ model: model("next") });
+      const threads = yield* Threads;
+      yield* threads.update(other.id, { level: "full" }, "person");
+      const pending = yield* askedFor(other.id, question);
+      const to = { thread: linkTo(other.id), profile: next.name, when: "now" };
+      const refused = resultOf(yield* say(asker.id, call("tell_thread", { ...to, message: "Look" })));
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("keep_level") });
+      const approval = yield* askedFor(asker.id, call("tell_thread", { ...to, continue: true }));
+      expect(approval.ask).toMatchObject({ action: { detail: expect.stringContaining("Stop") } });
+      const requests = yield* Requests;
+      expect(yield* requests.ofThread(other.id)).toMatchObject([{ id: pending.id, answer: null }]);
+      yield* requests.answer(approval.id, { _tag: "Approved" });
+      yield* atRest(asker.id, 0);
+      const items = yield* atRest(other.id, 0);
+      expect(items.map(({ content }) => content).filter(({ _tag }) => _tag === "Restart")).toMatchObject([
+        { after: "stopped" },
+      ]);
+      expect(apis.asked.map((request) => request.model)).toEqual(["next"]);
+      expect(yield* threads.get(other.id)).toMatchObject({ profile: { id: next.id } });
+    }),
+  );
+
+  it.effect("requires a switch and a wake to interrupt with a message", () =>
+    Effect.gen(function* () {
+      const [asker, other] = [yield* thread(), yield* thread()];
+      const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
+      yield* askedFor(other.id, question);
+      const to = { thread: linkTo(other.id), message: "Check the pier", when: "now", wait: false };
+      const change = { ...to, model: model("next"), agent: "Pi" };
+      for (const input of [to, { ...change, wake: false }]) {
+        expect(resultOf(yield* say(asker.id, call("tell_thread", input)))).toMatchObject({
+          isError: true,
+          text: expect.stringContaining('when: "now"'),
+        });
+      }
+      const sent = resultOf(yield* say(asker.id, call("tell_thread", change)));
+      expect(sent).toMatchObject({ isError: false });
+      expect(sent?.text).not.toContain("Which port?");
+      expect(yield* toldIn(other.id, 1)).toMatchObject([{ text: to.message }]);
+      expect(apis.asked.at(-1)).toMatchObject({ model: "next", text: expect.stringContaining(to.message) });
+    }),
+  );
+
   it.effect("changes the harness before the message reaches the model", () =>
     Effect.gen(function* () {
       yield* (yield* Engines).register(makeSimpleEngine({ store: new Map() }));
@@ -127,6 +195,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           thread: linkTo(other.id),
           model: model("second"),
           agent: "Pi",
+          when: "now",
           message: "Check the pier",
           wait: false,
         }),
