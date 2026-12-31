@@ -25,11 +25,11 @@ export const nameFor = Effect.fn("Nightly.nameFor")(function* (release: string) 
 const linkChange = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const format = ["--format=%cd.%h", "--abbrev=7", "--date=format-local:%Y%m%d%H%M%S"];
-  const command = ChildProcess.make("git", ["log", "-1", ...format, "--", Release.CRATES], {
+  const git = ChildProcess.make("git", ["log", "-1", ...format, "--", Release.CRATES], {
     env: { TZ: "UTC" },
     extendEnv: true,
   });
-  return (yield* spawner.string(command)).trim();
+  return (yield* spawner.spawn(git).pipe(ChildProcessUtils.checkedText(git.command), Effect.scoped)).trim();
 });
 
 /** By their numbers, as all names are of one form. */

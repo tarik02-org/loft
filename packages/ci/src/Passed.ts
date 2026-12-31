@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -19,7 +20,8 @@ const PARTS = {
 
 const tree = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return (yield* spawner.string(ChildProcess.make("git", ["rev-parse", "HEAD^{tree}"]))).trim();
+  const git = ChildProcess.make("git", ["rev-parse", "HEAD^{tree}"]);
+  return (yield* spawner.spawn(git).pipe(ChildProcessUtils.checkedText(git.command), Effect.scoped)).trim();
 });
 
 /** Where GitHub does not say it, it has not. */

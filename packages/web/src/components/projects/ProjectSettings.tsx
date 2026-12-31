@@ -36,9 +36,10 @@ import { useHasApprover } from "#/components/permissions/useApprovers.ts";
 import { ProjectCredentials } from "#/components/projects/ProjectCredentials.tsx";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
-import { fullName } from "@loft/client/projects/threadList";
+import type { ReactNode } from "react";
+import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 
-const PARTS = settingsParts({
+export const PARTS = settingsParts({
   project: { title: "Project" },
   name: { title: "Name" },
   inside: { title: "Inside" },
@@ -63,7 +64,15 @@ const PARTS = settingsParts({
 });
 
 /** What a project says for its threads and for all inside, with where everything else is from. Each change is kept at once. */
-export function ProjectSettings({ project }: { readonly project: Project.Project }) {
+export function ProjectSettings({
+  project,
+  section,
+  children,
+}: {
+  readonly children?: ReactNode;
+  readonly project: Project.Project;
+  readonly section: "general" | "environments" | "agents" | "permissions";
+}) {
   const zones = useZones();
   const projects = useProjects();
   const settings = useSettings();
@@ -87,69 +96,73 @@ export function ProjectSettings({ project }: { readonly project: Project.Project
   const { template } = value;
   const usualTemplate = template ?? inherited.template?.value;
   const environmentIds = equip.isPending ? equip.variables.environmentIds : project.environmentIds;
-  return (
-    <>
-      <Problem error={configure.error} />
-      <Problem error={update.error} />
-      <Problem error={enter.error} />
-      <Problem error={equip.error} />
-      <SettingsSection {...PARTS.project} id={null}>
+  const general = (
+    <SettingsSection {...PARTS.project}>
+      <SettingsRow
+        {...PARTS.name}
+        control={
+          <KeptInput
+            name={PARTS.name.title}
+            aria-label="Name"
+            className="w-64 max-w-full"
+            value={project.name}
+            onTell={(typed) =>
+              typed.trim() === project.name ? undefined : update.mutateAsync({ name: nameFrom(typed) })
+            }
+          />
+        }
+      />
+      <SettingsRow
+        {...PARTS.inside}
+        control={
+          <>
+            <span className="max-w-64 truncate text-sm text-muted-foreground">
+              {project.parentId === null
+                ? "Nothing"
+                : parents.map(({ id, name }, index) => (
+                    <SettingsLink key={id} projectId={id} section="general" className="hover:text-foreground">
+                      {index > 0 && " / "}
+                      {name}
+                    </SettingsLink>
+                  ))}
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                ask({ kind: "move", projects: [project] });
+              }}
+            >
+              Move…
+            </Button>
+          </>
+        }
+      />
+      {zones.length > 1 && (
         <SettingsRow
-          {...PARTS.name}
+          {...PARTS.zone}
+          from={parents[0] === undefined ? undefined : { kind: "project", id: parents[0].id, name: parents[0].name }}
           control={
-            <KeptInput
-              name={PARTS.name.title}
-              aria-label="Name"
-              className="w-64 max-w-full"
-              value={project.name}
-              onTell={(typed) =>
-                typed.trim() === project.name ? undefined : update.mutateAsync({ name: nameFrom(typed) })
-              }
+            <Select
+              aria-label="Zone"
+              className="w-40"
+              // All within each other are in one, which the one at the top says.
+              disabled={project.parentId !== null || enter.isPending}
+              value={project.zoneId}
+              options={zones.map(({ id, name }) => [id, name] as const)}
+              onChange={(next) => {
+                if (next !== project.zoneId) {
+                  enter.mutate(next, { failed: SHOWN_HERE });
+                }
+              }}
             />
           }
         />
-        <SettingsRow
-          {...PARTS.inside}
-          control={
-            <>
-              <span className="max-w-64 truncate text-sm text-muted-foreground">
-                {project.parentId === null ? "Nothing" : fullName(known, project.parentId)}
-              </span>
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => {
-                  ask({ kind: "move", projects: [project] });
-                }}
-              >
-                Move…
-              </Button>
-            </>
-          }
-        />
-        {zones.length > 1 && (
-          <SettingsRow
-            {...PARTS.zone}
-            from={parents[0] === undefined ? undefined : { kind: "project", id: parents[0].id, name: parents[0].name }}
-            control={
-              <Select
-                aria-label="Zone"
-                className="w-40"
-                // All within each other are in one, which the one at the top says.
-                disabled={project.parentId !== null || enter.isPending}
-                value={project.zoneId}
-                options={zones.map(({ id, name }) => [id, name] as const)}
-                onChange={(next) => {
-                  if (next !== project.zoneId) {
-                    enter.mutate(next, { failed: SHOWN_HERE });
-                  }
-                }}
-              />
-            }
-          />
-        )}
-        {project.isNamed && <OwnGlance project={project} />}
-      </SettingsSection>
+      )}
+    </SettingsSection>
+  );
+  const environments = (
+    <>
       <SettingsSection {...PARTS.work}>
         <SettingsRow
           {...PARTS.environments}
@@ -206,18 +219,10 @@ export function ProjectSettings({ project }: { readonly project: Project.Project
         }}
       />
       <ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />
-      <SettingsFields
-        value={value}
-        kept={project.settings}
-        inherited={inherited}
-        zoneId={zone?.id}
-        projectIds={[...parents, project].map(({ id }) => id)}
-        isKept
-        onChange={(wanted) => {
-          configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
-        }}
-        onSave={(wanted) => configure.mutateAsync({ shown: value, wanted })}
-      />
+    </>
+  );
+  const permissions = (
+    <>
       {/* Below the level, which is the last of those. */}
       <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />
       {hasApprover && (
@@ -230,6 +235,36 @@ export function ProjectSettings({ project }: { readonly project: Project.Project
           }
         />
       )}
+    </>
+  );
+  return (
+    <>
+      <Problem error={configure.error} />
+      <Problem error={update.error} />
+      <Problem error={enter.error} />
+      <Problem error={equip.error} />
+      {section === "general" && general}
+      {children}
+      {section === "environments" && environments}
+      {section === "agents" && project.isNamed && (
+        <SettingsSection title="Project" id={null}>
+          <OwnGlance project={project} />
+        </SettingsSection>
+      )}
+      <SettingsFields
+        section={section}
+        value={value}
+        kept={project.settings}
+        inherited={inherited}
+        zoneId={zone?.id}
+        projectIds={[...parents, project].map(({ id }) => id)}
+        isKept
+        onChange={(wanted) => {
+          configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
+        }}
+        onSave={(wanted) => configure.mutateAsync({ shown: value, wanted })}
+      />
+      {section === "permissions" && permissions}
     </>
   );
 }

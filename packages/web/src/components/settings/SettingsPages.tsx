@@ -38,6 +38,7 @@ const FoundHead = ({ page: { icon: Icon, title, services }, of, onGo }: FoundHea
 );
 
 interface SettingsPagesProps {
+  readonly isProject?: boolean;
   /** The one that is shown, or all while somebody searches. */
   readonly pages: ReadonlyArray<Page>;
   /** The zone whose settings they show, by its ID. */
@@ -48,7 +49,7 @@ interface SettingsPagesProps {
 }
 
 /** Pages as they are, or what was found on each. */
-export function SettingsPages({ pages, place, words, onGo }: SettingsPagesProps) {
+export function SettingsPages({ pages, place, words, onGo, isProject = false }: SettingsPagesProps) {
   const isSearching = words.length > 0;
   const called = useChosenPlace(place)?.name;
   const zones = useZones();
@@ -82,7 +83,7 @@ export function SettingsPages({ pages, place, words, onGo }: SettingsPagesProps)
                 }}
               />
             )}
-            <PageParts page={page} />
+            <PageParts page={page} onGo={isProject ? onGo : undefined} />
           </div>
         ))}
       </PlaceContext>

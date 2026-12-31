@@ -21,10 +21,11 @@ interface PartProps {
   readonly isPart: boolean;
   /** What its page is called. */
   readonly of: string;
+  readonly onGo?: ((page: Page["name"]) => void) | undefined;
 }
 
 /** Not drawn anew for each letter of a search: what is in it asks for that itself. */
-const Part = memo(function Part({ part: { name, plugin, page }, isPart, of }: PartProps) {
+const Part = memo(function Part({ part: { name, plugin, page }, isPart, of, onGo }: PartProps) {
   const { title, words = "", body: Body } = page;
   const around = useMemo(() => ({ words: `${title} ${words}`, isPart }), [title, words, isPart]);
   const openSettings = useOpenSettings();
@@ -71,7 +72,11 @@ const Part = memo(function Part({ part: { name, plugin, page }, isPart, of }: Pa
             // What the page is called leads to each part of it.
             words={`${words} ${of}`}
             onOpen={() => {
-              openSettings(name);
+              if (onGo === undefined) {
+                openSettings(name);
+              } else {
+                onGo(name);
+              }
             }}
           />
         </div>
@@ -81,7 +86,13 @@ const Part = memo(function Part({ part: { name, plugin, page }, isPart, of }: Pa
 });
 
 /** All that is on a page, one below the other. */
-export function PageParts({ page: { name, title, parts } }: { readonly page: Page }) {
+export function PageParts({
+  page: { name, title, parts },
+  onGo,
+}: {
+  readonly page: Page;
+  readonly onGo?: PartProps["onGo"];
+}) {
   const isAway = useIsAway();
   const isSearched = useContext(SearchedContext) !== undefined;
   const isOfPlaces = parts.some(({ page }) => page.isByPlace === true || page.isUsedInZones === true);
@@ -90,7 +101,9 @@ export function PageParts({ page: { name, title, parts } }: { readonly page: Pag
     <>
       {parts.map((part) => {
         const key = `${part.plugin ?? ""} ${part.name}`;
-        const drawn = <Part key={key} part={part} isPart={parts.length > 1 && part.name !== name} of={title} />;
+        const drawn = (
+          <Part key={key} part={part} isPart={parts.length > 1 && part.name !== name} of={title} onGo={onGo} />
+        );
         return isOfPlaces && part.page.isByPlace !== true ? (
           <OnlyEverywhere key={key} andZones={part.page.isUsedInZones === true}>
             {drawn}

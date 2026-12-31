@@ -6,7 +6,7 @@ import type { ProjectId } from "@loft/domain/Project";
 import { FormDialog } from "@loft/ui/dialogs";
 import { Field, FieldGroup, Labeled } from "@loft/ui/fields";
 import { Select } from "@loft/ui/select";
-import { useNavigate } from "@tanstack/react-router";
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { useState } from "react";
 
 import { ProjectPicker } from "#/components/projects/ProjectPicker.tsx";
@@ -17,14 +17,14 @@ export interface NewProjectDialogProps {
   readonly onClose: () => void;
 }
 
-/** Makes a project without a thread, and goes to its page. */
+/** Makes a project without a thread, and shows its work. */
 export function NewProjectDialog({ parentId: asked, onClose }: NewProjectDialogProps) {
   const projects = useProjects();
   const known = useProjectsToPick();
   const zones = useZones();
   const forNew = useZoneForNew();
   const create = useCreateProject();
-  const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState(asked);
   const [zoneId, setZoneId] = useState(forNew);
@@ -37,13 +37,7 @@ export function NewProjectDialog({ parentId: asked, onClose }: NewProjectDialogP
       onSubmit={() =>
         create
           .mutateAsync({ parentId, name: name.trim(), settings: {}, ...(parentId === null ? { zoneId } : {}) })
-          .then(({ id }) =>
-            navigate({
-              to: "/projects/$projectId/about",
-              params: { projectId: id },
-              search: { settings: undefined },
-            }),
-          )
+          .then(({ id }) => openProject(id, "events"))
       }
     >
       <Field

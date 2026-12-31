@@ -1,7 +1,6 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -23,11 +22,6 @@ export const pathOfShell = Effect.gen(function* () {
     stdin: "ignore",
     stderr: "ignore",
   });
-  const said = yield* spawner.spawn(asking).pipe(
-    Effect.flatMap(({ stdout }) => Stream.mkString(Stream.decodeText(stdout))),
-    Effect.scoped,
-    Effect.timeout("5 seconds"),
-    Effect.option,
-  );
+  const said = yield* spawner.string(asking).pipe(Effect.timeout("5 seconds"), Effect.option);
   return SAID.exec(Option.getOrElse(said, () => ""))?.groups?.["path"] ?? own;
 });
