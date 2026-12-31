@@ -31,6 +31,10 @@ export const useCommandTerminals = (
   return new Map(data.flatMap((terminal) => (terminal.callId === null ? [] : [[terminal.callId, terminal]])));
 };
 
+/** Whether something would be lost with a shell. So it is taken where nobody can tell. */
+export const isAtWork = (terminalId: Terminal.TerminalId) =>
+  Effect.orElseSucceed(loft["terminals.atWork"]({ terminalId }), () => true);
+
 /** Nothing without a project. */
 export const useShells = (projectId: Project.ProjectId | undefined) =>
   useQuery({

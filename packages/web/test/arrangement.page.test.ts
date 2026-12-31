@@ -784,7 +784,7 @@ describe("what is kept", () => {
   it("does not take another part of the screen for the one that a closed tab was in", () => {
     const before = openDock().api;
     open(before, "thread-1", "files");
-    const place = dockOf(before).placeNow("files");
+    const place = dockOf(before).placeNow("files", new Set(["files"]));
     before.removePanel(panelOf(before, "files"));
     const { api } = openDock({ layout: layoutNow(before) });
     open(api, "terminal-1");

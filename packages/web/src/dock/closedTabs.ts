@@ -13,6 +13,8 @@ const WHERE = {
   index: Schema.Int,
   /** What the group was for. After a reload another one may have its ID. */
   area: PanelArea,
+  /** A tab that stayed there, by which it is found also once it is for something else without those that went. */
+  beside: Schema.optionalKey(Schema.String),
 };
 /** What a tab was, and its place. */
 export const ClosedTab = Schema.Union([
@@ -25,26 +27,31 @@ export const ClosedTab = Schema.Union([
   Schema.Struct({ ...WHERE, component: Schema.Literal("plugin"), params: TabAddress }),
 ]);
 export type ClosedTab = typeof ClosedTab.Type;
-const ClosedTabs = Schema.Array(ClosedTab);
+/** Those that went with one press come back with one. */
+const ClosedTabs = Schema.Array(Schema.Array(ClosedTab));
 const read = Schema.decodeUnknownOption(ClosedTab);
 
 const AT = { tab: "", key: "closedTabs" };
-/** As many as browsers have. */
+/** As many presses as browsers have tabs. */
 const MOST = 25;
-const NONE: ReadonlyArray<ClosedTab> = [];
+const NONE: typeof ClosedTabs.Type = [];
 
-/** The tabs that a person has closed in a project, the last one at the end. */
-export const closedTabsIn = (store: ViewStore): ReadonlyArray<ClosedTab> =>
+/** The tabs that a person has closed in a project, the last ones at the end. */
+export const closedTabsIn = (store: ViewStore): typeof ClosedTabs.Type =>
   decodeView(ClosedTabs, store.latest(AT), NONE);
 
-export function keepClosedTabs(store: ViewStore, tabs: ReadonlyArray<ClosedTab>): void {
-  store.set(AT, tabs.length === 0 ? undefined : coderOf(ClosedTabs).encode(tabs.slice(-MOST)));
+export function keepClosedTabs(store: ViewStore, all: typeof ClosedTabs.Type): void {
+  store.set(AT, all.length === 0 ? undefined : coderOf(ClosedTabs).encode(all.slice(-MOST)));
 }
 
-interface Noted extends Pick<ClosedTab, "id" | "group" | "index" | "area"> {
+interface Noted extends Pick<ClosedTab, "id" | "group" | "index" | "area" | "beside"> {
   readonly component: string;
   readonly params: unknown;
 }
-export function noteClosedTab(store: ViewStore, tab: Noted): void {
-  keepClosedTabs(store, [...closedTabsIn(store), ...Option.toArray(read(tab))]);
+/** In the order they were in. */
+export function noteClosedTabs(store: ViewStore, tabs: ReadonlyArray<Noted>): void {
+  const known = tabs.flatMap((tab) => Option.toArray(read(tab)));
+  if (known.length > 0) {
+    keepClosedTabs(store, [...closedTabsIn(store), known]);
+  }
 }

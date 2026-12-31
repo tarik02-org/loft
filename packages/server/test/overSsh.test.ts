@@ -177,7 +177,9 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a mach
       const { set } = yield* TurnedOff;
       const connections = yield* EnvironmentConnections;
       const { machine, cwd } = yield* overSsh();
-      const { run } = yield* agentHere();
+      const { projectId, run } = yield* agentHere();
+      const terminals = yield* Terminals;
+      const shell = yield* terminals.open(projectId, machine);
       const row = { page: ENVIRONMENTS, row: machine.id };
       const command = `echo early; echo >> progress; ${untilMade("go")}; echo late; echo >> progress`;
       const running = yield* Effect.forkChild(run(machine, command, { cwd }));
@@ -195,6 +197,8 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a mach
       expect(yield* Effect.flip(connections.scanHostKey(machine))).toMatchObject(refused);
       expect(yield* Effect.flip(throughPort(machine, port, 10))).toMatchObject(refused);
       expect(yield* connections.isOpen(machine)).toBe(false);
+      // It goes on there, so nobody is to take it for one that can be ended.
+      expect(yield* Effect.flip(terminals.isAtWork(shell.id))).toMatchObject(refused);
       expect(yield* run(machine, "true", { cwd })).toMatchObject({
         isError: true,
         text: expect.stringContaining("it is turned off in Settings"),

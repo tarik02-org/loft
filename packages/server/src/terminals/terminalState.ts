@@ -5,12 +5,34 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
 import { EnvironmentTerminals, FIRST_SIZE } from "../environments/EnvironmentTerminals.ts";
+import { isAtRest } from "./terminalFollowing.ts";
 import type { TerminalFollowing } from "./terminalFollowing.ts";
 import { TerminalStore } from "./TerminalStore.ts";
 
 /** Prints how the terminal of a process is set. Linux may have no `ps`, and macOS has no `/proc`. */
 const HOW_SET = `tty=$(readlink "/proc/$1/fd/1") || tty=/dev/$(ps -o tty= -p "$1" | tr -d ' ')
 exec stty -a < "$tty"`;
+
+/**
+ * Prints whether a shell is alone in its session, all of which ends with its terminal: a program that it waits for is there
+ * too, and one behind it or stopped, wherever that writes. macOS does not tell the session, but the terminal is the same.
+ */
+const IS_AT_REST = `shell=$1 found=
+if read -r stat 2> /dev/null < "/proc/$shell/stat"; then
+  set -- \${stat##*) }
+  session=$4
+  # Those of others may be hidden, such as what \`sudo\` runs, but not that the shell waits for one.
+  [ "$3" = "$6" ] || found=hidden
+  for one in /proc/[0-9]*; do
+    read -r stat 2> /dev/null < "$one/stat" || continue
+    set -- \${stat##*) }
+    [ "$4" != "$session" ] || [ "$1" = Z ] || found="$found \${one#/proc/}"
+  done
+else
+  tty=$(ps -o tty= -p "$shell") && found=$(ps -t $tty -o pid=)
+fi
+set -- $found
+[ "$*" = "$shell" ] && echo rest || echo work`;
 
 /**
  * Whether it takes lines and does not show them, which is how `sudo`, `ssh` and `git` ask for a password. A program that
@@ -43,6 +65,23 @@ export const makeTerminalState = Effect.fn("makeTerminalState")(function* (
   });
 
   return {
+    isAtWork: Effect.fn("Terminals.isAtWork")(function* (id: TerminalId) {
+      const found = yield* running(id).pipe(
+        // What does not live through the sleep of its environment is not worth waking that for.
+        Effect.catchIf(
+          // On a server that is only turned off, it goes on.
+          ({ reason }) => reason !== "TurnedOff" && isAtRest(reason),
+          () => Effect.undefined,
+        ),
+      );
+      if (found === undefined) {
+        return false;
+      }
+      const said = yield* programs
+        .printedBy(found.environment, ["sh", "-c", IS_AT_REST, "sh", String(found.pid)])
+        .pipe(Effect.catchTag("FileFailed", () => Effect.undefined));
+      return said?.trim() !== "rest";
+    }),
     size: Effect.fn("Terminals.size")(function* (id: TerminalId) {
       const given = following.size(id);
       if (given !== undefined) {

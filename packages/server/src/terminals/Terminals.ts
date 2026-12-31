@@ -118,6 +118,8 @@ export class Terminals extends Context.Service<
     readonly size: (id: Terminal.TerminalId) => Effect.Effect<Size>;
     /** Whether it does not show what is typed, as where a password is asked for. Waits while it is being reached. */
     readonly hidesInput: (id: Terminal.TerminalId) => Effect.Effect<boolean, Environment.EnvironmentUnavailable>;
+    /** Whether something runs in a shell beside itself. Also where its system does not tell. */
+    readonly isAtWork: (id: Terminal.TerminalId) => Effect.Effect<boolean, Environment.EnvironmentUnavailable>;
     readonly close: (id: Terminal.TerminalId) => Effect.Effect<void, NotFound | Environment.EnvironmentUnavailable>;
     /** All it printed that is kept, then what it prints, until it ends. */
     readonly watch: (id: Terminal.TerminalId) => Stream.Stream<TerminalEvent, NotFound>;

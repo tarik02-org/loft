@@ -22,6 +22,7 @@ export const terminalRpcs = TerminalRpcs.toLayer(
       "terminals.commands": ({ threadId }) => Effect.flatMap(threads.get(threadId), store.commands),
       "terminals.shells": ({ projectId }) => Effect.andThen(projects.get(projectId), store.shells(projectId)),
       "terminals.running": ({ environmentId }) => store.runningIn(environmentId),
+      "terminals.atWork": ({ terminalId }) => store.isAtWork(terminalId),
       "terminals.open": Effect.fnUntraced(function* ({ projectId, environmentId, folderId, shell, newId }) {
         yield* projects.get(projectId);
         const shells = store.shells(projectId);

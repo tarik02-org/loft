@@ -37,7 +37,7 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 
 **A project is made ready while the mouse is down on a link to it**, behind what is shown. The person may still let go elsewhere, and then never was there. So whatever takes the focus or a key, counts something as read or saves what they did must ask `useIsSeen`, which waits until the project is shown.
 
-**A closed tab can come back.** `useCloseTab.ts` notes what a person closes, 25 tabs for each project, and `useReopenTab.ts` passes over what is gone: a shell, a draft that was sent, a thread that is elsewhere. What is only taken away, as by `Mod+J`, isn't noted.
+**A closed tab can come back.** `useCloseTab.ts` notes what a person closes, the last 25 presses for each project, and `useReopenTab.ts` passes over what is gone: a shell, a draft that was sent, a thread that is elsewhere. What is only taken away, as by `Mod+J`, isn't noted.
 
 **A new kind of tab** needs a line in `KINDS` and `LABELS` of `tabKinds.ts`, and a file in `components/dock/tabs`. The types ask for the rest.
 

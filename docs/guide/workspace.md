@@ -46,7 +46,7 @@ To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) the
 | ------------------------------ | --------------------------------------------------------------------------- |
 | `Mod+Shift+[`, `Mod+Shift+]`   | go to the previous and the next tab                                         |
 | `Mod+1` to `Mod+8`, or `Mod+9` | goes to that tab, or to the last one                                        |
-| `Mod+Shift+T`                  | brings back the tab you closed last, and pressed again, the one before that |
+| `Mod+Shift+T`                  | brings back what you closed last, and pressed again, what you closed before |
 | `Mod+J`                        | shows or hides the bottom, with your terminals                              |
 | `Mod+Alt+B`                    | shows or hides the side                                                     |
 | `Mod+Alt+E`                    | makes the tab fill the window, and back                                     |
@@ -55,6 +55,8 @@ To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) the
 `Ctrl+PageUp` and `Ctrl+PageDown` change tabs too, and so do `Ctrl+Shift+Tab` and `Ctrl+Tab`, also on a Mac. A browser keeps some of these keys for its own tabs. There, use `Mod+Alt+[`, `Mod+Alt+]` and `Mod+Alt+Shift+T`.
 
 In a terminal, `Ctrl+Tab` and all keys with `Ctrl+Shift` or ⌘ change tabs. The others with `Ctrl` are for the program that runs there.
+
+**Close more**, in a tab's menu, closes the others beside it, those to its right or left, or all. What you haven't saved stays open, and so does a terminal in which something still runs. Loft tells you what it kept.
 
 **A closed tab comes back** where it was, with what it showed, also after a reload. A page of a browser is loaded again if it was closed too. A terminal you opened ends with its tab, so it doesn't come back.
 

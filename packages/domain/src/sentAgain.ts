@@ -240,6 +240,7 @@ export const SENT_AGAIN = {
   "subscriptions.list": "read",
   "subscriptions.sources": "read",
   "subscriptions.subscribe": "once",
+  "terminals.atWork": "read",
   "terminals.close": "gone",
   "terminals.commands": "read",
   "terminals.open": "once",

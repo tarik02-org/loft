@@ -1,13 +1,16 @@
 import { agent, allHere, openApp, user } from "./app.ts";
 import { leave, openAgain, partFromOthers } from "./closed.ts";
 import { coding } from "./runningPlugin.ts";
+import { Refused } from "./standInServer.ts";
 
+import { fileDraftName } from "@loft/client/files/editing";
 import { offerOf } from "@loft/client/commands/offers";
-import { EnvironmentId } from "@loft/domain/Environment";
+import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import * as Terminal from "@loft/domain/Terminal";
 import { tabOf } from "@loft/plugin/client/Tab";
+import { draftAt } from "@loft/plugin/host/viewValues";
 import { TabKinds, makeTab } from "@loft/plugin/web/Tab";
 import { OWN_KEYS } from "@loft/plugin/web/ownKeys";
 import * as WebPlugin from "@loft/plugin/web/WebPlugin";
@@ -56,7 +59,7 @@ vi.mock("virtual:plugin-sources", () => {
   return { sources: { tides: () => Promise.resolve({ default: plugin }) } };
 });
 
-const NAMES = ["ebb", "flow", "calm", "swell", "drift"];
+const NAMES = ["ebb", "flow", "calm", "swell", "drift", "ripple", "surge"];
 type App = Awaited<ReturnType<typeof openApp>>;
 let app: App;
 beforeAll(async () => {
@@ -175,18 +178,19 @@ it("shows a draft with what was written", async () => {
   expect(app.written()).toBe("High water");
 });
 
+const shellCalled = (title: string): Terminal.Terminal => ({
+  id: Terminal.TerminalId.make(title),
+  environmentId: EnvironmentId.make("box"),
+  projectId: ProjectId.make("project of calm"),
+  threadId: null,
+  callId: null,
+  title,
+  state: "running",
+  exitCode: null,
+});
+
 it("passes over a shell, which has ended with its tab", async () => {
-  const shell: Terminal.Terminal = {
-    id: Terminal.TerminalId.make("shell"),
-    environmentId: EnvironmentId.make("box"),
-    projectId: ProjectId.make("project of calm"),
-    threadId: null,
-    callId: null,
-    title: "Shell",
-    state: "running",
-    exitCode: null,
-  };
-  app.server.answer("terminals.shells", () => [shell]);
+  app.server.answer("terminals.shells", () => [shellCalled("Shell")]);
   app.server.answer("terminals.close", () => undefined);
   await app.open("calm");
   await close("Chart six");
@@ -198,6 +202,75 @@ it("passes over a shell, which has ended with its tab", async () => {
   reopen();
   await app.until("the chart", () => inFront().includes("Chart six"));
   expect(hasShell()).toBe(false);
+});
+
+it("closes those on one side, the others or all, and brings back together what went with one press", async () => {
+  await app.open("ripple");
+  await add("Chart", "Chart six");
+  await add("Log", "Log six");
+  await add("Map", "Map six");
+  const all = [["ripple", "Chart six", "Log six", "Map six"]];
+  expect(strips()).toEqual(all);
+  const goesAndComes = async (id: string, left: ReadonlyArray<ReadonlyArray<string>>) => {
+    offerOf(id, false)?.run();
+    expect(strips()).toEqual(left);
+    reopen();
+    await app.until("all of them", () => strips()[0]?.length === 4);
+    expect(strips()).toEqual(all);
+  };
+  await goTo("Chart six");
+  await goesAndComes("tab.closeRight", [["ripple", "Chart six"]]);
+  await goTo("Log six");
+  await goesAndComes("tab.closeLeft", [["Log six", "Map six"]]);
+  await goTo("Chart six");
+  await goesAndComes("tab.closeOthers", [["Chart six"]]);
+  await goesAndComes("tab.closeAll", []);
+  await goTo("ripple");
+  expect(offerOf("tab.closeLeft", false)).toBeUndefined();
+  await close("Log six");
+  offerOf("tab.closeOthers", false)?.run();
+  expect(strips()).toEqual([["ripple"]]);
+  // With one alone there is nothing that its own "Close" would not do.
+  expect(offerOf("tab.closeAll", false)).toBeUndefined();
+});
+
+it("leaves a terminal at work and a file that is not saved, and says so once", async () => {
+  const shells: Array<Terminal.Terminal> = [];
+  app.server.answer("terminals.shells", () => shells);
+  app.server.answer("terminals.atWork", ({ terminalId }) => {
+    if (terminalId === "Nobody knows") {
+      throw new Refused(new EnvironmentUnavailable({ environment: "box", reason: "Unreachable", detail: "no route" }));
+    }
+    return terminalId === "At work";
+  });
+  const closed = app.server.asked("terminals.close").length;
+  await app.open("surge");
+  for (const title of ["At rest", "At work", "Nobody knows"]) {
+    shells.push(shellCalled(title));
+    app.server.tell("changes.watch", [["shells"]]);
+    await app.until("a way to it", () => offerOf("terminal.toggle", false) !== undefined);
+    await add(title, title);
+  }
+  // With them is a file with something that is not saved.
+  const file = { place: null, path: "note.txt" };
+  const draft = { ...draftAt(fileDraftName(file)), value: JSON.stringify({ text: "High water", before: "1" }) };
+  const tab = { id: "file:shared/note.txt", component: "file", params: file, group: "1", index: 1, area: "main" };
+  const closedBefore = { tab: "", key: "closedTabs", value: JSON.stringify([[tab]]) };
+  app.server.tell(
+    "views.watch",
+    [{ isAll: false, at: 1000, values: [draft, closedBefore] }],
+    ({ owner }) => owner === "project of surge",
+  );
+  await app.until("the file among those that were closed", () => offerOf("tab.reopen", false) !== undefined);
+  reopen();
+  await app.until("the file", () => strips()[0]?.some((title) => title.includes("note.txt")) === true);
+  await goTo("At rest");
+  offerOf("tab.closeAll", false)?.run();
+  await app.until("a word of what stays", () =>
+    document.body.textContent.includes("Kept 3: a file that isn't saved, 2 terminals at work"),
+  );
+  expect(strips()).toEqual([[expect.stringContaining("note.txt"), "At work", "Nobody knows"]]);
+  expect(app.server.asked("terminals.close").slice(closed)).toEqual([{ terminalId: "At rest" }]);
 });
 
 it("shows a thread again whose tab was closed, and says nothing of that to the server", async () => {
@@ -256,7 +329,7 @@ it("is there in the menu of a tab, and after the page was loaded again", async (
   await close("Map six");
   const kept = () =>
     app.server
-      .asked("views.save")
+      .asked("views.save", ({ owner }) => owner === "project of ebb")
       .flatMap(({ owner, values }) => values.map((value) => ({ owner, value })))
       .findLast(({ value: { key, value } }) => key === "closedTabs" && value?.includes("Map") === true);
   await app.until("it to be kept", () => kept() !== undefined);
