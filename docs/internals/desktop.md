@@ -7,7 +7,7 @@
 ```sh
 pnpm desktop                                    # builds the shell and opens it
 pnpm --dir packages/desktop build               # before each package
-pnpm --dir packages/desktop package --mac       # or --win, --linux, into packages/desktop/release
+pnpm --dir packages/desktop package --mac       # or --win, into packages/desktop/release
 ```
 
 A package only offers to have Loft on this computer if `pnpm bundle` and `SEA_TARGETS=<system> pnpm binaries` ran before it's made. From a checkout, the shell takes that file from `packages/desktop/dist/resources/server/loft`.
@@ -47,7 +47,7 @@ The shell treats the server's page like any other page:
 
 Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
 
-A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, for an app that doesn't know this, and within a craft, the shell shows the system's menu instead.
+A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
 
 ## Single window and saved servers
 
@@ -57,7 +57,7 @@ When several servers are saved and `askOnLaunch` is on, launching opens the serv
 
 ## The first start
 
-`domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Whoever was connected to a server before never sees any of it.
+`domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Forgetting the last server starts it over.
 
 ## Loft on this computer
 
@@ -91,7 +91,7 @@ All of the top moves the window, except for what can be pressed there. Three thi
 
 While something is dragged over the page, nothing moves the window, or a tab couldn't be dropped at the top.
 
-An app that doesn't know this would lie under the buttons. So a page says it with `<meta name="loft-title-bar">`, and gets a normal frame otherwise.
+Windows opened for a picture, a file or the documentation keep the system frame.
 
 ## When a process dies
 

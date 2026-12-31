@@ -50,6 +50,7 @@ import { Access } from "./Access.ts";
 import type { KeyWanted, Leave, Intended } from "./Access.ts";
 import { makeLateLeaves } from "./lateLeaves.ts";
 import { Approving } from "./Approving.ts";
+import { makeRecent } from "./recent.ts";
 import { Requests } from "./Requests.ts";
 import type { Before } from "./Requests.ts";
 import { SaidByHand } from "./SaidByHand.ts";
@@ -183,7 +184,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
   const late = yield* makeLateLeaves(LATE_LASTS);
   const usualPatience = yield* Patience;
   /** What may be done for as long as a call goes on. In the memory of the process: after a restart it is asked again. */
-  const lasting = new Set<string>();
+  const lasting = makeRecent();
   const { topics } = yield* Changes;
 
   /**

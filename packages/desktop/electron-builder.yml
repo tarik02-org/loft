@@ -24,15 +24,14 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
   grantFileProtocolExtraPrivileges: false
-# The program `loft` for the system of the package, which has Loft Link in it, as `link-files.yml` builds it, and Loft's
-# server as one file, as `pnpm binaries` makes it. Without the files the app offers nothing of them.
+# The program `loft` with Loft Link, and Loft's server as one file. Without the files the app offers nothing of them.
 mac:
   extraResources:
     - from: ../../crates/cli/dist/loft-cli-macos-${arch}
       to: cli/loft
     - from: ../server/dist/binaries/loft-darwin-${arch}
       to: server/loft
-  target: dmg
+  target: dir
   category: public.app-category.developer-tools
   # Signed by nobody, but Macs with Apple's chips start nothing without a signature.
   identity: "-"
@@ -54,5 +53,4 @@ linux:
       to: server/loft
   # By itself it would be called after the package, with an @.
   executableName: loft
-  target: AppImage
-  category: Development
+  target: dir

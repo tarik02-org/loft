@@ -270,7 +270,7 @@ export const LinkStoreTest = Layer.effect(
           (row) => ({
             isWatched: isWatched && isOpen(row),
             note: note ?? null,
-            watchedAt: row.isWatched ? row.watchedAt : now,
+            watchedAt: now,
           }),
         );
       }),

@@ -18,7 +18,6 @@ import {
   beside,
   countIn,
   firstOf,
-  namesakeOf,
   helpersOf,
   inOrder,
   leadOf,
@@ -931,23 +930,6 @@ it("settles a project whose threads are all old as any other, and keeps one that
   };
   const { pinned, settled } = sectionsOf(known40, 40 * DAY);
   expect([pinned, settled].map((all) => all.map(({ project: { id } }) => id))).toEqual([["pinned"], ["rests"]]);
-});
-
-it("knows the thread that a project is called as, also while that is not at hand", () => {
-  const [lead, name] = [ThreadId.make("lead"), "Low tides"];
-  const older = { projectId: ProjectId.make("old"), count: 1, lastAt: 1, leadsTo: lead, namesake: lead };
-  const of = (title: string | undefined, isNamed = false) =>
-    namesakeOf({
-      project: project("old", 1, { name, isNamed }),
-      threads: title === undefined ? [] : [{ ...thread("lead", "old", 1), title }],
-      settled: [],
-      older,
-    });
-  expect(of(undefined)).toBe(lead);
-  expect(of(name)).toBe(lead);
-  // Somebody has given one of the two another name since.
-  expect(of("High tides")).toBeUndefined();
-  expect(of(undefined, true)).toBeUndefined();
 });
 
 const [ONE, TWO, THREE] = [ThreadId.make("one"), ThreadId.make("two"), ThreadId.make("three")];

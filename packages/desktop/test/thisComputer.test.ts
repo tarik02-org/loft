@@ -68,7 +68,6 @@ const running = (
         lastUsed: [],
         askOnLaunch: true,
         mode: "system",
-        frameless: [],
         pins,
         place: null,
         local: null,

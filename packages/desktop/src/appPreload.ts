@@ -13,7 +13,6 @@ import {
   HEEDS_COMPUTER,
   HEEDS_DESKTOP,
   HEEDS_MENUS,
-  KEEPS_CLEAR,
   LOCAL_ARGUMENT,
   MENU,
   NO_SWIPE_ARGUMENT,
@@ -21,7 +20,6 @@ import {
   SERVER_ARGUMENT,
   TAKE_BACK,
   TELL,
-  TITLE_BAR,
 } from "./channels.ts";
 
 const NAME: keyof ShellWindow = "loftShell";
@@ -97,7 +95,4 @@ if (window.location.origin === server) {
     },
   };
   contextBridge.exposeInMainWorld(NAME, bridge);
-  document.addEventListener("DOMContentLoaded", () => {
-    ipcRenderer.send(KEEPS_CLEAR, document.querySelector(`meta[name="${TITLE_BAR}"]`) !== null);
-  });
 }

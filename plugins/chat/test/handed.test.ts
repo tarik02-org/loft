@@ -198,7 +198,7 @@ it.effect("is never the direct chat of the owner, nor a place of another turn", 
     const inbox = yield* chat.heardBy("Take this somewhere else");
     const ofDirect = yield* chat.handsOn(inbox, { place: "direct", title: "Elsewhere" });
     const ofNone = yield* chat.handsOn(pier.threadId, { place: "direct", title: "Elsewhere" });
-    expect(ofDirect.said).toContain("to a conversation that has sent something there");
+    expect(ofDirect.said).toContain("Give the number");
     expect(ofNone.said).toContain('There is no place "direct" in this conversation');
     expect(yield* chat.titles).not.toContain("Elsewhere");
   }),

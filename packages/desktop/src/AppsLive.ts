@@ -14,7 +14,7 @@ import { ComputerNews, DesktopNews, Go, Refused } from "./contract.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { orderedServers, withAskOnLaunch, withFrameless, withServer } from "./Kept.ts";
+import { orderedServers, withAskOnLaunch, withServer } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, readLink, serverOf } from "./link.ts";
@@ -127,9 +127,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
   });
 
   const change = Effect.fn("Apps.change")(function* (server: Server, path = "/") {
-    const instead = yield* mainWindow;
+    const reuse = yield* mainWindow;
     yield* choose(server);
-    yield* open(server, { address: `${server}${path}`, ...(instead === undefined ? {} : { instead }) });
+    yield* open(server, `${server}${path}`, reuse);
     yield* page.close;
     yield* closeAll((app) => app.server !== server);
     yield* tellDesktop;
@@ -156,12 +156,12 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       );
   });
 
-  const openOtherServer = Effect.gen(function* () {
+  const offer = Effect.fnUntraced(function* (next?: Link) {
     const reuse = yield* mainWindow;
     if (reuse !== undefined && !(yield* reuse.askLeave)) {
       return;
     }
-    yield* page.open({ reuse });
+    yield* page.open({ reuse, ...(next === undefined ? {} : { offered: next.host, next }) });
   });
 
   const openLast = Effect.gen(function* () {
@@ -184,9 +184,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const server = serverOf(link, known);
     if (server === undefined) {
       // Nobody has begun to sign in from here at a server that this shell does not know.
-      yield* link.isSignIn === true
-        ? openLast
-        : page.open({ offered: link.host, next: link, reuse: yield* mainWindow });
+      yield* link.isSignIn === true ? openLast : offer(link);
       return;
     }
     for (const { window, origin, isFollowing, goesOn } of (yield* apps.all)
@@ -323,7 +321,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     close: (server) => closeAll((app) => app.server === server),
     openLink,
     openLast,
-    openOtherServer,
+    openOtherServer: offer(),
     hear: Effect.fn("Apps.hear")(function* (message, sender) {
       const from = yield* apps.from(sender);
       if (from === undefined) {
@@ -356,19 +354,6 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         Chosen: ({ chosen }) => from.window.answerMenu(chosen),
         SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
       });
-    }),
-    hearClearance: Effect.fn("Apps.hearClearance")(function* (keepsClear, sender) {
-      const from = yield* apps.from(sender);
-      if (from === undefined || !isApp(sender.address)) {
-        return;
-      }
-      const { window, server, isFrameless } = from;
-      if ((yield* kept.now).frameless.includes(server) !== keepsClear) {
-        yield* kept.change((before) => withFrameless(before, server, keepsClear));
-      }
-      if (isFrameless && !keepsClear) {
-        yield* open(server, { address: sender.address, instead: window });
-      }
     }),
     hearFollowing: Effect.fn("Apps.hearFollowing")(function* (follows, sender) {
       if ((yield* apps.from(sender)) !== undefined) {

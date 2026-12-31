@@ -77,7 +77,6 @@ function drawTable(above: ReadonlyArray<readonly [Source, Levels]>, own: Levels,
               mains={{}}
               inherited={resolve(above.map(([from, said]) => ({ source: from, settings: { equipment: said } })))}
               zoneId={undefined}
-              isKept={false}
               onChange={() => undefined}
             />
           </OpenSource>

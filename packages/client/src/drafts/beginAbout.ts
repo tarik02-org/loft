@@ -1,6 +1,7 @@
 import { documentOf } from "@loft/domain/documentOf";
 import { renderMention } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
+import type { Thread } from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
 import type { Zones } from "@loft/domain/Zones";
@@ -9,12 +10,14 @@ import { draftAt } from "@loft/plugin/host/viewValues";
 
 import { MESSAGE, threadDraft } from "#/drafts/threadDrafts.ts";
 import { environmentsAtFirst } from "#/equipment/equipment.ts";
-import { startOf } from "#/message/drafts.ts";
+import { EDITING, draftIn, startOf, withWritten } from "#/message/drafts.ts";
 import type { MessageDraft, StartDraft } from "#/message/drafts.ts";
+import { changeMessage } from "#/message/messageDraft.ts";
 import type { knownNow } from "#/queries/together.ts";
 import { settingsFor } from "#/settings/settingsFor.ts";
+import { withViews } from "#/views/ownedViews.ts";
 
-interface About {
+export interface About {
   readonly mention: Mention;
   /** Those whose threads can use what is spoken of; all of them where nobody says. */
   readonly zones?: Zones | undefined;
@@ -41,8 +44,21 @@ export function beginAbout(
       equipment: { parentId: null, environmentIds, zoneId },
     } satisfies StartDraft);
   }
-  // Whoever goes on writes behind it.
-  const document = documentOf(`${renderMention(mention)} `);
-  parts.set(draftAt(MESSAGE), { document, files: [] } satisfies MessageDraft);
+  parts.set(draftAt(MESSAGE), about(mention));
   return id;
+}
+
+const about = (mention: Mention): MessageDraft => ({ document: documentOf(`${renderMention(mention)} `), files: [] });
+
+/** Wait for the whole project view: the copy on the device has no drafts. */
+export function addMention({ id, projectId }: Thread, tab: string, mention: Mention) {
+  withViews(
+    projectId,
+    (store) => {
+      // Show the reply without discarding the draft of a message being edited.
+      store.set({ tab, key: EDITING }, undefined);
+      changeMessage({ store, name: draftIn(id) }, (written) => withWritten(written, about(mention)));
+    },
+    "whole",
+  );
 }

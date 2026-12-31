@@ -1,41 +1,38 @@
+import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
+import { useFolds } from "@loft/client/finding/folds";
+import { useProjectChanges } from "@loft/client/finding/projectChanges";
+import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
 import { ofDone, ofProject } from "@loft/client/projects/homes";
+import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
+import { isPressing as asksForLook } from "@loft/client/projects/standing";
+import type { Stand } from "@loft/client/projects/standing";
+import { everyBranch, isAt, isEmpty, isUnfolded } from "@loft/client/projects/threadList";
+import type { Branch } from "@loft/client/projects/threadList";
 import type { ProjectId } from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
+import { ButtonDot } from "@loft/ui/ButtonDot";
 import { ContextMenu } from "@loft/ui/ContextMenu";
-import { slides } from "@loft/ui/Slides";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
-import { ButtonDot } from "@loft/ui/ButtonDot";
+import { slides } from "@loft/ui/Slides";
 import { Tip } from "@loft/ui/Tip";
-import { carded } from "@loft/ui/carded";
 import { Button } from "@loft/ui/button";
+import { carded } from "@loft/ui/carded";
 import { useUnsaved } from "@loft/ui/unsaved";
 import { cn } from "@loft/ui/utils";
-import * as Elapsed from "@loft/utils/Elapsed";
-import { wakeTime } from "@loft/utils/wallClock";
 import { Link, useParams } from "@tanstack/react-router";
-import { AlarmClockOffIcon, FolderIcon } from "lucide-react";
+import { AlarmClockOffIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
 
-import { useFolds } from "@loft/client/finding/folds";
-import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
-import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
-import { indented, ROW } from "#/components/sidebar/rowLook.ts";
-import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
-import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import { ICONS, useProjectMenu } from "#/components/projects/menus.ts";
-import { ThreadName } from "#/components/projects/ThreadName.tsx";
-import { useProjectChanges } from "@loft/client/finding/projectChanges";
+import { BranchContent } from "#/components/rows/BranchContent.tsx";
+import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { DraggableEntry, UnderEntry } from "#/components/sidebar/SidebarDrag.tsx";
 import { Sign } from "#/components/sidebar/marks.tsx";
-import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isPressing as asksForLook } from "@loft/client/projects/standing";
-import type { Stand } from "@loft/client/projects/standing";
-import { everyBranch, isAt, isEmpty, isUnfolded, pathOf } from "@loft/client/projects/threadList";
-import type { Branch } from "@loft/client/projects/threadList";
+import { indented, ROW } from "#/components/sidebar/rowLook.ts";
 
 interface FoldButtonProps {
   /** What it is known by as it goes to another place: `homes.ts`. */
@@ -72,19 +69,11 @@ interface RowProps {
   readonly name: string;
   readonly level: number;
   readonly title: string;
-  /** The thread that is called so, if it is one. */
-  readonly speaksFor: Thread.ThreadId | undefined;
-  /** What is before it, in the room of a marker. */
-  readonly leading: ReactNode;
-  readonly children?: ReactNode;
-  /** Under its name: what it is inside of, why it is settled, or what becomes of it. */
-  readonly below?: ReactNode;
-  readonly time?: string | undefined;
+  readonly children: ReactNode;
   readonly isPressing: boolean;
   /** Where one is, though the link of the row leads elsewhere. */
   readonly isCurrent?: boolean;
   readonly isSmall?: boolean;
-  readonly isProject?: boolean;
   /** A project without threads has only its page. */
   readonly to: { readonly threadId: Thread.ThreadId } | (Pick<Branch["project"], "id"> & { readonly isEmpty: boolean });
   /** What the card is of that comes as somebody points at it. */
@@ -111,15 +100,10 @@ function Row({
   name,
   level,
   title,
-  speaksFor,
-  leading,
   children,
-  below,
-  time,
   isPressing,
   isCurrent = false,
   isSmall = false,
-  isProject = false,
   to,
   card,
   entries,
@@ -152,40 +136,20 @@ function Row({
               isSmall && "min-h-7 text-xs",
               isPressing && "text-sidebar-foreground",
               isCurrent && "bg-sidebar-row-active text-sidebar-foreground",
-              isLeaving &&
-                "opacity-60 group-focus-within/row:pe-13.5 group-focus-within/row:opacity-100 group-hover/row:pe-13.5 group-hover/row:opacity-100",
+              isLeaving && "pe-13.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100",
             )}
             style={indented(level)}
             onDoubleClick={onRename}
           >
-            {leading}
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5">
-                {isProject && <FolderIcon aria-label="Project" className="size-3.5 shrink-0 text-faint-foreground" />}
-                <ThreadName of={speaksFor} className={cn("truncate", isPressing && "font-medium")}>
-                  {title}
-                </ThreadName>
-                {children}
-              </span>
-              {below !== undefined && <span className="block truncate text-xs text-faint-foreground">{below}</span>}
-            </span>
-            {time !== undefined && (
-              <span
-                className={cn(
-                  "shrink-0 text-xs tabular-nums text-faint-foreground",
-                  action !== undefined && "group-focus-within/row:opacity-0 group-hover/row:opacity-0",
-                )}
-              >
-                {time}
-              </span>
-            )}
+            {children}
           </Link>
         </Tip>
       )}
       {renaming === undefined && fold}
+
       <div
         className={cn(
-          "absolute inset-y-0 end-1 flex items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100",
+          "absolute top-1 end-1 flex items-center rounded-(--control-radius) bg-sidebar-row-hover opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100",
           renaming !== undefined && "invisible",
         )}
       >
@@ -219,6 +183,7 @@ function NameField({ title, level, renaming: { label, isOffered, onDone } }: Nam
     discard: () => undefined,
     isLostWithPage: true,
   });
+
   return (
     <input
       autoFocus={!isOffered}
@@ -252,6 +217,7 @@ function useRenaming(id: ProjectId, save: (typed: string) => void) {
   const [isRenaming, setIsRenaming] = useState(false);
   const { threadId } = useParams({ strict: false });
   const isAsked = useStore(namingNow, (asked) => asked.id === id && asked.at === threadId);
+
   const renaming: RowProps["renaming"] =
     isRenaming || isAsked
       ? {
@@ -268,6 +234,7 @@ function useRenaming(id: ProjectId, save: (typed: string) => void) {
           },
         }
       : undefined;
+
   return {
     renaming,
     rename: () => {
@@ -289,30 +256,37 @@ interface BranchRowsProps {
 
 /** A project, or a thread that is alone in its own, with all that is below it. */
 export function BranchRows({ branch, level = 1, now, isApart = false, isSnoozed = false }: BranchRowsProps) {
-  const { project, children, done, within, updatedAt, ending } = branch;
+  const { project, children, done, ending } = branch;
   const { id } = project;
+
   const { threadId, projectId } = useParams({ strict: false });
   const draftHere = useDraftHere();
   const at = draftHere === undefined ? { threadId, projectId } : { projectId };
   const drafts = useThreadDrafts(({ at: place, isBeside }) => !isBeside && place === id, draftHere);
+
   const [folds, setFolds] = useFolds();
   const [showsDone, setShowsDone] = useState(false);
+
   const renameRow = useRenameRow();
   const { rename, renaming } = useRenaming(id, (typed) => {
     renameRow(branch, typed);
   });
   const entries = useProjectMenu(branch, { onRename: rename });
+
   const canFold = children.length + done.length > 0;
   const isOpen = canFold && isUnfolded(folds, project, level);
   const fold = (next: boolean) => {
     setFolds((current) => ({ ...current, [id]: next }));
   };
+
   const lead = leadOfRow(branch, at);
   const alone = aloneIn(branch);
   const name = nameOf(branch);
   const own = standIn(branch, at, now);
   const below = isOpen ? undefined : standAmong(children, at, now);
+
   const draw = (one: Branch) => <BranchRows key={one.project.id} branch={one} level={level + 1} now={now} />;
+
   return (
     <div>
       <DraggableEntry
@@ -329,30 +303,14 @@ export function BranchRows({ branch, level = 1, now, isApart = false, isSnoozed 
         <Row
           name={ofProject(id)}
           isSmall={level > 1}
-          isProject={branch.isProject}
           level={level}
           title={name}
-          speaksFor={alone?.id}
           to={lead === undefined ? { id, isEmpty: isEmpty(branch) } : { threadId: lead }}
           card={alone === undefined ? ["project", id] : ["thread", alone.id]}
           entries={entries}
           isPressing={asksForLook(own)}
           isCurrent={isAt(branch, at) || (canFold && !isOpen && everyBranch(children).some((one) => isAt(one, at)))}
-          below={
-            isApart && within.length > 0
-              ? pathOf(within)
-              : (branch.settledBecause ??
-                (branch.isTold && ending !== undefined ? <EndingWords ending={ending} /> : undefined))
-          }
           isLeaving={ending?._tag === "Leaving"}
-          time={
-            isSnoozed
-              ? wakeTime(project.snoozedUntil ?? now, now)
-              : level === 1
-                ? Elapsed.since(updatedAt, now)
-                : undefined
-          }
-          leading={canFold ? <span className="size-3 shrink-0" /> : <Sign stand={own} />}
           renaming={renaming}
           onRename={rename}
           fold={
@@ -376,7 +334,15 @@ export function BranchRows({ branch, level = 1, now, isApart = false, isSnoozed 
           }
           action={<RowAction branch={branch} isSnoozed={isSnoozed} />}
         >
-          {canFold && own !== undefined && <Sign stand={own} />}
+          {canFold && <span className="size-3 shrink-0" />}
+          <BranchContent
+            surface="desktop"
+            branch={branch}
+            stand={own}
+            now={now}
+            isApart={isApart}
+            isSnoozed={isSnoozed}
+          />
         </Row>
       </DraggableEntry>
       <UnderEntry id={id}>
@@ -413,6 +379,7 @@ function RowAction({ branch, isSnoozed }: Pick<BranchRowsProps, "branch" | "isSn
   const name = nameOf(branch);
   const SettleIcon = ICONS[settle.sign];
   const KeepIcon = ICONS.reopen;
+
   return isSnoozed ? (
     <Button size="icon-xs" variant="ghost-muted" aria-label={`Wake ${name}`} title="Wake now" onClick={wake}>
       <AlarmClockOffIcon />

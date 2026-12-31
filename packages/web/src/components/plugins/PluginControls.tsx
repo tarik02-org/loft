@@ -3,13 +3,13 @@ import type { Thread } from "@loft/domain/Thread";
 import { useOffers } from "@loft/plugin/client/Command";
 import type { CommandOffers } from "@loft/plugin/client/Command";
 import { CommandsContext } from "@loft/plugin/host/clientContexts";
+import { addedAt } from "@loft/plugin/host/contributed";
 import { Blocks } from "@loft/plugin/web/Blocks";
 import { Entries } from "@loft/plugin/web/Entries";
 import { useContext, useMemo } from "react";
 
-import { usePressOnThread } from "#/components/plugins/usePressOnThread.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
-import { addedAt } from "@loft/plugin/host/contributed";
+import { usePressOnThread } from "#/components/plugins/usePressOnThread.ts";
 import { useConversation } from "#/dock/panel.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
@@ -35,6 +35,7 @@ export const PluginControls = (props: PluginControlsProps) => <OfPlugins at="thr
 export function PluginsOfThread(props: PluginControlsProps) {
   const commands = useContext(CommandsContext);
   const { isInSight } = useConversation();
+
   const here = useMemo(
     (): CommandOffers | undefined =>
       commands && {
@@ -46,6 +47,7 @@ export function PluginsOfThread(props: PluginControlsProps) {
       },
     [commands, isInSight],
   );
+
   return (
     <CommandsContext value={here}>
       <OfPlugins at="thread.open" {...props} />
@@ -58,6 +60,7 @@ export function PluginsOfThread(props: PluginControlsProps) {
 function EntryCommands({ thread }: Pick<PluginControlsProps, "thread">) {
   const pressOf = usePressOnThread();
   const entries = addedAt(usePlugins().contributed, Entries, "thread");
+
   useOffers(
     Object.fromEntries(
       entries.flatMap((entry) =>
@@ -74,8 +77,9 @@ function EntryCommands({ thread }: Pick<PluginControlsProps, "thread">) {
       ),
     ),
   );
+
   return null;
 }
 
-/** What they show in its row on a phone. */
+/** What they show in its row. */
 export const PluginMarks = (props: PluginControlsProps) => <OfPlugins at="thread.row" {...props} />;

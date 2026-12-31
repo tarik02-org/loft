@@ -14,7 +14,6 @@ import {
   HEEDS_COMPUTER,
   HEEDS_DESKTOP,
   HEEDS_MENUS,
-  KEEPS_CLEAR,
   LOCAL_STEP,
   MENU,
   REFUSED,
@@ -37,7 +36,6 @@ export type News<Message> = ReturnType<typeof makeNews<Message, Schema.Json>>;
 
 /** Told by the pages of a server, which may be newer than the shell: it passes over what it does not know. */
 export const Tell = makeNews(TELL, ShellMessage);
-export const KeepsClear = makeNews(KEEPS_CLEAR, Schema.Boolean);
 export const Follows = makeNews(FOLLOWS, Schema.Boolean);
 /** Told by the shell: the path of a place in the app. */
 export const Go = makeNews(GO, Schema.String);

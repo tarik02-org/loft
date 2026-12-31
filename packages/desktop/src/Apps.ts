@@ -27,12 +27,6 @@ export class Apps extends Context.Service<
     readonly openOtherServer: Effect.Effect<void>;
     /** Does what a server's page tells, if it is one. */
     readonly hear: (message: ShellMessage, sender: Sender) => Effect.Effect<void>;
-    /**
-     * Hears whether a server's page keeps clear of the buttons of a window. A server may have got another version since
-     * that was found out. An older one gets its frame at once, as nobody could move the window; a newer one loses it
-     * only with the next window.
-     */
-    readonly hearClearance: (keepsClear: boolean, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page wants to know of this computer. */
     readonly hearHeeding: (heeds: boolean, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page wants to know of saved servers and local server status. */

@@ -3,7 +3,7 @@ import { renderMention } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import type { Capture, CapturedFile } from "@loft/plugin/client/Capture";
 import * as Excerpt from "@loft/utils/Excerpt";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { PickedFile } from "#/connection/place.ts";
@@ -28,6 +28,8 @@ const NO_COMMENTS: NonNullable<MessageDraft["lineComments"]> = [];
 
 interface ComposerHandleOptions extends Pick<ReturnType<typeof useMessageDraft>, "draft" | "change" | "edit" | "add"> {
   readonly editor: RefObject<{
+    readonly focusNow: () => void;
+    readonly markdown: () => string;
     readonly insertQuote: (text: string) => void;
     readonly insertMentions: (mentions: ReadonlyArray<Mention>) => void;
     readonly insertAttached: (mentions: ReadonlyArray<Mention>) => void;
@@ -58,8 +60,13 @@ export function useComposerHandle({
   onCited,
 }: ComposerHandleOptions) {
   const lineComments = draft?.lineComments ?? NO_COMMENTS;
+  const beforeCitation = useRef<string>(undefined);
   const handle = useMemo<ComposerHandle>(() => {
     const made: ComposerHandle = {
+      focusForCitation: () => {
+        editor.current?.focusNow();
+        beforeCitation.current = editor.current?.markdown();
+      },
       insertQuote: (text) => {
         reveal();
         editor.current?.insertQuote(text);
@@ -67,7 +74,11 @@ export function useComposerHandle({
       insertCitations: (mentions) => {
         reveal();
         const added = mentions.map(({ id, label }) => ({ key: crypto.randomUUID(), id, label, comment: "" }));
-        onCited?.(added.at(-1)?.key);
+        // Don't move the caret mid-sentence if the person has already started typing.
+        if (beforeCitation.current === undefined || beforeCitation.current === editor.current?.markdown()) {
+          onCited?.(added.at(-1)?.key);
+        }
+        beforeCitation.current = undefined;
         change((current) => ({ ...current, citations: [...(current.citations ?? []), ...added] }));
       },
       insertMention: (mention) => {
@@ -98,7 +109,7 @@ export function useComposerHandle({
       show: reveal,
     };
     return made;
-  }, [reveal, fileOf, add, change, edit, editor, onCited]);
+  }, [reveal, fileOf, add, change, edit, editor, onCited, beforeCitation]);
   useEffect(() => (isHere ? composers.register(handle) : undefined), [handle, isHere]);
   // What is said of lines in another tab is for the conversation that one came from.
   useEffect(() => {

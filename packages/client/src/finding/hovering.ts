@@ -222,4 +222,3 @@ export function makeHovering<Thing>({
     },
   };
 }
-export type Hovering<Thing> = ReturnType<typeof makeHovering<Thing>>;

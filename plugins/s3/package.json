@@ -11,7 +11,6 @@
     "./server/bucketStore": "./src/server/bucketStore.ts",
     "./server/plugin": "./src/server/plugin.ts",
     "./testing/s3Server": "./src/testing/s3Server.ts",
-    "./topics": "./src/topics.ts",
     "./web/plugin": "./src/web/plugin.tsx"
   },
   "dependencies": {

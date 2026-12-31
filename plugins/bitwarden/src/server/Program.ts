@@ -58,15 +58,6 @@ export const makeProgram = Effect.fn("makeProgram")(function* ({
   const own = yield* (yield* Folder).path;
   const [folder, version] = [path.join(own, "program"), `${VERSION}-${platform}`];
 
-  // An older Loft had it beside the vaults. It was checked as it came.
-  const former = path.join(own, `bw-${VERSION}`);
-  yield* Effect.gen(function* () {
-    if (yield* fs.exists(former)) {
-      yield* fs.makeDirectory(path.join(folder, version), { recursive: true });
-      yield* fs.rename(former, path.join(folder, version, FILE));
-    }
-  }).pipe(Effect.ignore({ log: "Warn", message: "Bitwarden's program was not taken over, and is got anew" }));
-
   const { there, ready } = yield* makeDownload({
     folder,
     version,

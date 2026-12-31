@@ -170,6 +170,25 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  it.effect("copies a large archive into the workspace and reports the limit for a larger one", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const env = yield* environment((yield* zone).id);
+      const { id, projectId } = yield* thread([env]);
+      const from = { at: env.name, path: `${env.cwd}/archive.zip` };
+      const to = { at: "workspace", path: "/workspace/archive.zip" };
+
+      yield* fs.writeFile(from.path, new Uint8Array(31 * MB));
+      const copied = resultOf(yield* say(id, call("copy", { from, to })));
+      expect(copied).toMatchObject({ isError: false });
+      expect((yield* (yield* WorkspaceFiles).stat(projectId, to.path)).size).toBe(31 * MB);
+
+      yield* fs.truncate(from.path, 100 * MB + 1);
+      const refused = resultOf(yield* say(id, call("copy", { from, to })));
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("up to 100 MB") });
+    }),
+  );
+
   it.effect("copies and saves large files, whole and with nothing left beside them", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -7,7 +7,7 @@ import * as Latch from "effect/Latch";
 import { expect, it } from "@effect/vitest";
 
 import { Server } from "../src/address.ts";
-import { FOLLOWS, GO, HEEDS_MENUS, KEEPS_CLEAR, MENU, REFUSED, TELL } from "../src/channels.ts";
+import { FOLLOWS, GO, HEEDS_MENUS, MENU, REFUSED, TELL } from "../src/channels.ts";
 import { OpenChromium } from "../src/contract.ts";
 import { AppEvent } from "../src/electron/ElectronApp.ts";
 import { NotificationEvent } from "../src/electron/ElectronNotifications.ts";
@@ -27,7 +27,6 @@ const NOTHING = {
   lastUsed: [],
   askOnLaunch: true,
   mode: "dark",
-  frameless: [],
   pins: [],
   place: null,
   local: null,
@@ -103,14 +102,13 @@ it.live("asks for a server first, opens the one that answers, and remembers it",
         const refused = JSON.parse(yield* electron.say("connect", connecting(HOME), page));
         expect(refused).toEqual({ reason: "unreachable", detail: "ERR_CONNECTION_REFUSED" });
         electron.answers.set(`${HOME}/api/health`, Response.json({ status: "ready" }));
-        electron.answers.set(`${HOME}/`, new Response('<meta name="loft-title-bar">'));
         expect(yield* electron.say("connect", connecting(HOME), page)).toBe("null");
         // The app is there in place of the page.
         expect(addresses(electron)).toEqual([`${HOME}/`]);
         expect(electron.windows[0]?.options.isFrameless).toBe(true);
       }),
     );
-    expect(kept).toMatchObject({ servers: [HOME], frameless: [HOME], place: { width: 900 } });
+    expect(kept).toMatchObject({ servers: [HOME], place: { width: 900 } });
   }),
 );
 
@@ -159,9 +157,19 @@ it.live("goes where links lead, and only offers a server that nobody has connect
         noted.includes(`${GO} "${THREAD}"`),
       )(Effect.sync(() => electron.noted));
       expect(addresses(electron)).toEqual([`${HOME}/projects/one`]);
-      yield* electron.tellApp(AppEvent.LinkOpened({ url: "loft://other.example/" }));
-      yield* shown(electron, ({ length }) => length === 2);
-      expect(addresses(electron)).toEqual([`${HOME}/projects/one`, "loft-shell://pages/"]);
+      const other = AppEvent.LinkOpened({ url: "loft://other.example/" });
+      electron.setMayLeave(false);
+      yield* electron.tellApp(other);
+      yield* electron.tellApp(link);
+      yield* waitUntil("the original app still receives links", (noted: ReadonlyArray<string>) =>
+        noted.includes(`${GO} "/projects/one"`),
+      )(Effect.sync(() => electron.noted));
+
+      electron.setMayLeave(true);
+      yield* electron.tellApp(other);
+      yield* shown(electron, ([page]) => page === "loft-shell://pages/");
+      expect(addresses(electron)).toEqual(["loft-shell://pages/"]);
+      expect(electron.osWindowsOpened()).toBe(1);
       const look = yield* electron.say("look", "null", from(electron, "loft-shell://pages/"));
       expect(JSON.parse(look)).toMatchObject({ offered: "other.example" });
     }),
@@ -189,23 +197,17 @@ it.live("forgets a server only once nobody is signed in there any more", () =>
 );
 
 it.live("hears a window's page only while it is the server's own", () =>
-  Effect.gen(function* () {
-    const kept = yield* running({ kept: { ...KNOWN, frameless: [HOME] } }, (electron) =>
-      Effect.gen(function* () {
-        const app = from(electron, `${HOME}/`);
-        const unread = '{"_tag":"Unread","count":3}';
-        yield* electron.say(TELL, unread, { ...app, origin: "https://evil.example" });
-        yield* electron.say(TELL, unread, { ...app, isWholePage: false });
-        expect(electron.noted).not.toContain("unread 3");
-        yield* electron.say(TELL, unread, app);
-        expect(electron.noted).toContain("unread 3");
-        // An older app would lie under the buttons, so it gets a window with a frame at once.
-        yield* electron.say(KEEPS_CLEAR, "false", app);
-        expect(electron.windows.map(({ options }) => options.isFrameless)).toEqual([false]);
-      }),
-    );
-    expect(kept.frameless).toEqual([]);
-  }),
+  running({ kept: KNOWN }, (electron) =>
+    Effect.gen(function* () {
+      const app = from(electron, `${HOME}/`);
+      const unread = '{"_tag":"Unread","count":3}';
+      yield* electron.say(TELL, unread, { ...app, origin: "https://evil.example" });
+      yield* electron.say(TELL, unread, { ...app, isWholePage: false });
+      expect(electron.noted).not.toContain("unread 3");
+      yield* electron.say(TELL, unread, app);
+      expect(electron.noted).toContain("unread 3");
+    }),
+  ),
 );
 
 it.live("asks before the window of the app goes", () =>
@@ -421,6 +423,7 @@ it.live("leaves the app alone where a picture that has a window of its own is go
     Effect.gen(function* () {
       yield* electron.happen(WindowEvent.Asked({ address: PICTURE }));
       expect(addresses(electron)).toEqual([HOME, PICTURE]);
+      expect(electron.windows.map(({ options }) => options.isFrameless)).toEqual([true, false]);
       for (const status of [404, 503]) {
         yield* electron.happen(WindowEvent.Arrived({ address: PICTURE, status }));
       }
@@ -525,7 +528,6 @@ it.live("leaves the menus of texts to an app that draws them, and does what was 
     Effect.gen(function* () {
       const [app, stranger] = [from(electron, `${HOME}/`), from(electron, "https://elsewhere.example/")];
       const isDrawing = () => electron.windows[0]?.options.drawsMenus?.();
-      // An older app does not ask for it, and has those of the system.
       expect(isDrawing()).toBe(false);
       yield* electron.say(HEEDS_MENUS, "true", stranger);
       expect(isDrawing()).toBe(false);

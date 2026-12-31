@@ -68,6 +68,15 @@ it.effect("asks an approver again about what is left open only once the agent na
       yield* approving.goBy(ID, [quoted(0)]);
       expect(yield* decide).toBeUndefined();
       expect(asked).toBe(1);
+
+      for (let position = 1; position <= 1024; position++) {
+        yield* approving.goBy(ID, [quoted(position)]);
+        yield* decide;
+      }
+      expect(yield* decide).toBeUndefined();
+      yield* approving.goBy(ID, [quoted(0)]);
+      expect(yield* decide).toMatchObject({ approval: { _tag: "Ask" } });
+
       turn = "two";
       expect(yield* approving.goesBy(ID)).toEqual([]);
     }).pipe(Effect.provide(around), Effect.scoped);

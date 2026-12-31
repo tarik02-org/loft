@@ -225,22 +225,6 @@ export const leadOf = ({ threads, settled, older }: Entry): Thread.ThreadId | un
   return settled.some(({ id }) => id === lead) ? undefined : lead;
 };
 
-/** The thread that a project is called as, which may have to be asked for; none once somebody has named the project. */
-export const namesakeOf = ({
-  project: { name, isNamed },
-  threads,
-  settled,
-  older,
-}: Pick<Entry, "project" | "threads" | "settled" | "older">): Thread.ThreadId | undefined => {
-  if (isNamed) {
-    return undefined;
-  }
-  const known = [...threads, ...settled];
-  const old = older?.namesake ?? undefined;
-  // One that is known has the title that it has now.
-  return known.find(({ title }) => title === name)?.id ?? (known.some(({ id }) => id === old) ? undefined : old);
-};
-
 /**
  * Those with threads. The last one a person wrote in goes first. What agents do moves nothing: a list that jumps as they
  * work is one nobody finds anything in. A search looks at settled ones too.

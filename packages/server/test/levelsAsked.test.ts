@@ -123,6 +123,28 @@ it.effect("asks once for what an agent types into one command, and again for ano
   }),
 );
 
+it.effect("asks again for an evicted command but keeps permission for one still in use", () =>
+  Effect.gen(function* () {
+    const { here, id } = yield* working("ask");
+    const active = into("1", yield* here.call);
+    const oldest = into("2", yield* here.call);
+    const others = yield* Effect.forEach(Array.from({ length: 1024 - 2 }), () =>
+      Effect.map(here.call, (call) => into("3", call)),
+    );
+    const call = { threadId: id, callId: yield* here.call };
+    const waiting = yield* Effect.forkChild(here.access.checkAll(call, [active, oldest, ...others]), {
+      startImmediately: true,
+    });
+    yield* here.answer((yield* here.asked(id))[0], { _tag: "Approved" });
+    yield* Fiber.join(waiting);
+
+    expect(yield* comesTo(here, id, active)).toBe("may");
+    yield* asking(here, id, into("4", yield* here.call), yes);
+    expect(yield* comesTo(here, id, active)).toBe("may");
+    expect((yield* asking(here, id, oldest)).came).toContain("declined");
+  }),
+);
+
 it.effect("asks on Ask for a credential that the person gave too", () =>
   Effect.gen(function* () {
     const { here, id } = yield* working("ask");

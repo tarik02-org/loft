@@ -12,6 +12,7 @@ import { hasFailed } from "../contract/Forge.ts";
 import type { Check, ItemRef } from "../contract/Forge.ts";
 import { fixCheck } from "../client/fixes.ts";
 import { CheckIcon, OF_FINGERS, PageLink } from "./presentation.tsx";
+import { CheckLog } from "./CheckLog.tsx";
 import { CHECK_WORDS } from "../client/words.ts";
 
 interface CheckRowProps {
@@ -98,9 +99,15 @@ export function CheckRow({ of, name, check, commit }: CheckRowProps) {
         )}
       </div>
       <Fold open={isLogShown}>
-        <pre className="mx-3 mb-2 max-h-96 overflow-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-xs select-text">
-          {log.error === null ? (log.data ?? "Loading…") : log.error.message}
-        </pre>
+        <div className="mx-3 mb-2">
+          {log.error === null && log.data !== undefined ? (
+            <CheckLog raw={log.data} failed={hasFailed(check)} name={check.name} />
+          ) : (
+            <pre className="overflow-auto rounded-lg border bg-code px-3 py-2 font-mono text-xs select-text">
+              {log.error?.message ?? "Loading…"}
+            </pre>
+          )}
+        </div>
       </Fold>
     </li>
   );

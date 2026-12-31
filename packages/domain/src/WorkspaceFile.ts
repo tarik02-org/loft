@@ -31,8 +31,8 @@ export const WorkspaceFile = Schema.Struct({
 });
 export type WorkspaceFile = typeof WorkspaceFile.Type;
 
-export const MAX_FILE_SIZE = 20 * 1024 * 1024;
-/** Of an attachment that a program reads at once. Larger ones are for the tools that take them a piece at a time. */
+export const MAX_FILE_SIZE = 100 * 1024 * 1024;
+/** Of a file that a program reads at once. Larger ones are for the tools that take them a piece at a time. */
 export const MAX_READ_SIZE = 50 * 1024 * 1024;
 export const MAX_TOTAL_SIZE = 200 * 1024 * 1024;
 export const MAX_FILES = 10_000;

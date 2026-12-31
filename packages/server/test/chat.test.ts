@@ -152,6 +152,35 @@ layer(
     ),
   );
 
+  it.effect("forwards a one-word direct message but cannot move it against project policy", () =>
+    onServer(
+      Effect.gen(function* () {
+        yield* link;
+        yield* quay.says(direct, "Так");
+        yield* answered(direct, "Так");
+        const { threadId, name } = yield* tiedAt(direct);
+        const { projectId } = yield* rested(threadId);
+        const message = (yield* heardIn(threadId)).find(({ text }) => text === "Так")?.via?.message;
+        yield* projectSays(projectId, ofTool("chat/hand_on", "never"));
+        const move = call("chat__hand_on", { place: name, message, title: "Harbour chart" });
+        const refused = resultOf(yield* say(threadId, move));
+        yield* projectSays(projectId);
+        expect(refused?.text).toContain("do not allow this (chat.hand-on");
+
+        const other = yield* thread();
+        // The demo call itself must not be a second match.
+        const tell = call("tell_thread", { thread: linkTo(other.id), message: "Look", forward: ["Так"], wait: false });
+        const result = resultOf(yield* say(threadId, tell.replace("Так", String.raw`\u0422ак`)));
+        expect(result?.isError).toBe(false);
+        const sent = yield* heardIn(other.id).pipe(
+          Effect.map((all) => all.find(({ from }) => from === "agent")),
+          waitForSome("the forwarded message"),
+        );
+        expect(sent.citations).toMatchObject([{ words: "Так", who: "person" }]);
+      }),
+    ),
+  );
+
   it.effect("writes into the person's own chat also in a turn that the agent of another thread began", () =>
     onServer(
       Effect.gen(function* () {

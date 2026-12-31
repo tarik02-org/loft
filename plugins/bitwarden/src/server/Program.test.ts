@@ -45,7 +45,7 @@ const withReleases = Effect.fnUntraced(function* (...answers: ReadonlyArray<Uint
     Effect.provideService(Folder, { path: Effect.succeed(folder) }),
     Effect.provideService(Addresses, { get: () => Effect.sync(() => set.address) }),
   );
-  return { fs, folder, asked, set, start };
+  return { fs, asked, set, start };
 });
 const services = Layer.merge(NodeServices.layer, Digest.layerWebCrypto);
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | Layer.Success<typeof services>>) =>
@@ -79,20 +79,6 @@ it.live("keeps nothing that is another program, says which address did not give 
       });
       yield* path;
       expect(asked.at(-1)).toBe(`https://mirror.example/bitwarden/${BELOW}`);
-    }),
-  ),
-);
-
-it.live("goes on with the program that an older Loft has got, and asks nobody", () =>
-  run(
-    Effect.gen(function* () {
-      const { fs, folder, asked, start } = yield* withReleases();
-      yield* fs.writeFileString(`${folder}/bw-${VERSION}`, PROGRAM, { mode: 0o755 });
-      const file = yield* (yield* start).path;
-      expect(yield* fs.readFileString(file)).toBe(PROGRAM);
-      expect((yield* fs.stat(file)).mode & 0o111).not.toBe(0);
-      expect(asked).toEqual([]);
-      expect(yield* fs.readDirectory(folder)).toEqual(["program"]);
     }),
   ),
 );
