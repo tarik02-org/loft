@@ -134,7 +134,7 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     place: Pick<HarnessPlace, "environment">,
     found: FoundHarness,
     question: (running: Query) => Promise<A>,
-    settings: Settings = {},
+    settings?: Settings,
   ) {
     const { options, end } = yield* seat(place, found, {}, () => {});
     const running = query({
@@ -145,8 +145,7 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
         settingSources: [],
         strictMcpConfig: true,
         persistSession: false,
-        settings,
-        settingsDelivery: "initialize",
+        ...(settings === undefined ? {} : { settings, settingsDelivery: "initialize" }),
       },
     });
     yield* Effect.addFinalizer(() =>
