@@ -10,7 +10,7 @@ import { LoftProvider } from "@loft/plugin/host/LoftProvider";
 import { Services } from "@loft/plugin/host/services";
 import { GoTo } from "@loft/plugin/client/GoTo";
 import { Message } from "@loft/plugin/client/Message";
-import { DialogPresence } from "@loft/ui/dialogs";
+import { DialogPresence, dialogLater } from "@loft/ui/dialogs";
 import { later } from "@loft/ui/later";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as Context from "effect/Context";
@@ -56,7 +56,9 @@ const ModelOptionRow = later(() =>
 );
 const TextOptionRow = later(() => import("#/components/plugins/TextOptionRow.tsx").then((part) => part.TextOptionRow));
 const PathField = later(() => import("#/components/folders/PathField.tsx").then((part) => part.PathField));
-const SendToThread = later(() => import("#/components/plugins/SendToThread.tsx").then((part) => part.SendToThread));
+const SendToThread = dialogLater(() =>
+  import("#/components/plugins/SendToThread.tsx").then((part) => part.SendToThread),
+);
 const ThreadField = later(() => import("#/components/plugins/ThreadField.tsx").then((part) => part.ThreadField));
 const MayAskFor = later(() => import("#/components/permissions/MayAskFor.tsx").then((part) => part.MayAskFor));
 const loadWork = () => import("#/components/plugins/WorkFields.tsx");

@@ -10,6 +10,7 @@ import { useNow } from "@loft/ui/useNow";
 import { useEffect, useRef } from "react";
 
 import { WhereList } from "#/components/projects/WhereList.tsx";
+import { threadTabId } from "#/dock/opening.ts";
 
 interface SendToThreadProps extends About {
   readonly onClose: () => void;
@@ -43,7 +44,7 @@ export function SendToThread({ mention, zones, onClose }: SendToThreadProps) {
           onPick={({ id }) => {
             const thread = threads.find((one) => one.id === id);
             if (thread !== undefined) {
-              addMention(thread, mention);
+              addMention(thread, threadTabId(thread.id), mention);
               afterClose.current = () => start(goTo.thread(thread.id));
               onClose();
             }

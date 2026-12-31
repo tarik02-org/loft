@@ -69,20 +69,8 @@ const told: Array<readonly [string, unknown]> = [];
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  const names = [
-    "draft",
-    "edit",
-    "own",
-    "review",
-    "reader",
-    "issue",
-    "checks",
-    "tickets",
-    "changes",
-    "planning",
-    "delivery",
-  ];
-  app = await openApp(names, (server) => {
+  const names = ["draft", "edit", "own", "review", "reader", "issue", "checks"];
+  app = await openApp([...names, "tickets", "changes", "planning", "delivery"], (server) => {
     server.answer("plugins.watch", () => [[coding]]);
     server.answerFor("coding", CodingRpcs, {
       hosts: () => [[forge]],
@@ -297,14 +285,25 @@ for (const [kind, from, label, to] of [
   });
 
   it(`adds the ${kind} to the chosen thread's draft without sending it`, async () => {
+    app.say(to, "idle", [user("Earlier"), agent("Answer")]);
     await app.open(to);
     await app.write("Look at this");
+    await app.press("Edit from here");
+    await app.until("editing", () => app.written() === "Earlier");
+    await app.write("Another thought");
+
     await openMenu("Send to thread…");
     await app.fill("Find a thread", to);
     await app.until("one match", () => allHere('[aria-label="Threads and projects"] [role=option]').length === 1);
     app.key("Enter");
     await app.comesTo(to);
+    await app.until("the reply draft", () => app.written().includes(label));
+
+    await app.press("Edit from here");
+    await app.until("the saved edit", () => app.written().includes("Another thought"));
+    await app.press("Cancel editing");
     await app.until("the mention", () => app.written().includes(label));
+
     const sent = () => app.server.asked("threads.send").find(({ threadId }) => threadId === to);
     expect(sent()).toBeUndefined();
     app.send();

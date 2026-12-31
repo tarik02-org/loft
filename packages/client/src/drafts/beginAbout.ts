@@ -10,7 +10,7 @@ import { draftAt } from "@loft/plugin/host/viewValues";
 
 import { MESSAGE, threadDraft } from "#/drafts/threadDrafts.ts";
 import { environmentsAtFirst } from "#/equipment/equipment.ts";
-import { draftIn, startOf, withWritten } from "#/message/drafts.ts";
+import { EDITING, draftIn, startOf, withWritten } from "#/message/drafts.ts";
 import type { MessageDraft, StartDraft } from "#/message/drafts.ts";
 import { changeMessage } from "#/message/messageDraft.ts";
 import type { knownNow } from "#/queries/together.ts";
@@ -51,10 +51,12 @@ export function beginAbout(
 const about = (mention: Mention): MessageDraft => ({ document: documentOf(`${renderMention(mention)} `), files: [] });
 
 /** Wait for the whole project view: the copy on the device has no drafts. */
-export function addMention({ id, projectId }: Thread, mention: Mention) {
+export function addMention({ id, projectId }: Thread, tab: string, mention: Mention) {
   withViews(
     projectId,
     (store) => {
+      // Show the reply without discarding the draft of a message being edited.
+      store.set({ tab, key: EDITING }, undefined);
       changeMessage({ store, name: draftIn(id) }, (written) => withWritten(written, about(mention)));
     },
     "whole",
