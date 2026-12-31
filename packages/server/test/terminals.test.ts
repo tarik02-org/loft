@@ -751,9 +751,9 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("termi
     }),
   );
 
-  it.effect("openAlone wakes an asleep sandbox, resumes the same shell, and closeAlone forgets it", () =>
+  it.effect("openAlone wakes an asleep sandbox, resumes the same shell, and closeAlone refuses while asleep", () =>
     Effect.gen(function* () {
-      const of = yield* folders();
+      const of = yield* folders(KEEPS_ALL);
       yield* bringProvider(of);
       const [terminals, machines] = [yield* Terminals, yield* Machines];
       const { box } = yield* awake(of);
@@ -765,6 +765,14 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("termi
       expect((yield* machine(box.id))?.state).toBe("hot");
       expect(yield* terminals.own(first)).toEqual({ state: "running", exitCode: null });
       expect(yield* Effect.flip(terminals.get(first))).toMatchObject({ _tag: "NotFound" });
+      // Putting a program-keeping sandbox to sleep must prevent closeAlone from silently dropping the row.
+      yield* machines.update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      expect(yield* Effect.flip(terminals.closeAlone(box.id))).toMatchObject({ _tag: "EnvironmentUnavailable" });
+      expect(yield* terminals.own(first)).toEqual({ state: "running", exitCode: null });
+      // Once awake again, closeAlone kills and forgets it.
+      yield* machines.update(box.id, { wanted: "hot" });
+      yield* arrived(box.id, "hot");
       yield* terminals.closeAlone(box.id);
       expect([yield* terminals.own(first), yield* terminals.text(first)]).toEqual([undefined, ""]);
     }).pipe(inTerminals),

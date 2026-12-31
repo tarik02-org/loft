@@ -16,6 +16,7 @@ import { connection, useIsAway } from "@loft/client/connection/connection";
 import { showFolders } from "@loft/client/queries/lastLists";
 import { knownNow } from "@loft/client/queries/together";
 import { useSavedLayout } from "@loft/client/queries/projects";
+import { useOpenShell } from "@loft/client/queries/terminals";
 import { useFork } from "@loft/plugin/client/effects";
 import { AddTab } from "#/components/addTab/AddTab.tsx";
 import { DockCommands } from "#/components/commands/DockCommands.tsx";
@@ -29,7 +30,7 @@ import { useIsPhone } from "@loft/ui/useIsPhone";
 import { PluginCompanions } from "#/components/plugins/PluginCompanions.tsx";
 import { TabHeaderEnd } from "#/components/dock/tabHeader.tsx";
 import { useSlidingTabs } from "#/components/dock/useSlidingTabs.ts";
-import { closeMoved, showThread } from "#/dock/opening.ts";
+import { closeMoved, showTerminal, showThread } from "#/dock/opening.ts";
 import { useVisible } from "#/dock/panel.ts";
 import { makeArrangement } from "#/dock/Arrangement.ts";
 import type { Arrangement } from "#/dock/Arrangement.ts";
@@ -267,7 +268,25 @@ function ArrangedDock({
       arranged.current = saved;
     },
   });
-  useAddress(dock, { project, threadId, draft, file, terminal });
+  const openShell = useOpenShell(project.id);
+  useAddress(dock, {
+    project,
+    threadId,
+    draft,
+    file,
+    terminal,
+    onOpenTerminal: (arrangement, environmentId) => {
+      openShell.mutate(
+        { environmentId },
+        {
+          failed: "Couldn't open the terminal",
+          onSuccess: (opened) => {
+            showTerminal(arrangement, opened);
+          },
+        },
+      );
+    },
+  });
   const isBringing = useBringOfProject(project.id);
   useThreadTabs(isBringing ? undefined : dock, project.id, threadId);
   useClosedShells(dock, project.id);

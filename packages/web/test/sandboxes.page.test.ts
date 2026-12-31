@@ -394,4 +394,10 @@ it("offers Terminal in the menu for awake and asleep sandboxes, and hides it for
   await app.until("menu for node-5e", () => menuEntries().some((one) => one.includes("Wake up")));
   expect(menuEntries().some((one) => one.startsWith("Terminal"))).toBe(false);
   await closeMenu();
+
+  // Visiting an archived sandbox's terminal URL directly does not open or restore it.
+  const openedBefore = app.server.asked("terminals.openAlone").length;
+  goTo("/sandboxes/id-node-5e/terminal");
+  await app.sees("Back to sandboxes");
+  expect(app.server.asked("terminals.openAlone").length).toBe(openedBefore);
 });

@@ -1,4 +1,3 @@
-import { useOpenShell } from "@loft/client/queries/terminals";
 import { knownNow } from "@loft/client/queries/together";
 import type { EnvironmentId } from "@loft/domain/Environment";
 import { parseFileId } from "@loft/domain/FilePlace";
@@ -16,7 +15,7 @@ import { askTabs, cameByHistory, goOn } from "#/components/frame/steps.ts";
 import { stepsWithin } from "#/components/phone/wayBack.ts";
 import { bringBack, canBeShown, frontOf, isOther, isStep } from "#/dock/front.ts";
 import type { Shown } from "#/dock/front.ts";
-import { showAgain, showDraft, showFileOrFolder, showTerminal, showThread, threadTabId } from "#/dock/opening.ts";
+import { showAgain, showDraft, showFileOrFolder, showThread, threadTabId } from "#/dock/opening.ts";
 import type { Arrangement } from "#/dock/Arrangement.ts";
 import { decodeDraftTab, decodeThreadTab } from "@loft/client/tabs/tabParams";
 import { onDockChange } from "#/dock/useDock.ts";
@@ -36,8 +35,15 @@ export interface Addressed {
   readonly terminal?: EnvironmentId | undefined;
 }
 
+interface AddressHandlers {
+  readonly onOpenTerminal?: (arrangement: Arrangement, environmentId: EnvironmentId) => void;
+}
+
 /** Shows what the address names, and names in the address what is shown. */
-export function useAddress(dock: Arrangement | undefined, { project, threadId, draft, file, terminal }: Addressed) {
+export function useAddress(
+  dock: Arrangement | undefined,
+  { project, threadId, draft, file, terminal, onOpenTerminal }: Addressed & AddressHandlers,
+) {
   const navigate = useNavigate();
   const router = useRouter();
   const isHere = useIsHere();
@@ -102,18 +108,9 @@ export function useAddress(dock: Arrangement | undefined, { project, threadId, d
       nameProject();
     }
   }, [dock, projectId, file, isHere]);
-  const openShell = useOpenShell(projectId);
   const openingTerminal = useRef<EnvironmentId>(undefined);
   const openTerminalIn = useEffectEvent((arrangement: Arrangement, environmentId: EnvironmentId) => {
-    openShell.mutate(
-      { environmentId },
-      {
-        failed: "Couldn't open the terminal",
-        onSuccess: (opened) => {
-          showTerminal(arrangement, opened);
-        },
-      },
-    );
+    onOpenTerminal?.(arrangement, environmentId);
   });
   useEffect(() => {
     if (terminal === undefined) {
@@ -126,7 +123,7 @@ export function useAddress(dock: Arrangement | undefined, { project, threadId, d
       nameProject();
       openTerminalIn(dock, terminal);
     }
-  }, [dock, projectId, terminal, isHere]);
+  }, [dock, terminal, isHere]);
   /** The tab that a place in the history is of, where it is of this project; nothing where it does not say. */
   const tabAt = ({ pathname, state }: Pick<typeof history.location, "pathname" | "state">): string | undefined => {
     const named = knownNow().threads.find(({ id }) => pathname === UrlPath.make`/threads/${id}`);

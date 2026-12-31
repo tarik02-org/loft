@@ -48,14 +48,6 @@ export const useOpenShell = (projectId: Project.ProjectId) =>
     reads: [KEYS.shells],
   });
 
-export const useOpenProjectShell = () =>
-  useChange(
-    (terminal: { readonly projectId: Project.ProjectId } & Terminal.OpenTerminal) => loft["terminals.open"](terminal),
-    {
-      reads: [KEYS.shells],
-    },
-  );
-
 export const useOpenAloneShell = () =>
   useChange((environmentId: EnvironmentId) => loft["terminals.openAlone"]({ environmentId }), { reads: [] });
 

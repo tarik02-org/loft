@@ -1,4 +1,4 @@
-import { machineState } from "@loft/client/equipment/machines";
+import { describeMachine, machineState, waysWith } from "@loft/client/equipment/machines";
 import { useEnvironments, useMachines } from "@loft/client/queries/lists";
 import { useCloseAloneShell, useOpenAloneShell } from "@loft/client/queries/terminals";
 import type { EnvironmentId } from "@loft/domain/Environment";
@@ -7,11 +7,12 @@ import { Button } from "@loft/ui/button";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { Failed } from "@loft/ui/notes";
 import { besideButtons } from "@loft/ui/titleBar";
+import { useNow } from "@loft/ui/useNow";
 import { Waiting } from "@loft/ui/Waiting";
 import { useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import { ArrowLeftIcon, RotateCwIcon, SquareTerminalIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AsleepNotice } from "#/components/environments/EnvironmentState.tsx";
 import { Missing } from "#/components/frame/PageTrouble.tsx";
@@ -30,29 +31,31 @@ export function SandboxTerminalPage({ environmentId }: SandboxTerminalPageProps)
   const environment = useEnvironments().find(({ id }) => id === environmentId);
   const machine = useMachines().find((one) => one.environmentId === environmentId);
   const navigate = useNavigate();
+  const now = useNow();
   const open = useOpenAloneShell();
   const close = useCloseAloneShell();
   const [hasEnded, setHasEnded] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const started = useRef<EnvironmentId>(undefined);
-  const start = () => {
+  const canOpen = environment !== undefined && (machine === undefined || waysWith(machine, now).canTerminal);
+  const start = useEffectEvent(() => {
     setHasEnded(false);
     open.mutate(environmentId, { failed: SHOWN_HERE });
-  };
+  });
   useEffect(() => {
-    if (environment === undefined || started.current === environmentId) {
+    if (!canOpen || started.current === environmentId) {
       return;
     }
     started.current = environmentId;
-    open.mutate(environmentId, { failed: SHOWN_HERE });
-  }, [environment, environmentId]);
+    start();
+  }, [canOpen, environmentId]);
   if (environment === undefined) {
     return <Missing />;
   }
   const terminalId = open.data;
   const moving = machine === undefined ? undefined : machineState(machine);
-  const goBack = () => {
-    void navigate({ to: "/sandboxes" });
+  const goBack = (replace = false) => {
+    void navigate({ to: "/sandboxes", replace });
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -65,7 +68,9 @@ export function SandboxTerminalPage({ environmentId }: SandboxTerminalPageProps)
           variant="ghost-muted"
           aria-label="Back to sandboxes"
           className="max-md:hidden"
-          onClick={goBack}
+          onClick={() => {
+            goBack();
+          }}
         >
           <ArrowLeftIcon />
         </Button>
@@ -110,6 +115,20 @@ export function SandboxTerminalPage({ environmentId }: SandboxTerminalPageProps)
               Try again
             </Button>
           </div>
+        ) : !canOpen && machine !== undefined ? (
+          <div className="m-auto grid justify-items-center gap-3 text-center">
+            <p className="text-sm text-muted-foreground">
+              {describeMachine(machine, now) || `${environment.name} is ${machineState(machine).word.toLowerCase()}.`}
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                goBack(true);
+              }}
+            >
+              Back to sandboxes
+            </Button>
+          </div>
         ) : (
           <div className="m-auto grid justify-items-center gap-2">
             <Waiting />
@@ -125,7 +144,7 @@ export function SandboxTerminalPage({ environmentId }: SandboxTerminalPageProps)
             action="End"
             onConfirm={() =>
               Effect.map(close.run(environmentId), () => {
-                goBack();
+                goBack(true);
               })
             }
             onClose={() => {

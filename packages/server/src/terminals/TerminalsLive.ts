@@ -206,8 +206,16 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       return id;
     }, orDieAway),
     closeAlone: Effect.fn("Terminals.closeAlone")(function* (environmentId) {
-      yield* closeOwn(yield* aloneOf(environmentId));
-    }),
+      const id = yield* aloneOf(environmentId);
+      const row = yield* ownRow(id);
+      if (row === undefined) {
+        return;
+      }
+      if (row.state === "running") {
+        yield* following.kill(id);
+      }
+      yield* forget(id);
+    }, orDieAway),
     openOwn: Effect.fn("Terminals.openOwn")(function* ({ id, title, command, environment }) {
       const plain = { shell: null, readsInput: true, cwd: null, sealed: null, isLog: false };
       const ofNobody = { projectId: null, threadId: null, callId: null };

@@ -104,7 +104,9 @@ export class Terminals extends Context.Service<
       environment: Environment.Environment,
     ) => Effect.Effect<Terminal.TerminalId, Environment.EnvironmentUnavailable | NoShell>;
     /** Ends the shell opened alone in an environment, and forgets what was printed there. */
-    readonly closeAlone: (environmentId: Environment.EnvironmentId) => Effect.Effect<void>;
+    readonly closeAlone: (
+      environmentId: Environment.EnvironmentId,
+    ) => Effect.Effect<void, Environment.EnvironmentUnavailable>;
     /** No agent and no project has it, and only who opened it closes it. */
     readonly openOwn: (program: OwnProgram) => Effect.Effect<void, Environment.EnvironmentUnavailable>;
     /** How that does; nothing for one that is not there. */

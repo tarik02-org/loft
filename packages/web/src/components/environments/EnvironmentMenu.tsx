@@ -2,7 +2,6 @@ import { canUpdate, describeMachine, isAwake, linksGo, machineState, waysWith } 
 import { useLinksTo } from "@loft/client/queries/files";
 import { useRemoveMachine, useSleepTimes, useUpdateMachine } from "@loft/client/queries/machines";
 import { useEnvironmentProviders, useEnvironments, useProjects } from "@loft/client/queries/lists";
-import { useOpenProjectShell } from "@loft/client/queries/terminals";
 import { useEnvironment, useTemplateUpdate } from "@loft/client/queries/together";
 import { snoozeOptions } from "@loft/client/waking/snooze";
 import type { Machine, UpdateMachine } from "@loft/domain/Machine";
@@ -28,38 +27,30 @@ import {
 import { useContext, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { DockContext, ProjectContext } from "#/components/dock/DockContext.tsx";
+import { ProjectContext } from "#/components/dock/DockContext.tsx";
 import { RenewDialog } from "#/components/environments/RenewDialog.tsx";
 import { SizeDialog } from "#/components/environments/SizeDialog.tsx";
-import { showTerminal } from "#/dock/opening.ts";
 
 /** Opens a terminal tab for a sandbox: inside its project's dock when it has one, or as a page of its own. */
 export function useOpenSandboxTerminal() {
-  const dock = useContext(DockContext);
   const project = useContext(ProjectContext);
   const projects = useProjects();
   const navigate = useNavigate();
-  const openShell = useOpenProjectShell();
   return (machine: Machine) => {
     const { environmentId, projectId } = machine;
-    if (
-      dock !== undefined &&
-      project !== undefined &&
-      (projectId === project.id || project.environmentIds.includes(environmentId))
-    ) {
-      openShell.mutate(
-        { projectId: project.id, environmentId },
-        {
-          failed: "Couldn't open the terminal",
-          onSuccess: (terminal) => {
-            showTerminal(dock, terminal);
-          },
-        },
-      );
-      return;
-    }
-    if (projectId !== null && projects.some(({ id }) => id === projectId)) {
-      void navigate({ to: "/projects/$projectId", params: { projectId }, search: { terminal: environmentId } });
+    // Always route through the persistent project dock so unmounting a transient menu (like EnvironmentNotices) cannot drop the opened tab.
+    const targetProjectId =
+      project !== undefined && (projectId === project.id || project.environmentIds.includes(environmentId))
+        ? project.id
+        : projectId !== null && projects.some(({ id }) => id === projectId)
+          ? projectId
+          : undefined;
+    if (targetProjectId !== undefined) {
+      void navigate({
+        to: "/projects/$projectId",
+        params: { projectId: targetProjectId },
+        search: { terminal: environmentId },
+      });
       return;
     }
     void navigate({ to: "/sandboxes/$environmentId/terminal", params: { environmentId } });

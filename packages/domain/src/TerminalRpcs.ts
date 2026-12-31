@@ -35,6 +35,7 @@ export class TerminalRpcs extends RpcGroup.make(
   /** Ends the shell opened alone in an environment, and forgets what was printed there. */
   Rpc.make("closeAlone", {
     payload: { environmentId: EnvironmentId },
+    error: EnvironmentUnavailable,
   }),
   /** Kills its program; one a person opened is forgotten too. */
   Rpc.make("close", {

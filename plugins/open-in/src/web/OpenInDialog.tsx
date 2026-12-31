@@ -13,6 +13,13 @@ import type { EditorId, Way } from "../client/editors.ts";
 import { keepWay, keptNow } from "./kept.ts";
 import { openAt } from "./openAt.ts";
 
+type ChoiceId = EditorId | "ssh";
+const CHOICES: ReadonlyArray<{ readonly id: ChoiceId; readonly name: string }> = [
+  ...EDITORS,
+  { id: "ssh", name: "SSH" },
+];
+const IS_WINDOWS = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
 type WayId = "loft" | Way["_tag"];
 const WAYS: ReadonlyArray<{ readonly id: WayId; readonly name: string }> = [
   { id: "loft", name: "loft ssh" },
@@ -38,12 +45,13 @@ export function OpenInDialog({ place, isOnlyKept = false, onClose }: OpenInDialo
   const { environment } = place;
   const kept = keptNow();
   const before = kept.ways[environment.id];
-  const [editor, setEditor] = useState<EditorId>(kept.editor ?? "vscode");
+  const [editor, setEditor] = useState<ChoiceId>(kept.editor ?? "vscode");
   const [wayId, setWayId] = useState<WayId>(() => firstWay(environment));
   const [host, setHost] = useState(() => (before?._tag === "Named" ? before.host : ""));
   const currentWay: Way | undefined =
     wayId === "loft" ? undefined : wayId === "Here" ? { _tag: "Here" } : { _tag: "Named", host };
-  const sshCommand = editor === "ssh" ? sshCommandOf(environment.name, currentWay) : undefined;
+  const sshCommand =
+    editor === "ssh" ? sshCommandOf(environment.name, currentWay, { isWindows: IS_WINDOWS }) : undefined;
   return (
     <FormDialog
       title={`Open ${environment.name} in an editor`}
@@ -57,21 +65,25 @@ export function OpenInDialog({ place, isOnlyKept = false, onClose }: OpenInDialo
             : wayId === "Here"
               ? { _tag: "Here" }
               : { _tag: "Named", host: text(form, "host") };
-        keepWay(editor, environment.id, way);
-        if (!isOnlyKept) {
-          if (editor === "ssh") {
-            const command = sshCommandOf(environment.name, way);
+        if (editor === "ssh") {
+          // Copying an SSH command keeps the saved GUI editor preference unchanged.
+          keepWay(kept.editor, environment.id, way);
+          if (!isOnlyKept) {
+            const command = sshCommandOf(environment.name, way, { isWindows: IS_WINDOWS });
             if (command !== undefined) {
               copyText(command);
             }
-          } else {
+          }
+        } else {
+          keepWay(editor, environment.id, way);
+          if (!isOnlyKept) {
             openAt(place, editor, way);
           }
         }
         return Effect.void;
       }}
     >
-      <OneOf label="Editor" options={EDITORS} value={editor} onChange={setEditor} />
+      <OneOf label="Editor" options={isOnlyKept ? EDITORS : CHOICES} value={editor} onChange={setEditor} />
       <OneOf label={`This computer reaches ${environment.name} by`} options={WAYS} value={wayId} onChange={setWayId} />
       {wayId === "Named" && (
         <Field
@@ -99,7 +111,7 @@ export function OpenInDialog({ place, isOnlyKept = false, onClose }: OpenInDialo
           label="Run once in a terminal on this computer"
           hint={
             editor === "ssh"
-              ? `Signs in on this computer. After that, ${sshCommandOf(environment.name, undefined)} works from any terminal.`
+              ? `Signs in on this computer. After that, ${sshCommandOf(environment.name, undefined, { isWindows: IS_WINDOWS })} works from any terminal.`
               : `The first command signs in. The second lets editors find ${hostOf(environment.name)} and your other environments.`
           }
         >

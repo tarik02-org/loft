@@ -111,7 +111,7 @@ it("asks once which editor, and how this computer reaches an environment, and op
     },
   });
 
-  // Choosing SSH shows the ready-to-run command for the chosen reachability and copies it.
+  // Choosing SSH shows the ready-to-run command for the chosen reachability, copies it, and keeps the saved editor.
   await menuOf("nimbus");
   await app.press("Open in another way…");
   await app.press("SSH");
@@ -121,13 +121,8 @@ it("asks once which editor, and how this computer reaches an environment, and op
   await app.press("Copy command");
   await app.until("the command copied", () => copied.at(-1) === "loft ssh nimbus");
 
-  await app.press("More for nimbus");
-  await app.until("the ssh menu entry", () => entries().includes("Copy SSH command"));
-  expect(entries().filter((entry) => entry === "Copy SSH command" || entry.startsWith("Open in"))).toEqual([
-    "Copy SSH command",
-    "Open in another way…",
-  ]);
-  await app.press("Copy SSH command");
-  await app.until("copied again from menu", () => copied.length === 2);
-  expect(copied).toEqual(["loft ssh nimbus", "loft ssh nimbus"]);
+  // Saved Zed preference stays intact, and nimbus now uses loft ssh again.
+  expect(await menuOf("nimbus")).toEqual(["Open in Zed", "Open in another way…"]);
+  await app.press("Open in Zed");
+  await app.until("Zed opens via loft ssh", () => went.at(-1) === "zed://ssh/nimbus.loft/work");
 });

@@ -45,9 +45,10 @@ it("begins a path of Windows with its drive", () => {
 });
 
 it("gives the ready-to-run ssh command for each reachability way", () => {
-  expect(address("ssh", undefined, FOLDER)).toBeUndefined();
   expect(sshCommandOf("nimbus", undefined)).toBe("loft ssh nimbus");
+  expect(sshCommandOf("nimbus", undefined, { isWindows: true })).toBe('& "$HOME\\.loft\\bin\\loft.exe" ssh nimbus');
   expect(sshCommandOf("nimbus", NAMED)).toBe("ssh mira@build-box");
+  expect(sshCommandOf("nimbus", NAMED, { isWindows: true })).toBe("ssh mira@build-box");
   expect(sshCommandOf("nimbus", { _tag: "Named", host: "  " })).toBeUndefined();
   expect(sshCommandOf("nimbus", HERE)).toBeUndefined();
 });
