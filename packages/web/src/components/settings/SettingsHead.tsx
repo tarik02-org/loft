@@ -1,12 +1,8 @@
-import { unheard } from "@loft/utils/answering";
+import { useNavigate } from "@tanstack/react-router";
+import { wasInProjectSettings } from "#/components/phone/wayBack.ts";
 import type { Project } from "@loft/domain/Project";
 import type { ReactNode } from "react";
-import {
-  useOpenProjectSettings,
-  ALL_SETTINGS,
-  SettingsLink,
-  useOpenSettings,
-} from "#/components/frame/SettingsLink.tsx";
+import { toProjectSettings, ALL_SETTINGS, SettingsLink, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useZones } from "@loft/client/queries/lists";
 import { Button } from "@loft/ui/button";
@@ -75,14 +71,8 @@ function Back({
   readonly to: Parameters<ReturnType<typeof useOpenSettings>>[0];
 }) {
   const openSettings = useOpenSettings();
-  const openProject = useOpenProjectSettings();
-  const goBack = useGoBack(() => {
-    if (project === undefined) {
-      openSettings(to);
-    } else {
-      unheard(openProject(project.id, to));
-    }
-  });
+  const navigate = useNavigate();
+  const goBack = useGoBack(() => openSettings(to));
   return (
     <Button
       size="icon"
@@ -90,7 +80,16 @@ function Back({
       aria-label="Back"
       className={cn("glass size-10 rounded-full border-edge bg-popover/(--glass-opacity)", NARROW.page)}
       onClick={() => {
-        if (!closeTop()) {
+        if (closeTop()) {
+          return;
+        }
+        if (project !== undefined && !wasInProjectSettings(project.id)) {
+          void navigate({
+            to: ".",
+            search: (search) => ({ ...search, ...toProjectSettings(project.id, to) }),
+            replace: true,
+          });
+        } else {
           goBack();
         }
       }}

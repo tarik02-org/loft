@@ -133,7 +133,7 @@ it("has the menu of a page that is held arrange them, also those that are hidden
   window.history.back();
 });
 
-it("has the threads of a project first, and its menu in a sheet", async () => {
+it("goes from a project’s Work link to its sections and shows its menu in a sheet", async () => {
   app.fork("tides");
   window.history.pushState(null, "", "/projects/project%20of%20tides/about");
   await app.until(
@@ -143,6 +143,14 @@ it("has the threads of a project first, and its menu in a sheet", async () => {
   // Nothing is inside of it, and its menu has what would put something there.
   await app.until("its parts", () => parts()[0] === "Threads");
   expect(parts()).not.toContain("Inside");
+  await app.touch("Back");
+  await app.until(
+    "the project's sections",
+    () =>
+      list()?.classList.contains("max-md:hidden") === false && list()?.textContent.includes("Where it works") === true,
+  );
+  await app.touch("General");
+  await app.until("the project's settings", () => parts().includes("Inside"));
   await app.touch("More for tides");
   await app.until(
     "the menu",
