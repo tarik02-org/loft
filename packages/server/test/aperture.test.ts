@@ -17,6 +17,7 @@ import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
+import { makeThreadPlugins } from "../src/agent/threadPlugins.ts";
 import { Connections } from "../src/credentials/Connections.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { Equipment } from "../src/equipment/Equipment.ts";
@@ -80,26 +81,41 @@ layer(LoftTest({ plugins: [aperturePlugin, app.plugin], clock: hastened("5 secon
   excludeTestServices: true,
   timeout: "1 minute",
 })((it) => {
-  it.effect("offers session tools to the next script and applies policies to their calls", () =>
+  it.effect("offers session tools on open and resume without changing instructions or bypassing policies", () =>
     Effect.gen(function* () {
-      const { id, projectId } = yield* working;
+      const { id, projectId, browsers } = yield* working;
       aperture.workshop.tools.push({
-        name: "pace",
-        inputSchema: { type: "object", properties: { pace: { type: "string" } }, required: ["pace"] },
+        name: "snapshot",
+        inputSchema: { type: "object", properties: { tab: { type: ["integer", "string"] } } },
       });
+      const { offer } = yield* makeThreadPlugins({ id, projectId, parent: null }, Effect.void);
+      const before = yield* offer;
       const script = call("codemode", {
-        code: `const signature = await api("aperture__pace");
-          return [/\\bpace\\b/.test(await api("aperture")), signature.includes("browser?"), signature.includes("pace:"), await tools.aperture__pace({pace:"fast"})]`,
+        code: `return [/\\bsnapshot\\b/.test(await api("aperture")), await tools.aperture__snapshot({tab:1})]`,
       });
-      const items = yield* say(id, `${call("aperture__open_browser", {})}\nthen ${script}`);
-      const answer = resultOf(
-        items.filter(({ content }) => content._tag === "ToolResult" && content.name === "codemode"),
-      );
-      expect(answer?.text).toBe('[true,true,true,"called pace"]');
-      yield* projectSays(projectId, ofTool("aperture/pace", "never"));
-      const refused = resultOf(yield* say(id, script));
-      expect(refused?.text).toContain("do not allow this");
-      expect(aperture.workshop.calls.filter((one) => one.startsWith("pace "))).toHaveLength(1);
+      const afterCall = Effect.fnUntraced(function* (tool: string) {
+        const items = yield* say(id, `${call(tool, {})}\nthen ${script}`);
+        return resultOf(items.filter(({ content }) => content._tag === "ToolResult" && content.name === "codemode"))
+          ?.text;
+      });
+      const browser = yield* browsers.create(projectId);
+      yield* browsers.suspend(browser.id);
+      expect(yield* afterCall("aperture__screenshot")).toBe('[true,"called snapshot"]');
+      const after = yield* offer;
+      expect(after.map((one) => one.instructions)).toEqual(before.map((one) => one.instructions));
+      const snapshot = after
+        .flatMap((one) => one.toolsets)
+        .filter((set) => set.isDeferred)
+        .flatMap((set) => set.tools)
+        .find((tool) => tool.name === "aperture__snapshot");
+      expect(snapshot?.parameters).toMatchObject({
+        properties: { browser: { type: "string" }, tab: { anyOf: [{ type: "integer" }, { type: "string" }] } },
+      });
+      yield* browsers.remove(browser.id);
+      expect(yield* afterCall("aperture__open_browser")).toBe('[true,"called snapshot"]');
+      yield* projectSays(projectId, ofTool("aperture/snapshot", "never"));
+      expect(resultOf(yield* say(id, script))?.text).toContain("do not allow this");
+      expect(aperture.workshop.calls.filter((one) => one.startsWith("snapshot "))).toHaveLength(2);
     }),
   );
 

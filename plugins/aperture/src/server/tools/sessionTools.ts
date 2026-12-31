@@ -1,5 +1,6 @@
 import * as Tool from "@loft/engine/Tool";
 import type { McpTool } from "@loft/mcp/McpContent";
+import { modelSchema } from "@loft/mcp/modelSchema";
 import { toolSlug } from "@loft/mcp/toolSlug";
 import { Caller } from "@loft/plugin/server/Caller";
 import * as PluginTool from "@loft/plugin/server/PluginTool";
@@ -52,15 +53,16 @@ export const makeSessionTools = Effect.fnUntraced(function* (own: ReadonlyArray<
   const tools = [...own, download];
   const taken = new Set(["tabs", ...tools.map(({ name }) => name)]);
   const proxy = (name: string, remote: McpTool): PluginTool.PluginTool => {
-    const fields = remote.inputSchema["properties"];
+    const { parameters, note, restore } = modelSchema(remote.inputSchema);
+    const fields = parameters["properties"];
     const { browser: connected, ...properties } = isObject(fields) ? fields : {};
     return {
       name,
-      description: remote.description || remote.title,
+      description: [remote.description || remote.title, note].filter(Boolean).join("\n\n"),
       rareFor: "Aperture session tools",
       category: remote.hints.isDestructive ? "dangerous" : "write",
       parameters: {
-        ...remote.inputSchema,
+        ...parameters,
         properties: {
           ...properties,
           ...(connected === undefined ? {} : { sessionBrowser: connected }),
@@ -78,7 +80,9 @@ export const makeSessionTools = Effect.fnUntraced(function* (own: ReadonlyArray<
           const output = yield* callTool(
             routes,
             remote.name,
-            connected !== undefined && sessionBrowser !== undefined ? { ...rest, browser: sessionBrowser } : input,
+            restore(
+              connected !== undefined && sessionBrowser !== undefined ? { ...rest, browser: sessionBrowser } : input,
+            ),
           );
           return { ...output, text: cut(output.text) };
         }).pipe(failing),

@@ -40,6 +40,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
   const sending = yield* makeSending(threadId);
   const plugins = yield* Plugins;
   const caller = Caller.of({ threadId, projectId, isSubagent: parent !== null });
+  const calling = Caller.of({ ...caller, refreshTools });
 
   const mustBeUsed = Effect.fnUntraced(function* (plugin: PluginId, name: string) {
     if (!(yield* plugins.isUsedIn(plugin, projectId))) {
@@ -75,7 +76,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
     });
     yield* mayRepeat ? Effect.void : yield* Tool.CallNeedsEnd;
     yield* calls.sent(id);
-    const output = yield* Effect.provideService(tool.run(input, { ...call, letter, refreshTools }), Caller, caller);
+    const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, calling);
     yield* sending.answered(call, Tool.outputOf(output).text);
     return output;
   });
@@ -145,7 +146,8 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
     return Effect.map(Effect.provideService(moreTools, Caller, caller), (more) => {
       if (!areSame(previous, more)) {
         previous = more;
-        last = offeredOf({ ...base, tools: [...base.tools, ...more] });
+        const { toolsets } = offeredOf({ ...base, tools: [...base.tools, ...more] });
+        last = { ...last, toolsets };
       }
       return last;
     });
