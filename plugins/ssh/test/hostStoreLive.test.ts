@@ -46,13 +46,22 @@ it.effect("goes on through the same hosts where each had only the one before it,
     const shelf = yield* add("shelf", gate);
     yield* add("lamp", shelf);
     yield* migrations["0003_Jumps"];
-    yield* migrations["0004_SingleJumpGone"];
-    const hosts = yield* Effect.flatMap(makeHostStore(), ({ all }) => all);
-    expect(Object.fromEntries(hosts.map(({ name, jumpIds }) => [name, jumpIds]))).toEqual({
+    const store = yield* makeHostStore();
+    const ways = Effect.map(store.all, (hosts) =>
+      Object.fromEntries(hosts.map(({ name, jumpIds }) => [name, jumpIds])),
+    );
+    expect(yield* ways).toEqual({
       nimbus: [],
       gate: [nimbus],
       shelf: [nimbus, gate],
       lamp: [nimbus, gate, shelf],
+    });
+    // Removing a host that older rows still reference through `hosts.jump_id` succeeds.
+    yield* store.remove(nimbus);
+    expect(yield* ways).toEqual({
+      gate: [],
+      shelf: [gate],
+      lamp: [gate, shelf],
     });
   }).pipe(Effect.provide(DatabaseTest)),
 );

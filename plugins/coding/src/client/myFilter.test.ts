@@ -14,5 +14,6 @@ it("fills missing defaults and requires lists for account and repository", () =>
     more: [],
     order: "updated",
   });
-  expect(Option.isNone(read({ account: "", repository: "https://forge.example acme/app" }))).toBe(true);
+  expect(Option.isNone(read({ account: "", repository: [] }))).toBe(true);
+  expect(Option.isNone(read({ account: [], repository: "https://forge.example acme/app" }))).toBe(true);
 });

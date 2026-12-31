@@ -15,9 +15,7 @@ import { brokenFor, shapeOf } from "./support/shape.ts";
  * What a migration took away or made stricter all the same, as `brokenFor` says it, and since which version of Loft
  * nothing reads or writes that any more. That version has to be out before the one with the migration.
  */
-const UNUSED_SINCE: Readonly<Record<string, string>> = {
-  "plugin_ssh.hosts.jump_id is gone": "0.1.0-nightly.20261231",
-};
+const UNUSED_SINCE: Readonly<Record<string, string>> = {};
 
 const ofPlugins = installedPlugins.flatMap(({ id, tables }) =>
   tables === undefined ? [] : [{ schema: schemaOf(id), migrations: tables.migrations }],

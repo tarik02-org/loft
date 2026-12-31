@@ -63,7 +63,6 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "ssh/0001_Tables": "e702e29f428d",
   "ssh/0002_Uploads": "e412495c4e2c",
   "ssh/0003_Jumps": "8c48138e09e7",
-  "ssh/0004_SingleJumpGone": "4874899579bc",
   "telegram/0001_Tables": "b5d97e216e60",
   "usage/0001_Tables": "aee6bfe0f4fd",
 };
