@@ -86,7 +86,7 @@ export const outsideRpcs = OutsideRpcs.middleware(Limited).toLayer(
       "threads.versions": ({ threadId }) => about(threadId, threads.versions(threadId)),
       "threads.send": Effect.fnUntraced(function* ({ threadId, message, newId }) {
         const text = yield* textOf(message);
-        yield* outside.tell(yield* Asking, threadId, text, newId);
+        yield* outside.tell(yield* Asking, threadId, text, { newId });
       }),
       "threads.start": Effect.fnUntraced(function* ({ place, message, ...choice }) {
         const text = yield* textOf(message);

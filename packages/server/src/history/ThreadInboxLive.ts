@@ -115,14 +115,18 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
         UPDATE thread_inbox SET delivered_at = ${yield* now}, message = NULL
         WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND held AND delivered_at IS NULL RETURNING id
       `;
-      const there =
-        taken.length > 0
-          ? []
-          : yield* sql`
-              SELECT 1 FROM thread_inbox
-              WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND message IS NOT NULL
-            `;
-      return taken.length > 0 ? "taken" : there.length > 0 ? "had" : undefined;
+      if (taken.length > 0) {
+        yield* sql`
+          UPDATE thread_inbox SET with_id = NULL, held = false
+          WHERE with_id = ${uuid(messageId)} AND delivered_at IS NULL AND message->>'wake' = 'false'
+        `;
+        return "taken";
+      }
+      const there = yield* sql`
+        SELECT 1 FROM thread_inbox
+        WHERE id = ${uuid(messageId)} AND thread_id = ${uuid(id)} AND message IS NOT NULL
+      `;
+      return there.length > 0 ? "had" : undefined;
     }),
     reword: Effect.fn("ThreadInbox.reword")(function* (id, key, text) {
       const reworded = yield* sql`
@@ -221,7 +225,8 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     throttled: (id) =>
       sql`
         SELECT id::text, ceiling, message->>'from' IS NOT DISTINCT FROM 'outside' AS "isFromOutside" FROM thread_inbox
-        WHERE thread_id = ${uuid(id)} AND delivered_at IS NULL AND throttled AND NOT held ORDER BY seq
+        WHERE thread_id = ${uuid(id)} AND delivered_at IS NULL AND throttled AND NOT held AND message->>'wake' IS DISTINCT FROM 'false'
+        ORDER BY seq
       `.pipe(asThrottled),
     part: Effect.fn("ThreadInbox.part")(function* (messageIds) {
       yield* sql`
@@ -238,6 +243,9 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
           WHERE id = ANY(${uuids(messageIds)}::text[]::uuid[])
         `;
       }
+    }),
+    attachNotes: Effect.fn("ThreadInbox.attachNotes")(function* (messageId, notes) {
+      yield* sql`UPDATE thread_inbox SET with_id = ${uuid(messageId)} WHERE id = ANY(${uuids(notes)}::text[]::uuid[])`;
     }),
     toldWith: (messageId) =>
       sql`SELECT id::text, message, ceiling FROM thread_inbox WHERE with_id = ${uuid(messageId)} ORDER BY seq`.pipe(

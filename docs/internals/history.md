@@ -85,6 +85,8 @@ In its own answer an agent quotes by a link, `[@…](loft:message/<thread>/<posi
 
 A message is no item before an engine has taken it. Until then it stands in `waiting` of `State`, which is read before the items: a message that is taken at that moment is told of twice, and never not at all. The app shows it once, by `sentAs`. What a page has sent itself it shows from the press on, until the server tells of it.
 
+With `tell_thread({ wake: false })`, an agent or an app over MCP leaves a message without asking for an answer. It stays in `thread_inbox` but never goes to the waker. It can steer a running turn or go with the next message under the same [access limits](access.md), in one submission (`with_id`). A note to a subagent has a `by` like any other note: without it the message would be a new task. `wait: true` and `continue: true` both need a wake.
+
 ## Projections
 
 Plugins can derive tables from items, such as the pull requests a thread has mentioned. `projections/ProjectionsLive.ts` feeds them in the background.

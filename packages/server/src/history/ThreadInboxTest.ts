@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { canWake } from "./throttled.ts";
 import { answeredKey, reportKey, ThreadInbox } from "./ThreadInbox.ts";
 import { change, idOf, scriptName, ThreadRows } from "./ThreadRowsTest.ts";
 import type { StoredInboxMessage, StoredThread } from "./ThreadRowsTest.ts";
@@ -115,6 +116,11 @@ export const ThreadInboxTest = Layer.unwrap(
             return "had";
           }
           inbox.set(messageId, { ...row, isDelivered: true, message: null });
+          change(
+            inbox,
+            (one) => one.withId === messageId && !one.isDelivered && !canWake(one.message),
+            () => ({ withId: null, isHeld: false }),
+          );
           return "taken";
         }),
       reword: (id, key, text) =>
@@ -186,7 +192,7 @@ export const ThreadInboxTest = Layer.unwrap(
       throttled: (id) =>
         Effect.sync(() =>
           waiting(id)
-            .filter(({ isThrottled, isHeld }) => isThrottled && !isHeld)
+            .filter(({ isThrottled, isHeld, message }) => isThrottled && !isHeld && canWake(message))
             .map(({ id: messageId, ceiling, message }) => ({
               id: messageId,
               ceiling,
@@ -204,6 +210,7 @@ export const ThreadInboxTest = Layer.unwrap(
           withId: id === ids[0] ? null : (ids[0] ?? null),
           wokeAt: id === ids[0] ? at : null,
         })),
+      attachNotes: (messageId, notes) => set(isAmong(notes), () => ({ withId: messageId })),
       toldWith: (messageId) =>
         Effect.sync(() =>
           those(({ withId }) => withId === messageId).flatMap(({ id, message, ceiling }) =>

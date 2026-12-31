@@ -28,6 +28,8 @@ Up to five threads and projects that one agent started work at the same time. Wh
 
 With your next message, an agent hears what you did meanwhile with what it started: a pull request you merged or closed, a project you settled or deleted. That doesn't wake it. The same goes for pull requests and issues that were mentioned in its thread.
 
+An agent can leave a message without waking another thread or waiting for an answer. The other agent reads it as it works, or the next time it goes to work.
+
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
 ## Time

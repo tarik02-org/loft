@@ -380,14 +380,23 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
         );
       }),
 
-    tell: Effect.fn("Outside.tell")(function* (who, id, text, newId) {
+    tell: Effect.fn("Outside.tell")(function* (who, id, text, options) {
+      const { newId, wake = true } = options ?? {};
       yield* mustBeShort(text);
       yield* mustAct(who, (yield* threadOf(who, id)).projectId);
-      // For the turn that goes on there. If there is none, it is woken as soon as that may be.
-      const wake = Effect.andThen(runner.wake(id), events.publish({ _tag: "Wakes" }));
       // Whoever wrote may be gone once it is stored, and it is answered all the same.
       const named = newId === undefined ? {} : { key: `outside:${who.id}:${newId}` };
-      yield* Effect.uninterruptible(Effect.andThen(threads.tell(id, { by: { access: who }, text, ...named }), wake));
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const signal = yield* threads.tell(id, { by: { access: who }, text, wake, ...named });
+          if (signal) {
+            yield* runner.wake(id);
+          }
+          if (wake) {
+            yield* events.publish({ _tag: "Wakes" });
+          }
+        }),
+      );
     }),
     start: Effect.fn("Outside.start")(function* (who, { projectId, text, title, newId, ...choice }) {
       yield* mustBegin(who, projectId, text);

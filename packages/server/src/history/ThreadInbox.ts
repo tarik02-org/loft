@@ -170,6 +170,8 @@ export class ThreadInbox extends Context.Service<
     readonly part: (messageIds: ReadonlyArray<string>) => Stored<void>;
     /** Lets them begin a turn together, told as one with the first. The time is in milliseconds since the epoch. */
     readonly release: (messageIds: ReadonlyArray<string>, at: number) => Stored<void>;
+    /** Gives the engine these notes with the message instead of a turn for each note. */
+    readonly attachNotes: (messageId: string, notes: ReadonlyArray<string>) => Stored<void>;
     /** Those that are told with a message, and are no messages of their own to an engine. */
     readonly toldWith: (
       messageId: string,

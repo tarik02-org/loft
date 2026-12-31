@@ -151,7 +151,7 @@ export const makeWaitingStore = Effect.fn("makeWaitingStore")(function* () {
       (
         SELECT json_build_object('count', count(*)::int, 'since', ${millisOf(sql, sql`min(w.created_at)`)}) FROM (
           SELECT i.created_at FROM thread_inbox i
-          WHERE i.thread_id = o.id AND i.delivered_at IS NULL AND NOT i.held
+          WHERE i.thread_id = o.id AND i.delivered_at IS NULL AND NOT i.held AND message->>'wake' IS DISTINCT FROM 'false'
           UNION ALL
           SELECT h.created_at FROM thread_wakes h WHERE h.thread_id = o.id AND h.told_at IS NULL AND NOT h.held
         ) w
