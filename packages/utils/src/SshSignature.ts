@@ -9,6 +9,8 @@ import * as Base64 from "effect/encoding/Base64";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as ChildProcessUtils from "./ChildProcessUtils.ts";
+
 // Signatures of files as `ssh-keygen -Y sign` makes them (PROTOCOL.sshsig of OpenSSH), with keys of Ed25519 alone. All but
 // the key and the signature itself is known before, so nothing is parsed: these two are taken from their places, and what
 // `ssh-keygen` would have written with them has to be what is there.
@@ -84,22 +86,17 @@ export class NotSigned extends Schema.TaggedError<NotSigned>()("NotSigned", { de
 export const sign = Effect.fn("SshSignature.sign")(
   function* (bytes: Uint8Array, { key, namespace }: { readonly key: string; readonly namespace: string }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const running = yield* spawner.spawn(
-      ChildProcess.make("ssh-keygen", ["-Y", "sign", "-f", key, "-n", namespace], {
-        extendEnv: true,
-        stdin: Stream.make(bytes),
-      }),
-    );
-    const [signature, said, exitCode] = yield* Effect.all(
-      [
-        Stream.mkString(Stream.decodeText(running.stdout)),
-        Stream.mkString(Stream.decodeText(running.stderr)),
-        running.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
+    const command = ChildProcess.make("ssh-keygen", ["-Y", "sign", "-f", key, "-n", namespace], {
+      extendEnv: true,
+      stdin: Stream.make(bytes),
+    });
+    const {
+      stdout: signature,
+      stderr,
+      exitCode,
+    } = yield* spawner.spawn(command).pipe(ChildProcessUtils.collectOutputs);
     if (exitCode !== 0) {
-      return yield* new NotSigned({ detail: said.trim() });
+      return yield* new NotSigned({ detail: stderr.trim() });
     }
     // Loft reads only one kind, and it is better known here than at who gets it.
     const by = yield* signer(bytes, signature, namespace);

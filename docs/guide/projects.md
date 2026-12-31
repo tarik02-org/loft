@@ -6,7 +6,7 @@ A project keeps related work together: threads, files, tabs, environments and se
 
 You rarely have to. A new thread has files and settings of its own, and is only called a thread. Begin a second one beside it, and the two are a project, which shares them. To begin work with its own files inside a project, use **In …** under the message: choose one, or type a new name. It's then a row below that project.
 
-**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project in it…** in a project's menu. Give it a name, and its page opens: set its instructions, folders and equipment there before the first thread.
+**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project in it…** in a project's menu. Give it a name, and its settings open. You can set instructions, folders and equipment before the first thread.
 
 **A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
 
@@ -16,13 +16,21 @@ You rarely have to. A new thread has files and settings of its own, and is only 
 
 ## Settings and instructions
 
-Open the **project page** from its menu. The settings there count for the project and all projects inside it. Its name, folders and environments are its own. **Credentials** lists [those of the project](keychain.md#for-one-project), and those it gets from above.
+Choose **Project settings** under the folder before the first tab, or in the project's menu. On a phone, tap the thread title first. The settings open over your tabs. Search them, or choose a page:
+
+- **General**: name, zone, where the project belongs, projects inside it and when threads settle.
+- **Where it works**: environments, folders, repositories and [credentials](keychain.md#for-one-project).
+- **Agents**: instructions, models, equipment and Glance.
+- **Permissions**: permission level, rules and approver instructions.
+- **Work**: threads, events and what plugins add, such as automations and memory.
+
+The settings count for the project and all projects inside it. Its name, folders and environments are its own.
 
 Settings come from the widest place to the narrowest: everywhere, the zone, each parent, the project, the thread. The narrowest one wins. **Instructions** for agents add up instead. Each value says where it comes from.
 
 ## Folders
 
-Choose which folders a project works in, under the message, in **Files** or on the project page. A project can have several, on several environments.
+Choose which folders a project works in, under the message, in **Files** or in **Project settings → Where it works**. A project can have several, on several environments.
 
 - Commands start in the **default folder**, and [Changes](code.md#changes) shows what is different in each checkout.
 - Agents may add a folder for their work, but don't remove yours.

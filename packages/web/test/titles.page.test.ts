@@ -76,7 +76,7 @@ it("is not on a project of several threads, which has a name of its own", async 
   app.fork("tides");
   await app.until("a project", () => row("tides")?.querySelector("[aria-label=Project]") !== null);
   await openMenu("tides");
-  expect(entries()).toContain("Project page");
+  expect(entries()).toContain("Project settings");
   expect(entries()).not.toContain("Regenerate title");
   app.key("Escape", { on: document.querySelector("[role=menu]") });
 });

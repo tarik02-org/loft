@@ -48,7 +48,7 @@ const OWN = {
   "zone.next": { title: "Go to the next zone", group: PROJECTS, keys: ["Mod+Alt+Z"], repeats: true },
   "project.new": { title: "New project…", group: PROJECTS, keys: [] },
   "project.newInside": { title: "New project inside…", group: PROJECTS, keys: [] },
-  "project.open": { title: "Project page", group: PROJECTS, keys: [] },
+  "project.open": { title: "Project settings", group: PROJECTS, keys: [] },
   "project.rename": { title: "Rename…", group: PROJECTS, keys: [] },
   "project.move": { title: "Move into a project…", group: PROJECTS, keys: [] },
   "composer.focus": { title: "Go to the message field", group: MESSAGES, keys: ["Mod+I"] },

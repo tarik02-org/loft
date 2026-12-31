@@ -46,7 +46,14 @@ export function useAddress(dock: Arrangement | undefined, { project, threadId, d
    * then, as those that were saved have just come, must not take them back.
    */
   const isLeft = (): boolean => {
-    const { pathname } = history.location;
+    const { pathname, search } = history.location;
+    const query = new URLSearchParams(search);
+    if (
+      query.has("projectSettings") ||
+      (pathname === UrlPath.make`/projects/${projectId}` && (query.get("view") === "settings" || query.has("row")))
+    ) {
+      return true;
+    }
     const named = knownNow().threads.find(({ id }) => pathname === UrlPath.make`/threads/${id}`);
     return named === undefined
       ? // One that this device does not know may only have begun in a tab here.

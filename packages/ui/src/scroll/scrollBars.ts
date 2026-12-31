@@ -9,7 +9,7 @@ import type { Scrolled } from "#/scroll/thumb.ts";
 // A bar stands in the layer that what it scrolls is in, so whatever covers that covers it too. A layer is what has
 // `isolate`: each popup and dialog, and each tab of the dock. All else is in that of the page.
 
-/** As `theme.css` says it, which takes the browser's own away: a finger scrolls without a bar, and has the system's. */
+/** As in the app's `styles.css`: a finger scrolls with the system's bars. */
 const OURS = "(hover: hover) and (pointer: fine) and (forced-colors: none)";
 /** From the edges of what scrolls. */
 const ROOM = 2;

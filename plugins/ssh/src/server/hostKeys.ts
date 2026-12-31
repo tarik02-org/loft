@@ -1,9 +1,9 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -36,20 +36,16 @@ export const makeHostKeys = Effect.fn("makeHostKeys")(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { folder, name } = yield* ways.prepare(id, hops, { isLasting: true });
       const options = ["StrictHostKeyChecking=accept-new", "PreferredAuthentications=none", "BatchMode=yes"];
-      const child = yield* spawner.spawn(
-        ChildProcess.make(
-          "ssh",
-          ["-F", `${folder}/${FILES.config}`, ...options.flatMap((option) => ["-o", option]), name, "true"],
-          {
-            env: environmentOf(folder),
-            extendEnv: true,
-            stdin: "ignore",
-          },
-        ),
+      const command = ChildProcess.make(
+        "ssh",
+        ["-F", `${folder}/${FILES.config}`, ...options.flatMap((option) => ["-o", option]), name, "true"],
+        {
+          env: environmentOf(folder),
+          extendEnv: true,
+          stdin: "ignore",
+        },
       );
-      const [said] = yield* Effect.all([Stream.mkString(Stream.decodeText(child.all)), child.exitCode], {
-        concurrency: 2,
-      });
+      const { all: said } = yield* spawner.spawn(command).pipe(ChildProcessUtils.collectAll);
       const known = yield* fs.readFileString(`${folder}/${FILES.known}`);
       return { said, key: keyIn(known, name) };
     }).pipe(

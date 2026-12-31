@@ -71,3 +71,25 @@ it("opens a thread beside the first one, then moves that same tab back among the
   await app.until("one group again", () => allHere("main .dv-content-container").length === 1);
   expect(app.tabs()).toEqual(["tides", "swell"]);
 });
+
+it("opens project settings over the same tabs and finds a row on another page", async () => {
+  const tabs = app.tabs();
+  const path = window.location.pathname;
+  head()?.click();
+  await app.until("the list", () => row() !== undefined);
+  await app.press("Project settings");
+  await app.until("project settings", () => oneHere("[role=dialog] [aria-label=Name]") !== null);
+  await app.fill("Search settings", "Instructions");
+  await app.until("agents", () => oneHere("[role=option]") !== null);
+  oneHere("[role=option]")?.click();
+  await app.until(
+    "the instructions",
+    () =>
+      window.location.search.includes("instructions") &&
+      oneHere("[role=dialog] textarea[aria-label=Instructions]") !== null,
+  );
+  await app.press("Close settings");
+  await app.until("back to the thread", () => oneHere("[role=dialog]") === null);
+  expect(window.location.pathname).toBe(path);
+  expect(app.tabs()).toEqual(tabs);
+});
