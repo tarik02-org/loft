@@ -29,22 +29,28 @@ export const makeHiding = (maskOf: MaskOf) => {
       : value;
   };
   const all = (value: Schema.Json) => (secrets.size === 0 ? value : json(value));
+  const add = (secret: string): boolean => {
+    if (secret === "" || secrets.has(secret)) {
+      return false;
+    }
+    secrets.add(secret);
+    text = maskOf([...secrets]);
+    return true;
+  };
   return {
+    /** Hides this secret from now on, and answers whether it was not hidden before. */
+    add,
     /** Hides those of these calls too from now on, and answers whether there are any that were not hidden before. */
     learn: (calls: ReadonlyArray<MadeCall>): boolean => {
-      const before = secrets.size;
+      let isNew = false;
       for (const call of calls) {
         const { name, input } = calledIn(call);
         const secret = secretIn(name, input);
-        if (secret !== undefined) {
-          secrets.add(secret);
+        if (secret !== undefined && add(secret)) {
+          isNew = true;
         }
       }
-      if (secrets.size === before) {
-        return false;
-      }
-      text = maskOf([...secrets]);
-      return true;
+      return isNew;
     },
     isOn: (): boolean => secrets.size > 0,
     text: (said: string): string => text(said),

@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { isSecretHandle } from "./SecretHandle.ts";
 import { TypedStep } from "./TypedStep.ts";
 
 // What Loft's own tools are called, and what others read in calls of them: to find what was worked on, to search, and to
@@ -167,7 +168,7 @@ export const isHidden = (text: string): boolean => /^\**$/.test(text);
 
 /** The argument of `save_credential` that is a secret. Whatever keeps or shows a call has stars in its place. */
 export const SECRET_ARGUMENT = "secret";
-/** The secret that a call hands over to be kept; nothing for any other call. */
+/** The secret that a call hands over to be kept; nothing for any other call, or for an opaque handle. */
 export const secretIn = (name: string, given: unknown): string | undefined => {
   const secret =
     name === ("save_credential" satisfies OwnTool) &&
@@ -176,5 +177,5 @@ export const secretIn = (name: string, given: unknown): string | undefined => {
     SECRET_ARGUMENT in given
       ? given[SECRET_ARGUMENT]
       : undefined;
-  return typeof secret === "string" && !isHidden(secret) ? secret : undefined;
+  return typeof secret === "string" && !isHidden(secret) && !isSecretHandle(secret) ? secret : undefined;
 };

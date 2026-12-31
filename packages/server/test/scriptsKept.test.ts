@@ -1,9 +1,11 @@
 import { CallId } from "@loft/domain/CallId";
+import { isSecretHandle } from "@loft/domain/SecretHandle";
 import * as Tool from "@loft/engine/Tool";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { cameTo, makeScriptsHere } from "./support/kits/scriptsHere.ts";
@@ -303,5 +305,80 @@ it.live(
       expect(all).not.toContain("tide-and-time");
       // What else is kept of its answers is gone through too.
       expect(hidden.length).toBeGreaterThan(0);
+    }),
+);
+
+it.live(
+  "passes redacted secrets through opaque handles that never expose plaintext to QuickJS, ScriptJournal, or other scripts",
+  () =>
+    Effect.gen(function* () {
+      const token = ["xoxb", "1234567890", "abcdefghijklmnopqrstuvwx"].join("-");
+      let unwrapped: string | undefined;
+      const producer = Tool.make({
+        name: "page_read",
+        description: "Reads a page with redaction",
+        input: Schema.Struct({}),
+        run: () => Effect.flatMap(Tool.CallSecrets, (vault) => vault.redact(`tab: 1\nToken: ${token}`)),
+      });
+      const consumer = Tool.make({
+        name: "use_secret",
+        description: "Consumes a secret handle",
+        input: Schema.Struct({ handle: Schema.String }),
+        run: ({ handle }) =>
+          Effect.gen(function* () {
+            if (!isSecretHandle(handle)) {
+              return yield* Tool.failed("not a handle");
+            }
+            const resolved = yield* (yield* Tool.CallSecrets).resolve(handle);
+            if (resolved === undefined) {
+              return yield* Tool.failed("handle expired or unknown");
+            }
+            unwrapped = Redacted.value(resolved.value);
+            return `used ${resolved.what} (${unwrapped.length})`;
+          }),
+      });
+      const { server, journal, secrets, threadId } = yield* makeScriptsHere;
+      const { run, callsOf } = yield* server({ tools: [producer, consumer] });
+      const came = yield* cameTo(
+        yield* run(
+          `
+          const page = await tools.page_read({});
+          const handle = page.split("Token: ")[1];
+          const used = await tools.use_secret({ handle });
+          console.log(handle);
+          emit(handle);
+          return {
+            handle,
+            used,
+            chars: handle.split("").join("-"),
+            b64: Buffer.from(handle).toString("base64"),
+          };
+        `,
+          "script-1",
+        ),
+      );
+      const record = yield* journal.find({ threadId, callId: CallId.make("script-1") });
+      const all = JSON.stringify([came, record, callsOf("script-1")]);
+      expect(came.isError).toBe(false);
+      expect(came.text).toContain("used a token of Slack (40)");
+      expect(unwrapped).toBe(token);
+      expect(all).not.toContain(token);
+      expect(all).not.toContain(Buffer.from(token).toString("base64"));
+
+      // Extract the returned handle and verify it was wiped once script-1 ended.
+      const match = /loft:secret\/[A-Za-z0-9_-]+/.exec(came.text);
+      expect(match).not.toBeNull();
+      const handle = match![0];
+      expect(isSecretHandle(handle)).toBe(true);
+      if (isSecretHandle(handle)) {
+        expect(yield* secrets.resolve({ threadId, callId: CallId.make("script-1") }, handle)).toBeUndefined();
+      }
+
+      // A second script in the same thread cannot reuse the handle.
+      const second = yield* cameTo(
+        yield* run(`return await tools.use_secret({ handle: ${JSON.stringify(handle)} });`, "script-2"),
+      );
+      expect(second.isError).toBe(true);
+      expect(second.text).toContain("handle expired or unknown");
     }),
 );

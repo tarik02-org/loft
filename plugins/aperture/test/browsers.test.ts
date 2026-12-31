@@ -1,8 +1,11 @@
 import { PIXEL } from "@loft/domain/testing/pixel";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
+import { isSecretHandle, secretHandleOf } from "@loft/domain/SecretHandle";
+import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 
 import { BrowserId, ServerId } from "../src/Browser.ts";
@@ -383,5 +386,47 @@ it.live("makes one on the main Aperture that a person may use, which agents have
       isError: true,
       text: expect.stringContaining("no Aperture nowhere"),
     });
+  }).pipe(Effect.scoped),
+);
+
+it.live("redacts evident tokens from aperture__execute into opaque handles in scripts and stars outside", () =>
+  Effect.gen(function* () {
+    const { aperture, working, ask } = yield* makeBrowsersHere;
+    const { thread } = yield* working();
+    yield* ask(thread, "open_browser");
+    const bot = ["xoxb", "1234567890", "abcdefghijklmnopqrstuvwx"].join("-");
+    const app = ["xapp", "1", "A123456", "7890123", "abcdef0123456789"].join("-");
+    aperture.now.runs = () => `tab: 2\nbot=${bot}\napp=${app}`;
+
+    // Outside codemode: stars replace tokens, plaintext never returned.
+    const outside = yield* ask(thread, "execute", { code: "return tokens", tab: 2 });
+    expect(outside.isError).toBe(false);
+    expect(outside.text).toBe("tab: 2\nbot=***\napp=***");
+    expect(outside.text).not.toContain(bot);
+    expect(outside.text).not.toContain(app);
+
+    // Inside codemode: CallSecrets stores redacted secrets and returns opaque loft:secret/<id> handles.
+    const stored = new Map<string, string>();
+    const vault: Tool.SecretVault = {
+      store: (secret) =>
+        Effect.sync(() => {
+          const handle = secretHandleOf(`aperture00${stored.size + 1}`);
+          stored.set(handle, Redacted.value(secret));
+          return handle;
+        }),
+      redact: (text) =>
+        Effect.sync(() =>
+          text.replaceAll(bot, secretHandleOf("aperture001")).replaceAll(app, secretHandleOf("aperture002")),
+        ),
+      resolve: () => Effect.succeed(undefined),
+    };
+    const inside = yield* ask(thread, "execute", { code: "return tokens", tab: 2 }).pipe(
+      Effect.provideService(Tool.CallSecrets, vault),
+    );
+    expect(inside.isError).toBe(false);
+    expect(inside.text).toBe("tab: 2\nbot=loft:secret/aperture001\napp=loft:secret/aperture002");
+    expect(inside.text).not.toContain(bot);
+    expect(inside.text).not.toContain(app);
+    expect(isSecretHandle("loft:secret/aperture001")).toBe(true);
   }).pipe(Effect.scoped),
 );

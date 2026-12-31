@@ -46,6 +46,7 @@ import Tags from "./migrations/0024_Tags.ts";
 import ViewOfThreads from "./migrations/0025_ViewOfThreads.ts";
 import ModelSpeed from "./migrations/0026_ModelSpeed.ts";
 import MakingRoom from "./migrations/0027_MakingRoom.ts";
+import ScriptSecrets from "./migrations/0028_ScriptSecrets.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -75,6 +76,7 @@ export const migrations = {
   "0025_ViewOfThreads": ViewOfThreads,
   "0026_ModelSpeed": ModelSpeed,
   "0027_MakingRoom": MakingRoom,
+  "0028_ScriptSecrets": ScriptSecrets,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

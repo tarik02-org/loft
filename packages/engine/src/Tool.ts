@@ -1,11 +1,14 @@
 import type { CallId } from "@loft/domain/CallId";
 import type { ImageType } from "@loft/domain/Attachment";
 import { untrustedIn } from "@loft/domain/Environment";
+import { hideEvident } from "@loft/domain/evidentSecret";
 import type { OwnTool, ReadArguments } from "@loft/domain/OwnTool";
+import type { SecretHandle } from "@loft/domain/SecretHandle";
 import { factsOf, ToolFacts } from "@loft/domain/ToolFacts";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import * as SchemaIssue from "effect/SchemaIssue";
@@ -111,6 +114,33 @@ export const CallStop = Context.Reference<{
   /** What it came to all the same. That counts then, and its agent is told. */
   readonly cameTo: (output: ToolOutput) => void;
 }>("@loft/engine/Tool/CallStop", { defaultValue: () => ({ isByAgent: () => false, cameTo: () => {} }) });
+
+/** A secret unwrapped from an opaque `loft:secret/<id>` handle, together with what kind of secret it is. */
+export interface ResolvedSecret {
+  readonly value: Redacted.Redacted;
+  readonly what: string;
+}
+
+/**
+ * Opaque secret handle boundary for tool calls. Inside a `codemode` script, secrets are sealed on the server and
+ * returned only as `loft:secret/<id>` handles so raw bytes never enter QuickJS, `ScriptJournal`, or the transcript.
+ * Outside a script, `redact` masks with `***` and no handles are stored or resolved.
+ */
+export interface SecretVault {
+  readonly store: (secret: Redacted.Redacted, what?: string) => Effect.Effect<SecretHandle | undefined>;
+  readonly redact: (text: string) => Effect.Effect<string>;
+  readonly resolve: (handle: SecretHandle) => Effect.Effect<ResolvedSecret | undefined>;
+}
+
+const OUTSIDE_SCRIPT_SECRETS: SecretVault = {
+  store: () => Effect.succeed(undefined),
+  redact: (text) => Effect.succeed(hideEvident(text)),
+  resolve: () => Effect.succeed(undefined),
+};
+
+export const CallSecrets = Context.Reference<SecretVault>("@loft/engine/Tool/CallSecrets", {
+  defaultValue: () => OUTSIDE_SCRIPT_SECRETS,
+});
 
 export interface Image {
   readonly mimeType: ImageType;

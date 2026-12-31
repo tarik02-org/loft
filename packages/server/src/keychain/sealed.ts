@@ -30,6 +30,7 @@ import {
   credentialPlace,
   pluginPlace,
   PUSH_KEY_PLACE,
+  scriptSecretPlace,
   storedFilePlace,
 } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
@@ -186,6 +187,29 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
           all.map(({ threadId, callId, sealed }): Sealed => ({
             of: callId,
             place: callPlace({ threadId, callId }),
+            sealed,
+          })),
+        ),
+      ),
+    },
+    "script_secrets.sealed": {
+      what: "Secrets held by running scripts",
+      rows: sql`
+        SELECT thread_id::text AS "threadId", call_id AS "callId", handle_id AS "handleId", sealed
+        FROM script_secrets
+      `.pipe(
+        rows(
+          Schema.Struct({
+            threadId: ThreadId,
+            callId: CallId,
+            handleId: Schema.String,
+            sealed: Schema.Uint8Array,
+          }),
+        ),
+        Effect.map((all) =>
+          all.map(({ threadId, callId, handleId, sealed }): Sealed => ({
+            of: `${callId}/${handleId}`,
+            place: scriptSecretPlace(threadId, callId, handleId),
             sealed,
           })),
         ),

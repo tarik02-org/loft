@@ -1,6 +1,7 @@
 import type { CallId } from "@loft/domain/CallId";
-import { isKey } from "@loft/domain/Credential";
+import { CredentialRef, isKey } from "@loft/domain/Credential";
 import type { Credential } from "@loft/domain/Credential";
+import { isSecretHandle } from "@loft/domain/SecretHandle";
 import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
@@ -25,6 +26,8 @@ import type { Place } from "./Places.ts";
 import { makeThreadCommits } from "./threadCommits.ts";
 
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Synthetic credential target for `Access` checks when a script passes an opaque secret handle to `bash`. */
+const SCRIPT_SECRET_REF = CredentialRef.make("script/secret");
 
 const shown = (value: TellableValue): string => {
   switch (value._tag) {
@@ -120,11 +123,24 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
       wanted: Readonly<Record<string, string>>,
       { detail, place }: { readonly detail: string; readonly place: Pick<Place, "name" | "gives"> },
     ) {
+      const secrets = yield* Tool.CallSecrets;
       const found = yield* Effect.forEach(
         Object.entries(wanted),
         Effect.fnUntraced(function* ([variable, name]) {
           if (!VARIABLE.test(variable)) {
             return yield* Tool.failed(`"${variable}" cannot be the name of a variable`);
+          }
+          if (isSecretHandle(name)) {
+            if (!place.gives.includes("environment")) {
+              return yield* Tool.failed(`${place.name} cannot be given ${name}. Use another environment.`);
+            }
+            const resolved = yield* secrets.resolve(name);
+            if (resolved === undefined) {
+              return yield* Tool.failed(
+                "This secret handle is unknown or no longer valid. Capture the secret again in the same script.",
+              );
+            }
+            return { _tag: "Handle" as const, variable, resolved };
           }
           const credential = yield* find(name);
           if (isKey(credential.kind) && !place.gives.includes("agent")) {
@@ -137,12 +153,32 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
           if (!isKey(credential.kind) && !place.gives.includes("environment")) {
             return yield* Tool.failed(`${place.name} cannot be given ${name}. Use another environment.`);
           }
-          return { variable, credential };
+          return { _tag: "Credential" as const, variable, credential };
         }),
       );
+      const handles = found.filter((one) => one._tag === "Handle");
+      if (handles.length > 0) {
+        const whats = [...new Set(handles.map(({ resolved }) => resolved.what))];
+        const called =
+          handles.length === 1
+            ? `${whats[0] ?? "a secret"} from this script`
+            : `${handles.length} secrets from this script`;
+        yield* access.check(
+          { threadId, callId },
+          { kind: "credential.use", target: SCRIPT_SECRET_REF, called, detail },
+        );
+      }
       const values = yield* Effect.forEach(
         found,
-        Effect.fnUntraced(function* ({ variable, credential }) {
+        Effect.fnUntraced(function* (entry) {
+          if (entry._tag === "Handle") {
+            return {
+              name: entry.variable,
+              ref: SCRIPT_SECRET_REF,
+              value: { _tag: "Secret" as const, value: entry.resolved.value },
+            };
+          }
+          const { variable, credential } = entry;
           const { ref, kind } = credential;
           const use = { by: "command", at: place.name } as const;
           if (!isKey(kind)) {

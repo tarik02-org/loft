@@ -1,3 +1,4 @@
+import { hideEvident } from "@loft/domain/evidentSecret";
 import type { ProjectId } from "@loft/domain/Project";
 import * as Tool from "@loft/engine/Tool";
 import type { ToolOutput } from "@loft/engine/Tool";
@@ -268,6 +269,7 @@ export const makePageTools = Effect.gen(function* () {
     }),
     run: ({ browser: wanted, code, tab, timeout = DEFAULT_SECONDS, to }, call) =>
       Effect.gen(function* () {
+        const secrets = yield* Tool.CallSecrets;
         const browser = yield* chosen(wanted);
         linkBrowser(call, browser, tab);
         const calling = Effect.gen(function* () {
@@ -276,15 +278,22 @@ export const makePageTools = Effect.gen(function* () {
           if (tab === undefined) {
             linkBrowser(call, browser, within);
           }
-          return yield* run(browser, routes, {
+          const result = yield* run(browser, routes, {
             code,
             tab: within,
             timeoutMs: Math.round(Math.min(Math.max(timeout, 1), MOST_SECONDS) * 1000),
           });
+          return { ...result, text: yield* secrets.redact(result.text) };
         });
         const output = yield* withMissed(browser, calling);
         return to === undefined ? output : yield* withPictures(output, to, call);
-      }).pipe(withHttp, failing),
+      }).pipe(
+        withHttp,
+        failing,
+        Effect.catchTag("ToolFailure", (failure) =>
+          Effect.fail(new Tool.ToolFailure({ ...failure, message: hideEvident(failure.message) })),
+        ),
+      ),
   });
 
   const screenshot = PluginTool.make({

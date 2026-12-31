@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
-import { evidentSecret } from "./evidentSecret.ts";
+import { evidentSecret, evidentSecretsIn, replaceEvidentSecrets } from "./evidentSecret.ts";
 import { repositoryOf } from "./Repository.ts";
+import { isSecretHandle, secretHandleId, secretHandleOf } from "./SecretHandle.ts";
 
 it("has one name for a repository, however its remote is written, and none for a folder", () => {
   for (const remote of [
@@ -63,4 +64,47 @@ it("looks through a long text without holding up anybody", () => {
     expect(evidentSecret(piece.repeat(Math.ceil(200_000 / piece.length)))).toBeUndefined();
   }
   expect(performance.now() - from).toBeLessThan(5000);
+});
+
+it("finds and replaces multiple evident secrets including Slack tokens, PEM keys, and URL passwords", () => {
+  const bot = `xoxb-1234567890-${some(24)}`;
+  const app = `xapp-1-A12345-67890-${some(24)}`;
+  const pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE=\n-----END OPENSSH PRIVATE KEY-----";
+  const url = "postgres://app:hunter22@db.acme.dev/app";
+  const text = `bot=${bot} app=${app} again=${bot}\n${pem}\ndb=${url}`;
+  const found = evidentSecretsIn(text);
+  expect(found.map(({ value }) => value)).toEqual([bot, app, bot, pem, url]);
+  let next = 0;
+  const seen = new Map<string, string>();
+  const replaced = replaceEvidentSecrets(text, found, ({ value }) => {
+    const existing = seen.get(value);
+    if (existing !== undefined) {
+      return existing;
+    }
+    next += 1;
+    const handle = secretHandleOf(`handle00${next}`);
+    seen.set(value, handle);
+    return handle;
+  });
+  expect(replaced).toBe(
+    "bot=loft:secret/handle001 app=loft:secret/handle002 again=loft:secret/handle001\nloft:secret/handle003\ndb=loft:secret/handle004",
+  );
+  // Opaque handles themselves are never mistaken for evident secrets.
+  expect(evidentSecret(replaced)).toBeUndefined();
+  expect(evidentSecretsIn(replaced)).toEqual([]);
+});
+
+it("validates opaque secret handles and rejects non-handles", () => {
+  const handle = secretHandleOf("AbCdEf01_23-45");
+  expect(isSecretHandle(handle)).toBe(true);
+  expect(secretHandleId(handle)).toBe("AbCdEf01_23-45");
+  for (const invalid of [
+    "loft:secret/",
+    "loft:secret/short",
+    "loft/token",
+    "loft:secret/a b",
+    ["xoxb", "1234567890", "abcdef"].join("-"),
+  ]) {
+    expect(isSecretHandle(invalid)).toBe(false);
+  }
 });

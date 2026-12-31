@@ -17,6 +17,8 @@ import { QuickJsVmLive } from "../../../src/scripts/QuickJsVmLive.ts";
 import type { Emitted } from "../../../src/scripts/scriptCalls.ts";
 import { ScriptJournal } from "../../../src/scripts/ScriptJournal.ts";
 import { scriptJournalTest } from "../../../src/scripts/ScriptJournalTest.ts";
+import { ScriptSecrets } from "../../../src/scripts/ScriptSecrets.ts";
+import { scriptSecretsTest } from "../../../src/scripts/ScriptSecretsTest.ts";
 import { makeScripts } from "../../../src/scripts/Scripts.ts";
 import { makeTextMask } from "../../../src/secrets/mask.ts";
 import { losable } from "../loft/losable.ts";
@@ -75,7 +77,9 @@ export const makeScriptsHere = Effect.gen(function* () {
   const threadId = ThreadId.make("a-thread");
   const world = makeWorld();
   const context = losable(
-    yield* Layer.build(Layer.mergeAll(scriptJournalTest(new Set([threadId])), QuickJsVmLive, WithoutDatabase)),
+    yield* Layer.build(
+      Layer.mergeAll(scriptJournalTest(new Set([threadId])), scriptSecretsTest(), QuickJsVmLive, WithoutDatabase),
+    ),
   );
   const handed: Array<Emitted> = [];
   const hidden: Array<string> = [];
@@ -138,7 +142,15 @@ export const makeScriptsHere = Effect.gen(function* () {
       }),
     };
   });
-  return { ...world, threadId, server, handed, hidden, journal: Context.get(context, ScriptJournal) };
+  return {
+    ...world,
+    threadId,
+    server,
+    handed,
+    hidden,
+    journal: Context.get(context, ScriptJournal),
+    secrets: Context.get(context, ScriptSecrets),
+  };
 });
 
 /** What the agent is told in the end, and whether that is an error. */

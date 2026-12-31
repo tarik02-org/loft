@@ -92,6 +92,7 @@ import { ProjectionsLive } from "./projections/ProjectionsLive.ts";
 import { SearchLive } from "./search/SearchLive.ts";
 import { SecretsLive } from "./secrets/SecretsLive.ts";
 import { ScriptJournalLive } from "./scripts/ScriptJournalLive.ts";
+import { ScriptSecretsLive } from "./scripts/ScriptSecretsLive.ts";
 import { QuickJsVmLive } from "./scripts/QuickJsVmLive.ts";
 import { ShellLive } from "./shell/ShellLive.ts";
 import { SkillFilesLive } from "./skills/SkillFilesLive.ts";
@@ -219,7 +220,13 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
       ),
     ),
     Layer.provideMerge(
-      Layer.mergeAll(ShellLive, Layer.provideMerge(FoldersLive, RepositoriesLive), ScriptJournalLive, QuickJsVmLive),
+      Layer.mergeAll(
+        ShellLive,
+        Layer.provideMerge(FoldersLive, RepositoriesLive),
+        ScriptJournalLive,
+        ScriptSecretsLive,
+        QuickJsVmLive,
+      ),
     ),
     Layer.provideMerge(SubscriptionsLive),
     Layer.provideMerge(

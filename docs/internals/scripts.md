@@ -30,7 +30,9 @@ There are no timers, modules, network or `process`. A script that uses one is to
 
 ## Secrets
 
-`save_credential` takes a secret that another tool returned. From then on, stars take its place in the journal and in everything the script returns. After a restart the script continues with the stars, because nothing else was kept.
+Tools that redact or capture secrets during a script (such as `aperture__execute`) store each value encrypted in `script_secrets` through `Tool.CallSecrets` and return an opaque handle (`loft:secret/<id>`). QuickJS and `ScriptJournal` only ever hold the handle string, never raw secret bytes. Secret-consuming tools (`save_credential`, `bash` via `credentials`) unwrap handles on the server side behind normal `Access` approval. Handles are scoped to one `(thread_id, call_id)` script, survive restarts while the script is running, and are wiped as soon as the script ends (and cascade-deleted with `scripts`).
+
+When a script passes a plain secret directly to `save_credential`, stars still take its place in the journal and in everything the script returns. After a restart such a script continues with the stars, because nothing else was kept.
 
 ## Limits
 

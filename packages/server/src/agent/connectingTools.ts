@@ -4,6 +4,7 @@ import type { Service, SignInMethod } from "@loft/domain/Connection";
 import { credentialRefOf, plainRef, refInProject } from "@loft/domain/Credential";
 import type { CredentialRef } from "@loft/domain/Credential";
 import { isHidden } from "@loft/domain/OwnTool";
+import { isSecretHandle } from "@loft/domain/SecretHandle";
 import type * as Thread from "@loft/domain/Thread";
 import { CALLBACKS, cameBackWith } from "@loft/domain/wayBack";
 import { eitherOf, NO_ZONE, onlyIn, zonesSaid } from "@loft/domain/Zones";
@@ -239,7 +240,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
       name: "save_credential",
       rareFor: "sign-ins and secrets",
       description:
-        "Keep a token, a login, or an app that you made at a service for `sign_in`. Do it in `codemode`: take the secret from the tool that shows it and pass it on, without returning or printing it, so it stays out of this conversation. It is hidden in the script from then on.",
+        "Keep a token, a login, or an app that you made at a service for `sign_in`. Do it in `codemode`: take the secret (or its `loft:secret/<id>` handle) from the tool that shows it and pass it on, without returning or printing it, so it stays out of this conversation. It is hidden in the script from then on.",
       input: Schema.Struct({
         service: Schema.optionalKey(
           Schema.NonEmptyString.annotate({ description: "Of `list_services`; without it, any other secret" }),
@@ -253,7 +254,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
         username: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Of a login" })),
         secret: Schema.optionalKey(
           Schema.RedactedFromValue(Schema.NonEmptyString).annotate({
-            description: "The client secret, the token or the password",
+            description: "The client secret, the token, the password, or a `loft:secret/<id>` handle from this script",
           }),
         ),
         name: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Such as `figma-token`" })),
@@ -269,12 +270,26 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             `Only a token or a login without a \`service\` can be kept for this ${whose} alone.`,
           );
         }
-        /** What a call that goes on after a restart has of its secret is only stars. */
-        const secret = Effect.suspend(() =>
-          input.secret !== undefined && isHidden(Redacted.value(input.secret))
-            ? Effect.fail(Tool.failed("These are only stars, and the secret is not known any more. Take it once more."))
-            : Effect.succeed(input.secret),
-        );
+        /** What a call that goes on after a restart has of its secret is only stars; opaque handles unwrap on the server. */
+        const secret = Effect.gen(function* () {
+          if (input.secret === undefined) {
+            return undefined;
+          }
+          const raw = Redacted.value(input.secret);
+          if (isHidden(raw)) {
+            return yield* Tool.failed("These are only stars, and the secret is not known any more. Take it once more.");
+          }
+          if (isSecretHandle(raw)) {
+            const resolved = yield* (yield* Tool.CallSecrets).resolve(raw);
+            if (resolved === undefined) {
+              return yield* Tool.failed(
+                "This secret handle is unknown or no longer valid. Capture the secret again in the same script.",
+              );
+            }
+            return resolved.value;
+          }
+          return input.secret;
+        });
         const needed = Effect.filterOrFail(secret, Predicate.isNotUndefined, () => Tool.failed("`secret` is missing."));
 
         if (input.client_id !== undefined) {
@@ -282,6 +297,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
           const newId = yield* newIdOf(callId);
           if ((yield* connections.appMadeAs(newId)) === undefined) {
             const { at, service, place } = yield* placeOfApp(input);
+            const value = (yield* secret) ?? null;
             // It gives nobody access: the person is asked about the account, unless a rule or a level says otherwise.
             yield* ask(
               callId,
@@ -289,7 +305,6 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
               { App: called, Service: `${service}, ${at}`, "Client ID": clientId },
               "allow",
             );
-            const value = (yield* secret) ?? null;
             const app = { ...(yield* place), name: called, clientId, secret: value };
             yield* told(connections.createApp(callback === undefined ? app : { ...app, callback }, newId));
           }

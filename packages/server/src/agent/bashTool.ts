@@ -94,7 +94,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       credentials: Schema.optionalKey(
         Schema.Record(Schema.String, Schema.String).annotate({
           description:
-            'Environment variables to fill with credentials: {"GITHUB_TOKEN": "loft/github-token"}. `list_credentials` says how each kind is used',
+            'Environment variables to fill with credentials or `loft:secret/<id>` handles from this script: {"GITHUB_TOKEN": "loft/github-token"}. `list_credentials` says how each kind is used',
         }),
       ),
     }),

@@ -21,6 +21,10 @@ export const storedFilePlace = (id: string) => `stored-file:${id}`;
 /** What a plugin seals is for itself: no place of Loft's own begins with the ID of one. */
 export const pluginPlace = (plugin: PluginId, name: string) => `${plugin}:${name}`;
 
+/** What a secret held by a running script is sealed for. */
+export const scriptSecretPlace = (threadId: string, callId: string, handleId: string) =>
+  `script-secret:${threadId}:${callId}:${handleId}`;
+
 /** What the private half of the key is sealed for that push services know this server by. */
 export const PUSH_KEY_PLACE = "push-key";
 

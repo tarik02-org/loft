@@ -1,8 +1,10 @@
 import { callOfScript } from "@loft/domain/CallId";
 import type { CallId } from "@loft/domain/CallId";
+import { evidentSecretsIn, replaceEvidentSecrets } from "@loft/domain/evidentSecret";
 import type { EngineLive, LeaseLost } from "@loft/engine/Engine";
 import { SCRIPT_TOOL } from "@loft/domain/OwnTool";
 import type { OwnTool } from "@loft/domain/OwnTool";
+import type { SecretHandle } from "@loft/domain/SecretHandle";
 import * as JsonText from "@loft/utils/JsonText";
 import type * as Thread from "@loft/domain/Thread";
 import { metOnce } from "@loft/domain/Who";
@@ -11,7 +13,9 @@ import * as Tool from "@loft/engine/Tool";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Random from "effect/Random";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as SqlError from "effect/sql/SqlError";
 
@@ -20,6 +24,7 @@ import { ask, asked, makeAtomically } from "@loft/database/Store";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as ErrorText from "@loft/utils/ErrorText";
 import * as Plural from "@loft/utils/Plural";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { CommandEnd, commandWords } from "./commandAnswer.ts";
 import { findApi, isUnlisted, toolMeant, toolsByName } from "./catalog.ts";
 import { makeHiding } from "./hiding.ts";
@@ -30,6 +35,7 @@ import type { Emitted } from "./scriptCalls.ts";
 import type { EndedScript, ScriptProgress } from "./runScript.ts";
 import { ScriptJournal } from "./ScriptJournal.ts";
 import type { ScriptRecord } from "./ScriptJournal.ts";
+import { ScriptSecrets } from "./ScriptSecrets.ts";
 import { API, EMIT, ScriptVm } from "./ScriptVm.ts";
 import type { CallAnswer, MadeCall } from "./ScriptVm.ts";
 
@@ -38,7 +44,8 @@ const isInBackground = Schema.is(Schema.Struct({ background: Schema.Literal(true
 const DESCRIPTION = `Run JavaScript in a sandbox: \`code\` is the body of an async function. Types are allowed, and ignored. Tools are \`await tools.<name>(args)\`, with the arguments they have outside: all that you are offered, and those that are not listed. A call answers with a value of the type that \`api\` shows, mostly a text, and throws if it failed. That of \`tools.bash\` is \`{ output, exitCode }\`, and it does not throw for a code other than 0. Only what you \`return\` or \`console.log\` comes back, and what tools that are not listed show as pictures: so filter, join and count in the script, and start calls that do not need each other together, with \`Promise.all\`. \`Buffer\`, \`URL\` and \`structuredClone\` are there, and nothing else of Node or a browser: no \`fetch\`, \`fs\`, \`process\`, \`require\`, \`Intl\` or timers.
 \`await api("bash", …)\` shows how tools are called and what they answer, \`await api("<server>")\` those of a server, and \`await api({ query: "what you want to do", namespace: "<server>" })\` finds some to call in a script.
 \`await tools.wait_for_threads({ threads })\` waits, however long it takes, for what threads answer that the script started or wrote to, subagents too: give it what those calls answered. What the script takes so is not told to you again; the rest comes as messages once it is over.
-\`emit(value)\` hands out a result at once: the person sees it, and it stays if the script fails or is stopped. With \`background: true\` you go on at once, and are told of what it hands out in messages; \`emit(value, { wake: false })\` is only for the person. A single call is stopped by \`tools.bash(args, { timeout: 60_000 })\`, in milliseconds, or by the \`{ signal }\` of an \`AbortController\`.`;
+\`emit(value)\` hands out a result at once: the person sees it, and it stays if the script fails or is stopped. With \`background: true\` you go on at once, and are told of what it hands out in messages; \`emit(value, { wake: false })\` is only for the person. A single call is stopped by \`tools.bash(args, { timeout: 60_000 })\`, in milliseconds, or by the \`{ signal }\` of an \`AbortController\`.
+When a tool such as \`aperture__execute\` redacts a secret in a script, it returns an opaque handle (\`loft:secret/<id>\`) valid only until this script ends: pass it directly to \`save_credential\` or the \`credentials\` of \`bash\`.`;
 
 const BASH = "bash" satisfies OwnTool;
 
@@ -158,6 +165,8 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
   hideOutputs,
 }: ScriptsOptions) {
   const journal = yield* ScriptJournal;
+  const scriptSecrets = yield* ScriptSecrets;
+  const knownSecrets = yield* KnownSecrets;
   const vm = yield* ScriptVm;
   const atomically = yield* makeAtomically;
   /** Those that run, as far as they are to be shown. */
@@ -200,7 +209,43 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       const hiding = makeHiding(maskOf);
       running.set(call.callId, { progress, hiding });
       changed();
+      const secretKey = `script:${threadId}:${call.callId}`;
+      const activeSecrets: Array<Redacted.Redacted> = [];
+      const rememberSecret = (secret: Redacted.Redacted) => {
+        hiding.add(Redacted.value(secret));
+        activeSecrets.push(secret);
+        knownSecrets.know(secretKey, activeSecrets);
+      };
+      const storeSecret = Effect.fnUntraced(function* (secret: Redacted.Redacted, what = "a secret") {
+        const handle = yield* scriptSecrets.store(id, secret, what);
+        rememberSecret(secret);
+        return handle;
+      });
+      const secretVault: Tool.SecretVault = {
+        store: storeSecret,
+        redact: Effect.fnUntraced(function* (text: string) {
+          const found = evidentSecretsIn(text);
+          if (found.length === 0) {
+            return text;
+          }
+          const byValue = new Map<string, SecretHandle>();
+          for (const one of found) {
+            if (!byValue.has(one.value)) {
+              byValue.set(one.value, yield* storeSecret(Redacted.make(one.value), one.what));
+            }
+          }
+          return replaceEvidentSecrets(text, found, (one) => byValue.get(one.value) ?? "***");
+        }),
+        resolve: Effect.fnUntraced(function* (handle: SecretHandle) {
+          const resolved = yield* scriptSecrets.resolve(id, handle);
+          if (resolved !== undefined) {
+            rememberSecret(resolved.value);
+          }
+          return resolved;
+        }),
+      };
       let isOver = false;
+      let isTakenOver = false;
       const stopped = new Set<number>();
       /** Whom its calls told of. What they did before a restart is not asked again, and those are left out then. */
       let met: ReadonlyArray<Met> = [];
@@ -267,6 +312,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           })
           .pipe(
             Effect.provideService(Tool.CallNeedsEnd, needsEndOf(n)),
+            Effect.provideService(Tool.CallSecrets, secretVault),
             Effect.map((output) => {
               const { text, value: given, people = [], images: shown = [] } = Tool.outputOf(output);
               const value = called.answers === undefined ? undefined : given;
@@ -298,71 +344,84 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           ? Effect.asVoid(handOut(call.callId, toldIn([...progress.made.values(), ...calls].map(hiding.call))))
           : Effect.void;
       const hideBefore = Effect.andThen(journal.hide(id, hiding.json), hideOutputs(call.callId, hiding.text));
-      const end = yield* runScript({
-        code,
-        vm,
-        start: record.start,
-        progress,
-        make,
-        stopping,
-        journal: {
-          made: (calls) =>
+      return yield* Effect.gen(function* () {
+        const end = yield* runScript({
+          code,
+          vm,
+          start: record.start,
+          progress,
+          make,
+          stopping,
+          journal: {
+            made: (calls) =>
+              Effect.suspend(() => {
+                const isNew = hiding.learn(calls);
+                return written(
+                  Effect.all([
+                    isNew ? hideBefore : Effect.void,
+                    journal.made(id, calls.map(hiding.call)),
+                    alsoHandOut(calls),
+                  ]),
+                );
+              }),
+            answered: (answers, after) =>
+              written(
+                Effect.andThen(
+                  hiding.isOn() ? hideOutputs(call.callId, hiding.text) : Effect.void,
+                  journal.answered(id, answers.map(hiding.answer), after),
+                ),
+              ).pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => {
+                    for (const { n } of answers) {
+                      holds.get(n)?.forEach((undo) => {
+                        undo();
+                      });
+                      holds.delete(n);
+                    }
+                  }),
+                ),
+              ),
+          },
+          changed: (calls) =>
             Effect.suspend(() => {
-              const isNew = hiding.learn(calls);
-              return written(
-                Effect.all([
-                  isNew ? hideBefore : Effect.void,
-                  journal.made(id, calls.map(hiding.call)),
-                  alsoHandOut(calls),
-                ]),
-              );
+              show(calls);
+              changed();
+              return calls.some(({ name }) => name === EMIT) ? handedOut : Effect.void;
             }),
-          answered: (answers, after) =>
-            written(
-              Effect.andThen(
-                hiding.isOn() ? hideOutputs(call.callId, hiding.text) : Effect.void,
-                journal.answered(id, answers.map(hiding.answer), after),
-              ),
-            ).pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  for (const { n } of answers) {
-                    holds.get(n)?.forEach((undo) => {
-                      undo();
-                    });
-                    holds.delete(n);
-                  }
-                }),
-              ),
-            ),
-        },
-        changed: (calls) =>
-          Effect.suspend(() => {
-            show(calls);
-            changed();
-            return calls.some(({ name }) => name === EMIT) ? handedOut : Effect.void;
+          ended: () => {
+            isOver = true;
+          },
+        }).pipe(
+          Effect.catchTag("LeaseLost", () => {
+            isTakenOver = true;
+            return Effect.fail(Tool.failed(Tool.TAKEN_OVER));
           }),
-        ended: () => {
-          isOver = true;
-        },
-      }).pipe(Effect.catchTag("LeaseLost", () => Effect.fail(Tool.failed(Tool.TAKEN_OVER))));
-      const emitted = toldIn([...progress.made.values()].map(hiding.call));
-      const isHandedOut = emitted.length > 0 && (yield* handOut(call.callId, emitted));
-      const said = {
-        ...end,
-        text: end.text === undefined ? undefined : hiding.text(end.text),
-        printed: end.printed.map(hiding.text),
-      };
-      const text = [
-        textOf(said, isHandedOut ? [] : emitted.map((one) => one.text)),
-        ...(images.length > MOST_IMAGES && !end.isError
-          ? [`Only the last ${MOST_IMAGES} of ${images.length} pictures are shown.`]
-          : []),
-      ].join("\n");
-      const people = met.length === 0 ? {} : { people: met };
-      return end.isError
-        ? yield* new Tool.ToolFailure({ message: text, ...people })
-        : { text, ...people, ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }) };
+        );
+        const emitted = toldIn([...progress.made.values()].map(hiding.call));
+        const isHandedOut = emitted.length > 0 && (yield* handOut(call.callId, emitted));
+        const said = {
+          ...end,
+          text: end.text === undefined ? undefined : hiding.text(end.text),
+          printed: end.printed.map(hiding.text),
+        };
+        const text = [
+          textOf(said, isHandedOut ? [] : emitted.map((one) => one.text)),
+          ...(images.length > MOST_IMAGES && !end.isError
+            ? [`Only the last ${MOST_IMAGES} of ${images.length} pictures are shown.`]
+            : []),
+        ].join("\n");
+        const people = met.length === 0 ? {} : { people: met };
+        return end.isError
+          ? yield* new Tool.ToolFailure({ message: text, ...people })
+          : { text, ...people, ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }) };
+      }).pipe(
+        Effect.onExit((exit) => {
+          knownSecrets.know(secretKey, []);
+          const willResume = isTakenOver || (Exit.hasInterrupts(exit) && call.resumes());
+          return willResume ? Effect.void : Effect.ignore(scriptSecrets.wipe(id));
+        }),
+      );
     }),
   });
 

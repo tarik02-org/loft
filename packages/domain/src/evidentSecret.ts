@@ -41,6 +41,11 @@ export interface EvidentSecret {
   readonly value: string;
 }
 
+export interface FoundSecret extends EvidentSecret {
+  readonly start: number;
+  readonly end: number;
+}
+
 /** Shapes that are only a part of the secret: its beginning, or an address around it. */
 const IN_PART: ReadonlySet<string> = new Set([
   "a private key",
@@ -65,3 +70,69 @@ export const hideEvident = (text: string): string => EACH.reduce((left, shape) =
 
 /** What secret is evidently in a text, in words and without the secret itself; nothing if none is. */
 export const evidentSecret = (text: string): string | undefined => SHAPES.find(([, shape]) => shape.test(text))?.[0];
+
+const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
+const FULL_SHAPES: ReadonlyArray<readonly [what: string, shape: RegExp]> = SHAPES.map(([what, shape]) => {
+  if (what === "a webhook of Slack") {
+    return [what, /(?:https?:\/\/)?hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]{20,}/g];
+  }
+  if (what === "an address with a password in it") {
+    return [
+      what,
+      /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/?#@]*:(?![$<{*[%]|(?:password|pass|pw|xxx+|\.{3})@)[^\s/?#@]+@[^\s"'<>]*/gi,
+    ];
+  }
+  return [what, new RegExp(shape, `${shape.flags}g`)];
+});
+
+/** All evident secrets found in `text`, non-overlapping, in order of appearance. */
+export function evidentSecretsIn(text: string): ReadonlyArray<FoundSecret> {
+  const candidates: Array<FoundSecret> = [];
+  for (const [what, shape] of FULL_SHAPES) {
+    shape.lastIndex = 0;
+    for (let match = shape.exec(text); match !== null; match = shape.exec(text)) {
+      const start = match.index;
+      let end = start + match[0].length;
+      if (what === "a private key") {
+        PEM_END.lastIndex = end;
+        const closing = PEM_END.exec(text);
+        if (closing !== null) {
+          end = closing.index + closing[0].length;
+          shape.lastIndex = end;
+        }
+      }
+      candidates.push({ what, value: text.slice(start, end), start, end });
+    }
+  }
+  if (candidates.length <= 1) {
+    return candidates;
+  }
+  candidates.sort((one, other) => one.start - other.start || other.end - one.end);
+  const kept: Array<FoundSecret> = [];
+  let cursor = 0;
+  for (const found of candidates) {
+    if (found.start >= cursor) {
+      kept.push(found);
+      cursor = found.end;
+    }
+  }
+  return kept;
+}
+
+/** Replaces each found secret in `text` with what `replace` returns for it. */
+export function replaceEvidentSecrets(
+  text: string,
+  found: ReadonlyArray<FoundSecret>,
+  replace: (secret: FoundSecret) => string,
+): string {
+  if (found.length === 0) {
+    return text;
+  }
+  let result = "";
+  let cursor = 0;
+  for (const secret of found) {
+    result += text.slice(cursor, secret.start) + replace(secret);
+    cursor = secret.end;
+  }
+  return result + text.slice(cursor);
+}
