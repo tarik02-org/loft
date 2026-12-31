@@ -3,7 +3,7 @@ import { isImage } from "@loft/domain/Attachment";
 import * as Tool from "@loft/engine/Tool";
 import type { McpServerName } from "@loft/domain/McpServer";
 import type * as Project from "@loft/domain/Project";
-import { HOME, MAX_FILE_SIZE } from "@loft/domain/WorkspaceFile";
+import { HOME } from "@loft/domain/WorkspaceFile";
 import type { McpContent, McpFile, McpToolResult } from "@loft/mcp/McpContent";
 import { cleanLine, plainJson, plainText } from "@loft/mcp/untrusted";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { extensionOf } from "@loft/domain/mimeType";
-import { keep, plainName, sizeOf } from "../files/keeping.ts";
+import { keep, MAX_KEPT, plainName, sizeOf } from "../files/keeping.ts";
 import type { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
 
 /** What a model is shown of an answer at most. The rest is in a file, where it costs nothing until it is needed. */
@@ -120,7 +120,7 @@ export const toolOutputOf = Effect.fn("toolOutputOf")(function* (
     };
   }
   const whole = new TextEncoder().encode(text);
-  const kept = whole.subarray(0, MAX_FILE_SIZE);
+  const kept = whole.subarray(0, MAX_KEPT);
   const isAll = kept.length === whole.length;
   const path = `${base}${isAll && isJson(text) ? ".json" : ".txt"}`;
   const place = yield* keep(projectId, path, kept);

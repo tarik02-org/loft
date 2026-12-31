@@ -1,10 +1,10 @@
 import type { ToolCall } from "@loft/engine/Tool";
 import { LONGEST_FOR_SCRIPT } from "@loft/engine/Tool";
-import { HOME, MAX_FILE_SIZE } from "@loft/domain/WorkspaceFile";
+import { HOME } from "@loft/domain/WorkspaceFile";
 import * as TerminalText from "@loft/utils/TerminalText";
 import * as Effect from "effect/Effect";
 
-import { plainName, sizeOf } from "../files/keeping.ts";
+import { MAX_KEPT, plainName, sizeOf } from "../files/keeping.ts";
 import type { Keep } from "../files/keeping.ts";
 
 /** Half of what a script can take, as signs take more in JSON. */
@@ -21,7 +21,7 @@ export const endKept = Effect.fnUntraced(function* (
     return text;
   }
   const whole = new TextEncoder().encode(text);
-  const kept = whole.subarray(-MAX_FILE_SIZE);
+  const kept = whole.subarray(-MAX_KEPT);
   const place = yield* keep(`${HOME}/output/${plainName(callId)}.txt`, kept);
   const what = kept.length === whole.length ? "All of it" : `The last ${sizeOf(kept)}`;
   return TerminalText.tail(text, `${what} is ${place}: search there instead of reading it whole`, most);

@@ -70,6 +70,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       const of = yield* folders();
       yield* bringProvider(of);
       const { id: zoneId } = yield* zone;
+      yield* template(of, [zoneId]);
       const box = yield* template(of, [zoneId]);
       const parent = yield* projects.make({
         parentId: null,
