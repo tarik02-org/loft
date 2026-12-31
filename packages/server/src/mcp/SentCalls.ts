@@ -32,10 +32,8 @@ export class SentCalls extends Context.Service<
     readonly refused: (call: SentCallId) => Effect.Effect<void>;
     /** The server put it aside until its questions are answered. */
     readonly asked: (call: SentCallId, waiting: McpWaiting) => Effect.Effect<void>;
-    /** Keeps the beginning of an answer that only a script saw. */
+    /** Keeps an answer that only a script saw, for its preview. */
     readonly answered: (call: SentCallId, output: string) => Effect.Effect<void>;
-    /** Writes the answers to the calls of a script anew, for what is to be hidden in them. */
-    readonly hide: (script: SentCallId, hidden: (output: string) => string) => Effect.Effect<void>;
     /** What the calls of a script answered, by their ids. */
     readonly outputs: (script: SentCallId) => Effect.Effect<ReadonlyMap<CallId, string>>;
     /**

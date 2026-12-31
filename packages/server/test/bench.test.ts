@@ -530,3 +530,18 @@ it.effect("tells of a muted call all the same once it waits for what a person ty
     expect(sent[0]?.text).toContain("npm login");
   }),
 );
+
+it.effect("hides tokens in silence notices from a command inside a script", () =>
+  Effect.gen(function* () {
+    const here = yield* makeBenchHere;
+    const { held, bench } = yield* here.server();
+    const go = yield* Deferred.make<void>();
+    const token = `ghp_${"x".repeat(36)}`;
+    const run = silently(go, { callId: CallId.make("a/1"), command: `echo ${token}`, printed: token });
+    const told = said(yield* Fiber.join(yield* begin(held("codemode", run), "a")));
+    yield* Deferred.succeed(go, undefined);
+    yield* bench.settled;
+    expect(told).toContain("echo ***");
+    expect(told).not.toContain(token);
+  }),
+);

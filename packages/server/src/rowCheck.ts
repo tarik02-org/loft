@@ -31,7 +31,7 @@ import { makeProjectStore } from "./projects/ProjectStoreLive.ts";
 import { makeHarnessStore } from "./providers/HarnessStoreLive.ts";
 import { makeProviderStore } from "./providers/ProviderStoreLive.ts";
 import { makeCheckoutStore } from "./repositories/CheckoutStoreLive.ts";
-import { makeScriptJournal } from "./scripts/ScriptJournalLive.ts";
+import { storedScripts } from "./scripts/ScriptJournalLive.ts";
 import { makeCalledSkillStore } from "./skills/CalledSkillStoreLive.ts";
 import { makeSkillStore } from "./skills/SkillStoreLive.ts";
 import { makeTerminalStore } from "./terminals/TerminalStoreLive.ts";
@@ -53,7 +53,7 @@ const STORES: Readonly<Record<string, Effect.Effect<unknown, unknown, SqlClient.
   project_folders: Effect.flatMap(makeFolderStore(), ({ all }) => all),
   projects: Effect.flatMap(makeProjectStore(), ({ all }) => all),
   providers: Effect.flatMap(makeProviderStore(), ({ all }) => all),
-  scripts: Effect.flatMap(makeScriptJournal(), ({ all }) => all),
+  scripts: storedScripts,
   seen_checkouts: Effect.flatMap(makeCheckoutStore(), ({ all }) => all),
   session_parts: Effect.flatMap(makeContextStore(), ({ all }) => all),
   skills: Effect.flatMap(makeSkillStore(), ({ all }) => all),

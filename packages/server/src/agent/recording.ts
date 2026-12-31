@@ -108,7 +108,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     scripts: Scripts,
   ) {
     const isScript = content.name === SCRIPT_TOOL;
-    const { calls, emitted = [] } = (isScript ? yield* scripts.ended(content.callId) : undefined) ?? {};
+    const { calls, emitted = [], preview } = (isScript ? yield* scripts.ended(content.callId) : undefined) ?? {};
     if (isScript) {
       yield* threads.letGoOf(id, content.callId, content.stopped === true);
     }
@@ -144,7 +144,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
               return Object.assign(
                 {},
                 call,
-                output === undefined ? {} : { output },
+                output === undefined || preview === undefined ? {} : { output: preview(output) },
                 shown === undefined ? {} : { images: shown },
               );
             }),
