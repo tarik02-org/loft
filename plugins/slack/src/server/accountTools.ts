@@ -93,7 +93,7 @@ const wordsOf = (value: Schema.Json, inScript: boolean): string =>
   );
 
 const NOT_DIRECT =
-  "The person lets agents read no direct chats in Slack. They can change that in Settings, under Slack as you";
+  "The person lets agents read no direct chats in Slack. They can change that in Connections, under Slack as you";
 
 const failing = <A extends Schema.Json, R>(run: Effect.Effect<A, SlackProblem, R>) =>
   run.pipe(

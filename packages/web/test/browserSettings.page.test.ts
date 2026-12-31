@@ -53,11 +53,14 @@ beforeEach(async () => {
   ofWork = {};
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["zones", "settings"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 const field = (name: string) =>
-  document.querySelector<HTMLElement>(`[role=dialog] [role=combobox][aria-label="${name}"]`);
+  document.querySelector<HTMLElement>(`[data-anchor=connections] [role=combobox][aria-label="${name}"]`);
 const input = () => document.querySelector<HTMLInputElement>("input[name=other]");
 const choose = async (name: string, choice: string) => {
   await app.press(name);

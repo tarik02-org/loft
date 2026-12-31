@@ -1,5 +1,4 @@
 import type { ProjectId } from "@loft/domain/Project";
-import { WELL, needsPerson } from "@loft/domain/ConnectionStatus";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { Button } from "@loft/ui/button";
 import { Keys } from "@loft/ui/kbd";
@@ -13,7 +12,6 @@ import { useShortcuts } from "@loft/client/commands/context";
 import { useCommands } from "@loft/client/commands/offers";
 import { useHasNewer } from "@loft/client/queries/updates";
 import { NAV } from "#/components/settings/frame.ts";
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { RowLink, WaitingIn } from "#/components/frame/RowLink.tsx";
@@ -62,31 +60,13 @@ const PageLink = ({
   </SettingsLink>
 );
 
-/** One of what is connected says whether something there needs the person, and is not there without a use. */
 const PageRow = ({ page, isCurrent }: PageRowProps) => {
   const hasNewer = useHasNewer();
   const Count = page.parts.find((part) => part.page.Count !== undefined)?.page.Count;
   if (Count !== undefined) {
     return <Count>{(count) => <PageLink page={page} isCurrent={isCurrent} count={count} />}</Count>;
   }
-  return page.services === undefined ? (
-    <PageLink page={page} isCurrent={isCurrent} needsYou={page.name === "updates" && hasNewer} />
-  ) : (
-    <KnownConnections services={page.services} isLookedAt={false}>
-      {(known) => {
-        const connected = known.flatMap((one) => one.connected);
-        // While one has not said, it stands where it most likely stays.
-        const isUseless = known.every((one) => one.isKnown && one.connected.length + one.offered.length === 0);
-        return isUseless && !isCurrent ? null : (
-          <PageLink
-            page={page}
-            isCurrent={isCurrent}
-            needsYou={connected.some(({ state = WELL }) => needsPerson(state))}
-          />
-        );
-      }}
-    </KnownConnections>
-  );
+  return <PageLink page={page} isCurrent={isCurrent} needsYou={page.name === "updates" && hasNewer} />;
 };
 
 /** The pages of the app that have no room in the bar. */

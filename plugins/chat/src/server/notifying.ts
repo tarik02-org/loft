@@ -77,7 +77,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
         const { title, body, url, before } = one;
         const known = yield* owner;
         if (known === undefined) {
-          return yield* new NotTold({ detail: "Link your account in Settings → Chats first", isFinal: true });
+          return yield* new NotTold({ detail: "Link your account in Connections first", isFinal: true });
         }
         // A message that is only changed makes no sound, so the next one is a new one.
         yield* before === undefined ? Effect.void : takeBack(before);

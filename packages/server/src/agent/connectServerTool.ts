@@ -271,7 +271,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
         kind: "server.add",
         target: project.name,
         detail,
-        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Settings, under MCP.`,
+        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Connections, under MCP.`,
         isAlwaysAsked: true,
       };
       const connecting: Intended =

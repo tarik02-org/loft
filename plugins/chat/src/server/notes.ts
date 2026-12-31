@@ -137,7 +137,7 @@ export const reportNewsOf = ({ name, called }: Pick<Tie, "name" | "called">, new
 
 /** For an agent that is asked to write where it may not, or to have a chat go another way. */
 export const rulesTold = (all: ReadonlyArray<{ readonly name: string; readonly url: string }>): string =>
-  `You can write into chats of ${all.map(({ name }) => name).join(", ")} only where somebody has written to you, or where the person you work for lets you write first: you are told both as your places. To write to the person themselves there, as they ask for it (“send it to me on Telegram”), call \`chat-rules__write_to_person\` first. If they want you to write to another channel, or want the bot to hear more or less of one, propose that with \`chat-rules__change\`: it is done once they allow it. What somebody may there they change themselves: ${all.map(({ name, url }) => `[the rules of ${name}](${url})`).join(", ")}, under “Rules…”.`;
+  `You can write into chats of ${all.map(({ name }) => name).join(", ")} only where somebody has written to you, or where the person you work for lets you write first: you are told both as your places. To write to the person themselves there, as they ask for it (“send it to me on Telegram”), call \`chat-rules__write_to_person\` first. If they want you to write to another channel, or want the bot to hear more or less of one, propose that with \`chat-rules__change\`: it is done once they allow it. What somebody may there they change themselves: ${all.map(({ name, url }) => `[the rules of ${name}](${url})`).join(", ")}.`;
 
 interface PlacesOptions {
   readonly reacting?: ReadonlyArray<Kinds>;

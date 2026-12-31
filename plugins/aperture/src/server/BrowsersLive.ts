@@ -128,7 +128,8 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
       if (server === undefined) {
         return yield* new ApertureProblem({
           reason: "Refused",
-          detail: "There is no Aperture that this conversation may use. A person adds one in Settings, under Aperture.",
+          detail:
+            "There is no Aperture that this conversation may use. A person adds one in Connections, under Aperture.",
         });
       }
       const label = `Browser ${(yield* ofProject(projectId)).length + 1}`;

@@ -81,7 +81,7 @@ In a sandbox's menu, **Terminal** opens a terminal tab for that sandbox directly
 
 ## SSH hosts
 
-Servers that you only look after belong in **Settings → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
+Servers that you only look after belong in **Connections → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
 
 By default, agents can read there, and ask before every command and change. **Permissions…**, in the menu of a group, sets that for all its hosts at once.
 

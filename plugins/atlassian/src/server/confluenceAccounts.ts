@@ -51,7 +51,7 @@ export const makeConfluenceAccounts = Effect.gen(function* () {
     const [open, ...others] = there.filter(isOpen);
     return open === undefined
       ? yield* refused(
-          `${accountName(first)} does not open Confluence. If its site has one, the person can add that to an account that was signed in on Atlassian's page: Settings, Coding, "Add Confluence…" in its menu.`,
+          `${accountName(first)} does not open Confluence. If its site has one, the person can add that to an account that was signed in on Atlassian's page: Connections, Coding, "Add Confluence…" in its menu.`,
         )
       : [open, ...others];
   });

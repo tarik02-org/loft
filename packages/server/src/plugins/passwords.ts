@@ -235,7 +235,7 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
       const { zoneId } = (yield* Effect.orDie(projects.equipped(call.projectId))).own;
       const place = (yield* places.writable(zoneId)).find(({ name }) => name === storeOf(ref));
       if (place === undefined && storeOf(ref) !== OWN_STORE) {
-        return yield* Tool.failed(`Loft may only read ${ref}. The person can allow more in Settings → Passwords.`);
+        return yield* Tool.failed(`Loft may only read ${ref}. The person can allow more in Connections → Passwords.`);
       }
       if (yield* access.isDenied(call, { ref, use })) {
         return yield* Tool.failed(`The person's settings do not allow ${ref} to be used on pages. Go on without it.`);

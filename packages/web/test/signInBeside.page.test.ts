@@ -58,6 +58,6 @@ it("goes on with the address of a page beside the app, without loading the app a
 it("says how signing in to a server went over the page, which has nothing more in it", async () => {
   window.history.pushState(null, "", "/?settings=mcp&mcp=tracker&signIn=done");
   await says("Signed in to tracker");
-  await app.until("the settings", () => document.querySelector("[role=dialog] [data-anchor=settings]") !== null);
-  expect(document.querySelector("[data-anchor=settings]")?.textContent).not.toContain("Signed in to tracker");
+  await app.until("connections", () => document.querySelector("[data-anchor=connections]") !== null);
+  expect(document.querySelector("[data-anchor=connections]")?.textContent).not.toContain("Signed in to tracker");
 });

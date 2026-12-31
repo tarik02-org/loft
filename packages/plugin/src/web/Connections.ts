@@ -2,6 +2,7 @@ import type { ConnectionState } from "@loft/domain/ConnectionStatus";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { Zones } from "@loft/domain/Zones";
+import { createContext } from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import type { PlaceOption } from "../client/PlaceOptions.ts";
@@ -9,7 +10,7 @@ import { Opening } from "../Opening.ts";
 import type { SettingsPage } from "./SettingsPage.ts";
 import type { Icon } from "./Tab.tsx";
 
-/** What something outside of Loft is connected for, by which people look for it. Each has a page in the settings. */
+/** What something outside of Loft is connected for, by which people look for it. */
 export type ConnectedFor = "coding" | "chats" | "browsers" | "passwords" | "mcp" | "hosts" | "other";
 
 /** Those of a login that threads use it by, or its own. */
@@ -21,12 +22,16 @@ export interface Connected {
   readonly key: string;
   /** What people call it, which is mostly the service: `GitHub`. */
   readonly title: string;
+  /** Short name of this connection for direct navigation in the service rail (e.g. `@loft_bot`). */
+  readonly name?: string | undefined;
   /** What tells it from others: `octo-mira`. */
   readonly detail?: string | undefined;
   /** The zones whose threads may use it: for another one, the page does not have it. */
   readonly inZones: InZones;
   /** How it does; all is well without it. */
   readonly state?: ConnectionState | undefined;
+  /** How many items here wait for the person (e.g. new groups, link account). */
+  readonly waiting?: number | undefined;
   /** In place of that of the service. */
   readonly icon?: Icon | undefined;
   /** What else it is found by. */
@@ -63,7 +68,12 @@ export interface ConnectionService extends SettingsPage {
   readonly Known: ComponentType<ConnectionsKnownProps>;
   /** Connects one of those that are offered. */
   readonly Add: ComponentType<{ readonly which: string; readonly onClose: () => void }>;
+  /** Full-page view for one connected item (such as a chat bot's rules studio), opened directly from the service rail. */
+  readonly Item?: ComponentType<{ readonly itemKey: string }>;
 }
 
 /** What the plugin connects Loft with: accounts and servers outside of it that agents work with. */
 export class Connections extends Opening<Connections, ConnectionService>()("@loft/plugin/web/Connections") {}
+
+/** Opens the full-page `Item` view of a connection inside the Connections page, when one is rendered there. */
+export const OpenConnectionItemContext = createContext<((itemKey: string) => void) | undefined>(undefined);

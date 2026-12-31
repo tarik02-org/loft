@@ -50,7 +50,7 @@ export const problemOf = (host: string, failed: Failed): ForgeProblem => {
   const { message, retryAfter } = failed;
   const reason = reasonOf(failed);
   const details = {
-    SignIn: `${host} no longer accepts the token. Add a new one in Settings.`,
+    SignIn: `${host} no longer accepts the token. Add a new one in Connections → Coding.`,
     Forbidden: IS_OF_TOKEN.test(message)
       ? `${host} doesn't allow this token to do that: ${message}`
       : `${host} refused: ${message}`,

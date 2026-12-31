@@ -1,3 +1,4 @@
+import { useShownZone } from "@loft/client/finding/shownZone";
 import { ArrangedRows, DEFAULT_ROWS, rowsAsArranged, rowsBehind } from "@loft/client/finding/sidebarRows";
 import type { PlacedRow } from "@loft/client/finding/sidebarRows";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
@@ -9,8 +10,9 @@ import { Pages } from "@loft/plugin/web/Pages";
 import { TabKinds } from "@loft/plugin/web/Tab";
 import type { Icon, WaitingCount } from "@loft/plugin/web/Tab";
 import * as UrlPath from "@loft/utils/UrlPath";
-import { BoxesIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import { BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
+import { ConnectionsCount } from "#/components/connections/ConnectionsCount.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { pageOf, pathOf } from "#/components/plugins/tabPages.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
@@ -25,7 +27,10 @@ const pageOfTab = (address: Parameters<typeof pageOf>[0]) => {
   return { ...page, search: { ...toSettings(undefined), ...page.search } };
 };
 type PageLink =
-  | { readonly to: "/projects" | "/environments" | "/sandboxes"; readonly search: ReturnType<typeof toSettings> }
+  | {
+      readonly to: "/projects" | "/environments" | "/connections" | "/sandboxes";
+      readonly search: ReturnType<typeof toSettings>;
+    }
   | ReturnType<typeof pageOfPlugin>
   | ReturnType<typeof pageOfTab>;
 
@@ -52,7 +57,7 @@ export interface RowToCome extends PlacedRow {
   readonly _tag: "ToCome";
 }
 
-const OWN: ReadonlyArray<AppRow> = [
+const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
   {
     _tag: "Page",
     id: "/projects",
@@ -72,6 +77,17 @@ const OWN: ReadonlyArray<AppRow> = [
     place: "shown",
     isTab: false,
     link: { to: "/environments", search: toSettings(undefined) },
+  },
+  {
+    _tag: "Page",
+    id: "/connections",
+    title: "Connections",
+    icon: CableIcon,
+    order: 425,
+    place: "shown",
+    isTab: false,
+    Count: ConnectionsCount,
+    link: { to: "/connections", search: toSettings(undefined, undefined, zoneId) },
   },
   {
     _tag: "Page",
@@ -111,8 +127,8 @@ const defaultOf = (id: string): Default => DEFAULTS.get(id) ?? OTHERS;
 const pathOfPage = (plugin: PluginId): string => UrlPath.make`/pages/${plugin}`;
 
 /** All that there are, each where it is by default. */
-export const appRows = (contributed: ReadonlyArray<Contributed>): ReadonlyArray<AppRow> => [
-  ...OWN,
+export const appRows = (contributed: ReadonlyArray<Contributed>, zoneId?: string): ReadonlyArray<AppRow> => [
+  ...ownRows(zoneId),
   ...addedTo(contributed, TabKinds).flatMap(({ plugin, thing: { bar } }): ReadonlyArray<AppRow> => {
     if (bar === undefined) {
       return [];
@@ -160,7 +176,7 @@ export function useAppRows() {
   const { contributed, infos } = usePlugins();
   const areHere = useArePluginsHere();
   const [arrangement, arrange] = usePreference("sidebar/rows", ArrangedRows, DEFAULT_ROWS);
-  const rows = appRows(contributed);
+  const rows = appRows(contributed, useShownZone()?.id);
   const all: ReadonlyArray<AppRow | RowToCome> = areHere ? rows : [...rows, ...rowsToCome(rows, arrangement, infos)];
   return {
     rows,

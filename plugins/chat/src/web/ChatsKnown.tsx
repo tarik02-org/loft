@@ -1,3 +1,4 @@
+import { needsPerson } from "@loft/domain/ConnectionStatus";
 import type { ConnectionState } from "@loft/domain/ConnectionStatus";
 import type { PluginId } from "@loft/domain/Plugin";
 import { onlyIn, zonesInRow } from "@loft/domain/Zones";
@@ -27,13 +28,16 @@ const NEW_GROUP: ConnectionState = {
   needsPerson: true,
 };
 
-const stateOf = ({ status: { state }, owner, newGroups }: ShownConnection): ConnectionState =>
+export const stateOf = ({ status: { state }, owner, newGroups }: ShownConnection): ConnectionState =>
   state._tag !== "Well" ? state : owner === null ? UNLINKED : newGroups.length > 0 ? NEW_GROUP : state;
 
 export function useConnectionsOf(service: PluginId) {
   const { data, error } = useChats();
   return { connections: data?.filter(({ id }) => id.startsWith(`${service}:`)), error };
 }
+
+const waitingOf = ({ status: { state }, owner, newGroups }: ShownConnection): number =>
+  (needsPerson(state) ? 1 : 0) + (owner === null ? 1 : newGroups.length);
 
 export function ChatsKnown({ service, look: { name, icon }, children }: OfServiceProps & ConnectionsKnownProps) {
   const { connections } = useConnectionsOf(service);
@@ -42,9 +46,11 @@ export function ChatsKnown({ service, look: { name, icon }, children }: OfServic
     connected: connections?.map((one) => ({
       key: one.id,
       title: name,
+      name: one.name,
       detail: [one.name, ...detailOf(one)].join(" · "),
       inZones: onlyIn(one.zoneId),
       state: stateOf(one),
+      waiting: waitingOf(one),
     })),
     offered: [{ key: service, title: name, icon }],
   });
