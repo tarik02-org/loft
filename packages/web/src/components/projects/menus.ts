@@ -182,6 +182,9 @@ function useMenuWays(): MenuWays<Icon> {
     openProject: (id) => {
       void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { settings: undefined } });
     },
+    openSettings: (id) => {
+      void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { view: "settings" } });
+    },
     entriesOfThread,
     setUpOfThread,
     entriesOfProject,

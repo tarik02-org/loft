@@ -9,7 +9,7 @@ import { expect, it } from "vite-plus/test";
 const TEXT =
   "> Asked yesterday\n\n**1.** Yours to decide:\n\n1. Keep the **old** pier:\n\n   - Paint it\n   - Close it\n2. Move the lamp\n   - Paint it";
 
-const app = await openApp(["harbour"], (server) => {
+const app = await openApp(["harbour", "idle", "running"], (server) => {
   server.answer("references.read", ({ threadId, position, path, start, end }) => ({
     reference: { threadId, position, path, start, end, words: TEXT.slice(start, end), who: "agent", at: 0 },
     place: { _tag: "Text", position },
@@ -67,4 +67,19 @@ it("cites the item or paragraph that is pointed at, by its own words and its own
   const start = TEXT.lastIndexOf("Paint it");
   const place = { threadId: ThreadId.make("harbour"), position: 2, path: "/text", start, end: TEXT.length };
   expect(citations[1]?.id).toBe(fragmentId(place));
+});
+
+it.each(["idle", "running"] as const)("keeps the caret after sending a reply while the agent is %s", async (state) => {
+  app.say(state, state, [user("What is left?"), agent(TEXT)]);
+  if (state === "running") {
+    app.slowDown(state);
+  }
+  await app.open(state);
+  await app.sees("Move the lamp");
+  await replyTo(items()[4]);
+  await app.fill("Comment on: Paint it", "In red");
+  app.key("Enter");
+  app.typeAtCaret("Or blue");
+  await app.sees(state === "running" ? "Waits" : "Thinking");
+  expect(app.written()).toBe("Or blue");
 });

@@ -4,6 +4,7 @@ import { calls } from "./conversations.ts";
 import { DEAF } from "@loft/client/finding/deaf";
 import { RESTS } from "@loft/client/finding/hovering";
 import { CallId } from "@loft/domain/CallId";
+import { ThreadId } from "@loft/domain/Thread";
 import type { Ask } from "@loft/domain/Request";
 import { NOTHING_SPENT } from "@loft/domain/Usage";
 import { flushSync } from "react-dom";
@@ -167,8 +168,8 @@ it("sends the choice that is pressed", async () => {
 
 it("has an agent that failed try again", async () => {
   app.say("failed", "failed", [user("Go on")]);
-  await app.until("the mark", () => rowOf("failed")?.querySelector("[aria-label='Failed']") !== null);
   await comesOf("failed");
+  await app.until("the retry button", () => buttonOf("Try again") !== undefined);
   isLater = DEAF;
   press("Try again");
   await app.until("the request", () => app.server.asked("threads.goOn").length === 1);
@@ -185,6 +186,8 @@ it("goes with Escape, and stays away until the pointer has left the row", async 
 });
 
 it("unfolds all facts with Space, and leaves Space to who writes", async () => {
+  const startedBy = { threadId: ThreadId.make("tides"), callId: CallId.make("call"), isAwaited: true };
+  app.know("charts", { startedBy });
   await comesOf("charts");
   app.focusMessage();
   expect(app.key(" ")).toBe(false);

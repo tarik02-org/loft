@@ -53,7 +53,7 @@ it("has a step from one tab to the next, also after a press on where one is alre
   await goTo("winds");
   app.fork("winds");
   await app.until("the tab of the other thread", () => app.tabs().includes("Fork of winds"));
-  await goTo("winds");
+  await app.open("winds");
   const tab = [...document.querySelectorAll(".dv-tab")].find((one) => one.textContent.includes("Fork of winds"));
   // The library goes by the first of them.
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
@@ -68,12 +68,12 @@ it("has a step from one tab to the next, also after a press on where one is alre
 
 it("goes by keys, also from the message field", async () => {
   await goTo("charts");
-  await goTo("winds");
+  await goTo("buoys");
   app.focusMessage();
   expect(app.key("[", { code: "BracketLeft", ctrlKey: true })).toBe(true);
   await comesTo("charts");
   expect(app.key("]", { code: "BracketRight", ctrlKey: true })).toBe(true);
-  await app.comesTo("winds");
+  await app.comesTo("buoys");
 });
 
 const inSettings = () => new URLSearchParams(window.location.search).get("settings");

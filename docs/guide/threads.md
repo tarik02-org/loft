@@ -14,7 +14,7 @@ These signs work wherever you write one:
 | `$`  | call a [skill](equipment.md#skills)                                                 |
 | `/`  | run a command or call a skill, at the beginning of the message                      |
 
-You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. After you drop or paste something, you can keep typing right after it. The agent can read whatever you mention.
+You can also drag tabs, files, [threads of a project](workspace.md#the-threads-of-a-project), rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. After you drop or paste something, you can keep typing right after it. The agent can read whatever you mention.
 
 **Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
 
@@ -81,6 +81,8 @@ Your messages, answers, errors and whatever waits for you are always in sight. A
 
 Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took.
 
+An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
+
 **The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads
@@ -99,9 +101,9 @@ Choose another model at any time. If it runs on another [harness](models.md#harn
 
 ## Settle a thread
 
-**Closing its tab only hides a thread.** It stays in the sidebar, and its agent continues and hears of all that it waits for. A click on its row brings the tab back.
+**Closing its tab only hides a thread.** Its agent continues and hears of all that it waits for. The [list of threads](workspace.md#the-threads-of-a-project) in its project brings the tab back.
 
-When you're done with a thread, choose **Settle** in its menu, or swipe its row to the right on a phone. It then moves out of the list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
+When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
 
 **A thread also settles by itself,** by the same rules and settings as its project:
 
@@ -112,4 +114,4 @@ It never does while its agent works, waits or asks something, while there's an a
 
 **The last open thread stays,** and goes with its project. If a project has only one thread, **Settle** settles the project. Once you've settled each of several, the project's work counts as done.
 
-Settled threads are behind a line such as "3 settled" below the project's others, on the project's page, and behind **+**. A project with only one open thread stays a single row without that line. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.
+Settled threads are behind a line such as "3 settled" in the list of threads, on the project's page, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.

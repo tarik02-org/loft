@@ -12,25 +12,38 @@ At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues** an
 
 Right-click a page to do the same without dragging, or to hide it. **Show a hidden page** in the same menu brings one back, such as **Keychain**, which is hidden at first. **Reset the pages** undoes all you have changed. On a phone, hold a page in the bar or above the settings for this menu. If none is left there, hold **Settings**. The search finds every page, wherever it is.
 
-Below are your projects.
+Below is your work. **Each row is one place to work in**: a project, which has a folder before its name, or a thread that is alone in its own. A click always leads into it. In a project, that is the thread that needs you, or else where you were last.
 
-A row is a project, with its open threads below it if it has several, and the [settled ones](threads.md#settle-a-thread) behind a line below those. Its mark tells you what's going on:
+The [threads of a project](#the-threads-of-a-project) are inside it. Work that an agent has started with files of its own is a row below the one it was started from, and the arrow folds those.
 
-| Mark                | Means                                          |
-| ------------------- | ---------------------------------------------- |
-| Amber question mark | an agent waits for your answer                 |
-| Spinner             | an agent is working                            |
-| Colored dot         | an agent finished, and you haven't looked      |
-| Red dot             | it failed                                      |
-| Gray hourglass      | it waits for something and continues by itself |
+A row's mark tells you what's going on in it:
+
+| Mark                | Means                                                   |
+| ------------------- | ------------------------------------------------------- |
+| Amber question mark | it needs you: an agent waits for your answer, or failed |
+| Spinner             | an agent is working                                     |
+| Colored dot         | an agent finished, and you haven't looked               |
+| Gray hourglass      | it waits for something and continues by itself          |
+
+A dot at the arrow of a folded row says that something below it needs you, or has finished.
 
 Rest the pointer on a row for a card with more, where you can often answer right away.
 
-Rows don't jump around while agents work: what moves one up is you writing in it. Threads in which nothing has happened for 30 days appear once you open their project, and the search finds them. Drag a row to the top to pin it.
+Rows don't jump around while agents work: what moves one up is you writing in it. Threads in which nothing has happened for 30 days appear once you open their project, and the search finds them. Drag a row to the top to pin it, or into a message to mention it.
 
-**Drag a project onto another one** to put it inside. The row that lights up is the one it goes into, and a folded one unfolds if you hold it there. To take a project out again, drop it between projects of the open list that it has nothing to do with: the whole list lights up. **Move into…** in its menu does the same, also on a phone.
+**Drag a row onto another one** to put it inside. The row that lights up is the one it goes into, and a folded one unfolds if you hold it there. To take it out again, drop it between rows of the open list that it has nothing to do with: the whole list lights up. **Move into a project…** in its menu does the same, also on a phone.
 
-To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) the project. `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its threads.
+To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
+
+## The threads of a project
+
+Click the folder before the first tab for all its threads, those that need you first: also those without a tab, the ones you've begun to write, and the [settled ones](threads.md#settle-a-thread) behind a line. **New thread** begins another one beside them. Right-click a thread there for its menu.
+
+Drag a thread from the list to an edge of a panel to open it beside the others, between tabs to put it there, or into a message to mention it.
+
+A thread that is alone has no such button. Choose **New thread beside it** in its menu, or **+ → New thread in this project**, and the two are a project from then on. It has the name of the first thread, until you type another one in its row.
+
+On a phone, the title of a thread leads to the others.
 
 ## Tabs
 
@@ -40,7 +53,7 @@ To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) the
 - **A preview**, with its title in italics, is replaced by the next one. Start writing in it, or double-click its title, and it stays.
 - **Move a tab** by dragging it, and in this project, others of its kind open there too. Hold Shift to let it float.
 - **What agents open** stays in the background, with a dot.
-- **Closing the tab of a thread** only hides it: a click on its row in the sidebar brings it back.
+- **Closing the tab of a thread** only hides it: the [list of threads](#the-threads-of-a-project) brings it back.
 
 | Key                            | Does                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------- |
@@ -96,7 +109,7 @@ The card beside a thread shows its context, cost, environments, pull requests, p
 
 ## On a phone
 
-The app starts with your threads, and those waiting for you come first. Below those, swipe a row right to settle it, left for the rest. Hold it for its menu. Files, changes and terminals are in the thread's header.
+The app starts with your rows, and the threads that wait for your answer come first. Tap a row to go into it, swipe it right to settle it, left for the rest. Hold it for its menu. Files, changes and terminals are in the thread's header.
 
 The bar at the bottom has the threads, up to two pages that are lists, **Pull requests** and **Issues** at first, and the settings. All other pages are at the top of the settings. Both follow what you chose for the sidebar, so a page that you hide there isn't here either.
 

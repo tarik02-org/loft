@@ -45,7 +45,6 @@ export function makeCallEntries(
               : "stopped"
           : report.content.state,
         text: report?.content.text,
-        along: report?.content,
         endedAt: working ? undefined : report.createdAt,
       },
     };

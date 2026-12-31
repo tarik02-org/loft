@@ -12,7 +12,7 @@ const thread = (id: string, projectId: string, parent?: string) =>
     parent: parent === undefined ? null : { threadId: ThreadId.make(parent), callId: CallId.make("c") },
   });
 
-it("has the projects with several threads or others inside, and none that is a single thread", () => {
+it("has the projects with several threads or others inside, and none that is a single thread, whatever its name", () => {
   const projects = [
     projectOf("tides", { name: "Tide tables" }),
     projectOf("harbour", { name: "Harbour office" }),
@@ -20,6 +20,7 @@ it("has the projects with several threads or others inside, and none that is a s
     projectOf("ferry", { name: "Ferry app" }),
     projectOf("locks", { name: "Canal locks" }),
     projectOf("buoys", { name: "Buoys" }),
+    projectOf("garden", { name: "Garden", isNamed: true }),
   ];
   const threads = [
     thread("high water", "tides"),
@@ -27,6 +28,7 @@ it("has the projects with several threads or others inside, and none that is a s
     thread("desks", "rooms"),
     thread("map", "ferry"),
     thread("fares", "ferry"),
+    thread("watering", "garden"),
   ];
   // Of these the app has none itself, as nobody has looked at them for long.
   const older = [

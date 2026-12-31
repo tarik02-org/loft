@@ -287,7 +287,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     ...other(
       did(words("Asking to start", "Started", "Didn't start", "asking to start"), (call) => {
         const name = lineOf("name")(call);
-        return name === undefined ? undefined : `the project ${name}${askedWork(call)}`;
+        return name === undefined ? undefined : `the thread ${name}${askedWork(call)}`;
       }),
     ),
     details: "project",

@@ -4,6 +4,14 @@ How projects pass things down, what zones separate, and what happens when one is
 
 `domain/src/projectTree.ts` and `Settings.ts` have the rules without any service, so the server and the app agree. `projects/Projects.ts` has everything that is done to a project. Changes to the tree run one after another, under one lock.
 
+## Rows of the list
+
+Every thread is in a project, and most projects have only that one. To a person, such a project is just the thread. So the list has **one row for each project that is stored**, and `isProject` of a `Branch` says what the row is called. `groupsAmong` in `projectTree.ts` decides it, for the pickers and the page Projects too: a project has several threads, or a person has put something into it, or has made it without a thread and named it. What an agent has started inside does not make it one.
+
+A row is a project that is stored, and not a group drawn around threads, because tabs, files, terminals and environments go by that project. A click on a row therefore never leads to another set of tabs than the row before it promised.
+
+`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` turns all that is known of a thread into one of four states. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
+
 ## What is passed down
 
 Places are asked from wide to narrow: everywhere, the zone, each parent, the project, the thread.
@@ -44,7 +52,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 
 ## A thread becomes a project
 
-**Make it a project** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
+**Give it its own files** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
 
 | What                                                                                                                | Becomes of it                                            |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |

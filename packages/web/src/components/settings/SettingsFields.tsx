@@ -117,7 +117,7 @@ export const PLACE = settingsParts({
   },
   startedAtOnce: {
     title: "Started work at once",
-    description: "How many threads and projects that one agent started can work together. Others wait for their turn.",
+    description: "How many threads that one agent started can work together. Others wait for their turn.",
     words: "limit most parallel concurrent queue agents start projects threads running",
   },
   quiet: {

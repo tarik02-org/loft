@@ -11,7 +11,7 @@ import { expect, it } from "vite-plus/test";
 
 // Words of somebody look the same wherever an agent puts them, and are never only what it calls them.
 
-const app = await openApp(["decided", "answers", "reported", "asks", "sent"], (server) => {
+const app = await openApp(["delegated", "decided", "answers", "reported", "asks", "sent"], (server) => {
   // The person may read all of it, and the agent that writes a link may not.
   server.answer("references.read", ({ threadId, position, path, start, end }) => ({
     reference: { threadId, position, path, start, end, words: "Not for that agent", who: "person", at: 0 },
@@ -63,9 +63,16 @@ it("shows in an answer what was said, and takes a link to nowhere for words of t
   expect(quotes()[0]).not.toContain("Drop both");
 });
 
-it("shows it with a report, once with its files, and the way that it came by behind a press", async () => {
+it("keeps the quotation and its file in the thread that answered, not under its report", async () => {
   const lines = [{ kind: "message" as const, id: cited.id, label: WORDS, comment: "" }];
   const way = [step(1, "Pier", "person"), step(3, "Harbour", "agent")];
+  const chart = { ...file, id: AttachmentId.make("chart"), name: "chart.csv" };
+  const along = { citations: [{ ...cited, way }], attachments: [file, chart] };
+  app.say("decided", "idle", [
+    user("What did we decide?"),
+    calls("done", "finish", { status: "completed", answer: "It is settled" }),
+    { _tag: "ToolResult", callId: CallId.make("done"), name: "finish", text: "", isError: false, along },
+  ]);
   app.say("reported", "running", [
     user("Ask them"),
     {
@@ -75,17 +82,43 @@ it("shows it with a report, once with its files, and the way that it came by beh
       title: "Harbour",
       state: "done",
       text: withCitations("It is settled", lines),
-      citations: [{ ...cited, way }],
-      attachments: [file],
+      ...along,
     },
   ]);
   await app.open("reported");
   await app.sees("It is settled");
+  expect(app.count("chart.csv")).toBe(0);
+  expect(app.count("tides.csv")).toBe(0);
+  await app.press("Open Harbour");
+  await app.sees("What did we decide?");
+  expect(app.count("chart.csv")).toBe(1);
   expect(quotes()).toHaveLength(1);
   expect(app.count("tides.csv")).toBe(1);
   expect(isFolded()).toBe(true);
   await app.press("Handed on once");
   await app.until("the way", () => !isFolded());
+});
+
+it("shows the file once when the agent shows what its subagent returned", async () => {
+  const threadId = ThreadId.make("helper");
+  app.know(threadId, { parent: { threadId: ThreadId.make("delegated"), callId: CallId.make("task") } });
+  app.say("delegated", "running", [
+    user("Get the table"),
+    calls("task", "delegate", { title: "helper", task: "Find the tides" }),
+    { _tag: "Report", threadId, title: "helper", state: "done", text: "Found the table", attachments: [file] },
+    calls("show", "save_attachment", { path: "tides.csv" }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("show"),
+      name: "save_attachment",
+      text: "",
+      isError: false,
+      attachments: [{ ...file, id: AttachmentId.make("shown") }],
+    },
+  ]);
+  await app.open("delegated");
+  await app.sees("Found the table");
+  expect(allHere("main li[data-part]").map((item) => item.dataset["part"])).toEqual(["shown"]);
 });
 
 it("puts it above a question", async () => {

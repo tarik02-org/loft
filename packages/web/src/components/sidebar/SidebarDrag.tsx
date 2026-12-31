@@ -3,7 +3,7 @@ import { DndContext, MeasuringStrategy, useDraggable, useDroppable } from "@dnd-
 import type { CollisionDetection, DragMoveEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { mentionOfRow } from "@loft/client/message/mentionable";
-import { knownNow } from "@loft/client/queries/together";
+import { branchNow, knownNow } from "@loft/client/queries/together";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
 import { Fold } from "@loft/ui/Fold";
@@ -12,7 +12,17 @@ import * as Schema from "effect/Schema";
 import { createContext, useContext, useRef, useState } from "react";
 import type { ReactNode, Ref, RefObject } from "react";
 
-import { aimedAt, FIRST, goesInto, into, OUT, PINNED, placeUnder, THREADS } from "#/components/sidebar/dropPlaces.ts";
+import {
+  aimedAt,
+  afterFold,
+  FIRST,
+  goesInto,
+  into,
+  OUT,
+  PINNED,
+  placeUnder,
+  THREADS,
+} from "#/components/sidebar/dropPlaces.ts";
 import { makeCarrier } from "#/components/sidebar/intoMessage.ts";
 import { useGrouping } from "#/components/sidebar/useGrouping.ts";
 import { useHeld } from "#/components/sidebar/useHeld.ts";
@@ -25,7 +35,7 @@ import { cn } from "@loft/ui/utils";
 // Dragging in the sidebar arranges pinned projects: between them pins at that place, off them unpins. The sidebar is drawn
 // as it would be then, so the empty place is where the project will land. Onto another one it goes inside of that, which is
 // lit meanwhile (`dropPlaces.ts`). Out of the sidebar, a row goes into a message. Its row alone is dragged: what is under it
-// is hidden until that ends.
+// folds until that ends.
 
 type Id = ProjectId;
 const isId = Schema.is(ProjectId);
@@ -59,6 +69,7 @@ const ComesInSightContext = createContext(false);
 /** Where a project that is dragged would go, beside the order; none of it at rest, so that no row is drawn for it then. */
 interface Grouping {
   readonly dragged: Id | undefined;
+  readonly folding?: RefObject<HTMLDivElement | null>;
   readonly aimed: string | undefined;
   /**
    * How far down the list was in sight as the drag began. It stays as long as that: with less in it, the browser would
@@ -80,6 +91,7 @@ interface DragAreaProps extends ReturnType<typeof usePins> {
 export function DragArea({ pins, shown, show, inSight, list, children }: DragAreaProps) {
   const arrange = useArrangePins();
   const group = useGrouping();
+  const folding = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<Dragged>();
   const [aimed, setAimed] = useState<string>();
   const [isBeside, setIsBeside] = useState(false);
@@ -104,6 +116,7 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
       project,
       projects,
       pins: inSight,
+      folding: folding.current,
       isAlone,
       last: last.current.over,
       drawnAt: last.current.drawnAt,
@@ -112,16 +125,15 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
     return found.collisions;
   };
   const onDragStart = ({ active, activatorEvent: { target } }: DragStartEvent) => {
-    const known = knownNow();
-    const mention = mentionOfRow(known, String(active.id));
+    const branch = isId(active.id) ? branchNow(active.id) : undefined;
     const handle = target instanceof Element ? target.closest("[data-drag-handle]") : null;
-    carrier.current = mention && makeCarrier(mention);
+    carrier.current = branch && makeCarrier(mentionOfRow(branch));
     setIsBeside(false);
     setIsTaken(false);
     last.current = {};
     setDragged({
       id: String(active.id),
-      project: known.projects.find(({ id }) => id === active.id),
+      project: branch?.project,
       home: handle?.getBoundingClientRect(),
       hasLeft: false,
       seenTo: list.current === null ? undefined : list.current.scrollTop + list.current.clientHeight,
@@ -172,7 +184,12 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
         // It would scroll for whoever is at the same height elsewhere on the page.
         enabled: !isBeside,
       }}
-      measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+      measuring={{
+        droppable: {
+          strategy: MeasuringStrategy.Always,
+          measure: (node) => afterFold(node, list.current?.contains(node) ? folding.current : null, true),
+        },
+      }}
       collisionDetection={detect}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
@@ -211,7 +228,7 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
       }}
     >
       <GroupingContext
-        value={project === undefined ? AT_REST : { dragged: project.id, aimed, seenTo: dragged?.seenTo }}
+        value={project === undefined ? AT_REST : { dragged: project.id, aimed, folding, seenTo: dragged?.seenTo }}
       >
         <ComesInSightContext value={isAlone && !pins.some((id) => id === project.id)}>
           <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
@@ -289,20 +306,23 @@ export function DraggableEntry({ id, isStill, onHeld, children }: ProjectEntryPr
   }
   const { setHandle, listeners } = pinned;
   return (
-    <div ref={setHandle} {...HANDLE} {...(isStill ? {} : listeners)} className="relative">
+    <div
+      ref={setHandle}
+      style={{ opacity: dragged === id ? 0 : undefined }}
+      {...HANDLE}
+      {...(isStill ? {} : listeners)}
+      className="relative"
+    >
       {row}
     </div>
   );
 }
 
-/**
- * What is under the row of a project, which is out of the way at once while that is dragged, and then unfolds as it was:
- * so the rows below make room for it, and don't slide through it.
- */
+/** The rows below follow the fold, but their drop targets are there from the start. */
 export function UnderEntry({ id, children }: PinnedEntryProps) {
-  const { dragged } = useContext(GroupingContext);
+  const { dragged, folding } = useContext(GroupingContext);
   return (
-    <div hidden={dragged === id}>
+    <div ref={dragged === id ? folding : undefined}>
       <Fold open={dragged !== id}>{children}</Fold>
     </div>
   );
@@ -327,8 +347,9 @@ export function OpenEntry({ id, isStill, children }: OpenEntryProps) {
 /** A pinned thread, with what is inside of it. */
 export function PinnedEntry({ id, children }: PinnedEntryProps) {
   const { setItem, style, setHandle, listeners } = useSorted(id);
+  const { dragged } = useContext(GroupingContext);
   return (
-    <div ref={setItem} style={style}>
+    <div ref={setItem} style={dragged === id ? undefined : style}>
       <PinnedContext value={{ id, setHandle, listeners }}>{children}</PinnedContext>
     </div>
   );

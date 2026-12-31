@@ -11,7 +11,7 @@ import { CircleCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useTitleOf } from "@loft/client/queries/broughtThreads";
-import { useProjects, useRequests, useThreads, useWaits } from "@loft/client/queries/lists";
+import { useProjectsToPick, useProjects, useRequests, useThreads, useWaits } from "@loft/client/queries/lists";
 import { fullName, markOfThread, standingOf } from "@loft/client/projects/threadList";
 import { Marker } from "#/components/sidebar/marks.tsx";
 import { StateDot } from "@loft/ui/StateDot";
@@ -69,8 +69,10 @@ function ThreadLine({
   const threads = useThreads();
   const projects = useProjects();
   const now = useNow();
+  const known = useProjectsToPick();
   const project = projects.find(({ id }) => id === thread.projectId);
-  const inside = project?.parentId ?? null;
+  // A thread by itself is called as its project is.
+  const inside = (project !== undefined && known.includes(project) ? project.id : project?.parentId) ?? null;
   const within = inside === null ? undefined : fullName(byId(projects), inside);
   const parent = useTitleOf(thread.parent?.threadId);
   const standing = standingOf(threads, useRequests(), useWaits());
@@ -83,7 +85,7 @@ function ThreadLine({
         <CircleCheckIcon aria-label="Settled" className="-mx-0.5 size-3 shrink-0 text-icon-muted" />
       ) : thread.parent !== null ? (
         <span className="-mx-0.75 flex">
-          <Marker mark={sign} awaited={awaited} subagent={thread.state} />
+          <Marker mark={sign} awaited={awaited} />
         </span>
       ) : sign === "needsYou" || sign === "asks" || sign === "awaits" ? (
         <span className="-mx-0.75 flex">

@@ -69,6 +69,7 @@ export type Document = JSONContent;
 export interface EditorHandle {
   /** Where the caret was, or behind all that is written. */
   readonly focus: (at?: "start" | "end") => void;
+  readonly focusNow: () => void;
   /** What one writes in, for who leads the focus there. */
   readonly element: () => HTMLElement | undefined;
   readonly markdown: () => string;
@@ -662,6 +663,11 @@ export function Editor({
         focusNext.current = editor.isDestroyed;
         if (!editor.isDestroyed) {
           editor.commands.focus(at);
+        }
+      },
+      focusNow: () => {
+        if (!editor.isDestroyed) {
+          editor.view.focus();
         }
       },
       element: () => (editor.isDestroyed ? undefined : editor.view.dom),

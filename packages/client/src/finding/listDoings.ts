@@ -6,11 +6,11 @@ import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import * as Plural from "@loft/utils/Plural";
 
-import { openIn } from "#/finding/choosing.ts";
-import { plannedIn } from "#/projects/threadList.ts";
+import { openIn, plannedIn } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 import { useUpdateProjects } from "#/queries/projects.ts";
 import { useSettleThread } from "#/queries/threads.ts";
+import { branchNow } from "#/queries/together.ts";
 
 /** Something that was done, and can be taken back. */
 export interface Undoable {
@@ -25,7 +25,7 @@ export const tellDone = ({ says, undo, notUndone }: Undoable) =>
   tell({ says, action: { name: "Undo", run: undo.pipe(orTell(notUndone)) } });
 
 /** Behind what is said as something is settled, as that rests from then on: ` · 2 automations paused`. */
-export const pausedWords = (planned: number): string =>
+const pausedWords = (planned: number): string =>
   planned === 0 ? "" : ` · ${Plural.count(planned, "automation")} paused`;
 
 /** What rows do that are gone from their place with it: so the list does it. */
@@ -33,7 +33,9 @@ export function useListDoings() {
   const start = useStart();
   const update = useUpdateProjects();
   const updateThread = useSettleThread();
-  const settle = (branches: ReadonlyArray<Branch>, settled: boolean, threads: ReadonlyArray<Thread> = []) => {
+  const settle = (shown: ReadonlyArray<Branch>, settled: boolean, threads: ReadonlyArray<Thread> = []) => {
+    // A list may leave out some of what is inside of them.
+    const branches = shown.map((one) => branchNow(one.project.id) ?? one);
     const [name, ...others] = [...branches.map(({ project }) => project.name), ...threads.map(({ title }) => title)];
     const counted = [
       ...(branches.length === 0 ? [] : [Plural.count(branches.length, "project", "projects")]),

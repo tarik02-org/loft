@@ -17,7 +17,7 @@ import { follows } from "#/dock/following.ts";
 import { asideOf } from "@loft/client/tabs/asides";
 import type { Aside, AsideState } from "@loft/client/tabs/asides";
 import { CONVERSATION } from "@loft/client/tabs/placement";
-import { offer, place, placeAside, placeBack, placeBeside, placeInstead, tidyUp } from "#/dock/placing.ts";
+import { offer, place, placeAside, placeAt, placeBack, placeInstead, tidyUp } from "#/dock/placing.ts";
 import type { NewTab } from "#/dock/placing.ts";
 import { enter, makeArranging, withOrWithout, without } from "#/dock/state.ts";
 import type { Arranging, State } from "#/dock/state.ts";
@@ -218,7 +218,7 @@ export function makeArrangement(api: DockviewApi) {
     layoutNow: () => layoutNow(dock),
     place: (tab: NewTab, asked: Parameters<typeof place>[2]) => place(dock, tab, asked),
     placeAside: (tab: NewTab, aside: Aside) => placeAside(dock, tab, aside),
-    placeBeside: (tab: NewTab, direction: "right" | "below") => placeBeside(dock, tab, direction),
+    placeAt: (tab: NewTab, at: Parameters<typeof placeAt>[2]) => placeAt(dock, tab, at),
     /** Where a tab is, for it to be put back there once these have gone. */
     placeNow: (id: string, going: ReadonlySet<string>) => {
       const group = api.getPanel(id)?.group;
