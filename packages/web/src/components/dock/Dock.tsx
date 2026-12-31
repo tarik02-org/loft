@@ -1,7 +1,9 @@
 import type * as Project from "@loft/domain/Project";
 import { Boundary, PartBoundary } from "@loft/ui/Boundary";
 import { useIsHere, WhileHere } from "@loft/ui/here";
-import { showFailure } from "@loft/ui/toasts";
+import { useStart } from "@loft/plugin/client/start";
+import { orTell } from "@loft/plugin/client/tell";
+import * as Effect from "effect/Effect";
 import { DockviewReact, getPanelData } from "dockview-react";
 import type { DockviewTheme, IDockviewHeaderActionsProps } from "dockview-react";
 import * as Equal from "effect/Equal";
@@ -269,6 +271,7 @@ function ArrangedDock({
       arranged.current = saved;
     },
   });
+  const start = useStart();
   const openShell = useOpenShell(project.id);
   useAddress(dock, {
     project,
@@ -278,13 +281,13 @@ function ArrangedDock({
     terminal,
     onOpenTerminal: (arrangement, environmentId) => {
       // Per-call onSuccess would only open the last tab if two sandboxes wake together.
-      void openShell.mutateAsync({ environmentId }).then(
-        (opened) => {
-          showTerminal(arrangement, opened);
-        },
-        (reason: unknown) => {
-          showFailure("Couldn't open the terminal", reason);
-        },
+      start(
+        openShell.run({ environmentId }).pipe(
+          Effect.map((opened) => {
+            showTerminal(arrangement, opened);
+          }),
+          orTell("Couldn't open the terminal"),
+        ),
       );
     },
   });
