@@ -75,8 +75,6 @@ export function CommandDetails({ content }: { readonly content: Call }) {
           content.result !== undefined && !isCleaned && <div className="text-muted-foreground italic">No output.</div>
         ) : isGarbled(content) ? (
           <div className="text-muted-foreground italic">Not text.</div>
-        ) : sgr === undefined ? (
-          <Output text={output} of={content.call} />
         ) : (
           <CommandOutput of={content.call} text={output} sgr={sgr} />
         )}

@@ -4,7 +4,8 @@ import * as Excerpt from "./Excerpt.ts";
 
 // oxlint-disable-next-line no-control-regex -- they are what this removes
 const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
-const ANSI = new RegExp(`${ansiRegex().source}|${CONTROLS.source}`, "g");
+const ESCAPES = ansiRegex();
+const ANSI = new RegExp(`${ESCAPES.source}|${CONTROLS.source}`, "g");
 // oxlint-disable-next-line no-control-regex -- only numeric SGR parameters, not the escape or any printed text
 const SGR = /^(?:\x1b\[|\x9b)([\d;]{0,64})m$/;
 
@@ -13,19 +14,21 @@ type Change = readonly [at: number, parameters: string];
 const MOST_CHANGES = 4096;
 
 /** A carriage return starts the line over, as progress bars do. */
-function settle(line: string, changes: Change[], start: number) {
+function settle(line: string, changes: Change[], start: number, mode: "terminal" | "pipe" = "terminal") {
   const first = changes.length;
   let removed = 0;
-  const written = line
-    .replace(ANSI, (code: string, index: number) => {
-      const parameters = SGR.exec(code)?.[1];
-      if (parameters !== undefined) {
-        changes.push([start + index - removed, parameters]);
-      }
-      removed += code.length;
-      return "";
-    })
-    .replace(/\r+$/, "");
+  const stripped = line.replace(mode === "pipe" ? ESCAPES : ANSI, (code: string, index: number) => {
+    const parameters = SGR.exec(code)?.[1];
+    if (parameters !== undefined) {
+      changes.push([start + index - removed, parameters]);
+    }
+    removed += code.length;
+    return "";
+  });
+  if (mode === "pipe") {
+    return stripped;
+  }
+  const written = stripped.replace(/\r+$/, "");
   const skip = written.lastIndexOf("\r") + 1;
   if (skip > 0) {
     for (let i = first; i < changes.length; i++) {
@@ -45,12 +48,12 @@ export const settledLine = (line: string): string => settle(line, [], 0);
  * `push` answers the lines that are complete, `end` the rest. `unfinished` is what that would be now: a question stands
  * there for as long as nobody answers it.
  */
-export function make(clean: (line: string) => string = (line) => line) {
+export function make(clean: (line: string) => string = (line) => line, mode: "terminal" | "pipe" = "terminal") {
   const changes: Change[] = [];
   let length = 0;
   const take = (line: string, newline: string) => {
     const before = changes.length;
-    const written = settle(line, changes, length);
+    const written = settle(line, changes, length, mode);
     const shown = clean(written);
     if (shown !== written) {
       changes.length = before;
@@ -70,19 +73,16 @@ export function make(clean: (line: string) => string = (line) => line) {
       rest = lines.pop() ?? "";
       return lines.map((line) => take(line, "\n")).join("");
     },
-    /** Positions in the plain text, also when only its tail is shown after a notice. */
-    colors: (from = 0, prefix = 0) => {
+    /** Styles before a clipped tail are still in effect at its start. */
+    colors: (from = 0) => {
       const current = rest === "" ? changes : changes.slice(-MOST_CHANGES);
       if (rest !== "") {
-        settle(rest, current, length);
+        settle(rest, current, length, mode);
       }
-      const sgr = current
-        .slice(-MOST_CHANGES)
-        .filter(([at]) => at >= from)
-        .map(([at, code]): Change => [at - from + prefix, code]);
+      const sgr = current.slice(-MOST_CHANGES).map(([at, code]): Change => [Math.max(0, at - from), code]);
       return sgr.length === 0 ? {} : { sgr };
     },
-    unfinished: (): string => settledLine(rest),
+    unfinished: (): string => settle(rest, [], 0, mode),
     end: (): string => {
       const last = take(rest + decoder.decode(), "");
       rest = "";

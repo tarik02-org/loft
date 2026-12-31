@@ -12,12 +12,10 @@ import { views } from "./keptViews.ts";
 it.each([true, false])("keeps the same searchable text when command colors are off (running: %s)", (running) => {
   const person = views();
   const output = "FAIL src/main.ts:12:5";
-  const sgr = [
+  const sgr: Call["sgr"] = [
     [0, "1;31"],
     [4, "0"],
-    [5, "36"],
-    [16, "0"],
-  ] as const;
+  ];
   const content: Call = {
     _tag: "Call",
     call: { callId: CallId.make("c"), name: "bash", arguments: { command: "pnpm test" } },
@@ -29,12 +27,15 @@ it.each([true, false])("keeps the same searchable text when command colors are o
     calls: [],
   };
 
-  const { place } = draw(
+  const card = (shown: Call) => (
     <ViewsContext value={{ place: views(), person, tab: "one", path: [] }}>
-      <CommandDetails content={content} />
-    </ViewsContext>,
+      <CommandDetails content={shown} />
+    </ViewsContext>
   );
+  const { place, redraw } = draw(card({ ...content, result: undefined, output: "starting", sgr: undefined }));
   const answer = place.querySelector("[data-answer][data-find]");
+  redraw(card(content));
+  expect(place.querySelector("[data-answer]")).toBe(answer);
   expect(answer?.textContent).toBe(output);
   expect(answer?.querySelector("span[style]")?.textContent).toBe("FAIL");
   flushSync(() => person.set({ tab: "", key: "thread/command-colors" }, false));

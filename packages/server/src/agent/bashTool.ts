@@ -14,6 +14,15 @@ import { endKept } from "./endKept.ts";
 import type { Place } from "./Places.ts";
 import type { makeThreadCredentials } from "./threadCredentials.ts";
 
+/** The notice before a long answer has no style of its own. */
+function colorsOf({ sgr }: Pick<CommandEnd, "sgr">, whole: string, kept: string) {
+  if (!sgr || whole === kept) {
+    return {};
+  }
+  const prefix = kept.indexOf("\n") + 1;
+  return { sgr: sgr.map(([at, code]) => [Math.max(prefix, at - whole.length + kept.length), code] as const) };
+}
+
 /** How many commands of a thread may run at the same time. */
 const COMMANDS_AT_ONCE = 16;
 
@@ -129,7 +138,6 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       const given = commits === undefined ? asked : { ...asked, commits };
       // A script can ask for hundreds at once, and each is a terminal.
       const silences = yield* Tool.CallSilences;
-      let colors: Tool.CommandColors | undefined;
       const end = yield* Semaphore.withPermits(
         commands,
         1,
@@ -144,13 +152,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
             isStand: background && silent,
             given,
           },
-          {
-            ...call,
-            output: (text, unfinished, styles) => {
-              colors = styles;
-              call.output(text, unfinished, styles);
-            },
-          },
+          call,
         ),
       ).pipe(
         Effect.provideService(
@@ -162,17 +164,14 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
         ),
         Effect.catchTag("ToolFailure", (failure) =>
           Effect.flatMap(endKept(failure.message, call, keep), (message) =>
-            Effect.fail(new Tool.ToolFailure({ message, ...factsOf(failure) })),
+            Effect.fail(
+              new Tool.ToolFailure({ message, ...factsOf(failure), ...colorsOf(failure, failure.message, message) }),
+            ),
           ),
         ),
       );
       const output = yield* endKept(end.output, call, keep);
-      const prefix = output === end.output ? 0 : output.indexOf("\n") + 1;
-      return yield* commandAnswer(
-        { ...end, output },
-        call,
-        colors?.(end.output.length - output.length + prefix, prefix),
-      );
+      return yield* commandAnswer({ ...end, output, ...colorsOf(end, end.output, output) }, call);
     }),
   });
 });

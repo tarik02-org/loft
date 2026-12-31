@@ -306,10 +306,10 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           shell.run({ projectId, command, cwd: folder, timeout, env: given.env }),
           ({ message }) => Tool.failed(maskText(hidden, message)),
         );
-        const plain = TerminalText.make();
+        const plain = TerminalText.make(undefined, "pipe");
         const printed = plain.push(new TextEncoder().encode(maskText(hidden, ended.output))) + plain.end();
         output(printed, undefined, plain.colors);
-        return { output: printed, exitCode: ended.exitCode };
+        return { output: printed, exitCode: ended.exitCode, ...plain.colors() };
       }),
     };
   };

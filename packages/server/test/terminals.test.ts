@@ -155,7 +155,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a comm
       const here = yield* localHere;
       const { thread, run } = yield* agentHere();
       const { clock, passNext } = makeLeapingClock();
-      const command = `echo $$ > ${here.cwd}/pid; echo begun; exec sleep 600`;
+      const command = `echo $$ > ${here.cwd}/pid; printf '  \\033[31mbegun\\033[0m\\n'; exec sleep 600`;
       const running = yield* Effect.forkChild(
         Effect.provideService(run(here, command, { timeout: 60 }), Clock.Clock, clock),
       );
@@ -170,6 +170,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a comm
       ).pipe(waitUntil("its time to be over", (exit) => exit !== undefined));
       const result = yield* Fiber.join(running);
       expect(result).toMatchObject({ isError: true, text: "begun\n\nKilled after 60 seconds" });
+      expect(result.sgr?.[0]).toEqual([0, "31"]);
       expect(result).not.toHaveProperty("exitCode");
       // All of the text is shown then, and so what became of it.
       expect(result).not.toHaveProperty("answer");

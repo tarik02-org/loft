@@ -35,7 +35,7 @@ export const TAKEN_OVER = "Another server runs this thread now.";
 /** What an agent is told of a call whose tool has a fault. What that was is logged where the tool runs. */
 export const BROKE = "The tool broke.";
 
-export type CommandColors = (from?: number, prefix?: number) => Pick<ToolFacts, "sgr">;
+export type CommandColors = (from?: number) => Pick<ToolFacts, "sgr">;
 
 /** One call of a tool. */
 export interface ToolCall {

@@ -65,5 +65,10 @@ it("shows the colors of an unfinished line without counting it twice", () => {
   plain.push(new TextEncoder().encode("done\n\u0007\u001b[32mwaiting"));
   expect(plain.colors(5)).toEqual({ sgr: [[0, "32"]] });
   expect(plain.end()).toBe("waiting");
-  expect(plain.colors(5, 12)).toEqual({ sgr: [[12, "32"]] });
+  expect(plain.colors(5)).toEqual({ sgr: [[0, "32"]] });
+});
+
+it("strips escapes from pipes without changing record separators", () => {
+  const plain = TerminalText.make(undefined, "pipe");
+  expect(plain.push(new TextEncoder().encode("a\0\u001b[31mb\rnext\u001b[m\n"))).toBe("a\0b\rnext\n");
 });

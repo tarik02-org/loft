@@ -80,12 +80,16 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       text += more;
       options.output(more, unfinished, plain.colors);
     };
-    const failure = (reason: string, facts: ToolFacts = {}) =>
-      new ToolFailure({ message: `${text.trimEnd()}\n\n${reason}`.trim(), ...facts });
+    const failure = (reason: string, facts: ToolFacts = {}, reader = plain, printed = text) =>
+      new ToolFailure({
+        message: `${printed.trimEnd()}\n\n${reason}`.trim(),
+        ...facts,
+        ...reader.colors(printed.length - printed.trimStart().length),
+      });
     /** Where nobody waits for its end: what it printed last may be stored and not have come here yet. */
     const cutOff = Effect.fnUntraced(function* (reason: string, facts?: ToolFacts) {
-      text = yield* output.text(id);
-      return yield* failure(reason, facts);
+      const snapshot = TerminalText.make(withoutLogins);
+      return yield* failure(reason, facts, snapshot, yield* output.text(id, snapshot));
     });
     const wentToSleep = Effect.andThen(
       isStand ? Effect.never : machines.slept(environment),
@@ -211,6 +215,6 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
           : `${environment.name} lost the command, as after a reboot; it may have partially run`,
       );
     }
-    return { output: text, exitCode: end.exitCode };
+    return { output: text, exitCode: end.exitCode, ...plain.colors() };
   });
 });
