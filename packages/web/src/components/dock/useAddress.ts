@@ -58,10 +58,7 @@ export function useAddress(
   const isLeft = (): boolean => {
     const { pathname, search } = history.location;
     const query = new URLSearchParams(search);
-    if (
-      query.has("projectSettings") ||
-      (pathname === UrlPath.make`/projects/${projectId}` && (query.get("view") === "settings" || query.has("row")))
-    ) {
+    if (query.has("projectSettings")) {
       return true;
     }
     const named = knownNow().threads.find(({ id }) => pathname === UrlPath.make`/threads/${id}`);

@@ -30,7 +30,7 @@ const to = (pathname: string, project?: string) => leadsTo({ pathname, project }
 it("tells of which zone it is what an address leads to", () => {
   expect(to("/threads/invoices")).toEqual({ _tag: "Project", zoneId: WORK });
   expect(to("/threads/ideas")).toEqual({ _tag: "Project", zoneId: HOME });
-  expect(to("/projects/billing/about")).toEqual({ _tag: "Project", zoneId: WORK });
+  expect(to("/projects/billing")).toEqual({ _tag: "Project", zoneId: WORK });
   expect(to("/", "billing")).toEqual({ _tag: "Project", zoneId: WORK });
   expect(to("/threads/removed")).toEqual({ _tag: "Gone" });
   for (const page of ["/", "/projects", "/environments", "/threads"]) {

@@ -42,7 +42,7 @@ import { PermissionsOf } from "#/components/permissions/PermissionsOf.tsx";
 import { renderPluginMention } from "#/components/plugins/PluginMention.tsx";
 import { renderCitation } from "#/components/cite/Citation.tsx";
 import { renderLineField } from "#/components/composer/LineField.tsx";
-import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { CitationContext, PluginMentionContext } from "@loft/ui/MentionChip";
 import { LineFieldContext } from "@loft/ui/commentField";
 import { LinkContext } from "@loft/ui/TextLink";
@@ -105,11 +105,7 @@ function useGoing(choose: (about: MessageAbout) => void): GoTo["Service"] {
       }),
     project: (projectId, row) =>
       Effect.sync(() => {
-        void navigate({
-          to: "/projects/$projectId/about",
-          params: { projectId },
-          search: { settings: undefined, row },
-        });
+        void navigate(projectWork(projectId, row));
       }),
     reference: (place) =>
       showReference(place, (threadId) => {

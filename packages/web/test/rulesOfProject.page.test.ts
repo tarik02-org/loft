@@ -59,7 +59,11 @@ const own = () => policies.filter(({ id }) => id !== everywhere.id);
 
 beforeEach(() => {
   policies = [everywhere];
-  window.history.pushState(null, "", `/projects/${encodeURIComponent(PROJECT)}/about?view=settings&row=part:rules`);
+  window.history.pushState(
+    null,
+    "",
+    `/projects/${encodeURIComponent(PROJECT)}?projectSettings=${encodeURIComponent(PROJECT)}&row=part:rules`,
+  );
   app.server.tell("changes.watch", [["policies"]]);
 });
 

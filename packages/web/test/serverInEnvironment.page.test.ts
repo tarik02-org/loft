@@ -97,7 +97,7 @@ it("keeps the first setup form open when the server appears before sign-in finis
 });
 
 const inEnvironment = async () => {
-  window.history.pushState(null, "", "/?settings=mcp");
+  window.history.pushState(null, "", "/connections?section=mcp");
   await app.until("the page", () => document.querySelector("[data-anchor=connections]") !== null);
   await app.press("Connect MCP server");
   await app.until("the form", () => says().includes("New MCP server"));

@@ -27,7 +27,6 @@ const isOld = (server: StandInServer) => {
       count: 1,
       lastAt: Date.now() - 40 * DAY,
       leadsTo: ThreadId.make(name),
-      namesake: ThreadId.make(name),
     })),
   );
 };

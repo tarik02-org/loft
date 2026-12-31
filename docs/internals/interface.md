@@ -52,7 +52,7 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 - **A row whose plugin hasn't started yet** has an outline in its place, so nothing shifts as it comes.
 - **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest.
 - **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
-- A page that was in the settings before is found by `movedTo.ts`, so old links work, and the search of the settings still has it.
+- The settings search includes pages of the app. Results link directly to those pages.
 
 ## Rows of projects and threads
 
@@ -76,7 +76,7 @@ const [draft, setDraft] = useDraft(`comment ${id}`, Schema.String); // until it 
 
 A setting says how Loft behaves. What one works with or looks at, such as projects, environments, memory and usage, has a page of the app instead. What is set once stays here, so the keychain, zones and permissions do.
 
-**Project settings** use the same `SettingsWindow`, with the pages of `ProjectModal.tsx`. `projectSettings` names the project over the current page; `projectPage` and `row` choose what to show. Links to `/projects/:id/about` also open that window, over the project's own tabs.
+**Project settings** use the same `SettingsWindow`, with the pages of `ProjectModal.tsx`. `projectSettings` names the project over the current page; `projectPage` and `row` choose what to show. An empty project opens at **Work** over its own tabs.
 
 Every page is made of `SettingsSection`, `SettingsRow` and `Things`, those of plugins too. **The search draws all pages and hides what doesn't match**, so what can be found is what can be read:
 

@@ -159,7 +159,7 @@ const press = async (name: string) => {
   inDialog(name)?.click();
 };
 const openAccount = async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.press("Loft bot on aperture.example");
 };
 
@@ -201,7 +201,7 @@ it("puts an account into all zones but for some, and finds again what was named 
 });
 
 it("says in the list which zones an account is in, in one of four ways", async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   const waysToSay: ReadonlyArray<readonly [Zones, string]> = [
     [BOTH, "Work, Home"],
     [ALL_ZONES, "All zones"],

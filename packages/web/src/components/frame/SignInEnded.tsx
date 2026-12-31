@@ -13,12 +13,12 @@ const AT_SERVERS: Readonly<Record<McpSignInEnd, (name: string) => string>> = {
 
 /** Says how the sign-in went that the browser has just come back from. */
 export function SignInEnded() {
-  const { mcp, signIn } = useSearch({ from: "__root__" });
+  const { row, signIn } = useSearch({ from: "__root__" });
   const atService = useSignInEnd();
   const { isGood, says } =
     signIn === undefined
       ? (atService ?? { isGood: false, says: undefined })
-      : { isGood: signIn === "done", says: AT_SERVERS[signIn](mcp ?? "the server") };
+      : { isGood: signIn === "done", says: AT_SERVERS[signIn](row ?? "the server") };
   useEffect(() => {
     if (says !== undefined) {
       if (isGood) {

@@ -35,11 +35,7 @@ export function BackButton() {
   const goBack = useGoBack(() => {
     // It was opened by a link. The browser's own way back leaves the app then, and not to here again.
     const isInSettings = others.some(({ id }) => id === pathname);
-    void navigate(
-      pathname.endsWith("/about")
-        ? { to: "/projects", search: {}, replace: true }
-        : { to: THREADS_PAGE, search: toSettings(isInSettings ? ALL_SETTINGS : undefined), replace: true },
-    );
+    void navigate({ to: THREADS_PAGE, search: toSettings(isInSettings ? ALL_SETTINGS : undefined), replace: true });
   });
   const { section, bot, row } = useSearch({ strict: false });
   const inConnections =

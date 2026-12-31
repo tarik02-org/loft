@@ -41,7 +41,7 @@ export function Servers() {
   const { whereElse } = useEquipment();
   const zonesOf = useZonesOf();
   const remove = useRemoveServer();
-  const { signInAgain: again, dialog } = useSignInAgain(PLUGIN);
+  const { signInAgain: again, dialog } = useSignInAgain("browsers");
   const statusOf = useStatusOf();
   const { isOff, entry } = useTurnedOff(PLUGIN);
   return (
@@ -153,7 +153,7 @@ function ServerDialog({ service, free, onClose }: ServerDialogProps) {
   const add = useAddServer();
   const signIn = useSignInField({
     service,
-    settings: PLUGIN,
+    settings: "browsers",
     whyNot: ({ ref }) => (free.some((one) => one.ref === ref) ? undefined : "Already in use"),
     action: "Add",
   });

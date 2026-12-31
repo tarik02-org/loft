@@ -157,7 +157,8 @@ const listed = () =>
 const lists = (names: ReadonlyArray<string>) =>
   app.until(`only ${names.join(", ")} listed`, () => listed().join() === names.join());
 const look = (page: string, place?: string) => {
-  window.history.pushState(null, "", `/?settings=${page}${place === undefined ? "" : `&place=${place}`}`);
+  const to = page === "models" || page === "general" ? "/?settings" : "/connections?section";
+  window.history.pushState(null, "", `${to}=${page}${place === undefined ? "" : `&place=${place}`}`);
 };
 const chip = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button[aria-pressed]")].find(
