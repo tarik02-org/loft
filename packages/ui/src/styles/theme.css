@@ -528,7 +528,8 @@
 /* The page draws its own, `scrollBars.ts`, which take no room. Not where a finger scrolls, nor on frames, as WebKit then
    sizes them in a loop: https://webkit.org/b/324485 */
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
-  :where(:root *:not(iframe)) {
+  :root,
+  :root :not(iframe) {
     scrollbar-width: none;
 
     &::-webkit-scrollbar {
