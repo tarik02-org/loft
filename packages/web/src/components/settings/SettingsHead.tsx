@@ -1,3 +1,11 @@
+import type { Project } from "@loft/domain/Project";
+import type { ReactNode } from "react";
+import {
+  useOpenProjectSettings,
+  ALL_SETTINGS,
+  SettingsLink,
+  useOpenSettings,
+} from "#/components/frame/SettingsLink.tsx";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useZones } from "@loft/client/queries/lists";
 import { Button } from "@loft/ui/button";
@@ -6,7 +14,6 @@ import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
 import { ChevronLeftIcon, XIcon } from "lucide-react";
 
-import { ALL_SETTINGS, SettingsLink, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useGoBack } from "#/components/phone/BackButton.tsx";
 import { AddTo } from "#/components/settings/connections/AddTo.tsx";
 import { PlacePicker } from "#/components/settings/PlacePicker.tsx";
@@ -35,11 +42,20 @@ const Close = () => (
 );
 
 /** Over the list of pages, where that has all of the screen. The bar below it leads away. */
-export const ListHead = () => (
+export const ListHead = ({ project }: { readonly project?: Project | undefined }) => (
   <header
     className={cn("flex h-16 shrink-0 items-center px-4 text-[1.7rem] font-semibold tracking-tight", NARROW.page)}
   >
-    Settings
+    {project === undefined ? (
+      "Settings"
+    ) : (
+      <>
+        <span className="flex-1 truncate">{project.name}</span>
+        <DialogPrimitive.Close aria-label="Close settings" render={<Button size="icon" variant="ghost" />}>
+          <XIcon />
+        </DialogPrimitive.Close>
+      </>
+    )}
   </header>
 );
 
@@ -50,10 +66,21 @@ const Slash = () => (
 );
 
 /** To where the page was opened from: the list, another page of the settings, or what they lie over. */
-function Back({ to }: { readonly to: Parameters<ReturnType<typeof useOpenSettings>>[0] }) {
+function Back({
+  to,
+  project,
+}: {
+  readonly project: Project | undefined;
+  readonly to: Parameters<ReturnType<typeof useOpenSettings>>[0];
+}) {
   const openSettings = useOpenSettings();
+  const openProject = useOpenProjectSettings();
   const goBack = useGoBack(() => {
-    openSettings(to);
+    if (project === undefined) {
+      openSettings(to);
+    } else {
+      void openProject(project.id, to);
+    }
   });
   return (
     <Button
@@ -73,6 +100,8 @@ function Back({ to }: { readonly to: Parameters<ReturnType<typeof useOpenSetting
 }
 
 interface PageHeadProps {
+  readonly project?: Project | undefined;
+  readonly actions?: ReactNode;
   readonly page: Page;
   /** The zone whose settings are shown, by its ID. */
   readonly place: string | undefined;
@@ -80,7 +109,7 @@ interface PageHeadProps {
 }
 
 /** Over a page: where it is, the way back, and what adds to it. */
-export function PageHead({ page, place, isSearching }: PageHeadProps) {
+export function PageHead({ page, place, isSearching, project, actions }: PageHeadProps) {
   const { name, title, services, under } = page;
   const zones = useZones();
   return (
@@ -90,8 +119,8 @@ export function PageHead({ page, place, isSearching }: PageHeadProps) {
         isSearching && NARROW.list,
       )}
     >
-      <Back to={under?.name ?? ALL_SETTINGS} />
-      <span className="text-muted-foreground max-md:hidden">Settings</span>
+      <Back project={project} to={under?.name ?? ALL_SETTINGS} />
+      <span className="max-w-[45%] truncate text-muted-foreground max-md:hidden">{project?.name ?? "Settings"}</span>
       <Slash />
       {under !== undefined && !isSearching && (
         <>
@@ -110,6 +139,7 @@ export function PageHead({ page, place, isSearching }: PageHeadProps) {
         <AddTo key={name} services={services} hasChoices={under === undefined} />
       )}
       {!isSearching && hasPlaces(page, zones.length) && <PlacePicker of={place} />}
+      {actions}
       <Close />
     </header>
   );

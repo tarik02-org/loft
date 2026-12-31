@@ -103,9 +103,7 @@ export interface MenuWays<Icon> {
   readonly writeBeside: (id: Project.ProjectId) => void;
   /** Asks for the name of a project that is to be in another one. */
   readonly newInside: (id: Project.ProjectId) => void;
-  /** Its page. */
-  readonly openProject: (id: Project.ProjectId) => void;
-  /** What is set for it, on that page. */
+  /** The settings and work of a project. */
   readonly openSettings: (id: Project.ProjectId) => void;
   /** What plugins do with a thread at once. */
   readonly entriesOfThread: (id: Thread.ThreadId) => ReadonlyArray<Doing<Icon>>;
@@ -325,7 +323,7 @@ export function useProjectEntries<Icon>(
   ways: MenuWays<Icon>,
   { onRename, isBelowButtons = false }: ProjectMenuOptions = {},
 ) {
-  const { at, icons, links, ask, copy, mention, remove, writeBeside, newInside, openProject, entriesOfProject } = ways;
+  const { at, icons, links, ask, copy, mention, remove, writeBeside, newInside, openSettings, entriesOfProject } = ways;
   const { project, threads, isProject } = branch;
   const changes = useProjectChanges({ ...branch, branch });
   const first = firstOf(branch);
@@ -448,11 +446,11 @@ export function useProjectEntries<Icon>(
             },
           },
           {
-            label: "Project page",
+            label: "Project settings",
             icon: icons.project,
             ...keysOf("project.open"),
             onSelect: () => {
-              openProject(project.id);
+              openSettings(project.id);
             },
           },
           ...entriesOfProject(project),

@@ -35,13 +35,16 @@ let stops: ReadonlyArray<Stop> = [];
 let at = 0;
 const isOfSettings = ({ section }: Stop) => section !== null;
 
-const stopOf = ({ pathname, search, state }: RouterHistory["location"]): Stop => ({
-  number: numberOf(state),
-  path: pathname,
-  section: new URLSearchParams(search).get("settings"),
-  tab: state.tab,
-  isAgain: state.isAgain === true,
-});
+const stopOf = ({ pathname, search, state }: RouterHistory["location"]): Stop => {
+  const query = new URLSearchParams(search);
+  return {
+    number: numberOf(state),
+    path: pathname,
+    section: query.get("settings") ?? query.get("projectPage") ?? query.get("projectSettings"),
+    tab: state.tab,
+    isAgain: state.isAgain === true,
+  };
+};
 
 let isSlidByBrowser = false;
 

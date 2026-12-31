@@ -16,7 +16,8 @@ import { Button } from "@loft/ui/button";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { useNavigate } from "@tanstack/react-router";
-import { SquarePenIcon } from "lucide-react";
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
+import { SettingsIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -113,7 +114,7 @@ function DraftRow({ draft, projectId, onPress }: DraftRowProps) {
 /** Whether there is more in it than the thread that is open. */
 export const useHasThreads = (branch: Branch | undefined): boolean => {
   const drafts = useDraftsBeside(branch?.project.id);
-  return branch !== undefined && (branch.isProject || drafts.length > 0);
+  return branch !== undefined && (branch.isProject || branch.project.isNamed || drafts.length > 0);
 };
 const useDraftsBeside = (id: ProjectId | undefined) =>
   useThreadDrafts(({ at, isBeside }) => isBeside && at === id, useDraftHere());
@@ -133,6 +134,7 @@ interface ProjectThreadsProps {
 export function ProjectThreads({ branch, now, at, replaces = false, carry, onDone }: ProjectThreadsProps) {
   const { project, threads, settled } = branch;
   const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const drafts = useDraftsBeside(project.id);
   const [showsSettled, setShowsSettled] = useState(settled.some(({ id }) => id === at));
   // In the order that they had as it was opened: nothing moves under a pointer.
@@ -166,6 +168,14 @@ export function ProjectThreads({ branch, now, at, replaces = false, carry, onDon
   };
   return (
     <nav aria-label={`Threads of ${project.name}`} className="flex flex-col gap-px">
+      <PlainRow
+        sign={<SettingsIcon aria-hidden className="size-4" />}
+        name="Project settings"
+        onPress={() => {
+          onDone();
+          void openProject(project.id);
+        }}
+      />
       <PlainRow sign={<SquarePenIcon aria-hidden className="size-4" />} name="New thread" onPress={write(true)} />
       {drafts.map((draft) => (
         <DraftRow key={draft.id} draft={draft} projectId={project.id} onPress={write(draft.id)} />

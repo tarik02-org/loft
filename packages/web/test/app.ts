@@ -80,7 +80,8 @@ const tabs = () => allHere("main [role=tab]");
 const messageField = () => page().querySelector<HTMLElement>("[contenteditable=true]");
 const sidebar = () => document.querySelector("nav[aria-label=Projects]");
 /** The dialog that is open. A toast has that role too, and lies over nothing. */
-const dialog = () => allHere("[role=dialog], [role=alertdialog]").find((one) => one.closest("[role=region]") === null);
+const dialog = () =>
+  allHere("[role=dialog], [role=alertdialog]").findLast((one) => one.closest("[role=region]") === null);
 /**
  * Where something is pressed: in what lies over the page, if anything does. A menu lies over a dialog too, and over the
  * menu that it is a part of.

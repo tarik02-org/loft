@@ -1,3 +1,4 @@
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { useZones } from "@loft/client/queries/lists";
 import { useAlong } from "@loft/client/queries/projects";
 import { useView } from "@loft/plugin/client/view";
@@ -8,7 +9,7 @@ import { ShownThing } from "@loft/ui/ShownThing";
 import { State } from "@loft/ui/notes";
 import { SettingsRow } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
-import { useNavigate } from "@tanstack/react-router";
+
 import * as Schema from "effect/Schema";
 import { useContext } from "react";
 
@@ -74,7 +75,7 @@ function TreeRow({
   const { project, children, done, mark, own } = branch;
   const kept = useAlong();
   const zones = useZones();
-  const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const entries = useProjectMenu(branch);
   const shown = useContext(ShownThing);
   const inside = isFlat ? [] : [...children, ...done];
@@ -121,11 +122,7 @@ function TreeRow({
               )
             }
             onOpen={() => {
-              void navigate({
-                to: "/projects/$projectId/about",
-                params: { projectId: project.id },
-                search: { settings: undefined },
-              });
+              void openProject(project.id);
             }}
           />
         </div>

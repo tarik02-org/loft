@@ -1,3 +1,5 @@
+import type { Project } from "@loft/domain/Project";
+import type { Group, Page } from "#/components/settings/pages.ts";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Button } from "@loft/ui/button";
 import { DialogBackdrop } from "@loft/ui/dialog";
@@ -29,8 +31,13 @@ import {
   TO_COME,
   settingsPages,
 } from "#/components/settings/pages.ts";
-import type { Page } from "#/components/settings/pages.ts";
-import { ALL_SETTINGS, EVERYWHERE, LeavingContext, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import {
+  ALL_SETTINGS,
+  EVERYWHERE,
+  LeavingContext,
+  useOpenProjectSettings,
+  useOpenSettings,
+} from "#/components/frame/SettingsLink.tsx";
 import { PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
 import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.tsx";
 import { useChosenPlace } from "#/components/settings/place.tsx";
@@ -68,7 +75,6 @@ function ZoneHere({ page, place, children }: ZoneHereProps) {
 
 /** Settings over the page there is. */
 export function SettingsModal({ section, row, place, onClose }: SettingsModalProps) {
-  const { open, onClosed } = useDialogPresence();
   const { contributed, infos } = usePlugins();
   const arePluginsHere = useArePluginsHere();
   const pages = useMemo(() => {
@@ -80,14 +86,56 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
   const { page, row: shownRow, isFormer } = isToCome ? TO_COME : found;
   // One that was removed is none any more, and what is the same everywhere is shown there.
   const chosen = useChosenPlace(place)?.id;
+  return (
+    <SettingsWindow
+      section={section}
+      row={shownRow}
+      place={chosen}
+      onClose={onClose}
+      groups={pages.groups}
+      page={page}
+      searchedPages={[...allPages(pages), ...elsewhere(contributed)]}
+      current={isToCome ? section : (page.under?.name ?? page.name)}
+    >
+      {section === ALL_CONNECTIONS && shownRow === undefined && (
+        <FirstConnected of={page.name} pages={pages.connections} />
+      )}
+      {isFormer && shownRow !== undefined && <RowElsewhere of={page.name} row={shownRow} />}
+    </SettingsWindow>
+  );
+}
+
+interface WindowProps extends SettingsModalProps {
+  readonly groups: ReadonlyArray<Group>;
+  readonly page: Page;
+  readonly current: string;
+  readonly searchedPages: ReadonlyArray<Page>;
+  readonly project?: Project;
+  readonly actions?: ReactNode;
+  readonly children?: ReactNode;
+}
+
+export function SettingsWindow({
+  section,
+  row: shownRow,
+  place: chosen,
+  onClose,
+  groups,
+  page,
+  current,
+  searchedPages,
+  project,
+  actions,
+  children,
+}: WindowProps) {
+  const { open, onClosed } = useDialogPresence();
   const shownPlace = isSameEverywhere(page, shownRow) ? undefined : chosen;
   const isList = section === ALL_SETTINGS;
   const openSettings = useOpenSettings();
+  const openProject = useOpenProjectSettings();
   const popup = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const [visit, setVisit] = useState(0);
-
-  const searchedPages = [...allPages(pages), ...elsewhere(contributed)];
   const looking = useSettingsSearch({
     pages: searchedPages,
     shown: page.name,
@@ -96,7 +144,11 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
       const isEverywhere =
         wanted !== undefined &&
         popup.current?.querySelector(`[data-only-everywhere] [data-setting="${CSS.escape(wanted)}"]`) !== null;
-      openSettings(name, wanted, isEverywhere ? EVERYWHERE : chosen);
+      if (project !== undefined) {
+        void openProject(project.id, name, wanted);
+      } else {
+        openSettings(name, wanted, isEverywhere ? EVERYWHERE : chosen);
+      }
       popup.current?.focus();
     },
   });
@@ -127,7 +179,7 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
     [],
   );
   const searchThreads = () => {
-    keepSearch((current) => ({ ...current, words: query.trim() }));
+    keepSearch((kept) => ({ ...kept, words: query.trim() }));
     // By then the touch is over.
     bringKeyboard("Search threads");
     after.current = () => offerOf("search.open", false)?.run();
@@ -168,7 +220,7 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
                 ? searchField.current
                 : popup.current
             }
-            aria-label="Settings"
+            aria-label={project === undefined ? "Settings" : `Project settings: ${project.name}`}
             data-slot="dialog-popup"
             data-by-address=""
             className={cn(
@@ -183,8 +235,9 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
                 <ProjectDialogs>
                   <SettingsNav
                     field={searchField}
-                    groups={pages.groups}
-                    current={isToCome ? section : (page.under?.name ?? page.name)}
+                    groups={groups}
+                    projectId={project?.id}
+                    current={current}
                     query={query}
                     onSearch={(next) => {
                       leavePage(() => {
@@ -198,11 +251,17 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
                     onEnter={looking.goToBest}
                     className={cn(!isList && !isSearching && NARROW.list)}
                     isUncovered={() => popup.current?.hasAttribute("data-nested-dialog-open") === false}
-                    header={<ListHead />}
+                    header={<ListHead project={project} />}
                   />
                   <ZoneHere page={page} place={isSearching ? undefined : shownPlace}>
                     <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", isList && !isSearching && NARROW.list)}>
-                      <PageHead page={page} place={shownPlace} isSearching={isSearching} />
+                      <PageHead
+                        project={project}
+                        actions={actions}
+                        page={page}
+                        place={shownPlace}
+                        isSearching={isSearching}
+                      />
                       <div
                         ref={scroller}
                         data-anchor="settings"
@@ -212,17 +271,13 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
                       >
                         <div className={PAGE}>
                           <ShownThing value={came}>
-                            {!isSearching && section === ALL_CONNECTIONS && shownRow === undefined && (
-                              <FirstConnected of={page.name} pages={pages.connections} />
-                            )}
-                            {!isSearching && isFormer && shownRow !== undefined && (
-                              <RowElsewhere of={page.name} row={shownRow} />
-                            )}
+                            {!isSearching && children}
                             <SettingsPages
                               pages={isSearching ? searchedPages : [page]}
                               place={shownPlace}
                               words={words}
                               onGo={looking.go}
+                              isProject={project !== undefined}
                             />
                           </ShownThing>
                           {looking.missed !== undefined && (

@@ -1,3 +1,4 @@
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { threadNow } from "@loft/client/queries/broughtThreads";
 import { knownNow } from "@loft/client/queries/together";
 import { useProjectEntries, useThreadEntries } from "@loft/client/finding/menus";
@@ -151,6 +152,7 @@ function useEntriesOfProject() {
 
 function useMenuWays(): MenuWays<Icon> {
   const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const ask = useAsk();
   const entriesOfThread = useEntriesOfThread();
   const setUpOfThread = useSetUpOfThread();
@@ -179,11 +181,8 @@ function useMenuWays(): MenuWays<Icon> {
     newInside: (id) => {
       ask({ kind: "new", parentId: id });
     },
-    openProject: (id) => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { settings: undefined } });
-    },
     openSettings: (id) => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { view: "settings" } });
+      void openProject(id);
     },
     entriesOfThread,
     setUpOfThread,
