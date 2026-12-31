@@ -1,4 +1,4 @@
-import { withWords, wordsOf } from "@loft/client/equipment/ofThread";
+import { allEnvironmentIds, withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { sizeWords } from "@loft/client/equipment/machines";
 import { useEnvironments, useMachines, useZones, useModels, useProjects, useThreads } from "@loft/client/queries/lists";
 import type { Project } from "@loft/domain/Project";
@@ -7,6 +7,8 @@ import type { Thread } from "@loft/domain/Thread";
 import { MakerMark } from "@loft/ui/MakerMark";
 import { cn } from "@loft/ui/utils";
 import { CpuIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
+import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
+
 interface Sandbox extends Pick<Machine["spec"], "cpus" | "memoryMb"> {
   readonly name: string;
 }
@@ -63,7 +65,7 @@ export function Places({ names, sandboxes, compact }: PlacesProps) {
   );
 }
 
-export function Environment({
+function Environment({
   thread,
   project,
   compact,
@@ -77,10 +79,11 @@ export function Environment({
   const environments = useEnvironments();
   const machines = useMachines();
 
-  const { environmentIds } =
+  const known = { threads, projects, environments };
+  const environmentIds =
     thread === undefined
-      ? project
-      : withWords(project, wordsOf(thread, { threads, projects, environments }), environments);
+      ? allEnvironmentIds(project, known)
+      : withWords(project, wordsOf(thread, known), environments).environmentIds;
   const places = environments
     .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
     .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
@@ -89,7 +92,7 @@ export function Environment({
   return <Places names={names} sandboxes={sandboxes} compact={compact} />;
 }
 
-export function Model({ thread }: { readonly thread: Thread }) {
+function Model({ thread }: { readonly thread: Thread }) {
   const model = useModels().find(({ id }) => id === thread.model);
   return model === undefined ? null : (
     <span role="img" aria-label={model.name} className="flex shrink-0">
@@ -98,7 +101,16 @@ export function Model({ thread }: { readonly thread: Thread }) {
   );
 }
 
-export function ZoneName({ project }: { readonly project: Project }) {
+function ZoneName({ project }: { readonly project: Project }) {
   const zone = useZones().find(({ id }) => id === project.zoneId);
   return zone === undefined ? null : <span className="min-w-0 shrink-[1000] truncate">{zone.name}</span>;
+}
+
+export function detailsOf(project: Project, thread: Thread | undefined) {
+  return {
+    environment: (compact: boolean) => <Environment thread={thread} project={project} compact={compact} />,
+    model: thread !== undefined && <Model thread={thread} />,
+    pullRequest: thread !== undefined && <PluginMarks thread={thread} project={project} />,
+    zone: <ZoneName project={project} />,
+  };
 }

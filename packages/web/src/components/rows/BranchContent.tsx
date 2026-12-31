@@ -7,10 +7,9 @@ import type { Branch } from "@loft/client/projects/threadList";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { wakeTime } from "@loft/utils/wallClock";
-import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
 import { Sign } from "#/components/sidebar/marks.tsx";
 import { NextWords } from "#/components/sidebar/EndingWords.tsx";
-import { Environment, Model, ZoneName } from "./Equipment.tsx";
+import { detailsOf } from "./Equipment.tsx";
 import { RowContent } from "./RowContent.tsx";
 import { itemId, useRowLayout } from "./layout.ts";
 import type { Surface } from "./layout.ts";
@@ -76,10 +75,7 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
       outcome={outcome}
       threads={threads.length}
       subagents={subagents.filter(({ state }) => state === "running").length}
-      environment={(compact) => <Environment thread={thread} project={project} compact={compact} />}
-      model={thread !== undefined && <Model thread={thread} />}
-      pullRequest={thread !== undefined && <PluginMarks thread={thread} project={project} />}
-      zone={<ZoneName project={project} />}
+      {...detailsOf(project, thread)}
     />
   );
 }

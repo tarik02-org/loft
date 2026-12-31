@@ -2,8 +2,9 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { StoredLayout, normalize, addSpacer, changeForm, move, removeSpacer, PRESETS } from "./model.ts";
 
+const valid = Schema.is(StoredLayout);
+
 it("accepts a missing keep flag but rejects a form on the wrong item", () => {
-  const valid = Schema.is(StoredLayout);
   const lanes = { top: ["title:wrap"], middle: [], bottom: [], hidden: [] };
   expect(valid(lanes)).toBe(true);
   expect(valid({ ...lanes, bottom: ["environment:wrap"] })).toBe(false);

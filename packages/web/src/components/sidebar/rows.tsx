@@ -136,8 +136,7 @@ function Row({
               isSmall && "min-h-7 text-xs",
               isPressing && "text-sidebar-foreground",
               isCurrent && "bg-sidebar-row-active text-sidebar-foreground",
-              isLeaving &&
-                "opacity-60 group-focus-within/row:pe-13.5 group-focus-within/row:opacity-100 group-hover/row:pe-13.5 group-hover/row:opacity-100",
+              isLeaving && "pe-13.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100",
             )}
             style={indented(level)}
             onDoubleClick={onRename}

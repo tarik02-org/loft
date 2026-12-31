@@ -1,6 +1,7 @@
 import { PHONE, sizePage } from "./page.ts";
 import { openApp } from "./app.ts";
 
+import { ENV, refOf } from "@loft/domain/Equipment";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import type { Machine } from "@loft/domain/Machine";
@@ -44,7 +45,7 @@ const MADE = { _tag: "Made", templateId: TemplateId.make("node") } as const;
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
   sizePage(PHONE);
-  app = await openApp(["tides", "charts", "piers"], (server) => {
+  app = await openApp(["tides", "charts", "piers", "boats", "berths"], (server) => {
     server.answer("environments.list", () => [
       place("harbor", { _tag: "Ssh", host: "harbor.example" }),
       place("node-7ee5", MADE),
@@ -81,4 +82,24 @@ it("keeps the name of what a person has named, before the size of a sandbox", ()
 it("shows the one with the most memory of several sandboxes, and how many more there are", () => {
   const both = "node-7ee5, 2 CPU, 4 GB; node-6f6e, 4 CPU, 1.5 GB";
   expect(shown("piers", both)).toEqual({ hasName: false, size: "24 GB+1" });
+});
+
+it("keeps the sandbox of a thread when the row comes to stand for a project", async () => {
+  app.know("boats", { equipment: [{ ref: refOf(ENV, "node-7ee5"), isHere: true, by: "person" }] });
+  await app.until("the sandbox of the thread", () => row("boats")?.textContent.includes("24 GB") === true);
+  app.fork("boats");
+  await app.until("a project", () => row("boats")?.textContent.includes("2 threads") === true);
+  expect(row("boats")?.textContent).toContain("24 GB");
+});
+
+it("keeps the environment beside a question in Needs you", async () => {
+  app.workOn("berths", "harbor");
+  await app.until("the server", () => row("berths")?.textContent.includes("harbor") === true);
+  app.ask("berths", "call", {
+    _tag: "Questions",
+    questions: [{ name: "Berth", question: "Which berth is free?", choices: [], several: false }],
+    isAwaited: true,
+  });
+  await app.until("the question", () => row("berths")?.textContent.includes("Which berth is free?") === true);
+  expect(row("berths")?.textContent).toContain("harbor");
 });

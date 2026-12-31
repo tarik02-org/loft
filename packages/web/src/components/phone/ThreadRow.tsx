@@ -1,3 +1,5 @@
+import { useOfProjects } from "@loft/client/queries/lists";
+import { detailsOf } from "#/components/rows/Equipment.tsx";
 import { RowContent } from "#/components/rows/RowContent.tsx";
 import { useRowLayout } from "#/components/rows/layout.ts";
 import { usePluginActions } from "@loft/client/plugins/plugins";
@@ -93,6 +95,7 @@ export function ShortRow({
   readonly below: ReactNode;
 }) {
   const [layout] = useRowLayout("mobile");
+  const project = useOfProjects((projects) => projects.find((one) => one.id === thread?.projectId));
   return (
     <RowContent
       surface="mobile"
@@ -103,6 +106,7 @@ export function ShortRow({
       status={mark}
       time={time}
       outcome={below}
+      {...(project === undefined ? {} : detailsOf(project, thread))}
     />
   );
 }
