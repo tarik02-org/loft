@@ -68,8 +68,8 @@ export class Slides extends Component<SlidesProps> {
     const rows = this.props.list.current?.querySelectorAll<HTMLElement>(`[${ROW}]`) ?? [];
     return new Map(
       [...rows].flatMap((row) =>
-        // What unfolds moves with that.
-        row.closest(`[${FOLDING}]`) === null ? [[row.getAttribute(ROW) ?? "", row] as const] : [],
+        // What unfolds moves with that, and what is hidden is nowhere.
+        row.closest(`[${FOLDING}], [hidden]`) === null ? [[row.getAttribute(ROW) ?? "", row] as const] : [],
       ),
     );
   }

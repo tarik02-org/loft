@@ -8,7 +8,8 @@ import { flushSync } from "react-dom";
 export const [TOP, HIGH, WIDE] = [100, 30, 250];
 
 export const list = () => document.querySelector("nav[aria-label=Projects]");
-export const rows = () => [...(list()?.querySelectorAll<HTMLElement>("[data-slides]") ?? [])];
+export const rows = () =>
+  [...(list()?.querySelectorAll<HTMLElement>("[data-slides]") ?? [])].filter((row) => row.closest("[hidden]") === null);
 /** What the list has from its top on, by headings and names. */
 export const shown = () => rows().map((row) => row.querySelector(".truncate")?.textContent ?? row.textContent);
 export const rowOf = (name: string) => rows()[shown().indexOf(name)];
@@ -29,10 +30,7 @@ const placeOfRow = (element: HTMLElement): DOMRect | undefined => {
   if (element.hasAttribute("data-takes-project")) {
     return element.closest("[data-drag-handle]")?.getBoundingClientRect();
   }
-  const [all, own] = [
-    rows(),
-    element.matches("[data-slides]") ? [element] : [...element.querySelectorAll("[data-slides]")],
-  ];
+  const [all, own] = [rows(), rows().filter((row) => element.contains(row))];
   const [first, last] = [all.findIndex((row) => row === own[0]), all.findIndex((row) => row === own.at(-1))];
   return list()?.contains(element) !== true || first === -1
     ? undefined

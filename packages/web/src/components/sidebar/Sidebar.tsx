@@ -233,7 +233,7 @@ function Projects() {
     },
   ];
   return (
-    <DragArea {...pins} inSight={pinned.map(({ project }) => project.id)}>
+    <DragArea {...pins} list={list} inSight={pinned.map(({ project }) => project.id)}>
       <ContextMenu
         entries={() => view}
         render={

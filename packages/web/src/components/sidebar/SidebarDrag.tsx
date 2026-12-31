@@ -9,7 +9,7 @@ import type { Project } from "@loft/domain/Project";
 import { slides } from "@loft/ui/Slides";
 import * as Schema from "effect/Schema";
 import { createContext, useContext, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import { aimedAt, FIRST, goesInto, into, OUT, PINNED, placeUnder, THREADS } from "#/components/sidebar/dropPlaces.ts";
 import { makeCarrier } from "#/components/sidebar/intoMessage.ts";
@@ -23,7 +23,8 @@ import { cn } from "@loft/ui/utils";
 
 // Dragging in the sidebar arranges pinned projects: between them pins at that place, off them unpins. The sidebar is drawn
 // as it would be then, so the empty place is where the project will land. Onto another one it goes inside of that, which is
-// lit meanwhile (`dropPlaces.ts`). Out of the sidebar, a row goes into a message.
+// lit meanwhile (`dropPlaces.ts`). Out of the sidebar, a row goes into a message. Its row alone is dragged: what is under it
+// is hidden until that ends.
 
 type Id = ProjectId;
 const isId = Schema.is(ProjectId);
@@ -48,6 +49,7 @@ interface Dragged {
   readonly home: DOMRect | undefined;
   /** Whether the pointer was out of that. */
   readonly hasLeft: boolean;
+  readonly seenTo: number | undefined;
 }
 
 /** Whether the first pinned one would come to where somebody is in the list, and not only to its beginning. */
@@ -57,18 +59,24 @@ const ComesInSightContext = createContext(false);
 interface Grouping {
   readonly dragged: Id | undefined;
   readonly aimed: string | undefined;
+  /**
+   * How far down the list was in sight as the drag began. It stays as long as that: with less in it, the browser would
+   * scroll it back, and the row would be gone from under the pointer.
+   */
+  readonly seenTo: number | undefined;
 }
-const AT_REST: Grouping = { dragged: undefined, aimed: undefined };
+const AT_REST: Grouping = { dragged: undefined, aimed: undefined, seenTo: undefined };
 const GroupingContext = createContext(AT_REST);
 
 interface DragAreaProps extends ReturnType<typeof usePins> {
   /** The pinned ones that are drawn: another zone may have more. */
   readonly inSight: ReadonlyArray<Id>;
-  /** What scrolls, with the rows. */
+  /** What scrolls, with the rows. It is among the `children`. */
+  readonly list: RefObject<HTMLElement | null>;
   readonly children: ReactNode;
 }
 
-export function DragArea({ pins, shown, show, inSight, children }: DragAreaProps) {
+export function DragArea({ pins, shown, show, inSight, list, children }: DragAreaProps) {
   const arrange = useArrangePins();
   const group = useGrouping();
   const [dragged, setDragged] = useState<Dragged>();
@@ -115,6 +123,7 @@ export function DragArea({ pins, shown, show, inSight, children }: DragAreaProps
       project: known.projects.find(({ id }) => id === active.id),
       home: handle?.getBoundingClientRect(),
       hasLeft: false,
+      seenTo: list.current === null ? undefined : list.current.scrollTop + list.current.clientHeight,
     });
   };
   const onDragMove = ({ collisions }: DragMoveEvent) => {
@@ -200,7 +209,9 @@ export function DragArea({ pins, shown, show, inSight, children }: DragAreaProps
         }
       }}
     >
-      <GroupingContext value={project === undefined ? AT_REST : { dragged: project.id, aimed }}>
+      <GroupingContext
+        value={project === undefined ? AT_REST : { dragged: project.id, aimed, seenTo: dragged?.seenTo }}
+      >
         <ComesInSightContext value={isAlone && !pins.some((id) => id === project.id)}>
           <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
             {children}
@@ -208,7 +219,7 @@ export function DragArea({ pins, shown, show, inSight, children }: DragAreaProps
           </div>
         </ComesInSightContext>
       </GroupingContext>
-      <Flying isTaken={isTaken} isSheer={isBeside} isAside={aimed !== undefined && aimed !== OUT} />
+      <Flying isHandleAlone isTaken={isTaken} isSheer={isBeside} isAside={aimed !== undefined && aimed !== OUT} />
     </DndContext>
   );
 }
@@ -281,6 +292,12 @@ export function DraggableEntry({ id, isStill, onHeld, children }: ProjectEntryPr
       {row}
     </div>
   );
+}
+
+/** What is under the row of a project, which is out of the way while that is dragged, and then as it was. */
+export function UnderEntry({ id, children }: PinnedEntryProps) {
+  const { dragged } = useContext(GroupingContext);
+  return <div hidden={dragged === id}>{children}</div>;
 }
 
 /** A row that is not in an order that somebody has given it. */
@@ -371,10 +388,14 @@ function FirstPlace({ isSeen }: { readonly isSeen: boolean }) {
 /** The open ones. All of it is lit while what is dragged would leave what it is inside of. */
 export function DropPlace({ id, children }: { readonly id: typeof THREADS; readonly children: ReactNode }) {
   const { setNodeRef } = useDroppable({ id });
-  const isLeft = useContext(GroupingContext).aimed === OUT;
+  const { aimed, seenTo } = useContext(GroupingContext);
+  const isLeft = aimed === OUT;
   return (
     <div ref={setNodeRef} data-takes-out={isLeft ? "now" : undefined} className={cn("rounded-md", isLeft && LIT)}>
       {children}
+      {seenTo !== undefined && (
+        <div aria-hidden className="pointer-events-none absolute top-0 w-px" style={{ height: seenTo }} />
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import {
   closestCenter,
+  defaultDropAnimationSideEffects,
   DndContext,
   DragOverlay,
   MeasuringStrategy,
@@ -12,7 +13,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import type { ClientRect, CollisionDetection, Modifier } from "@dnd-kit/core";
+import type { ClientRect, CollisionDetection, DropAnimationSideEffects, Modifier } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import type { Target } from "@loft/domain/Glance";
@@ -81,8 +82,18 @@ function Picture({
   );
 }
 
+const hide = defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } });
+/** What else goes with a row is seen while that is still on its way. */
+const hideHandle: DropAnimationSideEffects = (landing) => {
+  const { active, draggableNodes } = landing;
+  const node = draggableNodes.get(active.id)?.activatorNode.current ?? active.node;
+  return hide({ ...landing, active: { ...active, node } });
+};
+
 interface FlyingProps {
   readonly modifiers?: ReadonlyArray<Modifier>;
+  /** Whether only what it is taken by flies, and not all that goes with that. */
+  readonly isHandleAlone?: boolean;
   /** Whether something else takes it where it is: then it does not go back to its place. */
   readonly isTaken?: boolean;
   /** Whether what is under it is to be seen: where in a text it would go. */
@@ -92,8 +103,14 @@ interface FlyingProps {
 }
 
 /** What is dragged, with the pointer, and on its way to its place once it is let go of. Within a `DndContext`. */
-export function Flying({ modifiers, isTaken = false, isSheer = false, isAside = false }: FlyingProps) {
-  const { active, activeNode } = useDndContext();
+export function Flying({
+  modifiers,
+  isHandleAlone = false,
+  isTaken = false,
+  isSheer = false,
+  isAside = false,
+}: FlyingProps) {
+  const { active, activeNode, draggableNodes } = useDndContext();
   const motion = useMotion();
   // From the first drag on: after it, the last one may still be on its way.
   const [isNeeded, setIsNeeded] = useState(false);
@@ -103,13 +120,17 @@ export function Flying({ modifiers, isTaken = false, isSheer = false, isAside = 
   if (!isNeeded) {
     return null;
   }
+  const handle = isHandleAlone && active !== null ? draggableNodes.get(active.id)?.activatorNode.current : undefined;
+  const landing = motion !== null && isHandleAlone ? { ...motion, sideEffects: hideHandle } : motion;
   return createPortal(
     <DragOverlay
-      dropAnimation={isTaken ? null : motion}
+      dropAnimation={isTaken ? null : landing}
       zIndex={140}
       modifiers={modifiers === undefined ? [] : [...modifiers]}
     >
-      {active === null ? null : <Picture key={active.id} of={activeNode} isSheer={isSheer} isAside={isAside} />}
+      {active === null ? null : (
+        <Picture key={active.id} of={handle ?? activeNode} isSheer={isSheer} isAside={isAside} />
+      )}
     </DragOverlay>,
     document.body,
   );
