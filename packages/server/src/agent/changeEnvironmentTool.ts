@@ -1,6 +1,6 @@
 import type { Environment } from "@loft/domain/Environment";
 import type { RenewCost } from "@loft/domain/Machine";
-import { CPUS, DISK_GB, MEMORY_MB, sizeOf } from "@loft/domain/Template";
+import { CPUS, DISK_GB, isChangeWithin, MEMORY_MB, sizeOf } from "@loft/domain/Template";
 import type { MachineSize } from "@loft/domain/Template";
 import { foldersThatStay, templateUpdate } from "@loft/domain/templateUpdate";
 import type * as Project from "@loft/domain/Project";
@@ -19,7 +19,7 @@ import { asOwn } from "./developing.ts";
 
 const TOOL = "change_environment";
 
-const gigabytes = (memoryMb: number) => Number((memoryMb / 1024).toFixed(2));
+export const gigabytes = (memoryMb: number) => Number((memoryMb / 1024).toFixed(2));
 /** What becomes different, in numbers. */
 const differenceOf = (before: MachineSize, after: MachineSize): ReadonlyArray<string> => [
   ...(before.cpus === after.cpus ? [] : [`CPUs ${before.cpus} → ${after.cpus}`]),
@@ -115,12 +115,13 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
       };
       const isTemplate = input.to_template === true;
       const template =
-        isTemplate && environment.target._tag === "Made"
-          ? yield* Effect.catchTag(templates.get(environment.target.templateId), "NotFound", () =>
-              Effect.fail(Tool.failed(`The template of ${name} is gone, so it stays as it is.`)),
-            )
+        environment.target._tag === "Made"
+          ? yield* Effect.catchTag(templates.get(environment.target.templateId), "NotFound", () => Effect.undefined)
           : undefined;
-      const update = template === undefined ? undefined : templateUpdate(machine, template);
+      if (isTemplate && template === undefined) {
+        return yield* Tool.failed(`The template of ${name} is gone, so it stays as it is.`);
+      }
+      const update = isTemplate && template !== undefined ? templateUpdate(machine, template) : undefined;
       const size = update === undefined ? wanted : sizeOf(update.spec);
       if (!isInside(size.cpus, CPUS) || !isInside(size.memoryMb, MEMORY_MB) || !isInside(size.diskGb, DISK_GB)) {
         return yield* Tool.failed("No environment can have that size.");
@@ -154,14 +155,19 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
       }
       const stays = foldersThatStay(machine.spec, update?.spec ?? machine.spec);
       const what = `${name}: ${parts.join(", ")}, ${costs(cost, stays)}`;
+      const mayGrow =
+        !isTemplate && cost === "live" && template !== undefined && isChangeWithin(before, size, template.growsTo);
       yield* access.check(
         { threadId, callId },
-        asOwn(
-          TOOL,
-          [input.reason, what, ...(losing.length === 0 ? [] : [`Forced: it stops ${losing.join(" and ")}`])].join(
-            "\n\n",
+        {
+          ...asOwn(
+            TOOL,
+            [input.reason, what, ...(losing.length === 0 ? [] : [`Forced: it stops ${losing.join(" and ")}`])].join(
+              "\n\n",
+            ),
           ),
-        ),
+          ...(mayGrow ? { like: { kind: "environment.create", target: template.name } } : {}),
+        },
       );
       const paid: RenewCost = yield* change(cost);
       if (paid !== cost) {

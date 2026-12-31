@@ -23,6 +23,7 @@ layer(Layer.provideMerge(MachineTemplatesLive, MigratedDatabase))("templates", (
         setup: "true",
         folders: ["~/work"],
         retention: {},
+        growsTo: { memoryMb: 2048 },
         follows: "nightly",
       } as const;
       const first = yield* templates.create(said);

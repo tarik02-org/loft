@@ -33,6 +33,8 @@ export interface Leave {
 export interface Intended extends Action {
   /** What it is by itself, where nobody says anything of it, instead of what is usual for its kind. */
   readonly usual?: "allow" | "ask" | undefined;
+  /** What it goes no further than: where that is allowed, so is this, unless somebody says something else of this itself. */
+  readonly like?: Pick<Action, "kind" | "target"> | undefined;
   /** The tool that does it, if that is one of a plugin or of a server. */
   readonly of?: OfTool | undefined;
   /** Whether people may be offered to allow it for good, though its tool is dangerous: the word of who offers that. */

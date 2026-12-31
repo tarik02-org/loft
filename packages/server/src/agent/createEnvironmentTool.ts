@@ -13,11 +13,22 @@ import { Access } from "../access/Access.ts";
 import { Machines } from "../machines/Machines.ts";
 import { MachineTemplates } from "../machines/MachineTemplates.ts";
 import { Projects } from "../projects/Projects.ts";
+import { gigabytes } from "./changeEnvironmentTool.ts";
 import type { Equipped } from "../projects/Projects.ts";
 
 const KIND: ActionKind = "environment.create";
 
 const described = ({ image, cpus, memoryMb }: MachineSpec) => `${image}, ${cpus} CPU, ${memoryMb} MB`;
+/** What agents may make of its sandboxes by themselves, as a part of a list. */
+const growthOf = ({ growsTo }: Pick<Template, "growsTo">): ReadonlyArray<string> => {
+  const { cpus, memoryMb, diskGb } = growsTo ?? {};
+  const most = [
+    ...(cpus === undefined ? [] : [`${cpus} CPU`]),
+    ...(memoryMb === undefined ? [] : [`${gigabytes(memoryMb)} GB of memory`]),
+    ...(diskGb === undefined ? [] : [`${diskGb} GB of disk`]),
+  ];
+  return most.length === 0 ? [] : [`up to ${most.join(" and ")} without asking`];
+};
 const foldersOf = ({ folders }: MachineSpec) => folders.map((folder) => `\`${folder}\``).join(", ");
 
 /** Templates an agent can make an environment from. Those that a policy never allows are not worth a word. */
@@ -47,17 +58,19 @@ export const describeMade = Effect.fnUntraced(function* (
 ) {
   const templates = yield* offered(projectId);
   const usual = templates.find(({ id }) => id === settings.template?.value);
-  const attached = new Map(environments.map(({ id, name }) => [id, name]));
+  const attached = new Map(environments.map((one) => [one.id, one]));
   const made = (yield* (yield* Machines).list).flatMap(({ environmentId, spec, kept }) => {
-    const name = attached.get(environmentId);
-    return name === undefined ? [] : [{ name, spec, kept }];
+    const { name, target } = attached.get(environmentId) ?? {};
+    const template = templates.find(({ id }) => target?._tag === "Made" && id === target.templateId);
+    const growth = template === undefined ? [] : growthOf(template);
+    return name === undefined ? [] : [{ name, spec, kept, growth }];
   });
   const temporary = made.filter(({ kept }) => !kept).map(({ name }) => name);
   return [
     ...(made.length === 0
       ? []
       : [
-          `Loft made these environments from templates: ${made.map(({ name, spec }) => `${name} (keeps ${foldersOf(spec)})`).join(", ")}. One goes to sleep when no command runs there for a while, and wakes for your next one. After a longer time only the folders named here are kept, so work in them. If one is too small, or its template has changed, ask with \`change_environment\`.`,
+          `Loft made these environments from templates: ${made.map(({ name, spec, growth }) => `${name} (${[`keeps ${foldersOf(spec)}`, ...growth].join("; ")})`).join(", ")}. One goes to sleep when no command runs there for a while, and wakes for your next one. After a longer time only the folders named here are kept, so work in them. If one is too small, or its template has changed, ask with \`change_environment\`.`,
         ]),
     ...(temporary.length === 0
       ? []
@@ -67,7 +80,7 @@ export const describeMade = Effect.fnUntraced(function* (
     ...(templates.length === 0
       ? []
       : [
-          `You can ask for a new environment with \`create_environment\`, from one of these templates: ${templates.map((template) => `${template.name} (${described(template)})`).join("; ")}.${usual === undefined ? "" : ` Where you name none, it is ${usual.name}.`}`,
+          `You can ask for a new environment with \`create_environment\`, from one of these templates: ${templates.map((template) => `${template.name} (${[described(template), ...growthOf(template)].join(", ")})`).join("; ")}.${usual === undefined ? "" : ` Where you name none, it is ${usual.name}.`}`,
         ]),
   ].join("\n");
 });

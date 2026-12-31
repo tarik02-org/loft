@@ -381,6 +381,41 @@ it.effect("asks for a sandbox on the levels below Standard, and for none on Full
   }),
 );
 
+const GROW: Intended = {
+  kind: "tool.call",
+  target: "loft/change_environment",
+  detail: "The build runs out of memory",
+  of: { tool: "loft/change_environment", category: "dangerous" },
+  like: { kind: "environment.create", target: "node" },
+};
+
+it.effect("asks for more of a sandbox where it asks for a new one, and where a rule about that itself says so", () =>
+  Effect.gen(function* () {
+    const { here, projectId, id } = yield* harbour;
+    const inHarbour = { _tag: "Project", projectId } as const;
+    expect(yield* comesTo(here, id, GROW)).toBe("may");
+    for (const line of [
+      ofTool("loft/change_environment", "always"),
+      ofTool("loft/change_environment", "ask"),
+      ofOwn("bring", "ask", "template/node"),
+      ofOwn("bring", "never", "template/*"),
+    ]) {
+      yield* here.say(inHarbour, line);
+      yield* asking(here, id, GROW);
+    }
+    yield* here.say(inHarbour, ofTool("loft/change_environment", "never"));
+    expect(yield* comesTo(here, id, GROW)).toContain("do not allow this");
+    yield* here.say(inHarbour);
+    for (const level of ["ask", "colleague"] as const) {
+      yield* here.setLevel(levelNamed([], level), id);
+      yield* asking(here, id, GROW);
+    }
+    yield* here.setLevel(levelNamed([], "work"), id);
+    yield* writtenTo(here, id, [inProjects("work", projectId)]);
+    yield* asking(here, id, GROW);
+  }),
+);
+
 const yes = () => Effect.succeed({ _tag: "Approved" } as const);
 
 /** A thread on Full access, by hand or not, that the agent of another one has written to, who has a lesser level. */

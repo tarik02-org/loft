@@ -309,7 +309,8 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       if (mine !== undefined) {
         return mine;
       }
-      const { name, zones: open, id: _id, follows: _follows, ...spec } = yield* templates.get(templateId);
+      const template = yield* templates.get(templateId);
+      const { name, zones: open, id: _id, growsTo: _growsTo, follows: _follows, ...spec } = template;
       yield* checkRoom(yield* providerOf(spec), sizeOf(spec));
       // What it comes to know there must not reach the other zones of the template.
       const own = projectId === null ? undefined : (yield* projects.get(projectId)).zoneId;
