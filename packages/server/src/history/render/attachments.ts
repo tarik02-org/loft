@@ -1,4 +1,5 @@
 import { Attachment } from "@loft/domain/Attachment";
+import type { AttachmentId } from "@loft/domain/Attachment";
 import { tagged } from "@loft/domain/messageTags";
 import * as Schema from "effect/Schema";
 
@@ -12,24 +13,29 @@ const Listed = Schema.Struct({
   number: Schema.optionalKey(Schema.Int),
   ...Placed.fields,
   shownAs: Schema.optionalKey(Schema.String),
+  note: Schema.optionalKey(Schema.String),
 });
 
 const encodeList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Listed)));
 
+export const UNDECODABLE_IMAGE_NOTE = "Image couldn't be decoded; attached as a plain file.";
+
 /** The files of a message as an agent reads of them, with their numbers if its text speaks of them by these. */
 export const renderAttached = (
   attachments: ReadonlyArray<Placed>,
-  numbers?: { readonly images: ImageNumbers },
+  options?: { readonly images?: ImageNumbers; readonly undecodable?: ReadonlySet<AttachmentId> },
 ): string =>
   tagged("attachments", [
     escaped(
       encodeList(
         attachments.map((one, index) => {
-          const image = numbers?.images.get(one.id);
+          const image = options?.images?.get(one.id);
+          const isUndecodable = options?.undecodable?.has(one.id) === true;
           return {
-            ...(numbers === undefined ? {} : { number: index + 1 }),
+            ...(options?.images === undefined ? {} : { number: index + 1 }),
             ...one,
             ...(image === undefined ? {} : { shownAs: `image ${image} of this message` }),
+            ...(isUndecodable ? { note: UNDECODABLE_IMAGE_NOTE } : {}),
           };
         }),
       ),

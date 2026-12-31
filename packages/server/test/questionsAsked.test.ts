@@ -16,6 +16,8 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { Requests } from "../src/access/Requests.ts";
 import { makeAskPerson } from "../src/agent/askPerson.ts";
+import { makeImages } from "../src/environments/fileTools.ts";
+import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
 import { GoingCalls } from "../src/agent/GoingCalls.ts";
 import { GoingCallsLive } from "../src/agent/GoingCallsLive.ts";
 import { makeHeldCall } from "../src/agent/heldCall.ts";
@@ -43,6 +45,13 @@ const BOTH = { questions: [DATABASE, NOTES] };
 const many = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `N${index}`, question: `Question ${index}?` }));
 const SKETCH = { id: AttachmentId.make("sketch"), name: "sketch.png", mimeType: "image/png", size: PIXEL.length };
+const BROKEN_BYTES = new TextEncoder().encode("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x08\x00\x00\x00\x08");
+const BROKEN = {
+  id: AttachmentId.make("broken"),
+  name: "broken.png",
+  mimeType: "image/png",
+  size: BROKEN_BYTES.length,
+};
 
 const choices = (...labels: ReadonlyArray<string>) => labels.map((label) => ({ label }));
 const asMessage = (item: OutcomeItem) => renderMessage(item, { boundary: "b", paths: new Map() });
@@ -54,14 +63,18 @@ const makeHere = Effect.fnUntraced(function* (hearing: Effect.Effect<void> = Eff
   const access = yield* makeAccessHere();
   const projectId = yield* access.project();
   const threadId = yield* access.thread(projectId);
-  const kept: KeptAttachment = { ...SKETCH, projectId, seenOn: null, isStored: true, link: null };
+  const kept: ReadonlyArray<KeptAttachment> = [
+    { ...SKETCH, projectId, seenOn: null, isStored: true, link: null },
+    { ...BROKEN, projectId, seenOn: null, isStored: true, link: null },
+  ];
   const files = Layer.mock(Attachments, {
     claim: () => Effect.succeed([]),
-    list: () => Effect.succeed([kept]),
-    open: () => Effect.succeed({ ...ByteSource.fromBytes(PIXEL), version: "1" }),
+    list: () => Effect.succeed(kept),
+    open: (id) => Effect.succeed({ ...ByteSource.fromBytes(id === BROKEN.id ? BROKEN_BYTES : PIXEL), version: "1" }),
   });
   const requests = Context.get(access.context, Requests);
-  const tool = yield* makeAskPerson({ id: threadId, projectId }).pipe(
+  const images = yield* makeImages;
+  const tool = yield* makeAskPerson({ id: threadId, projectId }, images).pipe(
     Effect.provideService(Requests, {
       ...requests,
       askQuestions: (one) => Effect.tap(requests.askQuestions(one), () => hearing),
@@ -119,6 +132,20 @@ it.effect("asks as the agent wants, and tells it what the person chose, wrote an
       expect(output.text).toContain(words);
     }
     expect(output.images).toEqual([{ mimeType: "image/png", bytes: PIXEL, isInText: true }]);
+  }),
+);
+
+it.effect("falls back to a plain file attachment when a person answers with a corrupt image", () =>
+  Effect.gen(function* () {
+    const { hears } = yield* makeHere();
+    const { output } = yield* hears(ONE, {
+      _tag: "Said",
+      said: [{ chosen: [], words: "See attached" }],
+      attachments: [BROKEN],
+    });
+    expect(output.images).toBeUndefined();
+    expect(output.text).toContain("/attachments/broken.png");
+    expect(output.text).toContain(UNDECODABLE_IMAGE_NOTE);
   }),
 );
 
