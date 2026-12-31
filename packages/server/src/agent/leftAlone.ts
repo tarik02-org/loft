@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { canWake } from "../history/throttled.ts";
 import { Threads } from "../threads/Threads.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 
@@ -38,7 +39,7 @@ export const makeLeftAlone = Effect.gen(function* () {
       thread.leftCalls === undefined &&
       !going.hasSome(id) &&
       (yield* threads.questions(id)).length === 0 &&
-      (yield* threads.pending(id)).length === 0
+      !(yield* threads.pending(id)).some(({ message }) => canWake(message))
     );
   });
 

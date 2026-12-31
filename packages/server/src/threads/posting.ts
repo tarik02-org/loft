@@ -26,7 +26,7 @@ import { MarkStore } from "../history/MarkStore.ts";
 import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import type { Stirring } from "../history/ThreadStore.ts";
-import { isThrottled } from "../history/throttled.ts";
+import { canWake, isThrottled } from "../history/throttled.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Mentioned } from "./Mentioned.ts";
 import { makeMissed } from "./missed.ts";
@@ -126,7 +126,7 @@ export const makePosting = Effect.gen(function* () {
     }: Pick<NewMessage, "source" | "key" | "script" | "begins" | "isQuiet"> & { readonly ceiling: Mark | null },
   ) {
     const isLater = begins !== true && isThrottled(message);
-    const outcomes = source === "user" || source === "agent" ? yield* outcomesFor(thread.id) : [];
+    const outcomes = source === "user" || (source === "agent" && canWake(message)) ? yield* outcomesFor(thread.id) : [];
     const isNew = yield* ask(inbox.add(thread.id, message, key ?? null, { script, isThrottled: isLater, ceiling }));
     if (isNew && isLater) {
       // One at rest is as it was until its agent has something to tell.

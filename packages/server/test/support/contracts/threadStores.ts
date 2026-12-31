@@ -416,6 +416,21 @@ export const threadStoresContract = <E>(
       }),
     );
 
+    it.effect("keep a note in the inbox but out of both lists of messages that wake a thread", () =>
+      Effect.gen(function* () {
+        const { inbox, happenings, add, send, texts } = yield* all;
+        const id = yield* add();
+        const note = yield* send(id, { _tag: "User", from: "outside", text: "note", wake: false }, true);
+        expect(yield* texts(id)).toEqual(["note"]);
+        expect((yield* happenings.waiting).some((one) => one.threadId === id)).toBe(false);
+        const next = yield* send(id, saying("next"), true);
+        expect((yield* inbox.throttled(id)).map((one) => one.id)).toEqual([next]);
+        yield* inbox.attachNotes(next, [note]);
+        expect(yield* texts(id)).toEqual(["next"]);
+        expect(yield* inbox.toldWith(next)).toMatchObject([{ message: { text: "note" } }]);
+      }),
+    );
+
     it.effect("have messages wait for the person or for their time, and let them go", () =>
       Effect.gen(function* () {
         const { inbox, add, send, waiting } = yield* all;

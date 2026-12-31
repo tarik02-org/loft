@@ -221,7 +221,8 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     throttled: (id) =>
       sql`
         SELECT id::text, ceiling, message->>'from' IS NOT DISTINCT FROM 'outside' AS "isFromOutside" FROM thread_inbox
-        WHERE thread_id = ${uuid(id)} AND delivered_at IS NULL AND throttled AND NOT held ORDER BY seq
+        WHERE thread_id = ${uuid(id)} AND delivered_at IS NULL AND throttled AND NOT held AND message->>'wake' IS DISTINCT FROM 'false'
+        ORDER BY seq
       `.pipe(asThrottled),
     part: Effect.fn("ThreadInbox.part")(function* (messageIds) {
       yield* sql`
@@ -238,6 +239,9 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
           WHERE id = ANY(${uuids(messageIds)}::text[]::uuid[])
         `;
       }
+    }),
+    attachNotes: Effect.fn("ThreadInbox.attachNotes")(function* (messageId, notes) {
+      yield* sql`UPDATE thread_inbox SET with_id = ${uuid(messageId)} WHERE id = ANY(${uuids(notes)}::text[]::uuid[])`;
     }),
     toldWith: (messageId) =>
       sql`SELECT id::text, message, ceiling FROM thread_inbox WHERE with_id = ${uuid(messageId)} ORDER BY seq`.pipe(
