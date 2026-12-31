@@ -304,7 +304,7 @@ function offIn(
   return new Set(
     entries.filter((entry) => {
       const deed = deedIn(entry);
-      const past = foldsWords && entry._tag === "Message" && entry.id !== now?.step;
+      const past = foldsWords && entry._tag === "Message" && entry.id !== now.step;
       return deed !== undefined && (past || sightOf(view, deed).isOff) && !said.has(entry) && !neverFolds(entry);
     }),
   );
