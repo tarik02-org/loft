@@ -133,10 +133,10 @@ it.effect("plans checks only when master has new commits without a passed check 
     ) {
       const output = `${yield* fs.makeTempDirectoryScoped()}/output`;
       yield* Nightly.planIn(cwd).pipe(
-        Effect.provide(Layer.mock(GitHub.GitHub, { nightlies: Effect.succeed(tags), hasPassedCheck })),
-        Effect.provide(
+        Effect.provide([
+          Layer.mock(GitHub.GitHub, { nightlies: Effect.succeed(tags), hasPassedCheck }),
           ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_SHA: "c0ffee1", GITHUB_OUTPUT: output })),
-        ),
+        ]),
       );
       return (yield* fs.readFileString(output)).trim().split("\n");
     });
