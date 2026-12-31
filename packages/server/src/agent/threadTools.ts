@@ -29,6 +29,7 @@ import { Places } from "./Places.ts";
 import { roleOf } from "./role.ts";
 import type { Role } from "./role.ts";
 import { makeRunBuild } from "./runBuildTool.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { makeSearchTools } from "./searchTools.ts";
 import { makeShowCredentials } from "./showCredentials.ts";
 import { makeStartProject } from "./startProject.ts";
@@ -92,7 +93,10 @@ const SOURCES = [
     }),
   ),
   source("all", ({ thread: { id }, images }) =>
-    Effect.map(Places, ({ named }) => fileTools((at) => Effect.flatMap(named(id, at), ({ open }) => open), images)),
+    Effect.gen(function* () {
+      const { named } = yield* Places;
+      return fileTools((at) => Effect.flatMap(named(id, at), ({ open }) => open), images, yield* makeBeginOnce(id));
+    }),
   ),
   alone("all", ({ thread: { id } }) => Effect.map(Places, ({ named }) => makeLookTool((at) => named(id, at)))),
   source("all", ({ credentials }) => Effect.succeed(credentials.tools)),

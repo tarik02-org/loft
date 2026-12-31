@@ -61,6 +61,7 @@ export const makeSessionTools = Effect.fnUntraced(function* (own: ReadonlyArray<
       description: [remote.description || remote.title, note].filter(Boolean).join("\n\n"),
       rareFor: "Aperture session tools",
       category: remote.hints.isDestructive ? "dangerous" : "write",
+      mayRepeat: remote.hints.isReadOnly || remote.hints.isIdempotent,
       parameters: {
         ...parameters,
         properties: {

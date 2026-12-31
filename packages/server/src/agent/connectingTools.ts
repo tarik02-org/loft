@@ -387,6 +387,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
                   Zone: yield* zoneNames(arrived.zones),
                   Scopes: arrived.scopes.join(", "),
                 });
+                yield* yield* Tool.CallNeedsEnd;
               }),
             ),
           );
@@ -402,6 +403,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
               : `There is no app "${wanted}". \`list_services\` names those of a service.`,
           );
         }
+        yield* yield* Tool.CallNeedsEnd;
         const { page } = yield* told(
           connections.start(
             {

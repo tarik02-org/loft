@@ -64,7 +64,7 @@ Zones, limits and restrictions hold as for any model. Rules about harnesses say 
 
 How a model is asked is its protocol, and a plugin that adds to `Generators` knows it. Speech or video would be another `makes` there.
 
-**Loft pays once.** The call isn't `resumable`, and nothing asks again after a failure. If the agent goes on meanwhile, the image arrives with the `Outcome`. A server that is told to stop waits for it. If it's killed, the agent is told that nobody knows how far it got.
+**Loft pays once.** Reading the references can start over. Just before asking the provider, Loft says `CallNeedsEnd` and marks the call as sent. No other server asks again. If the agent goes on meanwhile, the image arrives with the `Outcome`. A server that is told to stop waits for it. If it's killed, the agent is told that nobody knows how far it got.
 
 **CLIProxyAPI ignores size and quality**, but goes by a shape in the prompt. So `plugins/openai-images` says it in both places, and the tool measures what came.
 

@@ -1,4 +1,5 @@
 import type { PluginAction } from "@loft/domain/Access";
+import type { CallId } from "@loft/domain/CallId";
 import type { Category } from "@loft/domain/Category";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
@@ -13,6 +14,19 @@ import type { Intended } from "../access/Access.ts";
 import { SentCalls } from "../mcp/SentCalls.ts";
 import type { SentCallId } from "../mcp/SentCalls.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
+
+/** A built-in call that may wait for permission or a machine, but must never repeat what comes next. */
+export const makeBeginOnce = (threadId: ThreadId) =>
+  Effect.map(SentCalls, (calls) =>
+    Effect.fnUntraced(function* (callId: CallId) {
+      const id = { threadId, callId };
+      if ((yield* calls.state(id)).isLost) {
+        return yield* Tool.failed(Tool.CUT_OFF);
+      }
+      yield* yield* Tool.CallNeedsEnd;
+      yield* calls.sent(id);
+    }),
+  );
 
 /** Of the arguments of a call that a person is asked about. */
 const MAX_DETAIL = 20_000;
