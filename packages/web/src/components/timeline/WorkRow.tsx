@@ -44,7 +44,7 @@ export const WorkRow = ({ work }: { readonly work: Work }) => (
   </>
 );
 
-function CallAction({ target }: { readonly target: PluginTarget }) {
+export function CallAction({ target }: { readonly target: PluginTarget }) {
   const open = useContext(OpenMentionContext);
   const { contributed } = usePlugins();
   const Action = mentionOf(contributed, target)?.CallAction;

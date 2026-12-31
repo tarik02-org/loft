@@ -135,22 +135,25 @@ const row = () => document.querySelector('[aria-label="Worked in a browser"]');
 
 it("previews and opens the page without unfolding the browser call", async () => {
   const name = "aperture__execute";
-  app.say("shore", "idle", [
-    user("Check the tides"),
-    calls("read", name, { code: "return page.title()" }),
-    {
-      _tag: "ToolResult",
-      callId: CallId.make("read"),
-      name,
-      text: "Tide tables",
-      isError: false,
-      callLink: { plugin: PluginId.make("aperture"), kind: "browser", id: "browser-known/4" },
-    },
-  ]);
+  const callId = CallId.make("read");
+  const callLink = { plugin: PluginId.make("aperture"), kind: "browser", id: "browser-known/4" };
+  app.say("shore", "running", [user("Check the tides"), calls(callId, name, { code: "return page.title()" })]);
   await app.open("shore");
+  await app.sees("Working in a browser");
+  const tool = { name, callId, callLink, output: "", calls: [] };
+  app.server.tell(
+    "threads.events",
+    [{ _tag: "Live", live: { partial: null, tools: [tool] } }],
+    ({ threadId }) => threadId === "shore",
+  );
+  const selector = '[aria-label="Open browser tab"]';
+  await app.until("the action on the folded live row", () => document.querySelector(selector) !== null);
+  expect(app.buttonsSaying("Working in a browser").at(-1)?.getAttribute("aria-expanded")).toBe("false");
+  app.say("shore", "idle", [{ _tag: "ToolResult", callId, name, text: "Tide tables", isError: false, callLink }]);
+  await app.sees("Worked for");
   flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
   await app.until("the browser row", () => row() !== null);
-  const button = document.querySelector<HTMLButtonElement>('[aria-label="Open browser tab"]');
+  const button = document.querySelector<HTMLButtonElement>(selector);
   expect(button).not.toBeNull();
   expect(row()?.getAttribute("aria-expanded")).toBe("false");
   button?.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }));
