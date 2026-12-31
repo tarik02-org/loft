@@ -16,12 +16,19 @@ function marked(line: string, text: string | undefined) {
   if (!text || /[.*+?^${}()|[\]\\]/.test(text)) {
     return line;
   }
-  return line.split(text).map((part, index) => (
-    <Fragment key={index}>
-      {index > 0 && <mark className="rounded-xs bg-warning/25 text-inherit">{text}</mark>}
-      {part}
-    </Fragment>
-  ));
+  const parts = [];
+  let start = 0;
+  for (let hit = line.indexOf(text); hit !== -1; hit = line.indexOf(text, start)) {
+    parts.push(
+      line.slice(start, hit),
+      <mark key={hit} className="rounded-xs bg-warning/25 text-inherit">
+        {text}
+      </mark>,
+    );
+    start = hit + text.length;
+  }
+  parts.push(line.slice(start));
+  return parts;
 }
 
 function matches(call: Call["call"], lines: ReadonlyArray<string>) {
@@ -116,6 +123,7 @@ export function LookDetails({ content }: { readonly content: Call }) {
             <GitDiff text={output} fallback={raw} />
           </Suspense>
         );
+      case undefined:
       default:
         return undefined;
     }

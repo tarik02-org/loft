@@ -20,8 +20,8 @@ const CALL_ICONS = { running: undefined, done: CheckIcon, failed: XIcon, stopped
 
 export function ScriptDetails({ content }: { readonly content: Call }) {
   const { hasEnvironments, openTerminal } = useContext(TimelineContext);
-  const { call } = content;
-  const badges = pluginCallOf(call.name)?.looks.scripts?.[call.name]?.(call) ?? [];
+  const { name } = content.call;
+  const badges = pluginCallOf(name)?.looks.scripts?.[name]?.(content.call) ?? [];
   const output = answerOf(content).trimEnd();
   return (
     <div className="my-1 overflow-hidden rounded-lg border border-border bg-code text-(length:--font-size-code,var(--text-xs)) select-text">
