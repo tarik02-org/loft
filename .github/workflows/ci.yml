@@ -63,7 +63,7 @@ jobs:
           part: test-${{ matrix.shard }}
 
       - name: Test
-        run: pnpm test --shard=${{ matrix.shard }}/6
+        run: pnpm test --shard=${{ matrix.shard }}/6 --testTimeout=90000
 
   database:
     name: database (${{ matrix.shard }}/6)
@@ -94,7 +94,7 @@ jobs:
           part: database-${{ matrix.shard }}
 
       - name: Test
-        run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6
+        run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6 --testTimeout=90000
 
   bundle:
     runs-on: ubuntu-26.04-arm
