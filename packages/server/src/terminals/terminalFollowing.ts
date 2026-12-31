@@ -127,14 +127,6 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       return yield* output.end(id, "exited", null);
     }
     const environment = yield* environmentOf(row);
-    // A command stopped during suspend could not be reached until now.
-    if (row.state !== "running") {
-      if (row.keptId !== null) {
-        yield* terminals.kill(environment, row.keptId);
-      }
-      yield* sessions.forget(id);
-      return yield* givens.forget(id);
-    }
     const given = yield* givens.of(row);
     /** Whoever ran the command sees only that `ssh` was refused. */
     const refused = new Set<string>();
@@ -146,6 +138,10 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       hide: recording.hide,
     });
     const remote = yield* reach(row, environment, env, recording.take, begun);
+    // A command stopped during suspend could not be reached until now. Still collect its masked output and clear keys.
+    if (environment.target._tag === "Made" && row.state !== "running") {
+      yield* terminals.kill(environment, remote.keptId);
+    }
     yield* sessions.attach(id, { remote, on: environment });
     yield* Deferred.succeed(started, undefined);
     const { exitCode, output: came } = yield* remote.exited;
