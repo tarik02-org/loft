@@ -4,15 +4,14 @@ import type { ChosenModel, EngineModel } from "@loft/engine/Engine";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-import type { PiOptions } from "../options.ts";
-import type { OnAnswered } from "./piProvider.ts";
+import type { OnAnswered, Sampling } from "./piProvider.ts";
 
 /** What a session asks its model with. */
 interface Asking {
   readonly chosen: ChosenModel;
   /** What Pi is to take for the model's window; zero if there is none to go by. */
   readonly window: number;
-  readonly options: PiOptions;
+  readonly options: Sampling;
   readonly onAnswered: OnAnswered;
 }
 

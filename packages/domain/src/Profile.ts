@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { EngineId } from "./Engine.ts";
 import { wholeIn } from "./limits.ts";
-import { Effort, ModelId, roomOf } from "./Model.ts";
+import { Effort, Speed, ModelId, roomOf } from "./Model.ts";
 import type { ModelFacts } from "./Model.ts";
 
 export const ProfileId = Schema.String.pipe(Schema.brand("ProfileId"));
@@ -79,6 +79,7 @@ const said = {
   model: ModelId.check(Schema.isNonEmpty()),
   /** The model's default without one. */
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   ...work,
   /** What a thread goes on with while this cannot. */
   next: Schema.optionalKey(Chosen),

@@ -5,6 +5,7 @@ import type { Entry, Service } from "./Knowledge.ts";
 
 /** All that is known now. */
 interface Knowledge {
+  readonly day: string;
   readonly addresses: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly makers: ReadonlyArray<Entry>;
   readonly services: ReadonlyMap<string, Service>;
@@ -18,7 +19,8 @@ interface Looking extends Pick<ModelCatalog, "find" | "modelsAt"> {
 }
 
 const known = (
-  { name, window, longestInput, longestAnswer, efforts, takes, makes, released, price, protocol }: Entry,
+  { name, window, longestInput, longestAnswer, efforts, takes, makes, released, price, protocol, rates }: Entry,
+  day: string,
   whose: string | undefined,
   service?: Service,
 ): KnownModel => {
@@ -35,6 +37,15 @@ const known = (
     makes,
     released: released ?? null,
     price: price ?? null,
+    ...(rates === undefined
+      ? {}
+      : {
+          speedPrices: Object.fromEntries(
+            rates
+              .filter(({ from, until }) => (from === undefined || from <= day) && (until === undefined || day < until))
+              .map((rate) => [rate.speed, rate.price]),
+          ),
+        }),
     spoken:
       protocol === undefined || baseUrl === undefined
         ? null
@@ -45,7 +56,7 @@ const known = (
 
 const makerIn = (made: string) => made.slice(0, made.indexOf("/"));
 
-export function lookIn({ addresses, makers, services }: Knowledge): Looking {
+export function lookIn({ addresses, makers, services, day }: Knowledge): Looking {
   /** By whose it is and what they call it. */
   const made = new Map(makers.map((entry) => [entry.id, entry]));
   /** How the maker itself offers it, with a price. */
@@ -89,8 +100,10 @@ export function lookIn({ addresses, makers, services }: Knowledge): Looking {
       const byMaker = own === undefined ? undefined : offered.get(own);
       const lab = made.get(byMaker?.made ?? own ?? "");
       return [
-        ...there.slice(0, 1).map(({ entry, service }) => known(entry, own, service)),
-        ...[byMaker, lab].flatMap((entry) => (entry === undefined ? [] : [{ ...known(entry, own), spoken: null }])),
+        ...there.slice(0, 1).map(({ entry, service }) => known(entry, day, own, service)),
+        ...[byMaker, lab].flatMap((entry) =>
+          entry === undefined ? [] : [{ ...known(entry, day, own), spoken: null }],
+        ),
       ];
     },
     modelsAt: (baseUrl) =>

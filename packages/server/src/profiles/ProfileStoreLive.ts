@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { StoredSpeed } from "../history/StoredSpeed.ts";
 import { ProfileStore } from "./ProfileStore.ts";
 
 const encodeCompactAt = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.CompactAt)));
@@ -15,6 +16,7 @@ const encodeNext = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profi
 
 const Row = Schema.Struct({
   ...Profile.Profile.fields,
+  speed: StoredSpeed,
   purpose: Schema.NullOr(Schema.String),
   handover: Schema.NullOr(Schema.String),
   next: Schema.NullOr(Profile.Chosen),
@@ -41,7 +43,7 @@ export const makeProfileStore = Effect.fn("makeProfileStore")(function* () {
   const fitting = (yield* makeFitting)("profiles", Row);
 
   const profiles = (condition: Statement.Fragment) => sql`
-    SELECT id::text, name, purpose, engine, model, effort, compact_at AS "compactAt", max_steps AS "maxSteps", handover, options, next
+    SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps", handover, options, next
     FROM profiles WHERE ${condition} ORDER BY lower(name)
   `;
 
@@ -50,10 +52,10 @@ export const makeProfileStore = Effect.fn("makeProfileStore")(function* () {
     get: (id) => Effect.map(profiles(sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("ProfileStore.add")(function* (input, newId) {
       const { compactAt, options, next } = yield* columns(input);
-      const { name, purpose = null, engine, model, effort, maxSteps, handover = null } = input;
+      const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       const { id } = yield* sql`
-        INSERT INTO profiles (id, name, purpose, engine, model, effort, compact_at, max_steps, handover, options, next) VALUES (
-          ${newId ?? sql`DEFAULT`}, ${name}, ${purpose}, ${engine}, ${model}, ${effort},
+        INSERT INTO profiles (id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, next) VALUES (
+          ${newId ?? sql`DEFAULT`}, ${name}, ${purpose}, ${engine}, ${model}, ${effort}, ${speed},
           nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb, nullif(${next}::text::jsonb, 'null')
         ) RETURNING id::text
       `.pipe(asIds, rejectable, inserted);
@@ -61,9 +63,9 @@ export const makeProfileStore = Effect.fn("makeProfileStore")(function* () {
     }),
     change: Effect.fn("ProfileStore.change")(function* (id, input) {
       const { compactAt, options, next } = yield* columns(input);
-      const { name, purpose = null, engine, model, effort, maxSteps, handover = null } = input;
+      const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* rejectable(sql`
-        UPDATE profiles SET name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort},
+        UPDATE profiles SET name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed},
           compact_at = nullif(${compactAt}::text::jsonb, 'null'), max_steps = ${maxSteps}, handover = ${handover},
           options = ${options}::text::jsonb, next = nullif(${next}::text::jsonb, 'null')
         WHERE id = ${uuid(id)}

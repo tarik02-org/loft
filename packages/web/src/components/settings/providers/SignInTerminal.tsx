@@ -28,7 +28,7 @@ interface SignInTerminalProps {
   readonly onClose: () => void;
 }
 
-/** The program that signs in, as it runs on its host. What it wants opened or typed elsewhere is above it, to press. */
+/** The private shell on the host. What it wants opened or typed elsewhere is above it, to press. */
 export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onClose }: SignInTerminalProps) {
   const { data: terminalId, error, isPending } = opening;
   const end = useEndSignInTo();
@@ -99,10 +99,15 @@ export function SignInTerminal({ name, host, opening, onOpenAgain, onEnded, onCl
       <DialogPresence>
         {isAsking && !hasEnded ? (
           <ConfirmDialog
-            title="End the sign-in?"
+            title="End the shell?"
             description={`It's still running on ${host}.`}
             action="End"
-            onConfirm={() => Effect.tap(end.run(name), () => Effect.sync(onClose))}
+            onConfirm={() =>
+              Effect.map(end.run(name), () => {
+                onEnded();
+                onClose();
+              })
+            }
             onClose={() => {
               setIsAsking(false);
             }}

@@ -24,6 +24,8 @@ Files that agents write in `/workspace` are something else. They are in the data
 
 Uploads use [tus](https://tus.io), in pieces of 16 MB. So no proxy sees a request that is too large, and an upload continues after a lost connection, a restart, or on another server. An upload already has the ID of the attachment it becomes, so nothing is lost if the last answer doesn't arrive.
 
+Pictures and videos (MP4, WebM and MOV) are served inline. For a video stored as `application/octet-stream`, the name tells both the player and the server its type. `fileResponse` answers a single byte range from the file or link, so seeking needs no copy of the whole video.
+
 ## In the text of a message
 
 Where the text speaks of a file, it has a [mention](../../packages/domain/src/Mention.ts) like any other: `[@shot.png](loft:attachment/<id>)`, or `loft:capture/<id>` for a capture, whose ID only its message knows.

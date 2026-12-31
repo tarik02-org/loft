@@ -412,6 +412,18 @@ it.live("lets only a person turn an access off or on, and forgets that with the 
   }),
 );
 
+it.live("refuses a restart by token, and tells the owner when there is no launcher", () =>
+  Effect.gen(function* () {
+    const scripted = yield* client((yield* token(null)).bearer);
+    const asked = { server: "this one" };
+    expect(yield* Effect.flip(scripted["updates.restart"](asked))).toMatchObject({ _tag: "SessionNeeded" });
+    expect(yield* Effect.flip(owner["updates.restart"](asked))).toMatchObject({
+      _tag: "Rejected",
+      reason: "Unavailable",
+    });
+  }),
+);
+
 it.live("lets only a person take the limit of an access off a turn", () =>
   Effect.gen(function* () {
     const [all, other] = [yield* token(null), yield* token(null)];

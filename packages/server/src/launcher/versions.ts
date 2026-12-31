@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { isOwnBuild } from "@loft/domain/Update";
-import { COMING, FAILED, Failed, PUBLISHED, SERVER_FILE } from "../site/launching.ts";
+import { COMING, FAILED, Failed, failuresAt, PUBLISHED, SERVER_FILE } from "../site/launching.ts";
 
 /** Beside the folders of the versions, which are called by them. */
 const CHOSEN = "chosen.json";
@@ -39,6 +39,7 @@ export const makeVersions = Effect.fn("makeVersions")(function* (folder: string,
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
+  const { clearFor } = failuresAt(fs, path.join(folder, FAILED));
   const own: Version = { ...launcher, published: launcher.name };
   /** `before` is the one that it takes the place of. */
   const at = (name: string, before: Pick<Version, "published">): Version => {
@@ -78,7 +79,7 @@ export const makeVersions = Effect.fn("makeVersions")(function* (folder: string,
       }
       const version = at(chosen.value.version, chosen.value);
       return (yield* Effect.orElseSucceed(fs.exists(version.file), () => false)) ? version : own;
-    }),
+    }).pipe(Effect.tap(({ name }) => clearFor(name))),
     /** From now on this one is started with. */
     choose: Effect.fn("versions.choose")(function* ({ name, published }: Version) {
       yield* write(CHOSEN, yield* encodeChosen({ version: name, over: own.name, published }));

@@ -53,9 +53,12 @@ export const makeLeftCallTool = Effect.fnUntraced(function* ({ show }: Pick<Benc
           yield* show(threadId);
           return `${call} goes on, and you are not told any more that it prints nothing. What it comes to is still sent to you.`;
         }
-        yield* endCall(one, { _tag: "ByAgent", callId });
+        const stopped = yield* endCall(one, { _tag: "ByAgent", callId });
         if (isOver()) {
           return hasCome;
+        }
+        if (!stopped) {
+          return `${call} is stopping. Until now:\n${printed(one)}`;
         }
         return `${call} is stopped, and nothing more will be sent of it. Until then:\n${printed(one)}`;
       }),

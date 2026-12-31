@@ -1,4 +1,4 @@
-import type { Effort } from "@loft/domain/Model";
+import type { Effort, Speed } from "@loft/domain/Model";
 
 /** What people read of each level. */
 export const EFFORTS: Readonly<Record<Effort, string>> = {
@@ -10,3 +10,5 @@ export const EFFORTS: Readonly<Record<Effort, string>> = {
   xhigh: "Extra high",
   max: "Max",
 };
+
+export const SPEEDS: Readonly<Record<Speed, string>> = { normal: "Normal", fast: "Fast", ultrafast: "Ultrafast" };

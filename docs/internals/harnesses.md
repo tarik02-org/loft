@@ -15,7 +15,7 @@ What a harness must keep to:
 5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `limit` says when a provider's limit resets, and `isUnable` that another provider might do better.
 6. **A call that runs again has the same ID**, and only `resumable` ones run again.
 7. **Closing the session is no stop.** Nothing is told about it, and the calls can continue later.
-8. **`configure` holds**: model, effort, when to compact, the most steps. It may answer `later` if it needs a new session.
+8. **`configure` holds**: model, effort, speed, when to compact, the most steps. It may answer `later` if it needs a new session.
 9. **Tokens are told as differences**, and each request to a model as `measured`, with how long the provider keeps what it read.
 10. **The calls of a step run one after another**, because one may need the file that another one writes. Only neighbors that are `readOnly` run beside each other.
 11. **No turn begins without Loft's tools**, however slow the host is. Until then `live` says `isStarting`, and the agent can be stopped. An answer that brought other tools waits until the program knows them.
@@ -42,8 +42,8 @@ A harness places a message after the calls of a step. It would then have to wait
 - **A server or watcher** started with `bash` and `background: true` can stay up while the agent answers whoever asked. The agent names it in `finish` with `keep_running: ["call-1"]`. Only that answer skips the wait: the command stays in the thread and its end still wakes the agent. `silent: true` alone never skips the wait.
 - **A command that asks something** is left after 15 seconds. It counts as asking when its last line has no end and either its terminal takes a line without showing it, or the line is a known question of `git`, `ssh` or `sudo` (`terminalQuestions.ts`). Its environment is asked at most once in each silence. Anything unclear, such as a build that stops in the middle of a line, waits for the ten minutes. The agent reads the question, and the person sees that the command waits for them. If Git wants a login, plugins can say which of their tools to use instead (`insteadOfLogin` of `Tools`). Mostly Git ends with that [before it asks](credentials.md#git-with-an-account). What somebody types as a user name for Git is replaced in all that agents read.
 - **What a call waits for doesn't count:** the person's answer, or a sandbox that wakes.
-- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, are always waited for.
-- Stopping the agent stops these calls as well.
+- Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, time out after eleven minutes of work. As above, time waiting for a person or a sandbox doesn't count.
+- Stopping the agent stops these calls as well. When stopping a call that was left, Loft waits up to five seconds for it to finish. Cleanup can continue after that.
 
 ## Starts that wait for their turn
 

@@ -41,9 +41,9 @@ export const makeEngineSessions = Effect.fn("makeEngineSessions")(function* () {
         yield* ask(sessions.remove(sessionId));
       }
     }),
-    choose: Effect.fn("EngineSessions.choose")(function* (sessionId, { model, effort, setup }) {
+    choose: Effect.fn("EngineSessions.choose")(function* (sessionId, { model, effort, setup, speed }) {
       const isSo = (now: Choice | undefined): now is undefined =>
-        now === undefined || (now.model === model && now.effort === effort && now.isSetSo);
+        now === undefined || (now.model === model && now.effort === effort && now.speed === speed && now.isSetSo);
       // Mostly it is, which takes no transaction.
       if (isSo(yield* ask(sessions.choice(sessionId, setup)))) {
         return;
@@ -60,11 +60,12 @@ export const makeEngineSessions = Effect.fn("makeEngineSessions")(function* () {
             engine: now.engine,
             model,
             effort,
+            ...(speed === undefined && now.speed === undefined ? {} : { speed: speed ?? "normal" }),
             ...(setup === null ? {} : { profile: setup.profile }),
             ...(before.name === next.name && before.provider !== next.provider ? { through: next.provider } : {}),
           });
         }
-        yield* sessions.setChoice(sessionId, { model, effort, setup });
+        yield* sessions.setChoice(sessionId, { model, effort, setup, ...(speed === undefined ? {} : { speed }) });
       }).pipe(atomically, orDieAway);
     }),
     untold: Effect.fn("EngineSessions.untold")(function* (sessionId) {

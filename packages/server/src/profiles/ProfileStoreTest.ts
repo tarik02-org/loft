@@ -5,9 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { StoredSpeed } from "../history/StoredSpeed.ts";
 import { ProfileStore } from "./ProfileStore.ts";
 
-const ProfileJson = Schema.fromJsonString(Profile);
+const ProfileJson = Schema.fromJsonString(Schema.Struct({ ...Profile.fields, speed: StoredSpeed }));
 const [encode, decode] = [Schema.encodeSync(ProfileJson), Schema.decodeSync(ProfileJson)];
 const lower = ({ name }: Pick<Profile, "name">) => name.toLowerCase();
 

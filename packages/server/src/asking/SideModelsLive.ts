@@ -1,3 +1,4 @@
+import { priceAt, speedFor } from "@loft/domain/Model";
 import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { UsageByModel } from "@loft/domain/Engine";
 import type { ModelId } from "@loft/domain/Model";
@@ -94,19 +95,24 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
             .pipe(Effect.catchTag("NotFound", () => Effect.undefined));
     const chosen = offered.find(({ id, engine }) => id === choice?.model && engine === choice.engine);
     if (chosen !== undefined) {
-      return { model: chosen, effort: choice?.effort ?? null, options: choice?.setup?.options ?? {} };
+      return {
+        model: chosen,
+        speed: speedFor(chosen, choice?.speed),
+        effort: choice?.effort ?? null,
+        options: choice?.setup?.options ?? {},
+      };
     }
     const cheapest = cheapestOf(offered, uses);
     const engine = cheapest && (yield* engines.offering(settings, cheapest.id));
     const model = offered.find((one) => one.id === cheapest?.id && one.engine === engine);
-    return model && { model, effort: null, options: {} };
+    return model && { model, speed: speedFor(model), effort: null, options: {} };
   });
 
   /** One that is named, with what runs it there. */
   const namedIn = Effect.fnUntraced(function* ({ settings }: Place, id: ModelId) {
     const engine = yield* engines.offering(settings, id);
     const model = (yield* engines.models).find((one) => one.id === id && one.engine === engine);
-    return model && { model, effort: null, options: {} };
+    return model && { model, speed: speedFor(model), effort: null, options: {} };
   });
 
   /** One try. It fails where the model did not get to say anything: the engine has asked it again by then, if that helps. */
@@ -126,10 +132,12 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
       );
     }
     const { engine, gone } = running;
-    const { window, longestInput, longestAnswer, price } = asks.model.facts;
+    const { window, longestInput, longestAnswer } = asks.model.facts;
+    const price = priceAt(asks.model.facts, asks.speed);
     const how = {
       model: { id: asks.model.id, window, longestInput, longestAnswer, price },
       effort: asks.effort,
+      ...(asks.speed === "normal" ? {} : { speed: asks.speed }),
       options: asks.options,
       instructions,
     };

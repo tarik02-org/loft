@@ -52,6 +52,7 @@ export const makeBeginning = Effect.gen(function* () {
       model: chosen,
       engine,
       effort,
+      speed,
       context,
       cache,
       level,
@@ -67,7 +68,7 @@ export const makeBeginning = Effect.gen(function* () {
       Effect.gen(function* () {
         const project = "projectId" in place ? yield* projects.get(place.projectId) : yield* beginWith(place);
         const { settings } = yield* projects.equipped(project.id);
-        const choice = yield* profiles.choose(chosen, { settings, engine, effort, context, cache });
+        const choice = yield* profiles.choose(chosen, { settings, engine, effort, speed, context, cache });
         yield* checkModel(settings, choice, choice.setup?.profile, yield* isForOutside(message));
         const files = yield* claim(message, project.id);
         const id = yield* ask(

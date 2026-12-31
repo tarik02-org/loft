@@ -34,8 +34,8 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
 
   /** What a thread there works with where its agent says nothing. */
   const usualThread = Effect.fnUntraced(function* (settings: Resolved) {
-    const { model, effort, context } = yield* choiceBy(yield* self, settings);
-    const choice = yield* Effect.orDie(profiles.choose(model, { settings, effort, context }));
+    const { model, effort, speed, context } = yield* choiceBy(yield* self, settings);
+    const choice = yield* Effect.orDie(profiles.choose(model, { settings, effort, speed, context }));
     return { ...choice, profile: choice.setup?.profile };
   });
   /** The same of a subagent. */

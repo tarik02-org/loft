@@ -192,6 +192,7 @@ export const optionsOf = (launch: Launch, { modelId, account }: Pick<Reached, "a
     includePartialMessages: true,
     settings: {
       crossSessionInbound: "refuse",
+      fastMode: settings.speed === "fast",
       // It would make its summary beside the conversation, but does so only in a terminal, for a subscription, and with
       // flags that it fetches, which is forbidden here. What it does of that in another version nobody has tried.
       precomputeCompactionEnabled: false,

@@ -6,7 +6,7 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import { createProvider } from "@earendil-works/pi-ai/models";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import { Effort } from "@loft/domain/Model";
-import type { Price } from "@loft/domain/Model";
+import type { Price, Speed } from "@loft/domain/Model";
 import type { AgentProtocol } from "@loft/domain/Provider";
 import type { ChosenModel } from "@loft/engine/Engine";
 import { openedHeaders, openedKey } from "@loft/plugin/server/Models";
@@ -87,12 +87,17 @@ export const piModel = (
   };
 };
 
+export type Sampling = PiOptions & { readonly speed?: Speed | undefined };
+
+export const supportsSpeed = (api: string, speed: Speed) =>
+  api === "openai-responses" || (api === "openai-completions" && speed === "fast");
+
 const isRecord = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
 /** Where each protocol has the longest answer. */
 const LENGTHS: ReadonlySet<string> = new Set(["max_tokens", "max_completion_tokens", "max_output_tokens"]);
 
 /** What is sent, with what Pi has no name for, and without what it makes up. */
-const completed = (payload: unknown, api: Api, { topP }: PiOptions, isLengthKnown: boolean): unknown => {
+const completed = (payload: unknown, api: Api, { topP, speed }: Sampling, isLengthKnown: boolean): unknown => {
   if (!isRecord(payload)) {
     return payload;
   }
@@ -109,6 +114,9 @@ const completed = (payload: unknown, api: Api, { topP }: PiOptions, isLengthKnow
       },
     };
   }
+  if (speed !== undefined && speed !== "normal" && supportsSpeed(api, speed)) {
+    sent["service_tier"] = speed === "fast" ? "priority" : speed;
+  }
   const { thinking } = sent;
   // Anthropic refuses it from models that think.
   const thinks = isRecord(thinking) && thinking["type"] !== "disabled";
@@ -120,7 +128,7 @@ export type OnAnswered = (response: ProviderResponse | undefined) => void;
 
 const sampled = (
   { api }: Model<Api>,
-  options: PiOptions,
+  options: Sampling,
   isLengthKnown: boolean,
   onAnswered: OnAnswered,
   asking: SimpleStreamOptions = {},
@@ -147,7 +155,7 @@ export function piProvider(
   offered: ModelProvider,
   model: Model<Api>,
   { longestAnswer }: Pick<ChosenModel, "longestAnswer">,
-  options: PiOptions,
+  options: Sampling,
   onAnswered: OnAnswered,
 ): Provider {
   const auth = {

@@ -17,6 +17,8 @@ If a catalog knows the service, a price is only ever the service's own. A price 
 
 **Prices have tiers.** Above a certain size, _all_ tokens of a request cost more. So costs are worked out per request, never from a sum.
 
+**Speed** is a separate choice on a thread or profile. Pi offers Fast on Responses and Chat Completions, and Ultrafast on Responses, where models.dev has a price multiplier for that service tier. It sends `service_tier` (`priority` or `ultrafast`) in the payload. Normal sends neither. The catalog applies the multiplier to every context size and changes dated rates on the UTC day. Pi can apply a second multiplier to a Responses answer, so Loft counts faster requests at the selected rate unless the provider reports a total. A harness with its own sign-in reports support itself.
+
 `plugins/models-dev` has a snapshot of [models.dev](https://models.dev), and asks once a day for what changed. The site learns which of its services are in use, and nothing else. Renew the snapshot before a release:
 
 ```sh
@@ -68,9 +70,9 @@ How a model is asked is its protocol, and a plugin that adds to `Generators` kno
 
 ## Programs with a person's own sign-in
 
-Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft runs the program's command in a terminal there, and asks whether it worked. It never reads or copies a token.
+Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft opens an interactive shell with the program's folder first on `PATH` and the same `HOME` and other variables as for the check. It skips the setup wizard of Zsh and the personal startup files of Zsh and Fish. Only the person chooses and runs a command to sign in. It checks the account when the shell ends. It never reads or copies a token.
 
-**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Sign in…** leads back to it. Closing it ends the program and deletes what was printed.
+**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Open shell** leads back to it. Closing it ends the shell and deletes what was printed.
 
 Loft installs the program there in a fixed version, with a checksum, into a folder of its own. It deletes only files it put there.
 

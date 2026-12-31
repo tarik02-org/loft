@@ -20,6 +20,7 @@ interface OptionRowProps<Id extends string> extends ModelOption<Id> {
   readonly mark?: ReactNode;
   /** Before each that it could be. */
   readonly markOf?: (id: Id) => ReactNode;
+  readonly noteTitle?: string | undefined;
   readonly isOpenAtFirst?: boolean;
 }
 
@@ -28,6 +29,7 @@ export const OptionRow = <Id extends string>({
   now,
   mark: ofNow,
   markOf,
+  noteTitle,
   value,
   options,
   usual,
@@ -45,6 +47,7 @@ export const OptionRow = <Id extends string>({
         </OptionValue>
       </MenuTrigger>
       <MenuPopup align="end" className="min-w-52">
+        {noteTitle !== undefined && <p className="px-2 pt-1 text-end text-xs text-muted-foreground">{noteTitle}</p>}
         <MenuRadioGroup value={value ?? ""} onValueChange={(id: Id) => onChoose(id)}>
           {options.map(({ id, name, note }) => (
             <MenuRadioItem key={id} value={id} closeOnClick className="min-h-10">
