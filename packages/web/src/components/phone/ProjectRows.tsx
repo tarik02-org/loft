@@ -1,9 +1,9 @@
-import { useIsUnsure } from "@loft/client/connection/connection";
+import { BranchContent } from "#/components/rows/BranchContent.tsx";
 import { ofDone, ofProject } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isFailedWorking, isPressing, standWords, whileUnsure } from "@loft/client/projects/standing";
-import { isEmpty, isUnfolded, pathOf } from "@loft/client/projects/threadList";
-import type { Branch, End } from "@loft/client/projects/threadList";
+import { isPressing } from "@loft/client/projects/standing";
+import { isEmpty, isUnfolded } from "@loft/client/projects/threadList";
+import type { Branch } from "@loft/client/projects/threadList";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
 import { Fold } from "@loft/ui/Fold";
@@ -11,19 +11,13 @@ import { FoldChevron } from "@loft/ui/FoldChevron";
 import { ButtonDot } from "@loft/ui/ButtonDot";
 import { slides } from "@loft/ui/Slides";
 import { Spinner } from "@loft/ui/spinner";
-import { cn } from "@loft/ui/utils";
-import * as Elapsed from "@loft/utils/Elapsed";
-import { wakeTime } from "@loft/utils/wallClock";
 import { SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cardOfProject, cardOfThread } from "#/components/cards/PhoneCard.tsx";
 import { useDoings } from "#/components/phone/useDoings.ts";
-import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
-import { GIVES_WAY, PhoneRow, toThread, WorksWith } from "#/components/phone/ThreadRow.tsx";
+import { PhoneRow, ShortRow, toThread } from "#/components/phone/ThreadRow.tsx";
 import { useDraftRow } from "#/components/sidebar/DraftRows.tsx";
-import { NextWords } from "#/components/sidebar/EndingWords.tsx";
-import { Sign } from "#/components/sidebar/marks.tsx";
 import { useFolds } from "@loft/client/finding/folds";
 
 /** What unfolds, with how many there are in it. */
@@ -61,30 +55,13 @@ export function FoldRow({
 export function PhoneDraftRow({ draft }: { readonly draft: BegunThread }) {
   const { title, link, entries } = useDraftRow(draft);
   return (
-    <PhoneRow
-      name={`draft:${draft.id}`}
-      title={title}
-      to={{ ...link, search: { draft: draft.id } }}
-      mark={draft.isStarting ? <Spinner size="sm" /> : <SquarePenIcon aria-hidden className="size-3.5" />}
-      entries={entries}
-      below={draft.isStarting ? "Starting" : "Draft"}
-    />
-  );
-}
-
-/** What its work has come to, unless the mark of a plugin at the end of the line says that, and what comes next. */
-function SaidOf({ end: { settledBecause, isTold, ending } }: { readonly end: End }) {
-  if (settledBecause !== undefined) {
-    return <span className="min-w-0 truncate group-has-data-tells-outcome/below:hidden">{settledBecause}</span>;
-  }
-  return (
-    isTold &&
-    ending !== undefined && (
-      <span className="min-w-0 truncate">
-        <span className="group-has-data-tells-outcome/below:hidden">{ending.because} · </span>
-        <NextWords ending={ending} />
-      </span>
-    )
+    <PhoneRow name={`draft:${draft.id}`} title={title} to={{ ...link, search: { draft: draft.id } }} entries={entries}>
+      <ShortRow
+        title={title}
+        mark={draft.isStarting ? <Spinner size="sm" /> : <SquarePenIcon aria-hidden className="size-3.5" />}
+        below={draft.isStarting ? "Starting" : "Draft"}
+      />
+    </PhoneRow>
   );
 }
 
@@ -110,7 +87,7 @@ export function BranchRows({
   isSnoozed = false,
   above = NONE,
 }: BranchRowsProps) {
-  const { project, threads, children, done, within, updatedAt } = branch;
+  const { project, children, done } = branch;
   const { id } = project;
   const [folds, setFolds] = useFolds();
   const [showsDone, setShowsDone] = useState(false);
@@ -122,7 +99,6 @@ export function BranchRows({
   const alone = aloneIn(branch);
   const name = nameOf(branch);
   const own = standIn(branch, {}, now);
-  const shown = useIsUnsure() ? whileUnsure(own) : own;
   const below = isOpen ? undefined : standAmong(children, {}, now);
   const draw = (one: Branch) => (
     <BranchRows key={one.project.id} branch={one} now={now} level={level + 1} above={above} />
@@ -135,8 +111,6 @@ export function BranchRows({
           name={ofProject(id)}
           isLeaving={branch.ending?._tag === "Leaving"}
           title={name}
-          isProject={branch.isProject}
-          speaksFor={alone?.id}
           to={
             lead !== undefined
               ? toThread({ id: lead })
@@ -146,7 +120,6 @@ export function BranchRows({
                   search: {},
                 }
           }
-          mark={canFold ? undefined : <Sign stand={own} />}
           fold={
             canFold && (
               <button
@@ -165,35 +138,21 @@ export function BranchRows({
               </button>
             )
           }
-          after={canFold && <Sign stand={own} />}
-          time={isSnoozed ? wakeTime(project.snoozedUntil ?? now, now) : Elapsed.since(updatedAt, now)}
-          isPressing={isPressing(own)}
           entries={entries}
           quick={quick}
           card={alone === undefined ? cardOfProject(project) : cardOfThread(alone)}
           swipe={swipe}
-          aside={alone !== undefined && <PluginMarks thread={alone} project={project} />}
-          below={
-            <>
-              {isApart && within.length > 0 && <span className={GIVES_WAY}>{pathOf(within)}</span>}
-              <SaidOf end={branch} />
-              {shown !== undefined && shown.state !== "working" && shown.state !== "finished" && (
-                <span
-                  className={cn(
-                    "min-w-0 truncate",
-                    isFailedWorking(shown)
-                      ? "text-destructive-foreground"
-                      : shown.state === "needsYou" && "text-warning-foreground",
-                  )}
-                >
-                  {standWords(shown, now)}
-                </span>
-              )}
-              {threads.length > 1 && <span className="shrink-0">{threads.length} threads</span>}
-              {alone !== undefined && <WorksWith thread={alone} project={project} />}
-            </>
-          }
-        />
+        >
+          {canFold && <span className="w-4.5 shrink-0" />}
+          <BranchContent
+            surface="mobile"
+            branch={branch}
+            stand={own}
+            now={now}
+            isApart={isApart}
+            isSnoozed={isSnoozed}
+          />
+        </PhoneRow>
       )}
       <Fold open={canFold ? isOpen : drafts.length > 0}>
         <div className="ms-4 border-s border-edge ps-1">

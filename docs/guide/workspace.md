@@ -123,3 +123,7 @@ To install Loft on a phone, open it in the browser and add it to the home screen
 ## Appearance
 
 **Settings → Appearance** has themes for light and dark, fonts and density. Changing a built-in theme makes a copy of your own. It's the same on all your devices. How much threads show is their [view](threads.md#choose-what-you-see).
+
+In **Rows & cards**, choose **Desktop sidebar** or **Mobile home**. Start with **Compact**, **Balanced** or **Rich card**. Drag a field to a line or to **Hidden**, or press it to move it. Press **Title** to let long names wrap, or **Environment** to shorten the details.
+
+A **spacer** pushes what follows it to the other end. **Keep empty lines** reserves room when a field has nothing to show. Changes apply at once. **Reset to default** resets just the list you're editing.

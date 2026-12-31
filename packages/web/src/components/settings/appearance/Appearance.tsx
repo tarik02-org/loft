@@ -31,6 +31,7 @@ import { themeOf } from "@loft/client/appearance/themes";
 import type { NamedTheme } from "@loft/client/appearance/themes";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
+import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
 import { FontControl, Hard, NumberControl, Value } from "@loft/ui/values";
 
@@ -41,6 +42,12 @@ const PARTS = settingsParts({
   closeButtons: {
     title: "Close buttons",
     words: "left right side x tabs dialogs windows mac in place of the tab's icon",
+  },
+  rows: {
+    title: "Rows & cards",
+    description: "Drag a field to move it, or press it for options.",
+    words:
+      "desktop sidebar mobile home phone project thread layout compact balanced rich card status title truncate wrap time outcome pull request environment threads subagents model zone spacer hidden keep empty lines",
   },
   values: { title: "Colors, fonts and sizes", words: "customize change theme" },
   accent: { title: "Accent", words: "color primary highlight" },
@@ -96,6 +103,9 @@ function Appearance() {
         error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
       />
       <Worn now={now} />
+      <SettingsSection {...PARTS.rows}>
+        <RowSettings />
+      </SettingsSection>
       <Values now={now} mode={mode} />
       {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
       <ThemeList part={PARTS.themes} now={now} />

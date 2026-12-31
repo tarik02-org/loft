@@ -54,6 +54,10 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 - **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
 - A page that was in the settings before is found by `movedTo.ts`, so old links work, and the search of the settings still has it.
 
+## Rows of projects and threads
+
+`components/rows/RowContent.tsx` draws the contents of a row in the sidebar, on a phone and in the preview in Appearance. The link, folding, menus and gestures stay with each list. `rows/desktop` and `rows/mobile` are separate preferences. `model.ts` keeps the first occurrence of a field, puts missing fields in Hidden and allows up to six spacers. Plugin marks from `thread.row` get their width before the text around them.
+
 ## What is kept
 
 The server keeps what a person left open, chose, scrolled to and half wrote, per project. So it's the same after a reload and in another browser.

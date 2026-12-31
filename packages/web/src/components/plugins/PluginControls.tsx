@@ -77,5 +77,5 @@ function EntryCommands({ thread }: Pick<PluginControlsProps, "thread">) {
   return null;
 }
 
-/** What they show in its row on a phone. */
+/** What they show in its row. */
 export const PluginMarks = (props: PluginControlsProps) => <OfPlugins at="thread.row" {...props} />;

@@ -191,7 +191,7 @@ Outcomes.addMade(
 - With `usedBy`, "not yet" only counts once those other projects are settled. Say it of something that several keep together, such as a sandbox.
 - With `isPlanned`, "not yet" also keeps the project from settling after some days. Say it where something of yours begins there by itself.
 - The person reads `because` in the row, so keep it to a few words.
-- If your mark in `thread.row` shows what the work came to, give it the attribute `data-tells-outcome`. On a phone, the row then leaves out the `because` of "done".
+- If your mark in `thread.row` shows what the work came to, give it the attribute `data-tells-outcome`. Where this mark is shown, the row then leaves out the `because` of "done".
 - Say nothing of a project you know nothing about.
 - Answer from your own tables. Loft asks often, and again when one of your `topics` changes, except `statuses`.
 - Don't say whether an agent works, waits or asks. Loft knows that.
