@@ -230,8 +230,8 @@ export const tools = Tools.addMade(
                 );
               }
               // Their own message goes on as theirs, to where they have got something from.
-              const isAnswer = isDirect && destination._tag === "There";
-              return isOwnWord && (isOwn || isAnswer)
+              const needsNoCheck = isDirect ? destination._tag === "There" : isOwn;
+              return isOwnWord && needsNoCheck
                 ? []
                 : [
                     {
