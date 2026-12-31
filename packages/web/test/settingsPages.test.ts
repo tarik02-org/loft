@@ -448,6 +448,8 @@ it("has a place for each name that a link may have", () => {
   const lost = SettingsPageName.literals.filter(
     (name) =>
       name !== "general" &&
+      // Only present in the desktop shell (`host.desktop !== undefined`), not in browser tests.
+      name !== "desktop" &&
       settings.movedTo(name, undefined, [], contributed) === undefined &&
       settings.pageFor(settings.all, name, undefined).page.name === "general",
   );
