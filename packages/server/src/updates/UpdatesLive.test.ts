@@ -95,6 +95,7 @@ const machineWith = Effect.fnUntraced(function* (
   build: UpdateState["build"],
   runs: string,
   signedBy?: ReadonlyArray<string>,
+  canHardRestart = false,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const digest = yield* Digest.Digest;
@@ -126,13 +127,18 @@ const machineWith = Effect.fnUntraced(function* (
       );
     }),
   );
-  const updates = yield* makeUpdates(signedBy).pipe(
+  const messages: Array<unknown> = [];
+  const updates = yield* makeUpdates(signedBy, (message) => Effect.sync(() => void messages.push(message))).pipe(
     Effect.provide(successorOf(started, build, signedBy !== undefined)),
     Effect.provide([Layer.succeed(HttpClient.HttpClient, http), inside(dataDir, () => settings)]),
     Effect.provideService(Stopping, stopping),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
-      ConfigProvider.fromUnknown({ LOFT_VERSION: runs, LOFT_RESTARTABLE: "true" }),
+      ConfigProvider.fromUnknown({
+        LOFT_VERSION: runs,
+        LOFT_RESTARTABLE: "true",
+        LOFT_HARD_RESTARTABLE: String(canHardRestart),
+      }),
     ),
   );
   // It looks by itself as it starts.
@@ -141,6 +147,7 @@ const machineWith = Effect.fnUntraced(function* (
 
   return {
     updates,
+    messages,
     asked,
     started,
     there,
@@ -216,14 +223,34 @@ const makeSigner = Effect.gen(function* () {
 const NOT_SIGNED = "The newest version isn't signed by Loft, so it wasn't installed";
 
 layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
+  it.effect("refuses a hard restart with a launcher that offers only soft restarts", () =>
+    Effect.gen(function* () {
+      const { updates } = yield* machine;
+      expect(yield* Effect.flip(updates.restart("this one", "hard"))).toMatchObject({ reason: "Unavailable" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks for one hard restart even when a soft restart is stuck, never on a replacement", () =>
+    Effect.gen(function* () {
+      const { updates, messages } = yield* machineWith(null, OWN.version, undefined, true);
+      expect((yield* updates.state).canHardRestart).toBe(true);
+      yield* updates.restart("another", "hard");
+      expect(messages).toEqual([]);
+      yield* updates.restart("this one", "soft");
+      yield* updates.restart("this one", "hard");
+      yield* updates.restart("this one", "hard");
+      expect(messages).toEqual([{ _tag: "HardRestart" }]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("restarts only the server asked for, without checking for a release or downloading one", () =>
     Effect.gen(function* () {
       const { updates, started, asked, fail, there } = yield* machine;
       expect((yield* updates.state).restartableServer).toBe("this one");
-      yield* updates.restart("another");
+      yield* updates.restart("another", "soft");
       expect(started).toEqual([]);
-      yield* updates.restart("this one");
-      yield* updates.restart("this one");
+      yield* updates.restart("this one", "soft");
+      yield* updates.restart("this one", "soft");
       expect(started).toEqual([OWN.version]);
       expect(asked).toEqual([]);
       expect((yield* updates.state).isUpdating).toBe(true);

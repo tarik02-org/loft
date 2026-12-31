@@ -16,6 +16,7 @@ export const Stop = Schema.TaggedStruct("Stop", { signal: Schema.Literals(["SIGI
 export const FromServer = Schema.Union([
   /** It has started, and answers. */
   Schema.TaggedStruct("Well", {}),
+  Schema.TaggedStruct("HardRestart", {}),
   /** This version is whole in the folder of versions, and is to take the place of the one that says it. */
   Schema.TaggedStruct("Start", { version: Schema.String }),
 ]);
@@ -23,6 +24,8 @@ export type FromServer = typeof FromServer.Type;
 
 /** Older launchers ignore a request to start the same version. */
 export const RESTARTABLE = "LOFT_RESTARTABLE";
+/** Set by a launcher that knows HardRestart and was told to allow it. */
+export const HARD_RESTARTABLE = "LOFT_HARD_RESTARTABLE";
 /** `true` for a server that is started while the one before still works. */
 export const BESIDE = "LOFT_BESIDE";
 export const isBeside = Config.Boolean(BESIDE).pipe(Config.withDefault(false));

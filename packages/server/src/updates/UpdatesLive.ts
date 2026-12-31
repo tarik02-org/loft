@@ -21,7 +21,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
-import { COMING, RESTARTABLE, SERVER_FILE } from "../site/launching.ts";
+import { COMING, HARD_RESTARTABLE, RESTARTABLE, SERVER_FILE, tellLauncher } from "../site/launching.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { unpackBundle } from "../site/unpackBundle.ts";
 import { loftVersion } from "../site/version.ts";
@@ -38,7 +38,10 @@ const didNotWork = (step: UpdateStep["step"], why: string) => `${step} failed. $
 /** How often somebody looks. */
 const LOOKS = Duration.minutes(5);
 
-export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS) {
+export const makeUpdates = Effect.fn("makeUpdates")(function* (
+  keys = LOFT_KEYS,
+  tell: typeof tellLauncher = tellLauncher,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const catalog = yield* Catalog;
@@ -51,6 +54,9 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
   const canRestart = isLaunched && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
+  const canHardRestart =
+    canRestart && (yield* Effect.orDie(Config.Boolean(HARD_RESTARTABLE).pipe(Config.withDefault(false))));
+  const hardRestart = yield* Effect.cached(tell({ _tag: "HardRestart" }));
   const looksInTurn = yield* Semaphore.make(1);
 
   let newer: Found | undefined;
@@ -181,14 +187,25 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
 
   return Updates.of({
     restart: Effect.fn("Updates.restart")(
-      function* (server) {
+      function* (server, mode) {
         if (!canRestart) {
           return yield* new Rejected({
             reason: "Unavailable",
             detail: "Start Loft with a launcher that supports restarts.",
           });
         }
-        if (server !== changes.server || stopping.isStopping() || (yield* going) !== undefined) {
+        if (mode === "hard" && !canHardRestart) {
+          return yield* new Rejected({ reason: "Unavailable", detail: "The launcher doesn't allow hard restarts." });
+        }
+        if (server !== changes.server || stopping.isStopping()) {
+          return;
+        }
+        // A soft restart may itself be waiting for an old server that never ends.
+        if (mode === "hard") {
+          yield* hardRestart;
+          return;
+        }
+        if ((yield* going) !== undefined) {
           return;
         }
         yield* fs
@@ -215,6 +232,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
       return {
         version,
         restartableServer: canRestart ? changes.server : undefined,
+        canHardRestart,
         canUpdate: isLaunched && own !== undefined,
         newer: newer?.version ?? null,
         notes: newer?.notes,
