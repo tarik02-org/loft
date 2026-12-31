@@ -7,6 +7,8 @@ import { isPressing } from "@loft/client/projects/standing";
 import type { Branch } from "@loft/client/projects/threadList";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
+import { useCarriedRow } from "@loft/ui/dragging";
+import type { CarryRow } from "@loft/ui/dragging";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
@@ -47,13 +49,14 @@ const PlainRow = ({ sign, name, detail, isHere = false, isOpen, onPress }: Plain
   </button>
 );
 
-interface ThreadRowProps extends Pick<ProjectThreadsProps, "branch" | "now"> {
+interface ThreadRowProps extends Pick<ProjectThreadsProps, "branch" | "now" | "carry"> {
   readonly thread: Thread;
   readonly isHere: boolean;
   readonly onPress: () => void;
 }
 
-function ThreadRow({ branch, thread, now, isHere, onPress }: ThreadRowProps) {
+function ThreadRow({ branch, thread, now, isHere, onPress, carry }: ThreadRowProps) {
+  const carried = useCarriedRow(carry?.(thread));
   const entries = useThreadMenu(thread);
   const { settle } = useThreadChanges()(thread, branch);
   const stand = standOfThread(branch, thread, { threadId: isHere ? thread.id : undefined });
@@ -61,7 +64,7 @@ function ThreadRow({ branch, thread, now, isHere, onPress }: ThreadRowProps) {
   const Icon = ICONS[settle.sign];
   return (
     <ContextMenu entries={entries} render={<div className="group/row relative" />}>
-      <button type="button" aria-current={isHere ? "page" : undefined} className={ROW} onClick={onPress}>
+      <button {...carried} type="button" aria-current={isHere ? "page" : undefined} className={ROW} onClick={onPress}>
         <span className="flex w-4 shrink-0 justify-center">
           <Sign stand={stand} />
         </span>
@@ -122,11 +125,12 @@ interface ProjectThreadsProps {
   readonly at: string | undefined;
   /** Whether going to one takes the place of where the person is in the history. */
   readonly replaces?: boolean;
+  readonly carry?: ((thread: Thread) => CarryRow) | undefined;
   readonly onDone: () => void;
 }
 
 /** All threads of a project, also those without a tab and those that are settled, and the way to a new one. */
-export function ProjectThreads({ branch, now, at, replaces = false, onDone }: ProjectThreadsProps) {
+export function ProjectThreads({ branch, now, at, replaces = false, carry, onDone }: ProjectThreadsProps) {
   const { project, threads, settled } = branch;
   const navigate = useNavigate();
   const drafts = useDraftsBeside(project.id);
@@ -142,6 +146,7 @@ export function ProjectThreads({ branch, now, at, replaces = false, onDone }: Pr
       key={thread.id}
       branch={branch}
       thread={thread}
+      carry={carry}
       now={now}
       isHere={thread.id === at}
       onPress={() => {

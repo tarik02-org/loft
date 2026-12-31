@@ -37,7 +37,9 @@ To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it.
 
 ## The threads of a project
 
-Before the first tab stands the name of the project. Click it for all its threads, those that need you first: also those without a tab, the ones you've begun to write, and the [settled ones](threads.md#settle-a-thread) behind a line. **New thread** begins another one beside them. Right-click a thread there for its menu.
+Click the folder before the first tab for all its threads, those that need you first: also those without a tab, the ones you've begun to write, and the [settled ones](threads.md#settle-a-thread) behind a line. **New thread** begins another one beside them. Right-click a thread there for its menu.
+
+Drag a thread from the list to an edge of a panel to open it beside the others, between tabs to put it there, or into a message to mention it.
 
 A thread that is alone has no such button. Choose **New thread beside it** in its menu, or **+ → New thread in this project**, and the two are a project from then on. It has the name of the first thread, until you type another one in its row.
 
