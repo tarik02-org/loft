@@ -110,7 +110,9 @@ jobs:
           path: /tmp/vitest
           key: vitest-database-${{ matrix.shard }}-${{ github.sha }}
 
+  # For `master`, `server` makes and starts the one that is published.
   bundle:
+    if: github.event_name != 'push'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     env:
@@ -121,17 +123,7 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - name: Bundle Loft
-        run: pnpm bundle
-
-      # Away from the repository, so that nothing around it helps.
-      - name: Start the bundle
-        run: |
-          cp --recursive packages/server/dist/loft /tmp/loft
-          node packages/ci/src/main.ts try-server node /tmp/loft/server/launcher.mjs
-        env:
-          LOFT_DATA_DIR: /tmp/data
-          LOFT_WEB_DIR: /tmp/loft/web
+      - uses: ./.github/actions/bundle
 
       - name: Make the single file
         run: pnpm binaries
@@ -157,16 +149,26 @@ jobs:
 
     steps:
       - name: Look at the others
-        run: jq --exit-status 'all(.result == "success")' <<< '${{ toJSON(needs) }}'
+        run: jq --exit-status 'all(.result == "success" or .result == "skipped")' <<< '${{ toJSON(needs) }}'
 
   # What follows is for a push to master alone. The nightly is made beside the tests, and published once they pass.
+  # GitHub skips what comes after a skipped job, however far behind, unless its condition has a function such as `cancelled`.
   server:
     if: github.event_name == 'push' && github.repository_owner == 'tarik02-org'
     uses: ./.github/workflows/server.yml
     permissions:
       contents: read
-      packages: write
+      packages: read
     secrets: inherit
+
+  image:
+    needs: server
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.server.outputs.version }}
+    permissions:
+      contents: read
+      packages: write
 
   files:
     needs: server
@@ -175,7 +177,8 @@ jobs:
       version: ${{ needs.server.outputs.version }}
 
   publish-server:
-    needs: [passed, server]
+    needs: [passed, server, image]
+    if: ${{ !cancelled() && needs.passed.result == 'success' && needs.image.result == 'success' }}
     uses: ./.github/workflows/publish.yml
     with:
       part: server
@@ -187,7 +190,7 @@ jobs:
 
   publish-files:
     needs: [server, publish-server, files]
-    if: needs.publish-server.outputs.is-shown == 'true'
+    if: ${{ !cancelled() && needs.files.result == 'success' && needs.publish-server.outputs.is-shown == 'true' }}
     uses: ./.github/workflows/publish.yml
     with:
       part: files
