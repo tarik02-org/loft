@@ -7,6 +7,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { makeImages } from "../environments/fileTools.ts";
+import type { Images } from "../environments/fileTools.ts";
+import { makePng } from "../../test/support/kits/png.ts";
 import { shownImages, validateImage } from "./shownImages.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -19,78 +21,6 @@ const VALID_JPEG = fromBase64(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==",
 );
 const VALID_WEBP = fromBase64("UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=");
-
-const crc = (bytes: Uint8Array): number => {
-  let sum = 0xff_ff_ff_ff;
-  for (const byte of bytes) {
-    sum ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      sum = (sum >>> 1) ^ (sum & 1 ? 0xed_b8_83_20 : 0);
-    }
-  }
-  return (sum ^ 0xff_ff_ff_ff) >>> 0;
-};
-
-const uint32 = (...values: ReadonlyArray<number>): Uint8Array => {
-  const view = new DataView(new ArrayBuffer(values.length * 4));
-  values.forEach((value, index) => {
-    view.setUint32(index * 4, value);
-  });
-  return new Uint8Array(view.buffer);
-};
-
-const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
-  const all = new Uint8Array(parts.reduce((sum, { length }) => sum + length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    all.set(part, offset);
-    offset += part.length;
-  }
-  return all;
-};
-
-const pngChunk = (type: string, data: Uint8Array): Uint8Array => {
-  const named = concat(utf8(type), data);
-  return concat(uint32(data.length), named, uint32(crc(named)));
-};
-
-const PNG_SIG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-
-const deflate = (raw: Uint8Array<ArrayBuffer>) =>
-  Effect.promise(() => new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).bytes());
-
-const makeIhdr = (width: number, height: number, colorType = 6) =>
-  concat(uint32(width, height), Uint8Array.of(8, colorType, 0, 0, 0));
-
-const variedRows8x8 = (): Uint8Array<ArrayBuffer> => {
-  const rows = new Uint8Array(8 * (1 + 8 * 4));
-  for (let y = 0; y < 8; y += 1) {
-    for (let x = 1; x < 33; x += 1) {
-      rows[y * 33 + x] = (x * 37 + y * 91) & 0xff;
-    }
-  }
-  return rows;
-};
-
-const makePng8x8 = Effect.fnUntraced(function* (options?: {
-  readonly truncateIdatTo?: number;
-  readonly rawRows?: Uint8Array<ArrayBuffer>;
-  readonly badIdatCrc?: boolean;
-  readonly omitIend?: boolean;
-}) {
-  const packed = yield* deflate(options?.rawRows ?? variedRows8x8());
-  const payload = options?.truncateIdatTo === undefined ? packed : packed.subarray(0, options.truncateIdatTo);
-  const idat = pngChunk("IDAT", payload);
-  if (options?.badIdatCrc === true) {
-    idat[idat.length - 1] = (idat[idat.length - 1] ?? 0) ^ 0xff;
-  }
-  return concat(
-    PNG_SIG,
-    pngChunk("IHDR", makeIhdr(8, 8)),
-    idat,
-    ...(options?.omitIend === true ? [] : [pngChunk("IEND", new Uint8Array())]),
-  );
-});
 
 const attachmentOf = (id: string, name: string, mimeType: string, bytes: Uint8Array): Attachment => ({
   id: AttachmentId.make(id),
@@ -115,7 +45,7 @@ describe("validateImage", () => {
   it.effect("accepts valid PNG, JPEG, GIF, and WebP images", () =>
     Effect.gen(function* () {
       const images = yield* makeImages;
-      const png8x8 = yield* makePng8x8();
+      const png8x8 = yield* makePng({ varied: true });
       expect(yield* validateImage(images, PIXEL)).toBe("image/png");
       expect(yield* validateImage(images, png8x8)).toBe("image/png");
       expect(yield* validateImage(images, VALID_JPEG)).toBe("image/jpeg");
@@ -127,16 +57,27 @@ describe("validateImage", () => {
   it.effect("rejects PNGs with valid 8x8 IHDR but truncated or corrupt pixel data", () =>
     Effect.gen(function* () {
       const images = yield* makeImages;
-      const truncatedZlib = yield* makePng8x8({ truncateIdatTo: 6 });
-      const shortPixels = yield* makePng8x8({ rawRows: new Uint8Array(10) });
-      const badCrc = yield* makePng8x8({ badIdatCrc: true });
-      const missingIend = yield* makePng8x8({ omitIend: true });
-      const badFilterRows = variedRows8x8();
+      const truncatedZlib = yield* makePng({ varied: true, sliceIdat: 6 });
+      const truncatedTrailer = yield* makePng({ varied: true, sliceIdat: -5 });
+      const badAdler32 = yield* makePng({ varied: true, corruptAdler32: true });
+      const shortPixels = yield* makePng({ rawRows: new Uint8Array(10) });
+      const badCrc = yield* makePng({ varied: true, badIdatCrc: true });
+      const missingIend = yield* makePng({ varied: true, omitIend: true });
+      const badFilterRows = new Uint8Array(8 * 33);
       badFilterRows[0] = 99;
-      const badFilter = yield* makePng8x8({ rawRows: badFilterRows });
-      const cutAfterIhdr = (yield* makePng8x8()).subarray(0, 35);
+      const badFilter = yield* makePng({ rawRows: badFilterRows });
+      const cutAfterIhdr = (yield* makePng({ varied: true })).subarray(0, 35);
 
-      for (const broken of [truncatedZlib, shortPixels, badCrc, missingIend, badFilter, cutAfterIhdr]) {
+      for (const broken of [
+        truncatedZlib,
+        truncatedTrailer,
+        badAdler32,
+        shortPixels,
+        badCrc,
+        missingIend,
+        badFilter,
+        cutAfterIhdr,
+      ]) {
         expect(yield* validateImage(images, broken)).toBeUndefined();
       }
     }),
@@ -145,12 +86,7 @@ describe("validateImage", () => {
   it.effect("rejects truncated JPEG, GIF, WebP, empty files, non-images, and oversized bomb headers", () =>
     Effect.gen(function* () {
       const images = yield* makeImages;
-      const bombIhdr = concat(
-        PNG_SIG,
-        pngChunk("IHDR", makeIhdr(50_000, 50_000)),
-        pngChunk("IDAT", yield* deflate(new Uint8Array(10))),
-        pngChunk("IEND", new Uint8Array()),
-      );
+      const bombIhdr = yield* makePng({ width: 50_000, height: 50_000, rawRows: new Uint8Array(10) });
       const cases = [
         VALID_JPEG.subarray(0, VALID_JPEG.length - 2),
         VALID_JPEG.subarray(0, VALID_JPEG.length - 10),
@@ -165,13 +101,51 @@ describe("validateImage", () => {
       }
     }),
   );
+
+  it.effect("rejects images whose headers fail dimension parsing before invoking the decoder", () =>
+    Effect.gen(function* () {
+      let prepared = 0;
+      const recording: Images = {
+        prepare: () => {
+          prepared += 1;
+          return Promise.resolve({ data: "", mimeType: "image/jpeg" });
+        },
+      };
+      // Malformed APP1 length before a 9000x9000 SOF0 frame makes header parsing fail and must reject before decode.
+      const malformedExifJpeg = Uint8Array.of(
+        0xff,
+        0xd8,
+        0xff,
+        0xe1,
+        0x00,
+        0x01,
+        0xff,
+        0xc0,
+        0x00,
+        0x0b,
+        0x08,
+        0x23,
+        0x28,
+        0x23,
+        0x28,
+        0x01,
+        0x01,
+        0x11,
+        0x00,
+        0xff,
+        0xd9,
+      );
+      expect(yield* validateImage(recording, malformedExifJpeg)).toBeUndefined();
+      expect(prepared).toBe(0);
+    }),
+  );
 });
 
 describe("shownImages", () => {
   it.effect("omits corrupt images into undecodable while keeping valid ones and correcting mismatched MIME types", () =>
     Effect.gen(function* () {
       const images = yield* makeImages;
-      const truncatedPng = yield* makePng8x8({ truncateIdatTo: 6 });
+      const truncatedPng = yield* makePng({ varied: true, sliceIdat: 6 });
       const bad = attachmentOf("bad", "corrupt.png", "image/png", truncatedPng);
       const good = attachmentOf("good", "pixel.png", "image/png", PIXEL);
       const mislabeled = attachmentOf("mis", "photo.png", "image/png", VALID_JPEG);

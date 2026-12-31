@@ -18,6 +18,10 @@ const CHECK_LIMITS = {
   maxBytes: Math.ceil((MAX_IMAGE_SIZE * 4) / 3),
 };
 
+const PNG_HEADER_BYTES = 8;
+const PNG_IDAT = 0x49_44_41_54;
+const PNG_IEND = 0x49_45_4e_44;
+
 const declaredDimensions = (bytes: Uint8Array): { readonly width: number; readonly height: number } | undefined => {
   try {
     const { width, height } = imageSize(bytes);
@@ -25,6 +29,50 @@ const declaredDimensions = (bytes: Uint8Array): { readonly width: number; readon
   } catch {
     return undefined;
   }
+};
+
+/**
+ * Verifies that a PNG's concatenated IDAT zlib stream inflates cleanly to EOF with a valid Adler-32 trailer.
+ * pi-images stops decoding once all scanlines are read, which can miss truncated zlib trailers that stricter decoders reject.
+ */
+const hasCompletePngZlib = (bytes: Uint8Array, maxDecodedBytes: number): Effect.Effect<boolean> => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts: Array<Uint8Array<ArrayBuffer>> = [];
+  let offset = PNG_HEADER_BYTES;
+  while (offset + 12 <= bytes.length) {
+    const length = view.getUint32(offset);
+    const type = view.getUint32(offset + 4);
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    const nextOffset = dataEnd + 4;
+    if (nextOffset > bytes.length) {
+      return Effect.succeed(false);
+    }
+    if (type === PNG_IDAT) {
+      parts.push(bytes.slice(dataStart, dataEnd));
+    }
+    if (type === PNG_IEND) {
+      break;
+    }
+    offset = nextOffset;
+  }
+  if (parts.length === 0) {
+    return Effect.succeed(false);
+  }
+  return Stream.fromReadableStream({
+    evaluate: () => new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate")),
+    onError: () => "invalid" as const,
+  }).pipe(
+    Stream.runFoldEffect(
+      () => 0,
+      (total, chunk) => {
+        const next = total + chunk.byteLength;
+        return next > maxDecodedBytes ? Effect.fail("invalid" as const) : Effect.succeed(next);
+      },
+    ),
+    Effect.as(true),
+    Effect.catch(() => Effect.succeed(false)),
+  );
 };
 
 /**
@@ -44,14 +92,21 @@ export const validateImage = Effect.fnUntraced(function* (
   }
   const declared = declaredDimensions(bytes);
   if (
-    declared !== undefined &&
-    (declared.width <= 0 ||
-      declared.height <= 0 ||
-      declared.width > MAX_IMAGE_DIMENSION ||
-      declared.height > MAX_IMAGE_DIMENSION ||
-      declared.width * declared.height > MAX_IMAGE_PIXELS)
+    declared === undefined ||
+    declared.width <= 0 ||
+    declared.height <= 0 ||
+    declared.width > MAX_IMAGE_DIMENSION ||
+    declared.height > MAX_IMAGE_DIMENSION ||
+    declared.width * declared.height > MAX_IMAGE_PIXELS
   ) {
     return undefined;
+  }
+  if (detected === "image/png") {
+    // 16-bit RGBA is at most 8 bytes/pixel, and Adam7 interlacing has at most 2*height + 7 filter bytes.
+    const maxDecodedBytes = declared.width * declared.height * 8 + declared.height * 2 + 8;
+    if (!(yield* hasCompletePngZlib(bytes, maxDecodedBytes))) {
+      return undefined;
+    }
   }
   const prepared = yield* Effect.tryPromise(() => images.prepare(bytes, detected, CHECK_LIMITS)).pipe(
     Effect.tapError((error) => Effect.logWarning("Image validation failed", { mimeType: detected, error })),
@@ -80,9 +135,9 @@ export const shownImages = Effect.fnUntraced(function* (
   for (const { id, name, mimeType } of files.filter(isShownToModels)) {
     const bytes = yield* attachments.open(id).pipe(
       Effect.flatMap((opened) =>
-        opened.size > MAX_IMAGE_SIZE ? Effect.succeed(undefined) : Stream.mkUint8Array(ByteSource.content(opened)),
+        opened.size > MAX_IMAGE_SIZE ? Effect.undefined : Stream.mkUint8Array(ByteSource.content(opened)),
       ),
-      Effect.catchTag("NotFound", () => Effect.succeed(undefined)),
+      Effect.catchTag("NotFound", () => Effect.undefined),
       Effect.orDie,
     );
     if (bytes === undefined) {

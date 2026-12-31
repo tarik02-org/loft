@@ -183,7 +183,10 @@ export function partsOfMessage(
     }
     case "Outcome": {
       const saved = (message.attachments ?? []).map(({ id, name }) => paths.get(id) ?? name);
-      return { text: renderOutcome(message, boundary, saved), beside: [] };
+      const fallback = (message.images ?? [])
+        .filter(({ id }) => undecodable?.has(id) === true)
+        .map(({ id, name }) => paths.get(id) ?? name);
+      return { text: renderOutcome(message, boundary, saved, fallback), beside: [] };
     }
     case "Wake":
       return { text: message.happenings.length === 0 ? "" : renderWake(message.happenings), beside: [] };

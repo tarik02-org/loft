@@ -1,5 +1,6 @@
 import { EnvironmentId } from "@loft/domain/Environment";
 import { AttachmentId } from "@loft/domain/Attachment";
+import { CallId } from "@loft/domain/CallId";
 import type { Capture } from "@loft/domain/Capture";
 import type { Citation } from "@loft/domain/Citation";
 import type { LineComment } from "@loft/domain/LineComment";
@@ -203,6 +204,28 @@ describe("a text that speaks of what came with it", () => {
         shownAs: "image 1 of this message",
       },
     ]);
+  });
+
+  it("includes file paths for undecodable images of an outcome", () => {
+    const broken = pictureOf("out1", "corrupt.png");
+    const text = renderMessage(
+      {
+        _tag: "Outcome",
+        callId: CallId.make("c1"),
+        call: "call-1",
+        name: "read",
+        state: "done",
+        text: "[Image]",
+        images: [broken],
+      },
+      {
+        boundary,
+        paths: new Map([[broken.id, "/attachments/seen/2026-12-31/corrupt.png"]]),
+        undecodable: new Set([broken.id]),
+      },
+    );
+    expect(text).toContain("/attachments/seen/2026-12-31/corrupt.png");
+    expect(text).toContain("couldn't be decoded");
   });
 
   it("has them in what is said of a quotation and of lines, and in words that were handed on", () => {

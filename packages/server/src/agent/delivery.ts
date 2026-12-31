@@ -253,7 +253,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         imageProcessor,
         together.flatMap((one) => picturesOf(one.message)),
       );
-      const paths = together.some((one) => hasFiles(one.message)) ? yield* filePaths : NO_PATHS;
+      const paths = together.some((one) => hasFiles(one.message)) || undecodable.size > 0 ? yield* filePaths : NO_PATHS;
       const own = together
         .filter((one) => !isEmpty(one.message))
         .map((one) =>
