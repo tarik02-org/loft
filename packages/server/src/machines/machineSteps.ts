@@ -173,15 +173,23 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
 
   /** One that is woken takes more room for a while, and its programs end: nothing of that is to be in vain. */
   const mayWake = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider) {
-    const going = record.state === "cold" && record.leaving === null ? yield* roomFor(record) : undefined;
-    if (going === undefined) {
+    if (record.state !== "cold" || record.leaving !== null || provider.keepsFree === undefined) {
       return;
     }
+    const going = yield* roomFor(record);
     const room = yield* roomOf(provider);
-    if (room !== undefined && !fits(going.bytes, room.toWake)) {
+    const bytes =
+      going !== undefined
+        ? going.bytes
+        : room !== undefined && (room.free < room.marks.below || room.toWake < room.marks.below)
+          ? (yield* provider.list).find(({ label }) => label === record.id)?.takes
+          : undefined;
+    if (room !== undefined && bytes !== undefined && !fits(bytes, room.toWake)) {
       return yield* refused("There is too little room left to wake it, which it takes to archive it");
     }
-    yield* archives.check(record.id);
+    if (going !== undefined) {
+      yield* archives.check(record.id);
+    }
   });
 
   /** Stores the folders, reads them back, and only then gives up the machine. */

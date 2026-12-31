@@ -399,6 +399,23 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     }),
   );
 
+  it.effect("refuses a queued archive that does not fit on the sandboxes drive", () =>
+    Effect.gen(function* () {
+      const { disk, asleep, looks, room } = yield* onDisk;
+      const one = yield* asleep;
+      disk.free = 2;
+      disk.sandboxesFree = 12;
+      disk.woken = 0;
+      yield* looks;
+      expect((yield* room)?.stuck?.why).toBe("nothing");
+
+      yield* (yield* Machines).changeMany({ environmentIds: [one.box.id], to: "archived" });
+      yield* recordOf(one.box.id).pipe(waitUntil("it to be refused", (record) => record?.problem !== null));
+      expect(disk.woken).toBe(0);
+      expect(yield* recordOf(one.box.id)).toMatchObject({ state: "cold", archive: null });
+    }),
+  );
+
   it.effect("has one sleep on that could not be archived halfway, and takes the next one", () =>
     Effect.gen(function* () {
       let isFull = false;

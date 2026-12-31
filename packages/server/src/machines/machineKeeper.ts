@@ -1,4 +1,5 @@
 import { asked, orDieAway } from "@loft/database/Store";
+import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Clock from "effect/Clock";
@@ -85,8 +86,26 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     yield* Effect.forEach(yield* records.alive, (record) => rest(record, now, known.get(record.spec.provider)), {
       discard: true,
     });
-    for (const record of yield* records.alive) {
-      if (isDue(record, now) && mayGoOn(record, known.get(record.spec.provider))) {
+    const alive = yield* records.alive;
+    const tightBusy = new Set<ProviderId>(
+      alive.flatMap(({ state, wanted, leaving, spec }) =>
+        state === "cold" && wanted === "archived" && leaving !== null ? [spec.provider] : [],
+      ),
+    );
+    for (const record of alive) {
+      const provider = known.get(record.spec.provider);
+      if (isDue(record, now) && mayGoOn(record, provider)) {
+        if (
+          record.state === "cold" &&
+          record.wanted === "archived" &&
+          provider !== undefined &&
+          room.isTight(provider)
+        ) {
+          if (record.leaving === null && tightBusy.has(provider.id)) {
+            continue;
+          }
+          tightBusy.add(provider.id);
+        }
         yield* work.start(record.id);
       }
     }
