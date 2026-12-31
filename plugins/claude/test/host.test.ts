@@ -132,12 +132,13 @@ describe("the state of a Claude Code", () => {
       }),
   );
 
-  it.live("comes with what a person types to sign in", () =>
+  it.live("gives the shell its account folders", () =>
     Effect.gen(function* () {
       const { program } = yield* run(makeClaudeCode(NO_REGISTRY));
-      expect(program.signIn({ folder: "~/account", program: "claude" })).toBe(
-        "CLAUDE_CONFIG_DIR=~/account/claude HOME=~/account/home claude auth login",
-      );
+      expect(program.shell({ folder: "~/account", program: "claude" })).toMatchObject({
+        program: "claude",
+        env: { HOME: "~/account/home", CLAUDE_CONFIG_DIR: "~/account/claude" },
+      });
     }),
   );
 });

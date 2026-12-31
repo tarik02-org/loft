@@ -130,7 +130,32 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("files o
     }),
   );
 
-  it.effect("may be empty, and are shown only where they are images", () =>
+  it.effect("store video types and serve the bytes a player asks for inline", () =>
+    Effect.gen(function* () {
+      const { get, upload } = yield* makeAsking;
+      const { attachments } = yield* rowsHere;
+      for (const [name, type] of Object.entries({
+        "clip.MP4": "video/mp4",
+        "clip.webm": "video/webm",
+        "clip.mov": "video/quicktime",
+      })) {
+        const id = AttachmentId.make(yield* upload(name, "abcdef"));
+        expect(attachments.get(id)?.mimeType).toBe(type);
+        const part = yield* get(id, { range: "bytes=2-4" });
+        expect([part.status, yield* textIn(part)]).toEqual([206, "cde"]);
+        expect(Object.fromEntries(part.headers)).toMatchObject({
+          "accept-ranges": "bytes",
+          "content-range": "bytes 2-4/6",
+          "content-type": type,
+          "content-disposition": `inline; filename*=UTF-8''${name}`,
+        });
+        changeIn(attachments, id, () => true, { mimeType: "application/octet-stream" });
+        expect((yield* get(id)).headers.get("content-type")).toBe(type);
+      }
+    }),
+  );
+
+  it.effect("may be empty, and keep pages as downloads", () =>
     Effect.gen(function* () {
       const { get, upload } = yield* makeAsking;
       const empty = yield* get(yield* upload("empty.html", ""));

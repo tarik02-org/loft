@@ -31,7 +31,7 @@ const begun = Effect.fnUntraced(function* (variables: Readonly<Record<string, st
     version: "2.1.0",
     home: "https://oars.invalid/install",
     mark: "Claude",
-    signIn: ({ folder, program: own }) => `HOME=${folder} ${own ?? "oars"} login`,
+    shell: ({ folder, program: own }) => ({ program: own ?? `${folder}/oars`, env: { HOME: folder } }),
     look: Effect.fnUntraced(function* ({ environment: { name }, folder }: HarnessPlace) {
       const state = says.get(folder);
       return state === undefined
@@ -75,7 +75,7 @@ it.effect("offers the models of a program on its engine, with what is known of t
     yield* harnesses.know(program, ENGINE);
     const saved = yield* add(NAME);
     const [offered] = yield* harnesses.offered;
-    expect(saved).toMatchObject({ state: READY, signIn: "HOME=~/rowing oars login" });
+    expect(saved).toMatchObject({ state: READY, hasPlugin: true });
     expect(offered).toMatchObject({
       provider: NAME,
       engine: ENGINE,
@@ -104,7 +104,7 @@ it.effect("offers nothing of a program whose plugin is off, and keeps it", () =>
     yield* Effect.scoped(Effect.andThen(harnesses.know(program, ENGINE), add(NAME)));
     const [kept] = yield* harnesses.list;
     const refused = yield* Effect.flip(add(OTHER));
-    expect(kept).toMatchObject({ name: NAME, state: READY, signIn: null });
+    expect(kept).toMatchObject({ name: NAME, state: READY, hasPlugin: false });
     expect([yield* harnesses.offered, yield* harnesses.there, yield* harnesses.kinds]).toEqual([[], [], []]);
     expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
   }),

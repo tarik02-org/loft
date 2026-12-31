@@ -19,7 +19,7 @@ const file = (name: string, mimeType = "text/plain"): Attachment => ({
 const pathOf = (name: string) => `/attachments/${name}`;
 
 beforeAll(async () => {
-  app = await openApp(["scopes", "archives", "gone", "pictures", "drawings", "back"], (server) => {
+  app = await openApp(["scopes", "archives", "gone", "pictures", "drawings", "back", "videos"], (server) => {
     server.answer("files.states", ({ ids }) =>
       ids.map((id) => ({ id, state: "Here" as const, size: 14, link: null, path: pathOf(id) })),
     );
@@ -34,7 +34,7 @@ beforeAll(async () => {
       server.files.set(`/api/attachments/${name}`, "<svg/>");
     }
     server.files.set(`/api/projects/project of scopes/file?path=${pathOf("scopes.txt")}`, "read:jira-work");
-    for (const name of ["scopes.txt", "boats.zip"]) {
+    for (const name of ["scopes.txt", "boats.zip", "pier.MP4"]) {
       server.files.set(`/api/attachments/${name}`, "read:jira-work");
     }
   });
@@ -78,6 +78,24 @@ it("goes back to the conversation where somebody does so right after they opened
   await app.open("back");
   await app.sees("Look at this.");
   expect(app.tabs()).toHaveLength(2);
+});
+
+it("plays videos in the thread and still downloads one saved without its type", async () => {
+  await show("videos", [file("boats.webm", "video/webm"), file("pier.MP4", "application/octet-stream")]);
+  await app.sees("Look at this.");
+  for (const name of ["boats.webm", "pier.MP4"]) {
+    const video = document.querySelector(`video[aria-label="${name}"]`);
+    expect(video?.getAttribute("src")).toBe(`/api/attachments/${name}`);
+    expect(video?.matches('video[controls][playsinline][preload="metadata"]:not([autoplay])')).toBe(true);
+  }
+  await app.touch("Download pier.MP4");
+  await app.until("the video on disk", () => saved.length === 1);
+  expect(saved).toEqual(["pier.MP4"]);
+  const player = document.querySelector("video");
+  await player?.play();
+  expect(player?.paused).toBe(false);
+  await app.open("archives");
+  await app.until("playback to stop in the hidden thread", () => player?.paused === true);
 });
 
 it("opens a picture in a tab too", async () => {

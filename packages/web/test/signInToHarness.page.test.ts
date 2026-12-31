@@ -33,7 +33,7 @@ const program: Harness = {
   repository: null,
   state: { _tag: "Ready", version: "2.1.0", plan: null, until: null },
   models: [],
-  signIn: "oars login",
+  hasPlugin: true,
 };
 
 let isAway = false;
@@ -46,6 +46,7 @@ const app = await openApp(["waiting"], (loft) => {
       zones: NO_ZONE,
     },
   ]);
+  loft.answer("harnesses.kinds", () => []);
   loft.answer("harnesses.list", () => [program]);
   loft.answer("harnesses.look", () => program);
   loft.answer("harnesses.signIn", () => {
@@ -74,24 +75,27 @@ const isClosed = () => app.until("the page alone", () => dialogs().length === 1)
 const asked = (what: "harnesses.look" | "harnesses.endSignIn") => app.server.asked(what).length;
 const opened = async () => {
   terminal = undefined;
-  await press("Sign in again…");
+  await press("Open shell");
   await app.until("the terminal", () => terminal !== undefined);
 };
 
-it("asks before it ends a program that still runs", async () => {
+it("checks the account after closing a running shell", async () => {
   window.history.pushState(null, "", "/?settings=models");
   await app.press(NAME);
   await opened();
+  expect(inFront()).not.toContain("oars login");
+  const looked = asked("harnesses.look");
   expect(terminal?.isPrivate).toBe(true);
   await press("Close");
-  await app.until("the question", () => inFront().startsWith("End the sign-in?"));
+  await app.until("the question", () => inFront().startsWith("End the shell?"));
   expect(asked("harnesses.endSignIn")).toBe(0);
   await press("End");
   await isClosed();
   expect(asked("harnesses.endSignIn")).toBe(1);
+  await app.until("a check on close", () => asked("harnesses.look") > looked);
 });
 
-it("checks as soon as the program has ended, and closes without a question then", async () => {
+it("checks as soon as the shell has ended, and closes without a question then", async () => {
   await opened();
   const looked = asked("harnesses.look");
   flushSync(() => terminal?.onEnd?.());
@@ -105,7 +109,7 @@ it("checks as soon as the program has ended, and closes without a question then"
 it("says that the environment is away, and tries again", async () => {
   isAway = true;
   terminal = undefined;
-  await press("Sign in again…");
+  await press("Open shell");
   await app.until("why not", () => inFront().includes("Environment attic is unavailable: nobody answers"));
   isAway = false;
   await press("Try again");
