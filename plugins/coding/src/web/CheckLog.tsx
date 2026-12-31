@@ -1,3 +1,4 @@
+import { AnsiRuns } from "@loft/ui/ansi";
 import { Button } from "@loft/ui/button";
 import { DialogPresence, ViewDialog } from "@loft/ui/dialogs";
 import { Fold } from "@loft/ui/Fold";
@@ -8,9 +9,8 @@ import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import { CircleAlertIcon, InfoIcon, Maximize2Icon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import type { Ink } from "./ansi.ts";
 import { logLines } from "./logLines.ts";
 import type { LogRow } from "./logLines.ts";
 
@@ -20,23 +20,6 @@ const clock = new Intl.DateTimeFormat(undefined, {
   second: "2-digit",
   hourCycle: "h23",
 });
-
-// Keep the hue, but reserve opposite ends of the lightness range for text and its background.
-function styleOf({ fg, bg, bold, dim, italic, underline }: Ink): CSSProperties {
-  const color = fg ?? "var(--foreground)";
-  return {
-    color:
-      fg || dim
-        ? `light-dark(oklch(from ${color} ${dim ? "0.46" : "min(l,0.44)"} c h), oklch(from ${color} ${dim ? "0.73" : "max(l,0.77)"} c h))`
-        : undefined,
-    backgroundColor: bg
-      ? `light-dark(oklch(from ${bg} max(l,0.91) min(c,0.07) h), oklch(from ${bg} min(l,0.29) min(c,0.07) h))`
-      : undefined,
-    fontWeight: bold ? "bold" : undefined,
-    fontStyle: italic ? "italic" : undefined,
-    textDecoration: underline ? "underline" : undefined,
-  };
-}
 
 const marks = {
   error: { icon: CircleAlertIcon, label: "Error", tone: "bg-destructive/10 text-destructive-foreground" },
@@ -67,13 +50,7 @@ function Line({ row, timed }: LineProps) {
       {row.children && <FoldChevron isOpen={open} className="mt-0.5 size-3.5 shrink-0" />}
       {mark && <mark.icon aria-label={mark.label} className="mt-0.5 size-3.5 shrink-0" />}
       <span className="min-w-0 whitespace-pre-wrap wrap-anywhere select-text">
-        {row.runs.length === 0
-          ? row.text
-          : row.runs.map(({ at, text, style }) => (
-              <span key={at} style={styleOf(style)}>
-                {text}
-              </span>
-            ))}
+        {row.runs.length === 0 ? row.text : <AnsiRuns runs={row.runs} />}
       </span>
     </>
   );

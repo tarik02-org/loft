@@ -63,7 +63,7 @@ export const makeOldThreadStore = Effect.fn("makeOldThreadStore")(function* () {
           SELECT b.id FROM branches b JOIN threads t ON t.id = b.thread_id WHERE NOT ${isClean}
           UNION SELECT b.parent_id FROM kept JOIN branches b ON b.id = kept.id WHERE b.parent_id IS NOT NULL
         ), emptied AS (
-          UPDATE items i SET head = i.head || ${CLEANED}::text::jsonb
+          UPDATE items i SET head = (i.head - 'sgr') || ${CLEANED}::text::jsonb
           WHERE i.branch_id IN (SELECT id FROM own EXCEPT SELECT id FROM kept) AND i.kind IN ('ToolResult', 'Outcome')
             AND NOT i.head ?| ARRAY['byPerson', 'isRefused', 'isCleaned'] AND i.head->>'left' IS DISTINCT FROM 'notRun'
             AND i.head->>'text' <> '' AND (i.head->'answer'->'start' = i.head->'answer'->'end') IS NOT TRUE
@@ -73,7 +73,7 @@ export const makeOldThreadStore = Effect.fn("makeOldThreadStore")(function* () {
           RETURNING i.branch_id, i.position
         )
         DELETE FROM item_parts p USING emptied e
-        WHERE p.branch_id = e.branch_id AND p.position = e.position AND p.path = '/text'
+        WHERE p.branch_id = e.branch_id AND p.position = e.position AND p.path IN ('/text', '/sgr')
       `;
     }, sql.withTransaction),
   });

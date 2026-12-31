@@ -121,7 +121,8 @@ export const makeRunHeld = Effect.gen(function* () {
           one.callLink = target;
           changed();
         },
-        output: (more, unfinished = () => "") => {
+        output: (more, unfinished = () => "", colors) => {
+          one.colors = colors;
           one.unfinished = unfinished;
           one.output = Excerpt.clipEnd(`${one.output}${more}`, LONGEST_SHOWN);
           one.printedInAll += more.length;

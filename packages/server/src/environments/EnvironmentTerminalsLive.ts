@@ -95,7 +95,7 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
         // Nobody turns the pages of an agent's command.
         env: {
           TERM: "xterm-256color",
-          ...(terminal.command === null ? {} : { PAGER: "cat", GIT_PAGER: "cat" }),
+          ...(terminal.command === null ? {} : { COLORTERM: "truecolor", PAGER: "cat", GIT_PAGER: "cat" }),
           ...Record.map(terminal.env, Redacted.value),
           ...run?.env,
         },

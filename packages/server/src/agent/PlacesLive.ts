@@ -5,6 +5,7 @@ import * as Tool from "@loft/engine/Tool";
 import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type * as Thread from "@loft/domain/Thread";
 import { HOME, MAX_FILE_SIZE, WORKSPACE } from "@loft/domain/WorkspaceFile";
+import * as TerminalText from "@loft/utils/TerminalText";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -305,9 +306,10 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           shell.run({ projectId, command, cwd: folder, timeout, env: given.env }),
           ({ message }) => Tool.failed(maskText(hidden, message)),
         );
-        const printed = maskText(hidden, ended.output);
-        output(printed);
-        return { output: printed, exitCode: ended.exitCode };
+        const plain = TerminalText.make(undefined, "pipe");
+        const printed = plain.push(new TextEncoder().encode(maskText(hidden, ended.output))) + plain.end();
+        output(printed, undefined, plain.colors);
+        return { output: printed, exitCode: ended.exitCode, ...plain.colors() };
       }),
     };
   };

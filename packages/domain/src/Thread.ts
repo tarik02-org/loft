@@ -865,6 +865,7 @@ export type CallSilence = typeof CallSilence.Type;
 
 export const RunningTool = Schema.Struct({
   callLink: ToolFacts.fields.callLink,
+  sgr: ToolFacts.fields.sgr,
   callId: CallId,
   name: Schema.String,
   output: Schema.String,
