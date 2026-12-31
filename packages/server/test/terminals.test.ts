@@ -353,6 +353,8 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a pers
       yield* linesIn(`${here.cwd}/begun`, 1);
       yield* comes(false);
       yield* terminals.write(id, typed("cat > log\r"));
+      // What is typed before that would still go to the shell.
+      yield* comes(true);
       yield* terminals.write(id, typed("one\rtwo\r"));
       // By then it writes elsewhere, and only listens to the terminal.
       yield* linesIn(`${here.cwd}/log`, 2);
