@@ -1,17 +1,20 @@
+import type { ShellDesktop } from "@loft/domain/Shell";
 import type { Chosen } from "@loft/domain/Theme";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
-import type { Server } from "./address.ts";
+import { Server } from "./address.ts";
 import { Apps } from "./Apps.ts";
 import { makeAppWindow } from "./appWindow.ts";
-import { ComputerNews, Go, Refused } from "./contract.ts";
+import { ComputerNews, DesktopNews, Go, Refused } from "./contract.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { withFrameless, withServer } from "./Kept.ts";
+import { orderedServers, withAskOnLaunch, withFrameless, withServer } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, readLink, serverOf } from "./link.ts";
@@ -23,7 +26,13 @@ import type { Heeding } from "./Notices.ts";
 import { makeOpenApps } from "./openApps.ts";
 import type { OpenApp } from "./openApps.ts";
 import { OwnPage } from "./OwnPage.ts";
+import { Servers } from "./Servers.ts";
 import { ThisComputer } from "./ThisComputer.ts";
+
+const decodeServer = Schema.decodeUnknownOption(Server);
+
+const hostNameOf = (server: Server, local: Server | null): string =>
+  server === local ? "This computer" : new URL(server).host;
 
 export const makeApps = Effect.fn("makeApps")(function* () {
   const electron = yield* ElectronApp;
@@ -34,12 +43,50 @@ export const makeApps = Effect.fn("makeApps")(function* () {
   const computer = yield* ThisComputer;
   const licenses = yield* LicensesPage;
   const local = yield* LocalServer;
+  const servers = yield* Servers;
   const scope = yield* Effect.scope;
   const apps = yield* makeOpenApps();
   const open = yield* makeAppWindow(apps);
 
   const tellOf = ({ window, server }: OpenApp) =>
     Effect.flatMap(computer.toldTo(server), (told) => window.tell(ComputerNews, told ?? null));
+
+  const desktopFor = Effect.fnUntraced(function* (current: Server): Effect.fn.Return<ShellDesktop> {
+    const now = yield* kept.now;
+    const isAvailable = yield* local.isThere;
+    const status = isAvailable ? yield* local.status : null;
+    const { pinned, all } = orderedServers(now);
+    const pinnedSet = new Set(pinned);
+    return {
+      servers: all.map((origin) => ({
+        origin,
+        name: hostNameOf(origin, now.local),
+        isLocal: origin === now.local,
+        isCurrent: origin === current,
+        isPinned: pinnedSet.has(origin),
+      })),
+      local: {
+        isAvailable,
+        state: status?.state ?? "none",
+        version: status?.version ?? null,
+        address: status?.address ?? null,
+        data: status?.data ?? null,
+        problem: status?.problem ?? null,
+      },
+      askOnLaunch: now.askOnLaunch,
+    };
+  });
+
+  const tellDesktopOf = (app: OpenApp) =>
+    Effect.flatMap(desktopFor(app.server), (info) => app.window.tell(DesktopNews, info));
+
+  const tellDesktop = Effect.flatMap(apps.all, (all) =>
+    Effect.forEach(
+      all.filter(({ isHeedingDesktop }) => isHeedingDesktop),
+      tellDesktopOf,
+      { discard: true },
+    ),
+  );
 
   const showMode = (mode: Chosen["mode"]) =>
     Effect.andThen(
@@ -54,27 +101,40 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       yield* electron.showUnread(0);
       yield* showMode("system");
     }
-    yield* kept.change((before) => withServer(before, server));
+    const now = yield* Clock.currentTimeMillis;
+    yield* kept.change((before) => withServer(before, server, now));
   });
 
   const closeAll = Effect.fnUntraced(function* (isWanted: (app: OpenApp) => boolean) {
     yield* Effect.forEach((yield* apps.all).filter(isWanted), ({ window }) => window.close, { discard: true });
   });
 
+  const mainWindow = Effect.gen(function* () {
+    const openPage = yield* page.window;
+    if (Option.isSome(openPage)) {
+      return openPage.value;
+    }
+    const all = yield* apps.all;
+    return (all.findLast(({ isOfApp }) => isOfApp) ?? all.at(-1))?.window;
+  });
+
   const change = Effect.fn("Apps.change")(function* (server: Server, path = "/") {
+    const instead = yield* mainWindow;
     yield* choose(server);
-    yield* open(server, { address: `${server}${path}` });
+    yield* open(server, { address: `${server}${path}`, ...(instead === undefined ? {} : { instead }) });
     yield* page.close;
     yield* closeAll((app) => app.server !== server);
+    yield* tellDesktop;
   });
 
   /**
    * Opens the server on this computer. If it runs, that takes a moment, and what is newer comes meanwhile. Else the
    * shell's own page has it started, and shows how that goes.
    */
-  const openLocal = Effect.fnUntraced(function* (server: Server, next?: Link) {
+  const openLocal = Effect.fnUntraced(function* (server: Server, next?: Link, reuse?: OpenWindow) {
+    const target = reuse ?? (yield* mainWindow);
     if (!(yield* local.isRunning)) {
-      yield* page.open({ isBringing: true, next });
+      yield* page.open({ isBringing: true, next, reuse: target });
       return;
     }
     yield* local
@@ -83,29 +143,39 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         Effect.flatMap((at) => change(at, next?.path)),
         Effect.andThen(Effect.forkIn(local.update, scope)),
         Effect.catchTag("ServerProblem", ({ reason, detail }) =>
-          page.open({ failed: { server, problem: { reason, detail } }, next }),
+          page.open({ failed: { server, problem: { reason, detail } }, next, reuse: target }),
         ),
       );
   });
 
+  const openOtherServer = Effect.gen(function* () {
+    const reuse = yield* mainWindow;
+    yield* page.open({ reuse });
+  });
+
   const openLast = Effect.gen(function* () {
-    const all = yield* apps.all;
-    const last = all.findLast(({ isOfApp }) => isOfApp) ?? all.at(-1);
-    const window = last?.window ?? Option.getOrUndefined(yield* page.window);
+    const window = yield* mainWindow;
     if (window !== undefined) {
       yield* window.bringUp;
       return;
     }
-    const { servers: known, local: own } = yield* kept.now;
+    const { servers: known, local: own, askOnLaunch } = yield* kept.now;
+    if (known.length > 1 && askOnLaunch) {
+      yield* page.open();
+      return;
+    }
     const [server] = known;
     yield* server === undefined ? page.open() : server === own ? openLocal(server) : open(server);
   });
+
   const openLink = Effect.fn("Apps.openLink")(function* (link: Link) {
     const { servers: known } = yield* kept.now;
     const server = serverOf(link, known);
     if (server === undefined) {
       // Nobody has begun to sign in from here at a server that this shell does not know.
-      yield* link.isSignIn === true ? openLast : page.open({ offered: link.host, next: link });
+      yield* link.isSignIn === true
+        ? openLast
+        : page.open({ offered: link.host, next: link, reuse: yield* mainWindow });
       return;
     }
     for (const { window, origin, isFollowing, goesOn } of (yield* apps.all)
@@ -121,6 +191,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     }
     yield* server === (yield* kept.now).local ? openLocal(server, link) : change(server, link.path);
   });
+
   /** What becomes of the notifications of an app. */
   const heedingOf = ({ window, server }: OpenApp): Heeding => ({
     // The page has written it, so it leads only where a link may.
@@ -138,7 +209,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       .pipe(
         Effect.andThen(window.load(`${origin}/`)),
         Effect.catchTag("ServerProblem", ({ reason, detail }) =>
-          page.open({ failed: { server, problem: { reason, detail } } }),
+          page.open({ failed: { server, problem: { reason, detail } }, reuse: window }),
         ),
       );
 
@@ -151,12 +222,84 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     }
   });
 
+  const switchServer = Effect.fnUntraced(function* (raw: string, from: OpenApp) {
+    const decoded = decodeServer(raw);
+    if (Option.isNone(decoded)) {
+      return;
+    }
+    const target = decoded.value;
+    const { servers: known, local: own } = yield* kept.now;
+    if (!known.includes(target) || target === from.server) {
+      return;
+    }
+    if (target === own) {
+      yield* openLocal(target, undefined, from.window);
+    } else if (yield* servers.needsRestart(target)) {
+      yield* choose(target);
+      yield* servers.restart(undefined);
+    } else {
+      yield* change(target);
+    }
+  });
+
+  const runLocalAction = Effect.fnUntraced(function* (
+    action: "open" | "start" | "stop" | "restart" | "remove" | "log",
+    from: OpenApp,
+  ) {
+    const { local: own } = yield* kept.now;
+    switch (action) {
+      case "open":
+        if (own !== null) {
+          yield* openLocal(own, undefined, from.window);
+        } else if (yield* local.isThere) {
+          yield* page.open({ isBringing: true, reuse: from.window });
+        }
+        return;
+      case "start":
+        yield* Effect.ignore(local.start);
+        yield* tellDesktop;
+        return;
+      case "stop":
+        yield* Effect.ignore(local.stop);
+        yield* tellDesktop;
+        return;
+      case "restart":
+        yield* Effect.ignore(local.restart);
+        yield* tellDesktop;
+        return;
+      case "log":
+        yield* local.showLog;
+        return;
+      case "remove": {
+        const removed = yield* Effect.isSuccess(yield* Effect.exit(local.remove));
+        if (!removed) {
+          yield* tellDesktop;
+          return;
+        }
+        if (own !== null) {
+          yield* Effect.ignore(servers.forget(own));
+        }
+        if (own !== null && from.server === own) {
+          yield* page.open({ reuse: from.window });
+          yield* closeAll((app) => app.server === own);
+        } else {
+          if (own !== null) {
+            yield* closeAll((app) => app.server === own);
+          }
+          yield* tellDesktop;
+        }
+        return;
+      }
+    }
+  });
+
   return Apps.of({
     choose,
     change,
     close: (server) => closeAll((app) => app.server === server),
     openLink,
     openLast,
+    openOtherServer,
     hear: Effect.fn("Apps.hear")(function* (message, sender) {
       const from = yield* apps.from(sender);
       if (from === undefined) {
@@ -166,7 +309,14 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       yield* Match.valueTags(message, {
         Unread: ({ count }) => electron.showUnread(count),
         Mode: ({ mode }) => showMode(mode),
-        OtherServer: () => page.open(),
+        OtherServer: () => page.open({ reuse: from.window }),
+        SwitchServer: ({ server }) => switchServer(server, from),
+        LocalAction: ({ action }) => runLocalAction(action, from),
+        SetAskOnLaunch: ({ ask }) =>
+          Effect.andThen(
+            kept.change((now) => withAskOnLaunch(now, ask)),
+            tellDesktop,
+          ),
         Licenses: () => licenses.open,
         // In the browser of the person, who may be signed in there already, and has their passwords.
         SignInAt: ({ address, goesOn = false }) =>
@@ -207,6 +357,13 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         yield* heeds ? tellOf(from) : Effect.void;
       }
     }),
+    hearHeedingDesktop: Effect.fn("Apps.hearHeedingDesktop")(function* (heeds, sender) {
+      const from = yield* apps.from(sender);
+      if (from !== undefined) {
+        yield* apps.heedDesktop(sender.contents, heeds);
+        yield* heeds ? tellDesktopOf(from) : Effect.void;
+      }
+    }),
     hearMenus: Effect.fn("Apps.hearMenus")(function* (hasMenus, sender) {
       if ((yield* apps.from(sender)) !== undefined) {
         yield* apps.drawMenus(sender.contents, hasMenus);
@@ -220,13 +377,14 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       const from = yield* apps.from(sender);
       return from === undefined ? Option.none() : Option.some(yield* computer.takeBack(from.server, path, mayEnd));
     }),
-    tellComputer: Effect.flatMap(apps.all, (known) =>
+    tellComputer: Effect.flatMap(apps.all, (all) =>
       Effect.forEach(
-        known.filter(({ isHeeding }) => isHeeding),
+        all.filter(({ isHeeding }) => isHeeding),
         tellOf,
         { discard: true },
       ),
     ),
+    tellDesktop,
   });
 });
 

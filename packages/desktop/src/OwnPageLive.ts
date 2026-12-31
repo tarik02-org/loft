@@ -11,14 +11,14 @@ import type { Shown } from "./contract.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { onboardingOf } from "./Kept.ts";
+import { boundsFor, onboardingOf } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
+import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import type { OwnPageOptions } from "./OwnPage.ts";
 import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
-import { ServerProgram } from "./ServerProgram.ts";
 
 interface Page extends Pick<Shown, "failed" | "offered" | "isBringing"> {
   readonly window: OpenWindow;
@@ -35,7 +35,7 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const session = yield* ElectronSession;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
-  const program = yield* ServerProgram;
+  const localServer = yield* LocalServer;
   const page = yield* Ref.make(Option.none<Page>());
   const files = path.join(import.meta.dirname, "../pages");
 
@@ -48,10 +48,10 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
     );
 
   /** Whoever comes by a link has said already which server they want, and without a program there is nothing to choose. */
-  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page) {
+  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page, hasLocal: boolean) {
     const onboarding = onboardingOf(yield* kept.now);
     const step = onboarding === undefined || offered !== null ? undefined : nextIn(onboarding);
-    return onboarding === undefined || step === undefined || !(yield* program.isThere)
+    return onboarding === undefined || step === undefined || !hasLocal
       ? null
       : {
           step,
@@ -77,12 +77,20 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       offered = null,
       isBringing = false,
       next,
+      reuse,
     }: OwnPageOptions = {}) {
       const before = yield* Ref.get(page);
+      const target = reuse ?? Option.getOrUndefined(before)?.window;
+      const { place } = yield* kept.now;
+      const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
       const window = yield* windows.open({
+        reuse: target,
         partition: OWN,
-        width: 520,
-        height: 600,
+        ...corner,
+        width,
+        height,
+        minWidth: 360,
+        minHeight: 320,
         isFrameless: true,
         preload: "pagePreload",
         mayGo: () => false,
@@ -95,8 +103,11 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
             : Effect.void,
       });
       yield* Ref.set(page, Option.some({ window, failed, offered, isBringing, next }));
-      if (Option.isSome(before)) {
+      if (Option.isSome(before) && before.value.window !== target) {
         yield* before.value.window.close;
+      }
+      if (target === undefined && place?.isMaximized === true) {
+        yield* window.maximize;
       }
       yield* window.load(`${PAGES_ORIGIN}/`);
     }),
@@ -105,19 +116,26 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       Option.map(({ window }) => window),
     ),
     shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
-      const { servers, local } = yield* kept.now;
+      const { servers, pinnedServers, lastUsed, askOnLaunch, local } = yield* kept.now;
       const shown = Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents);
       if (Option.isNone(shown)) {
         return Option.none();
       }
+      const hasLocal = yield* localServer.isThere;
+      const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
       const { failed, offered, isBringing } = shown.value;
       return Option.some({
         servers,
+        pinnedServers,
+        lastUsed,
+        askOnLaunch,
         local,
+        hasLocal,
+        localState: localStatus?.state ?? "none",
         failed,
         offered,
         isBringing,
-        onboarding: yield* onboardingFor(shown.value),
+        onboarding: yield* onboardingFor(shown.value, hasLocal),
       });
     }),
     nextIn: (server) =>

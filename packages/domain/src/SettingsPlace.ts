@@ -43,6 +43,7 @@ export const SettingsPageName = Schema.Literals([
   "security",
   "diagnostics",
   "updates",
+  "desktop",
   "licenses",
   "environments",
   "sandboxes",

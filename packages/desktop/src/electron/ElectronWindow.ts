@@ -52,6 +52,8 @@ export interface OpenWindow {
 }
 
 export interface WindowOptions extends Partial<Area> {
+  /** Reuses an existing OS window in-place when its frame matches, avoiding close/reopen flicker. */
+  readonly reuse?: OpenWindow | undefined;
   readonly partition: string;
   readonly width: number;
   readonly height: number;

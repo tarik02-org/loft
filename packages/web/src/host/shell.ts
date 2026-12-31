@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type { ShellBridge } from "@loft/domain/Shell";
 
 import { browser } from "#/host/browser.ts";
-import type { Host, HostComputer, Notifier, TextMenus } from "#/host/Host.ts";
+import type { Host, HostComputer, HostDesktop, Notifier, TextMenus } from "#/host/Host.ts";
 
 /** Kept with the cookie of the server, so it is of this app and this server. */
 const NOTIFIES = "loft.notifies";
@@ -52,6 +52,22 @@ const textMenusOf = ({ tell, heedMenus }: ShellBridge): TextMenus | undefined =>
         },
       };
 
+const desktopOf = ({ tell, heedDesktop }: ShellBridge): HostDesktop | undefined =>
+  heedDesktop === undefined
+    ? undefined
+    : {
+        heed: (heed) => heedDesktop(heed),
+        switchServer: (server) => {
+          tell({ _tag: "SwitchServer", server });
+        },
+        localAction: (action) => {
+          tell({ _tag: "LocalAction", action });
+        },
+        setAskOnLaunch: (ask) => {
+          tell({ _tag: "SetAskOnLaunch", ask });
+        },
+      };
+
 /** The desktop shell, `packages/desktop`: a window that has nothing but the app in it. */
 export const makeShell = (bridge: ShellBridge): Host => ({
   // Its menu has only what the app leaves alone, but this is the system's.
@@ -64,6 +80,7 @@ export const makeShell = (bridge: ShellBridge): Host => ({
   needsWorker: false,
   notifier: notifierOf(bridge),
   computer: computerOf(bridge),
+  desktop: desktopOf(bridge),
   textMenus: textMenusOf(bridge),
   showUnread: (count) => {
     browser.showUnread(count);

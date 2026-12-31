@@ -24,7 +24,7 @@ import { Servers } from "./Servers.ts";
 interface Opening {
   /** The place in the app; its beginning without one. */
   readonly address?: string;
-  /** The window that it takes the place of. */
+  /** The window that it takes the place of (reused in-place when its frame matches). */
   readonly instead?: OpenWindow;
 }
 
@@ -56,7 +56,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     const url = URL.parse(at);
     const next =
       url === null || !isApp(at) ? undefined : { host: new URL(server).host, path: `${url.pathname}${url.search}` };
-    yield* page.open({ failed: { server, problem: yield* servers.problemOf(server, problem) }, next });
+    yield* page.open({ failed: { server, problem: yield* servers.problemOf(server, problem) }, next, reuse: window });
     yield* window.close;
   });
 
@@ -84,7 +84,9 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     const { isMaximized = isFirst && place?.isMaximized === true, ...bounds } = before ?? {};
     /** Which one it is, once it is there. */
     let contents: number | undefined;
+    let openWindow: OpenWindow | undefined;
     const window = yield* windows.open({
+      reuse: instead,
       partition: partitionOf(server),
       // Another window right over the first would look as if that were gone.
       ...(isFirst ? corner : {}),
@@ -103,7 +105,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       mayGo: (to) => whereTo(to, { server, origin }) === "app",
       beforeLeaving: (at) => questionBefore(at, origin),
       isOnlyHidden: () => contents !== undefined && notices.areWanted() && apps.isOnlyOfApp(contents),
-      otherServer: page.open(),
+      otherServer: Effect.suspend(() => page.open({ reuse: openWindow })),
       drawsMenus: () => contents !== undefined && apps.isDrawing(contents),
       hear: (event, own) =>
         WindowEvent.$match(event, {
@@ -126,8 +128,9 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
         }),
     });
     contents = window.contents;
+    openWindow = window;
     yield* apps.add({ window, server, origin, isFrameless, isOfApp });
-    if (isMaximized) {
+    if (isMaximized && instead === undefined) {
       yield* window.maximize;
     }
     if (instead !== undefined) {

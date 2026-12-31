@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { EDITS } from "@loft/domain/Shell";
 import type { ShellChosen, ShellEdit, ShellMenu } from "@loft/domain/Shell";
-import { BrowserWindow, clipboard, Menu } from "electron";
+import { BrowserWindow, clipboard, Menu, WebContentsView } from "electron";
 import type { BaseWindow, ContextMenuParams, MenuItemConstructorOptions, WebContents } from "electron";
 
 const isMac = process.platform === "darwin";
@@ -12,11 +12,22 @@ interface MenuEntries {
   readonly reload: (contents: WebContents, isAnew: boolean) => void;
 }
 
+const contentsOf = (window: BaseWindow | undefined): WebContents | undefined => {
+  if (window === undefined || window.isDestroyed()) {
+    return undefined;
+  }
+  if (window.contentView instanceof WebContentsView) {
+    return window.contentView.webContents;
+  }
+  return window instanceof BrowserWindow ? window.webContents : undefined;
+};
+
 /** The page has each key first, and the menu those that it leaves alone. */
 export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Menu {
   const reloadIn = (window: BaseWindow | undefined, isAnew: boolean) => {
-    if (window instanceof BrowserWindow) {
-      reload(window.webContents, isAnew);
+    const contents = contentsOf(window);
+    if (contents !== undefined) {
+      reload(contents, isAnew);
     }
   };
   const template: ReadonlyArray<MenuItemConstructorOptions> = [
@@ -50,11 +61,41 @@ export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Menu 
             reloadIn(window, true);
           },
         },
-        { role: "toggleDevTools" },
+        {
+          label: "Toggle Developer Tools",
+          accelerator: isMac ? "Alt+Command+I" : "Ctrl+Shift+I",
+          click: (_item, window) => {
+            contentsOf(window)?.toggleDevTools();
+          },
+        },
         { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
+        {
+          label: "Actual Size",
+          accelerator: "CommandOrControl+0",
+          click: (_item, window) => {
+            contentsOf(window)?.setZoomLevel(0);
+          },
+        },
+        {
+          label: "Zoom In",
+          accelerator: "CommandOrControl+Plus",
+          click: (_item, window) => {
+            const contents = contentsOf(window);
+            if (contents !== undefined) {
+              contents.setZoomLevel(contents.getZoomLevel() + 0.5);
+            }
+          },
+        },
+        {
+          label: "Zoom Out",
+          accelerator: "CommandOrControl+-",
+          click: (_item, window) => {
+            const contents = contentsOf(window);
+            if (contents !== undefined) {
+              contents.setZoomLevel(contents.getZoomLevel() - 0.5);
+            }
+          },
+        },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],
@@ -70,13 +111,12 @@ export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Menu 
  * Opens the menu with Alt alone, where the system shows none for a window without a frame. A Mac has it at the top of
  * the screen.
  */
-export function openMenuWithAlt(window: BrowserWindow): void {
+export function openMenuWithAlt(window: BaseWindow, webContents: WebContents): void {
   if (isMac) {
     return;
   }
   // With another key, or with the pointer, it is for the page.
   let isAlone = false;
-  const { webContents } = window;
   webContents.on("before-input-event", (_event, { type, key }) => {
     if (type === "keyUp" && key === "Alt" && isAlone) {
       Menu.getApplicationMenu()?.popup({ window, x: 0, y: 0 });

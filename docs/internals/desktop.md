@@ -49,6 +49,12 @@ Electron has no such menu, and only the shell knows which word is misspelled. So
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, for an app that doesn't know this, and within a craft, the shell shows the system's menu instead.
 
+## Single window and saved servers
+
+The shell keeps one `BaseWindow` and swaps `WebContentsView` instances in place when moving between the server picker, local setup, and a server's app. Each view keeps its own partition, preload, and sandbox, while the OS window keeps its bounds and never closes or reopens.
+
+When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending. Inside an open Loft page, `ShellDesktop` (`heedDesktop`, `SwitchServer`, `LocalAction`, `SetAskOnLaunch`) lets the person switch servers or start, stop, restart, inspect logs for, and remove the local server from the sidebar header menu or **Settings → Desktop app**.
+
 ## The first start
 
 `domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Whoever was connected to a server before never sees any of it.

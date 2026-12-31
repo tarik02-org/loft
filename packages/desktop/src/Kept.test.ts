@@ -4,11 +4,14 @@ import { Server } from "./address.ts";
 import {
   boundsFor,
   onboardingOf,
+  orderedServers,
   pinOf,
   readKept,
+  withAskOnLaunch,
   withFrameless,
   withoutServer,
   withPin,
+  withPinnedServers,
   withServer,
   withWhere,
   writeKept,
@@ -16,7 +19,16 @@ import {
 
 const HOME = Server.make("https://loft.example.com");
 const NAS = Server.make("http://nas:4400");
-const NEW = { frameless: [], pins: [], local: null, onboarding: null } as const;
+const WORK = Server.make("https://work.loft.example.com");
+const NEW = {
+  pinnedServers: [],
+  lastUsed: [],
+  askOnLaunch: true,
+  frameless: [],
+  pins: [],
+  local: null,
+  onboarding: null,
+} as const;
 const NOTHING = { ...NEW, servers: [], mode: "system", place: null } as const;
 const place = { x: 100, y: 50, width: 1000, height: 700, isMaximized: false };
 
@@ -24,6 +36,12 @@ describe("what the shell remembers", () => {
   it("is read as it was written", () => {
     const kept = {
       servers: [HOME, NAS],
+      pinnedServers: [NAS],
+      lastUsed: [
+        { server: HOME, at: 200 },
+        { server: NAS, at: 100 },
+      ],
+      askOnLaunch: false,
       mode: "dark",
       frameless: [HOME],
       pins: [{ server: NAS, pin: "cGlu" }],
@@ -77,6 +95,31 @@ describe("what the shell remembers", () => {
     expect(both.servers).toEqual([NAS, HOME]);
     expect(withServer(both, HOME).servers).toEqual([HOME, NAS]);
     expect(withoutServer(both, NAS).servers).toEqual([HOME]);
+  });
+
+  it("orders pinned servers in dragged order first, then unpinned by last used without forcing local first", () => {
+    const all = {
+      ...withServer(withServer(withServer(NOTHING, NAS, 100), WORK, 200), HOME, 300),
+      local: NAS,
+    };
+    // Local is oldest, so it appears last — never forced to #1.
+    expect(orderedServers(all)).toEqual({
+      pinned: [],
+      unpinned: [HOME, WORK, NAS],
+      all: [HOME, WORK, NAS],
+    });
+    // Pinning WORK then NAS keeps that dragged order ahead of unpinned HOME.
+    const pinned = withPinnedServers(all, [WORK, NAS, WORK]);
+    expect(orderedServers(pinned)).toEqual({
+      pinned: [WORK, NAS],
+      unpinned: [HOME],
+      all: [WORK, NAS, HOME],
+    });
+    // Removing a server drops it from pinnedServers and lastUsed too.
+    const removed = withoutServer(pinned, WORK);
+    expect(removed.pinnedServers).toEqual([NAS]);
+    expect(removed.lastUsed.map(({ server }) => server)).toEqual([HOME, NAS]);
+    expect(withAskOnLaunch(removed, false).askOnLaunch).toBe(false);
   });
 });
 

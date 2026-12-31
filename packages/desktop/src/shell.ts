@@ -14,6 +14,7 @@ import {
   Forget,
   Give,
   HeedsComputer,
+  HeedsDesktop,
   HeedsMenus,
   KeepsClear,
   Look,
@@ -22,8 +23,10 @@ import {
   LookAtLicenses,
   OpenChromium,
   OpenLocal,
+  PinServers,
   RemoveComputer,
   SaveComputer,
+  SetAskOnLaunch,
   ShowLocalLog,
   TakeBack,
   Tell,
@@ -34,7 +37,7 @@ import { ElectronIpc } from "./electron/ElectronIpc.ts";
 import { ElectronMenu } from "./electron/ElectronMenu.ts";
 import type { Sender } from "./hearing.ts";
 import type { Server } from "./address.ts";
-import { withWhere } from "./Kept.ts";
+import { withAskOnLaunch, withPinnedServers, withWhere } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, linkAmong, readLink } from "./link.ts";
@@ -95,6 +98,24 @@ const answerPage = Effect.fnUntraced(function* () {
   );
   yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal));
   yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
+  yield* ipc.answer(PinServers, (pinned, sender) =>
+    Effect.andThen(
+      shownTo(sender),
+      Effect.as(
+        kept.change((now) => withPinnedServers(now, pinned)),
+        null,
+      ),
+    ),
+  );
+  yield* ipc.answer(SetAskOnLaunch, (ask, sender) =>
+    Effect.andThen(
+      shownTo(sender),
+      Effect.as(
+        kept.change((now) => withAskOnLaunch(now, ask)),
+        null,
+      ),
+    ),
+  );
   yield* ipc.answer(
     Forget,
     Effect.fnUntraced(function* (server, sender) {
@@ -186,6 +207,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
   yield* ipc.hear(KeepsClear, apps.hearClearance);
   yield* ipc.hear(Follows, apps.hearFollowing);
   yield* ipc.hear(HeedsComputer, apps.hearHeeding);
+  yield* ipc.hear(HeedsDesktop, apps.hearHeedingDesktop);
   yield* ipc.hear(HeedsMenus, apps.hearMenus);
   yield* answerPage();
   yield* answerComputer();
@@ -196,7 +218,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
 
   yield* app.ready;
   yield* page.serve;
-  yield* menu.show({ otherServer: page.open(), licenses: (yield* LicensesPage).open });
+  yield* menu.show({ otherServer: apps.openOtherServer, licenses: (yield* LicensesPage).open });
 
   /** One that leads nowhere still brings the window up. */
   const go = (text: string | undefined) => {

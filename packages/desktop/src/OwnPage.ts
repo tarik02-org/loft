@@ -10,6 +10,8 @@ import type { Link } from "./link.ts";
 export interface OwnPageOptions extends Partial<Pick<Shown, "failed" | "offered" | "isBringing">> {
   /** Where to go once the server is open. */
   readonly next?: Link | undefined;
+  /** Reuses an existing window in-place instead of opening a new one. */
+  readonly reuse?: OpenWindow | undefined;
 }
 
 /** The shell's own page: which server to open, or why one could not be. There is one at most. */

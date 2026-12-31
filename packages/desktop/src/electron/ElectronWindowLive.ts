@@ -3,8 +3,8 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
-import { app, BrowserWindow, dialog, nativeTheme, screen } from "electron";
-import type { BrowserWindowConstructorOptions } from "electron";
+import { app, BaseWindow, dialog, nativeTheme, screen, WebContentsView } from "electron";
+import type { BaseWindowConstructorOptions, WebPreferences } from "electron";
 
 import type { ShellChosen } from "@loft/domain/Shell";
 import { isCrash } from "../Crash.ts";
@@ -23,7 +23,7 @@ const CLOSED_IN = { contextIsolation: true, sandbox: true, nodeIntegration: fals
 const ground = () => (nativeTheme.shouldUseDarkColors ? "#020707" : "#f0f7f7");
 
 /** Asks over a window, and waits for the answer: whether to leave. */
-function isLeaving(window: BrowserWindow, { message, detail, leave, stay }: Question): boolean {
+function isLeaving(window: BaseWindow, { message, detail, leave, stay }: Question): boolean {
   const buttons = [leave, stay];
   const staying = buttons.indexOf(stay);
   return (
@@ -39,12 +39,27 @@ function isLeaving(window: BrowserWindow, { message, detail, leave, stay }: Ques
   );
 }
 
+interface ActiveView {
+  readonly view: WebContentsView;
+  readonly detach: () => void;
+  readonly onClosed: () => void;
+}
+
+interface WindowHost {
+  readonly window: BaseWindow;
+  readonly isFrameless: boolean;
+  readonly own: Scope.Closeable;
+  active: ActiveView | undefined;
+}
+
 export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   const path = yield* Path.Path;
   const all = yield* Effect.scope;
   const run = yield* makeRunning;
   /** Those that are to go, whatever they say of being hidden. */
-  const going = new WeakSet<BrowserWindow>();
+  const going = new WeakSet<BaseWindow>();
+  /** Maps active WebContents IDs to their host BaseWindow so another view can reuse the same OS window. */
+  const hosts = new Map<number, WindowHost>();
   let isQuitting = false;
   const onQuitting = () => {
     isQuitting = true;
@@ -54,8 +69,8 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
     () => app.off("before-quit", onQuitting),
   );
 
-  const optionsOf = (options: WindowOptions): BrowserWindowConstructorOptions => {
-    const { x, y, width, height, minWidth, minHeight, partition, isFrameless, preload, args = [] } = options;
+  const windowOptionsOf = (options: WindowOptions): BaseWindowConstructorOptions => {
+    const { x, y, width, height, minWidth, minHeight, isFrameless } = options;
     return {
       title: "Loft",
       width,
@@ -68,79 +83,60 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       autoHideMenuBar: true,
       // Linux asks each window for one. Elsewhere it is that of the program.
       ...(process.platform === "linux" ? { icon: path.join(import.meta.dirname, "icon-512.png") } : {}),
-      webPreferences: {
-        ...CLOSED_IN,
-        partition,
-        additionalArguments: [...args],
-        ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
-      },
     };
   };
 
-  const handleOf = (window: BrowserWindow, answerMenu: (chosen: ShellChosen) => void): OpenWindow => {
-    /** Who has a handle may not have heard yet that the window is gone. */
-    const whileOpen = (act: () => void) =>
-      Effect.sync(() => {
-        if (!window.isDestroyed()) {
-          act();
-        }
-      });
-    const { webContents } = window;
-    return {
-      contents: webContents.id,
-      address: Effect.sync(() => webContents.getURL()),
-      place: Effect.sync(() => ({ ...window.getNormalBounds(), isMaximized: window.isMaximized() })),
-      load: (address) =>
-        whileOpen(() => {
-          run(load(webContents, address));
-        }),
-      reload: whileOpen(() => {
-        run(reload(webContents));
-      }),
-      tell: ({ name, encode }, message) =>
-        whileOpen(() => {
-          webContents.send(name, encode(message));
-        }),
-      maximize: whileOpen(() => window.maximize()),
-      isPutAway: Effect.sync(() => !window.isDestroyed() && !window.isVisible() && !window.isMinimized()),
-      bringUp: whileOpen(() => {
-        if (window.isMinimized()) {
-          window.restore();
-        }
-        window.show();
-        window.focus();
-      }),
-      chooseFolder: Effect.suspend(() =>
-        window.isDestroyed()
-          ? Effect.succeed(null)
-          : Effect.map(
-              Effect.promise(() =>
-                dialog.showOpenDialog(window, {
-                  properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
-                  buttonLabel: "Choose",
-                }),
-              ),
-              ({ filePaths: [folder] }) => folder ?? null,
-            ),
-      ),
-      answerMenu: (chosen) =>
-        whileOpen(() => {
-          answerMenu(chosen);
-        }),
-      close: whileOpen(() => {
-        going.add(window);
-        window.close();
-      }),
-    };
-  };
+  const webPreferencesOf = ({ partition, preload, args = [] }: WindowOptions): WebPreferences => ({
+    ...CLOSED_IN,
+    partition,
+    additionalArguments: [...args],
+    ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
+  });
 
   return ElectronWindow.of({
     screens: Effect.sync(() => screen.getAllDisplays().map(({ workArea }) => workArea)),
     open: Effect.fnUntraced(function* (options) {
-      const { isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
-      const own = yield* Scope.fork(all);
-      const window = new BrowserWindow(optionsOf(options));
-      const { webContents } = window;
+      const { reuse, isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
+      const existing = reuse === undefined ? undefined : hosts.get(reuse.contents);
+      const reused =
+        existing !== undefined && !existing.window.isDestroyed() && existing.isFrameless === isFrameless
+          ? existing
+          : undefined;
+
+      let host: WindowHost;
+      if (reused !== undefined) {
+        host = reused;
+      } else {
+        const own = yield* Scope.fork(all);
+        const window = new BaseWindow(windowOptionsOf(options));
+        host = { window, isFrameless, own, active: undefined };
+        window.on("closed", () => {
+          const last = host.active;
+          host.active = undefined;
+          if (last !== undefined) {
+            hosts.delete(last.view.webContents.id);
+            last.onClosed();
+          }
+          run(Scope.close(host.own, Exit.void));
+        });
+        if (isFrameless) {
+          yield* Scope.provide(followMode(window), own);
+        }
+      }
+
+      const { window } = host;
+      const view = new WebContentsView({ webPreferences: webPreferencesOf(options) });
+      view.setBackgroundColor(ground());
+      const { webContents } = view;
+      let isDetached = false;
+
+      const whileActive = (act: () => void) =>
+        Effect.sync(() => {
+          if (!isDetached && !window.isDestroyed() && !webContents.isDestroyed()) {
+            act();
+          }
+        });
+
       const answerMenu = showContextMenus(webContents, {
         run,
         areDrawn: () => drawsMenus?.() === true,
@@ -148,13 +144,69 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           tell(WindowEvent.MenuWanted({ menu }));
         },
       });
-      const handle = handleOf(window, answerMenu);
-      const tell = (event: WindowEvent) => {
-        run(hear(event, handle));
+
+      const handle: OpenWindow = {
+        contents: webContents.id,
+        address: Effect.sync(() => (webContents.isDestroyed() ? "" : webContents.getURL())),
+        place: Effect.sync(() =>
+          window.isDestroyed()
+            ? { x: 0, y: 0, width: 0, height: 0, isMaximized: false }
+            : { ...window.getNormalBounds(), isMaximized: window.isMaximized() },
+        ),
+        load: (address) =>
+          whileActive(() => {
+            run(load(webContents, address));
+          }),
+        reload: whileActive(() => {
+          run(reload(webContents));
+        }),
+        tell: ({ name, encode }, message) =>
+          whileActive(() => {
+            webContents.send(name, encode(message));
+          }),
+        maximize: whileActive(() => {
+          window.maximize();
+        }),
+        isPutAway: Effect.sync(
+          () => !isDetached && !window.isDestroyed() && !window.isVisible() && !window.isMinimized(),
+        ),
+        bringUp: whileActive(() => {
+          if (window.isMinimized()) {
+            window.restore();
+          }
+          window.show();
+          window.focus();
+        }),
+        chooseFolder: Effect.suspend(() =>
+          isDetached || window.isDestroyed()
+            ? Effect.succeed(null)
+            : Effect.map(
+                Effect.promise(() =>
+                  dialog.showOpenDialog(window, {
+                    properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
+                    buttonLabel: "Choose",
+                  }),
+                ),
+                ({ filePaths: [folder] }) => folder ?? null,
+              ),
+        ),
+        answerMenu: (chosen: ShellChosen) =>
+          whileActive(() => {
+            answerMenu(chosen);
+          }),
+        close: whileActive(() => {
+          going.add(window);
+          window.close();
+        }),
       };
 
-      // What listens to a window or its contents is gone with them; the rest is of its scope.
-      window.on("close", (event) => {
+      const tell = (event: WindowEvent) => {
+        if (!isDetached) {
+          run(hear(event, handle));
+        }
+      };
+
+      const onClose = (event: Electron.Event) => {
         if (!isQuitting && !going.has(window) && isOnlyHidden?.() === true) {
           event.preventDefault();
           window.hide();
@@ -162,19 +214,31 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         }
         going.add(window);
         tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
-      });
-      window.on("closed", () => {
-        run(Effect.andThen(hear(WindowEvent.Closed(), handle), Scope.close(own, Exit.void)));
-      });
+      };
       // Only a Mac tells, and calls it by where the page comes from. Buttons of a mouse are Chromium's own.
-      window.on("swipe", (_event, direction) => {
+      const onSwipe = (_event: Electron.Event, direction: string) => {
         const { navigationHistory } = webContents;
         if (direction === "left" && navigationHistory.canGoBack()) {
           navigationHistory.goBack();
         } else if (direction === "right" && navigationHistory.canGoForward()) {
           navigationHistory.goForward();
         }
-      });
+      };
+      window.on("close", onClose);
+      window.on("swipe", onSwipe);
+
+      const detach = () => {
+        isDetached = true;
+        hosts.delete(webContents.id);
+        if (!window.isDestroyed()) {
+          window.off("close", onClose);
+          window.off("swipe", onSwipe);
+        }
+      };
+      const onClosed = () => {
+        run(hear(WindowEvent.Closed(), handle));
+      };
+
       webContents.setWindowOpenHandler(({ url }) => {
         tell(WindowEvent.Asked({ address: url }));
         return { action: "deny" };
@@ -213,13 +277,26 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         }
       });
       webContents.on("render-process-gone", (_event, details) => {
-        if (isCrash(details) && !isQuitting && !going.has(window)) {
+        if (!isDetached && isCrash(details) && !isQuitting && !going.has(window)) {
           tell(WindowEvent.Died({ address: webContents.getURL() }));
         }
       });
       if (isFrameless) {
-        openMenuWithAlt(window);
-        yield* Scope.provide(followMode(window), own);
+        openMenuWithAlt(window, webContents);
+      }
+
+      const previous = host.active;
+      if (previous !== undefined) {
+        previous.detach();
+      }
+      host.active = { view, detach, onClosed };
+      hosts.set(webContents.id, host);
+      window.setContentView(view);
+      if (previous !== undefined) {
+        if (!previous.view.webContents.isDestroyed()) {
+          previous.view.webContents.close();
+        }
+        previous.onClosed();
       }
       return handle;
     }),

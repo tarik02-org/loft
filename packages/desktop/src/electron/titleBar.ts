@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { nativeTheme } from "electron";
-import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
+import type { BaseWindow, BaseWindowConstructorOptions } from "electron";
 
 import { during } from "./running.ts";
 
@@ -17,7 +17,7 @@ const buttons = () => ({
 });
 
 /** A window that the page fills to its edges, with the buttons of the system over it. */
-export const withoutFrame = (): BrowserWindowConstructorOptions => ({
+export const withoutFrame = (): BaseWindowConstructorOptions => ({
   titleBarStyle: "hidden",
   titleBarOverlay: process.platform === "darwin" ? { height: HEIGHT } : buttons(),
   // As far from the side as from the top. The page begins as far after them again.
@@ -25,7 +25,7 @@ export const withoutFrame = (): BrowserWindowConstructorOptions => ({
 });
 
 /** Has the buttons go by the mode that is on, until the scope closes. A Mac does so by itself. */
-export const followMode = (window: BrowserWindow) => {
+export const followMode = (window: BaseWindow) => {
   const wear = () => {
     window.setTitleBarOverlay(buttons());
   };

@@ -28,10 +28,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const noted: Array<string> = [];
   const note = (what: string) => Effect.sync(() => void noted.push(what));
   const windows: Array<{
+    readonly osWindow: number;
     readonly options: WindowOptions;
     readonly window: OpenWindow;
     readonly loaded: Array<string>;
   }> = [];
+  let osWindowsOpened = 0;
   const listeners = new Map<string, (said: string, sender: Sender) => Effect.Effect<string>>();
   /** The windows that the person has closed while their pages go on, by their contents. */
   const putAway = new Set<number>();
@@ -80,6 +82,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const open = (options: WindowOptions) =>
     Effect.gen(function* () {
       const loaded: Array<string> = [];
+      const reusedIndex =
+        options.reuse === undefined
+          ? -1
+          : windows.findIndex((one) => one.window === options.reuse && one.options.isFrameless === options.isFrameless);
+      const reused = reusedIndex === -1 ? undefined : windows[reusedIndex];
+      const osWindow = reused === undefined ? (osWindowsOpened += 1) : reused.osWindow;
       const close = Effect.suspend((): Effect.Effect<void> => {
         const index = windows.findIndex((one) => one.window === window);
         if (index === -1) {
@@ -115,8 +123,13 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
         answerMenu: (chosen) => note(`chose ${JSON.stringify(chosen)}`),
         close,
       };
-      windows.push({ options, window, loaded });
-      return yield* Effect.succeed(window);
+      if (reused !== undefined) {
+        windows.splice(reusedIndex, 1, { osWindow, options, window, loaded });
+        yield* reused.options.hear(WindowEvent.Closed(), reused.window);
+      } else {
+        windows.push({ osWindow, options, window, loaded });
+      }
+      return window;
     });
   let made = 0;
 
@@ -251,6 +264,7 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
     local,
     noted,
     windows,
+    osWindowsOpened: () => osWindowsOpened,
     notifications,
     putAway,
     /** What pressing the sign without a window does, while it is there. */

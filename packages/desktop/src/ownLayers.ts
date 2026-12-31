@@ -13,7 +13,14 @@ import { ServersLive } from "./ServersLive.ts";
 
 /** The shell's own part, which has Electron only through its services: tests put others in their place. */
 export const OwnLive = AppsLive.pipe(
-  Layer.provideMerge(Layer.mergeAll(LicensesPageLive, LocalServerLive, NoticesLive, OwnPageLive, ThisComputerLive)),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      LicensesPageLive,
+      OwnPageLive.pipe(Layer.provideMerge(LocalServerLive)),
+      NoticesLive,
+      ThisComputerLive,
+    ),
+  ),
   Layer.provideMerge(ServersLive),
   Layer.provideMerge(KeptStoreLive),
   Layer.provideMerge(CrashLogLive),

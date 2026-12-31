@@ -23,6 +23,9 @@ const HOME = Server.make("https://loft.example.com");
 const NAS = Server.make("http://nas:4400");
 const NOTHING = {
   servers: [],
+  pinnedServers: [],
+  lastUsed: [],
+  askOnLaunch: true,
   mode: "dark",
   frameless: [],
   pins: [],

@@ -19,6 +19,10 @@ export const COMPUTER = "loft/computer";
 export const HEEDS_MENUS = "loft/heeds-menus";
 export const MENU = "loft/menu";
 
+/** Whether an app wants to hear of the desktop shell's saved servers and local server status. */
+export const HEEDS_DESKTOP = "loft/heeds-desktop";
+export const DESKTOP = "loft/desktop";
+
 /** Whether a page keeps clear of the buttons of its window, which its preload finds out. */
 export const KEEPS_CLEAR = "loft/keeps-clear";
 
