@@ -59,6 +59,7 @@ it("says in words what a project has from its settings", () => {
     const { title, value: text } = describeFact(decodeFact({ setting, name, value, source }), names);
     return `${title}: ${text}`;
   };
+  expect(said("settleDoneAfterHours", 72)).toBe("Settle after the work is done: 3 days");
   expect([
     said("instructions", "Use pnpm."),
     said("model", "demo/echo"),

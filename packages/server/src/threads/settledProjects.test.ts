@@ -1,3 +1,5 @@
+import { Settings } from "@loft/domain/Settings";
+import * as Schema from "effect/Schema";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
 import { DAY } from "@loft/domain/settling";
@@ -151,4 +153,12 @@ it("goes by what threads have come to themselves: one that settled holds nothing
   expect(settledOf(closed(NOW - 2 * HOUR))).toEqual([whole]);
   expect(settledOf(closed(NOW - 1))).toEqual([]);
   expect(settledOf([...closed(NOW - 2 * HOUR), threadIn(whole)])).toEqual([]);
+});
+
+it("waits five minutes from the last word even if the merge was earlier", () => {
+  const settings = Schema.decodeSync(Settings)({ settleDoneAfterHours: 5 / 60 });
+  const at = NOW - 5 * 60_000;
+  const after = (updatedAt: number) => settled({ settings, threads: [threadIn(part, { updatedAt })] });
+  expect(after(at + 1)).toEqual([]);
+  expect(after(at)).toEqual([whole, part]);
 });

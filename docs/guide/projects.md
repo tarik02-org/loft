@@ -61,7 +61,7 @@ It also comes back with a message from you, a chat or another agent, an answer, 
 
 A project also settles by itself:
 
-- **When its work is done:** once all its pull requests are merged or closed, and nothing else happens there for an hour. Choose **At once**, **After an hour**, **After a day** or **Never**.
+- **When its work is done:** once all its pull requests are merged or closed, and nothing else happens there for an hour. To change the wait, choose **Custom…** and enter minutes, hours or days. You can also choose **At once** or **Never**.
 - **After 7 days** without anything new. A project that never had a thread or another project in it stays, and so does one with an automation that is on: it only settles when you settle it.
 
 Change both in **Settings → General**, for a zone, or for one project. They also count for its threads and for all projects inside it.

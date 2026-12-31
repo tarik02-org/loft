@@ -1,9 +1,9 @@
 import { ModelId } from "@loft/domain/Model";
 import { ProfileId } from "@loft/domain/Profile";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { allowsModel, layerOfThread, layersOf, modelOption, resolve, wakeLimitsIn } from "./Settings.ts";
-import type { Settings } from "./Settings.ts";
+import { Settings, allowsModel, layerOfThread, layersOf, modelOption, resolve, wakeLimitsIn } from "./Settings.ts";
 
 const place = (name: string, settings: Settings) => ({ id: name.toLowerCase(), name, settings });
 const all = { model: ModelId.make("cpa/opus"), effort: "high", instructions: "Answer in Ukrainian." } as const;
@@ -63,4 +63,10 @@ it("asks a thread last, for as long as it says something", () => {
   expect(wakeLimitsIn(at(5000))).toEqual({ perMinute: 3, perHour: 30 });
   expect(wakeLimitsIn(at(0, { id: "o", title: "Other" }))).toEqual({ perMinute: 3, perHour: 30 });
   expect(wakeLimitsIn(resolve([]))).toEqual({ perMinute: 10, perHour: 120 });
+});
+
+it("accepts waits in whole minutes without changing stored hours", () => {
+  const accepts = (hours: number) => Schema.is(Settings)({ settleDoneAfterHours: hours });
+  expect([0, 1, 24, 3 / 60, 5 / 60, 31 / 60, 365 * 24].every(accepts)).toBe(true);
+  expect([-1, 0.001, 366 * 24].some(accepts)).toBe(false);
 });
