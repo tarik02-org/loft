@@ -3,6 +3,7 @@ import { isThere, makesSense, MANY_NAMES, takenBy } from "@loft/client/equipment
 import type { Chosen, ManyTo } from "@loft/client/equipment/manySandboxes";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
 import { useStopMany } from "@loft/client/queries/machines";
+import { ListActions } from "@loft/plugin/kit/ListSelection";
 import { Button } from "@loft/ui/button";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import {
@@ -42,12 +43,10 @@ export function ManyBar({ shown, chosen, onAll, onNone, onDo }: ManyBarProps) {
     return null;
   }
   return (
-    <div className="sticky bottom-4 z-10 mt-auto pt-4 max-md:bottom-[max(var(--safe-bottom,0px),--spacing(3))]">
-      <div className="glass divide-y rounded-xl border border-edge bg-popover/(--glass-opacity) text-sm shadow-lg">
-        {queued.length > 0 && <Waiting queued={queued} />}
-        {chosen.length > 0 && <Doings chosen={chosen} count={shown.length} onAll={onAll} onNone={onNone} onDo={onDo} />}
-      </div>
-    </div>
+    <ListActions>
+      {queued.length > 0 && <Waiting queued={queued} />}
+      {chosen.length > 0 && <Doings chosen={chosen} count={shown.length} onAll={onAll} onNone={onNone} onDo={onDo} />}
+    </ListActions>
   );
 }
 
