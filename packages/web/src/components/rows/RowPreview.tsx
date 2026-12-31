@@ -1,6 +1,8 @@
 import { cn } from "@loft/ui/utils";
 import { GitPullRequestIcon, BotIcon } from "lucide-react";
+
 import { Marker } from "#/components/sidebar/marks.tsx";
+
 import { Places } from "./Equipment.tsx";
 import { RowContent } from "./RowContent.tsx";
 import type { Layout, Surface } from "./layout.ts";
@@ -8,6 +10,7 @@ import type { Layout, Surface } from "./layout.ts";
 export function RowPreview({ layout, surface }: { readonly layout: Layout; readonly surface: Surface }) {
   const common = { layout, surface };
   const model = <BotIcon className="size-3.5 shrink-0" />;
+
   return (
     <div
       className={cn(
@@ -36,6 +39,7 @@ export function RowPreview({ layout, surface }: { readonly layout: Layout; reado
           zone="Work"
         />
       </div>
+
       <div>
         <RowContent
           {...common}
@@ -48,6 +52,7 @@ export function RowPreview({ layout, surface }: { readonly layout: Layout; reado
           zone="Work"
         />
       </div>
+
       <div>
         <RowContent
           {...common}

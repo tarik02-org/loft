@@ -1,16 +1,24 @@
-import { BranchContent } from "#/components/rows/BranchContent.tsx";
+import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
+import { useFolds } from "@loft/client/finding/folds";
+import { useProjectChanges } from "@loft/client/finding/projectChanges";
+import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
 import { ofDone, ofProject } from "@loft/client/projects/homes";
+import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
+import { isPressing as asksForLook } from "@loft/client/projects/standing";
+import type { Stand } from "@loft/client/projects/standing";
+import { everyBranch, isAt, isEmpty, isUnfolded } from "@loft/client/projects/threadList";
+import type { Branch } from "@loft/client/projects/threadList";
 import type { ProjectId } from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
+import { ButtonDot } from "@loft/ui/ButtonDot";
 import { ContextMenu } from "@loft/ui/ContextMenu";
-import { slides } from "@loft/ui/Slides";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
-import { ButtonDot } from "@loft/ui/ButtonDot";
+import { slides } from "@loft/ui/Slides";
 import { Tip } from "@loft/ui/Tip";
-import { carded } from "@loft/ui/carded";
 import { Button } from "@loft/ui/button";
+import { carded } from "@loft/ui/carded";
 import { useUnsaved } from "@loft/ui/unsaved";
 import { cn } from "@loft/ui/utils";
 import { Link, useParams } from "@tanstack/react-router";
@@ -19,20 +27,12 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
 
-import { useFolds } from "@loft/client/finding/folds";
-import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
-import { indented, ROW } from "#/components/sidebar/rowLook.ts";
-import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
-import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import { ICONS, useProjectMenu } from "#/components/projects/menus.ts";
-import { useProjectChanges } from "@loft/client/finding/projectChanges";
+import { BranchContent } from "#/components/rows/BranchContent.tsx";
+import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { DraggableEntry, UnderEntry } from "#/components/sidebar/SidebarDrag.tsx";
 import { Sign } from "#/components/sidebar/marks.tsx";
-import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isPressing as asksForLook } from "@loft/client/projects/standing";
-import type { Stand } from "@loft/client/projects/standing";
-import { everyBranch, isAt, isEmpty, isUnfolded } from "@loft/client/projects/threadList";
-import type { Branch } from "@loft/client/projects/threadList";
+import { indented, ROW } from "#/components/sidebar/rowLook.ts";
 
 interface FoldButtonProps {
   /** What it is known by as it goes to another place: `homes.ts`. */
@@ -146,6 +146,7 @@ function Row({
         </Tip>
       )}
       {renaming === undefined && fold}
+
       <div
         className={cn(
           "absolute top-1 end-1 flex items-center rounded-(--control-radius) bg-sidebar-row-hover opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100",
@@ -182,6 +183,7 @@ function NameField({ title, level, renaming: { label, isOffered, onDone } }: Nam
     discard: () => undefined,
     isLostWithPage: true,
   });
+
   return (
     <input
       autoFocus={!isOffered}
@@ -215,6 +217,7 @@ function useRenaming(id: ProjectId, save: (typed: string) => void) {
   const [isRenaming, setIsRenaming] = useState(false);
   const { threadId } = useParams({ strict: false });
   const isAsked = useStore(namingNow, (asked) => asked.id === id && asked.at === threadId);
+
   const renaming: RowProps["renaming"] =
     isRenaming || isAsked
       ? {
@@ -231,6 +234,7 @@ function useRenaming(id: ProjectId, save: (typed: string) => void) {
           },
         }
       : undefined;
+
   return {
     renaming,
     rename: () => {
@@ -254,28 +258,35 @@ interface BranchRowsProps {
 export function BranchRows({ branch, level = 1, now, isApart = false, isSnoozed = false }: BranchRowsProps) {
   const { project, children, done, ending } = branch;
   const { id } = project;
+
   const { threadId, projectId } = useParams({ strict: false });
   const draftHere = useDraftHere();
   const at = draftHere === undefined ? { threadId, projectId } : { projectId };
   const drafts = useThreadDrafts(({ at: place, isBeside }) => !isBeside && place === id, draftHere);
+
   const [folds, setFolds] = useFolds();
   const [showsDone, setShowsDone] = useState(false);
+
   const renameRow = useRenameRow();
   const { rename, renaming } = useRenaming(id, (typed) => {
     renameRow(branch, typed);
   });
   const entries = useProjectMenu(branch, { onRename: rename });
+
   const canFold = children.length + done.length > 0;
   const isOpen = canFold && isUnfolded(folds, project, level);
   const fold = (next: boolean) => {
     setFolds((current) => ({ ...current, [id]: next }));
   };
+
   const lead = leadOfRow(branch, at);
   const alone = aloneIn(branch);
   const name = nameOf(branch);
   const own = standIn(branch, at, now);
   const below = isOpen ? undefined : standAmong(children, at, now);
+
   const draw = (one: Branch) => <BranchRows key={one.project.id} branch={one} level={level + 1} now={now} />;
+
   return (
     <div>
       <DraggableEntry
@@ -368,6 +379,7 @@ function RowAction({ branch, isSnoozed }: Pick<BranchRowsProps, "branch" | "isSn
   const name = nameOf(branch);
   const SettleIcon = ICONS[settle.sign];
   const KeepIcon = ICONS.reopen;
+
   return isSnoozed ? (
     <Button size="icon-xs" variant="ghost-muted" aria-label={`Wake ${name}`} title="Wake now" onClick={wake}>
       <AlarmClockOffIcon />

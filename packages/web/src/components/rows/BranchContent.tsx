@@ -7,8 +7,10 @@ import type { Branch } from "@loft/client/projects/threadList";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { wakeTime } from "@loft/utils/wallClock";
-import { Sign } from "#/components/sidebar/marks.tsx";
+
 import { NextWords } from "#/components/sidebar/EndingWords.tsx";
+import { Sign } from "#/components/sidebar/marks.tsx";
+
 import { detailsOf } from "./Equipment.tsx";
 import { RowContent } from "./RowContent.tsx";
 import { itemId, useRowLayout } from "./layout.ts";
@@ -28,10 +30,12 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
   const { project, threads, subagents, updatedAt, within, settledBecause, ending, isTold } = branch;
   const thread = aloneIn(branch);
   const shown = useIsUnsure() ? whileUnsure(stand) : stand;
+
   const words = cn("min-w-0 truncate text-faint-foreground", surface === "desktop" ? "text-xs" : "text-sm");
   const outcome = (
     <>
       {isApart && within.length > 0 && <span className="min-w-0 shrink-[1000000] truncate">{pathOf(within)}</span>}
+
       {settledBecause !== undefined ? (
         <span className={cn(words, "group-has-data-tells-outcome/details:hidden")}>{settledBecause}</span>
       ) : (
@@ -43,6 +47,7 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
           </span>
         )
       )}
+
       {surface === "mobile" && shown !== undefined && shown.state !== "working" && shown.state !== "finished" && (
         <span
           className={cn(
@@ -57,6 +62,7 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
       )}
     </>
   );
+
   return (
     <RowContent
       surface={surface}

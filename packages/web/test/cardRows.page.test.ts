@@ -1,5 +1,6 @@
 import { PHONE, sizePage } from "./page.ts";
 import { openApp } from "./app.ts";
+
 import { it, expect } from "vite-plus/test";
 
 const link = (where: string) =>
@@ -27,9 +28,11 @@ it("draws the same row with the saved desktop and phone layouts in turn", async 
       },
     ]);
   });
+
   await app.open("tides");
   await app.until("the desktop row", () => link("nav") !== undefined);
   expect(link("nav")?.textContent).toMatch(/^.+tides$/);
+
   sizePage(PHONE);
   await app.touch("Back");
   await app.until("the phone row", () => link("section") !== undefined);

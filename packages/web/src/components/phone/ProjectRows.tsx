@@ -1,24 +1,24 @@
-import { BranchContent } from "#/components/rows/BranchContent.tsx";
+import type { BegunThread } from "@loft/client/drafts/threadDrafts";
+import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
+import { useFolds } from "@loft/client/finding/folds";
 import { ofDone, ofProject } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
 import { isPressing } from "@loft/client/projects/standing";
 import { isEmpty, isUnfolded } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
-import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
-import type { BegunThread } from "@loft/client/drafts/threadDrafts";
+import { ButtonDot } from "@loft/ui/ButtonDot";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
-import { ButtonDot } from "@loft/ui/ButtonDot";
 import { slides } from "@loft/ui/Slides";
 import { Spinner } from "@loft/ui/spinner";
 import { SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cardOfProject, cardOfThread } from "#/components/cards/PhoneCard.tsx";
-import { useDoings } from "#/components/phone/useDoings.ts";
 import { PhoneRow, ShortRow, toThread } from "#/components/phone/ThreadRow.tsx";
+import { useDoings } from "#/components/phone/useDoings.ts";
+import { BranchContent } from "#/components/rows/BranchContent.tsx";
 import { useDraftRow } from "#/components/sidebar/DraftRows.tsx";
-import { useFolds } from "@loft/client/finding/folds";
 
 /** What unfolds, with how many there are in it. */
 export function FoldRow({
@@ -54,6 +54,7 @@ export function FoldRow({
 
 export function PhoneDraftRow({ draft }: { readonly draft: BegunThread }) {
   const { title, link, entries } = useDraftRow(draft);
+
   return (
     <PhoneRow name={`draft:${draft.id}`} title={title} to={{ ...link, search: { draft: draft.id } }} entries={entries}>
       <ShortRow
@@ -89,21 +90,26 @@ export function BranchRows({
 }: BranchRowsProps) {
   const { project, children, done } = branch;
   const { id } = project;
+
   const [folds, setFolds] = useFolds();
   const [showsDone, setShowsDone] = useState(false);
   const { entries, quick, swipe } = useDoings(branch, now);
   const drafts = useThreadDrafts(({ at, isBeside }) => !isBeside && at === id);
+
   const canFold = children.length + done.length > 0;
   const isOpen = canFold && isUnfolded(folds, project, level);
+
   const lead = leadOfRow(branch, {});
   const alone = aloneIn(branch);
   const name = nameOf(branch);
   const own = standIn(branch, {}, now);
   const below = isOpen ? undefined : standAmong(children, {}, now);
+
   const draw = (one: Branch) => (
     <BranchRows key={one.project.id} branch={one} now={now} level={level + 1} above={above} />
   );
   const isAbove = alone !== undefined && above.has(alone.id) && !canFold;
+
   return (
     <>
       {!isAbove && (
@@ -154,6 +160,7 @@ export function BranchRows({
           />
         </PhoneRow>
       )}
+
       <Fold open={canFold ? isOpen : drafts.length > 0}>
         <div className="ms-4 border-s border-edge ps-1">
           {children.map(draw)}

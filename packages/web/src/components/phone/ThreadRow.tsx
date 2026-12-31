@@ -1,10 +1,7 @@
-import { useOfProjects } from "@loft/client/queries/lists";
-import { detailsOf } from "#/components/rows/Equipment.tsx";
-import { RowContent } from "#/components/rows/RowContent.tsx";
-import { useRowLayout } from "#/components/rows/layout.ts";
 import { usePluginActions } from "@loft/client/plugins/plugins";
 import { sinceWhen } from "@loft/client/projects/waiting";
 import type { Waiting } from "@loft/client/projects/waiting";
+import { useOfProjects } from "@loft/client/queries/lists";
 import { asked } from "@loft/client/requests/requests";
 import type { Ask } from "@loft/domain/Request";
 import type { Thread } from "@loft/domain/Thread";
@@ -19,6 +16,9 @@ import { cardOfThread } from "#/components/cards/PhoneCard.tsx";
 import { Holding } from "#/components/phone/Holding.tsx";
 import { SwipeRow } from "#/components/phone/SwipeRow.tsx";
 import { useThreadMenu } from "#/components/projects/menus.ts";
+import { detailsOf } from "#/components/rows/Equipment.tsx";
+import { RowContent } from "#/components/rows/RowContent.tsx";
+import { useRowLayout } from "#/components/rows/layout.ts";
 import { Marker } from "#/components/sidebar/marks.tsx";
 
 interface PhoneRowProps {
@@ -62,6 +62,7 @@ export function PhoneRow({
       {children}
     </Link>
   );
+
   return (
     <Holding name={name} title={title} entries={entries} quick={quick} card={card}>
       {(open) =>
@@ -96,6 +97,7 @@ export function ShortRow({
 }) {
   const [layout] = useRowLayout("mobile");
   const project = useOfProjects((projects) => projects.find((one) => one.id === thread?.projectId));
+
   return (
     <RowContent
       surface="mobile"
@@ -118,6 +120,7 @@ const askedFirst = (ask: Ask) => (ask._tag === "Questions" ? ask.questions[0]?.q
 export function WaitingRow({ waiting, now }: { readonly waiting: Waiting; readonly now: number }) {
   const { thread, request } = waiting;
   const actions = usePluginActions();
+
   return (
     <PhoneRow
       name={`waiting:${thread.id}`}

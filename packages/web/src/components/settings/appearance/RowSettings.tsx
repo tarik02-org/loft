@@ -26,12 +26,15 @@ const SURFACES = [
   { id: "desktop", name: "Desktop sidebar" },
   { id: "mobile", name: "Mobile home" },
 ] as const;
+
 const LOOKS = [
   ["compact", "Compact"],
   ["balanced", "Balanced"],
   ["rich", "Rich card"],
 ] as const;
+
 const LINES = { top: "Top", middle: "Middle", bottom: "Bottom", hidden: "Hidden" };
+
 const LABELS = {
   title: "Title",
   status: "Status",
@@ -45,6 +48,7 @@ const LABELS = {
   zone: "Zone",
   spacer: "Spacer",
 };
+
 const FORMS = {
   title: [
     { id: "title:truncate", name: "Truncate" },
@@ -55,6 +59,7 @@ const FORMS = {
     { id: "environment:compact", name: "Compact" },
   ],
 } as const;
+
 const matches = (one: Layout, other: Layout) =>
   one.keep === other.keep && LANES.every((lane) => one[lane].join() === other[lane].join());
 
@@ -63,6 +68,7 @@ export function RowSettings() {
   const [surface, setSurface] = useState<Surface>(isPhone ? "mobile" : "desktop");
   const [layout, change] = useRowLayout(surface);
   const keepId = useId();
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,6 +79,7 @@ export function RowSettings() {
           onChange={setSurface}
           className="pointer-coarse:*:h-9"
         />
+
         <div role="group" aria-label="Row layout" className="flex gap-1">
           {LOOKS.map(([id, name]) => (
             <Button
@@ -90,6 +97,7 @@ export function RowSettings() {
           ))}
         </div>
       </div>
+
       <div
         className="grid grid-cols-[minmax(0,1fr)] justify-items-center rounded-lg border border-edge bg-muted/40 py-2"
         role="group"
@@ -97,7 +105,9 @@ export function RowSettings() {
       >
         <RowPreview layout={layout} surface={surface} />
       </div>
+
       <Editor key={surface} layout={layout} change={change} />
+
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs text-muted-foreground">
         <label htmlFor={keepId} className="flex cursor-pointer items-center gap-2">
           <Switch
@@ -110,6 +120,7 @@ export function RowSettings() {
           />{" "}
           Keep empty lines
         </label>
+
         <Button
           size="xs"
           variant="ghost-muted"
@@ -140,6 +151,7 @@ interface Field {
 
 function Editor({ layout, change }: EditorProps) {
   const [held, setHeld] = useState<{ readonly field: Field; readonly to: Lane; readonly position: number }>();
+
   // Positions at the start of the drag tell even two spacers on one line apart.
   const fields = LANES.flatMap((lane) =>
     layout[lane].map((token, index) => ({
@@ -149,26 +161,33 @@ function Editor({ layout, change }: EditorProps) {
       id: token === "spacer" ? `${lane}:${index}` : itemId(token),
     })),
   );
+
   const lineOf = (lane: Lane) => fields.filter((field) => field.lane === lane && field.id !== held?.field.id);
   const hasRoom = fields.filter((field) => field.token === "spacer").length < 6;
+
   return (
     <div className="grid gap-1.5">
       <DragBetween
         onOver={(id, place) => {
           const field = fields.find((one) => one.id === id);
+
           if (field === undefined) {
             return;
           }
+
           if (place === undefined) {
             setHeld({ field, to: field.lane, position: field.index });
             return;
           }
+
           for (const to of LANES) {
             const line = lineOf(to);
+
             if (place === to) {
               setHeld({ field, to, position: line.length });
               return;
             }
+
             const position = line.findIndex((one) => place === `before:${one.id}` || place === `after:${one.id}`);
             if (position !== -1) {
               setHeld({ field, to, position: place.startsWith("after:") ? position + 1 : position });
@@ -180,11 +199,13 @@ function Editor({ layout, change }: EditorProps) {
           if (dropped && held !== undefined) {
             change(move(layout, held.field.lane, held.field.index, held.to, held.position));
           }
+
           setHeld(undefined);
         }}
       >
         {LANES.map((lane) => {
           const line = lineOf(lane);
+
           return (
             <Line
               key={lane}
@@ -212,6 +233,7 @@ interface LineProps extends EditorProps {
 function Line({ lane, isOver, fields, layout, change, hasRoom }: LineProps) {
   const drop = useDropPlace(lane);
   const label = LINES[lane];
+
   return (
     <div
       ref={drop}
@@ -224,11 +246,13 @@ function Line({ lane, isOver, fields, layout, change, hasRoom }: LineProps) {
       )}
     >
       <span className="w-12 shrink-0 font-medium text-muted-foreground">{label}</span>
+
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {fields.map((field) => (
           <Chip key={field.id} field={field} layout={layout} change={change} />
         ))}
       </div>
+
       {lane !== "hidden" && (
         <Button
           size="xs"
@@ -253,17 +277,21 @@ function Chip({ field: { id, token, lane, index }, layout, change }: EditorProps
   const { setItem, listeners, style } = useDraggedBetween(id);
   const before = useDropPlace(`before:${id}`);
   const after = useDropPlace(`after:${id}`);
+
   const kind = itemId(token);
   const label = LABELS[kind];
   const forms = kind === "title" || kind === "environment" ? FORMS[kind] : undefined;
+
   const save = (next: Layout) => {
     setOpen(false);
     change(next);
   };
+
   return (
     <div ref={setItem} style={style} className="relative">
       <span ref={before} className="pointer-events-none absolute -inset-y-0.5 -start-1 end-1/2" />
       <span ref={after} className="pointer-events-none absolute -inset-y-0.5 start-1/2 -end-1" />
+
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           {...listeners}
@@ -286,6 +314,7 @@ function Chip({ field: { id, token, lane, index }, layout, change }: EditorProps
           )}
           <ChevronDownIcon aria-hidden className="size-3" />
         </PopoverTrigger>
+
         <PopoverPopup padding="compact" aria-label={label}>
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-3">
@@ -301,6 +330,7 @@ function Chip({ field: { id, token, lane, index }, layout, change }: EditorProps
                 />
               )}
             </div>
+
             <div className="flex gap-1">
               <Button
                 size="sm"
@@ -327,6 +357,7 @@ function Chip({ field: { id, token, lane, index }, layout, change }: EditorProps
                 <ArrowRightIcon />
               </Button>
             </div>
+
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               Move to
               {LANES.filter((one) => one !== lane).map((to) => (
@@ -343,6 +374,7 @@ function Chip({ field: { id, token, lane, index }, layout, change }: EditorProps
                 </Button>
               ))}
             </div>
+
             {kind === "spacer" && (
               <Button
                 size="sm"

@@ -1,12 +1,13 @@
-import { allEnvironmentIds, withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { sizeWords } from "@loft/client/equipment/machines";
+import { allEnvironmentIds, withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { useEnvironments, useMachines, useZones, useModels, useProjects, useThreads } from "@loft/client/queries/lists";
-import type { Project } from "@loft/domain/Project";
 import type { Machine } from "@loft/domain/Machine";
+import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import { MakerMark } from "@loft/ui/MakerMark";
 import { cn } from "@loft/ui/utils";
 import { CpuIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
+
 import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
 
 interface Sandbox extends Pick<Machine["spec"], "cpus" | "memoryMb"> {
@@ -17,10 +18,13 @@ interface Sandbox extends Pick<Machine["spec"], "cpus" | "memoryMb"> {
 function Sizes({ sandboxes, compact }: Pick<PlacesProps, "sandboxes" | "compact">) {
   const all = sandboxes.toSorted((one, other) => other.memoryMb - one.memoryMb || other.cpus - one.cpus);
   const [largest] = all;
+
   if (largest === undefined) {
     return null;
   }
+
   const { cpus, memory } = sizeWords(largest);
+
   return (
     <span
       role="img"
@@ -84,16 +88,20 @@ function Environment({
     thread === undefined
       ? allEnvironmentIds(project, known)
       : withWords(project, wordsOf(thread, known), environments).environmentIds;
+
   const places = environments
     .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
     .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
+
   const names = places.flatMap(({ name, spec }) => (spec === undefined ? [name] : []));
   const sandboxes = places.flatMap(({ name, spec }) => (spec === undefined ? [] : [{ name, ...spec }]));
+
   return <Places names={names} sandboxes={sandboxes} compact={compact} />;
 }
 
 function Model({ thread }: { readonly thread: Thread }) {
   const model = useModels().find(({ id }) => id === thread.model);
+
   return model === undefined ? null : (
     <span role="img" aria-label={model.name} className="flex shrink-0">
       <MakerMark vendor={model.vendor} className="size-3.5" />
@@ -103,6 +111,7 @@ function Model({ thread }: { readonly thread: Thread }) {
 
 function ZoneName({ project }: { readonly project: Project }) {
   const zone = useZones().find(({ id }) => id === project.zoneId);
+
   return zone === undefined ? null : <span className="min-w-0 shrink-[1000] truncate">{zone.name}</span>;
 }
 
