@@ -15,8 +15,8 @@ export function useCiting(threadId: Thread.ThreadId, open: OpenThread, root: Ref
   // The compiler passes over a hook that calls none, and all rows of a conversation are drawn again for new functions.
   "use memo";
   const start = useStart();
-  const selected = (): ReadonlyArray<CitedPart> =>
-    (root.current === null ? [] : selectedTexts(root.current)).map(({ row, element, words, nth }) => ({
+  const selected = (range?: Range): ReadonlyArray<CitedPart> =>
+    (root.current === null ? [] : selectedTexts(root.current, range)).map(({ row, element, words, nth }) => ({
       source: sourceOf(open.view.getState().turns, row, isAnswer(element)),
       selected: { words, nth },
       text: Effect.succeed(words),
