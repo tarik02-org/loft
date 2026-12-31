@@ -228,11 +228,8 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...latest, body: "## New boats", html_url: "https://github.com/boats" },
       ]);
       yield* updates.look;
-      expect(yield* updates.state).toMatchObject({
-        newer: TAG.slice(1),
-        notes: { changes: "## New boats", page: "https://github.com/boats" },
-        problem: null,
-      });
+      expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
+      expect((yield* updates.state).notes).toEqual({ changes: "## New boats", page: "https://github.com/boats" });
       expect(asked).toEqual([NIGHTLY, `${download}/bundle.json`]);
     }).pipe(Effect.scoped),
   );

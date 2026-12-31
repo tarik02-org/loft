@@ -191,13 +191,8 @@ layer(NodeServices.layer)("a plugin that comes along with Loft", (it) => {
       yield* here.plugins.turn(notes.id, false);
       const id = updatableId(PLUGINS, TIDES);
       const shown = Effect.map(here.updates.now, ({ things }) => things.find((one) => one.id === id));
-      expect(yield* shown).toMatchObject({
-        name: "Tides",
-        version: "1.2.0",
-        newer: "1.3.0",
-        notes: { changes: "New tides" },
-        way: { _tag: "Press" },
-      });
+      expect(yield* shown).toMatchObject({ name: "Tides", version: "1.2.0", newer: "1.3.0", way: { _tag: "Press" } });
+      expect((yield* shown)?.notes).toEqual({ changes: "New tides" });
       bringing.working.add(TIDES);
       yield* here.updates.start(id, { isNow: false });
       yield* shown.pipe(waitUntil("it to wait", (one) => one?.doing?._tag === "Waiting"));

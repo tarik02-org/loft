@@ -1,3 +1,4 @@
+import { notesOf, type ReleaseNotes } from "@loft/domain/Updatable";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,10 +8,12 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type { HarnessBuild } from "./HarnessHome.ts";
 import { SetupFailed } from "./Setup.ts";
 
+export type MakerVersion = string | { readonly tag: string; readonly notes: ReleaseNotes | undefined };
+
 /** Where a program's maker has other versions than the one that a plugin was made with. */
 export interface HarnessMaker {
   /** The newest that it has for everybody: numbers with dots between them. */
-  readonly newest: Effect.Effect<string, SetupFailed, HttpClient.HttpClient>;
+  readonly newest: Effect.Effect<MakerVersion, SetupFailed, HttpClient.HttpClient>;
   /** With the checksum that it gives. Nothing if it has none for such a machine, or has that version no more. */
   readonly buildFor: (
     version: string,
@@ -41,6 +44,8 @@ export const askMaker = Effect.fn("askMaker")(function* <A>(
 
 const Release = Schema.Struct({
   tag_name: Schema.String,
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  html_url: Schema.optionalKey(Schema.String),
   assets: Schema.Array(
     Schema.Struct({
       name: Schema.String,
@@ -67,7 +72,9 @@ export const onGitHub = ({
   return {
     newest: Effect.gen(function* () {
       const newest = yield* askMaker(`${releases}/latest`, "GitHub", Release);
-      return newest === undefined ? yield* none : newest.tag_name.replace(/^v/, "");
+      return newest === undefined
+        ? yield* none
+        : { tag: newest.tag_name.replace(/^v/, ""), notes: notesOf(newest.body, newest.html_url) };
     }),
     buildFor: Effect.fnUntraced(function* (version, platform) {
       const release = yield* askMaker(`${releases}/tags/v${version}`, "GitHub", Release);

@@ -231,9 +231,10 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
   Effect.gen(function* () {
     const { add, harnesses, program: tested, says } = yield* begun();
     const asked: Array<string | undefined> = [];
+    const notes = { changes: "New oars" };
     const program: HarnessProgram = {
       ...tested,
-      newest: Effect.succeed("3.0.0"),
+      newest: Effect.succeed({ tag: "3.0.0", notes }),
       look: (place) => {
         asked.push(place.version);
         return tested.look({ ...place, folder: `${place.folder}${place.version ?? ""}` });
@@ -254,7 +255,7 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
         yield* add(OTHER, READY, "/usr/bin/oars");
         expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: undefined }]);
         yield* harnesses.check;
-        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: "3.0.0" }]);
+        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: "3.0.0", notes }]);
 
         // None of these is any use for agents.
         const others: ReadonlyArray<Said> = [

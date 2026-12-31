@@ -82,7 +82,7 @@ export const makeHarnessUpdates = ({
   readonly environments: Effect.Effect<ReadonlyArray<Environment>>;
   readonly changed: Effect.Effect<void>;
 }) => {
-  const newest = new Map<HarnessKindId, string>();
+  const newest = new Map<HarnessKindId, Pick<ProgramRelease, "tag" | "notes">>();
   /** By the name of the harness: what the newest release of its repository calls itself. */
   const released = new Map<string, ProgramRelease>();
   /** Those whose newer one is only tried: nobody asks the one before meanwhile, which would tidy that away. */
@@ -137,8 +137,8 @@ export const makeHarnessUpdates = ({
         }
         const isReleased = one.repository !== null && one.chosen !== null;
         const version = isReleased ? versionOf(one.chosen) : one.state.version;
-        const release = isReleased ? released.get(one.name) : undefined;
-        const chosen = isReleased ? release?.tag : newest.get(program.id);
+        const release = isReleased ? released.get(one.name) : newest.get(program.id);
+        const chosen = release?.tag;
         const last = chosen === undefined || !isReleased ? chosen : versionOf(chosen);
         const isNewer =
           last !== undefined &&
@@ -184,7 +184,7 @@ export const makeHarnessUpdates = ({
           ask === undefined
             ? Effect.void
             : ask.pipe(
-                Effect.tap((version) => Effect.sync(() => newest.set(id, version))),
+                Effect.tap((one) => Effect.sync(() => newest.set(id, typeof one === "string" ? { tag: one } : one))),
                 Effect.catchTag("SetupFailed", unknown(name)),
               ),
         { concurrency: "unbounded", discard: true },

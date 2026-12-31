@@ -130,8 +130,10 @@ function WhatsNew({ notes }: { readonly notes: NonNullable<Updatable["notes"]> }
         <FoldChevron isOpen={open} className="size-3" />
         What's new
       </Button>
-      <Fold open={open} className="grid min-w-0 gap-2 py-2 text-sm">
-        <ReleaseNotes {...notes} />
+      <Fold open={open}>
+        <div className="grid min-w-0 gap-2 py-2 text-sm">
+          <ReleaseNotes {...notes} />
+        </div>
       </Fold>
     </div>
   );
