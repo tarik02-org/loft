@@ -308,6 +308,30 @@ it.effect(
     }),
 );
 
+it.effect("resolves empty-label channel mentions via cached conversations.info and falls back when lookup fails", () =>
+  Effect.gen(function* () {
+    const { slack, says, connection } = yield* desk;
+    const [first, second, third] = messagesOf(
+      yield* says(
+        messageOf("See <#C0TIDE|>, <#C0OTHER|kept> and <#C0GONE|>", "21.000100"),
+        messageOf("Again <#C0TIDE|> and <#C0GONE|>", "22.000100"),
+        messageOf("Now <#C0GONE|>", "23.000100"),
+      ),
+    );
+    const askedChannels = () =>
+      slack.asked.filter(({ method }) => method === "conversations.info").map(({ form }) => form["channel"]);
+    expect(yield* connection.readable(yield* Effect.fromNullishOr(first))).toBe("See #tide-worker, #kept and #C0GONE");
+    expect(askedChannels()).toEqual(["C0TIDE", "C0GONE"]);
+    // C0TIDE stays cached; C0GONE failed so it is tried again, and resolves once Slack knows it.
+    slack.now.places = [...slack.now.places, { id: "C0GONE", name: "qa-loft-test" }];
+    expect(yield* connection.readable(yield* Effect.fromNullishOr(second))).toBe(
+      "Again #tide-worker and #qa-loft-test",
+    );
+    expect(yield* connection.readable(yield* Effect.fromNullishOr(third))).toBe("Now #qa-loft-test");
+    expect(askedChannels()).toEqual(["C0TIDE", "C0GONE", "C0GONE"]);
+  }),
+);
+
 it.effect("writes with the token that the keychain has now, and notifies only whom it is told to", () =>
   Effect.gen(function* () {
     const { slack, secrets, server, connection } = yield* desk;

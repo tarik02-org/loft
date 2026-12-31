@@ -203,9 +203,9 @@ export interface Written {
 }
 
 /** All that a message says, once each. */
-export const readMessage = Effect.fnUntraced(function* <E>(
+export const readMessage = Effect.fnUntraced(function* <EU, EC>(
   { text, blocks, attachments, isOfPerson }: Written,
-  reading: Reading<E>,
+  reading: Reading<EU, EC>,
 ) {
   const read = yield* readerOf([text, blocks, attachments], reading);
   const own = read.own(text);

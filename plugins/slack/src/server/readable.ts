@@ -3,6 +3,8 @@ import { calledOf } from "@loft/domain/Who";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { fieldsOf, textIn } from "./fields.ts";
+
 // Slack's own text, as Markdown: https://docs.slack.dev/messaging/formatting-message-text. In it `&`, `<` and `>` are
 // written as entities, and what is between `<` and `>` is Slack's: somebody, a channel or a link.
 
@@ -24,10 +26,11 @@ const splitAt = (text: string): readonly [string, string | undefined] => {
   return at === -1 ? [text, undefined] : [text.slice(0, at), text.slice(at + 1)];
 };
 
-export interface Reading<E> {
+export interface Reading<EU = unknown, EC = EU> {
   /** The ID of the bot itself, whose mention is left out: that a message is for it, it knows. */
   readonly self: string;
-  readonly who: (id: string) => Effect.Effect<ChatPerson, E>;
+  readonly who: (id: string) => Effect.Effect<ChatPerson, EU>;
+  readonly channel: (id: string) => Effect.Effect<string, EC>;
 }
 
 /** Those whom something of Slack's names, in its texts or by the `user_id` of a part, however deep. */
@@ -40,14 +43,41 @@ const idsIn = (value: unknown): ReadonlyArray<string> =>
         )
       : [];
 
-/** Reads the texts of a message, for an agent. People are called by their names, as far as Slack says them. */
-export const readerOf = Effect.fnUntraced(function* <E>(message: unknown, { self, who }: Reading<E>) {
-  const found = yield* Effect.forEach(
-    new Set(idsIn(message).filter((id) => id !== self)),
-    (id) => Effect.option(Effect.map(who(id), ({ known }) => [id, calledOf(known)] as const)),
-    { concurrency: 4 },
+/** Channels that something of Slack's names without a label, in its texts or `rich_text` elements. */
+const channelIdsIn = (value: unknown): ReadonlyArray<string> => {
+  if (typeof value === "string") {
+    return [...value.matchAll(/<#(\w+)\|?>/g)].flatMap(([, id]) => id ?? []);
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(channelIdsIn);
+  }
+  const fields = fieldsOf(value);
+  const channelId = fields["type"] === "channel" ? textIn(fields, "channel_id") : undefined;
+  return channelId !== undefined ? [channelId] : Object.values(fields).flatMap(channelIdsIn);
+};
+
+/** Reads the texts of a message, for an agent. People and channels are called by their names, as far as Slack says them. */
+export const readerOf = Effect.fnUntraced(function* <EU, EC>(
+  message: unknown,
+  { self, who, channel }: Reading<EU, EC>,
+) {
+  const [foundUsers, foundChannels] = yield* Effect.all(
+    [
+      Effect.forEach(
+        new Set(idsIn(message).filter((id) => id !== self)),
+        (id) => Effect.option(Effect.map(who(id), ({ known }) => [id, calledOf(known)] as const)),
+        { concurrency: 4 },
+      ),
+      Effect.forEach(
+        new Set(channelIdsIn(message)),
+        (id) => Effect.option(Effect.map(channel(id), (name) => [id, name] as const)),
+        { concurrency: 4 },
+      ),
+    ],
+    { concurrency: "unbounded" },
   );
-  const names = new Map(found.flatMap(Option.toArray));
+  const names = new Map(foundUsers.flatMap(Option.toArray));
+  const channels = new Map(foundChannels.flatMap(Option.toArray));
   const tokenOf = (inner: string, isCode: boolean): string => {
     const [said, label] = splitAt(inner);
     if (said.startsWith("@")) {
@@ -55,7 +85,9 @@ export const readerOf = Effect.fnUntraced(function* <E>(message: unknown, { self
       return `@${names.get(id) ?? label ?? id}`;
     }
     if (said.startsWith("#")) {
-      return `#${label === undefined || label === "" ? said.slice(1) : label}`;
+      const id = said.slice(1);
+      const name = label === undefined || label === "" ? channels.get(id) : label;
+      return `#${name === undefined || name === "" ? id : name}`;
     }
     if (said.startsWith("!")) {
       // `!here`, `!subteam^S0AC|@crew`, `!date^…|12 May`.

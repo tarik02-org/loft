@@ -10,7 +10,11 @@ const read = (written: Partial<Written>) =>
   Effect.runSync(
     readMessage(
       { text: "", isOfPerson: false, ...written },
-      { self: "U0LOFT", who: (id) => (id === "U0ANNA" ? Effect.succeed(anna) : Effect.fail("nobody")) },
+      {
+        self: "U0LOFT",
+        who: (id) => (id === "U0ANNA" ? Effect.succeed(anna) : Effect.fail("nobody")),
+        channel: (id) => (id === "C0QA" ? Effect.succeed("qa-loft-test") : Effect.fail("no_channel")),
+      },
     ),
   );
 const plain = (text: string) => ({ type: "plain_text", text });
@@ -153,4 +157,19 @@ it("says that there is something it cannot read, and fails at nothing", () => {
 it("leaves what a person writes as it is", () => {
   const more = { blocks: [{ type: "video" }], attachments: [{ title: "Tides", title_link: "https://tides.example" }] };
   expect(read({ text: "See https://tides.example", isOfPerson: true, ...more })).toBe("See https://tides.example");
+});
+
+it("resolves channel elements in rich_text blocks and falls back to the ID when unknown", () => {
+  const rich = {
+    type: "rich_text",
+    elements: [
+      section(
+        { type: "text", text: "Check " },
+        { type: "channel", channel_id: "C0QA" },
+        { type: "text", text: " and " },
+        { type: "channel", channel_id: "C0GONE" },
+      ),
+    ],
+  };
+  expect(read({ blocks: [rich] })).toBe("Check #qa-loft-test and #C0GONE");
 });
