@@ -14,8 +14,14 @@ export const unpackBundle = Effect.fn("unpackBundle")(function* <E>(archive: Str
       Effect.fnUntraced(function* ({ header, body }) {
         const file = path.join(to, header.path);
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-        // The archive tells which files are programs only at its end. They are all in `bin`.
-        const mode = header.path.startsWith("bin/") ? 0o755 : 0o644;
+        // The archive tells which files are programs only at its end. They are in `bin` and `link`.
+        const isProgram =
+          header.path.startsWith("bin/") ||
+          (header.path.startsWith("link/") &&
+            !header.path.endsWith(".sig") &&
+            !header.path.endsWith(".version") &&
+            !header.path.endsWith(".json"));
+        const mode = isProgram ? 0o755 : 0o644;
         yield* fs.writeFile(file, yield* Stream.mkUint8Array(body), { mode });
       }),
     ),

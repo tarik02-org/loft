@@ -344,7 +344,7 @@ fn site_of(text: &str) -> Result<String> {
 
 /// Where people and their programs keep keys, sign-ins and what they typed, in their home folder. Whoever lets agents read
 /// that has these closed at first, as far as they are there.
-const KEYS: [&str; 30] = [
+pub(crate) const KEYS: [&str; 30] = [
     ".ssh",
     ".gnupg",
     ".password-store",
