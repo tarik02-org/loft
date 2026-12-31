@@ -1,4 +1,4 @@
-import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import * as BunSharedPort from "../../../src/adapters/BunSharedPort.ts";
 import * as BunServices from "@effect/platform-bun/BunServices";
 import * as BunCrypto from "@effect/platform-bun/BunCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -116,11 +116,10 @@ export const makeMachine = Effect.gen(function* () {
     const server = yield* Layer.build(
       served(ApiLive.pipe(Layer.provide(Recorded)), {
         disableListenLog: true,
-        ...(bun && { transport: { pin: undefined } }),
       }).pipe(
         Layer.provideMerge(
           !http
-            ? BunHttpServer.layer({ hostname: "127.0.0.1", port, development: false })
+            ? BunSharedPort.layer("127.0.0.1", port)
             : NodeHttpServer.layer(() => http.server, { port, host: "127.0.0.1" }),
         ),
         Layer.provideMerge(

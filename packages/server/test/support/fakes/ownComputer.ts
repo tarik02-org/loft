@@ -40,8 +40,16 @@ export const makeComputerKey = Effect.gen(function* () {
 export type ComputerKey = Effect.Success<typeof makeComputerKey>;
 
 const anybody = new Undici.Agent({ connect: { rejectUnauthorized: false } });
-// SAFETY: it is what Node has as its own, whose agents cannot be given.
-const toAnybody = (url: string) => new Undici.WebSocket(url, { dispatcher: anybody });
+// Bun's built-in Undici ignores the dispatcher and takes the TLS options directly.
+const tls = { rejectUnauthorized: false };
+export const toAnybody = (url: string) =>
+  new Undici.WebSocket(url, { dispatcher: anybody, ...(typeof Bun !== "undefined" && { tls }) });
+export const askAnybody = (url: string, headers = {}) => {
+  const options = { headers, tls };
+  return typeof Bun === "undefined"
+    ? Undici.request(url, { headers, dispatcher: anybody }).then(({ body }) => body.text())
+    : fetch(url, options).then((response) => response.text());
+};
 
 const NO_RULES = { folders: [], network: "off", sites: [] };
 
