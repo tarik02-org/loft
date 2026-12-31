@@ -1,0 +1,136 @@
+# Builds the programs that Loft gives out, for computers and for servers with sandboxes, and signs them. They are kept by what
+# they are made of, so most pushes only get them out of the cache.
+name: programs
+
+on:
+  workflow_call:
+    inputs:
+      key:
+        description: What the signed programs are kept by
+        required: true
+        type: string
+      link-version:
+        required: true
+        type: string
+      microsandbox-version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.program }} (${{ matrix.system }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { program: loft-cli, system: linux-x64, target: x86_64-unknown-linux-musl, built: loft }
+          - { program: loft-cli, system: linux-arm64, target: aarch64-unknown-linux-musl, built: loft }
+          - { program: loft-cli, system: macos-x64, target: x86_64-apple-darwin, built: loft }
+          - { program: loft-cli, system: macos-arm64, target: aarch64-apple-darwin, built: loft }
+          - { program: loft-cli, system: windows-x64.exe, target: x86_64-pc-windows-gnu, built: loft.exe }
+          # They need glibc, as `msb` does that they start.
+          - { program: loft-microsandbox, system: linux-x64, target: x86_64-unknown-linux-gnu, glibc: .2.28 }
+          - { program: loft-microsandbox, system: linux-arm64, target: aarch64-unknown-linux-gnu, glibc: .2.28 }
+          - { program: loft-microsandbox, system: macos-arm64, target: aarch64-apple-darwin }
+          - {
+              program: loft-microsandbox,
+              system: windows-x64.exe,
+              target: x86_64-pc-windows-gnu,
+              built: loft-microsandbox.exe,
+            }
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: rust zig github:rust-cross/cargo-zigbuild mr-boxington
+          working_directory: crates
+
+      - name: Keep what is compiled
+        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
+        with:
+          working-directory: crates
+          cache-key: programs-${{ matrix.program }}-${{ matrix.system }}-${{ github.sha }}
+          restore-keys: programs-${{ matrix.program }}-${{ matrix.system }}-
+
+      # zig brings a C compiler for each system. Of some frameworks of macOS it needs the names, which are in crates/cli/apple.
+      - name: Build
+        run: |
+          if [ "${TARGET#*-}" = apple-darwin ]; then export SDKROOT="$PWD/cli/apple"; fi
+          mbx zigbuild --release --locked --package "$PROGRAM" --target "$TARGET$GLIBC"
+          mkdir /tmp/programs
+          cp "target/$TARGET/release/$BUILT" "/tmp/programs/$PROGRAM-$SYSTEM"
+        working-directory: crates
+        env:
+          PROGRAM: ${{ matrix.program }}
+          SYSTEM: ${{ matrix.system }}
+          TARGET: ${{ matrix.target }}
+          GLIBC: ${{ matrix.glibc }}
+          BUILT: ${{ matrix.built || matrix.program }}
+          LOFT_CLI_VERSION: ${{ inputs.link-version }}
+          LOFT_MICROSANDBOX_VERSION: ${{ inputs.microsandbox-version }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          BZIP2_NO_PKG_CONFIG: "1"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program-${{ matrix.program }}-${{ matrix.system }}
+          path: /tmp/programs
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    environment: signing
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          packages: --prod --ignore-scripts --filter @loft/ci...
+
+      - name: Get those for computers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: program-loft-cli-*
+          merge-multiple: true
+          path: crates/cli/dist
+
+      - name: Get those for servers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: program-loft-microsandbox-*
+          merge-multiple: true
+          path: crates/microsandbox/dist
+
+      - name: Sign them
+        run: |
+          for folder in crates/cli/dist crates/microsandbox/dist; do
+            node packages/ci/src/main.ts sign-programs "$folder" "$folder"
+          done
+        env:
+          LOFT_SIGNING_KEY: ${{ secrets.LOFT_SIGNING_KEY }}
+
+      # Beside the files, so that Loft knows which version it gives out.
+      - name: Say which version they are
+        run: |
+          echo "$LINK" > crates/cli/dist/loft-cli.version
+          echo "$MICROSANDBOX" > crates/microsandbox/dist/loft-microsandbox.version
+          chmod +x crates/*/dist/*
+          crates/cli/dist/loft-cli-linux-arm64 --version | grep --fixed-strings "$LINK"
+          crates/microsandbox/dist/loft-microsandbox-linux-arm64 --version | grep --fixed-strings "$MICROSANDBOX"
+        env:
+          LINK: ${{ inputs.link-version }}
+          MICROSANDBOX: ${{ inputs.microsandbox-version }}
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/*/dist
+          key: ${{ inputs.key }}

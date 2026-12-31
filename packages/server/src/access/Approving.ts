@@ -21,9 +21,9 @@ export class Approving extends Context.Service<
       | {
           readonly name: string;
           readonly approval: Approval;
-          /** Where the words stand that it goes by with a yes, if they have a place in a thread. */
+          /** Where the words stand that it goes by, if they have a place in a thread. */
           readonly by: WordsPlace | undefined;
-          /** The place whose instructions it goes by with a yes, if it goes by such. */
+          /** The place whose instructions it goes by, if it goes by such. */
           readonly standing: Source | undefined;
         }
       | undefined

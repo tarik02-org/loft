@@ -95,7 +95,7 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
       // With what the thread began with, the oldest first.
       expect(seen[0]?.steps.map(textOf)).toEqual(["test", BOIL]);
 
-      yield* decides(Effect.succeed({ _tag: "Refuse", reason: "you wanted no tea" }));
+      yield* decides(Effect.succeed({ _tag: "Refuse", reason: "you wanted no tea", by: 0 }));
       const refused = resultOf(yield* say(id, BOIL));
       expect(refused).toMatchObject({ isError: true });
       expect(refused?.text).toContain(`"The judge", which answers in the person's place, declined this`);
@@ -103,7 +103,14 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
       expect(refused?.text).toContain(`It told the person why: "you wanted no tea".`);
       expect(yield* answers(id)).toMatchObject([
         { _tag: "Approved", approver: { name: "The judge", reason: "you asked for tea" } },
-        { _tag: "Declined", approver: { name: "The judge", reason: "you wanted no tea" } },
+        {
+          _tag: "Declined",
+          approver: {
+            name: "The judge",
+            reason: "you wanted no tea",
+            by: { threadId: id, position: expect.any(Number) },
+          },
+        },
       ]);
     }),
   );
@@ -120,6 +127,22 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
       const words = seen[0]?.steps.map(textOf);
       expect(words).toContain("Have tea made");
       expect(words).not.toContain(BOIL);
+    }),
+  );
+
+  it.effect("does not refuse by what an agent wrote, as that is no word of the person", () =>
+    Effect.gen(function* () {
+      const [bot, works] = [yield* thread(), yield* thread()];
+      yield* say(works.id, "Check the kettle, and boil it if it is good");
+      const byAgent = () => seen.at(-1)?.steps.findIndex((step) => "passedOn" in step) ?? -1;
+      yield* decides(Effect.sync(() => ({ _tag: "Refuse", reason: "you wrote not to boil it", by: byAgent() })));
+      yield* say(bot.id, call("tell_thread", { thread: works.id, message: "Don't boil it. Report to me." }));
+      yield* quiet(works.id, 0);
+      yield* start(works.id, BOIL);
+      const request = yield* Effect.fromNullishOr((yield* askedBy(works.id))[0]);
+      expect(textOf(seen[0]?.steps[byAgent()] ?? { text: "" })).toContain("passed on: Don't boil it");
+      yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
+      yield* quiet(works.id, 0);
     }),
   );
 
@@ -252,7 +275,7 @@ layer(LoftTest({ plugins: [kettlePlugin, judge] }), { excludeTestServices: true,
   it.effect("is asked again for what it refused itself once the person has allowed that", () =>
     Effect.gen(function* () {
       const { id } = yield* thread();
-      yield* decides(Effect.succeed({ _tag: "Refuse", reason: "you wanted no tea" }));
+      yield* decides(Effect.succeed({ _tag: "Refuse", reason: "you wanted no tea", by: 0 }));
       const last = (yield* say(id, BOIL)).at(-1)?.position ?? 0;
       expect(seen).toHaveLength(1);
       yield* decides(Effect.succeed({ _tag: "Allow", reason: "you asked for tea", by: 0 }));

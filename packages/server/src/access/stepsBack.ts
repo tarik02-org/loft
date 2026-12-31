@@ -15,7 +15,7 @@ import type { Exchanged } from "../history/History.ts";
 import type { WantedExchanges } from "../history/ItemStore.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
-import { cardWord, personsWord, wordsTo } from "./personsWords.ts";
+import { cardWord, personsWords, wordsTo } from "./personsWords.ts";
 import { Requests } from "./Requests.ts";
 import type { OnCard } from "./RequestStore.ts";
 
@@ -49,6 +49,8 @@ type Placed = Step & {
   readonly id: string;
   /** What the person has allowed with it, for that one time. */
   readonly allowed?: string;
+  /** What they declined with what to do instead. */
+  readonly corrected?: string;
   /** Where it stands, if it is the person's and not on a card. */
   readonly place?: WordsPlace;
 };
@@ -68,10 +70,12 @@ export interface StepsBack {
   /** The oldest first. */
   readonly steps: ReadonlyArray<Step>;
   /**
-   * Whether a yes to an action can go by one of them: only by the person's own word, and not by their leave to do this very
-   * thing once before.
+   * Whether a yes to an action can go by one of them: only by the person's own word, and not by their leave to do
+   * this very thing once before.
    */
   readonly canGoBy: (index: number, action: Action) => boolean;
+  /** The same for a no to it. One with what to do instead is none to that, so it is only for the very thing it was said of. */
+  readonly canRefuseBy: (index: number, action: Action) => boolean;
   /** Where one of them stands. */
   readonly placeOf: (index: number) => WordsPlace | undefined;
   /** Whether the person has said something since a time, in this work or before it was asked for elsewhere. */
@@ -112,6 +116,13 @@ export const fitting = (all: ReadonlyArray<Placed>): ReadonlyArray<Placed> => {
   return kept;
 };
 
+/** The last of them, by the messages that they are in: one says something of each quotation in it. */
+const lastOf = (all: ReadonlyArray<Placed>, most: number): ReadonlyArray<Placed> => {
+  const messageOf = ({ place, id }: Placed) => (place === undefined ? id : `${place.threadId} ${place.position}`);
+  const last = new Set([...new Set(all.map(messageOf).toReversed())].slice(0, most));
+  return all.filter((one) => last.has(messageOf(one)));
+};
+
 /** Of the words of one look, where the first is; nothing if the look has found all that there are. */
 const firstOf = (found: ReadonlyArray<Exchanged>, most: number) =>
   found.length < most ? undefined : found[0]?.said.position;
@@ -121,11 +132,12 @@ const cardStep = (card: OnCard): ReadonlyArray<Placed> => {
   const word = cardWord(card);
   const { action, answer, answeredAt: at } = card;
   const name = nameOf(action);
+  const isCorrected = answer._tag === "Declined" && answer.note !== undefined;
   return word === undefined
     ? []
     : answer._tag === "Approved"
       ? [{ ...word, at, id: `allowed ${at} ${name}`, allowed: name }]
-      : [{ ...word, at, id: `declined ${name}` }];
+      : [{ ...word, at, id: `declined ${name}`, ...(isCorrected ? { corrected: name } : {}) }];
 };
 
 /**
@@ -148,20 +160,20 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
   ): Effect.fn.Return<ReadonlyArray<Placed>> {
     const id = `${threadId} ${position}`;
     if (content._tag === "User") {
-      const word = personsWord(
+      const words = personsWords(
         content,
-        isWithBefore ? after.map((one) => (one.content._tag === "Assistant" ? one.content.text : "")) : [],
+        isWithBefore ? after.map((one) => (one.content._tag === "Assistant" ? one.content.text : "")) : undefined,
       );
-      if (word === undefined) {
+      if (words.length === 0) {
         return [];
       }
       const place = { threadId, position };
       if (content.isPersons !== true) {
-        return [{ ...word, at: sentAt, id, place }];
+        return words.map((word, nth) => Object.assign({ at: sentAt, id: `${id} ${nth}`, place }, word));
       }
       const origin = yield* originOf(threadId, key);
       return origin?._tag === "Person"
-        ? [{ ...word, at: origin.at, id: `scheduled ${origin.at} ${word.text}`, place }]
+        ? words.map((word) => Object.assign({ at: origin.at, id: `scheduled ${origin.at} ${word.text}`, place }, word))
         : [];
     }
     if (!("callId" in content)) {
@@ -285,7 +297,10 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
         });
         return undefined;
       }
-      passed.push(step);
+      // What the agent that asks now had wanted of another one says nothing of what the person wants of it.
+      if (origin.threadId !== id || ("passedOn" in step && step.isLater)) {
+        passed.push(step);
+      }
       if (followed.has(name)) {
         continue;
       }
@@ -309,7 +324,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const since = starts.length === 0 ? undefined : Math.min(...starts);
     const all = [...ofWork, ...others];
     const declined = (yield* Effect.forEach([id, ...others], (one) => requests.declined(one))).flat().flatMap(cardStep);
-    const last = inOrder([...own, ...declined]).slice(-MOST_WORDS);
+    const last = lastOf(inOrder([...own, ...declined]), MOST_WORDS);
     const allowedSince = (time: number, most: number) =>
       Effect.map(requests.allowedOnce(all, time, most), (cards) => cards.flatMap(cardStep));
     const usual = [...last, ...(yield* allowedSince(last[0]?.at ?? 0, MOST_ALLOWED))];
@@ -323,13 +338,16 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const window =
       since === undefined ? [] : fitting([...said, ...passed, ...declined, ...allowed].filter(({ at }) => at >= since));
     const steps = inOrder([...usual, ...window]);
+    const canGoBy = (index: number, action: Action) => {
+      const step = steps[index];
+      return step !== undefined && !("passedOn" in step) && step.allowed !== nameOf(action);
+    };
     return {
       steps: steps.map(cut),
       placeOf: (index) => steps[index]?.place,
-      canGoBy: (index, action) => {
-        const step = steps[index];
-        return step !== undefined && !("passedOn" in step) && step.allowed !== nameOf(action);
-      },
+      canGoBy,
+      canRefuseBy: (index, action) =>
+        canGoBy(index, action) && [undefined, nameOf(action)].includes(steps[index]?.corrected),
       hasSaidSince: (time) =>
         own.some(({ at }) => at > time) || askedFor.some((times) => times.some((at) => at > time)),
     };

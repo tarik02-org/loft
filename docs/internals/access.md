@@ -26,7 +26,7 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. It never sees what tools or pages said, because a stranger's text must not give permission.
+**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words of the agent that it is about, if it said them in that thread. It never sees what tools or pages said, because a stranger's text must not give permission.
 
 **What the person has set for it** (`approverInstructions`, everywhere, for a zone or a project) comes before all that was said, as steps of their own. It is their own word, so a yes can go by it each time anew. It changes nothing of what an approver is asked about.
 
@@ -39,7 +39,8 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 - What the person allowed by a card is "yes, this once". It explains the work, and the server lets it be no reason for the very same thing again. What they allowed for longer is a rule, and isn't told.
 - The answer keeps where the words stand that an approver went by, so the row in the thread leads there.
-- What an agent passed on is marked as such. It can't be the reason for a yes, which the server checks.
+- What an agent passed on is marked as such. It can't be the reason for a yes or a no, which the server checks. What the agent that asks had written itself to another one, such as "don't merge, report to me", is left out.
+- A no on a card with a note asks for something else in its place. So it refuses only the very thing that was declined. For anything else, the person is asked rather than refused.
 - If it is too much, the oldest goes first, and never something between. So no later "no" is missing while an earlier "yes" is there.
 - If somebody else had a hand in a turn that the work goes back to, only the person decides. That ends as a ceiling does: a message of theirs is left out once the person has written in that thread after it, before the call that the work comes from. The approver doesn't see it either.
 - The log says so when the approver isn't asked: for somebody else's hand, and for a "no" that still stands.

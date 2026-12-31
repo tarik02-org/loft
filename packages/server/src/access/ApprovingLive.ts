@@ -100,12 +100,22 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
         }),
         Effect.catchDefect((defect) => Effect.as(Effect.logError("An approver broke", { plugin, defect }), ASK)),
       );
-      if (said._tag !== "Allow") {
+      if (said._tag === "Ask") {
         return { name: title, approval: said, by: undefined, standing: undefined };
       }
       const set = standing[said.by];
       const index = said.by - standing.length;
-      const isGood = set === undefined ? back.canGoBy(index, one.action) : set.givesLeave;
+      const isGood =
+        said._tag === "Refuse"
+          ? set !== undefined || back.canRefuseBy(index, one.action)
+          : (set?.givesLeave ?? back.canGoBy(index, one.action));
+      if (!isGood) {
+        yield* Effect.logInfo("The person is asked: what the approver goes by is no word of theirs that counts here", {
+          threadId: one.threadId,
+          target: one.action.target,
+          decision: said._tag,
+        });
+      }
       return {
         name: title,
         approval: isGood ? said : ASK,
