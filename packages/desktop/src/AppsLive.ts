@@ -11,7 +11,7 @@ import { ComputerNews, Go, Refused } from "./contract.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { withFrameless, withServer } from "./Kept.ts";
+import { withServer } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, readLink, serverOf } from "./link.ts";
@@ -63,7 +63,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
 
   const change = Effect.fn("Apps.change")(function* (server: Server, path = "/") {
     yield* choose(server);
-    yield* open(server, { address: `${server}${path}` });
+    yield* open(server, `${server}${path}`);
     yield* page.close;
     yield* closeAll((app) => app.server !== server);
   });
@@ -181,19 +181,6 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         Chosen: ({ chosen }) => from.window.answerMenu(chosen),
         SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
       });
-    }),
-    hearClearance: Effect.fn("Apps.hearClearance")(function* (keepsClear, sender) {
-      const from = yield* apps.from(sender);
-      if (from === undefined || !isApp(sender.address)) {
-        return;
-      }
-      const { window, server, isFrameless } = from;
-      if ((yield* kept.now).frameless.includes(server) !== keepsClear) {
-        yield* kept.change((before) => withFrameless(before, server, keepsClear));
-      }
-      if (isFrameless && !keepsClear) {
-        yield* open(server, { address: sender.address, instead: window });
-      }
     }),
     hearFollowing: Effect.fn("Apps.hearFollowing")(function* (follows, sender) {
       if ((yield* apps.from(sender)) !== undefined) {

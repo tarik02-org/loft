@@ -21,13 +21,6 @@ import { connectionProblem, pageProblem } from "./ServerProblem.ts";
 import type { ServerProblem } from "./ServerProblem.ts";
 import { Servers } from "./Servers.ts";
 
-interface Opening {
-  /** The place in the app; its beginning without one. */
-  readonly address?: string;
-  /** The window that it takes the place of. */
-  readonly instead?: OpenWindow;
-}
-
 type Whose = Pick<OpenApp, "server" | "origin">;
 /** A link may have the address by which people know the server. The session has it go over TLS where that is so. */
 const whereTo = (address: string, { server, origin }: Whose): Destination =>
@@ -69,19 +62,13 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     }
   });
 
-  const open = Effect.fn("Apps.open")(function* (
-    server: Server,
-    { address: asked = server, instead }: Opening = {},
-  ): Effect.fn.Return<void> {
+  const open = Effect.fn("Apps.open")(function* (server: Server, asked: string = server): Effect.fn.Return<void> {
     const origin = yield* servers.prepare(server);
     const address = destinationOf(asked, server) === "app" ? `${origin}${asked.slice(server.length)}` : asked;
-    const { place, frameless, local } = yield* kept.now;
+    const { place, local } = yield* kept.now;
     const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
     const isFirst = (yield* apps.all).length === 0;
     const isOfApp = isApp(address);
-    const isFrameless = isOfApp && frameless.includes(server);
-    const before = instead === undefined ? undefined : yield* instead.place;
-    const { isMaximized = isFirst && place?.isMaximized === true, ...bounds } = before ?? {};
     /** Which one it is, once it is there. */
     let contents: number | undefined;
     const window = yield* windows.open({
@@ -90,10 +77,9 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       ...(isFirst ? corner : {}),
       width,
       height,
-      ...bounds,
       minWidth: 360,
       minHeight: 320,
-      isFrameless,
+      isFrameless: isOfApp,
       preload: "appPreload",
       args: [
         `${SERVER_ARGUMENT}${origin}`,
@@ -126,12 +112,9 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
         }),
     });
     contents = window.contents;
-    yield* apps.add({ window, server, origin, isFrameless, isOfApp });
-    if (isMaximized) {
+    yield* apps.add({ window, server, origin, isOfApp });
+    if (isFirst && place?.isMaximized === true) {
       yield* window.maximize;
-    }
-    if (instead !== undefined) {
-      yield* instead.close;
     }
     yield* window.load(address);
   });
@@ -139,7 +122,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
   const go = (at: Whose, address: string): Effect.Effect<void> => {
     switch (whereTo(address, at)) {
       case "app":
-        return open(at.server, { address });
+        return open(at.server, address);
       case "browser":
         return system.openOutside(address);
       case "nowhere":
