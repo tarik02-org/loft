@@ -39,6 +39,18 @@ export const CALLS: CallLooks = {
       callVerbs("Looking at", "Looked at", "Didn't look at", "looking at"),
       () => "a page in a browser",
     ),
+    aperture__recording: callLabel(
+      callVerbs("Working on", "Worked on", "Failed to work on", "working on"),
+      (call) => `a browser recording: ${lineIn(call, "action") ?? "record"}`,
+    ),
+    aperture__download_recording: callLabel(
+      callVerbs("Saving", "Saved", "Didn't save", "saving"),
+      ({ arguments: { to } }) => (isFile(to) ? `a browser recording to ${to.path}` : "a browser recording"),
+    ),
+    aperture__files: callLabel(
+      callVerbs("Working with", "Worked with", "Failed to use", "working with"),
+      () => "browser files",
+    ),
     aperture__list_browsers: callLabel(
       callVerbs("Looking at", "Looked at", "Didn't look at", "looking at"),
       () => "which browsers there are",

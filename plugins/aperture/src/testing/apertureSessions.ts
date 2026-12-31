@@ -55,6 +55,7 @@ const SHOP: ReadonlyArray<FakeTab> = [
 
 /** The browsers that there are, each with its tools. */
 export const makeSessions = (workshop: Workshop) => {
+  const extra = new WeakMap<FakeSession, Workshop["tools"]>();
   const mcps = new Map<string, ReturnType<typeof legacy>>();
   const all = new Map<string, FakeSession>();
   let opened = 0;
@@ -84,6 +85,7 @@ export const makeSessions = (workshop: Workshop) => {
       ...session,
     };
     all.set(made.id, made);
+    extra.set(made, [...workshop.tools]);
     return made;
   };
 
@@ -124,21 +126,19 @@ export const makeSessions = (workshop: Workshop) => {
     const mcp =
       mcps.get(session.id) ??
       legacy(() =>
-        makeWorkshopServer({
-          ...workshop,
-          tools: [
-            {
-              name: "execute",
-              answer: ({ code, tab }) =>
-                typeof tab === "number" &&
-                session.tabs.some((one) => one.tab === tab) &&
-                listed.get(session)?.has(tab) !== true
-                  ? Effect.die(new Error(`no tab ${tab}`))
-                  : Effect.sync(() => (typeof code === "string" ? now.runs(code) : undefined) ?? "called execute"),
-            },
-            { name: "tabs", answer: (input) => changeTabs(session, input) },
-          ],
-        }),
+        makeWorkshopServer(workshop, [
+          ...(extra.get(session) ?? []),
+          {
+            name: "execute",
+            answer: ({ code, tab }) =>
+              typeof tab === "number" &&
+              session.tabs.some((one) => one.tab === tab) &&
+              listed.get(session)?.has(tab) !== true
+                ? Effect.die(new Error(`no tab ${tab}`))
+                : Effect.sync(() => (typeof code === "string" ? now.runs(code) : undefined) ?? "called execute"),
+          },
+          { name: "tabs", answer: (input) => changeTabs(session, input) },
+        ]),
       );
     mcps.set(session.id, mcp);
     return mcp;

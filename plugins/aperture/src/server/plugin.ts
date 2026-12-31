@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { SignIns } from "@loft/plugin/server/SignIns";
 import { answers } from "@loft/plugin/server/Rpcs";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
@@ -33,7 +34,7 @@ export const aperturePlugin = ServerPlugin.make({
   gives: [WaysOut],
   layer: Layer.mergeAll(
     SignIns.add(apertureService),
-    tools,
+    Layer.provide(tools, NodeCrypto.layerDigest),
     mentions,
     serverInstances,
     splits,

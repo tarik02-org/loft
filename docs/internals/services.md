@@ -102,6 +102,7 @@ Browsers are sessions of [Aperture](https://github.com/tarik02/aperture). `@aper
 - **Whoever has a site's name gets its cookies.** So an agent asks before a port takes the place of a real address, except for `localhost` and `.test`.
 - **Going out another way**, through an environment or an SSH host, uses the same tunnel. If that way is down, nothing goes out directly.
 - **A browser call points to its own tab.** Loft reserves a tab before running code without a tab number, even at the default size. That way the person can follow a long call without guessing which of several pages it opened. A preview uses `shoot` without waking the browser.
+- **Session tools** that Loft does not wrap come from `/mcp` of awake browsers. They wait for a search or a script. Loft checks a call as a plugin tool, then resolves the browser again. Recordings come from `/files/recordings/`, not through a ticket of the page.
 - **A tunnel keeps the session awake.** So it's only there while somebody watches, or for ten minutes after an agent used it.
 - **Filling in a login** runs in a world of its own in the page, which the page's scripts can't reach. An agent's code can read what stands in a field, but no answer or history of Loft has it.
 

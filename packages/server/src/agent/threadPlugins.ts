@@ -5,6 +5,8 @@ import type { PluginId } from "@loft/domain/Plugin";
 import type * as Thread from "@loft/domain/Thread";
 import { Caller } from "@loft/plugin/server/Caller";
 import type { PluginTool } from "@loft/plugin/server/PluginTool";
+import * as Arr from "effect/Array";
+import * as Equivalence from "effect/Equivalence";
 import * as Effect from "effect/Effect";
 import { memoize } from "effect/Function";
 
@@ -28,17 +30,17 @@ export interface OfferedPlugin {
 }
 
 /** The tools of plugins as one thread uses them. */
-export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
-  id: threadId,
-  projectId,
-  parent,
-}: Pick<Thread.Thread, "id" | "projectId" | "parent">) {
+export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
+  { id: threadId, projectId, parent }: Pick<Thread.Thread, "id" | "projectId" | "parent">,
+  refreshTools: Effect.Effect<void>,
+) {
   const access = yield* Access;
   const calls = yield* SentCalls;
   const threads = yield* Threads;
   const sending = yield* makeSending(threadId);
   const plugins = yield* Plugins;
   const caller = Caller.of({ threadId, projectId, isSubagent: parent !== null });
+  const calling = Caller.of({ ...caller, refreshTools });
 
   const mustBeUsed = Effect.fnUntraced(function* (plugin: PluginId, name: string) {
     if (!(yield* plugins.isUsedIn(plugin, projectId))) {
@@ -74,7 +76,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
     });
     yield* mayRepeat ? Effect.void : yield* Tool.CallNeedsEnd;
     yield* calls.sent(id);
-    const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, caller);
+    const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, calling);
     yield* sending.answered(call, Tool.outputOf(output).text);
     return output;
   });
@@ -108,8 +110,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
     return usesByHost(said.flat());
   }).pipe(Effect.withSpan("ThreadPlugins.insteadOfLogin"));
 
-  /** The same toolsets for the same offer, so that nothing is installed anew. */
-  const offeredOf = memoize((offer: PluginOffer): OfferedPlugin => {
+  const offeredOf = (offer: PluginOffer): OfferedPlugin => {
     const toolsets = Tool.withRareApart({
       name: offer.set,
       description: `the ${offer.set} tools of Loft, ${offer.tools.length} of them`,
@@ -131,6 +132,25 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
         .filter((text) => text !== "")
         .join("\n"),
     };
+  };
+
+  /** The same toolsets for the same offer, so that nothing is installed anew. */
+  const areSame = Arr.makeEquivalence<PluginTool>(Equivalence.strictEqual());
+  const offering = memoize((base: PluginOffer) => {
+    const { moreTools } = base;
+    let last = offeredOf(base);
+    if (moreTools === undefined) {
+      return Effect.succeed(last);
+    }
+    let previous: ReadonlyArray<PluginTool> = [];
+    return Effect.map(Effect.provideService(moreTools, Caller, caller), (more) => {
+      if (!areSame(previous, more)) {
+        previous = more;
+        const { toolsets } = offeredOf({ ...base, tools: [...base.tools, ...more] });
+        last = { ...last, toolsets };
+      }
+      return last;
+    });
   });
 
   const offer = Effect.gen(function* () {
@@ -142,7 +162,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
     const useful = yield* Effect.filter(allowed, ({ areUseful }) =>
       Effect.provideService(areUseful ?? Effect.succeed(true), Caller, caller),
     );
-    return useful.map(offeredOf);
+    return yield* Effect.forEach(useful, offering);
   });
   return {
     /** What the agent has of plugins from its next message on. */
