@@ -48,6 +48,19 @@ const LegacyFlatOAuth = Schema.TaggedStruct("OAuth", {
 });
 const decodeLegacyFlat = Schema.decodeUnknownOption(LegacyFlatOAuth);
 
+const LegacyRenewal = Schema.Union([
+  Schema.TaggedStruct("Service", { grant: LegacyGrant, over: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("McpServer", { origin: LegacyOrigin }),
+  Schema.TaggedStruct("Nobody", {}),
+]);
+const TaggedOAuth = Schema.TaggedStruct("OAuth", {
+  accessToken: Schema.String,
+  refreshToken: Schema.NullOr(Schema.String),
+  expiresAt: Schema.NullOr(Schema.Finite),
+  renewal: LegacyRenewal,
+});
+const encodeTaggedOAuth = Schema.encodeEffect(Schema.fromJsonString(TaggedOAuth));
+
 const FLAT_OAUTH_KEYS = new Set(["_tag", "accessToken", "refreshToken", "expiresAt", "origin", "grant", "over"]);
 
 const convertFlatOAuth = (
@@ -55,7 +68,7 @@ const convertFlatOAuth = (
 ):
   | { readonly _tag: "Skip" }
   | { readonly _tag: "Unrecognized" }
-  | { readonly _tag: "Converted"; readonly json: string } => {
+  | { readonly _tag: "Converted"; readonly value: typeof TaggedOAuth.Type } => {
   if (Object.hasOwn(raw, "renewal")) {
     return { _tag: "Skip" };
   }
@@ -71,7 +84,7 @@ const convertFlatOAuth = (
     return { _tag: "Unrecognized" };
   }
 
-  const renewal =
+  const renewal: typeof LegacyRenewal.Type =
     grant !== undefined
       ? { _tag: "Service", grant, over: over ?? null }
       : origin !== undefined
@@ -80,7 +93,7 @@ const convertFlatOAuth = (
 
   return {
     _tag: "Converted",
-    json: JSON.stringify({ _tag: "OAuth", accessToken, refreshToken, expiresAt, renewal }),
+    value: { _tag: "OAuth", accessToken, refreshToken, expiresAt, renewal },
   };
 };
 
@@ -123,7 +136,8 @@ export const resealLegacy = Effect.gen(function* () {
     if (result._tag === "Skip") {
       continue;
     }
-    const resealed = yield* secrets.seal(Redacted.make(result.json), place);
+    const json = yield* Effect.orDie(encodeTaggedOAuth(result.value));
+    const resealed = yield* secrets.seal(Redacted.make(json), place);
     yield* sql`UPDATE credentials SET sealed = ${resealed} WHERE name = ${name} AND sealed = ${sealed}`;
   }
 });
