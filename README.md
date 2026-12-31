@@ -40,10 +40,12 @@ You write what you want done. An agent does it on your servers and computers, as
 
 ## Try it
 
-On Linux, or a Mac with Apple silicon, with no key for any model:
+On Linux or a Mac with Apple silicon, with `curl` and `jq` but no key for any model:
 
 ```sh
-curl -fsSL https://github.com/tarik02-org/loft/releases/download/nightly/loft-$(uname -sm | tr ' ' -).tar.gz | tar xz loft
+tag=$(curl -fsSL 'https://api.github.com/repos/tarik02-org/loft/releases?per_page=100' |
+  jq -er '[.[] | select(.prerelease and (.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-nightly[.][0-9]{8}[.][0-9a-f]{7}$")))] | max_by(.published_at).tag_name') &&
+  curl -fsSL "https://github.com/tarik02-org/loft/releases/download/$tag/loft-$(uname -sm | tr ' ' -).tar.gz" | tar xz loft &&
 LOFT_DEMO=true ./loft
 ```
 
@@ -77,7 +79,7 @@ Most of Loft is made of plugins: GitHub, Slack, browsers, automations, memory. T
 
 ## Where it stands
 
-Loft is an early prototype, built for one person per server. There is no stable release yet: a new nightly comes after every change.
+Loft is an early prototype, built for one person per server. There is no stable release yet: every three hours, if `master` has changed, a new nightly comes out.
 
 ## Take part
 

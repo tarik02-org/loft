@@ -59,7 +59,7 @@ Unsigned plugins work, too, after a warning.
 
 ## Release it
 
-Attach the file to a release on GitHub, named `<id>-<version>.loft`. People enter the repository once, and Loft finds the newest release by itself. It ignores drafts and pre-releases, except one with the tag `nightly`: nightlies of Loft prefer it, and others take it if there is no release.
+Attach the file to a release on GitHub, named `<id>-<version>.loft`. People enter the repository once, and Loft finds the newest release by itself. It ignores drafts and pre-releases, except nightlies with tags like `v0.1.0-nightly.20261231.226bfe8`: nightlies of Loft prefer the newest one, and others take it if there is no release.
 
 An address that always has the newest file works as well.
 
