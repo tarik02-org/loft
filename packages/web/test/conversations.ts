@@ -355,6 +355,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
     "equipment.list": () => [],
     "requests.byHand": () => byHand,
     "requests.mayAsk": () => [],
+    "requests.tagged": () => [],
     "requests.takeBack": ({ byHandId }) => {
       byHand = byHand.filter(({ id }) => id !== byHandId);
     },

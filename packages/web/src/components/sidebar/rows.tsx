@@ -29,7 +29,7 @@ import { ICONS, useProjectMenu, useThreadMenu } from "#/components/projects/menu
 import { ThreadName } from "#/components/projects/ThreadName.tsx";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
-import { DraggableEntry, OpenEntry } from "#/components/sidebar/SidebarDrag.tsx";
+import { DraggableEntry, OpenEntry, UnderEntry } from "#/components/sidebar/SidebarDrag.tsx";
 import { Listening, Marker } from "#/components/sidebar/marks.tsx";
 import {
   awaitedIn,
@@ -528,49 +528,51 @@ export function ProjectRows({ branch, level = 1, now, isApart = false, isSnoozed
           {threads.length < 2 && <Listening state={listeningOf(branch)} />}
         </Row>
       </DraggableEntry>
-      <Fold open={row.isBelow || (!isFoldable && drafts.length > 0)}>
-        {ofOnly !== undefined && <HelperRows branch={branch} helpers={ofOnly} level={level + 1} now={now} />}
-        {threads.length > 1 &&
-          threads.map((thread) => (
-            <Fragment key={thread.id}>
-              <ThreadRow branch={branch} thread={thread} level={level + 1} now={now} />
-              <HelperRows branch={branch} helpers={row.helpers(thread)} level={level + 2} now={now} />
-            </Fragment>
+      <UnderEntry id={project.id}>
+        <Fold open={row.isBelow || (!isFoldable && drafts.length > 0)}>
+          {ofOnly !== undefined && <HelperRows branch={branch} helpers={ofOnly} level={level + 1} now={now} />}
+          {threads.length > 1 &&
+            threads.map((thread) => (
+              <Fragment key={thread.id}>
+                <ThreadRow branch={branch} thread={thread} level={level + 1} now={now} />
+                <HelperRows branch={branch} helpers={row.helpers(thread)} level={level + 2} now={now} />
+              </Fragment>
+            ))}
+          {/* As the threads beside them, in the order they were begun, and as projects, the last one first. */}
+          <DraftRows
+            drafts={drafts.filter(({ isBeside }) => isBeside).toReversed()}
+            level={level + 1}
+            projectId={project.id}
+          />
+          {isFoldable && settled.length > 0 && <SettledThreads branch={branch} level={level + 1} now={now} />}
+          <DraftRows drafts={drafts.filter(({ isBeside }) => !isBeside)} level={level + 1} />
+          {children.map((child) => (
+            <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
           ))}
-        {/* As the threads beside them, in the order they were begun, and as projects, the last one first. */}
-        <DraftRows
-          drafts={drafts.filter(({ isBeside }) => isBeside).toReversed()}
-          level={level + 1}
-          projectId={project.id}
-        />
-        {isFoldable && settled.length > 0 && <SettledThreads branch={branch} level={level + 1} now={now} />}
-        <DraftRows drafts={drafts.filter(({ isBeside }) => !isBeside)} level={level + 1} />
-        {children.map((child) => (
-          <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
-        ))}
-        {done.length > 0 && (
-          <>
-            <FoldButton
-              name={ofDone(project.id)}
-              open={showsDone}
-              holds={done}
-              level={level + 1}
-              onToggle={() => {
-                setShowsDone(!showsDone);
-              }}
-            >
-              {done.length} done
-            </FoldButton>
-            <Fold open={showsDone}>
-              <div className={cn(!isSettled && "[--sidebar-muted-foreground:var(--faint-foreground)]")}>
-                {done.map((child) => (
-                  <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
-                ))}
-              </div>
-            </Fold>
-          </>
-        )}
-      </Fold>
+          {done.length > 0 && (
+            <>
+              <FoldButton
+                name={ofDone(project.id)}
+                open={showsDone}
+                holds={done}
+                level={level + 1}
+                onToggle={() => {
+                  setShowsDone(!showsDone);
+                }}
+              >
+                {done.length} done
+              </FoldButton>
+              <Fold open={showsDone}>
+                <div className={cn(!isSettled && "[--sidebar-muted-foreground:var(--faint-foreground)]")}>
+                  {done.map((child) => (
+                    <ProjectRows key={child.project.id} branch={child} level={level + 1} now={now} />
+                  ))}
+                </div>
+              </Fold>
+            </>
+          )}
+        </Fold>
+      </UnderEntry>
     </div>
   );
 }

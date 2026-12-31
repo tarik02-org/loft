@@ -6,11 +6,13 @@ What is published, how a version comes about, and how it is signed.
 
 | Tag of the image                                 | Made by                                      | Workflow       |
 | ------------------------------------------------ | -------------------------------------------- | -------------- |
-| `:nightly`, `:<version>-nightly.<date>.<commit>` | each push to `master`, once all checks pass  | `ci.yml`       |
+| `:nightly`, `:<version>-nightly.<date>.<commit>` | changes to `master`, every three hours       | `nightly.yml`  |
 | `:pr-<number>`                                   | a pull request with the label `preview`      | `preview.yml`  |
 | `:deployed`                                      | a person, for the nightly that is rolled out | `deployed.yml` |
 
-The release `nightly` also has the single files for Linux, macOS and Windows, the bundle, the desktop app, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`, which covers all but the bundle and Claude Agent: `bundle.json` has the checksum of the bundle. Nightlies replace each other. Give one that is in use the tag `deployed`, or it is deleted later:
+Each nightly is a prerelease with a tag such as `v0.1.0-nightly.20261231.226bfe8`. It has the single files for Linux, macOS and Windows, the bundle, the desktop app, Claude Agent, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`.
+
+Only the newest 12 nightlies stay. `prune-nightlies` deletes older releases and their tags, and old images with their manifests. Try it with `--dry-run`. To keep an image that is in use, give it the tag `deployed`:
 
 ```sh
 gh workflow run deployed.yml -f version=<version>
@@ -18,11 +20,9 @@ gh workflow run deployed.yml -f version=<version>
 
 ### How a nightly comes about
 
-1. `server.yml` makes and starts the bundle beside the tests, and `image.yml` the image from it, for each kind of machine on one of that kind. It has no tag yet. The programs for computers and sandbox servers come from `programs.yml`, which only builds and signs them if something in `crates` has changed.
-2. Once all has passed, `publish.yml` signs the bundle and puts it into the release, and the image gets its tags. From then on, a Loft can update itself.
-3. `files.yml` has made the single files and the desktop app from the bundle meanwhile, beside the image. They are published right after the server. Until then, the release has those of the nightly before. Its description says which version each part has.
-
-A push that is ready later than a newer one is left out. A file of the release is uploaded as `<name>.new`, and then takes the place of the one before.
+1. `nightly.yml` runs every three hours and by hand (`gh workflow run nightly.yml --ref master`). If there are no commits since the newest published nightly, it stops. Otherwise it runs `ci.yml` beside the builds.
+2. `server.yml` makes and starts the bundle. `programs.yml` builds and signs the programs for computers and sandbox servers if they aren't in the cache. `image.yml` makes the image from the bundle for each kind of machine, and `files.yml` makes the single files, documentation and desktop packages.
+3. Once all pass, `publish.yml` signs the files and uploads them to a draft with the changes since the previous nightly. It tags the image and publishes the draft. The Nightly channel chooses by publication time, not by the order of commit hashes on the same day. It checks the signature and the build time in `bundle.json` before updating a signed Loft.
 
 ### Try a pull request
 

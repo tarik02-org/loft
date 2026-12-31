@@ -1,7 +1,7 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
-import type { UpdateSource } from "@loft/domain/Update";
+import { GitHubRelease, publishedNightlies, type UpdateSource } from "@loft/domain/Update";
 import * as SshSignature from "@loft/utils/SshSignature";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
@@ -20,8 +20,9 @@ const SIGNATURE = `${ABOUT}.sig`;
 const PATIENCE = "1 minute";
 
 const Release = Schema.Struct({
-  assets: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })),
+  assets: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, browser_download_url: Schema.String })),
 });
+const Nightlies = Schema.Array(Schema.Struct({ ...GitHubRelease.fields, ...Release.fields }));
 /** As `archive` of `packages/ci` writes it. */
 const Released = Schema.Struct({
   version: Schema.String,
@@ -59,7 +60,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       const base = source._tag === "Address" ? source.url.replace(/\/+$/, "") : RELEASES;
       const first = {
         Stable: `${base}/latest`,
-        Nightly: `${base}/tags/nightly`,
+        Nightly: `${base}?per_page=100`,
         Address: `${base}/${ABOUT}`,
       }[source._tag];
       const { host } = new URL(first);
@@ -93,13 +94,21 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
         const asset = assets.find((one) => one.name === name);
         return asset === undefined
           ? yield* unavailable(`This release has no ${name}`)
-          : HttpClientRequest.get(asset.url).pipe(asFile);
+          : credential === undefined
+            ? HttpClientRequest.get(asset.browser_download_url)
+            : HttpClientRequest.get(asset.url).pipe(asFile);
       });
       yield* isThere(answer);
-      const release =
-        source._tag === "Address"
-          ? undefined
-          : yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(Effect.mapError(saidElse));
+      let release: typeof Release.Type | undefined;
+      if (source._tag === "Nightly") {
+        const all = yield* HttpClientResponse.schemaBodyJson(Nightlies)(answer).pipe(Effect.mapError(saidElse));
+        [release] = publishedNightlies(all);
+        if (release === undefined) {
+          return yield* unavailable("GitHub has no nightly release");
+        }
+      } else if (source._tag === "Stable") {
+        release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(Effect.mapError(saidElse));
+      }
       const requestOf = (name: string) =>
         release === undefined
           ? Effect.succeed(HttpClientRequest.get(UrlPath.make`${UrlPath.raw(base)}/${UrlPath.segments(name)}`))

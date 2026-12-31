@@ -11,6 +11,8 @@ If Loft can't update a program from there, the row has the command to run.
 
 ## While there are only nightlies
 
+The **Nightly** channel follows the newest published nightly in [Releases](https://github.com/tarik02-org/loft/releases). It needs no GitHub token. If your installation still looks for the single tag `nightly`, [update by hand](#update-by-hand) once with a new image or [single file](install.md#run-the-single-file).
+
 A nightly converts the database when it starts, as a release will. If that fails, the database stays as it was, and Loft goes back to the version before.
 
 Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.

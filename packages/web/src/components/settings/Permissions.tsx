@@ -39,7 +39,7 @@ import type { OwnPage } from "#/components/frame/page.ts";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
 import { ApproverInstructions, PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
 import { Levels } from "#/components/permissions/Levels.tsx";
-import { MayAskList } from "#/components/permissions/MayAskFor.tsx";
+import { calledIn, MayAskList } from "#/components/permissions/MayAskFor.tsx";
 import { BASIC_POLICY, Policies } from "#/components/permissions/Policies.tsx";
 import { PART as UNANSWERED, UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { NOBODY, useApprovers, useHasApprover } from "#/components/permissions/useApprovers.ts";
@@ -76,8 +76,8 @@ const PARTS = settingsParts({
   },
   mayAsk: {
     title: "Others may ask for",
-    description: "Agents do this for them without asking you. Add more in Contacts.",
-    words: "people bots colleagues contacts deploy leave revoke chat slack telegram",
+    description: "Agents do this without asking you. Add it here for a tag, and in Contacts for one person.",
+    words: "tags groups people bots colleagues contacts deploy leave revoke chat slack telegram",
   },
   given: {
     title: "Credentials given to threads",
@@ -319,8 +319,8 @@ export const permissionsPage: OwnPage = {
   icon: StampIcon,
   words: "access allowed allow ask",
   formerly: { approvals: PARTS.byHand.id },
-  // Those of secrets and of others are there only once there are some, and that of approvers while there are any.
-  parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand],
+  // Those of secrets are there only once there are some, and that of approvers while there are any.
+  parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand, PARTS.mayAsk],
   Things: thingsOf(
     () => ({
       levels: useLevels(),
@@ -336,8 +336,7 @@ export const permissionsPage: OwnPage = {
       ...(hasApprover ? [{ ...INSTRUCTIONS, key: INSTRUCTIONS.id }] : []),
       ...[...choosable(levels), BASIC_POLICY, ...policies].map(({ id, name }) => ({ key: id, title: name })),
       ...said.map(({ id, thing }) => ({ key: id, title: showHidden(describeThing(thing, calledServer)) })),
-      ...(mayAsk.length === 0 ? [] : [{ ...PARTS.mayAsk, key: PARTS.mayAsk.id }]),
-      ...mayAsk.map(({ id, name, words }) => ({ key: id, title: `${name}: ${words}` })),
+      ...mayAsk.map(({ id, whom, words }) => ({ key: id, title: `${calledIn(whom)}: ${words}` })),
       ...(given.length === 0 ? [] : [{ ...PARTS.given, key: PARTS.given.id }]),
     ],
   ),

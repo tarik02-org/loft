@@ -1,15 +1,16 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { ProgramFailed } from "./Binaries.ts";
+import * as Image from "./Image.ts";
+import * as VersionDeletion from "./VersionDeletion.ts";
 import * as GitHub from "./GitHub.ts";
 import * as ImageVersions from "./ImageVersions.ts";
 import * as Release from "./Release.ts";
 import * as Workflow from "./Workflow.ts";
-
-/** The tag of the one prerelease there is, and of its image. */
-const TAG = "nightly";
 
 /** `0.2.0-nightly.20261226.c0ffee1`, for the commit that the workflow runs for. */
 export const nameFor = Effect.fn("Nightly.nameFor")(function* (release: string) {
@@ -77,37 +78,75 @@ export const versions = Effect.gen(function* () {
   });
 });
 
-/** The two parts of the prerelease, which are replaced apart: people update a server that runs before all the rest is there. */
-const PARTS = {
-  server: { label: "The server and Claude Agent", moves: true },
-  files: { label: "The desktop app, the single files and the documentation", moves: false },
-} as const;
-export type Part = keyof typeof PARTS;
-/** What a Loft that updates itself asks for, and the plugins. */
-const isOfServer = (name: string) => /^(?:loft-bundle-.*\.zip|bundle\.json(?:\.sig)?|.*\.loft)$/.test(name);
+export const changes = Effect.fn("Nightly.changes")(function* (cwd: string) {
+  const github = yield* GitHub.GitHub;
+  const [previous] = yield* github.nightlies;
+  const range = previous === undefined ? "HEAD" : `refs/tags/${previous}..HEAD`;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const log = yield* spawner.spawn(
+    ChildProcess.make("git", ["log", "--format=%h %s", "--abbrev=7", range, "--"], { cwd, stderr: "inherit" }),
+  );
+  const lines = yield* log.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runCollect);
+  const exitCode = yield* log.exitCode;
+  return exitCode === 0 ? lines : yield* new ProgramFailed({ program: "git", exitCode });
+}, Effect.scoped);
 
-/** Replaces the line of a part in what the prerelease says of itself. */
-export const notesWith = (part: Part, said: string) => (before: string) => {
-  const lines = before.split("\n").filter((line) => Object.values(PARTS).some(({ label }) => line.startsWith(label)));
-  const { label } = PARTS[part];
-  return [...lines.filter((line) => !line.startsWith(label)), `${label}: ${said}`].toSorted().toReversed().join("\n");
+export const plan = Effect.flatMap(changes("."), (lines) => Workflow.setOutputs({ build: String(lines.length > 0) }));
+
+export const notes = (lines: ReadonlyArray<string>) => {
+  const groups: Record<"Features" | "Fixes" | "Other", Array<string>> = { Features: [], Fixes: [], Other: [] };
+  for (const line of lines) {
+    const subject = line.slice(line.indexOf(" ") + 1);
+    const [, kind, title] = /^(\w+)(?:\([^)]+\))?!?: (.*)$/.exec(subject) ?? [];
+    const group = kind === "feat" ? "Features" : kind === "fix" ? "Fixes" : "Other";
+    groups[group].push(title ?? subject);
+  }
+  const highlights = Object.entries(groups).flatMap(([name, subjects]) =>
+    subjects.length === 0 || (name === "Other" && groups.Features.length + groups.Fixes.length > 0)
+      ? []
+      : [
+          `### ${name}`,
+          subjects
+            .slice(0, 4)
+            .map((title) => `- ${title}`)
+            .join("\n"),
+        ],
+  );
+  return [
+    ...highlights,
+    "<details><summary>Full changelog</summary>",
+    lines.map((line) => `- ${line}`).join("\n"),
+    "</details>",
+  ].join("\n\n");
 };
 
-/** Puts a part of this version into the prerelease, in the place of the one before. The output `is-shown` says whether GitHub let it. */
-export const renew = Effect.fn("Nightly.renew")(function* (
-  part: Part,
-  nightly: string,
-  commit: string,
-  folder: string,
-) {
+export const publish = Effect.fn("Nightly.publish")(function* (version: string, folder: string, images: string) {
+  const lines = yield* changes(".");
+  if (lines.length === 0) {
+    return;
+  }
   const github = yield* GitHub.GitHub;
-  const owns = (name: string) => isOfServer(name) === (part === "server");
-  const isShown = yield* github.renewPrerelease({
-    tag: TAG,
-    files: (yield* Release.summedFilesIn(folder)).filter(({ name }) => owns(name)),
-    owns,
-    notes: notesWith(part, `${nightly}, built from ${commit}.`),
-    ...(PARTS[part].moves ? { moved: { commit, title: `Nightly (${nightly})` } } : {}),
-  });
-  yield* Workflow.setOutputs({ "is-shown": String(isShown) });
+  const tag = `${Release.LOFT.tags}${version}`;
+  const draft = yield* github.draftNightly(tag, yield* Workflow.commit, notes(lines), yield* Release.filesIn(folder));
+  yield* Image.join(images, [version, "nightly"]);
+  yield* github.publishNightly(draft);
+});
+
+export const prune = Effect.fn("Nightly.prune")(function* (keep: number, dryRun: boolean) {
+  const github = yield* GitHub.GitHub;
+  for (const tag of (yield* github.nightlies).slice(keep)) {
+    yield* Effect.logInfo(`${dryRun ? "would delete" : "deleting"} the release and tag ${tag}`);
+    if (!dryRun) {
+      yield* github.deleteRelease(tag);
+    }
+  }
+  const before = DateTime.subtract(yield* DateTime.now, { days: 1 });
+  yield* VersionDeletion.run(
+    (images) =>
+      Effect.succeed([
+        ...ImageVersions.staleNightlies(images, keep),
+        ...ImageVersions.failedCandidates(images, before),
+      ]),
+    { dryRun },
+  );
 });
