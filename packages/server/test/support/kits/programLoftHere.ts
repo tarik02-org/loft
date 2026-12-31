@@ -37,6 +37,7 @@ const server = new ssh2.Server({ hostKeys: [ssh2.utils.generateKeyPairSync("ed25
   });
   client.on("close", () => process.exit());
 });
+process.stdin.on("end", () => process.exit());
 server.injectSocket(Duplex.from({ readable: process.stdin, writable: process.stdout }));
 `;
 const STAND_IN = `#!/bin/sh

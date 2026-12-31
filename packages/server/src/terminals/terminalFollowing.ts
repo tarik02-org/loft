@@ -13,7 +13,7 @@ import * as Stream from "effect/Stream";
 import { Catalog } from "../catalog/Catalog.ts";
 import type { Given } from "../credentials/given.ts";
 import { EnvironmentTerminals, TerminalGone } from "../environments/EnvironmentTerminals.ts";
-import { wasCut } from "../environments/failures.ts";
+import { wasClosed, wasCut } from "../environments/failures.ts";
 import { OWN_SERVER } from "../environments/ownServer.ts";
 import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { Machines } from "../machines/Machines.ts";
@@ -31,6 +31,17 @@ const DOUBT = "\r\n[Loft may have lost some of what this printed]\r\n";
 
 /** How long the end of a command waits until what was made for its keys is gone. */
 const CLEARED_WITHIN = Duration.seconds(10);
+
+/** What is known of a command whose connection went before its environment had said that it began. */
+interface Begun {
+  /** It is looked for as one that has. */
+  mayRun: boolean;
+  /**
+   * Loft closed the connection, as to put a sandbox to sleep. Whoever waits is told as of one that runs, so it is not begun
+   * later.
+   */
+  isOnlySought: boolean;
+}
 
 /** Whether an environment is away on purpose. */
 export const isAtRest = (reason: Environment.EnvironmentUnavailable["reason"]) =>
@@ -63,9 +74,12 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     environment: Environment.Environment,
     env: Given["env"],
     onOutput: (bytes: Uint8Array, offset: number) => void,
-    onCut: Effect.Effect<void>,
+    begun: Begun,
   ) {
     const keptId = row.keptId ?? (yield* terminals.find(environment, row.id));
+    if (keptId === undefined && begun.isOnlySought) {
+      return yield* new TerminalGone();
+    }
     const remote =
       keptId === undefined
         ? yield* terminals
@@ -78,7 +92,14 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
               env,
               onOutput,
             })
-            .pipe(Effect.tapError((error) => (wasCut(error) ? onCut : Effect.void)))
+            .pipe(
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  begun.mayRun ||= wasCut(error);
+                  begun.isOnlySought ||= wasClosed(error);
+                }),
+              ),
+            )
         : yield* terminals.attach(environment, {
             tag: row.id,
             command: row.command,
@@ -94,7 +115,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
   const follow = Effect.fn("Terminals.follow")(function* (
     id: Terminal.TerminalId,
     started: Deferred.Deferred<void, Environment.EnvironmentUnavailable>,
-    onCut: Effect.Effect<void>,
+    begun: Begun,
   ) {
     yield* sessions.expect(id);
     const row = yield* find(id);
@@ -116,7 +137,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       },
       hide: recording.hide,
     });
-    const remote = yield* reach(row, environment, env, recording.take, onCut);
+    const remote = yield* reach(row, environment, env, recording.take, begun);
     yield* sessions.attach(id, { remote, on: environment });
     yield* Deferred.succeed(started, undefined);
     const { exitCode, output: came } = yield* remote.exited;
@@ -182,18 +203,20 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     id: Terminal.TerminalId,
     started: Deferred.Deferred<void, Environment.EnvironmentUnavailable>,
   ) => {
-    /** It may have begun by the time that the connection went, and is looked for as one that has. */
-    let mayRun = false;
-    const onCut = Effect.sync(() => {
-      mayRun = true;
-    });
-    const once = Effect.flatMap(holds.isStillHere(id), (isOurs) => (isOurs ? follow(id, started, onCut) : Effect.void));
+    const begun: Begun = { mayRun: false, isOnlySought: false };
+    const once = Effect.flatMap(holds.isStillHere(id), (isOurs) => (isOurs ? follow(id, started, begun) : Effect.void));
     // Once more from the last output that was stored, if the database was away.
     return throughOutages(once).pipe(
       Effect.onExit(() => sessions.giveUp(id)),
       Effect.tapErrorTag("EnvironmentUnavailable", (error) =>
         Effect.andThen(
-          Effect.suspend(() => (mayRun ? Effect.void : Deferred.fail(started, error))),
+          Effect.suspend(() =>
+            begun.isOnlySought
+              ? Deferred.succeed(started, undefined)
+              : begun.mayRun
+                ? Effect.void
+                : Deferred.fail(started, error),
+          ),
           throughOutages(pause(id, error)),
         ),
       ),
