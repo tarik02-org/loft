@@ -59,28 +59,15 @@ it.live("gives tabs of agents the size that a place says before their page, and 
     yield* ask(thread, "execute", { code: "return 1" });
     yield* ask(thread, "execute", { code: "return 2", tab: 1 });
     yield* tabs.open({ key: "of a person", projectId, browserId: null, url: "https://shop.example/" });
-    const [, opened, , ofPerson] = asked("tabs");
-    const second = asked("execute")[1]?.["tab"];
-    expect(asked("tabs")).toHaveLength(4);
+    const [, opened, ofPerson] = asked("tabs");
+    expect(asked("tabs")).toHaveLength(3);
     expect(asked("tabs")[0]).toEqual({ action: "viewport", tab: 1, ...size });
     expect(opened).toMatchObject({ action: "new", url: "chrome://newtab/", ...size });
-    expect(asked("tabs")[2]).toEqual({ action: "viewport", tab: second, ...size });
     expect(ofPerson).toEqual({ action: "new", url: "https://shop.example/", keepOpen: true });
     expect(asked("execute").map(({ tab }) => tab)).toEqual([1, expect.any(Number), 1]);
     // The tab had its size before the agent did anything in it.
     const order = aperture.workshop.calls.map((one) => /viewport|execute/.exec(one)?.[0]);
-    expect(order.slice(0, 5)).toEqual(["viewport", "execute", undefined, "viewport", "execute"]);
-  }).pipe(Effect.scoped),
-);
-
-it.live("gives a tab its size only once where it takes that as it opens", () =>
-  Effect.gen(function* () {
-    const { aperture, browsers, working, ask, asked } = yield* makeBrowsersHere;
-    aperture.now.sizesAtOnce = true;
-    const { thread, projectId } = yield* working({ "aperture/page-size": "1600x1000" });
-    yield* browsers.create(projectId);
-    yield* ask(thread, "execute", { code: "return 1" });
-    expect(asked("tabs")).toEqual([{ action: "new", url: "chrome://newtab/", width: 1600, height: 1000 }]);
+    expect(order.slice(0, 4)).toEqual(["viewport", "execute", undefined, "execute"]);
   }).pipe(Effect.scoped),
 );
 

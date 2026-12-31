@@ -71,7 +71,7 @@ layer(Layer.provideMerge(NotificationStoreLive, MigratedDatabase))("what is to b
 - A failure you expect is a value: `Effect.flip`, or `Effect.exit`.
 - Let what a test looks at come about as it really does. A state made by hand, or an error the request can't have, leaves the test green while the fault is still there.
 - An effect does nothing until somebody waits for it. Start what runs beside with `Effect.forkChild(…, { startImmediately: true })`.
-- `packages/web` and `packages/client` may still use `async`. Lint refuses it everywhere else.
+- Tests in `packages/web` and `packages/client` may still use `async`. Lint refuses it everywhere else.
 
 ## Time
 

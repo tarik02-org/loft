@@ -11,7 +11,6 @@ import type { Shown } from "./contract.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { onboardingOf } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
@@ -49,9 +48,9 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
 
   /** Whoever comes by a link has said already which server they want, and without a program there is nothing to choose. */
   const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page) {
-    const onboarding = onboardingOf(yield* kept.now);
-    const step = onboarding === undefined || offered !== null ? undefined : nextIn(onboarding);
-    return onboarding === undefined || step === undefined || !(yield* program.isThere)
+    const onboarding = (yield* kept.now).onboarding ?? {};
+    const step = offered === null ? nextIn(onboarding) : undefined;
+    return step === undefined || !(yield* program.isThere)
       ? null
       : {
           step,
