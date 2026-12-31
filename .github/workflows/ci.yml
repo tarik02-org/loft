@@ -1,0 +1,170 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  VITEST_FS_MODULE_CACHE_PATH: /tmp/vitest
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          tools: node npm:pnpm actionlint shellcheck
+
+      - name: Workflows
+        run: actionlint
+
+      - name: Shell scripts
+        run: git ls-files -z '*.sh' | xargs --null shellcheck
+
+      - name: Format, lint and docs
+        run: pnpm check
+
+  types:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Types
+        run: pnpm typecheck
+
+  test:
+    name: test (${{ matrix.shard }}/6)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          tools: node npm:pnpm sops
+
+      - uses: ./.github/actions/programs
+
+      - name: Keep compiled modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VITEST_FS_MODULE_CACHE_PATH }}
+          key: vitest-test-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: vitest-test-${{ matrix.shard }}-
+
+      - name: Test
+        run: pnpm test --shard=${{ matrix.shard }}/6
+
+  database:
+    name: database (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    services:
+      postgres:
+        image: postgres:18
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: loft
+          POSTGRES_INITDB_ARGS: -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
+        options: --health-cmd "pg_isready --username postgres" --health-interval 2s --health-retries 30
+
+    env:
+      LOFT_TEST_DATABASE_URL: postgres://postgres:loft@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          tools: node npm:pnpm sops github:anomalyco/opencode http:antigravity
+
+      - uses: ./.github/actions/programs
+
+      - name: Get Claude Agent
+        run: pnpm install-claude
+
+      - name: Keep compiled modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VITEST_FS_MODULE_CACHE_PATH }}
+          key: vitest-database-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: vitest-database-${{ matrix.shard }}-
+
+      - name: Test
+        run: pnpm test:database --shard=${{ matrix.shard }}/4
+
+  bundle:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      LOFT_VERSION: dev
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Bundle Loft
+        run: pnpm bundle
+
+      # Away from the repository, so that nothing around it helps.
+      - name: Start the bundle
+        run: |
+          cp --recursive packages/server/dist/loft /tmp/loft
+          node packages/ci/src/main.ts try-server node /tmp/loft/server/launcher.mjs
+        env:
+          LOFT_DATA_DIR: /tmp/data
+          LOFT_WEB_DIR: /tmp/loft/web
+
+      - name: Make the single file
+        run: pnpm binaries
+        env:
+          SEA_TARGETS: linux-arm64
+
+      - name: Start the single file
+        run: node packages/ci/src/main.ts try-server packages/server/dist/binaries/loft-linux-arm64
+        env:
+          LOFT_DATA_DIR: /tmp/binary
+
+      - name: Build the image
+        run: docker build --file Containerfile --tag loft .
+
+      - name: Start the image
+        run: node packages/ci/src/main.ts try-server -- docker run --rm --network host --env LOFT_PORT --env LOFT_HOST=127.0.0.1 loft
+
+  # The one check that a pull request needs.
+  passed:
+    needs: [lint, types, test, database, bundle]
+    if: always()
+    runs-on: ubuntu-slim
+
+    steps:
+      - name: Look at the others
+        run: jq --exit-status 'all(.result == "success")' <<< '${{ toJSON(needs) }}'

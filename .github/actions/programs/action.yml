@@ -1,0 +1,15 @@
+name: Programs that tests start
+description: An SSH server, an editor, and the sandbox that agents work in
+
+runs:
+  using: composite
+
+  steps:
+    - name: Install them
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends bubblewrap openssh-server vim-tiny
+
+    # Ubuntu keeps namespaces from programs that it does not know, and the sandbox is made of them.
+    - name: Allow the sandbox
+      shell: bash
+      run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
