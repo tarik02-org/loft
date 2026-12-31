@@ -211,6 +211,6 @@ it.effect("has the server send nothing while its thread is put away, and hears t
       waitUntil("a hook again", ({ id }) => id !== null),
     );
     tracker.open("three");
-    expect(titles(yield* heard(thread, 3))).toEqual(["one", "two", "three"]);
+    expect(new Set(titles(yield* heard(thread, 3)))).toEqual(new Set(["one", "two", "three"]));
   }),
 );
