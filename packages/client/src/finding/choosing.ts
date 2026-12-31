@@ -1,30 +1,20 @@
 import type { ProjectId } from "@loft/domain/Project";
-import type { Thread, ThreadId } from "@loft/domain/Thread";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import { useState } from "react";
 
+import { openIn } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 import { useProjects } from "#/queries/lists.ts";
 
-/** Those of a project that can be chosen by themselves: it speaks for its only one, as everywhere. */
-export const threadsToChoose = ({ threads }: Pick<Branch, "threads">): ReadonlyArray<Thread> =>
-  threads.length > 1 ? threads : [];
-
-/** All of these with what goes on inside of them. */
-export const openIn = (branches: ReadonlyArray<Branch>): ReadonlyArray<Branch> =>
-  branches.flatMap((branch) => [branch, ...openIn(branch.children)]);
-
-/** What stands for all of these while several are chosen. */
-const idsOf = (branches: ReadonlyArray<Branch>): ReadonlyArray<ProjectId | ThreadId> =>
-  branches.flatMap((branch) => [branch.project.id, ...threadsToChoose(branch).map(({ id }) => id)]);
+const idsOf = (branches: ReadonlyArray<Branch>): ReadonlyArray<ProjectId> => branches.map(({ project }) => project.id);
 
 /** Of those that are chosen, the ones that are inside of no other: what is done to these is done to all in them. */
-const outermost = (branches: ReadonlyArray<Branch>, chosen: ReadonlySet<ProjectId | ThreadId>): ReadonlyArray<Branch> =>
+const outermost = (branches: ReadonlyArray<Branch>, chosen: ReadonlySet<ProjectId>): ReadonlyArray<Branch> =>
   branches.flatMap((branch) => (chosen.has(branch.project.id) ? [branch] : outermost(branch.children, chosen)));
 
 /** Choosing several of those that are in a list. */
 export function useChoosing(shown: ReadonlyArray<Branch>) {
-  const [chosen, setChosen] = useState<ReadonlySet<ProjectId | ThreadId>>();
+  const [chosen, setChosen] = useState<ReadonlySet<ProjectId>>();
   const projects = useProjects();
   const all = openIn(shown);
   const selected = all.filter(({ project }) => chosen?.has(project.id));
@@ -35,10 +25,6 @@ export function useChoosing(shown: ReadonlyArray<Branch>) {
     selected,
     /** Those of them that are inside of no other. */
     outermost: chosen === undefined ? [] : outermost(shown, chosen),
-    /** Threads that are chosen by themselves, and not with their project. */
-    loose: all.flatMap((branch) =>
-      chosen?.has(branch.project.id) === true ? [] : threadsToChoose(branch).filter(({ id }) => chosen?.has(id)),
-    ),
     isAll,
     /** Begins with none; nothing where there are none to choose. */
     begin:
@@ -67,18 +53,6 @@ export function useChoosing(shown: ReadonlyArray<Branch>) {
         idsOf(inside).forEach((one) => {
           next.add(one);
         });
-      }
-      setChosen(next);
-    },
-    /** The same for a single thread of a project with several. */
-    chooseThread: ({ id, projectId }: Thread) => {
-      const next = new Set(chosen);
-      if (next.delete(id)) {
-        lineTo(byId(projects), projectId).forEach((one) => {
-          next.delete(one.id);
-        });
-      } else {
-        next.add(id);
       }
       setChosen(next);
     },

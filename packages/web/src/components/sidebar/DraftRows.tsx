@@ -17,13 +17,11 @@ import { indented, ROW } from "#/components/sidebar/rowLook.ts";
 interface DraftRowsProps {
   readonly drafts: ReadonlyArray<BegunThread>;
   readonly level?: number;
-  /** The project that they are drawn under; none for those at the top, whose project may be gone. */
-  readonly projectId?: ProjectId;
 }
 
 /** Threads that somebody has begun, where they will be once they are sent. */
-export const DraftRows = ({ drafts, level = 1, projectId }: DraftRowsProps) =>
-  drafts.map((draft) => <DraftRow key={draft.id} draft={draft} level={level} projectId={projectId} />);
+export const DraftRows = ({ drafts, level = 1 }: DraftRowsProps) =>
+  drafts.map((draft) => <DraftRow key={draft.id} draft={draft} level={level} />);
 
 /** The draft that the page is of, if it is of one. */
 export function useDraftHere(): string | undefined {
@@ -34,11 +32,10 @@ export function useDraftHere(): string | undefined {
 interface DraftRowProps {
   readonly draft: BegunThread;
   readonly level: number;
-  readonly projectId: ProjectId | undefined;
 }
 
-/** What a draft is called, where it is written on, and how it goes away. */
-export function useDraftRow({ draft, projectId }: Pick<DraftRowProps, "draft" | "projectId">) {
+/** What a draft is called, where it is written on, and how it goes away. `projectId` is for one that is inside of that. */
+export function useDraftRow(draft: BegunThread, projectId?: ProjectId) {
   const { id } = draft;
   const isBeside = draft.isBeside && projectId !== undefined;
   const store = useDraftStore();
@@ -55,12 +52,12 @@ export function useDraftRow({ draft, projectId }: Pick<DraftRowProps, "draft" | 
     showToast({ says: "Draft removed", action: { name: "Undo", onAct: takeBack } });
   };
   const entries = () => [{ label: "Remove", icon: Trash2Icon, onSelect: remove }];
-  return { title, link, isBeside, isHere, remove, entries };
+  return { title, link, isHere, remove, entries };
 }
 
-function DraftRow({ draft, level, projectId }: DraftRowProps) {
+function DraftRow({ draft, level }: DraftRowProps) {
   const { id, isStarting } = draft;
-  const { title, link, isBeside, isHere, remove, entries } = useDraftRow({ draft, projectId });
+  const { title, link, isHere, remove, entries } = useDraftRow(draft);
   return (
     <ContextMenu entries={entries} render={<div {...slides(`draft:${id}`)} className="group/row relative" />}>
       <Tip says={title} whenCut side="right">
@@ -70,13 +67,7 @@ function DraftRow({ draft, level, projectId }: DraftRowProps) {
           draggable={false}
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={isHere ? "page" : undefined}
-          className={cn(
-            ROW,
-            "py-1",
-            // As the threads that it is beside.
-            isBeside && "min-h-7 text-xs",
-            isHere && "bg-sidebar-row-active text-sidebar-foreground",
-          )}
+          className={cn(ROW, "py-1", isHere && "bg-sidebar-row-active text-sidebar-foreground")}
           style={indented(level)}
         >
           {isStarting ? (

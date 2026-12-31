@@ -24,7 +24,7 @@ export function MakeProjectDialog({ thread: { id, title, projectId }, preview, o
   const { what, points } = splitWords(preview, from);
   return (
     <ViewDialog
-      title={`Make “${title}” a project?`}
+      title={`Give “${title}” its own files?`}
       closing="Cancel"
       actions={
         <Button
@@ -40,7 +40,7 @@ export function MakeProjectDialog({ thread: { id, title, projectId }, preview, o
             });
           }}
         >
-          Make it a project
+          Give it its own files
         </Button>
       }
       onClose={onClose}

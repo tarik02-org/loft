@@ -12,7 +12,7 @@ import { LineComment, NewLineComment } from "./LineComment.ts";
 import { MessageCredential, SentCredential } from "./MessageCredential.ts";
 import { EngineId, UsageByModel } from "./Engine.ts";
 import { HandoverChoice, HandoverReason } from "./Handover.ts";
-import { Effort, ModelId } from "./Model.ts";
+import { Effort, Speed, ModelId } from "./Model.ts";
 import { PluginId, PluginItemKind } from "./Plugin.ts";
 import { Context, Lifetime } from "./ModelSettings.ts";
 import { Chosen, ProfileId } from "./Profile.ts";
@@ -61,6 +61,7 @@ export const Thread = Schema.Struct({
   held: Schema.optionalKey(Schema.Int),
   /** The model's default without one. */
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   /** How much of the model's window is used, if a person has chosen that for it: see `contextFor`. */
   context: Schema.optionalKey(Context),
   /** For how long the provider is to keep the conversation, if a person has chosen that for it. */
@@ -229,6 +230,7 @@ export const StartThread = Schema.Struct({
   /** Without it, the one that settings name, or that offers the model. A profile has its own, and its effort. */
   engine: Schema.optionalKey(EngineId),
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   context: Schema.optionalKey(Schema.NullOr(Context)),
   cache: Schema.optionalKey(Schema.NullOr(Lifetime)),
   /** Without it, the one that settings say. */
@@ -247,6 +249,7 @@ export const UpdateThread = Schema.Struct({
   /** With a model alone it is the one that settings name for that. If they name none it stays, if it offers the model. */
   engine: Schema.optionalKey(EngineId),
   effort: Schema.optionalKey(Schema.NullOr(Effort)),
+  speed: Schema.optionalKey(Speed),
   /** `null` for what settings say. */
   context: Schema.optionalKey(Schema.NullOr(Context)),
   /** `null` for what settings say. */
@@ -673,6 +676,7 @@ export const ChoiceItem = Schema.TaggedStruct("Choice", {
   engine: EngineId,
   model: ModelId,
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   profile: Schema.optionalKey(Schema.String),
   /** Its provider, where that is all that is another one. */
   through: Schema.optionalKey(Schema.String),

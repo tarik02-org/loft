@@ -13,6 +13,8 @@ import { fitsTogether, placed } from "#/equipment/equipment.ts";
 import type { Written } from "#/equipment/equipment.ts";
 import type { Placed } from "@loft/domain/Instance";
 import { skillsFor } from "#/message/skillSearch.ts";
+import { aloneIn, nameOf as rowName } from "#/projects/listed.ts";
+import type { Branch } from "#/projects/threadList.ts";
 import { fullName, threadList } from "#/projects/threadList.ts";
 import type { useEquipmentLists, useWorkLists } from "#/queries/together.ts";
 
@@ -123,12 +125,11 @@ export function suggested(
 }
 
 /** What the row of a project or a thread is in a message. */
-export function mentionOfRow({ projects, threads }: Pick<Known, "projects" | "threads">, id: string) {
-  const project = projects.find((one) => one.id === id);
-  const thread = threads.find((one) => one.id === id);
-  return project !== undefined
-    ? ({ kind: "project", id, label: project.name } satisfies Mention)
-    : thread && ({ kind: "thread", id, label: thread.title } satisfies Mention);
+export function mentionOfRow(branch: Branch): Mention {
+  const thread = aloneIn(branch);
+  return thread === undefined
+    ? { kind: "project", id: branch.project.id, label: branch.project.name }
+    : { kind: "thread", id: thread.id, label: rowName(branch) };
 }
 
 /**

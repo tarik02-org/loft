@@ -1,3 +1,4 @@
+import { priceAt, speedFor } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { tokensOf } from "@loft/domain/Usage";
 import { ModelFailed } from "@loft/plugin/server/Models";
@@ -29,7 +30,7 @@ export const serveEnded = Effect.gen(function* () {
   const lastOf = (id: Thread.ThreadId, kind: "User" | "Assistant", most: number) =>
     history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: [kind], most });
 
-  const asideOf = Effect.fnUntraced(function* ({ id, model }: Thread.Thread) {
+  const asideOf = Effect.fnUntraced(function* ({ id, model, speed }: Thread.Thread) {
     const failed = (detail: string) => new ModelFailed({ model, detail, used: {} });
     const open = yield* sessions.held(id);
     const call = open?.lastCall();
@@ -54,7 +55,7 @@ export const serveEnded = Effect.gen(function* () {
     return {
       ask,
       size: call?.used === undefined ? null : tokensOf(call.used),
-      price: offered?.facts.price ?? null,
+      price: offered === undefined ? null : priceAt(offered.facts, speedFor(offered, speed)),
     } satisfies AskedAside;
   }, Effect.scoped);
 

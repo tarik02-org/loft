@@ -9,6 +9,8 @@ export const UpdateState = Schema.Struct({
   version: Schema.String,
   /** Not where it was started without the launcher, as from its sources. */
   canUpdate: Schema.Boolean,
+  /** This process, only if its launcher can restart it. */
+  restartableServer: Schema.optional(Schema.String),
   /** The one that is there to be taken, if it is newer. */
   newer: Schema.NullOr(Schema.String),
   /** Whether that is on its way. */

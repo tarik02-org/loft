@@ -242,8 +242,8 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       return { _tag, summary: textWithin(summary, reach), ...(keepsFrom === undefined ? {} : { keepsFrom }) };
     }
     case "Choice": {
-      const { _tag, engine, model, effort } = content;
-      return { _tag, engine, model, effort };
+      const { _tag, engine, model, effort, speed } = content;
+      return { _tag, engine, model, effort, ...(speed === undefined ? {} : { speed }) };
     }
     case "Environment": {
       const { _tag, name, attached } = content;

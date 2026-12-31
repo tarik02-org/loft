@@ -149,6 +149,7 @@ export const makeBenchHere = Effect.gen(function* () {
         },
       ),
       goesOn: () => going.hasSome(threadId),
+      isAwaited: () => going.isAwaited(threadId),
       /** Another server has the thread from now on. */
       lose: Effect.suspend(() => {
         isLost = true;

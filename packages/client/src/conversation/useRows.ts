@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { rowOf, sentHere, takenOf, useSent } from "#/message/sent.ts";
 import { useUnsent } from "#/message/unsent.ts";
 import { useHandoverPreview } from "#/queries/handover.ts";
-import { useWaits, useMcpServers } from "#/queries/lists.ts";
+import { useWaits, useMcpServers, useModels } from "#/queries/lists.ts";
 import { useThreadId } from "#/thread/longParts.ts";
 import { useThreadView } from "#/thread/openThread.ts";
 import type { OpenThread } from "#/thread/openThread.ts";
@@ -54,6 +54,7 @@ export function useRows(
   // It keeps the rows that it has made, and these have words of plugins and titles of servers in them, and go by what plugins tell of.
   const calls = usePluginCalls();
   const servers = useMcpServers();
+  const models = useModels();
   const news = usePluginNews();
   const { rowsOf } = useMemo(() => ({ calls, servers, news, rowsOf: makeTimeline() }), [calls, servers, news]);
   const [namesOf] = useState(makeNames);
@@ -84,6 +85,7 @@ export function useRows(
   const rowsWith = (open: ReadonlySet<string>) => {
     const all = rowsOf({
       turns,
+      models,
       gaps,
       later,
       live,

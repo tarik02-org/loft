@@ -94,7 +94,8 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     const folder = yield* makeFolderTool({ id, projectId });
     const credentials = yield* makeThreadCredentials({ id, projectId });
     const servers = yield* makeThreadServers({ id, projectId });
-    const plugins = yield* makeThreadPlugins(thread);
+    const refreshTools: Effect.Effect<void> = Effect.suspend(() => Effect.asVoid(offerWith(servers.known)));
+    const plugins = yield* makeThreadPlugins(thread, refreshTools);
     const seeing = yield* makeSeeing(thread, images);
     const withAsides = makeAsides((tool, input) =>
       Effect.map(folder.asides(tool, input), (lines) => [...lines, ...servers.asides(tool)]),
@@ -229,7 +230,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     const toolsets = together([
       ...rare,
       ...(yield* changing),
-      ...(yield* servers.remembered),
+      ...(yield* servers.known).toolsets,
       ...(yield* plugins.offer).flatMap((one) => one.toolsets),
     ]);
 

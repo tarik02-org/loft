@@ -1,5 +1,5 @@
 import { allHere, calls, openApp, user } from "./app.ts";
-import { haveDrags, pickUp } from "./dragEvents.ts";
+import { haveDrags, pickUp, roomInDock } from "./dragEvents.ts";
 import { coding } from "./runningPlugin.ts";
 import { letGo, moveTo, placeRows, say } from "./sidebarRows.ts";
 
@@ -119,17 +119,7 @@ const WAITS: ReadonlyArray<WaitsFor> = [
 ];
 
 haveDrags();
-/** What the dock measures: all of a project beside the sidebar. */
-const DOCK = "[data-dock] [role=presentation].isolate";
-// The dock shows two tabs beside each other only where it has room for them.
-for (const [side, size] of Object.entries({ clientWidth: 1000, clientHeight: 800 })) {
-  const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, side);
-  Object.defineProperty(HTMLElement.prototype, side, {
-    get(this: HTMLElement): unknown {
-      return this.matches(DOCK) ? size : before?.get?.call(this);
-    },
-  });
-}
+roomInDock();
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {

@@ -32,7 +32,7 @@ To work on your code or your servers, an agent needs an [environment](environmen
 
 ## 5. Answer when it asks
 
-Agents ask before anything risky. The question is a card at the end of the thread, and an amber mark in the sidebar shows which thread waits. [Permissions](permissions.md) say what is asked.
+Agents ask before anything risky. The question is a card at the end of the thread, and an amber mark in the sidebar shows where one waits. [Permissions](permissions.md) say what is asked.
 
 Turn on [notifications](notifications.md), and you can close the app. The agent carries on, and tells you when it needs you.
 

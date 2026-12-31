@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { EngineId } from "./Engine.ts";
-import { Effort, ModelId } from "./Model.ts";
+import { Effort, Speed, ModelId } from "./Model.ts";
 
 /** Chooses among the others by what there is to hand over. */
 export const AUTOMATIC = "automatic";
@@ -50,6 +50,7 @@ export const HandoverFrom = Schema.Struct({
   /** None if nothing was written down of it. */
   model: Schema.NullOr(ModelId),
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   /** The name of the profile that it was set by. */
   profile: Schema.NullOr(Schema.String),
 });

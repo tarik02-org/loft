@@ -1,19 +1,18 @@
 import { offerOf } from "@loft/client/commands/offers";
 import type { CommandId } from "@loft/client/commands/catalog";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
-import { endOf, markOfThread } from "@loft/client/projects/threadList";
+import { endOf } from "@loft/client/projects/threadList";
 import { useBranch } from "@loft/client/queries/together";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { Sheet } from "@loft/ui/Sheet";
 import { useNow } from "@loft/ui/useNow";
-import { cn } from "@loft/ui/utils";
-import { Link } from "@tanstack/react-router";
 import {
   AlarmClockIcon,
   CircleCheckIcon,
   EllipsisIcon,
+  FolderIcon,
   RotateCcwIcon,
   SearchIcon,
   SlidersHorizontalIcon,
@@ -21,10 +20,9 @@ import {
 import type { ReactNode } from "react";
 
 import { QUICK } from "#/components/phone/MenuSheet.tsx";
-import { toThread } from "#/components/phone/ThreadRow.tsx";
+import { ProjectThreads, useHasThreads } from "#/components/projects/ProjectThreads.tsx";
 import { ICONS, useThreadMenu } from "#/components/projects/menus.ts";
 import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
-import { Marker } from "#/components/sidebar/marks.tsx";
 
 interface ThreadSheetProps {
   readonly thread: Thread;
@@ -40,6 +38,7 @@ export function ThreadSheet({ thread, project, open, onClose, children }: Thread
   const now = useNow();
   const menu = useThreadMenu(thread);
   const branch = useBranch(project.id, now);
+  const hasThreads = useHasThreads(branch);
   /** A subagent settles only with its project. */
   const isOwn = thread.parent === null;
   const end = branch === undefined || !isOwn ? branch : endOf(branch, thread);
@@ -107,33 +106,15 @@ export function ThreadSheet({ thread, project, open, onClose, children }: Thread
         </MenuButton>
       </div>
       <div className="px-2">{children}</div>
-      {branch !== undefined && branch.threads.length > 1 && (
-        <nav aria-label={project.name} className="px-2 pt-2 select-none">
-          <h3 className="px-2 py-1 text-sm font-medium text-faint-foreground">{project.name}</h3>
-          {branch.threads.map((one) => {
-            const isHere = one.id === thread.id;
-            const mark = markOfThread(branch, one, isHere);
-            return (
-              <Link
-                key={one.id}
-                {...toThread(one)}
-                // One goes from thread to thread here, and back to the list from each.
-                replace
-                aria-current={isHere ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center gap-2.5 rounded-(--control-radius) px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent",
-                  isHere && "bg-chosen",
-                )}
-                onClick={onClose}
-              >
-                <span className="flex w-4.5 shrink-0 justify-center">
-                  <Marker mark={mark} awaited={branch.awaited[one.id] ?? []} />
-                </span>
-                <span className="min-w-0 truncate">{one.title}</span>
-              </Link>
-            );
-          })}
-        </nav>
+      {branch !== undefined && hasThreads && (
+        <div className="px-2 pt-2 select-none">
+          <h3 className="flex items-center gap-1.5 px-2 py-1 text-sm font-medium text-faint-foreground">
+            <FolderIcon aria-hidden className="size-4" />
+            {project.name}
+          </h3>
+          {/* One goes from thread to thread here, and back to the list from each. */}
+          <ProjectThreads branch={branch} now={now} at={thread.id} replaces onDone={onClose} />
+        </div>
       )}
     </Sheet>
   );

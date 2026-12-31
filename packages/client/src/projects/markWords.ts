@@ -1,4 +1,3 @@
-import type * as Thread from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
 import { wakeTime } from "@loft/utils/wallClock";
 
@@ -12,7 +11,7 @@ export const MARK_WORDS = {
   running: "Working",
   failed: "Failed",
   hasFailed: "Failed",
-  unread: "Has something new",
+  unread: "Finished",
 } as const satisfies Readonly<Record<Exclude<Mark, "awaits">, string>>;
 
 /** What is waited for, and until when. */
@@ -34,13 +33,6 @@ export const endingWords = (ending: Ending, now: number): string => `${ending.be
 export const nextWords = (ending: Ending, now: number): string =>
   ending._tag === "Held" ? ending.why : ending.at <= now ? "settles soon" : `settles in ${howLong(ending.at - now)}`;
 
-const ENDS = { idle: "done", failed: "failed", running: "working" } as const satisfies Record<
-  Thread.ThreadState,
-  string
->;
-/** How a subagent has ended. */
-export const subagentWords = (state: Thread.ThreadState): string => `Subagent, ${ENDS[state]}`;
-
 export const LISTENING_WORDS = {
   hears: "Waiting for events",
   cannot: "Waiting for events, but can't receive any now",
@@ -51,7 +43,7 @@ const STATES: Readonly<Record<Mark, readonly [Tone, string]>> = {
   needsYou: ["warning", "Needs you"],
   failed: ["bad", "Failed"],
   hasFailed: ["bad", "Failed"],
-  unread: ["good", "Something new"],
+  unread: ["good", "Finished"],
   asks: ["quiet", "Has a question"],
   running: ["quiet", "Working"],
   awaits: ["quiet", "Waiting"],

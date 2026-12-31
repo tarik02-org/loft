@@ -19,7 +19,7 @@ export const makeReaching = Effect.gen(function* () {
 
   const reach = Effect.fn("Browsers.reach")(function* (
     { serverId, sessionId }: Pick<Browser, "serverId" | "sessionId">,
-    { threadId, resume = false }: ReachOptions = {},
+    { threadId, resume = false, onResume }: ReachOptions = {},
   ) {
     const params = { id: sessionId };
     let wasAsked = false;
@@ -52,6 +52,12 @@ export const makeReaching = Effect.gen(function* () {
           Effect.fail(new ApertureProblem({ reason: "Unavailable", detail: "The browser took too long to start" })),
       }),
     );
+    if (onResume !== undefined) {
+      yield* Effect.when(
+        onResume,
+        Effect.sync(() => wasAsked),
+      );
+    }
     const { address, token } = yield* servers.open(serverId, threadId);
     return { url: `${address}${path ?? ""}`, token };
   });

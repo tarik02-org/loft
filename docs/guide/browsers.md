@@ -10,9 +10,10 @@ Then **+ → Browser** opens one, or an agent does when it needs it.
 
 ## Work together
 
-- **Watch or take over.** The agent's pages open in the background. Click into one and use it like any browser, and the agent sees the result. In the thread, use **Open browser tab** on the right of a browser call to go straight to its page. Hover over the button to see a preview while the browser is awake.
+- **Watch or take over.** The agent's pages open in the background. Click into one and use it like any browser, and the agent sees the result. In the thread, use **Open browser tab** on the right of a browser call to go straight to its page. While the browser is awake, a preview follows the pointer along the row.
 - **Show the agent something.** The camera in the toolbar puts a screenshot into your message.
 - **Get a screenshot from the agent.** It can put one into a file, a pull request or a chat.
+- **Ask for a video.** If your Aperture supports recording, the agent can record a tab with the pointer, add captions or zoom in, and save the edit as an MP4. It can also save the original as an MKV.
 - **It stays open.** A browser sleeps when nobody uses it, and wakes with its tabs. It is deleted with its thread, unless it's an existing Aperture session that you attached. If Aperture has lost it, the agent opens a new one, without its tabs and sign-ins.
 
 A link to a session of your Aperture opens in a tab too, and the session is attached to the thread. Hold `Ctrl` or `⌘` to open it in your own browser.

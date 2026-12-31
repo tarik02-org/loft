@@ -1,4 +1,4 @@
-import { pointerWithin } from "@dnd-kit/core";
+import { getClientRect, pointerWithin } from "@dnd-kit/core";
 import type { Collision, CollisionDetection, DroppableContainer } from "@dnd-kit/core";
 import { withPinAt } from "@loft/client/projects/pins";
 import type { PinTarget } from "@loft/client/projects/pins";
@@ -34,7 +34,27 @@ interface Row {
   readonly top: number;
   readonly bottom: number;
 }
-const seenAt = ({ node }: DroppableContainer) => node.current?.getBoundingClientRect();
+
+/** Count a folding branch as one row from the first frame, even when the pointer moves ahead of the fold. */
+export function afterFold(element: Element, folding: Element | null, ignoreTransform = false) {
+  const rect = getClientRect(element, { ignoreTransform });
+  if (folding === null || folding.firstElementChild === null) {
+    return rect;
+  }
+  if (folding.contains(element)) {
+    return { ...rect, bottom: rect.top, height: 0 };
+  }
+  const { height } = folding.getBoundingClientRect();
+  if (element.contains(folding)) {
+    return { ...rect, height: rect.height - height, bottom: rect.bottom - height };
+  }
+  return (folding.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    ? { ...rect, top: rect.top - height, bottom: rect.bottom - height }
+    : rect;
+}
+
+const seenAt = ({ node }: DroppableContainer, folding: Element | null) =>
+  node.current === null ? undefined : afterFold(node.current, folding);
 
 /**
  * The pinned ones, each with all that is under it, where they are once those that give way are there. By where they are
@@ -60,9 +80,13 @@ function blocksOf(
 }
 
 /** The rows that others can be dragged onto, at the same places. */
-const rowsOf = (all: ReadonlyArray<DroppableContainer>, blocks: ReadonlyArray<Row>): ReadonlyArray<Row> =>
+const rowsOf = (
+  all: ReadonlyArray<DroppableContainer>,
+  blocks: ReadonlyArray<Row>,
+  folding: Element | null,
+): ReadonlyArray<Row> =>
   all.flatMap((one) => {
-    const [id, seen] = [goesInto(String(one.id)), seenAt(one)];
+    const [id, seen] = [goesInto(String(one.id)), seenAt(one, folding)];
     if (id === undefined || seen === undefined || seen.height === 0) {
       return [];
     }
@@ -72,13 +96,14 @@ const rowsOf = (all: ReadonlyArray<DroppableContainer>, blocks: ReadonlyArray<Ro
     const isOnItsWayBy =
       around === undefined
         ? 0
-        : (blocks.find((block) => block.id === around.id)?.top ?? 0) - (seenAt(around)?.top ?? 0);
+        : (blocks.find((block) => block.id === around.id)?.top ?? 0) - (seenAt(around, folding)?.top ?? 0);
     return [{ id, top: seen.top + isOnItsWayBy, bottom: seen.bottom + isOnItsWayBy }];
   });
 const has = ({ top, bottom }: Row, y: number) => y >= top && y < bottom;
 const isInTheMiddle = ({ top, bottom }: Row, y: number) => Math.abs(y - (top + bottom) / 2) < (bottom - top) / 4;
 
 interface Dropping {
+  readonly folding?: Element | null;
   readonly project: Project;
   readonly projects: ReadonlyArray<Project>;
   /** The pinned ones that are drawn, with what is dragged where it would be. */
@@ -144,7 +169,7 @@ export function placeUnder(options: Parameters<CollisionDetection>[0], dropping:
     // One has just come among them, and nobody has measured where.
     return at(last);
   }
-  const rows = rowsOf(droppableContainers, blocks);
+  const rows = rowsOf(droppableContainers, blocks, dropping.folding ?? null);
   const target = rows.find((row) => has(row, y) && isInTheMiddle(row, y));
   if (target !== undefined && canGo(dropping, target.id)) {
     return at(drawnAt, into(target.id));

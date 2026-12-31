@@ -62,7 +62,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const fittingQueued = makeFits("threads", QueuedThread);
 
   const statement = (condition: Statement.Fragment) => sql`
-    SELECT o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.context, o.cache,
+    SELECT o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
       CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
       o.instead_of AS "insteadOf", o.state, o.unread, o.is_quiet AS "isQuiet",
       CASE WHEN o.parent_id IS NOT NULL
@@ -132,21 +132,21 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     SELECT 1 FROM thread_inbox i WHERE i.thread_id = o.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
   )))`;
 
-  const columnsOf = ({ model, engine, effort, context, cache, profileId, setup }: ThreadChoice) =>
+  const columnsOf = ({ model, engine, effort, speed = "normal", context, cache, profileId, setup }: ThreadChoice) =>
     Effect.map(
       setupColumn(sql, setup),
       (json) =>
-        sql`${model}, ${engine}, ${effort}, ${context}::integer, ${cache}::integer, ${profileId}::uuid, ${json}`,
+        sql`${model}, ${engine}, ${effort}, ${speed}, ${context}::integer, ${cache}::integer, ${profileId}::uuid, ${json}`,
     );
 
   const choose = Effect.fn("ThreadStore.choose")(function* (
     id: ThreadId,
-    { model, engine, effort, context, cache, profileId, setup }: ThreadChoice,
+    { model, engine, effort, speed = "normal", context, cache, profileId, setup }: ThreadChoice,
     insteadOf: KeptInstead | null,
   ) {
     const json = insteadOf === null ? null : yield* Effect.orDie(encodeInstead(insteadOf));
     yield* sql`
-      UPDATE threads SET model = ${model}, engine = ${engine}, effort = ${effort}, context = ${context}, cache = ${cache},
+      UPDATE threads SET model = ${model}, engine = ${engine}, effort = ${effort}, speed = ${speed}, context = ${context}, cache = ${cache},
         profile_id = ${profileId}, setup = ${yield* setupColumn(sql, setup)}, instead_of = ${json}::text::jsonb,
         handover = NULL, handover_options = NULL,
         -- The limit is of the model that it had.
@@ -338,7 +338,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const time = yield* now;
       const { id } = yield* sql`
         INSERT INTO threads (
-          id, project_id, title, model, engine, effort, context, cache, profile_id, setup, started_by, started_call_id,
+          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, started_by, started_call_id,
           is_awaited, created_at, updated_at
         ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${projectId}, ${title}, ${yield* columnsOf(choice)}, ${startedBy?.threadId ?? null},
@@ -351,10 +351,10 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const time = yield* now;
       const [created] = yield* sql`
         INSERT INTO threads (
-          id, project_id, title, model, engine, effort, context, cache, profile_id, setup, instead_of, level,
+          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, level,
           level_chosen_at, created_at, updated_at
         )
-        SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, context,
+        SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
           cache, profile_id, setup, instead_of, level, level_chosen_at, ${time}, ${time}
         FROM threads WHERE id = ${uuid(id)}
         RETURNING id::text
@@ -366,11 +366,11 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const what =
         choice === undefined
           ? // How long is chosen for a conversation that waits for a person, which this one does not.
-            sql`model, engine, effort, context, NULL::integer, profile_id, setup, instead_of`
+            sql`model, engine, effort, speed, context, NULL::integer, profile_id, setup, instead_of`
           : sql`${yield* columnsOf(choice)}, NULL::jsonb`;
       const [created] = yield* sql`
         INSERT INTO threads (
-          project_id, title, model, engine, effort, context, cache, profile_id, setup, instead_of, state, parent_id,
+          project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
           parent_call_id, level, created_at, updated_at
         )
         SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
@@ -390,7 +390,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     choiceOf: Effect.fn("ThreadStore.choiceOf")(function* (id) {
       const [found] = yield* sql`
-        SELECT model, engine, effort, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
+        SELECT model, engine, effort, speed, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
         FROM threads WHERE id = ${uuid(id)}
       `.pipe(asChoices);
       if (found === undefined) {
@@ -401,9 +401,12 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     choose: (id, choice) => choose(id, choice, null),
     standIn: choose,
-    followProfile: Effect.fn("ThreadStore.followProfile")(function* (id, { model, engine, effort, setup }) {
+    followProfile: Effect.fn("ThreadStore.followProfile")(function* (
+      id,
+      { model, engine, effort, speed = "normal", setup },
+    ) {
       yield* sql`
-        UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, context = NULL, cache = NULL,
+        UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed}, context = NULL, cache = NULL,
           setup = ${yield* setupColumn(sql, setup)},
           -- As where a person chooses another model for one of them.
           resume_at = CASE WHEN model = ${model} THEN resume_at END

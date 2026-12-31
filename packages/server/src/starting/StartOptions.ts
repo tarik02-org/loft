@@ -1,5 +1,5 @@
 import { mentionHref } from "@loft/domain/Mention";
-import { Effort, Modality, ModelId, Price } from "@loft/domain/Model";
+import { Effort, Speed, speedFor, Modality, ModelId, Price } from "@loft/domain/Model";
 import type { ImageModel } from "@loft/domain/imageModels";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import { byId, lineTo } from "@loft/domain/projectTree";
@@ -20,6 +20,7 @@ const Works = Schema.Struct({
   agent: Schema.NullOr(Schema.String),
   /** Left out where nobody offers the model now. */
   effort: Schema.optionalKey(Effort),
+  speed: Schema.optionalKey(Speed),
 });
 export type Works = typeof Works.Type;
 
@@ -136,12 +137,14 @@ export const worksWith = (
     model,
     engine,
     effort,
+    speed,
     profile,
-  }: Pick<Choice, "model" | "engine" | "effort"> & { readonly profile?: string | undefined },
+  }: Pick<Choice, "model" | "engine" | "effort" | "speed"> & { readonly profile?: string | undefined },
   isSubagent = false,
 ): Works => {
   const found = offers.models.find((one) => one.id === model && one.engine === engine);
   return {
+    ...(speedFor(found, speed) === "normal" || speed === undefined ? {} : { speed }),
     ...(profile === undefined ? {} : { profile }),
     model,
     agent: engine === null ? null : agentNamed(offers, engine),
@@ -164,8 +167,8 @@ export const choicesIn = (
 ): Choices => ({
   _tag: "Choices",
   ...more,
-  profiles: offers.profiles.map(({ name, purpose, model, engine, effort }) => ({
-    ...worksWith(offers, { model, engine, effort }),
+  profiles: offers.profiles.map(({ name, purpose, ...profile }) => ({
+    ...worksWith(offers, profile),
     profile: name,
     ...(purpose === undefined ? {} : { purpose }),
   })),

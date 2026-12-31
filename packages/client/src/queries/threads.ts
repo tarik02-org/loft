@@ -48,6 +48,13 @@ export const useSettleThread = () =>
     { reads: ({ id }) => [threadRow(id)] },
   );
 
+/** Names any. */
+export const useRenameThread = () =>
+  useChange(
+    (change: { readonly threadId: Thread.ThreadId; readonly title: string }) => loft["threads.update"](change),
+    { reads: ({ id }) => [threadRow(id)] },
+  );
+
 interface NamedMessage extends Named {
   readonly message: Thread.SendMessage;
 }

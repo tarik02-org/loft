@@ -15,7 +15,9 @@ You can hide models you don't want to see, and limit a provider to some of your 
 A thread can also run in your own **Claude Code**, **OpenCode** or **Antigravity**, on a server of yours.
 
 1. Add it in **Settings → Models**, and choose the server it runs on. That can be the server of Loft itself, or one you reach over SSH.
-2. Loft installs the program there. Press **Sign in…** and go through the program's own sign-in, in a terminal on that server. The address to open is above it, and so is a code to enter there, if the program gives you one. You can also copy the command and run it yourself.
+2. Once Loft installs the program, press **Open shell**. The terminal on that server already uses the program and folders for this account.
+3. Run the program yourself and follow its instructions to sign in. If it gives you an address or a code, you can copy it above the terminal.
+4. Type `exit` or close the shell. Loft checks whether you're signed in.
 
 Loft never reads the password or token that the program keeps. Agents can't see that terminal, and closing it deletes what it showed. The program only provides the model: agents still work in the environments of their threads, with Loft's tools and permissions.
 
@@ -31,9 +33,12 @@ You can add several accounts of the same kind.
 The model picker is under the message. Beside the model you can choose
 
 - **Reasoning**: how much it thinks before it answers.
+- **Speed**: Normal, Fast (one lightning bolt) or Ultrafast (two). Faster answers can cost more. The picker shows prices per million tokens where known.
 - **Context**: how much of the thread it reads before Loft [compacts](threads.md#long-threads) it. Some models cost more per token above a certain size, and the picker says so.
 - **Cache**: how long the provider remembers the thread. An hour is usual. It makes the next message much cheaper.
 - **Provider** and **Harness**, if there is more than one that can run it.
+
+With **Pi** you can ask for faster answers through an OpenAI-compatible gateway such as codex-lb or CLIProxyAPI without signing in to OpenAI in Loft. For Ultrafast, choose the Responses protocol. The gateway must pass on the request, and the account behind it must have access. **Claude Agent** offers Fast where the signed-in account and model allow it. The marks show what you asked for: a provider can still answer at normal speed.
 
 What you choose is for this thread. Defaults for new threads and for subagents are in **Settings → General**, and each zone and project can have its own.
 

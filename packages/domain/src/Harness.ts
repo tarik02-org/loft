@@ -55,6 +55,7 @@ export const HarnessModel = Schema.Struct({
   made: Schema.optionalKey(Schema.String),
   /** None if it says nothing of them. */
   efforts: Schema.NullOr(Schema.Array(Effort)),
+  fast: Schema.optionalKey(Schema.Boolean),
 });
 export type HarnessModel = typeof HarnessModel.Type;
 
@@ -106,8 +107,8 @@ export const Harness = Schema.Struct({
   /** `null` until it was asked. */
   state: Schema.NullOr(HarnessState),
   models: Schema.Array(HarnessModel),
-  /** What a person types there to sign in; `null` while the plugin that knows it does not run. */
-  signIn: Schema.NullOr(Schema.String),
+  /** Whether the plugin that knows this program is running. */
+  hasPlugin: Schema.Boolean,
 });
 export type Harness = typeof Harness.Type;
 

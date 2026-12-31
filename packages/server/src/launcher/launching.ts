@@ -8,7 +8,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import { isOwnBuild } from "@loft/domain/Update";
-import { BESIDE, FromServer, GiveOver, NOT_ALONE } from "../site/launching.ts";
+import { BESIDE, FromServer, GiveOver, NOT_ALONE, RESTARTABLE } from "../site/launching.ts";
 import type { Desk, Wanted } from "./desk.ts";
 import type { Version, Versions } from "./versions.ts";
 
@@ -80,7 +80,7 @@ export const launching = Effect.fn("launching")(function* ({
       const ended = Deferred.makeUnsafe<number>();
       const { tell, kill, log } = start(
         version.file,
-        { ...version.env, [BESIDE]: String(isBeside) },
+        { ...version.env, [BESIDE]: String(isBeside), [RESTARTABLE]: "true" },
         {
           hear: (message) => {
             if (!isFromServer(message)) {
@@ -90,7 +90,7 @@ export const launching = Effect.fn("launching")(function* ({
               Deferred.doneUnsafe(well, Effect.void);
             } else {
               waiting.add(message.version);
-              Queue.offerUnsafe(wanted, { name: message.version, onlyIfNewer: false });
+              Queue.offerUnsafe(wanted, { name: message.version, onlyIfNewer: false, from: server });
             }
           },
           end: (code) => {
@@ -171,10 +171,10 @@ export const launching = Effect.fn("launching")(function* ({
         ...(instead === undefined ? [] : [Effect.as(Effect.sleep(TRIED_FOR), { hasLasted: true as const })]),
       ]);
       if ("wants" in news) {
-        const { name, onlyIfNewer } = news.wants;
+        const { name, onlyIfNewer, from } = news.wants;
         waiting.delete(name);
         const isLeft =
-          name === server.version.name ||
+          (name === server.version.name && from !== server) ||
           (onlyIfNewer && isOwnBuild(server.version.name)) ||
           (onlyIfNewer && !(yield* versions.isNewer(versions.at(name, server.version), server.version)));
         now = isLeft ? now : yield* change(now, name);

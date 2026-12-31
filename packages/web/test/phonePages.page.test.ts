@@ -134,6 +134,7 @@ it("has the menu of a page that is held arrange them, also those that are hidden
 });
 
 it("has the threads of a project first, and its menu in a sheet", async () => {
+  app.fork("tides");
   window.history.pushState(null, "", "/projects/project%20of%20tides/about");
   await app.until("the project", () => heading() === "tides");
   // Nothing is inside of it, and its menu has what would put something there.
@@ -141,5 +142,5 @@ it("has the threads of a project first, and its menu in a sheet", async () => {
   expect(parts()).not.toContain("Inside");
   await app.touch("More for tides");
   await app.until("the menu", () => document.querySelector("[role=dialog]")?.textContent.includes("Rename") === true);
-  expect(document.querySelector("[role=dialog]")?.textContent).toContain("New project inside");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("New project in it");
 });

@@ -1,3 +1,4 @@
+import { Speed } from "@loft/domain/Model";
 import { EngineId } from "@loft/domain/Engine";
 import { AgentProtocol } from "@loft/domain/Provider";
 import type { Engine } from "@loft/engine/Engine";
@@ -18,7 +19,7 @@ import { catalog } from "./models/catalog.ts";
 import { Models, OnHeaders } from "./models/Models.ts";
 import type { AnswerHeaders } from "./models/Models.ts";
 import { lifetimesOf } from "./models/keptFor.ts";
-import { knownOf } from "./models/piProvider.ts";
+import { knownOf, supportsSpeed } from "./models/piProvider.ts";
 import { ModelsLive } from "./models/ModelsLive.ts";
 import { PiOptions } from "./options.ts";
 import { openSession } from "./PiSession.ts";
@@ -36,6 +37,10 @@ export const makePiEngine = Effect.fn("makePiEngine")(function* () {
     can: { steer: true, goOn: true, compact: true },
     protocols: AgentProtocol.literals,
     options: PiOptions,
+    speedsOf: ({ protocol, speedPrices }) =>
+      Speed.literals.filter(
+        (speed) => speed === "normal" || (speedPrices?.[speed] !== undefined && supportsSpeed(protocol, speed)),
+      ),
     lifetimesOf: (model) => {
       const known = knownOf(model);
       return known === undefined ? [] : lifetimesOf(known);

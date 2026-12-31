@@ -45,11 +45,33 @@ const pictured = ({ text: said, pictures }: Pictured) => ({
 });
 
 /** A server with tools that do as they are told, and any others a test wants to list. */
-export const makeWorkshopServer = (workshop: Workshop): McpServer => {
+export const makeWorkshopServer = (workshop: Workshop, only?: ReadonlyArray<WorkshopTool>): McpServer => {
   const server = new McpServer({ name: "workshop", version: "1" }, { instructions: workshop.instructions });
   const note = (name: string, input: unknown) => {
     workshop.calls.push(`${name} ${JsonText.of(input)}`);
   };
+  if (only === undefined) {
+    addUsual(server, workshop, note);
+  }
+  for (const { name, description = "", inputSchema = { type: "object" }, answer } of only ?? workshop.tools) {
+    server.registerTool(
+      name,
+      { description, inputSchema: fromJsonSchema<Record<string, unknown>>({ ...inputSchema }) },
+      (input) => {
+        note(name, input);
+        return answer === undefined
+          ? text(`called ${name}`)
+          : answer(input).pipe(
+              Effect.map((said) => (typeof said === "string" ? text(said) : pictured(said))),
+              Effect.runPromise,
+            );
+      },
+    );
+  }
+  return server;
+};
+
+const addUsual = (server: McpServer, workshop: Workshop, note: (name: string, input: unknown) => void) => {
   const wait = (signal: AbortSignal) =>
     Effect.callback<ReturnType<typeof text>>((resume) => {
       const end = () => {
@@ -102,20 +124,4 @@ export const makeWorkshopServer = (workshop: Workshop): McpServer => {
       return text("0123456789".repeat(Math.ceil(length / 10)).slice(0, length));
     },
   );
-  for (const { name, description = "", inputSchema = { type: "object" }, answer } of workshop.tools) {
-    server.registerTool(
-      name,
-      { description, inputSchema: fromJsonSchema<Record<string, unknown>>({ ...inputSchema }) },
-      (input) => {
-        note(name, input);
-        return answer === undefined
-          ? text(`called ${name}`)
-          : answer(input).pipe(
-              Effect.map((said) => (typeof said === "string" ? text(said) : pictured(said))),
-              Effect.runPromise,
-            );
-      },
-    );
-  }
-  return server;
 };

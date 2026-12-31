@@ -33,7 +33,7 @@ const there = <Found>(what: string, look: () => Found | null | undefined): Promi
 const until = (what: string, isSo: () => boolean): Promise<unknown> => there(what, () => (isSo() ? true : undefined));
 
 /** What somebody hears who cannot see it. */
-const wordsOf = (element: Element): string => {
+export const wordsOf = (element: Element): string => {
   const copy = element.cloneNode(true) as Element;
   for (const hidden of copy.querySelectorAll("[aria-hidden=true]")) {
     hidden.remove();

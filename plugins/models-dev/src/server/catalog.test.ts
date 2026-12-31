@@ -12,6 +12,7 @@ const makers: ReadonlyArray<Entry> = [
   { ...WORDS, id: "other/small-1", name: "Small", window: 500 },
 ];
 const looking = lookIn({
+  day: "2026-12-31",
   addresses: new Map([
     ["https://api.maker.com", ["maker", "maker-plan"]],
     ["https://router.com/api", ["router"]],

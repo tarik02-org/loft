@@ -66,6 +66,9 @@ export const vendorOf = ({ id, made }: { readonly id: ModelId; readonly made?: s
 export const Effort = Schema.Literals(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 export type Effort = typeof Effort.Type;
 
+export const Speed = Schema.Literals(["normal", "fast", "ultrafast"]);
+export type Speed = typeof Speed.Type;
+
 /**
  * What a call costs that takes in more than `above` tokens: all of it, and not only what is over. In US dollars for a
  * million tokens of each kind.
@@ -96,6 +99,9 @@ export const ModelFacts = Schema.Struct({
   takes: Schema.NullOr(Schema.Array(Modality)),
   makes: Schema.NullOr(Schema.Array(Modality)),
   price: Schema.NullOr(Price),
+  speedPrices: Schema.optionalKey(
+    Schema.Struct({ fast: Schema.optionalKey(Price), ultrafast: Schema.optionalKey(Price) }),
+  ),
 });
 export type ModelFacts = typeof ModelFacts.Type;
 
@@ -155,6 +161,7 @@ export const Model = Schema.Struct({
   efforts: Schema.Array(Effort),
   /** Used where none is chosen. */
   defaultEffort: Effort,
+  speeds: Schema.optionalKey(Schema.Array(Speed)),
   /**
    * For how long its provider can be asked to keep what it has read, in minutes, the shortest first. Left out where there
    * is nothing to choose.
@@ -165,3 +172,9 @@ export const Model = Schema.Struct({
   facts: ModelFacts,
 });
 export type Model = typeof Model.Type;
+
+export const speedFor = (model: Model | undefined, wanted: Speed = "normal"): Speed =>
+  model?.speeds?.includes(wanted) ? wanted : "normal";
+
+export const priceAt = (facts: ModelFacts, speed: Speed): Price | null =>
+  speed === "normal" ? facts.price : (facts.speedPrices?.[speed] ?? null);

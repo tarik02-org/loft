@@ -8,6 +8,8 @@ export interface Wanted {
   readonly name: string;
   /** Asked for from outside, by whoever does not know what has come meanwhile: an older one does not take over. */
   readonly onlyIfNewer: boolean;
+  /** The running server that asked for this version; allows restarting the same version without honoring stale requests. */
+  readonly from?: unknown;
 }
 
 /** The server that runs, as others see it. */

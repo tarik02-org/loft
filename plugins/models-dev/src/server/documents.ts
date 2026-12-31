@@ -161,10 +161,10 @@ const writing = (cached: typeof Cached.Type | undefined): number | undefined => 
 
 /**
  * What a call costs by the size of its context. Where the hour decides too, it is the dearest one, as nobody is to be
- * told less than they pay. Regions, batches and faster modes are left out: Loft asks for none of them. One of
+ * told less than they pay. Regions and batches are left out. One of
  * nothing counts for none in Loft (`providers/known.ts`), and would only take room in the snapshot.
  */
-const priceOf = ({ text, multipliers = [] }: Costs = {}): Price | undefined => {
+const priceOf = ({ text, multipliers = [] }: Costs = {}, multiplier = 1): Price | undefined => {
   const { input, output } = text ?? {};
   if (input === undefined || output === undefined || (input.price === 0 && output.price === 0)) {
     return undefined;
@@ -205,7 +205,7 @@ const priceOf = ({ text, multipliers = [] }: Costs = {}): Price | undefined => {
       };
     });
   // Not 0.30000000000000004.
-  const times = (amount: number) => Number((amount * factor).toFixed(6));
+  const times = (amount: number) => Number((amount * factor * multiplier).toFixed(6));
   const all = [base, ...tiers].map((rates) => ({
     input: times(rates.input),
     output: times(rates.output),
@@ -271,12 +271,39 @@ const spokenIn = ({ api }: typeof Served.Type) =>
       : [{ protocol, baseUrl: baseUrl.replace(/\/+$/, "") }];
   });
 
+const ratesOf = (cost: Costs) =>
+  (cost.multipliers ?? []).flatMap(
+    ({ when: { service_tier: tier, date, ...other }, factor }): NonNullable<Entry["rates"]> => {
+      if (!isConditions(tier) || Object.keys(other).length > 0) {
+        return [];
+      }
+      const name = tier["equals"];
+      const by = isConditions(factor) ? factor["text"] : factor;
+      if ((name !== "priority" && name !== "ultrafast") || typeof by !== "number" || by <= 0) {
+        return [];
+      }
+      const price = priceOf(cost, by);
+      const { gte, lt } = isConditions(date) ? date : {};
+      return price === undefined
+        ? []
+        : [
+            {
+              speed: name === "priority" ? "fast" : name,
+              price,
+              ...(typeof gte === "string" ? { from: gte } : {}),
+              ...(typeof lt === "string" ? { until: lt } : {}),
+            },
+          ];
+    },
+  );
+
 const entryOf = (model: typeof Served.Type, service: string, speaks: Service["speaks"]): Entry => {
   const { id, canonical_id: made = `${service}/${id}` } = model;
   const efforts = effortsOf(model.capabilities.reasoning);
   const media = aboutMedia(model.modalities, model.release_date);
   // An image is not paid for as words are.
   const price = makesImages(media) ? undefined : priceOf(model.cost);
+  const rates = price === undefined || model.cost === undefined ? [] : ratesOf(model.cost);
   const ways = spokenIn(model);
   const first = ways.find(({ protocol }) => makesImages(media) && protocol === "openai-images") ?? ways[0];
   const isUsual = speaks.some(({ protocol, baseUrl }) => protocol === first?.protocol && baseUrl === first.baseUrl);
@@ -288,6 +315,7 @@ const entryOf = (model: typeof Served.Type, service: string, speaks: Service["sp
     ...(efforts === undefined ? {} : { efforts }),
     ...media,
     ...(price === undefined ? {} : { price }),
+    ...(rates.length === 0 ? {} : { rates }),
     ...(first !== undefined && isUsual ? { protocol: first.protocol } : {}),
     ...(model.status === "deprecated" ? { isRetired: true } : {}),
   };
