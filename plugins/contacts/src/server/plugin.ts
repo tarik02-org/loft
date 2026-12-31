@@ -12,6 +12,7 @@ import { migrations, topics } from "./migrations.ts";
 import { appearing } from "./projection.ts";
 import { rounds } from "./rounds.ts";
 import { mentions, tools } from "./tools.ts";
+import { whoIs } from "./whoIs.ts";
 
 /** Who is who in all services that Loft is signed in to. */
 export const contactsPlugin = ServerPlugin.make({
@@ -23,6 +24,7 @@ export const contactsPlugin = ServerPlugin.make({
     tools,
     mentions,
     context,
+    whoIs,
     appearing,
     rounds,
     Layer.provide(answers(ContactRpcs), handlers),

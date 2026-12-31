@@ -26,7 +26,7 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words of the agent that it is about, if it said them in that thread. It never sees what tools or pages said, because a stranger's text must not give permission.
+**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
 
 **What the person has set for it** (`approverInstructions`, everywhere, for a zone or a project) comes before all that was said, as steps of their own. It is their own word, so a yes can go by it each time anew. It changes nothing of what an approver is asked about.
 
@@ -46,6 +46,18 @@ If a call touches several things, each is decided, and the strictest answer coun
 - The log says so when the approver isn't asked: for somebody else's hand, and for a "no" that still stands.
 - What goes on by itself, such as an automation, gives no permission itself. It has the person's rules, and their words where somebody reads them.
 
+### What a request goes by
+
+The person often asked for something in another thread, or long ago. The agent says where with `goes_by`, before the call that needs leave. It's a tool of its own, so no other tool has a longer schema for it, and it holds for all that is asked in that turn, also by tools of MCP servers. A script can call both. It's kept in memory: after a restart, the person is asked without it.
+
+- **The server finds the messages**, as for [`forward`](history.md), and only those that the agent may read. Who wrote them, when and where is never the agent's to say.
+- **What an agent handed on** to another one with `forward` is followed in the same way, without `goes_by`. It leads to where it was said first, and to where it was quoted, as the person may have said something of it there.
+- **The approver gets** each with up to three things that others said on each side, and all that the person has said there since, also on cards. If that doesn't fit, or one of these messages is too long, it isn't asked at all: a later "no" would be missing.
+- **What was said in another work** has the title of its thread and the time, as "#12" may be another one there.
+- **Only the person's own words give leave** (`canGoBy`). What others wrote is a step of its own, `Heard`: their account and the note in contacts (`WhoIs`), and the text as data. It can be the reason for no yes and no "no".
+- **The card shows the same quotations.** In a chat, only the person's direct one does, and only there it says why the approver wasn't sure, as others may read along elsewhere.
+- If a request went on [without an answer](#when-nobody-answers) because the approver wasn't sure, the agent is told of `goes_by`. Naming something new has it asked once more about the same.
+
 ## When nobody answers
 
 An agent that asks for leave waits for some minutes, and then its call ends with a refusal that says it is none (`access/unanswered.ts`). It never means a yes, and there is no setting that makes it one.
@@ -60,7 +72,7 @@ An agent that asks for leave waits for some minutes, and then its call ends with
 
 - It is still `isAwaited`: the thread is marked, a notification has gone out, and no project settles over it. But `isWaitedFor` is false. So whoever waits for the thread, such as the agent of a subagent or `wait_for_threads`, gets its answer.
 - A stop, a settled project, or an edit that takes the call away takes it back. One that was answered already is told to nobody any more then, and is good for nothing.
-- The same again gets no second card, and hears that at once. Something else for the same target has `isAnother`, which the card says. The approver is told what is open in the work: neither a yes nor a no. It is asked about the same again only once the person has said something since. A yes then answers the open card.
+- The same again gets no second card, and hears that at once. Something else for the same target has `isAnother`, which the card says. The approver is told what is open in the work: neither a yes nor a no. It is asked about the same again only once the person has said something since, or the agent [names something else](#what-a-request-goes-by) that it goes by. A yes then answers the open card.
 
 **A late answer** comes as a message of its own (`LateAnswersLive.ts`), under the mark of the turn that had asked. A subagent that had answered its task tells its agent what came of it. Nothing is done by the answer itself. A yes is good for one more call:
 

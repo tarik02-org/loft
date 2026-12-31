@@ -221,9 +221,11 @@ const { answer } = yield * models.ask({ of: { threadId }, task: TASK, instructio
 
 ## Answer in place of the person
 
-`Approvers` takes a plugin that is asked before the person is, where no level or hard rule asks, and nobody else has a hand in the work. It gets what the agent wants to do and `steps`: what the person has set for approvers, what they have said, and what agents have passed on between. It allows, refuses, or leaves it to them. To allow or refuse, it names the step it goes by. If that isn't the person's own word, or was set for a project that not all of the work is in, they are asked all the same. `plugins/approver` does this with a small model.
+`Approvers` takes a plugin that is asked before the person is, where no level or hard rule asks, and nobody else has a hand in the work. It gets what the agent wants to do and `steps`: what the person has set for approvers, what they have said, what agents have passed on between, and what others said that the request goes by. It allows, refuses, or leaves it to them. To allow or refuse, it names the step it goes by. If that isn't the person's own word, or was set for a project that not all of the work is in, they are asked all the same. `plugins/approver` does this with a small model.
 
 If your plugin sends messages into threads with `Work`, `Origins` says what they go back to: the call of an agent that wanted it, or the time when the person last said so. Then an approver gets the person's words from there, too. Say nothing for a message you don't know anymore. `plugins/automation` does this for reminders.
+
+`WhoIs` says who somebody is to the person, by their account in a service: a name, and what the person wrote of them. An approver gets that beside what they said. Go by the account alone, and never by a name. `plugins/contacts` does this.
 
 ## Hand over a thread
 

@@ -46,7 +46,7 @@ const answering = (
   } = {},
 ) =>
   Layer.mergeAll(
-    Layer.mock(Approving, { decide, titleOf: () => undefined }),
+    Layer.mock(Approving, { decide, goesBy: () => Effect.succeed([]), titleOf: () => undefined }),
     Layer.mock(Catalog, { toolWords: Effect.succeed([]) }),
     Layer.mock(Ceilings, {
       of: () => Effect.succeed(programs === undefined ? undefined : ({ programs } as never)),

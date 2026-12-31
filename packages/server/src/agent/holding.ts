@@ -81,6 +81,7 @@ const HELD_BY: Readonly<Record<OwnTool, "deeds" | "itself">> = {
   finish: "deeds",
   folder: "deeds",
   generate_image: "deeds",
+  goes_by: "itself",
   left_call: "itself",
   list_credentials: "itself",
   list_events: "itself",

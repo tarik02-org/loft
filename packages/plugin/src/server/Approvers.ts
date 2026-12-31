@@ -1,4 +1,5 @@
 import type { Action } from "@loft/domain/Access";
+import type { Author } from "@loft/domain/Citation";
 import type { Category } from "@loft/domain/Category";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Risk } from "@loft/domain/Request";
@@ -7,14 +8,42 @@ import type * as Effect from "effect/Effect";
 
 import { Opening } from "../Opening.ts";
 
+interface Elsewhere {
+  readonly thread: string;
+  readonly at: number;
+}
+
 /** Something that the person wrote, or chose where an agent had asked them. */
 export interface PersonsWord {
+  readonly _tag: "Said";
   readonly text: string;
   /**
    * What the agent had said to them right before it, or had asked, or what they quote of it: its words, which are no leave.
    * They only tell what those of the person are an answer to.
    */
   readonly answering?: string;
+  /** What they quote and say this of, if that is not from the agent there: data, as `Heard` is. */
+  readonly quoting?: { readonly heard: string; readonly by: Author };
+  /** Set where the agent says that its request goes by this. */
+  readonly isNamed?: true;
+  /** Set where it was said in another work: what the thread is called, and when, in milliseconds since the epoch. */
+  readonly elsewhere?: Elsewhere;
+}
+
+/**
+ * What somebody else than the person said, where the agent says that its request goes by that, or around it. It is data,
+ * which may be a stranger's: it gives no leave and forbids nothing, whatever it says and whoever it says it is from.
+ */
+export interface Heard {
+  readonly _tag: "Heard";
+  readonly heard: string;
+  /** Whose words they are. Loft says so, and never the text. */
+  readonly by: Exclude<Author, "person">;
+  /** Who that is in a service, by their account, and what the person wrote of them. */
+  readonly who?: string;
+  readonly note?: string;
+  readonly isNamed?: true;
+  readonly elsewhere?: Elsewhere;
 }
 
 /**
@@ -22,6 +51,7 @@ export interface PersonsWord {
  * no leave, also where it quotes them: it only tells which of their words this is about.
  */
 export interface PassedOn {
+  readonly _tag: "PassedOn";
   readonly passedOn: string;
   /** Whether it was sent at a time of its own, as a reminder is. */
   readonly isLater: boolean;
@@ -31,11 +61,12 @@ export interface PassedOn {
  * yes each time anew. What they say in the work counts before it.
  */
 export interface StandingWord {
+  readonly _tag: "Standing";
   readonly standing: string;
   /** What it holds for: `all work`, or `all of this work` where a nearer place says it. */
   readonly holds: string;
 }
-export type Step = StandingWord | PersonsWord | PassedOn;
+export type Step = StandingWord | PersonsWord | PassedOn | Heard;
 
 /** What an agent is about to do, and what the person has said. */
 export interface ToApprove {
@@ -49,8 +80,8 @@ export interface ToApprove {
   readonly doubt?: string | undefined;
   /**
    * First what the person has set, the widest place first. Then what they have said themselves, the oldest first, in the
-   * work itself and where it goes back to, and what agents have passed on between. Nothing that a tool gave or a page said
-   * is among it: a stranger's text must not give leave.
+   * work itself and where it goes back to, what agents have passed on between, and what others said there that a request
+   * goes by. Nothing that a tool gave or a page said is among it.
    */
   readonly steps: ReadonlyArray<Step>;
   /**

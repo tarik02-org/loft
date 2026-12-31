@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import { Action, ActionKind } from "./Access.ts";
 import { Attachment } from "./Attachment.ts";
 import { Longer } from "./ByHand.ts";
-import { Along } from "./Citation.ts";
+import { Along, Citation } from "./Citation.ts";
 import { CredentialRef, StoreName } from "./Credential.ts";
 import { CredentialAsk } from "./CredentialAsk.ts";
 import { KeyAsk } from "./KeyUse.ts";
@@ -201,6 +201,8 @@ const AskedBy = Schema.Struct({
   risk: Schema.optionalKey(Risk),
   /** Set where the agents of this work had gone on without an answer to another one for the same kind of thing. */
   isAnother: Schema.optionalKey(Schema.Literal(true)),
+  /** What was said that the agent's request goes by, as it named that: the words and whose they are, Loft says. */
+  goesBy: Schema.optionalKey(Schema.Array(Citation)),
   /** Left out if there is nothing of the kind, or somebody else had a hand in the turn. */
   repeated: Schema.optionalKey(Schema.Array(Repeated)),
 });
