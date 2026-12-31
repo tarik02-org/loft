@@ -3,12 +3,15 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
-import { app, BrowserWindow, dialog, nativeTheme, screen } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, screen, systemPreferences } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import type { ShellChosen } from "@loft/domain/Shell";
+import { NO_SWIPE_ARGUMENT } from "../channels.ts";
 import { isCrash } from "../Crash.ts";
 import type { Question } from "../leaving.ts";
+import { appCommandStep, swipeStep } from "../navigation.ts";
+import type { HistoryStep } from "../navigation.ts";
 import { ElectronWindow, WindowEvent } from "./ElectronWindow.ts";
 import type { OpenWindow, WindowOptions } from "./ElectronWindow.ts";
 import { openMenuWithAlt, showContextMenus } from "./menu.ts";
@@ -71,7 +74,12 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       webPreferences: {
         ...CLOSED_IN,
         partition,
-        additionalArguments: [...args],
+        additionalArguments: [
+          ...args,
+          ...(process.platform === "darwin" && !systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
+            ? [NO_SWIPE_ARGUMENT]
+            : []),
+        ],
         ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
       },
     };
@@ -166,14 +174,21 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       window.on("closed", () => {
         run(Effect.andThen(hear(WindowEvent.Closed(), handle), Scope.close(own, Exit.void)));
       });
-      // Only a Mac tells, and calls it by where the page comes from. Buttons of a mouse are Chromium's own.
-      window.on("swipe", (_event, direction) => {
+      const step = (way: HistoryStep | undefined) => {
         const { navigationHistory } = webContents;
-        if (direction === "left" && navigationHistory.canGoBack()) {
+        if (way === "back" && navigationHistory.canGoBack()) {
           navigationHistory.goBack();
-        } else if (direction === "right" && navigationHistory.canGoForward()) {
+        } else if (way === "forward" && navigationHistory.canGoForward()) {
           navigationHistory.goForward();
         }
+      };
+      // Mac three-finger swipe; two-finger scroll swipe is handled in the page because Electron has no overscroll swiper.
+      window.on("swipe", (_event, direction) => {
+        step(swipeStep(direction));
+      });
+      // Windows and Linux mouse navigation buttons, browser keys, and system gestures mapped to back/forward.
+      window.on("app-command", (_event, command) => {
+        step(appCommandStep(command));
       });
       webContents.setWindowOpenHandler(({ url }) => {
         tell(WindowEvent.Asked({ address: url }));

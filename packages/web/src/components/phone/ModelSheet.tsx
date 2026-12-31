@@ -147,7 +147,7 @@ function Models({ footer, level, opened, limitOf, onLeave, ...picked }: ModelsPr
           <ul
             aria-label="Models"
             className={cn(
-              "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4",
+              "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-4",
               // The best of what is found is next to where it is written.
               searching && "flex flex-col-reverse pb-0",
             )}
@@ -202,7 +202,7 @@ function Models({ footer, level, opened, limitOf, onLeave, ...picked }: ModelsPr
             )}
           </ul>
           {!isFinding && (
-            <section aria-label="Options" className="max-h-2/3 shrink-0 overflow-y-auto overscroll-contain pe-1">
+            <section aria-label="Options" className="max-h-2/3 shrink-0 overflow-y-auto overscroll-y-contain pe-1">
               <h2 className="truncate px-1 pt-2 pb-1.5 text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground">Options</span>
                 {(profile ?? current) !== undefined && ` · ${(profile ?? current)?.name ?? ""}`}

@@ -126,7 +126,7 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
   const [id] = useState(() => crypto.randomUUID());
   return (
     <InDock dock={dock}>
-      <div className="flex size-full flex-col overflow-y-auto overscroll-contain">
+      <div className="flex size-full flex-col overflow-y-auto overscroll-y-contain">
         {useIsPhone() ? (
           <header className="flex cramped:hidden h-(--strip-height) shrink-0 items-center ps-13">
             <ThreadsButton />

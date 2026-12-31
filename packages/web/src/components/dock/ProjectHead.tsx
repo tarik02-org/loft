@@ -70,7 +70,7 @@ function Head({ dock, branch, now }: { readonly dock: Arrangement; readonly bran
         className={dragged === undefined ? undefined : "opacity-0 transition-none"}
         onDragEnd={close}
       >
-        <div className="max-h-[min(70vh,var(--available-height))] overflow-y-auto overscroll-contain p-1">
+        <div className="max-h-[min(70vh,var(--available-height))] overflow-y-auto overscroll-y-contain p-1">
           <ProjectThreads
             branch={branch}
             now={now}

@@ -621,7 +621,7 @@ export function Editor({
           class: cn(
             LOOK,
             beside === undefined &&
-              "max-h-[min(18rem,40cqh)] min-h-13 overflow-y-auto text-sm leading-relaxed max-md:overscroll-contain",
+              "max-h-[min(18rem,40cqh)] min-h-13 overflow-y-auto text-sm leading-relaxed max-md:overscroll-y-contain",
           ),
         },
         transformCopied: (slice) => copiedMentions.copied(slice, sentNameOf),

@@ -120,7 +120,7 @@ export function ThreadPicture({ view: wanted, answers, asks, scene, handle, clas
       {/* From the top as long as there is room, and else with its end in sight. */}
       <div
         data-anchored-scroll=""
-        className="[container-type:size] flex h-full flex-col-reverse overflow-y-auto overscroll-contain mask-t-from-[calc(100%-1.25rem)] px-4 max-md:px-3"
+        className="[container-type:size] flex h-full flex-col-reverse overflow-y-auto overscroll-y-contain mask-t-from-[calc(100%-1.25rem)] px-4 max-md:px-3"
       >
         <div aria-hidden inert className="mx-auto mb-auto w-full max-w-140 pt-4">
           <ThreadIdContext value={PICTURED}>

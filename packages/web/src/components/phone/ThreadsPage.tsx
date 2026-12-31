@@ -91,7 +91,7 @@ export function ThreadsPage() {
         <div
           ref={list}
           {...{ [KEEPS_SCROLL]: "threads" }}
-          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-[calc(var(--safe-bottom)+--spacing(28))]"
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2 pb-[calc(var(--safe-bottom)+--spacing(28))]"
         >
           {chosen === undefined ? (
             <Slides list={list} homesOf={homesIn(sections)}>

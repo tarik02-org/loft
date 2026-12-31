@@ -60,6 +60,7 @@ import { Frame } from "#/components/frame/Frame.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { followSteps } from "#/components/frame/steps.ts";
+import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
 import { followZone } from "#/components/zones/shownZone.ts";
 import { AppearanceFollowed } from "#/appearance/appearance.ts";
 import { AppearanceCommands } from "#/components/settings/appearance/AppearanceCommands.tsx";
@@ -185,6 +186,7 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
               <TextMenu />
               <AwayNote />
               <UpdatedNote />
+              {host.swipesHistory && <SwipeArrows />}
               <Toasts />
               <PartsLoaded />
               <AppearanceCommands />

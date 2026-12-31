@@ -5,6 +5,7 @@ import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 
+import { cn } from "#/base/utils.ts";
 import editorCss from "#/files/editor.css?inline";
 import { textChanges } from "#/files/textChanges.ts";
 import { useMode } from "#/page/appearance.ts";
@@ -180,7 +181,12 @@ export function CodeEditor({ path, text, onChange, onReady, wrap, kept, ref }: C
       }}
     >
       <EditProvider createEditor={create}>
-        <Virtualizer className="min-h-0 flex-1 overflow-auto overscroll-contain outline-none">
+        <Virtualizer
+          className={cn(
+            "min-h-0 flex-1 overflow-auto overscroll-y-contain outline-none",
+            !wrap && "overscroll-x-contain",
+          )}
+        >
           <File
             key={begun.round}
             file={begun.file}

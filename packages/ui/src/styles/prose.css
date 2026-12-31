@@ -166,6 +166,9 @@
       /* A length, as each line is a block of its own and its letters are smaller: as a number it would be lower. */
       line-height: 1.375em;
     }
+    &:not([data-wrap="true"]) pre {
+      overscroll-behavior-x: contain;
+    }
     /* As wide as its longest line, so that there is room after that one too. */
     &:not([data-wrap="true"]) pre > code {
       display: block;

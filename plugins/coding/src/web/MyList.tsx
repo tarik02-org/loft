@@ -107,7 +107,7 @@ export function MyList<One extends MyPull | MyIssue>({
     <AnchoredScroll
       kept={kept}
       {...STEPS}
-      className="h-full overflow-y-auto overscroll-contain pb-32 md:pb-8"
+      className="h-full overflow-y-auto overscroll-y-contain pb-32 md:pb-8"
       contentClassName={PAGE}
     >
       {title}
