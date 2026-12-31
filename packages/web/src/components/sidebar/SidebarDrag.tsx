@@ -6,6 +6,7 @@ import { mentionOfRow } from "@loft/client/message/mentionable";
 import { knownNow } from "@loft/client/queries/together";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
+import { Fold } from "@loft/ui/Fold";
 import { slides } from "@loft/ui/Slides";
 import * as Schema from "effect/Schema";
 import { createContext, useContext, useRef, useState } from "react";
@@ -294,10 +295,17 @@ export function DraggableEntry({ id, isStill, onHeld, children }: ProjectEntryPr
   );
 }
 
-/** What is under the row of a project, which is out of the way while that is dragged, and then as it was. */
+/**
+ * What is under the row of a project, which is out of the way at once while that is dragged, and then unfolds as it was:
+ * so the rows below make room for it, and don't slide through it.
+ */
 export function UnderEntry({ id, children }: PinnedEntryProps) {
   const { dragged } = useContext(GroupingContext);
-  return <div hidden={dragged === id}>{children}</div>;
+  return (
+    <div hidden={dragged === id}>
+      <Fold open={dragged !== id}>{children}</Fold>
+    </div>
+  );
 }
 
 /** A row that is not in an order that somebody has given it. */

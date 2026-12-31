@@ -131,18 +131,21 @@ it("never goes to another zone without that dialog", async () => {
 });
 
 it("does not go into what is inside of it, nor where it is already", async () => {
-  for (const [name, target] of [
-    ["piers", "buoys"],
-    ["buoys", "piers"],
-  ] as const) {
-    const told = app.server.asked("projects.previewMove").length;
-    await take(app, name);
-    const y = middleOf(rowOf(target));
-    moveTo(60, y);
-    expect(await Effect.runPromise(Effect.sync(lit).pipe(stays((one) => one === undefined)))).toBeUndefined();
-    await drop(y);
-    expect(app.server.asked("projects.previewMove")).toHaveLength(told);
-  }
+  await take(app, "piers");
+  // What is inside is out of the way.
+  expect(rowOf("buoys")).toBeUndefined();
+  await drop(middleOf(rowOf("piers")));
+  await app.until("it to be back", () => rowOf("buoys") !== undefined);
+  // Nor into the one that it is in already.
+  const told = app.server.asked("projects.previewMove").length;
+  await take(app, "buoys");
+  const aim = rowOf("piers");
+  expect(aim).toBeDefined();
+  const y = middleOf(aim);
+  moveTo(60, y);
+  expect(await Effect.runPromise(Effect.sync(lit).pipe(stays((one) => one === undefined)))).toBeUndefined();
+  await drop(y);
+  expect(app.server.asked("projects.previewMove")).toHaveLength(told);
 });
 
 it("unfolds what it is held over for a while", async () => {
