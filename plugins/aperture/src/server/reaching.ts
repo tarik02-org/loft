@@ -53,7 +53,10 @@ export const makeReaching = Effect.gen(function* () {
       }),
     );
     if (onResume !== undefined) {
-      yield* Effect.when(onResume, Effect.sync(() => wasAsked));
+      yield* Effect.when(
+        onResume,
+        Effect.sync(() => wasAsked),
+      );
     }
     const { address, token } = yield* servers.open(serverId, threadId);
     return { url: `${address}${path ?? ""}`, token };
