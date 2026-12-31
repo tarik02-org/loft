@@ -341,8 +341,12 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   tell_thread: {
     ...other(({ call, status, thread = "another thread" }) => {
       const message = messageIn(call);
+      if (call.arguments["continue"] === true) {
+        const action = words("Continuing", "Continued", "Didn't continue", "continuing")[status];
+        return `${action} ${thread}${askedWork(call)}`;
+      }
       const done = words("Writing to", "Wrote to", "Didn't write to", "writing to")[status];
-      return message === undefined ? undefined : `${done} ${thread}: ${message}`;
+      return message === undefined ? undefined : `${done} ${thread}${askedWork(call)}: ${message}`;
     }),
     icon: "messages",
     details: "thread",

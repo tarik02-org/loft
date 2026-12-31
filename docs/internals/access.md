@@ -172,6 +172,10 @@ What an agent writes to another thread has the level of its own thread on it, as
 
 **A message that would lower a chosen level isn't sent** (`Ceilings.lowers`). `tell_thread` says so to the agent, which can send it with `force`, and then it's later than the choice and counts. Or it asks for `keep_level`: then `Access` is asked with `isFurther`. No rule that allows writing to threads allows this, a yes is for this one message, and an approver may give it. Without this, an agent on Standard could have one on Full access do what it has to ask for.
 
+An agent can also ask `tell_thread` to switch an existing thread's `model`, `agent` (harness) and `effort`, or use a `profile`. It uses the choices of `start_thread` in the target project and `Threads.update`, as in the app. Give a `message` or, instead, `continue: true` for `Threads.goOn`. The latter resumes the original work without a message or a new request for an answer. If the other thread can go further, this needs the same approval as `keep_level`.
+
+Apps outside and agents acting for them can send messages but cannot switch models or resume work. A model change outlasts their turn, and continuing could release work that isn't theirs.
+
 **None of it is for others.** If somebody outside has a hand in the mark, also one whose limit was taken off, the levels in it count whatever the person chose, and `keep_level` does nothing. What others have reported has a sign for that in its mark (`isReport`), which limits nothing by itself. Else a report could get from the project's agent to a thread on Full access.
 
 **Which thread it is** is told by its ID alone, in `heldBy` of a turn and `because` of a question. The app looks up the title, so whoever may not see that thread is told none. A question in a chat has the title only in the owner's direct chat (`titlesFor` in `plugins/chat/src/server/asking.ts`): anywhere else others may read it, so it says "another thread".

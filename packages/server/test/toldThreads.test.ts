@@ -1,4 +1,6 @@
 // @module-tag database
+import { ModelId } from "@loft/domain/Model";
+import { makeSimpleEngine } from "@loft/engine/testing/SimpleEngine";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
@@ -6,10 +8,21 @@ import { expect, layer } from "@effect/vitest";
 
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { Engines } from "../src/engines/Engines.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { environment, quiet, removeProject, say, start, thread, zone } from "./support/loft/acting.ts";
+import {
+  environment,
+  quiet,
+  removeProject,
+  say,
+  settled as atRest,
+  start,
+  thread,
+  zone,
+} from "./support/loft/acting.ts";
+import { profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
 import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
@@ -46,6 +59,75 @@ const askedOf = (id: Thread.ThreadId) =>
   ).pipe(waitUntil(`a request of thread ${id}`, (open) => open.length > 0));
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("changes the harness before the message reaches the model", () =>
+    Effect.gen(function* () {
+      yield* (yield* Engines).register(makeSimpleEngine({ store: new Map() }));
+      const asker = yield* thread();
+      const other = yield* startWith(ModelId.make("simple/echo"));
+      expect(other.engine).toBe("simple");
+      yield* projectSays(asker.projectId, ofOwn("threads", "ask"));
+      const { model, apis } = yield* provide({ second: { protocol: "openai-completions" } });
+      yield* start(
+        asker.id,
+        call("tell_thread", {
+          thread: linkTo(other.id),
+          model: model("second"),
+          agent: "Pi",
+          message: "Check the pier",
+          wait: false,
+        }),
+      );
+      const request = yield* Effect.fromNullishOr((yield* askedOf(asker.id))[0]);
+      expect((yield* (yield* Threads).get(other.id)).model).toBe(other.model);
+      yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
+      expect(request.ask).toMatchObject({
+        action: { kind: "thread.tell", detail: expect.stringContaining(model("second")) },
+      });
+      expect(yield* toldIn(other.id, 1)).toMatchObject([{ text: "Check the pier" }]);
+      expect(apis.asked.at(-1)).toMatchObject({ model: "second", text: expect.stringContaining("Check the pier") });
+    }),
+  );
+
+  it.effect("continues a failed turn with a different profile and no new message", () =>
+    Effect.gen(function* () {
+      const asker = yield* thread();
+      const { apis, model } = yield* provide({
+        first: { protocol: "openai-completions" },
+        next: { protocol: "openai-completions" },
+      });
+      const first = yield* profile({ model: model("first"), options: { retries: 0 } });
+      const next = yield* profile({ model: model("next") });
+      apis.failing.push({ status: 429, body: JSON.stringify({ error: { message: "Quota exhausted" } }) });
+      const { id, items } = yield* startWith({ profile: first.id });
+      const threads = yield* Threads;
+      expect((yield* threads.get(id)).state).toBe("failed");
+      const result = resultOf(
+        yield* say(asker.id, call("tell_thread", { thread: linkTo(id), profile: next.name, continue: true })),
+      );
+      expect(result).toMatchObject({ isError: false });
+      const after = yield* atRest(id, items.at(-1)?.position ?? 0);
+      expect(
+        after.map(({ content }) => content).filter(({ _tag }) => _tag === "Restart" || _tag === "User"),
+      ).toMatchObject([{ _tag: "Restart", after: "failed" }]);
+      expect(apis.asked.map((request) => request.model)).toEqual(["first", "next"]);
+      expect(yield* threads.get(id)).toMatchObject({ state: "idle", profile: { id: next.id } });
+    }),
+  );
+
+  it.effect("refuses an empty tell and sends nothing for an unknown model", () =>
+    Effect.gen(function* () {
+      const [asker, other] = [yield* thread(), yield* thread()];
+      const to = { thread: linkTo(other.id) };
+      const invalid = resultOf(
+        yield* say(asker.id, call("tell_thread", { ...to, model: "missing-model", message: "do not send" })),
+      );
+      const empty = resultOf(yield* say(asker.id, call("tell_thread", to)));
+      expect(invalid).toMatchObject({ isError: true, text: expect.stringContaining("no model") });
+      expect(empty).toMatchObject({ isError: true, text: expect.stringContaining("continue") });
+      expect(yield* itemsOf(other.id)).toHaveLength(2);
+    }),
+  );
+
   it.effect("writes to a thread of another project, which says who wrote, and gets its answer once", () =>
     Effect.gen(function* () {
       const [threads, projects] = [yield* Threads, yield* Projects];
