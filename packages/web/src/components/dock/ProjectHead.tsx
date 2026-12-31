@@ -1,4 +1,3 @@
-import { standIn } from "@loft/client/projects/listed";
 import type { Branch } from "@loft/client/projects/threadList";
 import { useBranch } from "@loft/client/queries/together";
 import type { At } from "@loft/client/tabs/placement";
@@ -17,7 +16,6 @@ import { useState } from "react";
 import { useProject } from "#/components/dock/DockContext.tsx";
 import { useProjectMenu } from "#/components/projects/menus.ts";
 import { ProjectThreads, useHasThreads } from "#/components/projects/ProjectThreads.tsx";
-import { Sign } from "#/components/sidebar/marks.tsx";
 import type { Arrangement } from "#/dock/Arrangement.ts";
 import { dropThread } from "#/dock/opening.ts";
 import { TAKES_TABS } from "#/dock/tabMentions.ts";
@@ -38,7 +36,6 @@ function Head({ dock, branch, now }: { readonly dock: Arrangement; readonly bran
   const [isOpen, setIsOpen] = useState(false);
   const entries = useProjectMenu(branch);
   const label = `All threads of ${project.name}`;
-  const stand = standIn(branch, { threadId }, now);
   const [dragged, setDragged] = useState<ThreadId>();
   useDockEvent(dock.api.onUnhandledDragOver, (event) => {
     const { target } = event.nativeEvent;
@@ -63,11 +60,6 @@ function Head({ dock, branch, now }: { readonly dock: Arrangement; readonly bran
       <ContextMenu entries={entries} render={<div className="flex h-full items-center px-1.5" />}>
         <PopoverTrigger render={<Button size="icon-sm" variant="ghost-muted" aria-label={label} title={label} />}>
           <FolderIcon />
-          {stand !== undefined && (
-            <span className="absolute -end-1 -top-0.5 rounded-full bg-sidebar">
-              <Sign stand={stand} />
-            </span>
-          )}
         </PopoverTrigger>
       </ContextMenu>
       <PopoverPopup
