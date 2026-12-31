@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Digest from "effect/crypto/Digest";
 
+import type { System } from "../site/ownComputer.ts";
 import { serviceFolder } from "../site/ownComputer.ts";
 import { unchanged } from "./unchanged.ts";
 
@@ -12,11 +13,6 @@ import { unchanged } from "./unchanged.ts";
 const OWN_ALONE = 0o700;
 
 const homeFolder = Config.String("HOME").pipe(Config.orElse(() => Config.String("USERPROFILE")));
-
-export type System = "linux" | "macos" | "windows";
-/** By the name that Node.js has for it. Whatever else runs Loft is like Linux. */
-export const systemOf = (platform: string): System =>
-  platform === "darwin" ? "macos" : platform === "win32" ? "windows" : "linux";
 
 /** Where each system wants the data of a program that one person has. */
 const usualRoot = Effect.fnUntraced(function* (system: System, home: string) {

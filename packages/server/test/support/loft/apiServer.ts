@@ -33,6 +33,7 @@ import * as NodeSharedPort from "../../../src/adapters/NodeSharedPort.ts";
 import { ServicesLive } from "../../../src/runtime.ts";
 import { issueSetupLink } from "../../../src/auth/setupLink.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
+import { KeyUnavailable, SystemKey, systemKey } from "../../../src/secrets/systemKey.ts";
 import { OwnTls } from "../../../src/secrets/OwnTls.ts";
 import { SiteLive } from "../../../src/site/SiteLive.ts";
 import { TelemetryLive } from "../../../src/telemetry/TelemetryLive.ts";
@@ -115,6 +116,12 @@ export const makeMachine = Effect.gen(function* () {
         Layer.provide(AuthLive({ hashedBy: Kdf.argon2id({ memory: 64, passes: 1, parallelism: 1 }) })),
         Layer.provide(site),
         Layer.provide(InPlace),
+        Layer.provide(
+          Layer.succeed(
+            SystemKey,
+            systemKey("linux", () => new KeyUnavailable()),
+          ),
+        ),
         Layer.provide(TelemetryLive),
         Layer.provide(Logged),
         Layer.provide(
