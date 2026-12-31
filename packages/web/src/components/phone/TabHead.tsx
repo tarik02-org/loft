@@ -14,6 +14,7 @@ import { Holding } from "#/components/phone/Holding.tsx";
 import { HeadTitle } from "#/components/phone/HeadTitle.tsx";
 import { OpenSheet } from "#/components/phone/OpenSheet.tsx";
 import { OpenButtonContext } from "#/components/phone/openButton.ts";
+import { ThreadsButton } from "#/components/phone/ThreadsButton.tsx";
 import { showTab } from "#/components/phone/turning.ts";
 import { goBackWithin, isOpenedWithin } from "#/components/phone/wayBack.ts";
 import { showConversation } from "#/dock/opening.ts";
@@ -95,6 +96,7 @@ function TabHead({ dock, api }: Pick<PanelProps, "dock" | "api">) {
       {isShown && (
         <>
           <TabHeaderEnd group={api.group} />
+          {api.component === "draft" && <ThreadsButton />}
           <OpenSheet dock={dock} group={api.group} className="h-11 rounded-(--control-radius) text-muted-foreground" />
         </>
       )}

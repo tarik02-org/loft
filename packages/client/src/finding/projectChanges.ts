@@ -1,12 +1,8 @@
 import type { Project } from "@loft/domain/Project";
-import { useStart } from "@loft/plugin/client/start";
-import { orTell } from "@loft/plugin/client/tell";
 
-import { openIn } from "#/finding/choosing.ts";
-import { pausedWords, tellDone } from "#/finding/listDoings.ts";
-import { plannedIn } from "#/projects/threadList.ts";
+import { useListDoings } from "#/finding/listDoings.ts";
 import type { Branch } from "#/projects/threadList.ts";
-import { useUpdateProject, useUpdateProjects } from "#/queries/projects.ts";
+import { useUpdateProject } from "#/queries/projects.ts";
 
 interface Changed {
   readonly project: Project;
@@ -18,22 +14,7 @@ interface Changed {
 /** What is done most to one project, for menus, buttons and keys. */
 export function useProjectChanges({ project, isSettled, branch }: Changed) {
   const update = useUpdateProject(project.id);
-  const updateAll = useUpdateProjects();
-  const start = useStart();
-  /** What is planned there rests from then on, which nobody would see otherwise. */
-  const settleTelling = (settled: Branch, planned: number) => {
-    const inside = openIn([settled]).map((one) => one.project.id);
-    start(
-      updateAll.run({ projectIds: [project.id], change: { settled: true } }).pipe(
-        tellDone({
-          says: `Settled: ${project.name}${pausedWords(planned)}`,
-          undo: updateAll.run({ projectIds: inside, change: { settled: false } }),
-          notUndone: "Couldn't reopen the project",
-        }),
-        orTell("Couldn't settle the project"),
-      ),
-    );
-  };
+  const { settle } = useListDoings();
   const isPinned = project.pin !== null;
   return {
     pin: {
@@ -50,9 +31,8 @@ export function useProjectChanges({ project, isSettled, branch }: Changed) {
       label: isSettled ? "Reopen" : "Settle",
       sign: isSettled ? "reopen" : "settle",
       onSelect: () => {
-        const planned = isSettled || branch === undefined ? 0 : plannedIn([branch]);
-        if (branch !== undefined && planned > 0) {
-          settleTelling(branch, planned);
+        if (branch !== undefined && !isSettled) {
+          settle([branch], true);
           return;
         }
         update.mutate(

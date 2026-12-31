@@ -1,18 +1,18 @@
 # Projects
 
-A project keeps related work together: threads, files, tabs, environments and settings. Every thread is in one.
+A project keeps related work together: threads, files, tabs, environments and settings. In the sidebar it is one row, and you find its threads [inside it](workspace.md#the-threads-of-a-project).
 
 ## Create a project
 
-You rarely have to. A new thread starts a project named after it. To put it somewhere else, use **In …** under the message: choose a project, or type a new name.
+You rarely have to. A new thread has files and settings of its own, and is only called a thread. Begin a second one beside it, and the two are a project, which shares them. To begin work with its own files inside a project, use **In …** under the message: choose one, or type a new name. It's then a row below that project.
 
-**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project inside…** in a project's menu. Give it a name, and its page opens: set its instructions, folders and equipment there before the first thread.
+**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project in it…** in a project's menu. Give it a name, and its page opens: set its instructions, folders and equipment there before the first thread.
 
 **A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
 
-**To move one into another**, drag it onto that in the sidebar, or choose **Move into…** in its menu. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
+**To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
 
-**Make it a project**, in a thread's menu, gives one of several threads a project of its own, inside the one it's in. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't move the thread back.
+**Give it its own files…**, in a thread's menu, takes one of several threads out of the files they share. It's then a row of its own, below the project. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't undo it.
 
 ## Settings and instructions
 

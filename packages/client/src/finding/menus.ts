@@ -15,7 +15,7 @@ import { useShortcuts } from "#/commands/context.ts";
 import { useProjectChanges } from "#/finding/projectChanges.ts";
 import { useThreadChanges } from "#/finding/threadChanges.ts";
 import { NOT_STARTED, NOT_STOPPED, TURN } from "#/projects/turnWords.ts";
-import { firstOf, isAlone, isEmpty, namesakeOf } from "#/projects/threadList.ts";
+import { firstOf } from "#/projects/threadList.ts";
 import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 import { useThread } from "#/queries/broughtThreads.ts";
 import { hasInside } from "#/finding/deleting.ts";
@@ -69,6 +69,12 @@ export type DoingEntry<Icon> =
   | "separator"
   | false;
 
+/** Without what others before have, by its name. */
+const besides = <Icon>(
+  entries: ReadonlyArray<Doing<Icon>>,
+  before: ReadonlyArray<Doing<Icon>>,
+): ReadonlyArray<Doing<Icon>> => entries.filter(({ label }) => !before.some((one) => one.label === label));
+
 /** What is asked in a dialog. */
 export type AskedOfRow =
   | { readonly kind: "rename"; readonly project: Project.Project }
@@ -99,6 +105,8 @@ export interface MenuWays<Icon> {
   readonly newInside: (id: Project.ProjectId) => void;
   /** Its page. */
   readonly openProject: (id: Project.ProjectId) => void;
+  /** What is set for it, on that page. */
+  readonly openSettings: (id: Project.ProjectId) => void;
   /** What plugins do with a thread at once. */
   readonly entriesOfThread: (id: Thread.ThreadId) => ReadonlyArray<Doing<Icon>>;
   /** What plugins ask about first, before they do it with a thread. */
@@ -151,15 +159,26 @@ function useTurnEntries<Icon>(thread: Thread.Thread | undefined, { icons }: Pick
 interface ThreadMenuOptions {
   /** In place of a dialog, where its name can be changed. */
   readonly onRename?: () => void;
-  /** Whether it is within the menu of its project, which settles that itself. */
-  readonly isInProject?: boolean;
 }
 
 /** What can be done to one thread; nothing for none. */
 export function useThreadEntries<Icon>(
   thread: Thread.Thread | undefined,
-  { at, icons, links, ask, copy, mention, openThread, entriesOfThread, setUpOfThread }: MenuWays<Icon>,
-  { onRename, isInProject = false }: ThreadMenuOptions = {},
+  {
+    at,
+    icons,
+    links,
+    ask,
+    copy,
+    mention,
+    openThread,
+    writeBeside,
+    openSettings,
+    entriesOfThread,
+    setUpOfThread,
+    entriesOfProject,
+  }: MenuWays<Icon>,
+  { onRename }: ThreadMenuOptions = {},
 ) {
   // Nothing is asked of the server without a thread, as nothing is in the menu then.
   const update = useUpdateThread(thread?.id ?? NO_THREAD);
@@ -174,10 +193,12 @@ export function useThreadEntries<Icon>(
       return [];
     }
     const branch = thread.parent === null ? branchNow(thread.projectId) : undefined;
-    const changes = branch === undefined || (isInProject && isAlone(branch)) ? undefined : changesOf(thread, branch);
+    const changes = branch === undefined ? undefined : changesOf(thread, branch);
     // Keys are for the thread that is open, and not for the one that has the menu.
     const keysOf = (command: CommandId) => (at.threadId === thread.id ? { keys: labelOf(command) } : {});
     const own = thread.parent === null;
+    const [atOnce, setUp] = [entriesOfThread(thread.id), setUpOfThread(thread)];
+    const stands = own && branch?.isProject === false && !hasBeside(thread);
     return actions([
       ...ofTurn(),
       {
@@ -189,7 +210,15 @@ export function useThreadEntries<Icon>(
             ask({ kind: "renameThread", thread });
           }),
       },
-      ...entriesOfThread(thread.id),
+      ...atOnce,
+      own && {
+        label: "New thread beside it",
+        icon: icons.write,
+        ...keysOf("thread.beside"),
+        onSelect: () => {
+          writeBeside(thread.projectId);
+        },
+      },
       {
         label: "Fork",
         icon: icons.fork,
@@ -215,7 +244,7 @@ export function useThreadEntries<Icon>(
       },
       own &&
         hasBeside(thread) && {
-          label: "Make it a project",
+          label: "Give it its own files…",
           icon: icons.newInside,
           onSelect: () => {
             // Known before the dialog opens, so that nothing moves in it.
@@ -224,11 +253,18 @@ export function useThreadEntries<Icon>(
                 Effect.map((preview) => {
                   ask({ kind: "makeProject", thread, preview });
                 }),
-                orTell("Couldn't check whether the thread can be a project"),
+                orTell("Couldn't check whether the thread can have its own files"),
               ),
             );
           },
         },
+      stands && {
+        label: "Settings…",
+        icon: icons.project,
+        onSelect: () => {
+          openSettings(thread.projectId);
+        },
+      },
       own && {
         label: "Events…",
         icon: icons.events,
@@ -236,7 +272,8 @@ export function useThreadEntries<Icon>(
           ask({ kind: "events", threadId: thread.id });
         },
       },
-      ...setUpOfThread(thread),
+      ...setUp,
+      ...(stands ? besides(entriesOfProject(branch.project), [...atOnce, ...setUp]) : []),
       {
         label: thread.isQuiet ? "Unmute" : "Mute",
         icon: thread.isQuiet ? icons.notify : icons.quiet,
@@ -277,180 +314,171 @@ export function useThreadEntries<Icon>(
 
 interface ProjectMenuOptions {
   /** In place of a dialog, where its name can be changed. */
-  readonly onRename?: () => void;
+  readonly onRename?: (() => void) | undefined;
   /** Whether what is done most has buttons of its own above the menu. */
   readonly isBelowButtons?: boolean;
 }
 
-/** What can be done to a project, wherever it is shown. */
+/** What can be done to the row of a project, or of the thread that one was made for alone. */
 export function useProjectEntries<Icon>(
   branch: Branch,
   ways: MenuWays<Icon>,
   { onRename, isBelowButtons = false }: ProjectMenuOptions = {},
 ) {
-  const {
-    at,
-    icons,
-    links,
-    ask,
-    copy,
-    mention,
-    remove,
-    writeBeside,
-    newInside,
-    openProject,
-    entriesOfThread,
-    entriesOfProject,
-  } = ways;
-  const { project, threads } = branch;
+  const { at, icons, links, ask, copy, mention, remove, writeBeside, newInside, openProject, entriesOfProject } = ways;
+  const { project, threads, isProject } = branch;
   const changes = useProjectChanges({ ...branch, branch });
   const first = firstOf(branch);
-  const namesake = namesakeOf(branch);
   const updateThread = useUpdateThread(first?.id ?? NO_THREAD);
   const stop = useStop(first?.id ?? NO_THREAD);
   const { labelOf } = useShortcuts();
-  const [only] = threads.length === 1 ? threads : [];
-  const ofThread = useThreadEntries(only, ways, { isInProject: true });
-  const ofTurn = useTurnEntries(only, ways);
+  const renameProject = () => {
+    ask({ kind: "rename", project });
+  };
+  const naming = onRename ?? (isProject || project.isNamed ? renameProject : undefined);
+  const ofThread = useThreadEntries(
+    isProject ? undefined : first,
+    ways,
+    naming === undefined ? {} : { onRename: naming },
+  );
   const isOpen = at.projectId === project.id || threads.some(({ id }) => id === at.threadId);
   const keysOf = (command: CommandId) => (isOpen ? { keys: labelOf(command) } : {});
+  const outOfTheWay = (now: number): ReadonlyArray<DoingEntry<Icon>> =>
+    isBelowButtons
+      ? []
+      : [
+          { ...signed(changes.pin, icons), ...keysOf("thread.pin") },
+          project.snoozedUntil !== null &&
+            project.snoozedUntil > now && { label: "Wake now", icon: icons.wake, onSelect: changes.wake },
+          {
+            label: "Snooze",
+            icon: icons.snooze,
+            items: [
+              ...snoozeOptions(now).map(({ label, until }) => ({
+                label,
+                detail: wakeTime(until, now),
+                onSelect: () => {
+                  changes.snooze(until);
+                },
+              })),
+              {
+                label: "Pick a time…",
+                ...keysOf("thread.snooze"),
+                onSelect: () => {
+                  ask({ kind: "snooze", projects: [project] });
+                },
+              },
+            ],
+          },
+          { ...signed(changes.settle, icons), ...keysOf("thread.settle") },
+          branch.ending?._tag === "Leaving" && signed(changes.keepOpen, icons),
+        ];
+  const last = (now: number): ReadonlyArray<DoingEntry<Icon>> => [
+    "separator",
+    {
+      label: "Move into a project…",
+      icon: icons.move,
+      ...keysOf("project.move"),
+      onSelect: () => {
+        ask({ kind: "move", projects: [project] });
+      },
+    },
+    ...outOfTheWay(now),
+    { ...signed(changes.keep, icons), isChecked: changes.keep.isChecked },
+    "separator",
+    {
+      label: hasInside([project]) ? "Delete…" : "Delete",
+      icon: icons.remove,
+      destructive: true,
+      onSelect: () => {
+        remove([project]);
+      },
+    },
+  ];
+  const unread = first !== undefined &&
+    !first.unread &&
+    first.state !== "running" && {
+      label: "Mark as unread",
+      icon: icons.unread,
+      onSelect: () => {
+        updateThread.mutate({ unread: true }, { failed: "Couldn't mark the thread as unread" });
+      },
+    };
   return (): ReadonlyArray<DoingEntry<Icon>> => {
     const now = Date.now();
-    const inThread = ofThread();
-    return [
-      only?.state === "running" && {
-        label: "Stop",
-        icon: icons.stop,
-        ...keysOf("agent.stop"),
-        onSelect: () => {
-          stop.mutate(undefined, { failed: NOT_STOPPED });
-        },
-      },
-      ...ofTurn(),
-      "separator",
-      {
-        label: "Rename",
-        icon: icons.rename,
-        ...keysOf("project.rename"),
-        onSelect:
-          onRename ??
-          (() => {
-            ask({ kind: "rename", project });
-          }),
-      },
-      ...(namesake === undefined ? [] : entriesOfThread(namesake)),
-      {
-        label: isEmpty(branch) ? "New thread" : "New thread in this project",
-        icon: icons.write,
-        ...keysOf("thread.beside"),
-        onSelect: () => {
-          writeBeside(project.id);
-        },
-      },
-      {
-        label: "New project inside…",
-        icon: icons.newInside,
-        ...keysOf("project.newInside"),
-        onSelect: () => {
-          newInside(project.id);
-        },
-      },
-      {
-        label: "Project page",
-        icon: icons.project,
-        ...keysOf("project.open"),
-        onSelect: () => {
-          openProject(project.id);
-        },
-      },
-      ...entriesOfProject(project),
-      first !== undefined &&
-        !first.unread &&
-        first.state !== "running" && {
-          label: "Mark as unread",
-          icon: icons.unread,
-          onSelect: () => {
-            updateThread.mutate({ unread: true }, { failed: "Couldn't mark the thread as unread" });
+    // It settles with all that was made for it, which stands below.
+    const inThread = ofThread().filter(
+      ({ label }) => label !== changes.settle.label && label !== changes.keepOpen.label,
+    );
+    return !isProject
+      ? [
+          first?.state === "running" && {
+            label: "Stop",
+            icon: icons.stop,
+            ...keysOf("agent.stop"),
+            onSelect: () => {
+              stop.mutate(undefined, { failed: NOT_STOPPED });
+            },
           },
-        },
-      "separator",
-      inThread.length > 0 && { label: "Thread", icon: icons.thread, items: inThread },
-      {
-        label: "Mention in message",
-        icon: icons.mention,
-        onSelect: () => {
-          mention({ kind: "project", id: project.id, label: project.name });
-        },
-      },
-      {
-        label: "Copy",
-        icon: icons.link,
-        items: [
+          ...inThread,
+          unread,
+          ...last(now),
+        ]
+      : [
           {
-            label: "Link",
+            label: "Rename",
+            icon: icons.rename,
+            ...keysOf("project.rename"),
+            onSelect: onRename ?? renameProject,
+          },
+          {
+            label: "New thread in it",
+            icon: icons.write,
+            ...keysOf("thread.beside"),
+            onSelect: () => {
+              writeBeside(project.id);
+            },
+          },
+          {
+            label: "New project in it…",
+            icon: icons.newInside,
+            ...keysOf("project.newInside"),
+            onSelect: () => {
+              newInside(project.id);
+            },
+          },
+          {
+            label: "Project page",
+            icon: icons.project,
+            ...keysOf("project.open"),
+            onSelect: () => {
+              openProject(project.id);
+            },
+          },
+          ...entriesOfProject(project),
+          "separator",
+          {
+            label: "Mention in message",
+            icon: icons.mention,
+            onSelect: () => {
+              mention({ kind: "project", id: project.id, label: project.name });
+            },
+          },
+          {
+            label: "Copy link",
+            icon: icons.link,
             onSelect: () => {
               copy(links.project(project.id));
             },
           },
           {
-            label: "Mention",
+            label: "Copy mention",
+            icon: icons.mention,
             onSelect: () => {
               copy(renderMention({ kind: "project", id: project.id, label: project.name }));
             },
           },
-          {
-            label: "Name",
-            onSelect: () => {
-              copy(project.name);
-            },
-          },
-        ],
-      },
-      "separator",
-      {
-        label: "Move into…",
-        icon: icons.move,
-        ...keysOf("project.move"),
-        onSelect: () => {
-          ask({ kind: "move", projects: [project] });
-        },
-      },
-      !isBelowButtons && { ...signed(changes.pin, icons), ...keysOf("thread.pin") },
-      !isBelowButtons &&
-        project.snoozedUntil !== null &&
-        project.snoozedUntil > now && { label: "Wake now", icon: icons.wake, onSelect: changes.wake },
-      !isBelowButtons && {
-        label: "Snooze",
-        icon: icons.snooze,
-        items: [
-          ...snoozeOptions(now).map(({ label, until }) => ({
-            label,
-            detail: wakeTime(until, now),
-            onSelect: () => {
-              changes.snooze(until);
-            },
-          })),
-          {
-            label: "Pick a time…",
-            ...keysOf("thread.snooze"),
-            onSelect: () => {
-              ask({ kind: "snooze", projects: [project] });
-            },
-          },
-        ],
-      },
-      !isBelowButtons && { ...signed(changes.settle, icons), ...keysOf("thread.settle") },
-      !isBelowButtons && branch.ending?._tag === "Leaving" && signed(changes.keepOpen, icons),
-      { ...signed(changes.keep, icons), isChecked: changes.keep.isChecked },
-      "separator",
-      {
-        label: hasInside([project]) ? "Delete…" : "Delete",
-        icon: icons.remove,
-        destructive: true,
-        onSelect: () => {
-          remove([project]);
-        },
-      },
-    ];
+          ...last(now),
+        ];
   };
 }

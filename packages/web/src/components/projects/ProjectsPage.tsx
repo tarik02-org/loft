@@ -36,6 +36,7 @@ import { SubscriptionList } from "#/components/subscriptions/SubscriptionList.ts
 import { addedAt } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
+import { projectsOnly } from "@loft/client/projects/listed";
 import { everyBranch, fullName, treesOf } from "@loft/client/projects/threadList";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
@@ -53,9 +54,11 @@ function Projects() {
   const [query, setQuery] = useView("words", Schema.String, "");
   const [showsSettled, setShowsSettled] = useView("settled", Schema.Boolean, false);
   const zone = useShownZone();
-  const { open, done } = useOfWork((known) =>
-    treesOf({ ...known, projects: known.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId))) }, now),
-  );
+  const { open, done } = useOfWork((known) => {
+    const inSight = known.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
+    const trees = treesOf({ ...known, projects: inSight }, now);
+    return { open: projectsOnly(trees.open), done: projectsOnly(trees.done) };
+  });
   const words = SearchWords.of(query);
   // Old threads that are called so are in the list from then on, and their projects are found by them.
   const { isAsked } = useOlderCalled(query, useSettledDown(query), now);

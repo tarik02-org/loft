@@ -166,7 +166,7 @@ it("leaves behind what another zone does not have, and says what", async () => {
   await pickedZone("Work");
   await pick("Home");
   await app.sees("No longer available: billing");
-  expect(document.querySelector("[data-start] [aria-label='In: nothing']")).not.toBeNull();
+  expect(document.querySelector("[data-start] [aria-label='In: no project']")).not.toBeNull();
 });
 
 it("asks for no zone where there is only one", async () => {
