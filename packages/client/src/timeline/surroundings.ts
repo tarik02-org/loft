@@ -4,7 +4,6 @@ import { ModelId } from "@loft/domain/Model";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 
-import { isReadAfter } from "#/thread/threadView.ts";
 import type { TimelineInput } from "#/timeline/row.ts";
 
 type ReportHead = Thread.ItemHead & { readonly content: Thread.ReportItem };
@@ -74,8 +73,10 @@ export function surroundings({
   let lastModel: Around["previous"];
   for (const [index, turn] of turns.entries()) {
     const { items, usage } = turn;
-    const lastPosition = turns[index - 1]?.items.at(-1)?.position;
-    if (lastPosition !== undefined && !isReadAfter({ gaps }, lastPosition)) {
+    const before = turns[index - 1];
+    const last = before?.items.at(-1)?.position ?? 0;
+    const hasGap = gaps.some(({ after }) => after >= last && after < (items[0]?.position ?? 0));
+    if (hasGap) {
       lastModel = undefined;
     }
     // The change for the next message is written at the end of the turn that paid for the previous one.
@@ -93,13 +94,8 @@ export function surroundings({
       } else if (item.content._tag === "Handover" && typeof lastModel === "object") {
         lastModel = lastModel.model;
       }
-      if (item.content._tag === "Restart" && item.content.insteadOf !== undefined) {
-        const before = turns[index - 1];
-        const last = before?.items.at(-1)?.position ?? 0;
-        // Behind a gap nobody knows which one that was.
-        if (!gaps.some(({ after }) => after >= last && after < item.position)) {
-          insteadOf.set(before?.first ?? 0, item.content.insteadOf);
-        }
+      if (!hasGap && item.content._tag === "Restart" && item.content.insteadOf !== undefined) {
+        insteadOf.set(before?.first ?? 0, item.content.insteadOf);
       }
     }
   }
