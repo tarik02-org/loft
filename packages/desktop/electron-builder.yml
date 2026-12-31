@@ -45,3 +45,12 @@ win:
   target: nsis
 nsis:
   artifactName: Loft-${version}-win-${arch}-setup.${ext}
+linux:
+  extraResources:
+    - from: ../../crates/cli/dist/loft-cli-linux-${arch}
+      to: cli/loft
+    - from: ../server/dist/binaries/loft-linux-${arch}
+      to: server/loft
+  # By itself it would be called after the package, with an @.
+  executableName: loft
+  target: dir
