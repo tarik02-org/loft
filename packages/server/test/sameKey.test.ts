@@ -123,6 +123,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
       ["oauth-mcp", { _tag: "OAuth", ...tokens, origin }],
     ];
     const futureOAuth = JSON.stringify({ _tag: "OAuth", ...tokens, renewal: { _tag: "FutureWay", id: "x" } });
+    let seededFutureBytes: Uint8Array = new Uint8Array();
 
     const seedLegacy = Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -146,6 +147,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
         Redacted.make(futureOAuth),
         credentialPlace(credentialRefOf("oauth-future"), "oauth"),
       );
+      seededFutureBytes = futureSealed;
       yield* sql`
         INSERT INTO credentials (name, kind, description, sealed, created_at)
         VALUES ('oauth-future', 'oauth', '', ${futureSealed}, ${time})
@@ -168,17 +170,25 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
       `;
       const renewals = new Map<string, unknown>();
       let futureKept = "";
+      let futureBytes: Uint8Array = new Uint8Array();
       for (const { name, sealed } of rows) {
         const opened = yield* secrets.open(sealed, credentialPlace(credentialRefOf(name), "oauth"));
         const text = Redacted.value(opened);
         if (name === "oauth-future") {
           futureKept = text;
+          futureBytes = sealed;
           continue;
         }
         const parsed = yield* decodeCredentialValue(text);
         renewals.set(name, parsed._tag === "OAuth" ? parsed.renewal : null);
       }
-      return { keyText: Redacted.value(openedBound), oldAadFails, futureKept, renewals: Object.fromEntries(renewals) };
+      return {
+        keyText: Redacted.value(openedBound),
+        oldAadFails,
+        futureKept,
+        futureUnchanged: Buffer.from(futureBytes).equals(seededFutureBytes),
+        renewals: Object.fromEntries(renewals),
+      };
     });
 
     const first = yield* Effect.provide(verifyMigrated, databaseAt(dataDir));
@@ -188,6 +198,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
       keyText: "project-key-material",
       oldAadFails: true,
       futureKept: futureOAuth,
+      futureUnchanged: true,
       renewals: {
         "oauth-mcp": { _tag: "McpServer", origin: { ...origin, clientSecret: Redacted.make("s") } },
         "oauth-nobody": { _tag: "Nobody" },

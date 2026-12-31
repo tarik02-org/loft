@@ -221,7 +221,15 @@ it.live("drops old appearance columns and backfills machines.from_template befor
       const nullUpdate = yield* Effect.flip(
         sql`UPDATE machines SET from_template = NULL WHERE environment_id = ${legacyEnv?.id ?? ""}::uuid`,
       );
-      return { dropped, machines, nullError: ErrorText.causesOf(nullUpdate).map(String).join("\n") };
+      const pgError = ErrorText.causesOf(nullUpdate).find(
+        (cause): cause is Error & { readonly code?: string; readonly table?: string; readonly column?: string } =>
+          "code" in cause,
+      );
+      return {
+        dropped,
+        machines,
+        nullViolation: { code: pgError?.code, table: pgError?.table, column: pgError?.column },
+      };
     }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
 
     expect(seen.dropped).toEqual([]);
@@ -237,6 +245,6 @@ it.live("drops old appearance columns and backfills machines.from_template befor
         fromTemplate: expect.objectContaining({ cpus: 2 }),
       },
     ]);
-    expect(seen.nullError).toContain('null value in column "from_template"');
+    expect(seen.nullViolation).toEqual({ code: "23502", table: "machines", column: "from_template" });
   }),
 );

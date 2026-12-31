@@ -1,4 +1,5 @@
 import { rows, uuid } from "@loft/database/Store";
+import { ServiceId } from "@loft/domain/Connection";
 import { credentialRefOf } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
 import * as Effect from "effect/Effect";
@@ -16,10 +17,38 @@ const asOAuth = rows(Schema.Struct({ name: Schema.String, sealed: Schema.Uint8Ar
 const JsonObject = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json));
 const decodeJsonObject = Schema.decodeUnknownOption(JsonObject);
 
-const FLAT_OAUTH_KEYS = new Set(["_tag", "accessToken", "refreshToken", "expiresAt", "origin", "grant", "over"]);
+const LegacyGrant = Schema.Struct({
+  service: ServiceId,
+  address: Schema.String,
+  tokenUrl: Schema.String,
+  clientId: Schema.String,
+  secretIn: Schema.Literals(["post", "basic"]),
+  rotates: Schema.Boolean,
+  scopes: Schema.optionalKey(Schema.Array(Schema.String)),
+  opens: Schema.optionalKey(Schema.Array(Schema.String)),
+});
 
-const isObject = (value: Schema.Json | undefined): value is Readonly<Record<string, Schema.Json>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const LegacyOrigin = Schema.Struct({
+  issuer: Schema.String,
+  clientId: Schema.String,
+  clientSecret: Schema.NullOr(Schema.String),
+  authMethod: Schema.NullOr(Schema.String),
+  redirectUrl: Schema.String,
+  scope: Schema.NullOr(Schema.String),
+  resource: Schema.NullOr(Schema.String),
+});
+
+const LegacyFlatOAuth = Schema.TaggedStruct("OAuth", {
+  accessToken: Schema.String,
+  refreshToken: Schema.NullOr(Schema.String),
+  expiresAt: Schema.NullOr(Schema.Finite),
+  origin: Schema.optionalKey(LegacyOrigin),
+  grant: Schema.optionalKey(LegacyGrant),
+  over: Schema.optionalKey(Schema.String),
+});
+const decodeLegacyFlat = Schema.decodeUnknownOption(LegacyFlatOAuth);
+
+const FLAT_OAUTH_KEYS = new Set(["_tag", "accessToken", "refreshToken", "expiresAt", "origin", "grant", "over"]);
 
 const convertFlatOAuth = (
   raw: Readonly<Record<string, Schema.Json>>,
@@ -27,19 +56,18 @@ const convertFlatOAuth = (
   | { readonly _tag: "Skip" }
   | { readonly _tag: "Unrecognized" }
   | { readonly _tag: "Converted"; readonly json: string } => {
-  const { _tag, accessToken, refreshToken, expiresAt, origin, grant, over } = raw;
-  if (_tag !== "OAuth" || Object.hasOwn(raw, "renewal")) {
+  if (Object.hasOwn(raw, "renewal")) {
     return { _tag: "Skip" };
   }
-  const hasOnlyKnownKeys = Object.keys(raw).every((key) => FLAT_OAUTH_KEYS.has(key));
-  const validTokens =
-    typeof accessToken === "string" &&
-    (refreshToken === null || typeof refreshToken === "string") &&
-    (expiresAt === null || (typeof expiresAt === "number" && Number.isFinite(expiresAt)));
-  const validGrant = grant === undefined || isObject(grant);
-  const validOrigin = origin === undefined || isObject(origin);
-  const validOver = over === undefined || typeof over === "string";
-  if (!hasOnlyKnownKeys || !validTokens || !validGrant || !validOrigin || !validOver) {
+  if (!Object.keys(raw).every((key) => FLAT_OAUTH_KEYS.has(key))) {
+    return { _tag: "Unrecognized" };
+  }
+  const flat = decodeLegacyFlat(raw);
+  if (Option.isNone(flat)) {
+    return { _tag: "Unrecognized" };
+  }
+  const { accessToken, refreshToken, expiresAt, origin, grant, over } = flat.value;
+  if ((grant !== undefined && origin !== undefined) || (grant === undefined && over !== undefined)) {
     return { _tag: "Unrecognized" };
   }
 

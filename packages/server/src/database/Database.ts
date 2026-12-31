@@ -138,8 +138,9 @@ const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
           fits,
           sql.withTransaction(
             Effect.gen(function* () {
+              const [lockTimeout] = yield* sql<{ value: string }>`SELECT current_setting('lock_timeout') AS value`;
               yield* migrate;
-              yield* sql`SELECT set_config('lock_timeout', '0', true)`;
+              yield* sql`SELECT set_config('lock_timeout', ${lockTimeout?.value ?? "0"}, true)`;
               yield* sameKey;
               yield* resealLegacy;
             }),
