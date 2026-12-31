@@ -54,8 +54,11 @@ export const makeUpdate = Effect.gen(function* () {
       const engine = change.engine ?? (change.model === undefined ? (before.engine ?? undefined) : undefined);
       const context = change.context === undefined ? before.context : change.context;
       const cache = change.cache === undefined ? before.cache : change.cache;
+      const sameRoute =
+        (change.model ?? before.model) === before.model && (change.engine ?? before.engine) === before.engine;
       const speed =
-        change.speed ?? (change.model === undefined && change.engine === undefined ? before.speed : undefined);
+        change.speed ??
+        (sameRoute && (before.profile === undefined || change.model === undefined) ? before.speed : undefined);
       const plain = { settings, engine, preferred: before.engine, effort, speed, context, cache };
       const choice = yield* profiles.choose(change.model ?? before.model, plain);
       if (change.model !== undefined || change.engine !== undefined) {

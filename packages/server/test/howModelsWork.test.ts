@@ -7,7 +7,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { Threads } from "../src/threads/Threads.ts";
 import { Usages } from "../src/usage/Usages.ts";
-import { profile, provide, startWith } from "./support/kits/modelKit.ts";
+import { PI, profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { say, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { configure } from "./support/saidSettings.ts";
@@ -62,6 +62,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* threads.update(id, { speed: "ultrafast" });
       yield* say(id, "quickly");
       expect(tier()).toBe("ultrafast");
+      const current = yield* threads.get(id);
+      const changed = yield* threads.update(id, { model: current.model, engine: PI, effort: "high" });
+      expect(changed.speed).toBe("ultrafast");
       yield* threads.update(id, { speed: "normal" });
       yield* say(id, "as before");
       expect(tier()).toBeUndefined();

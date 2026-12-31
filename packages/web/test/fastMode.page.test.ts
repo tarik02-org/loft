@@ -57,6 +57,9 @@ it("shows the rate before choosing Fast and starts the thread with it", async ()
   expect(option("Fast")?.textContent).toContain("$5 / $20");
   option("Fast")?.click();
   await app.until("Fast in the composer", () => picker()?.getAttribute("aria-label")?.includes("Fast") === true);
+  picker()?.click();
+  await app.until("the current model", () => oneHere("[role=option][aria-selected=true]") !== null);
+  oneHere("[role=option][aria-selected=true]")?.click();
   await app.write("Report the tide");
   app.server.withhold("threads.start");
   app.send();

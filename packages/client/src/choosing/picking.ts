@@ -90,7 +90,12 @@ export function choosing({
     const { id, engine } = route;
     return {
       model: id,
-      ...(wanted.speed !== undefined && route.speeds?.includes(wanted.speed) ? { speed: wanted.speed } : {}),
+      ...(wanted.speed !== undefined &&
+      id === current?.id &&
+      engine === current.engine &&
+      route.speeds?.includes(wanted.speed)
+        ? { speed: wanted.speed }
+        : {}),
       effort: wanted.effort,
       ...(contexts ? { context: wanted.context ?? null, cache: wanted.cache ?? null } : {}),
       ...(agents ? { engine } : {}),
@@ -112,6 +117,7 @@ export function choosing({
   };
   /** Of that, what another model or engine has too. */
   const kept = (model: Model) => ({
+    ...(own.speed === undefined ? {} : { speed: own.speed }),
     effort: own.effort !== null && model.efforts.includes(own.effort) ? own.effort : null,
     context: own.context !== null && contextsOf(model.facts, undefined).includes(own.context) ? own.context : null,
     cache: own.cache !== null && model.lifetimes?.includes(own.cache) === true ? own.cache : null,
