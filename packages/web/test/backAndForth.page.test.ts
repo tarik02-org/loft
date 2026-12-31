@@ -175,7 +175,7 @@ it("shows only a reachable swipe, follows a reversal and retracts when the swipe
   const swipe = (...deltas: Array<number>) => {
     flushSync(() => {
       for (const deltaX of deltas) {
-        window.dispatchEvent(new WheelEvent("wheel", { deltaX }));
+        place.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX }));
       }
     });
   };
