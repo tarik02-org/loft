@@ -171,7 +171,7 @@ Calls.add({
 
 Without them, an item shows its plain text and a call the name of its tool.
 
-A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab.
+A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab. `CallPreview` is drawn on demand when the pointer rests anywhere on the row.
 
 ## Mentions
 

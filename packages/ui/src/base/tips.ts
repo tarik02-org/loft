@@ -5,6 +5,7 @@ export type TipSide = "top" | "bottom" | "left" | "right";
 
 export interface Said {
   readonly says: ReactNode;
+  readonly fitRow: boolean;
   readonly side: TipSide;
   readonly isBesideList: boolean;
 }

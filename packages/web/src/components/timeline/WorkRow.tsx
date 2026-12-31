@@ -44,20 +44,32 @@ export const WorkRow = ({ work }: { readonly work: Work }) => (
   </>
 );
 
-export function CallAction({ target }: { readonly target: PluginTarget }) {
+export function useCallAction(target: PluginTarget | undefined) {
   const open = useContext(OpenMentionContext);
   const { contributed } = usePlugins();
-  const Action = mentionOf(contributed, target)?.CallAction;
-  return open === undefined || Action === undefined ? null : (
-    <PluginBoundary plugin={target.plugin} instead={null}>
-      <Action
-        id={target.id}
-        open={() => {
-          open(target);
-        }}
-      />
-    </PluginBoundary>
-  );
+  if (target === undefined || open === undefined) {
+    return {};
+  }
+  const { CallAction: Action, CallPreview: Preview } = mentionOf(contributed, target) ?? {};
+  return {
+    preview:
+      Preview === undefined ? undefined : (
+        <PluginBoundary plugin={target.plugin} instead={null}>
+          <Preview key={target.id} id={target.id} />
+        </PluginBoundary>
+      ),
+    button:
+      Action === undefined ? undefined : (
+        <PluginBoundary plugin={target.plugin} instead={null}>
+          <Action
+            id={target.id}
+            open={() => {
+              open(target);
+            }}
+          />
+        </PluginBoundary>
+      ),
+  };
 }
 
 /** It opens on what it did. */
@@ -71,7 +83,7 @@ function OneWork({ work }: { readonly work: Work }) {
   const failed = work.status === "failed";
   const refused = failed && isRefused(work.content);
   const { content } = work;
-  const target = content._tag === "Call" ? content.callLink : undefined;
+  const { button, preview } = useCallAction(content._tag === "Call" ? content.callLink : undefined);
   const threadId = useThreadId();
   const end = useEndCall(threadId);
   /** Something of it, once all of that is here. */
@@ -167,7 +179,8 @@ function OneWork({ work }: { readonly work: Work }) {
             </span>
           </p>
         }
-        hasAction={target !== undefined}
+        hasAction={button !== undefined}
+        preview={preview}
         trailing={
           <>
             {content._tag === "Call" && content.silence !== undefined && (
@@ -176,7 +189,7 @@ function OneWork({ work }: { readonly work: Work }) {
               </span>
             )}
             <RowTimestamp at={work.at} className="leading-6" />
-            {target !== undefined && <CallAction target={target} />}
+            {button}
             <span
               aria-hidden
               className={cn(

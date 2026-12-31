@@ -101,6 +101,7 @@ export function Tips({ children }: { readonly children: ReactNode }) {
       >
         {({ payload }) => (
           <TooltipPopup
+            fitRow={payload?.fitRow === true}
             side={payload?.side ?? "top"}
             anchor={payload?.isBesideList === true && trigger !== undefined ? besideList(trigger) : undefined}
           >
@@ -117,6 +118,8 @@ interface TipProps {
   readonly says: ReactNode;
   /** Where nothing is that somebody is about to click. */
   readonly side?: TipSide;
+  /** Keep a row preview inside the width of the row, at its end. */
+  readonly fitRow?: boolean;
   /** For rows of a list in a popup: beside all of it, and not over the next row. */
   readonly isBesideList?: boolean;
   /** Only while its text does not fit. What says the same as the text is so without it. */
@@ -126,11 +129,11 @@ interface TipProps {
 }
 
 /** Says something of an element while the pointer or the focus of the keyboard rests on it. Touch has none. */
-export function Tip({ says, side = "top", isBesideList = false, whenCut = false, children }: TipProps) {
+export function Tip({ says, side = "top", fitRow = false, isBesideList = false, whenCut = false, children }: TipProps) {
   const isNothing = says === undefined || says === null || says === "";
   // Screen readers read a text that is cut whole, and need not hear a label twice.
   const isKnown = whenCut || says === children.props["aria-label"] || says === textOf(children).trim();
-  const payload: Said = { says, side, isBesideList };
+  const payload: Said = { says, side, fitRow, isBesideList };
   return (
     <TooltipPrimitive.Trigger
       handle={TIPS}

@@ -133,6 +133,14 @@ it("leaves other pages of Aperture, and Apertures that are not connected, to the
 
 const row = () => document.querySelector('[aria-label="Worked in a browser"]');
 
+const preview = async (line: Element | null | undefined) => {
+  line?.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }));
+  for (const type of ["mouseover", "mouseenter", "mousemove"]) {
+    line?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  }
+  await app.until("the preview", () => document.querySelector("[data-slot=tooltip-viewport] img") !== null);
+};
+
 it("previews and opens the page without unfolding the browser call", async () => {
   const name = "aperture__execute";
   const callId = CallId.make("read");
@@ -148,7 +156,11 @@ it("previews and opens the page without unfolding the browser call", async () =>
   );
   const selector = '[aria-label="Open browser tab"]';
   await app.until("the action on the folded live row", () => document.querySelector(selector) !== null);
-  expect(app.buttonsSaying("Working in a browser").at(-1)?.getAttribute("aria-expanded")).toBe("false");
+  const live = app.buttonsSaying("Working in a browser").at(-1);
+  await preview(live);
+  expect(live?.getAttribute("aria-expanded")).toBe("false");
+  live?.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+  await app.until("the preview to close", () => document.querySelector("[data-slot=tooltip-viewport] img") === null);
   app.say("shore", "idle", [{ _tag: "ToolResult", callId, name, text: "Tide tables", isError: false, callLink }]);
   await app.sees("Worked for");
   flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
@@ -156,11 +168,7 @@ it("previews and opens the page without unfolding the browser call", async () =>
   const button = document.querySelector<HTMLButtonElement>(selector);
   expect(button).not.toBeNull();
   expect(row()?.getAttribute("aria-expanded")).toBe("false");
-  button?.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }));
-  for (const type of ["mouseover", "mouseenter", "mousemove"]) {
-    button?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-  }
-  await app.until("the preview", () => document.querySelector("[data-slot=tooltip-viewport] img") !== null);
+  await preview(row());
   document.querySelector("[data-slot=tooltip-viewport] img")?.dispatchEvent(new Event("error"));
   await app.until(
     "only the hint",
