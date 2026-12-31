@@ -209,6 +209,63 @@ it.effect("lets the agent look at what goes on, and stop it, and sends nothing m
   }),
 );
 
+it.effect("returns from stop while a call is still cleaning up", () =>
+  Effect.gen(function* () {
+    const here = yield* makeBenchHere;
+    const { left, bench, held } = yield* here.server();
+    const close = yield* Deferred.make<void>();
+    const tool = held("slowClose", () => Effect.ensuring(Effect.never, Deferred.await(close)), { inBackground: true });
+    yield* here.show("a");
+    yield* callOf(tool, "a");
+    const stop = yield* begin(left.toolFor(here.threadId), "stop", { input: { call: "call-1", do: "stop" } });
+    const early = yield* after(stop, "4 seconds");
+    const answer = yield* after(stop, "1 second");
+    yield* Deferred.succeed(close, undefined);
+    expect(early).toBeUndefined();
+    expect(answer).toBeDefined();
+    expect(said(yield* Fiber.join(stop))).toContain("call-1 is stopping");
+    yield* bench.settled;
+    expect(yield* here.store.all).toMatchObject([{ outcome: { state: "stopped" }, endedBy: "stop" }]);
+    expect(here.sent()).toEqual([]);
+  }),
+);
+
+it.effect("times out a quick call blocking a message even if cleanup hangs, excluding time waiting for a person", () =>
+  Effect.gen(function* () {
+    const here = yield* makeBenchHere;
+    const { held, bench, quick } = yield* here.server();
+    const answer = yield* Deferred.make<void>();
+    const close = yield* Deferred.make<void>();
+    const closing = yield* Deferred.make<void>();
+    const tool = held(
+      "stuck",
+      () =>
+        Effect.gen(function* () {
+          const waits = yield* Tool.CallWaits;
+          yield* waits(Deferred.await(answer));
+          return yield* Effect.onInterrupt(Effect.never, () =>
+            Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(close)),
+          );
+        }),
+      { leavable: false },
+    );
+    const call = yield* begin(tool, "a");
+    const waiting = yield* after(call, "1 hour");
+    yield* Deferred.succeed(answer, undefined);
+    const working = yield* after(call, "10 minutes");
+    yield* bench.heard(ofPerson("m1"));
+    const timedOut = yield* after(call, "2 minutes");
+    yield* Deferred.succeed(close, undefined);
+    expect([waiting, working]).toEqual([undefined, undefined]);
+    expect(timedOut).toBeDefined();
+    expect(yield* Deferred.isDone(closing)).toBe(true);
+    const failure = yield* Fiber.join(call).pipe(Effect.flatten, Effect.flip);
+    expect(failure.message).toContain("timed out");
+    bench.follow(taken("m1"));
+    expect(yield* callOf(quick, "b")).toEqual(Exit.succeed("done"));
+  }),
+);
+
 it.effect("sends what a call came to that had ended just before its agent stopped it", () =>
   Effect.gen(function* () {
     const here = yield* makeBenchHere;
