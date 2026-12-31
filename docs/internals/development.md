@@ -121,7 +121,7 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 It all runs on GitHub's own machines, mostly on arm, where they're faster. A pull request from a fork waits for a yes before it runs, and has no secrets.
 
-**What is kept from one run to the next** are the tools of mise and the modules that Vitest has compiled. Packages aren't: to get them from npm takes as long as from GitHub's cache.
+**What is kept from one run to the next** are the tools of mise, the modules that Vitest has compiled, and with `mbx` what Rust has. Only `master` keeps the last two, and pull requests read them: GitHub has room for 10 GB. Packages aren't: to get them from npm takes as long as from GitHub's cache.
 
 ## Programs that tests need
 

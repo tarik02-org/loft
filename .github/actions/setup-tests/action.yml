@@ -40,8 +40,9 @@ runs:
       shell: bash
       run: echo "VITEST_FS_MODULE_CACHE_PATH=/tmp/vitest" >> "$GITHUB_ENV"
 
-    - name: Keep compiled modules
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Only `master` keeps them: GitHub has room for 10 GB, and each pull request would have its own.
+    - name: Get compiled modules
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: /tmp/vitest
         key: vitest-${{ inputs.part }}-${{ github.sha }}

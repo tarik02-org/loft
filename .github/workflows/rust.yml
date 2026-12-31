@@ -69,16 +69,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: ./.github/actions/setup-tests
+        if: runner.os == 'Linux'
+        with:
+          part: rust
+
       - uses: ./.github/actions/setup
+        if: runner.os != 'Linux'
         with:
           packages: --ignore-scripts --filter @loft/server
-
-      # As for the other tests.
-      - name: Install and allow the sandbox
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -qq --no-install-recommends bubblewrap
-          sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Keep what is compiled
         uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
@@ -86,7 +85,6 @@ jobs:
           working-directory: crates
           cache-key: rust-${{ matrix.system }}-${{ github.sha }}
           restore-keys: rust-${{ matrix.system }}-
-          save-on-pull-request: true
 
       - name: Lint
         run: mbx clippy --locked --all-targets -- --deny warnings
@@ -96,32 +94,15 @@ jobs:
         env:
           LOFT_TEST_PI_ENV: ${{ github.workspace }}/packages/server/node_modules/@earendil-works/pi-env/bin/pi-env-${{ matrix.pi-env }}
 
-  # What these programs answer is asked by the client that Loft asks with.
-  client:
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 15
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/setup-tests
-        with:
-          part: rust
-
-      - name: Keep what is compiled
-        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
-        with:
-          working-directory: crates
-          cache-key: rust-client-${{ github.sha }}
-          restore-keys: rust-client-
-          save-on-pull-request: true
-
+      # What these programs answer is asked by the client that Loft asks with.
       - name: Build the program loft, and a stand-in that has no machines
+        if: runner.os == 'Linux'
         run: |
           mbx build --locked --package loft-cli
           mbx build --locked --package loft-microsandbox --example stand-in
 
-      - name: Test
+      - name: Test them with Loft
+        if: runner.os == 'Linux'
         run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts plugins/microsandbox/src/server/programClient.test.ts
         working-directory: .
         env:
