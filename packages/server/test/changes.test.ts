@@ -227,8 +227,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const sql = yield* SqlClient.SqlClient;
       const time = yield* now;
       yield* sql`
-        INSERT INTO machines (environment_id, spec, kept, state, since, last_active_at, created_at)
-        VALUES (${id}, '{}', true, 'hot', ${time}, ${time}, ${time})
+        INSERT INTO machines (environment_id, spec, from_template, kept, state, since, last_active_at, created_at)
+        VALUES (${id}, '{}', '{}', true, 'hot', ${time}, ${time}, ${time})
       `;
       const its = sql`environment_id::text = ${id}`;
       const worked = yield* toldBy(

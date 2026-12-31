@@ -13,19 +13,22 @@ const SPEC: Machine["spec"] = {
 };
 
 /** An environment that Loft made, and that is awake. */
-export const box = (change: Partial<Machine> = {}): Machine => ({
-  environmentId: EnvironmentId.make("e"),
-  spec: SPEC,
-  fromTemplate: SPEC,
-  projectId: null,
-  kept: false,
-  state: "hot",
-  wanted: "hot",
-  keepsPrograms: true,
-  isAway: false,
-  problem: null,
-  heldUntil: null,
-  archive: null,
-  next: null,
-  ...change,
-});
+export const box = (change: Partial<Machine> = {}): Machine => {
+  const spec = change.spec ?? SPEC;
+  return {
+    environmentId: EnvironmentId.make("e"),
+    spec,
+    fromTemplate: change.fromTemplate ?? spec,
+    projectId: null,
+    kept: false,
+    state: "hot",
+    wanted: "hot",
+    keepsPrograms: true,
+    isAway: false,
+    problem: null,
+    heldUntil: null,
+    archive: null,
+    next: null,
+    ...change,
+  };
+};
