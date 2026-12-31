@@ -171,14 +171,16 @@ function textsIn(root: Node): ReadonlyArray<Text> {
   return texts;
 }
 
-/** All that is selected in the rows within an element, in their order. */
-export function selectedTexts(root: Element): ReadonlyArray<SelectedText> {
+function selectedRange(): Range | undefined {
   const selection = window.getSelection();
-  if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) {
-    return [];
-  }
-  const range = selection.getRangeAt(0);
-  if (!range.intersectsNode(root)) {
+  return selection === null || selection.rangeCount === 0 || selection.isCollapsed
+    ? undefined
+    : selection.getRangeAt(0);
+}
+
+/** All that is selected in the rows within an element, in their order, or what another range has of them. */
+export function selectedTexts(root: Element, range = selectedRange()): ReadonlyArray<SelectedText> {
+  if (range === undefined || !range.intersectsNode(root)) {
     return [];
   }
   const all = [...root.querySelectorAll("[data-find='']")].flatMap((element) => {

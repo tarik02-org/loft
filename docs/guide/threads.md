@@ -24,7 +24,7 @@ You can also drag tabs, files, rows of the sidebar, rows of [Glance](workspace.m
 
 ### Quote something
 
-Select text in an answer and choose **Cite**. The words appear below your message, with room for a comment on each. To send words to another thread, choose **Forward…**, with a line of your own if you like. They keep a link to where they came from.
+Select text in an answer and choose **Cite**. For one item of a list, point at it with the mouse and press the reply button beside it. The words appear below your message, with room for a comment on each. To send words to another thread, choose **Forward…**, with a line of your own if you like. They keep a link to where they came from.
 
 **Agents quote too:** in an answer, with a question, and in what they give to other threads and get back from them. A quotation says who said it, in which thread and when, and has the files that came with it. The words are always those that were said there, and not the agent's. Press it to go there. If it came through several threads, **Handed on** shows the way.
 
