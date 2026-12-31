@@ -44,7 +44,7 @@ beforeAll(async () => {
           name: "@tide_bot",
           serviceName: "Telegram",
           zoneId: ZoneId.make("zone"),
-          status: { ...NOTHING_KNOWN, state: { _tag: "Busy", says: "Reconnecting" } },
+          status: { ...NOTHING_KNOWN, state: { _tag: "Busy" as const, says: "Reconnecting" } },
           owner: { userId: "1", name: "Mira" },
           hasGroups: true,
           newGroups: testers()?.listensTo === undefined ? [{ place: place("Testers").place, name: "Testers" }] : [],
