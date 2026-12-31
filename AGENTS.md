@@ -33,7 +33,7 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 - **[Writing tests](docs/internals/testing.md)** says which are worth it, on which level, and how to wait without a clock.
 - **See each one red first**, for the reason you mean.
 - **Real services are never reached**, not even with a made-up key: a stand-in answers. A server you start by hand gets `LOFT_MODELS_DEV_URL=off`, and a `LOFT_DATA_DIR` and port of its own.
-- **Tests with a database do not run for a pull request.** Start them [by hand](docs/internals/development.md#ci). A migration needs `addingMigrations.test.ts` and its line for `frozenMigrations.test.ts`, a new place for credentials `secretList.test.ts`, and more work per message `turnCost.test.ts`.
+- **Some changes need a line in a test elsewhere.** A migration needs `addingMigrations.test.ts` and its line for `frozenMigrations.test.ts`, a new place for credentials `secretList.test.ts`, and more work per message `turnCost.test.ts`.
 
 ## Safety
 
