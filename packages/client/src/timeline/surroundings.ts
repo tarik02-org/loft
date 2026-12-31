@@ -1,9 +1,10 @@
 import { outermost } from "@loft/domain/CallId";
 import type { CallId } from "@loft/domain/CallId";
-import type { ModelId } from "@loft/domain/Model";
+import { ModelId } from "@loft/domain/Model";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 
+import { isReadAfter } from "#/thread/threadView.ts";
 import type { TimelineInput } from "#/timeline/row.ts";
 
 type ReportHead = Thread.ItemHead & { readonly content: Thread.ReportItem };
@@ -11,6 +12,7 @@ export type OutcomeHead = Thread.ItemHead & { readonly content: Thread.OutcomeIt
 
 /** What a turn shows that is not in its items: subagents, their answers, and what was asked of the person. */
 export interface Around {
+  readonly previous: Thread.ChoiceItem | ModelId | undefined;
   readonly models: TimelineInput["models"];
   /** What calls came to that the agent went on without, and what those are that still run. */
   readonly outcomes: ReadonlyArray<OutcomeHead>;
@@ -68,9 +70,29 @@ export function surroundings({
   for (const item of later) {
     note(item);
   }
-  for (const [index, { items }] of turns.entries()) {
+  const previous = new Map<Thread.Turn, Thread.ChoiceItem | ModelId>();
+  let lastModel: Around["previous"];
+  for (const [index, turn] of turns.entries()) {
+    const { items, usage } = turn;
+    const lastPosition = turns[index - 1]?.items.at(-1)?.position;
+    if (lastPosition !== undefined && !isReadAfter({ gaps }, lastPosition)) {
+      lastModel = undefined;
+    }
+    // The change for the next message is written at the end of the turn that paid for the previous one.
+    const [used, another] = Object.keys(usage);
+    if (used !== undefined && another === undefined && (typeof lastModel !== "object" || lastModel.model !== used)) {
+      lastModel = ModelId.make(used);
+    }
+    if (lastModel !== undefined) {
+      previous.set(turn, lastModel);
+    }
     for (const item of items) {
       note(item);
+      if (item.content._tag === "Choice") {
+        lastModel = item.content;
+      } else if (item.content._tag === "Handover" && typeof lastModel === "object") {
+        lastModel = lastModel.model;
+      }
       if (item.content._tag === "Restart" && item.content.insteadOf !== undefined) {
         const before = turns[index - 1];
         const last = before?.items.at(-1)?.position ?? 0;
@@ -82,7 +104,7 @@ export function surroundings({
     }
   }
   return (turn: Thread.Turn): Around => {
-    const elsewhere = { models, insteadOf: insteadOf.get(turn.first) };
+    const elsewhere = { models, previous: previous.get(turn), insteadOf: insteadOf.get(turn.first) };
     if (children.length + requests.length + outcomes.size + going.length + ended.length === 0) {
       return { outcomes: [], left: [], ended, children, reports: [], waiting: [], requests, ...elsewhere };
     }

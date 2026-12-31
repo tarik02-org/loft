@@ -974,14 +974,27 @@ it("says in one line that a provider could not go on, and what does instead", ()
       row.kind === "error" ? ["error"] : row.kind === "note" ? [`${row.label} (${row.text ?? ""})`] : [],
     );
   expect(rowsAfter({ limit: { resetsAt: 5 } })).toEqual([
-    "harbor has reached its limit · Continues with gpt-6-sol through lighthouse (Busy)",
+    "harbor has reached its limit · gpt-6-sol (harbor → lighthouse) (Busy)",
   ]);
   expect(rowsAfter({ error: "Your credit balance is too low" })).toEqual([
-    "harbor has no usage left · Continues with gpt-6-sol through lighthouse (Your credit balance is too low)",
+    "harbor has no usage left · gpt-6-sol (harbor → lighthouse) (Your credit balance is too low)",
   ]);
-  expect(rowsAfter({})).toEqual(["harbor couldn't answer · Continues with gpt-6-sol through lighthouse (Busy)"]);
+  expect(rowsAfter({})).toEqual(["harbor couldn't answer · gpt-6-sol (harbor → lighthouse) (Busy)"]);
   // Where a person had to do something, it is an error.
   expect(rowsAfter({}, false)).toContain("error");
+});
+
+const choiceAt = (position: number, model: string) =>
+  itemAt(position, { _tag: "Choice", model: ModelId.make(model), engine: EngineId.make("pi"), effort: null });
+
+it("uses the model that answered the turn, then follows choices but not across a gap", () => {
+  const used = { input: 20, output: 4, cacheRead: 0, cacheWrite: 0, cost: null };
+  const first = turnOf([userAt(1), itemAt(2, says("Yes")), choiceAt(3, "a/two")], { usage: { "a/one": used } });
+  const next = turnOf([userAt(7), itemAt(8, says("Yes")), choiceAt(9, "b/three")], { ordinal: 3 });
+  const labels = (options: Options) =>
+    rowsOfTurns([first, next], options).flatMap((row) => (row.kind === "note" ? [row.label] : []));
+  expect(labels({})).toEqual(["one → two", "two (a) → three (b)"]);
+  expect(labels({ gaps: [{ after: 3, upTo: 6 }] })).toEqual(["one → two", "Continues with three"]);
 });
 
 it("keeps the handoff and its new model together, apart from the request to continue", () => {
@@ -993,7 +1006,7 @@ it("keeps the handoff and its new model together, apart from the request to cont
     itemAt(5, { _tag: "Restart", calls: [], said: [], after: "failed" }),
   ]);
   expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual([
-    "Pi continues with gone · Extra high reasoning · Summary didn't work",
+    "Continues with gone (Pi) · Extra high reasoning · Summary didn't work",
     "You asked the agent to continue",
   ]);
 });

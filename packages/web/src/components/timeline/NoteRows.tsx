@@ -1,8 +1,10 @@
 import { RECORD } from "@loft/domain/Handover";
-import { vendorOf } from "@loft/domain/Model";
+import { useEngineNames } from "@loft/client/queries/engineNames";
+import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
 import type * as Thread from "@loft/domain/Thread";
 import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, InfoIcon, Minimize2Icon } from "lucide-react";
 import { useContext } from "react";
+import type { ReactNode } from "react";
 
 import { within } from "@loft/ui/kept";
 import { Button } from "@loft/ui/button";
@@ -16,7 +18,8 @@ import { Files } from "#/components/timeline/Files.tsx";
 import { LogRow, RowChevron, RowDetails } from "@loft/ui/LogRow";
 import { reasonIn } from "@loft/client/timeline/failure";
 import { useBefore, useLongText } from "@loft/client/thread/longParts";
-import { cameTo } from "@loft/client/timeline/handoverWords";
+import type { ChoiceWord } from "@loft/client/timeline/handoverWords";
+import { cameTo, plainHandover } from "@loft/client/timeline/handoverWords";
 import type { RowOf } from "@loft/client/timeline/row";
 import { moreIn } from "@loft/client/timeline/rowWords";
 
@@ -56,41 +59,76 @@ function Heard({ item }: { readonly item: Thread.ItemHead }) {
     </div>
   );
 }
-function HandedOver({
-  item,
-  choice,
-  label,
-}: Pick<RowOf<"note">, "choice" | "label"> & { readonly item: Thread.HandoverItem }) {
+
+function ChoiceWords({ words }: { readonly words: ReadonlyArray<ChoiceWord> }) {
+  const nameOf = useEngineNames();
+  return words.map((word) => {
+    if (typeof word === "string") {
+      return word;
+    }
+    const icon =
+      word._tag === "Model" ? (
+        <MakerMark vendor={word.vendor} />
+      ) : word._tag === "Provider" ? (
+        <ProviderMark provider={word.name} />
+      ) : (
+        <EngineMark engine={word.engine} />
+      );
+    return (
+      <span
+        key={word._tag === "Provider" ? `provider:${word.name}` : `${word._tag}:${word.side}`}
+        className="inline-flex max-w-full items-center gap-1 align-bottom"
+      >
+        {icon}
+        <span>{word._tag === "Harness" && word.side === "from" ? nameOf(word.engine) : word.name}</span>
+      </span>
+    );
+  });
+}
+
+function HandedOver({ item, choice }: { readonly item: Thread.HandoverItem; readonly choice: ReactNode }) {
   const { engine, because, way, details } = item;
-  if (way === RECORD && choice !== undefined) {
-    return label;
-  }
+  const combined = way === RECORD && choice !== undefined;
   return (
-    <Looked way={way} plain={label}>
-      {({ Note: Look }) =>
-        Look && (
-          <>
-            <Look engine={engine} because={because} details={details} />
-            {choice !== undefined && ` · ${choice}`}
-            {cameTo(item).map((said) => ` · ${said}`)}
-          </>
-        )
-      }
-    </Looked>
+    <>
+      {combined ? (
+        because === "lost" && `${engine} lost its session · `
+      ) : (
+        <Looked way={way} plain={plainHandover(item)}>
+          {({ Note: Look }) => Look && <Look engine={engine} because={because} details={details} />}
+        </Looked>
+      )}
+      {!combined && choice !== undefined && " · "}
+      {choice}
+      {cameTo(item).map((said) => ` · ${said}`)}
+    </>
   );
 }
 
 /** Something that happened to the conversation, with more to read if there is any. */
 export function Note({ row: { id, at, label, text, item, choice, expanded } }: { readonly row: RowOf<"note"> }) {
   const { open, changes } = useContext(TimelineContext);
+  const { content } = item;
+  const first = choice?.[0];
+  const leading =
+    typeof first === "object" &&
+    first._tag === "Model" &&
+    (content._tag !== "Handover" || (content.way === RECORD && content.because !== "lost"))
+      ? first
+      : undefined;
+  const words = choice && <ChoiceWords words={leading === undefined ? choice : [leading.name, ...choice.slice(1)]} />;
   if (text === undefined) {
-    const goesOn = <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />;
-    const { content } = item;
+    const icon =
+      leading === undefined ? (
+        <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />
+      ) : (
+        <MakerMark vendor={leading.vendor} />
+      );
     return (
       <LogRow
         wrapLabel
-        icon={content._tag === "Choice" ? <MakerMark vendor={vendorOf({ id: content.model })} /> : goesOn}
-        label={content._tag === "Handover" ? <HandedOver item={content} choice={choice} label={label} /> : label}
+        icon={icon}
+        label={content._tag === "Handover" ? <HandedOver item={content} choice={words} /> : (words ?? label)}
         trailing={<RowTimestamp at={at} />}
       />
     );
@@ -109,7 +147,8 @@ export function Note({ row: { id, at, label, text, item, choice, expanded } }: {
           open.toggle(id);
         }}
         icon={icon}
-        label={label}
+        wrapLabel={choice !== undefined}
+        label={words ?? label}
         beside={
           whole && (
             <Button

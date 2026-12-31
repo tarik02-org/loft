@@ -3,6 +3,7 @@ import type * as Arr from "effect/Array";
 import type * as Schema from "effect/Schema";
 import type { Known } from "@loft/domain/Who";
 import type { Attachment } from "@loft/domain/Attachment";
+import type { ChoiceWord } from "#/timeline/handoverWords.ts";
 import type { CallId } from "@loft/domain/CallId";
 import type { Capture } from "@loft/domain/Capture";
 import type { Along } from "@loft/domain/Citation";
@@ -325,7 +326,7 @@ export type Row =
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";
-      readonly choice?: string | undefined;
+      readonly choice?: ReadonlyArray<ChoiceWord> | undefined;
       readonly id: string;
       readonly at: number;
       readonly label: string;

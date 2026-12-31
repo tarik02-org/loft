@@ -91,7 +91,7 @@ A model can only read so much at once. When a thread gets long, Loft **compacts*
 
 ## Change the model or harness
 
-Choose another model at any time. If it runs on another [harness](models.md#harnesses), such as Claude Agent in place of Pi, the thread is handed off: the new agent gets a record of what was said and done. The model picker says beforehand how, and what it costs. When both the harness and the model change, one line in the thread names them together.
+Choose another model at any time. If it runs on another [harness](models.md#harnesses), such as Claude Agent in place of Pi, the thread is handed off: the new agent gets a record of what was said and done. The model picker says beforehand how, and what it costs. One line in the thread shows which model you switched from and to, with the providers and harnesses if they changed. If the earlier model is unknown, only the new one appears.
 
 ## Settle a thread
 

@@ -1,6 +1,6 @@
-import { RECORD } from "@loft/domain/Handover";
+import type { EngineId } from "@loft/domain/Engine";
 import type { HandoverOption } from "@loft/domain/Handover";
-import { partsOf } from "@loft/domain/Model";
+import { partsOf, vendorOf } from "@loft/domain/Model";
 import type { Model, ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { spentOf, tokensOf } from "@loft/domain/Usage";
@@ -9,6 +9,7 @@ import { dollars, shortTokens, spentLabel } from "@loft/domain/usageWords";
 import { hasNothingLeft, inWords } from "@loft/domain/providerWords";
 import { EFFORTS } from "#/models/efforts.ts";
 import { modelFor } from "#/models/modelChoice.ts";
+import type { Around } from "#/timeline/surroundings.ts";
 import type { PendingHandover } from "#/timeline/row.ts";
 
 /** `~12K tokens, about $0.04` */
@@ -37,12 +38,9 @@ export const cameTo = ({ instead, why, used }: Thread.HandoverItem): ReadonlyArr
 ];
 
 /** What can be said of a handover without its way: also where the plugin of that is off. */
-export const plainHandover = ({ engine, because, how, way }: Thread.HandoverItem, choice?: string): string => {
+export const plainHandover = ({ engine, because, how }: Thread.HandoverItem): string => {
   const goesOn = because === "lost" ? `${engine} lost its session and continues` : `${engine} continues`;
-  if (choice === undefined) {
-    return `${goesOn} · ${how}`;
-  }
-  return `${goesOn} with ${choice}${way === RECORD ? "" : ` · ${how}`}`;
+  return `${goesOn} · ${how}`;
 };
 
 /** Why something else goes on, by the name of the provider that did not. */
@@ -55,12 +53,71 @@ export const couldNot = (model: ModelId, failed: Thread.ItemContent, why: string
       : `${provider} couldn't answer`;
 };
 
-/** Said where it counts from: with the message after it. */
-export const chosenAnew = (
+export type ChoiceWord =
+  | string
+  | { readonly _tag: "Model"; readonly side: "from" | "to"; readonly name: string; readonly vendor: string }
+  | { readonly _tag: "Provider"; readonly name: string }
+  | { readonly _tag: "Harness"; readonly side: "from" | "to"; readonly name: string; readonly engine: EngineId };
+
+export const choiceLabel = (words: ReadonlyArray<ChoiceWord>) =>
+  words.map((word) => (typeof word === "string" ? word : word.name)).join("");
+
+const provider = (name: string): ChoiceWord => ({ _tag: "Provider", name });
+
+export function chosenAnew(
   { model, engine, effort, profile, through }: Thread.ChoiceItem,
+  previous: Around["previous"],
   models: ReadonlyArray<Model> = [],
-) => {
-  const name = modelFor(models, model, engine)?.name ?? partsOf(model).name;
-  const plain = `${name}${through === undefined ? "" : ` through ${through}`}${effort === null ? "" : ` · ${EFFORTS[effort]} reasoning`}`;
-  return profile === undefined ? plain : `the profile “${profile}” as it is now: ${plain}`;
-};
+  handoff?: Thread.HandoverItem,
+): ReadonlyArray<ChoiceWord> {
+  const from = typeof previous === "object" ? previous.model : previous;
+  const via = from === undefined ? undefined : partsOf(from);
+  const next = partsOf(model);
+  const changesProvider =
+    via !== undefined && via.provider !== next.provider && via.provider !== "" && next.provider !== "";
+  const changesHarness = handoff?.because === "engine";
+  const onlyProvider = changesProvider && via.name === next.name && !changesHarness;
+  const words: Array<ChoiceWord> = [];
+  const show = (side: "from" | "to", id: ModelId, agent: EngineId | undefined) => {
+    const { name, provider: route } = partsOf(id);
+    const known = modelFor(models, id, agent);
+    words.push({ _tag: "Model", side, name: known?.name ?? name, vendor: known?.vendor ?? vendorOf({ id }) });
+    const details: Array<ChoiceWord> = [];
+    if (changesProvider && !onlyProvider) {
+      details.push(provider(route));
+    }
+    if (agent !== undefined && handoff !== undefined && (changesHarness || side === "to")) {
+      if (details.length > 0) {
+        details.push(" · ");
+      }
+      details.push({ _tag: "Harness", side, engine: agent, name: side === "to" ? handoff.engine : agent });
+    }
+    if (details.length > 0) {
+      words.push(" (", ...details, ")");
+    }
+  };
+  if (!onlyProvider) {
+    if (from !== undefined && (from !== model || changesHarness)) {
+      const routes = models.filter(({ id }) => id === from);
+      const agent =
+        typeof previous === "object" ? previous.engine : routes.length === 1 ? routes[0]?.engine : undefined;
+      show("from", from, agent);
+      words.push(" → ");
+    } else {
+      words.push("Continues with ");
+    }
+  }
+  if (profile !== undefined) {
+    words.push(`the profile “${profile}” as it is now: `);
+  }
+  show("to", model, engine);
+  if (onlyProvider) {
+    words.push(" (", provider(via.provider), " → ", provider(next.provider), ")");
+  } else if (!changesProvider && through !== undefined) {
+    words.push(" through ", provider(through));
+  }
+  if (effort !== null) {
+    words.push(` · ${EFFORTS[effort]} reasoning`);
+  }
+  return words;
+}

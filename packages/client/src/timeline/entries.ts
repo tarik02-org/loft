@@ -8,7 +8,7 @@ import * as Arr from "effect/Array";
 import { makeCallEntries } from "#/timeline/callEntries.ts";
 import type { Entry, Shown, Woken } from "#/timeline/entry.ts";
 import { TITLES } from "#/timeline/failure.ts";
-import { cameTo, chosenAnew, couldNot, plainHandover } from "#/timeline/handoverWords.ts";
+import { cameTo, choiceLabel, chosenAnew, couldNot, plainHandover } from "#/timeline/handoverWords.ts";
 import { outcomeLabel } from "#/timeline/outcomes.ts";
 import * as RowId from "#/timeline/rowId.ts";
 import type { Around } from "#/timeline/surroundings.ts";
@@ -111,8 +111,10 @@ function quieten(entries: Array<Entry>, insteadOf: ModelId): void {
   const { id, at, text, item } = error;
   const next = entries[end];
   const isChoice = next?._tag === "Note" && next.item.content._tag === "Choice";
-  const label = [couldNot(insteadOf, item.content, text), ...(isChoice ? [next.label] : [])].join(" · ");
-  entries.splice(start, end - start + (isChoice ? 1 : 0), { _tag: "Note", id, at, label, text, item });
+  const reason = couldNot(insteadOf, item.content, text);
+  const choice = isChoice && next.choice !== undefined ? [reason, " · ", ...next.choice] : undefined;
+  const label = choice === undefined ? reason : choiceLabel(choice);
+  entries.splice(start, end - start + (isChoice ? 1 : 0), { _tag: "Note", id, at, label, text, item, choice });
 }
 
 /** A turn's items as entries. `live` is there for the one that goes on. */
@@ -130,6 +132,7 @@ export function shownTurn(
   let prompt: Thread.ItemHead | undefined;
   let woken: ReadonlyArray<Woken> = [];
   /** Whether the item before is an answer that no call followed. */
+  let previous = around.previous;
   let isSaying = false;
   for (const item of items) {
     const { position, createdAt: at, content } = item;
@@ -231,14 +234,17 @@ export function shownTurn(
         entries.push({ _tag: "Plugin", id, at, item, content });
         break;
       case "Choice": {
-        const choice = chosenAnew(content, around.models);
         const before = entries.at(-1);
+        const from = around.insteadOf ?? previous;
+        previous = content;
         if (before?._tag === "Note" && before.item.content._tag === "Handover" && before.choice === undefined) {
           const handoff = before.item.content;
-          const label = [plainHandover(handoff, choice), ...cameTo(handoff)].join(" · ");
+          const choice = chosenAnew(content, from, around.models, handoff);
+          const label = [choiceLabel(choice), ...cameTo(handoff)].join(" · ");
           entries.splice(-1, 1, { ...before, label, choice });
         } else {
-          note(`Continues with ${choice}`);
+          const choice = chosenAnew(content, from, around.models);
+          entries.push({ _tag: "Note", id, at, item, label: choiceLabel(choice), text: undefined, choice });
         }
         break;
       }
