@@ -32,7 +32,7 @@ function makeFields() {
   const commented: Array<string> = [];
   const shown: Array<string> = [];
   const field = (name: string): ComposerHandle => ({
-    focusNow: nothing,
+    focusForCitation: nothing,
     insertQuote: nothing,
     insertCitations: nothing,
     insertMention: nothing,

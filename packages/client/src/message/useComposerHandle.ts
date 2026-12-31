@@ -29,6 +29,7 @@ const NO_COMMENTS: NonNullable<MessageDraft["lineComments"]> = [];
 interface ComposerHandleOptions extends Pick<ReturnType<typeof useMessageDraft>, "draft" | "change" | "edit" | "add"> {
   readonly editor: RefObject<{
     readonly focusNow: () => void;
+    readonly markdown: () => string;
     readonly insertQuote: (text: string) => void;
     readonly insertMentions: (mentions: ReadonlyArray<Mention>) => void;
     readonly insertAttached: (mentions: ReadonlyArray<Mention>) => void;
@@ -60,8 +61,12 @@ export function useComposerHandle({
 }: ComposerHandleOptions) {
   const lineComments = draft?.lineComments ?? NO_COMMENTS;
   const handle = useMemo<ComposerHandle>(() => {
+    let beforeCitation: string | undefined;
     const made: ComposerHandle = {
-      focusNow: () => editor.current?.focusNow(),
+      focusForCitation: () => {
+        editor.current?.focusNow();
+        beforeCitation = editor.current?.markdown();
+      },
       insertQuote: (text) => {
         reveal();
         editor.current?.insertQuote(text);
@@ -69,7 +74,11 @@ export function useComposerHandle({
       insertCitations: (mentions) => {
         reveal();
         const added = mentions.map(({ id, label }) => ({ key: crypto.randomUUID(), id, label, comment: "" }));
-        onCited?.(added.at(-1)?.key);
+        // Don't move the caret mid-sentence if the person has already started typing.
+        if (beforeCitation === undefined || beforeCitation === editor.current?.markdown()) {
+          onCited?.(added.at(-1)?.key);
+        }
+        beforeCitation = undefined;
         change((current) => ({ ...current, citations: [...(current.citations ?? []), ...added] }));
       },
       insertMention: (mention) => {

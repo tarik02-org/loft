@@ -27,7 +27,7 @@ export function useCiting(threadId: Thread.ThreadId, open: OpenThread, root: Ref
   const cite = (parts: ReadonlyArray<CitedPart>) => {
     // Only the tap can bring up the keyboard. The comment comes after the server finds the citation.
     if (isPhoneNow()) {
-      composers.current()?.focusNow();
+      composers.current()?.focusForCitation();
     }
 
     start(citeParts(threadId, parts).pipe(orTell("Couldn't cite the selection")));
