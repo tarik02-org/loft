@@ -62,6 +62,13 @@ export class Machines extends Context.Service<
     ) => Effect.Effect<Machine.RenewCost, NotFound | Rejected>;
     /** With all that is in it. */
     readonly remove: (id: EnvironmentId) => Effect.Effect<void, NotFound>;
+    /**
+     * Has the server do this to all of them, whoever is there to see it. What cannot be done says why in its `queued`. Sent
+     * again with the same `newId`, it changes none a second time.
+     */
+    readonly changeMany: (change: Machine.ChangeMany & { readonly newId?: string }) => Effect.Effect<void>;
+    /** What has not begun by now does not, and what was refused is forgotten. */
+    readonly stopMany: (ids: ReadonlyArray<EnvironmentId>) => Effect.Effect<void>;
     /** Whether one of that name was here, and is deleted. */
     readonly isDeleted: (projectId: ProjectId, name: string) => Effect.Effect<boolean>;
     /** An agent that was refused one needs it no more: it is done, or was stopped. */

@@ -124,6 +124,8 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
           tryAt: 1_700_000_001_234,
           heldUntil: 1_700_000_002_345,
           kept: false,
+          queued: { to: "renewed", may: "anew", at: 1_700_000_003_456, refused: "Its template changed again" },
+          askedBy: "5f0c1a52-8d3e-4b7a-9c61-2e4d7f8a9b10",
         } as const satisfies MachineChange;
         const id = yield* machineHere();
         const before = yield* store.get(id);
@@ -131,9 +133,16 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
         expect(yield* store.change(id, () => change)).toEqual(change);
         const after = yield* store.get(id);
         expect(after).toEqual({ ...before, ...change });
-        yield* store.change(id, () => ({ archive: null, checkouts: null, tryAt: null, heldUntil: null }));
+        yield* store.change(id, () => ({ archive: null, checkouts: null, queued: null, tryAt: null, heldUntil: null }));
         const emptied = yield* store.get(id);
-        expect(emptied).toEqual({ ...after, archive: null, checkouts: null, tryAt: null, heldUntil: null });
+        expect(emptied).toEqual({
+          ...after,
+          archive: null,
+          checkouts: null,
+          queued: null,
+          tryAt: null,
+          heldUntil: null,
+        });
         expect(yield* store.change(id, () => undefined)).toBeUndefined();
         expect(yield* store.get(id)).toEqual(emptied);
       }),

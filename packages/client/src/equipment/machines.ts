@@ -28,6 +28,44 @@ export const canWake = (machine: Machine.Machine): boolean => {
   );
 };
 
+/** Whether it can go into the archive now. */
+export const canArchive = (machine: Pick<Machine.Machine, "state" | "wanted" | "isAway">): boolean =>
+  isAwake(machine) || (machine.state === "cold" && machine.wanted === "cold" && !machine.isAway);
+
+/** Whether one whose template has changed can be brought to that now. */
+export const canUpdate = ({
+  state,
+  wanted,
+  isAway,
+  isRenewing,
+}: Pick<Machine.Machine, "state" | "wanted" | "isAway" | "isRenewing">): boolean =>
+  !isAway && isRenewing !== true && wanted !== "deleted" && state !== "lost";
+
+const WAITING: Readonly<Record<Machine.QueuedTo, string>> = {
+  cold: "Waiting to go to sleep",
+  archived: "Waiting to be archived",
+  deleted: "Waiting to be deleted",
+  renewed: "Waiting for its update",
+};
+const REFUSED: Readonly<Record<Machine.QueuedTo, string>> = {
+  cold: "Not put to sleep",
+  archived: "Not archived",
+  deleted: "Not deleted",
+  renewed: "Not updated",
+};
+/** What a person asked of it with others: that it waits for its turn, or why it was not done. */
+export function describeQueued({ queued }: Pick<Machine.Machine, "queued">): {
+  readonly waiting: string;
+  readonly refused: string;
+} {
+  if (queued === undefined) {
+    return { waiting: "", refused: "" };
+  }
+  return queued.refused === null
+    ? { waiting: WAITING[queued.to], refused: "" }
+    : { waiting: "", refused: `${REFUSED[queued.to]}: ${queued.refused}` };
+}
+
 /** What a person can do to it now, of what can be done to one at all. */
 export function waysWith(machine: Machine.Machine, now: number) {
   const { state, wanted, isAway, problem, keepsPrograms, kept, heldUntil } = machine;
@@ -42,7 +80,7 @@ export function waysWith(machine: Machine.Machine, now: number) {
     sleep: awake ? (keepsPrograms ? "Programs continue later" : "Programs stop") : undefined,
     canHold: awake,
     isHeld: heldUntil !== null && heldUntil > now,
-    canArchive: awake || (state === "cold" && wanted === "cold" && !isAway),
+    canArchive: canArchive(machine),
     canKeep: !kept,
     canDelete: wanted !== "deleted",
   };
@@ -96,7 +134,8 @@ export const linksGo = (count: number | undefined): string =>
 
 const listed = (folders: ReadonlyArray<string>) => folders.join(", ");
 const decimals = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
-const megabytes = (size: number) =>
+/** `37 GB`, of bytes. */
+export const sizeText = (size: number) =>
   size < 1024 ** 3
     ? `${decimals.format(Math.max(0.1, size / 1024 ** 2))} MB`
     : `${decimals.format(size / 1024 ** 3)} GB`;
@@ -143,7 +182,7 @@ export function describeMachine(machine: Machine.Machine, now: number): string {
     case "cold":
       return `${keepsPrograms ? "Its programs continue when it wakes." : "Its files are kept, but its programs have stopped."}${next === null ? "" : ` It will be archived ${when}, keeping only ${listed(spec.folders)}.`}`;
     case "archived":
-      return `Only ${listed(spec.folders)} is kept${archive === null ? "" : `, ${megabytes(archive.size)}`}.${next === null ? "" : ` It will be deleted ${when}.`}`;
+      return `Only ${listed(spec.folders)} is kept${archive === null ? "" : `, ${sizeText(archive.size)}`}.${next === null ? "" : ` It will be deleted ${when}.`}`;
     case "requested":
       return spec.setup === "" ? "Starting in a moment." : "Starting and running its setup script.";
     case "lost":

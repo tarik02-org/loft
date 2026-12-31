@@ -61,6 +61,23 @@ export type MachineState = typeof MachineState.Type;
 export const WantedState = Schema.Literals(["hot", "cold", "archived"]);
 export type WantedState = typeof WantedState.Type;
 
+/** What can wait for its turn: `renewed` is brought to what its template says by then. */
+export const QueuedTo = Schema.Literals(["cold", "archived", "deleted", "renewed"]);
+export type QueuedTo = typeof QueuedTo.Type;
+
+/** What is only there in a checkout of a sandbox, as it was last looked at. */
+export const UnsavedWork = Schema.Struct({
+  /** Its top folder. */
+  path: Schema.String,
+  /** Whether files there are not committed as they are. */
+  hasChanges: Schema.Boolean,
+  /** How many branches end in commits that no remote has. Nothing if git did not say what is there. */
+  unpushed: Schema.NullOr(Schema.Int),
+  /** The repository has no remote, so all of it is only there. */
+  hasNoRemote: Schema.optionalKey(Schema.Literal(true)),
+});
+export type UnsavedWork = typeof UnsavedWork.Type;
+
 /** What is behind an environment that Loft made, by the same ID. People and agents are told of the environment only. */
 export const Machine = Schema.Struct({
   environmentId: EnvironmentId,
@@ -92,6 +109,12 @@ export const Machine = Schema.Struct({
   heldUntil: Schema.NullOr(Schema.Finite),
   /** What becomes of it if nothing happens there. */
   next: Schema.NullOr(Schema.Struct({ state: Schema.Literals(["cold", "archived", "deleted"]), at: Schema.Finite })),
+  /** What a person has asked of it with others, until its turn comes, or why that was not done then. */
+  queued: Schema.optionalKey(Schema.Struct({ to: QueuedTo, refused: Schema.NullOr(Schema.String) })),
+  /** Left out while it is awake, or if nobody could look before it slept. */
+  unsaved: Schema.optionalKey(Schema.Array(UnsavedWork)),
+  /** How much of its server's disk it takes, in bytes, where that says so. */
+  takes: Schema.optionalKey(Schema.Finite),
 });
 export type Machine = typeof Machine.Type;
 
@@ -107,10 +130,20 @@ export type NewMachine = typeof NewMachine.Type;
 /** What is left out stays as it is. */
 export const UpdateMachine = Schema.Struct({
   wanted: Schema.optionalKey(WantedState),
-  kept: Schema.optionalKey(Schema.Literal(true)),
+  /** Not `false` for one without a project, which nothing else keeps. */
+  kept: Schema.optionalKey(Schema.Boolean),
   heldUntil: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 });
 export type UpdateMachine = typeof UpdateMachine.Type;
+
+/** What is asked of many at once. `kept` and `released` are done at once, and all else a few at a time. */
+export const ChangeMany = Schema.Struct({
+  environmentIds: Schema.Array(EnvironmentId),
+  to: Schema.Literals([...QueuedTo.literals, "kept", "released"]),
+  /** What `renewed` may cost each. One that costs more by then is left as it is. */
+  may: Schema.optionalKey(Schema.Literals(["restart", "anew"])),
+});
+export type ChangeMany = typeof ChangeMany.Type;
 
 /** What another size costs: nothing, as what runs goes on, or a restart, which ends all that runs. */
 export const ResizeCost = Schema.Literals(["live", "restart"]);
