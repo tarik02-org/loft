@@ -1,6 +1,6 @@
 import { ofDone, ofProject } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isPressing, standWords } from "@loft/client/projects/standing";
+import { isFailedWorking, isPressing, standWords } from "@loft/client/projects/standing";
 import { isEmpty, isUnfolded, pathOf } from "@loft/client/projects/threadList";
 import type { Branch, End } from "@loft/client/projects/threadList";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
@@ -176,7 +176,14 @@ export function BranchRows({
               {isApart && within.length > 0 && <span className={GIVES_WAY}>{pathOf(within)}</span>}
               <SaidOf end={branch} />
               {own !== undefined && own.state !== "working" && own.state !== "finished" && (
-                <span className={cn("min-w-0 truncate", own.state === "needsYou" && "text-warning-foreground")}>
+                <span
+                  className={cn(
+                    "min-w-0 truncate",
+                    isFailedWorking(own)
+                      ? "text-destructive-foreground"
+                      : own.state === "needsYou" && "text-warning-foreground",
+                  )}
+                >
                   {standWords(own, now)}
                 </span>
               )}

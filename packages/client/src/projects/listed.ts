@@ -24,12 +24,14 @@ function helpersIn(branch: Pick<Branch, "subagents">, id: Thread.ThreadId): Read
 /** How a thread stands, with its subagents. The one that is open is being looked at. */
 export function standOfThread(branch: Branch, thread: Thread.Thread, at: Whereabouts): Stand | undefined {
   const { waiting, awaited, listening, repeating, isSettled } = branch;
-  const isAsked = helpersIn(branch, thread.id).some(({ id }) => waiting.includes(id));
+  const helpers = helpersIn(branch, thread.id);
+  const isAsked = helpers.some(({ id }) => waiting.includes(id));
   return standOf({
     mark: isAsked ? "needsYou" : markOfThread(branch, thread, thread.id === at.threadId),
     awaited: awaited[thread.id] ?? [],
     listening: listening[thread.id],
     repeats: !isSettled && repeating.includes(thread.id),
+    worksBelow: helpers.some(({ state }) => state === "running"),
   });
 }
 

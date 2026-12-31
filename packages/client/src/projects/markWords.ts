@@ -9,6 +9,7 @@ export const MARK_WORDS = {
   needsYou: "Needs you",
   asks: "Has a question",
   running: "Working",
+  failedRunning: "Failed, subagent working",
   failed: "Failed",
   hasFailed: "Failed",
   unread: "Finished",
@@ -42,6 +43,7 @@ type Tone = "warning" | "bad" | "good" | "quiet";
 const STATES: Readonly<Record<Mark, readonly [Tone, string]>> = {
   needsYou: ["warning", "Needs you"],
   failed: ["bad", "Failed"],
+  failedRunning: ["bad", "Failed, subagent working"],
   hasFailed: ["bad", "Failed"],
   unread: ["good", "Finished"],
   asks: ["quiet", "Has a question"],

@@ -2,8 +2,10 @@ import { PHONE, sizePage } from "./page.ts";
 import { agent, openApp, user } from "./app.ts";
 import { finishDrawing } from "./draw.ts";
 
+import { CallId } from "@loft/domain/CallId";
 import { Rejected } from "@loft/domain/error";
 import { ProjectId } from "@loft/domain/Project";
+import { ThreadId } from "@loft/domain/Thread";
 import { flushSync } from "react-dom";
 import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
 
@@ -204,6 +206,24 @@ it("keeps one that has failed where a finger settles it", async () => {
   await undo("Settled: lights");
   await app.until("it again", () => isOpen("lights"));
   expect(updates().slice(before)[0]).toEqual({ projectId: "project of lights", settled: true });
+  app.know("lights", { unread: false, state: "idle" });
+});
+
+it("shows a destructive spinner and status on a failed row whose subagent still runs", async () => {
+  app.know("lights", { state: "failed", unread: false });
+  app.know("lights-helper", {
+    projectId: ProjectId.make("project of lights"),
+    parent: { threadId: ThreadId.make("lights"), callId: CallId.make("c") },
+    state: "running",
+  });
+  await app.until(
+    "red spinner and failure status on phone row",
+    () =>
+      row("lights")?.querySelector(".text-destructive") !== null &&
+      row("lights")?.querySelector(".text-destructive-foreground")?.textContent ===
+        "The last turn failed, subagent still working",
+  );
+  app.know("lights-helper", { state: "idle" });
   app.know("lights", { unread: false, state: "idle" });
 });
 

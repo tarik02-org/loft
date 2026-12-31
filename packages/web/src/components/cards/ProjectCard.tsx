@@ -30,6 +30,7 @@ interface ProjectCardProps {
 interface Placed {
   readonly thread: Thread;
   readonly mark: Mark | undefined;
+  readonly worksBelow: boolean;
   readonly awaited: ReadonlyArray<WaitsFor>;
 }
 
@@ -126,9 +127,10 @@ const Leads = ({
   );
 
 /** A thread in one line, with how it is or when something last happened in it. */
-function Headline({ thread, mark, awaited, isStill, onDone }: ThreadProps) {
+function Headline({ thread, mark, worksBelow, awaited, isStill, onDone }: ThreadProps) {
   const now = useNow();
-  const state = mark === undefined ? undefined : stateOf(mark, awaited);
+  const state =
+    mark === undefined ? undefined : stateOf(mark === "failed" && worksBelow ? "failedRunning" : mark, awaited);
   return (
     <Leads
       thread={thread}
@@ -136,7 +138,7 @@ function Headline({ thread, mark, awaited, isStill, onDone }: ThreadProps) {
       onDone={onDone}
       className="flex h-6 min-w-0 items-center gap-2 pointer-coarse:h-10"
     >
-      {mark !== undefined && <Marker mark={mark} awaited={awaited} />}
+      {mark !== undefined && <Marker mark={mark} awaited={awaited} worksBelow={worksBelow} />}
       <span className="min-w-0 truncate font-medium">{thread.title}</span>
       <span
         className={cn(
