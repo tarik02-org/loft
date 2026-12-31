@@ -95,3 +95,9 @@ it("keeps the host's colors and section marks only for the app", () => {
   expect(run(false)).toBe("Tests");
   expect(run(true)).toBe(raw);
 });
+
+it("keeps the last update when a progress bar exceeds the line budget", () => {
+  const reader = makeLogReader({ room: 20_000, forDisplay: true }, () => ({ text: "download failed", isError: false }));
+  reader.push(`${"loading\r".repeat(300)}download failed`);
+  expect(shownOf(reader.read())).toBe("download failed");
+});

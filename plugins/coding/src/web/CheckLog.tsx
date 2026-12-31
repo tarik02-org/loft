@@ -92,7 +92,9 @@ function Line({ row, timed }: LineProps) {
           "w-full cursor-pointer items-start bg-foreground/5 py-1 text-left font-semibold hover:bg-foreground/10 focus-visible:outline-ring max-md:py-2",
         )}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+        }}
       >
         {content}
       </button>
@@ -130,7 +132,9 @@ function Output({ rows, raw, expand }: OutputProps) {
             variant={timed ? "secondary" : "ghost-muted"}
             aria-pressed={timed}
             className="max-md:h-9"
-            onClick={() => setShowTime(!timed)}
+            onClick={() => {
+              setShowTime(!timed);
+            }}
           >
             Time
           </Button>
@@ -176,7 +180,9 @@ export function CheckLog({
             className="max-md:size-9"
             title="Expand log"
             aria-label="Expand log"
-            onClick={() => setLarge(true)}
+            onClick={() => {
+              setLarge(true);
+            }}
           >
             <Maximize2Icon />
           </Button>
@@ -188,7 +194,9 @@ export function CheckLog({
             title={`${name} log`}
             width="sm:max-w-5xl"
             className="grid-cols-1"
-            onClose={() => setLarge(false)}
+            onClose={() => {
+              setLarge(false);
+            }}
           >
             <Output rows={rows} raw={raw} />
           </ViewDialog>

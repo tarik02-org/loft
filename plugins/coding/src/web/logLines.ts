@@ -1,3 +1,4 @@
+import { GITLAB_AFTERWARDS } from "../contract/jobLog.ts";
 import { ansiReader } from "./ansi.ts";
 import type { Run } from "./ansi.ts";
 
@@ -40,7 +41,6 @@ export function logLines(log: string, failed: boolean) {
     if (line === "…") {
       stack.length = 0;
       read = ansiReader();
-      last = undefined;
     }
 
     const { text: written, runs } = read(line);
@@ -102,8 +102,11 @@ export function logLines(log: string, failed: boolean) {
     const parent = stack.at(-1);
     (parent?.row.children ?? rows).push(row);
     if (group) {
-      last = { id: group, row, parent };
-      stack.push(last);
+      const current = { id: group, row, parent };
+      stack.push(current);
+      if (!GITLAB_AFTERWARDS.has(group)) {
+        last = current;
+      }
     }
     if (kind === "error" || kind === "failure") {
       reveal(parent ?? (failed ? last : undefined));

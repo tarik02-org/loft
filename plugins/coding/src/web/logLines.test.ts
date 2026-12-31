@@ -83,3 +83,14 @@ it("shows the command before an Actions failure even if cleanup has its own grou
   const log = "##[group]Build\nmake\n##[endgroup]\nfalse\n##[error]Exit 1\n##[group]Cleanup\nclean\n##[endgroup]";
   expect(logLines(log, true)[0]?.open).toBe(true);
 });
+
+it("opens the failed GitLab script whether the excerpt includes artifact collection or not", () => {
+  const cleanup =
+    "section_end:2:step_script\r\x1b[0Ksection_start:2:upload_artifacts_on_failure[collapsed=true]\r\x1b[0KUploading\nartifact";
+  for (const middle of [cleanup, "…"]) {
+    const log = `section_start:1:step_script\r\x1b[0K$ make\nit broke\n${middle}\nsection_end:3:upload_artifacts_on_failure\r\x1b[0KERROR: Job failed`;
+    const rows = logLines(log, true);
+    expect(rows[0]?.open).toBe(true);
+    expect(rows[1]?.open).not.toBe(true);
+  }
+});

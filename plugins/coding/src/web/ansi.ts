@@ -1,5 +1,3 @@
-import { TERMINAL_COLORS } from "@loft/domain/Theme";
-
 export interface Ink {
   fg?: string | undefined;
   bg?: string | undefined;
@@ -15,7 +13,8 @@ export interface Run {
   readonly style: Ink;
 }
 
-const COLORS = TERMINAL_COLORS.map((name) => `var(--terminal-${name})`);
+const HUES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+const COLORS = ["", "bright-"].flatMap((prefix) => HUES.map((name) => `var(--terminal-${prefix}${name})`));
 
 function indexed(index: number) {
   if (index < 16) {

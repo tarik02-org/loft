@@ -2,6 +2,14 @@ import * as Excerpt from "@loft/utils/Excerpt";
 
 // What of a job's output is shown. It may have many megabytes, so it is read line by line, and only what has room is kept.
 
+/** The sections that a runner still has once a job has failed. */
+export const GITLAB_AFTERWARDS: ReadonlySet<string> = new Set([
+  "after_script",
+  "archive_cache_on_failure",
+  "upload_artifacts_on_failure",
+  "cleanup_file_variables",
+]);
+
 /** What a line means on its host. */
 export interface LogLine {
   /** Without colors and marks of the host. */
@@ -145,7 +153,10 @@ export const makeLogReader = ({ text, from, room, forDisplay }: LogWanted, meani
   const add = (raw: string) => {
     const meant = meaning(raw);
     total += 1;
-    const line = { at: total, text: Excerpt.counted(forDisplay ? raw : meant.text, room * FOR_LINE) };
+    const limit = room * FOR_LINE;
+    // Clipping before the last carriage return would show an obsolete progress update.
+    const keepRaw = forDisplay && !(raw.length > limit && raw.includes("\r"));
+    const line = { at: total, text: Excerpt.counted(keepRaw ? raw : meant.text, limit) };
     if (isAsked) {
       asked.add(line, total >= (from ?? 1) && (words === undefined || meant.text.toLowerCase().includes(words)));
       return;
