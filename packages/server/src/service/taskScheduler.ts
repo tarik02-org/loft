@@ -3,11 +3,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { Place } from "./place.ts";
 import { ServiceManager } from "./ServiceManager.ts";
-import { ServiceProblem } from "./ServiceProblem.ts";
-import { makeTool } from "./tool.ts";
+import { checked, ServiceProblem } from "./ServiceProblem.ts";
 import { unchanged } from "./unchanged.ts";
 import { plain } from "./xml.ts";
 
@@ -54,15 +55,22 @@ const utf16 = (text: string): Uint8Array => {
 export const makeTaskScheduler = Effect.fn("makeTaskScheduler")(function* (place: Place) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const tool = yield* makeTool;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // Not one of that name that is somewhere in `PATH`.
   const windows = yield* Config.String("SystemRoot").pipe(Config.withDefault("C:\\Windows"));
   // Not by the variables with their name: over SSH they have another domain, by which Windows knows nobody.
-  const user = sidIn(yield* tool(path.join(windows, "System32", "whoami.exe"), ["/user", "/fo", "csv", "/nh"]));
+  const whoami = ChildProcess.make(path.join(windows, "System32", "whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
+    stdin: "ignore",
+  });
+  const user = sidIn(yield* checked("whoami", spawner.spawn(whoami)));
   if (user === undefined) {
     return yield* new ServiceProblem({ words: "Windows doesn't say who is signed in" });
   }
-  const schtasks = (...args: ReadonlyArray<string>) => tool(path.join(windows, "System32", "schtasks.exe"), args);
+  const schtasks = (...args: ReadonlyArray<string>) =>
+    checked(
+      `schtasks ${args.join(" ")}`,
+      spawner.spawn(ChildProcess.make(path.join(windows, "System32", "schtasks.exe"), args, { stdin: "ignore" })),
+    );
   const name = `loft-server${place.suffix}`;
   /** Windows writes a task in its own way, so what was asked for is kept beside the program. */
   const file = path.join(place.bin, "task.xml");

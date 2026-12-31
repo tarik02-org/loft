@@ -3,10 +3,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { Place } from "./place.ts";
 import { ServiceManager } from "./ServiceManager.ts";
-import { makeTool } from "./tool.ts";
+import { checked } from "./ServiceProblem.ts";
 import { unchanged } from "./unchanged.ts";
 
 /** As systemd wants a word that may have spaces, and with `%` as itself. */
@@ -35,8 +37,12 @@ WantedBy=default.target
 export const makeSystemd = Effect.fn("makeSystemd")(function* (place: Place) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const tool = yield* makeTool;
-  const systemctl = (...args: ReadonlyArray<string>) => tool("systemctl", ["--user", ...args]);
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const systemctl = (...args: ReadonlyArray<string>) =>
+    checked(
+      `systemctl --user ${args.join(" ")}`,
+      spawner.spawn(ChildProcess.make("systemctl", ["--user", ...args], { stdin: "ignore" })),
+    );
   const said = Option.filter(yield* Config.option(Config.String("XDG_CONFIG_HOME")), (one) => path.isAbsolute(one));
   const folder = path.join(
     Option.getOrElse(said, () => path.join(place.home, ".config")),

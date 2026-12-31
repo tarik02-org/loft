@@ -2,10 +2,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { Place } from "./place.ts";
 import { ServiceManager } from "./ServiceManager.ts";
-import { makeTool } from "./tool.ts";
+import { checked } from "./ServiceProblem.ts";
 import { unchanged } from "./unchanged.ts";
 import { plain } from "./xml.ts";
 
@@ -38,13 +40,15 @@ export const agentOf = (label: string, { program, root }: Pick<Place, "program" 
 export const makeLaunchd = Effect.fn("makeLaunchd")(function* (place: Place, uid: number) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const tool = yield* makeTool;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const label = `loft.server${place.suffix}`;
   const folder = path.join(place.home, "Library/LaunchAgents");
   const file = path.join(folder, `${label}.plist`);
   const user = `gui/${uid}`;
   const own = `${user}/${label}`;
-  const isLoaded = Effect.isSuccess(tool(LAUNCHCTL, ["print", own]));
+  const launchctl = (...args: ReadonlyArray<string>) =>
+    checked(`launchctl ${args.join(" ")}`, spawner.spawn(ChildProcess.make(LAUNCHCTL, args, { stdin: "ignore" })));
+  const isLoaded = Effect.isSuccess(launchctl("print", own));
   const unwritten = unchanged(file);
   return ServiceManager.of({
     put: Effect.gen(function* () {
@@ -58,21 +62,21 @@ export const makeLaunchd = Effect.fn("makeLaunchd")(function* (place: Place, uid
       return true;
     }).pipe(unwritten),
     start: Effect.gen(function* () {
-      yield* tool(LAUNCHCTL, ["enable", own]);
-      yield* (yield* isLoaded) ? tool(LAUNCHCTL, ["kickstart", own]) : tool(LAUNCHCTL, ["bootstrap", user, file]);
+      yield* launchctl("enable", own);
+      yield* (yield* isLoaded) ? launchctl("kickstart", own) : launchctl("bootstrap", user, file);
     }),
     halt: Effect.gen(function* () {
-      yield* tool(LAUNCHCTL, ["disable", own]);
+      yield* launchctl("disable", own);
       if (yield* isLoaded) {
         // It says that this is still going on, for as long as the server takes to end.
-        yield* Effect.ignore(tool(LAUNCHCTL, ["bootout", own]));
+        yield* Effect.ignore(launchctl("bootout", own));
       }
       return true;
     }),
     remove: Effect.gen(function* () {
       yield* fs.remove(file, { force: true });
       // Else another one of this name would never start.
-      yield* tool(LAUNCHCTL, ["enable", own]);
+      yield* launchctl("enable", own);
     }).pipe(unwritten),
   });
 });
