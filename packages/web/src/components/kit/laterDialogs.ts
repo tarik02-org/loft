@@ -20,9 +20,6 @@ export const FolderDialog = dialogLater(() =>
 export const MakeProjectDialog = dialogLater(() =>
   import("#/components/projects/MakeProjectDialog.tsx").then((part) => part.MakeProjectDialog),
 );
-export const NewProjectDialog = dialogLater(() =>
-  import("#/components/projects/NewProjectDialog.tsx").then((part) => part.NewProjectDialog),
-);
 export const MoveDialog = dialogLater(() =>
   import("#/components/projects/MoveDialog.tsx").then((part) => part.MoveDialog),
 );

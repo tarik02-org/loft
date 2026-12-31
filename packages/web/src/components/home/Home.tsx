@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { onFailed } from "@loft/utils/ending";
 import type { Written } from "@loft/client/equipment/equipment";
+import { useCreateProject } from "@loft/client/queries/projects";
 import { useProjectEquipping } from "@loft/client/queries/equipping";
 import { useShells } from "@loft/client/queries/terminals";
 import { branchNow, knownNow } from "@loft/client/queries/together";
@@ -29,6 +30,8 @@ import { canMention, suggested } from "@loft/client/message/mentionable";
 import { useServerSkills } from "@loft/client/message/useServerSkills";
 import type { StartPlace } from "@loft/client/choosing/environmentChoice";
 import { EquipmentMenu } from "#/components/equipment/EquipmentMenu.tsx";
+import type { ProjectNaming } from "#/components/home/ProjectStart.tsx";
+import { ProjectStart } from "#/components/home/ProjectStart.tsx";
 import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
@@ -50,32 +53,38 @@ interface HomeProps {
 }
 
 interface NewHomeProps extends HomeProps {
+  readonly isNewProject: boolean;
   readonly parentId?: Project.ProjectId | undefined;
 }
 
 /** Starts a thread: only a message is needed. */
 export const Home = (props: NewHomeProps) => (
-  <InDraft id={props.id} at={props.parentId ?? null} isBeside={false}>
+  <InDraft id={props.id} at={props.parentId ?? null} isBeside={false} isNewProject={props.isNewProject}>
     <NewHome {...props} />
   </InDraft>
 );
 
-function NewHome({ id, parentId, onStarted }: NewHomeProps) {
+function NewHome({ id, parentId, isNewProject, onStarted }: NewHomeProps) {
   const forNew = useZoneForNew();
-  const { gone, place, at, name, folders, equip, say } = useNewPlace({ id, parentId, forNew });
+  const create = useCreateProject();
+  const draft = useNewPlace({ id, parentId, forNew });
+
+  // Clearing the last word of a resumed draft removes its row, not its name field.
+  const [beganAsProject] = useState(isNewProject || draft.isNewProject);
+
   return (
     <Start
       id={id}
-      gone={gone}
+      gone={draft.gone}
       title="What are we doing?"
       isWithoutTabs
-      place={place}
-      name={name}
-      canName
-      at={at}
-      onEquip={equip}
-      folders={folders}
-      onSay={say}
+      place={draft.place}
+      name={draft.name}
+      naming={beganAsProject || draft.isNewProject ? { onName: draft.setName, create } : undefined}
+      at={draft.at}
+      onEquip={draft.equip}
+      folders={draft.folders}
+      onSay={draft.say}
       onStarted={onStarted}
     />
   );
@@ -134,8 +143,8 @@ interface StartProps extends HomeProps {
   readonly project?: Project.Project;
   /** What one is to be called that is made with the message. */
   readonly name?: string | undefined;
-  /** Whether it can be given one. */
-  readonly canName?: boolean;
+  /** Only when the person asked for a new project explicitly. */
+  readonly naming?: ProjectNaming | undefined;
   readonly isBusy?: boolean;
   readonly onEquip: (place: StartPlace & { readonly zoneId: ZoneId }) => void;
   /** Where work begins in its environments. */
@@ -159,7 +168,7 @@ function StartPage({
   at,
   project,
   name,
-  canName = false,
+  naming,
   isBusy = false,
   onEquip,
   folders,
@@ -175,9 +184,10 @@ function StartPage({
   const serverSkills = useServerSkills(at, settings);
 
   const leavingMessage = useRef<HTMLDivElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLDivElement>(null);
   const composer = useRef<Pick<EditorHandle, "element">>(null);
+  const isCreating = naming?.create.isPending === true;
   const [leaving, setLeaving] = useState<Sent>();
   const isPhone = useIsPhone();
 
@@ -190,13 +200,18 @@ function StartPage({
       {leaving !== undefined && (
         <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
       )}
-      {/* Where one writes on all of the page, that says enough to who sees it. */}
-      <h1 ref={heading} className={cn("mb-6 text-center text-2xl font-semibold tracking-tight", isPhone && "sr-only")}>
-        {title}
-      </h1>
+      <div ref={heading} inert={isStarting || isCreating}>
+        {naming === undefined ? (
+          <h1 className={cn("mb-6 text-center text-2xl font-semibold tracking-tight", isPhone && "sr-only")}>
+            {title}
+          </h1>
+        ) : (
+          <ProjectStart value={equipped} zoneId={zoneId} onChange={equip} {...naming} />
+        )}
+      </div>
       <div
         ref={field}
-        inert={isStarting}
+        inert={isStarting || isCreating}
         className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
       >
         <Composer
@@ -208,13 +223,15 @@ function StartPage({
           zoneId={zoneId}
           writtenIn={thread.writtenIn}
           placeholder="Ask, or describe a task"
-          disabled={choice === undefined || isStarting}
+          disabled={choice === undefined || isStarting || isCreating}
           model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}
           context={
             <>
               <EquipmentPickers
                 value={equipped}
-                {...(canName ? { naming: { next: () => composer.current?.element() } } : {})}
+                {...(isWithoutTabs && naming === undefined
+                  ? { naming: { next: () => composer.current?.element() } }
+                  : {})}
                 zoneId={zoneId}
                 {...(project === undefined ? {} : { projectId: project.id })}
                 folders={folders}

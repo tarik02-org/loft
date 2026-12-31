@@ -6,9 +6,12 @@ On **Projects**, search by project or thread name, or filter by status or zone. 
 
 ## Create a project
 
-You rarely have to. A new thread has files and settings of its own, and is only called a thread. Begin a second one beside it, and the two are a project, which shares them. To begin work with its own files inside a project, use **In …** under the message: choose one, or type a new name. It's then a row below that project.
+Choose **New project** on **Projects**, or **New project in it…** in a project's menu. Choose the parent next to **New project**, or **No other project** for one at the top.
 
-**To make one without a thread**, for example to group others, choose **New project** on the page Projects, or **New project in it…** in a project's menu. Give it a name, and its settings open. You can set instructions, folders and equipment before the first thread.
+- **To start with a thread**, write your first message and send it. Loft names the project after the thread unless you give it a name.
+- **To start without a thread**, give it a name and choose **Create empty project**. Its settings open so you can set instructions, folders and equipment first.
+
+**New thread in it** shares the project's files instead. A thread you start with **New** has its own files. Use **In …** under the message to choose a parent or type a new name. Begin another thread beside it and the two are a project.
 
 **A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
 

@@ -17,14 +17,24 @@ interface EquipmentPickersProps extends EnvironmentPickerProps {
 
 /** The zone of a new project, what it is inside of, and the environments that threads work with, with the folder of each. */
 export function EquipmentPickers(props: EquipmentPickersProps) {
+  return (
+    <>
+      {props.projectId === undefined && props.naming !== undefined && <PlacePickers {...props} />}
+      <EnvironmentPicker {...props} />
+    </>
+  );
+}
+
+/** In the project heading the name has a field of its own. */
+export function PlacePickers(props: Pick<EquipmentPickersProps, "value" | "naming" | "zoneId" | "onChange">) {
   const lists = useEquipmentLists();
   const shown = useShownZone();
   const known = useProjectsToPick();
-  const { value, naming, zoneId, projectId, onChange } = props;
+  const { value, naming, zoneId, onChange } = props;
   const { parentId, environmentIds, name } = value;
   return (
     <>
-      {projectId === undefined && (
+      {(naming !== undefined || parentId === null) && (
         <ZonePicker
           value={zoneId}
           onChange={(next) => {
@@ -32,31 +42,33 @@ export function EquipmentPickers(props: EquipmentPickersProps) {
           }}
         />
       )}
-      {projectId === undefined && (
-        <ProjectPicker
-          none="No project"
-          // One of another zone takes that along.
-          projects={known.filter((one) => isShownIn(shown, onlyIn(one.zoneId)))}
-          value={parentId}
-          naming={
-            naming && {
-              ...naming,
-              parentId,
-              name,
-              onName: (next) => {
-                onChange({ ...value, name: next });
-              },
-              onClear: () => {
-                onChange({ parentId, environmentIds });
-              },
-            }
+      <ProjectPicker
+        side={naming === undefined ? "bottom" : "top"}
+        none={naming === undefined ? "No other project" : "No project"}
+        // One of another zone takes that along.
+        projects={naming === undefined ? known : known.filter((one) => isShownIn(shown, onlyIn(one.zoneId)))}
+        value={parentId}
+        naming={
+          naming && {
+            ...naming,
+            parentId,
+            name,
+            onName: (next) => {
+              onChange({ ...value, name: next });
+            },
+            onClear: () => {
+              onChange({ parentId, environmentIds });
+            },
           }
-          onPick={(chosen) => {
-            onChange({ parentId: chosen, environmentIds: withUsual(lists, environmentIds, chosen) });
-          }}
-        />
-      )}
-      <EnvironmentPicker {...props} />
+        }
+        onPick={(chosen) => {
+          onChange({
+            ...(naming === undefined ? value : {}),
+            parentId: chosen,
+            environmentIds: withUsual(lists, environmentIds, chosen),
+          });
+        }}
+      />
     </>
   );
 }
