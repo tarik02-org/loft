@@ -45,6 +45,7 @@ const saidOf = (all: ReadonlyArray<{ readonly comment: string }>): ReadonlyArray
 const IN_ROW: { readonly [Name in keyof ReadArguments]?: ReadonlyArray<keyof ReadArguments[Name]> } = {
   bash: ["description", "command"],
   codemode: ["code"],
+  look: ["text", "path", "commit"],
   read: ["path"],
   write: ["path", "content"],
   edit: ["path", "edits"],

@@ -60,6 +60,8 @@ export interface CallLooks {
   readonly kinds?: Readonly<Record<string, CallKind>>;
   /** What a line says that stands for several of them and for other work: `Used its notes 3 times`. */
   readonly together: (count: number) => string;
+  /** Tools whose `code` is JavaScript, with what to show above it. */
+  readonly scripts?: Readonly<Record<string, (call: ToolCall) => ReadonlyArray<string>>>;
   /** By the names that agents call the tools by, such as `notes__add`, or `notes_add` with `areNamedPlainly`. */
   readonly labels: Readonly<Record<string, CallLabel>>;
 }

@@ -38,7 +38,7 @@ let browsers: ReadonlyArray<Browser> = [browser("known")];
 let attached: ReadonlyArray<unknown> = [];
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["tides", "shore"], (loft) => {
+  app = await openApp(["tides", "shore", "script"], (loft) => {
     loft.answer("plugins.watch", () => [[{ ...coding, id: PluginId.make("aperture"), name: "Aperture" }]]);
     loft.answerFor("aperture", ApertureRpcs, {
       shoot: ({ id, tab, width }) => {
@@ -166,4 +166,32 @@ it("previews and opens the page without unfolding the browser call", async () =>
   button?.click();
   await app.until("the tab", () => app.tabs().some((words) => words.includes("Low water")));
   expect(row()?.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("shows browser scripts with the tab, destination and separate output", async () => {
+  const name = "aperture__execute";
+  app.say("script", "idle", [
+    user("Check high water"),
+    calls("shot", name, {
+      code: "// Check high water\nreturn page.screenshot()",
+      tab: 4,
+      browser: "browser-known",
+      to: { at: "workspace", path: "high.png" },
+    }),
+    {
+      _tag: "ToolResult",
+      callId: CallId.make("shot"),
+      name,
+      text: "tab: 4\nThe pictures are in high.png",
+      isError: false,
+    },
+  ]);
+  await app.open("script");
+  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  await app.press("Worked in a browser: Check high water");
+  await app.sees("return page.screenshot()");
+  expect(document.querySelector('[aria-label="Output"]')?.textContent).toBe("tab: 4\nThe pictures are in high.png");
+  expect(document.body.textContent).toContain("Tab 4");
+  expect(document.body.textContent).toContain("browser-known");
+  expect(document.body.textContent).toContain("workspace:high.png");
 });
