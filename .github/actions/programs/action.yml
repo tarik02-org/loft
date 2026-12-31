@@ -9,11 +9,9 @@ runs:
     - name: Install them
       shell: bash
       run: |
-        type bwrap sshd vim vi pwsh || true
         sudo rm --force /var/lib/man-db/auto-update
         install() { sudo apt-get install -qq --no-install-recommends bubblewrap openssh-server vim-tiny; }
-        time install || { sudo apt-get update -qq && install; }
-        bwrap --version
+        install || { sudo apt-get update -qq && install; }
 
     # Ubuntu keeps namespaces from programs that it does not know, and the sandbox is made of them.
     - name: Allow the sandbox

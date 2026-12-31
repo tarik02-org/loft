@@ -19,16 +19,9 @@ runs:
         install_args: ${{ inputs.tools }}
         mise_env: ci
 
-    - name: Keep the packages
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ runner.temp }}/pnpm-store
-        key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
-
+    # Not kept by us: to get them out of GitHub's cache takes as long as to get them from npm.
     - name: Install the packages
       shell: bash
-      run: pnpm install --frozen-lockfile --prefer-offline $PACKAGES
+      run: pnpm install --frozen-lockfile $PACKAGES
       env:
         PACKAGES: ${{ inputs.packages }}
-        pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
