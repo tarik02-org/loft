@@ -14,6 +14,7 @@
     { "path": "../../plugins/cpa" },
     { "path": "../../plugins/ntfy" },
     { "path": "../../plugins/open-in" },
+    { "path": "../../plugins/clock" },
     { "path": "../../plugins/openai-images" },
     { "path": "../../plugins/opencode" },
     { "path": "../../plugins/coding" },

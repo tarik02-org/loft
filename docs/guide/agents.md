@@ -28,6 +28,10 @@ With your next message, an agent hears what you did meanwhile with what it start
 
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
+## Time
+
+After more than an hour of quiet, an agent hears with the next message how long it was, and what day and time it is. That also goes for a message of an automation or of another agent. The time is by the clock of Loft's server, with its zone. To leave it out, turn off the plugin **Clock** in **Settings → Plugins**.
+
 ## Waiting
 
 An agent doesn't have to keep working in order to wait. It can end its turn and be woken by

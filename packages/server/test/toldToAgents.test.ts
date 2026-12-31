@@ -5,6 +5,7 @@ import { place } from "@loft/plugin/server/Projects";
 import type { PlacedText, PluginContext, Spoken, ToldLast } from "@loft/plugin/server/Told";
 import type * as Tool from "@loft/engine/Tool";
 import { expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
@@ -82,14 +83,17 @@ it.effect("tells what has changed since beside what was told before, and all tha
   Effect.gen(function* () {
     const { start, begin, says, contexts, adds, isWrittenTo } = yield* makeToldHere;
     const one = yield* begin;
-    const asked: Array<ToldLast> = [];
+    const asked: Array<Omit<ToldLast, "lastSaid">> = [];
+    const quiet: Array<number | undefined> = [];
     const at = (text: string, known: number): PluginContext => ({
       id: "tide",
       title: "Tide",
       when: "changes",
-      tellSince: (last) =>
-        Effect.sync(() => {
+      tellSince: ({ lastSaid, ...last }) =>
+        Effect.gen(function* () {
           asked.push(last);
+          const since = yield* lastSaid;
+          quiet.push(since === undefined ? undefined : (yield* Clock.currentTimeMillis) - since);
           return { text, known };
         }),
     });
@@ -98,6 +102,7 @@ it.effect("tells what has changed since beside what was told before, and all tha
     for (const context of [at("", 1), at("It rises.", 2), at("", 2), at("It falls.", 3)]) {
       yield* says(context);
       messages.push((yield* hears()).message);
+      yield* TestClock.adjust("2 hours");
     }
     yield* adds(one.id, { kind: "Compaction" });
     yield* isWrittenTo([]);
@@ -120,6 +125,7 @@ it.effect("tells what has changed since beside what was told before, and all tha
       { known: 2, isForgotten: false, isForOutside: false },
       { known: 3, isForgotten: true, isForOutside: true },
     ]);
+    expect(quiet).toEqual([undefined, ...Array.from({ length: 4 }, () => 2 * 3_600_000)]);
     expect((yield* contexts.known(one.sessionId)).changes).toEqual(
       new Map([["teller/tide", { known: 3, isForgotten: false }]]),
     );
