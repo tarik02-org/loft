@@ -47,6 +47,8 @@ An agent doesn't have to keep working in order to wait. It can end its turn and 
 
 A line above the message field says what the thread waits for, and its menu ends that. Without such a line, the thread is done or waits for you.
 
+An agent can send its answer back and leave a preview server running for you. You can still stop the command in its thread.
+
 **Events…**, in the thread's menu, lets you add an event yourself. If a thread is woken too often, messages are held back and come together. You can change how often in **Settings → General**.
 
 ## Questions

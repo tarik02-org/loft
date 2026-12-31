@@ -20,10 +20,10 @@ import { LeftCallStoreLive } from "../src/agent/LeftCallStoreLive.ts";
 import { editMessage } from "../src/actions/turning.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { askedFor, environment, say, start, zone } from "./support/loft/acting.ts";
+import { askedFor, environment, quiet, say, start, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
-import { call, linesIn, make, programEnd, texts, untilMade } from "./support/plain.ts";
+import { call, linesIn, make, programEnd, reportsIn, texts, untilMade } from "./support/plain.ts";
 import { itemsOf } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { turnOnClaude, CLAUDE } from "./support/kits/claude.ts";
@@ -384,6 +384,48 @@ layer(
         expect(seen.live).toBe(1);
         expect(seen.known).toMatch(/you now.*<outcome-.*so far\ntested/s);
         expect(seen.began).toBe(1);
+      }),
+    ),
+  );
+
+  it.effect("lets a subagent finish with its server still running, but not its build or a script", () =>
+    onServer(
+      Effect.gen(function* () {
+        const made = yield* threadWith(PI);
+        yield* Effect.addFinalizer(() => Effect.orDie(make(made.go)));
+        const command = { at: made.env.name, command: untilMade(made.go) };
+        const background = { ...command, background: true, silent: true };
+        const answer = { status: "completed", answer: "Try the preview" };
+        const task = [
+          call("bash", {
+            ...background,
+            description: "Preview",
+            command: `echo ready > ${made.began}; ${command.command}; echo served`,
+          }),
+          call("bash", { ...background, description: "Build" }),
+          call("codemode", { background: true, code: `// Check\nreturn await tools.bash(${JSON.stringify(command)})` }),
+          call("finish", { ...answer, keep_running: ["call-1", "call-3"] }),
+        ].join("\nthen ");
+        yield* say(made.id, call("delegate", { title: "Preview", task }));
+        const [child] = yield* (yield* Threads).children(made.id);
+        const { id } = yield* Effect.fromNullishOr(child);
+        const refused = (yield* rested(id)).findLast(({ content }) => content._tag === "ToolResult")?.content;
+        expect(refused).toMatchObject({ name: "finish", isError: true, text: expect.stringContaining("Build") });
+        expect(refused).toMatchObject({ text: expect.stringContaining("Check") });
+        expect(refused).toMatchObject({ text: expect.not.stringContaining("Preview") });
+        yield* linesIn(made.began, 1);
+
+        yield* say(
+          id,
+          [
+            call("left_call", { call: "call-2", do: "stop" }),
+            call("left_call", { call: "call-3", do: "stop" }),
+            call("finish", { ...answer, keep_running: ["call-1"] }),
+          ].join("\nthen "),
+        );
+        expect(reportsIn(yield* quiet(made.id, 1))).toMatchObject([{ state: "done", text: answer.answer }]);
+        yield* make(made.go);
+        expect(outcomesIn(yield* answered(id, isOutcome))).toMatchObject([{ state: "done", text: "served" }]);
       }),
     ),
   );
