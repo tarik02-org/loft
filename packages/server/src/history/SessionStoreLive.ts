@@ -44,7 +44,7 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
 
   return SessionStore.of({
     all: sql`
-      SELECT ${columns}, model, effort, setup, ${millisOf(sql, "kept_until")} AS "keptUntil"
+      SELECT ${columns}, model, effort, speed, setup, ${millisOf(sql, "kept_until")} AS "keptUntil"
       FROM engine_sessions ORDER BY seq
     `.pipe(asStored),
     get: (id) => Effect.map(byId(id), ([session]) => session),
@@ -91,7 +91,7 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
             ORDER BY o.position DESC LIMIT 1
           )
           SELECT s.id::text AS "sessionId", s.engine, s.harness, s.native, s.is_lost AS "isLost", p.at, i.position::float8 AS position,
-            s.model, s.effort, s.setup->>'profile' AS profile
+            s.model, s.effort, coalesce(s.speed, 'normal') AS speed, s.setup->>'profile' AS profile
           FROM said i LEFT JOIN engine_sessions s ON s.id = i.session_id
           LEFT JOIN fork_points p ON p.branch_id = i.branch_id AND p.position = i.position AND p.session_id = i.session_id
         `.pipe(asLastSaid),
@@ -156,7 +156,7 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
         sql`
           UPDATE engine_sessions SET
             -- The last one of the thread is the one that has the word.
-            seq = DEFAULT, model = NULL, effort = NULL, setup = NULL,
+            seq = DEFAULT, model = NULL, effort = NULL, speed = DEFAULT, setup = NULL,
             missed = missed || jsonb_build_array(jsonb_build_array(seen + 1, ${upTo}::bigint)),
             seen = ${upTo}, told = ${upTo}, owes = ${owes}
           WHERE id = ${id} RETURNING native
@@ -215,7 +215,7 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
 
     choice: Effect.fn("SessionStore.choice")(function* (id, setup) {
       const [choice] = yield* sql`
-        SELECT s.thread_id::text AS "threadId", s.engine, b.model, b.effort,
+        SELECT s.thread_id::text AS "threadId", s.engine, b.model, b.effort, coalesce(b.speed, 'normal') AS speed,
           b.setup IS NOT DISTINCT FROM ${yield* setupColumn(sql, setup)} AS "isSetSo"
         FROM engine_sessions s LEFT JOIN LATERAL (
           SELECT * FROM engine_sessions o WHERE o.thread_id = s.thread_id AND o.model IS NOT NULL
@@ -225,9 +225,9 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
       `.pipe(asChoices);
       return choice;
     }),
-    setChoice: Effect.fn("SessionStore.setChoice")(function* (id, { model, effort, setup }) {
+    setChoice: Effect.fn("SessionStore.setChoice")(function* (id, { model, effort, speed = "normal", setup }) {
       yield* sql`
-        UPDATE engine_sessions SET model = ${model}, effort = ${effort}, setup = ${yield* setupColumn(sql, setup)}
+        UPDATE engine_sessions SET model = ${model}, effort = ${effort}, speed = ${speed}, setup = ${yield* setupColumn(sql, setup)}
         WHERE id = ${id}
       `;
     }),

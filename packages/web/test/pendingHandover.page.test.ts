@@ -10,7 +10,7 @@ import { MODEL } from "./conversations.ts";
 const PREVIEW: HandoverPreview = {
   engine: "Pi",
   because: "engine",
-  from: { engine: MODEL.engine, name: "Demo", model: MODEL.id, effort: null, profile: null },
+  from: { engine: MODEL.engine, name: "Demo", model: MODEL.id, effort: null, speed: "fast", profile: null },
   upTo: 2,
   options: [{ id: "record", name: "Record", tokens: 12_000, cost: 0.05, options: {}, details: { isWhole: true } }],
   way: "record",
@@ -21,7 +21,7 @@ const PREVIEW: HandoverPreview = {
 const app = await openApp(["switched", "same", "changed"], (server) => {
   server.answer("handover.preview", ({ threadId }) => (threadId === "switched" ? PREVIEW : null));
   server.answer("providers.models", () => [
-    MODEL,
+    { ...MODEL, speeds: ["normal", "fast"] },
     { ...MODEL, id: ModelId.make("pi/one"), name: "One", provider: "pi", engine: EngineId.make("pi") },
   ]);
 });
@@ -39,6 +39,7 @@ it("says at the end of a thread what its next message brings about, and takes th
     model: MODEL.id,
     engine: MODEL.engine,
     effort: null,
+    speed: "fast",
     handover: null,
   });
 });

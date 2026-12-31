@@ -17,6 +17,8 @@ If a catalog knows the service, a price is only ever the service's own. A price 
 
 **Prices have tiers.** Above a certain size, _all_ tokens of a request cost more. So costs are worked out per request, never from a sum.
 
+**Speed** is a separate choice on a thread or profile. Pi offers Fast on Responses and Chat Completions, and Ultrafast on Responses, where models.dev has a price multiplier for that service tier. It sends `service_tier` (`priority` or `ultrafast`) in the payload. Normal sends neither. The catalog applies the multiplier to every context size and changes dated rates on the UTC day. Pi can apply a second multiplier to a Responses answer, so Loft counts faster requests at the selected rate unless the provider reports a total. A harness with its own sign-in reports support itself.
+
 `plugins/models-dev` has a snapshot of [models.dev](https://models.dev), and asks once a day for what changed. The site learns which of its services are in use, and nothing else. Renew the snapshot before a release:
 
 ```sh

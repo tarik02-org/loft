@@ -4,7 +4,7 @@ import type { Asked, EngineQuestion } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { usedBy } from "./events.ts";
+import { usedBy, rateFor } from "./events.ts";
 import { Models } from "./models/Models.ts";
 import type { OnAnswered } from "./models/piProvider.ts";
 import { structured } from "./models/structured.ts";
@@ -21,6 +21,7 @@ const REFUSED = 400;
 export const askOnce = Effect.fn("Pi.ask")(function* ({
   model: chosen,
   effort,
+  speed,
   options: said,
   instructions,
   text,
@@ -32,7 +33,7 @@ export const askOnce = Effect.fn("Pi.ask")(function* ({
   const onAnswered: OnAnswered = (response) => {
     status = response?.status;
   };
-  const found = yield* get({ chosen, window: chosen.window ?? 0, options, onAnswered });
+  const found = yield* get({ chosen, window: chosen.window ?? 0, options: { ...options, speed }, onAnswered });
   if (found === undefined) {
     return { text: "", used: {}, problem: MODEL_GONE } satisfies Asked;
   }
@@ -59,7 +60,7 @@ export const askOnce = Effect.fn("Pi.ask")(function* ({
   // Nobody knows which models can be held to a schema, and which schemas each provider takes.
   const answer =
     schema !== undefined && first.stopReason === "error" && status === REFUSED ? yield* asking(undefined) : first;
-  const { models: used } = usedBy(answer, () => chosen.price !== null);
+  const { models: used } = usedBy(answer, () => rateFor(chosen.price, speed));
   const isAnswered = answer.stopReason !== "error" && answer.stopReason !== "aborted";
   return {
     text: textIn(answer.content),

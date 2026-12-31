@@ -174,3 +174,18 @@ it("refuses a document that is another one than it was", () => {
     },
   ]);
 });
+
+it("prices the faster service tiers separately, including the longer context", () => {
+  const input = { price: 2, overrides: [{ when: { context: { gt: 272000 } }, price: 4 }] };
+  const multipliers = [
+    { when: { service_tier: { equals: "priority" } }, factor: { text: 2 } },
+    { when: { service_tier: { equals: "ultrafast" } }, factor: { text: 6 } },
+    { when: { service_tier: { equals: "flex" } }, factor: { text: 0.5 } },
+  ];
+  const model = entry({ cost: { text: { input, output: { price: 10 } }, multipliers } });
+  expect(model?.price?.input).toBe(2);
+  expect(model?.rates).toMatchObject([
+    { speed: "fast", price: { input: 4, output: 20 } },
+    { speed: "ultrafast", price: { input: 12, tiers: [{ above: 272000, input: 24 }] } },
+  ]);
+});

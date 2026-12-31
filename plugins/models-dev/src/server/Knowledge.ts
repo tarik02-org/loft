@@ -19,6 +19,16 @@ export const Entry = Schema.Struct({
   /** `2026-12-08`. Only of those that make images, as nothing asks it of others. */
   released: Schema.optionalKey(Schema.String),
   price: Schema.optionalKey(Price),
+  rates: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        speed: Schema.Literals(["fast", "ultrafast"]),
+        price: Price,
+        from: Schema.optionalKey(Schema.String),
+        until: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
   protocol: Schema.optionalKey(Protocol),
   /** The service does not answer for it any more, or will soon not. */
   isRetired: Schema.optionalKey(Schema.Literal(true)),

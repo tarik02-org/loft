@@ -33,10 +33,20 @@ const NEW = {
   isWoken: false,
 } satisfies Partial<StoredThread>;
 
-const choiceIn = ({ model, engine, effort, context, cache, profileId, setup }: ThreadChoice): ThreadChoice => ({
+const choiceIn = ({
   model,
   engine,
   effort,
+  speed = "normal",
+  context,
+  cache,
+  profileId,
+  setup,
+}: ThreadChoice): ThreadChoice => ({
+  model,
+  engine,
+  effort,
+  speed,
   context,
   cache,
   profileId,

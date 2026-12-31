@@ -108,7 +108,7 @@ export const threadStoresContract = <E>(
     it.effect("have one subagent for a call, which works as its parent unless something else was said", () =>
       Effect.gen(function* () {
         const { store, add } = yield* all;
-        const parentId = yield* add({ effort: "high", cache: 5 });
+        const parentId = yield* add({ effort: "high", speed: "fast", cache: 5 });
         const child = { parentId, title: "helper", choice: undefined };
         const [one, two] = [CallId.make("one"), CallId.make("two")];
         const first = yield* store.addChild({ ...child, callId: one });
@@ -119,11 +119,20 @@ export const threadStoresContract = <E>(
         expect((yield* store.childOf(parentId, one))?.id).toBe(first);
         const children = yield* store.children(parentId);
         expect(
-          children.map(({ model, effort, cache, state, parent }) => [parent?.callId, model, effort, cache, state]),
+          children.map(({ model, effort, speed, cache, state, parent }) => [
+            parent?.callId,
+            model,
+            effort,
+            speed,
+            cache,
+            state,
+          ]),
         ).toEqual([
-          ["one", "demo/echo", "high", undefined, "running"],
-          ["two", "demo/other", null, undefined, "running"],
+          ["one", "demo/echo", "high", "fast", undefined, "running"],
+          ["two", "demo/other", null, undefined, undefined, "running"],
         ]);
+        yield* store.choose(parentId, { ...PLAIN, speed: "normal" });
+        expect((yield* store.get(parentId))?.speed).toBeUndefined();
       }),
     );
 

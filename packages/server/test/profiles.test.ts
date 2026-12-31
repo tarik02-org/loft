@@ -37,17 +37,25 @@ it.effect("gives all that a profile says, whatever else was wanted, and nothing 
   Effect.gen(function* () {
     const { profiles, settings } = yield* makeModelsHere;
     const plain = { settings: yield* settings, effort: "high", context: 1000, cache: 5 } as const;
-    const input = profileOf({ effort: "low", maxSteps: 3, handover: "record", options: { pace: 1 } });
+    const input = profileOf({
+      effort: "low",
+      speed: "ultrafast",
+      maxSteps: 3,
+      handover: "record",
+      options: { pace: 1 },
+    });
     const { id } = yield* profiles.create(input);
     expect(yield* profiles.choose({ profile: id }, plain)).toEqual({
       model: input.model,
       engine: ROWING,
       effort: "low",
+      speed: "ultrafast",
       context: null,
       cache: null,
       profileId: id,
       setup: { profile: input.name, compactAt: null, maxSteps: 3, handover: "record", options: { pace: 1 } },
     });
+    expect((yield* profiles.choose(input.model, { ...plain, speed: "fast" })).speed).toBe("fast");
     yield* profiles.remove(id);
     expect(yield* Effect.flip(profiles.choose({ profile: id }, plain))).toMatchObject({ _tag: "NotFound" });
     const gone = ProfileId.make("00000000-0000-4000-8000-000000000009");

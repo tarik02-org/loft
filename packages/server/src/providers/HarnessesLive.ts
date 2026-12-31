@@ -254,7 +254,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
         Effect.fnUntraced(function* ({ one, engine }) {
           const models = yield* Effect.forEach(
             one.models,
-            Effect.fnUntraced(function* ({ id, name, made, efforts }) {
+            Effect.fnUntraced(function* ({ id, name, made, efforts, fast }) {
               const found = yield* providers.knownOf(made ?? id);
               const model: SignedInModel = {
                 id,
@@ -264,6 +264,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
                   : { name: found.name ?? name, made: found.made }),
                 ...found.facts,
                 efforts,
+                ...(fast ? { speeds: ["normal", "fast"] } : {}),
                 // It is paid for by the person's plan.
                 price: null,
               };

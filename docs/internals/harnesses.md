@@ -15,7 +15,7 @@ What a harness must keep to:
 5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `limit` says when a provider's limit resets, and `isUnable` that another provider might do better.
 6. **A call that runs again has the same ID**, and only `resumable` ones run again.
 7. **Closing the session is no stop.** Nothing is told about it, and the calls can continue later.
-8. **`configure` holds**: model, effort, when to compact, the most steps. It may answer `later` if it needs a new session.
+8. **`configure` holds**: model, effort, speed, when to compact, the most steps. It may answer `later` if it needs a new session.
 9. **Tokens are told as differences**, and each request to a model as `measured`, with how long the provider keeps what it read.
 10. **The calls of a step run one after another**, because one may need the file that another one writes. Only neighbors that are `readOnly` run beside each other.
 11. **No turn begins without Loft's tools**, however slow the host is. Until then `live` says `isStarting`, and the agent can be stopped. An answer that brought other tools waits until the program knows them.

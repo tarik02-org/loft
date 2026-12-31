@@ -14,11 +14,12 @@ const cost = (price: Pick<Price, "input" | "output"> | null): ReadonlyArray<stri
 const thinks = (efforts: ReadonlyArray<Effort>): ReadonlyArray<string> =>
   efforts.length < 2 ? [] : [efforts.join(" ")];
 
-const worksText = ({ profile, model, agent, effort }: Works): string =>
+const worksText = ({ profile, model, agent, effort, speed }: Works): string =>
   [
     profile === undefined ? model : `profile ${profile} (${model})`,
     ...(agent === null ? [] : [agent]),
     ...(effort === undefined ? [] : [effort]),
+    ...(speed === undefined ? [] : [speed]),
   ].join(", ");
 
 const makerText = ({ model, maker, takesReferences, price }: ImageMaker): string =>
@@ -101,8 +102,8 @@ export function optionsText(options: StartOptions): string {
         ].join("\n"),
         ...section(
           "Profiles:",
-          profiles.map(({ profile, purpose, model, agent, effort }) => {
-            const works = worksText({ model, agent, ...(effort === undefined ? {} : { effort }) });
+          profiles.map(({ profile, purpose, ...choice }) => {
+            const works = worksText(choice);
             return `- ${profile}: ${works}${purpose === undefined ? "" : `. For: ${purpose}`}`;
           }),
         ),

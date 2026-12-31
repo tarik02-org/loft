@@ -1,6 +1,6 @@
 import { CallId } from "@loft/domain/CallId";
-import { modelIdOf } from "@loft/domain/Model";
-import type { ModelId } from "@loft/domain/Model";
+import { modelIdOf, callCost } from "@loft/domain/Model";
+import type { ModelId, Price, Speed } from "@loft/domain/Model";
 import type { AssistantMessage, Message, ToolResultMessage } from "@earendil-works/pi-ai";
 import { CompactionEntry } from "@earendil-works/pi-durable";
 import type { EntryRecord, LiveState, StorageWrite } from "@earendil-works/pi-durable";
@@ -63,17 +63,27 @@ const resultItem = (message: ToolResultMessage): Thread.ToolResultItem => {
   };
 };
 
-type IsPriced = (id: ModelId) => boolean;
+/** Pi estimates priority by multiplying its normal price again, even if Loft already gave it the faster rate. */
+export type Rate = "pi" | Price;
+export const rateFor = (price: Price | null, speed: Speed = "normal"): Rate | undefined =>
+  price === null ? undefined : speed === "normal" ? "pi" : price;
+type Pricing = (id: ModelId) => Rate | undefined;
 
 export const usedBy = (
   { provider, model, usage }: Pick<AssistantMessage, "provider" | "model" | "usage">,
-  isPriced: IsPriced,
+  pricing: Pricing,
 ): Used => {
   const { input, output, cacheRead, cacheWrite } = usage;
   const context = input + output + cacheRead + cacheWrite;
   const id = modelIdOf(provider, model);
   // Some say themselves what an answer cost.
-  const cost = usage.cost.totalFromProvider === true || isPriced(id) ? usage.cost.total : null;
+  const price = pricing(id);
+  const cost =
+    usage.cost.totalFromProvider === true || price === "pi"
+      ? usage.cost.total
+      : price === undefined
+        ? null
+        : callCost(usage, price);
   return {
     models: { [id]: { input, output, cacheRead, cacheWrite, cost } },
     // An answer that failed says nothing of what there was.
@@ -82,7 +92,7 @@ export const usedBy = (
 };
 
 export interface Counting {
-  readonly isPriced: IsPriced;
+  readonly pricing: Pricing;
   /** What summaries took since this was asked last. */
   readonly summed: () => Used | undefined;
   /** What an error tells of the provider. */
@@ -94,7 +104,7 @@ function eventOf(
   { id, head, model: [message] = [] }: Pick<EntryRecord, "id" | "head"> & { readonly model?: ReadonlyArray<Message> },
   isCompaction: boolean,
   messageId: string | undefined,
-  { isPriced, summed, failing }: Counting,
+  { pricing, summed, failing }: Counting,
 ): EngineEvent | undefined {
   const nativeId = String(id);
   if (messageId !== undefined) {
@@ -102,7 +112,7 @@ function eventOf(
   }
   switch (message?.role) {
     case "assistant":
-      return { _tag: "Item", nativeId, content: assistantItem(message, failing), used: usedBy(message, isPriced) };
+      return { _tag: "Item", nativeId, content: assistantItem(message, failing), used: usedBy(message, pricing) };
     case "toolResult":
       return { _tag: "Item", nativeId, content: resultItem(message) };
     case "user": {

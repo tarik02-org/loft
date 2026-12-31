@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import type { AccountInfo, ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
+import type { Query, SDKControlInitializeResponse, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { HarnessKindId } from "@loft/domain/Harness";
 import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
@@ -77,22 +77,20 @@ const untilIn = ({ loginExpiresAt }: typeof Status.Type): number | null =>
   });
 
 /** One of them is only what it takes if nobody says which. */
-const modelsIn = (all: ReadonlyArray<ModelInfo>): ReadonlyArray<HarnessModel> =>
-  all
+const modelsIn = ({ models, fast_mode_disabled_reason }: SDKControlInitializeResponse): ReadonlyArray<HarnessModel> =>
+  models
     .filter(({ value }) => value !== "default")
-    .map(({ value, displayName, resolvedModel, supportedEffortLevels }) => {
-      const model = { id: value, name: displayName, efforts: supportedEffortLevels?.filter(isEffort) ?? null };
-      return resolvedModel === undefined
-        ? model
-        : Object.assign(model, { made: `anthropic/${resolvedModel.replace(/\[.*\]$/, "")}` });
-    });
-
-/** What it can do by the account, and which one that is. */
-const abilitiesOf = (running: Query) =>
-  Promise.all([running.supportedModels(), running.accountInfo()] satisfies [
-    Promise<Array<ModelInfo>>,
-    Promise<AccountInfo>,
-  ]);
+    .map(({ value, displayName, resolvedModel, supportedEffortLevels, supportsFastMode }) =>
+      Object.assign(
+        {
+          id: value,
+          name: displayName,
+          efforts: supportedEffortLevels?.filter(isEffort) ?? null,
+        },
+        supportsFastMode && fast_mode_disabled_reason === undefined ? { fast: true } : {},
+        resolvedModel === undefined ? {} : { made: `anthropic/${resolvedModel.replace(/\[.*\]$/, "")}` },
+      ),
+    );
 
 const variablesOf = ({ folder }: Pick<FoundHarness, "folder">): Readonly<Record<string, string>> => ({
   ...QUIET,
@@ -136,11 +134,19 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     place: Pick<HarnessPlace, "environment">,
     found: FoundHarness,
     question: (running: Query) => Promise<A>,
+    settings?: Settings,
   ) {
     const { options, end } = yield* seat(place, found, {}, () => {});
     const running = query({
       prompt: Stream.toAsyncIterable(Stream.never),
-      options: { ...options, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false },
+      options: {
+        ...options,
+        tools: [],
+        settingSources: [],
+        strictMcpConfig: true,
+        persistSession: false,
+        ...(settings === undefined ? {} : { settings, settingsDelivery: "initialize" }),
+      },
     });
     yield* Effect.addFinalizer(() =>
       Effect.andThen(
@@ -187,7 +193,8 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
       if (Option.isNone(signedIn)) {
         return { state: { _tag: "SignedOut", version } };
       }
-      const asked = yield* askedOf(place, found, abilitiesOf).pipe(
+      // Without opting in, the SDK says only that it needs an opt-in, not whether the account allows fast mode.
+      const asked = yield* askedOf(place, found, (running) => running.initializationResult(), { fastMode: true }).pipe(
         Effect.tapError((error) => Effect.logWarning("Claude Code did not say which models it has", { error })),
         Effect.option,
       );
@@ -195,11 +202,11 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
       // It also has the person's address, which nobody here needs.
       const plan = Option.match(asked, {
         onNone: () => null,
-        onSome: ([, account]) => account.subscriptionType ?? null,
+        onSome: ({ account }) => account.subscriptionType ?? null,
       });
       return {
         state: { _tag: "Ready", version, plan, until },
-        ...(Option.isNone(asked) ? {} : { models: modelsIn(asked.value[0]) }),
+        ...(Option.isNone(asked) ? {} : { models: modelsIn(asked.value) }),
       };
     }),
   };

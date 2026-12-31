@@ -12,8 +12,8 @@ import * as ErrorText from "@loft/utils/ErrorText";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { usedBy } from "./events.ts";
-import type { Counting } from "./events.ts";
+import { usedBy, rateFor } from "./events.ts";
+import type { Counting, Rate } from "./events.ts";
 import { isUnable, limitOf } from "./limits.ts";
 import type { Answered } from "./limits.ts";
 import { keptFor, retentionFor } from "./models/keptFor.ts";
@@ -79,7 +79,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
     return streamSimple(of, context, asking);
   };
   /** Those whose price is known, by their IDs. */
-  const priced = new Set<ModelId>();
+  const priced = new Map<ModelId, Rate>();
   /** How the last request was answered. It is still the last one when Pi writes down that it failed. */
   let answered: Answered | undefined;
   /** How the last answer failed, if it did. */
@@ -88,10 +88,10 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   let hasNext = false;
   /** What summaries took that nobody was told of yet. If the server stops before it is, that is not counted. */
   let summed: Record<string, Usage> = {};
-  const isPriced = (id: ModelId) => priced.has(id);
+  const pricing = (id: ModelId) => priced.get(id);
 
   const countSummary = (message: AssistantMessage) => {
-    summed = addUsed(summed, usedBy(message, isPriced).models);
+    summed = addUsed(summed, usedBy(message, pricing).models);
   };
 
   /** For how long the provider keeps what the model reads. */
@@ -151,7 +151,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
       failure = errorMessage;
     },
     counting: {
-      isPriced,
+      pricing,
       failing: (error) => {
         const limit = limitOf(error, answered);
         return {
@@ -173,7 +173,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
       if (answer.stopReason === "error" || answer.stopReason === "aborted") {
         return yield* failed(answer.errorMessage ?? "it stopped");
       }
-      return { text: textIn(answer.content), used: usedBy(answer, isPriced).models } satisfies Aside;
+      return { text: textIn(answer.content), used: usedBy(answer, pricing).models } satisfies Aside;
     }),
 
     /**
@@ -240,7 +240,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
       const found = yield* source.get({
         chosen,
         window,
-        options,
+        options: { ...options, speed: settings.speed },
         onAnswered: (response) => {
           answered = response && { ...response, at: clock.currentTimeMillisUnsafe() };
         },
@@ -255,10 +255,11 @@ export const makeModelBinding = Effect.fnUntraced(function* (
         aside.setProvider(found.provider);
         models.setProvider(steps.asking(found.provider));
       }
-      if (chosen.price === null) {
+      const rate = rateFor(chosen.price, settings.speed);
+      if (rate === undefined) {
         priced.delete(chosen.id);
       } else {
-        priced.add(chosen.id);
+        priced.set(chosen.id, rate);
       }
       return {
         model: { provider, modelId },
