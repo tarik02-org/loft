@@ -22,6 +22,13 @@ const url = Config.String("LOFT_TEST_DATABASE_URL")
     ),
   );
 
+/** The driver's actual error when a row is too large, on a connection with a small limit. */
+export const oversizedRowError = Effect.gen(function* () {
+  const server = yield* url;
+  const sql = yield* PgClient.make({ url: Redacted.make(server), maxMessageSize: 1024 });
+  return yield* Effect.flip(sql`SELECT repeat('x', 2048)`);
+}).pipe(Effect.scoped, Effect.provide(Reactivity.layer));
+
 const at = (server: string, name: string) => {
   const own = new URL(server);
   own.pathname = `/${name}`;

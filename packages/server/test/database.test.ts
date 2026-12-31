@@ -1,7 +1,6 @@
 // @module-tag database
-import * as PgProtocol from "@effect/sql-pg/PgProtocol";
 import * as Layer from "effect/Layer";
-import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import { DatabaseTest, oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -122,11 +121,7 @@ it.live("starts again after a conflict whose words are left out, and says none o
 
 it.live("tells an outage from what would fail again", () =>
   Effect.gen(function* () {
-    const parse = new SqlError.SqlError({
-      reason: new SqlError.ConnectionError({
-        cause: new PgProtocol.ParseError({ message: "Message length 27042680 exceeds maxMessageSize 16777216" }),
-      }),
-    });
+    const parse = yield* oversizedRowError;
     for (const how of ["alone", "together", "nested"] as const) {
       expect([how, yield* refusedStore(1, outage, how)]).toEqual([how, ["away", 1]]);
       expect([how, yield* refusedStore(1, syntax, how)]).toEqual([how, ["defect", 1]]);

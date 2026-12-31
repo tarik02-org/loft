@@ -1,5 +1,4 @@
 // @module-tag database
-import * as PgProtocol from "@effect/sql-pg/PgProtocol";
 import * as Layer from "effect/Layer";
 import { ModelId } from "@loft/domain/Model";
 import { EngineFailed } from "@loft/engine/Engine";
@@ -19,7 +18,7 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
+import { oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import { afterEach, describe, expect, layer } from "@effect/vitest";
 import { databaseNow, now } from "@loft/database/time";
 
@@ -607,11 +606,7 @@ layer(
     onServer(
       Effect.gen(function* () {
         failures = 4;
-        failureCause = new SqlError.SqlError({
-          reason: new SqlError.ConnectionError({
-            cause: new PgProtocol.ParseError({ message: "Message length 27042680 exceeds maxMessageSize 16777216" }),
-          }),
-        });
+        failureCause = yield* oversizedRowError;
         const id = yield* threadOn(SHAKY);
         expect((yield* (yield* Threads).get(id)).state).toBe("failed");
         expect(tagsOf(yield* itemsOf(id))).toEqual(["Failure"]);

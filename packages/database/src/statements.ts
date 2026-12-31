@@ -78,7 +78,7 @@ export const partOf =
     Effect.flatMap(InTransaction, (isIn): Effect.Effect<A | B, E | F, R | Q> => (isIn ? effect : whole(effect)));
 
 /** Large rows, such as Pi's history with images or long tool outputs, exceed `@effect/sql-pg`'s 16 MiB default. */
-export const postgresOptions = (url: Redacted.Redacted<string>) => ({ url, maxMessageSize: 256 * 1024 * 1024 });
+export const postgresOptions = (url: Redacted.Redacted) => ({ url, maxMessageSize: 256 * 1024 * 1024 });
 
 /** Whether what failed, or what made it fail, was that the database is away for now. */
 export function isOutage(error: unknown): boolean {
