@@ -53,6 +53,7 @@ const ModelOptionRow = later(() =>
 const TextOptionRow = later(() => import("#/components/plugins/TextOptionRow.tsx").then((part) => part.TextOptionRow));
 const PathField = later(() => import("#/components/folders/PathField.tsx").then((part) => part.PathField));
 const ThreadField = later(() => import("#/components/plugins/ThreadField.tsx").then((part) => part.ThreadField));
+const MayAskFor = later(() => import("#/components/permissions/MayAskFor.tsx").then((part) => part.MayAskFor));
 const loadWork = () => import("#/components/plugins/WorkFields.tsx");
 const MessageField = later(() => loadWork().then((part) => part.MessageField));
 const ProjectField = later(() => loadWork().then((part) => part.ProjectField));
@@ -63,6 +64,7 @@ const PARTS: DrawnByApp = {
   EnvironmentNotice,
   Level: EquipmentLevel,
   LoginCommand,
+  MayAskFor,
   MessageField,
   ModelOptionRow,
   NewEnvironmentOf,

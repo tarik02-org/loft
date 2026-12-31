@@ -108,6 +108,26 @@ it.effect("hears a direct chat, with the code of the link, and an album as one m
   }),
 );
 
+it.effect("tells a bot from a person, and from a group in whose name several people write", () =>
+  Effect.gen(function* () {
+    const { bot, server, telegram } = yield* desk;
+    const ci = { id: 503, is_bot: true, first_name: "Shop CI", username: "shop_ci_bot" };
+    const inName = { id: 1_087_968_824, is_bot: true, first_name: "Group", username: "GroupAnonymousBot" };
+    yield* telegram.happens(
+      messageOf(1, "Staging is down", { from: ci }),
+      messageOf(2, "Deploy it", { from: inName, sender_chat: FAMILY }),
+      messageOf(3, "Yes"),
+    );
+    yield* server.heard(3);
+    const [itself, shared, mira] = yield* Effect.forEach([ci, FAMILY, MIRA], ({ id }) => bot.who(String(id)));
+    expect(itself).toMatchObject({ kind: "bot", known: { id: "503", isBot: true } });
+    expect(itself?.known.isShared).toBeUndefined();
+    expect(shared).toMatchObject({ kind: "stranger", known: { isShared: true } });
+    expect(mira?.known).not.toHaveProperty("isBot");
+    expect(mira?.known).not.toHaveProperty("isShared");
+  }),
+);
+
 it.effect(
   "waits for the other parts of an album, which come one by one, and hears nothing of what it says itself",
   () =>

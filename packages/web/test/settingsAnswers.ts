@@ -504,6 +504,18 @@ export const known = [
       saidAt: TIME,
     },
   ]),
+  answered("requests.mayAsk", KEYS.mayAsk, [
+    {
+      id: "00000000-0000-4000-8000-000000000001",
+      words: "a deploy to staging of shop",
+      name: "Robin",
+      accounts: [{ service: "slack", place: "T0AC", id: "U8" }],
+      projectId: "w",
+      saidAt: TIME,
+      used: 3,
+      lastUsed: { at: TIME, threadId: "thread" },
+    },
+  ]),
   kept(KEYS.sessions, Schema.Array(Auth.Session), []),
   kept(KEYS.passkeys, Schema.Array(Auth.Passkey), [
     { id: "passkey", credential: "laptop", name: "Laptop", host: "loft.test", createdAt: TIME, usedAt: null },

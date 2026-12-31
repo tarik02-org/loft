@@ -120,33 +120,40 @@ const shown = (step: Step, index: number) => {
 /** Of each that waits for an answer. */
 const LONGEST_DETAILS = 1000;
 
-export const textFor = ({ action, category, about, doubt, steps, unanswered }: ToApprove): string =>
-  [
-    "What the agent is about to do:",
-    JsonText.of({
-      action: action.kind,
-      target: action.target,
-      ...(category === undefined ? {} : { kind: DOES[category] }),
-      ...(about === undefined ? {} : { about }),
-      ...(doubt === undefined ? {} : { doubt }),
-      details: action.detail,
-    }),
-    ...(unanswered.length === 0
-      ? []
-      : [
-          "Asked, and not answered yet:",
-          JsonText.of(
-            unanswered.map((one) => ({
-              action: one.action.kind,
-              target: one.action.target,
-              ...(one.about === undefined ? {} : { about: one.about }),
-              details: Excerpt.start(one.action.detail, LONGEST_DETAILS),
-            })),
-          ),
-        ]),
-    "What the person has said:",
-    JsonText.of(steps.map(shown)),
-  ].join("\n\n");
+/** What it is about, for whoever has it done. */
+export const aboutTo = ({
+  action,
+  category,
+  about,
+  doubt,
+  unanswered,
+}: Pick<ToApprove, "action" | "category" | "about" | "doubt" | "unanswered">): ReadonlyArray<string> => [
+  "What the agent is about to do:",
+  JsonText.of({
+    action: action.kind,
+    target: action.target,
+    ...(category === undefined ? {} : { kind: DOES[category] }),
+    ...(about === undefined ? {} : { about }),
+    ...(doubt === undefined ? {} : { doubt }),
+    details: action.detail,
+  }),
+  ...(unanswered.length === 0
+    ? []
+    : [
+        "Asked, and not answered yet:",
+        JsonText.of(
+          unanswered.map((one) => ({
+            action: one.action.kind,
+            target: one.action.target,
+            ...(one.about === undefined ? {} : { about: one.about }),
+            details: Excerpt.start(one.action.detail, LONGEST_DETAILS),
+          })),
+        ),
+      ]),
+];
+
+export const textFor = ({ steps, ...one }: ToApprove): string =>
+  [...aboutTo(one), "What the person has said:", JsonText.of(steps.map(shown))].join("\n\n");
 
 export const approvalOf = ({ decision, reason, by, risk }: typeof Decision.Type): Approval => {
   const said = reason.trim();

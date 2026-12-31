@@ -3,6 +3,7 @@ import { TokenId } from "@loft/domain/Auth";
 import { CredentialRef } from "@loft/domain/Credential";
 import { levelNamed } from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
+import { MayAskId } from "@loft/domain/MayAsk";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
@@ -10,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
 import type { Intended } from "../src/access/Access.ts";
+import { wentOn } from "../src/access/unanswered.ts";
 import { levelParty, REPORTED, withLimitOf } from "../src/history/Mark.ts";
 import type { Party } from "../src/history/Mark.ts";
 import { asking, comesTo, makeAccessHere, outcome } from "./support/kits/accessHere.ts";
@@ -259,6 +261,62 @@ it.effect("holds somebody who wrote in a service to what was said there, and not
     expect((yield* asking(here, id, RUN)).request.programs).toEqual(["Anna"]);
   }),
 );
+
+it.effect("has what the person lets somebody ask for take the place of a yes to their level, and of nothing else", () =>
+  Effect.gen(function* () {
+    const { here, projectId, id } = yield* harbour;
+    const anna: Party = {
+      id: TokenId.make("person:anna"),
+      name: "Anna",
+      person: {
+        who: { service: "quay", place: "harbour", id: "7", name: "Anna" },
+        limits: [inProjects("colleague", projectId)],
+      },
+    };
+    const asked = {
+      mayAskId: MayAskId.make("00000000-0000-4000-8000-000000000001"),
+      words: "tea",
+      name: "Anna",
+      message: { threadId: id, position: 1 },
+    };
+    const parts: Array<ReadonlyArray<string>> = [];
+    yield* here.letsOthers((one) => {
+      parts.push(one.parts.map(({ kind }) => kind));
+      return asked;
+    });
+    yield* here.isWrittenTo(id, anna);
+    expect(yield* comesTo(here, id, BOIL)).toBe("may");
+    expect((yield* here.requests.ofThread(id))[0]).toMatchObject({
+      programs: ["Anna"],
+      answer: { _tag: "Approved", approver: { name: "The judge", asked } },
+    });
+    expect(parts).toEqual([["tool.call"]]);
+    // It is for that once, and the level is as it was.
+    yield* here.letsOthers(() => undefined);
+    yield* asking(here, id, BOIL);
+
+    yield* here.letsOthers(() => asked);
+    const held = yield* here.thread(projectId, { isAtWork: true });
+    yield* here.isWrittenTo(held, anna);
+    yield* here.say({ _tag: "Project", projectId }, ofTool("kettle/boil", "always"));
+    yield* asking(here, held, BOIL);
+    yield* here.say({ _tag: "Project", projectId }, ofTool("kettle/boil", "never"));
+    expect(yield* comesTo(here, held, BOIL)).toContain("do not allow this");
+    yield* here.say({ _tag: "Project", projectId });
+    // The person has chosen to be asked in this one, whoever writes there.
+    const careful = yield* here.thread(projectId, { isAtWork: true });
+    yield* here.setLevel(levelNamed([], "ask"), careful);
+    yield* here.isWrittenTo(careful, anna);
+    yield* asking(here, careful, BOIL);
+  }),
+);
+
+it("tells an agent that works for others nothing of why the person is asked", () => {
+  const ask = { _tag: "Approval", action: { kind: "tool.call", target: "x", detail: "" } } as const;
+  const asked = { by: [], lines: [], steps: [], unsure: "you let him ask only for staging" };
+  expect(wentOn("x", { ask: { ...ask, asked } })).toContain("only for staging");
+  expect(wentOn("x", { ask: { ...ask, asked }, programs: ["Anna"] })).not.toContain("only for staging");
+});
 
 it.effect("has an agent end only what all began who have a hand in it now", () =>
   Effect.gen(function* () {

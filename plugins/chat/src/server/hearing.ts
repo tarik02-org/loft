@@ -19,7 +19,7 @@ const WRONG = "This is not the code that Loft shows.";
 
 interface HearingOptions {
   readonly linking: Linking;
-  readonly deciding: Pick<Deciding, "decide">;
+  readonly deciding: Pick<Deciding, "decide" | "remember">;
   /** Says that an account was linked. */
   readonly linked: Effect.Effect<void>;
   /** Has what was kept given to threads. */
@@ -32,7 +32,7 @@ interface HearingOptions {
 export const makeHearing = Effect.fn("makeHearing")(function* ({
   linking,
   linked,
-  deciding: { decide },
+  deciding: { decide, remember },
   stir,
   bundled,
 }: HearingOptions) {
@@ -43,12 +43,16 @@ export const makeHearing = Effect.fn("makeHearing")(function* ({
 
   const created = Effect.fnUntraced(function* (connection: ChatConnection, event: ChatEvent.MessageCreated) {
     const { author, thread } = event.message;
-    // An app may write in somebody's name, also in the owner's: then it is a bot all the same.
-    if (author.isBot || author.isSelf) {
+    if (author.isSelf) {
+      return;
+    }
+    // An app may write in somebody's name, also in the owner's: then it is a bot all the same, and none that is known.
+    const isBot = author.isBot && (yield* connection.who(author.id)).known.isBot === true;
+    if (author.isBot && !isBot) {
       return;
     }
     // In a channel there are others, whatever the service calls it.
-    if (event.kind !== "channel" && (yield* connection.aloneWith(thread)) === author.id) {
+    if (!isBot && event.kind !== "channel" && (yield* connection.aloneWith(thread)) === author.id) {
       const tried = yield* linking.tryCode(connection, event);
       if (tried !== "none") {
         yield* tried === "linked" ? linked : Effect.void;
@@ -62,11 +66,12 @@ export const makeHearing = Effect.fn("makeHearing")(function* ({
     }
     const owner = yield* ask(store.owners.of(connection.id));
     // Without them nobody could be asked for leave, so nobody is answered.
-    if (owner === undefined) {
+    if (owner === undefined || (isBot && owner.userId === author.id)) {
       return;
     }
     const place = ChatThread.toString(thread);
-    const { isOwner, isDirect, channel, settled } = yield* decide(connection, event, owner);
+    const decided = yield* decide(connection, event, owner);
+    const { isOwner, isDirect, channel, settled } = decided;
     if (connection.groups !== undefined && !isDirect && settled.listensTo.from._tag !== "Place") {
       return;
     }
@@ -85,6 +90,10 @@ export const makeHearing = Effect.fn("makeHearing")(function* ({
     if (typeof hears === "object" && isOfAll) {
       yield* ask(store.bundles.add(connection.id, ChatThread.toString(channel), event.message, hears.minutes));
       return yield* bundled;
+    }
+    // Bots that nobody has let in write all the time. The owner finds them where the rules are.
+    if (isBot && settled.may.value === "nothing") {
+      return yield* isAddressed ? remember(connection, decided) : Effect.void;
     }
     // Of somebody who may have nothing done, the owner hears if they spoke to the bot itself.
     if (settled.may.value === "nothing" ? isAddressed : isAsked || goesOn) {

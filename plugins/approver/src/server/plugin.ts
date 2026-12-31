@@ -5,9 +5,10 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Effect from "effect/Effect";
 
 import { DESCRIPTION, ID, NAME, TASK } from "../Approver.ts";
+import { approvalForOthers, DecisionForOthers, INSTRUCTIONS_FOR_OTHERS, textForOthers } from "./others.ts";
 import { approvalOf, Decision, instructionsFor, textFor } from "./wording.ts";
 
-const ASK: Approval = { _tag: "Ask" };
+const ASK = { _tag: "Ask" } as const satisfies Approval;
 
 /** Has the small model look whether the person has asked for something already. */
 export const approverPlugin = ServerPlugin.make({
@@ -30,6 +31,22 @@ export const approverPlugin = ServerPlugin.make({
           Effect.map(({ answer }) => approvalOf(answer)),
           Effect.catch((error) =>
             Effect.as(Effect.logInfo("The small model did not say whether something is allowed", { error }), ASK),
+          ),
+        );
+      }),
+      decideForOthers: Effect.fn("Approver.decideForOthers")(function* (one) {
+        const of = { threadId: one.threadId };
+        if ((yield* models.small(of, TASK)) === undefined) {
+          return ASK;
+        }
+        const asking = { of, task: TASK, instructions: INSTRUCTIONS_FOR_OTHERS, text: textForOthers(one) };
+        return yield* models.askFor(DecisionForOthers, asking).pipe(
+          Effect.map(({ answer }) => approvalForOthers(answer)),
+          Effect.catch((error) =>
+            Effect.as(
+              Effect.logInfo("The small model did not say whether somebody may have something done", { error }),
+              ASK,
+            ),
           ),
         );
       }),

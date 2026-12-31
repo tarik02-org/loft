@@ -133,10 +133,13 @@ export const makeBot = Effect.fn("makeBot")(function* (bot: StoredBot) {
   const who = Effect.fnUntraced(function* (userId: string) {
     const raw = rawOf((yield* messages.lastBy(userId))?.raw);
     const { handle, name } = raw === undefined ? { name: undefined } : { handle: undefined, ...writerOf(raw) };
+    // The ID of a group or a channel, in whose name several people may write.
+    const isShared = userId.startsWith("-");
+    const isBot = !isShared && raw?.from?.is_bot === true;
     // Nobody belongs to Telegram more than others, and a name there proves nothing.
     const person: ChatPerson = {
-      known: knownOf(userId, { handle, name }),
-      kind: "stranger",
+      known: { ...knownOf(userId, { handle, name }, isBot ? true : undefined), ...(isShared ? { isShared } : {}) },
+      kind: isBot ? "bot" : "stranger",
     };
     return person;
   });

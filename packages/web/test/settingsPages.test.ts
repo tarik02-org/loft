@@ -420,7 +420,7 @@ it("has levels and policies beside what was allowed by hand, and nothing of them
   const html = drawnOf("permissions");
   const places = all(html, /data-setting="([^"]*)"/g);
   expect(places.join()).toBe(
-    "part:unanswered,part:level,read,ask,colleague,work,full,part:policies,basics,part:byHand,approval",
+    "part:unanswered,part:level,read,ask,colleague,work,full,part:policies,basics,part:byHand,approval,part:mayAsk,00000000-0000-4000-8000-000000000001",
   );
   expect(settings.pageFor(settings.all, "approvals", undefined).row).toBe("part:byHand");
   for (const gone of ["part:level", "part:usage"]) {

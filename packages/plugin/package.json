@@ -64,6 +64,7 @@
     "./kit/About": "./src/kit/About.ts",
     "./kit/EnvironmentNotice": "./src/kit/EnvironmentNotice.ts",
     "./kit/Level": "./src/kit/Level.ts",
+    "./kit/MayAskFor": "./src/kit/MayAskFor.ts",
     "./kit/ListSearch": "./src/kit/ListSearch.tsx",
     "./kit/LoginCommand": "./src/kit/LoginCommand.ts",
     "./kit/NewEnvironmentOf": "./src/kit/NewEnvironmentOf.ts",

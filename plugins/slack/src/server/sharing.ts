@@ -40,6 +40,10 @@ const fileOf = (fields: Fields): ChatMessage["attachments"] => {
 
 export const isShare = (attachment: Fields): boolean => attachment["is_share"] === true;
 
+/** Whether it is from elsewhere: a message that was shared, or what Slack unfolds of a link. */
+export const isFromElsewhere = (attachment: Fields): boolean =>
+  isShare(attachment) || textIn(attachment, "from_url") !== undefined;
+
 /**
  * The message that somebody has shared with their own. A link that Slack unfolds by itself looks the same but for
  * `is_share`, and is none: whoever wrote it has only named a place.

@@ -206,6 +206,9 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
       const { shows } = yield* needed(thread, name);
       return shows === undefined ? ({} satisfies Shown) : yield* shows(input, yield* nextCall).pipe(by(thread));
     }),
+    /** Whether the person may let others ask for it. */
+    isForOthers: (thread: Thread, name: string) =>
+      Effect.map(needed(thread, name), ({ asks }) => asks?.mayBeForOthers === true),
     /** What such a call says itself that it is about to do. The person is asked about it as they want it. */
     intended: Effect.fnUntraced(function* (thread: Thread, name: string, input: object = {}, isForOutside = false) {
       const { asks } = yield* needed(thread, name);

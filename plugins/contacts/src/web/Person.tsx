@@ -2,6 +2,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useBringThreads, useThreads, useZones } from "@loft/plugin/client/known";
 import { About } from "@loft/plugin/kit/About";
+import { MayAskFor } from "@loft/plugin/kit/MayAskFor";
 import { useGoTo } from "@loft/plugin/client/GoTo";
 import { useStart } from "@loft/plugin/client/start";
 import { Badge } from "@loft/ui/badge";
@@ -54,6 +55,16 @@ export function Person({ contactId, onBecome }: PersonProps) {
     <div className="grid gap-6">
       <Who key={contact.id} contact={contact} name={name} />
       <Handles contact={contact} name={name} onBecome={onBecome} />
+      {!contact.isMe && contact.handles.length > 0 && (
+        <MayAskFor
+          name={name}
+          isBot={contact.isBot}
+          accounts={contact.handles.map((handle) => ({
+            who: handle.who,
+            label: `${textOf(handle)}, ${whereOf(handle)}`,
+          }))}
+        />
+      )}
       <Proposals contactId={contact.id} />
       <Known contact={contact} />
       <Threads cameUp={contact.cameUp} />

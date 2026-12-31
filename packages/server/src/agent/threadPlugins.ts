@@ -67,6 +67,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* ({
       shows: shows && ((said) => Effect.provideService(shows(said, { callId: call.callId }), Caller, caller)),
       asks: asks && {
         kind: asks.action.kind,
+        mayBeForOthers: asks.mayBeForOthers,
         of: (said, isForOutside) =>
           Effect.provideService(asks.of(said, { callId: call.callId, isForOutside }), Caller, caller),
       },

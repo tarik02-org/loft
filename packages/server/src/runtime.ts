@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import { AccessLive } from "./access/AccessLive.ts";
 import { AllowOffersLive } from "./access/AllowOffersLive.ts";
 import { ApprovingLive } from "./access/ApprovingLive.ts";
+import { MayAsksLive } from "./access/MayAsksLive.ts";
 import { AgentsLive } from "./agent/AgentsLive.ts";
 import { SaidByHandLive } from "./access/SaidByHandLive.ts";
 import { AttachmentsLive } from "./files/AttachmentsLive.ts";
@@ -240,7 +241,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
       ),
     ),
     Layer.provideMerge(Layer.provideMerge(Layer.merge(ApprovingLive, HeardAnswersLive), RequestsLive)),
-    Layer.provideMerge(SaidByHandLive),
+    Layer.provideMerge(Layer.merge(MayAsksLive, SaidByHandLive)),
     Layer.provideMerge(
       Layer.provideMerge(
         PutAwayLive,

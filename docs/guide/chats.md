@@ -59,6 +59,10 @@ Once your account is linked, **Rules…** in the menu of the connection changes 
 
 A chat with one thread keeps it, whoever writes. A rule for a person that sends them elsewhere only counts where each mention gets a new thread. If a person and a channel have different levels, the lower one counts. You can also ask an agent to change what it reads, where that goes, where it may write first, and where reports go: "in this channel, only answer when you're mentioned". You confirm it.
 
+To let somebody ask for one certain thing that you would otherwise be asked about, such as a deploy to staging, see [Let others ask for something](permissions.md#let-others-ask-for-something).
+
+**Bots** get nothing until a rule for that bot gives it a level. After five messages from bots in a row within an hour, Loft stops answering them in that channel, so that two bots don't answer each other without end. You're told, and it goes on once a person writes there or some time has passed.
+
 In a Telegram group, the bot stays silent until you've said whether it listens to only you or everyone there. A group is one conversation with one agent, or one for each topic if it has topics. Choose **New thread per mention** in the rules if you'd rather have an agent of its own for each.
 
 If you settle the thread of such a group, the next message there opens it again, and the agent still knows everything. The same goes for your direct chat and for a channel read in batches. If you want to start over, choose another thread under **Sends to**, or delete the old one.

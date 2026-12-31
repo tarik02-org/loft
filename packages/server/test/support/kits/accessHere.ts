@@ -30,6 +30,7 @@ import type { Intended, KeyWanted } from "../../../src/access/Access.ts";
 import { AccessLive } from "../../../src/access/AccessLive.ts";
 import { CallMark } from "../../../src/access/callMark.ts";
 import { Approving } from "../../../src/access/Approving.ts";
+import type { AskedForOthers, ByOthers } from "../../../src/access/Approving.ts";
 import { requestStoreTest } from "../../../src/access/RequestStoreTest.ts";
 import { Requests } from "../../../src/access/Requests.ts";
 import { makeRequests } from "../../../src/access/RequestsLive.ts";
@@ -61,6 +62,8 @@ type Topic = "policies" | "requests" | "settings";
 export const MARK = "the same";
 type Judge = (one: Parameters<Approving["Service"]["decide"]>[0]) => Approval | undefined;
 
+type LetOthers = (one: AskedForOthers) => ByOthers | undefined;
+const lettingNobody: LetOthers = () => undefined;
 const nobodyJudges: Judge = () => undefined;
 
 /**
@@ -91,6 +94,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
 
   let unanswered: Unanswered = "goOn";
   let approver: Judge = nobodyJudges;
+  let letOthers: LetOthers = lettingNobody;
   let whileJudging: Effect.Effect<void> = Effect.void;
 
   const whereIs = (id: ThreadId) => Effect.orDie(Effect.fromNullishOr(work.threads.get(id)));
@@ -186,6 +190,11 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
               : { name: "The judge", approval, by: undefined, standing: undefined };
           }),
         ),
+      decideForOthers: (one) =>
+        Effect.sync(() => {
+          const asked = letOthers(one);
+          return asked && { name: "The judge", approval: { _tag: "Allow", reason: "", by: 0, leaves: [0] }, asked };
+        }),
       titleOf: () => undefined,
     }),
     Layer.succeed(GivenStore, given),
@@ -227,6 +236,11 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     judgedBy: (judge: Judge) =>
       Effect.sync(() => {
         approver = judge;
+      }),
+    /** Has this say what others may have done. */
+    letsOthers: (lets: typeof letOthers) =>
+      Effect.sync(() => {
+        letOthers = lets;
       }),
     /** What happens as that one thinks, each time. */
     whileJudging: (happens: Effect.Effect<void>) =>

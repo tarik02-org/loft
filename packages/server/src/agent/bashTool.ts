@@ -118,7 +118,10 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       const asked =
         Object.keys(credentials).length === 0 || isBegun
           ? NOTHING_GIVEN
-          : yield* give(call.callId, credentials, { detail: `At ${place.name}: ${commandIn(command, shell)}`, place });
+          : yield* give(call.callId, credentials, {
+              detail: `At ${place.name}${cwd === undefined ? "" : `, in ${cwd}`}: ${commandIn(command, shell)}`,
+              place,
+            });
       const commits =
         isBegun || !place.gives.includes("environment")
           ? undefined

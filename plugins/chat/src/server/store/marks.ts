@@ -1,5 +1,5 @@
 import { rows, uuid } from "@loft/database/Store";
-import { now } from "@loft/database/time";
+import { now, timeOf } from "@loft/database/time";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -120,6 +120,19 @@ export const makeMarks = Effect.gen(function* () {
         sql`
           SELECT 1 FROM plugin_chat.marks m JOIN plugin_chat.ties t ON t.id = m.tie_id
           WHERE t.connection_id = ${id} AND t.place = ANY(${places}::text[]) AND m.author_id = ${userId} LIMIT 1
+        `,
+        (found) => found.length > 0,
+      ),
+    /** Whether the last so many that somebody has said to an agent in a channel are all of bots, and since then. */
+    areOfBots: (id: ConnectionId, channel: string, most: number, since: number) =>
+      Effect.map(
+        sql`
+          SELECT 1 FROM (
+            SELECT h.asker #>> '{who,isBot}' AS is_bot FROM plugin_chat.marks m JOIN plugin_chat.ties t ON t.id = m.tie_id
+            JOIN plugin_chat.messages h ON h.id = m.heard_id
+            WHERE t.connection_id = ${id} AND coalesce(t.channel, t.place) = ${channel} AND m.made_at > ${timeOf(since)}
+            ORDER BY m.id DESC LIMIT ${most}
+          ) last WHERE last.is_bot = 'true' HAVING count(*) = ${most}
         `,
         (found) => found.length > 0,
       ),
