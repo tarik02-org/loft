@@ -13,9 +13,6 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
-env:
-  VITEST_FS_MODULE_CACHE_PATH: /tmp/vitest
-
 jobs:
   lint:
     runs-on: ubuntu-26.04-arm
@@ -61,30 +58,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-tests
         with:
-          tools: node npm:pnpm sops
-
-      - uses: ./.github/actions/programs
-
-      - name: Keep compiled modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VITEST_FS_MODULE_CACHE_PATH }}
-          key: vitest-test-${{ matrix.shard }}-${{ github.sha }}
-          restore-keys: vitest-test-${{ matrix.shard }}-
+          part: test-${{ matrix.shard }}
 
       - name: Test
         run: pnpm test --shard=${{ matrix.shard }}/6
 
   database:
-    name: database (${{ matrix.shard }}/4)
+    name: database (${{ matrix.shard }}/6)
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       postgres:
@@ -101,24 +89,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-tests
         with:
-          tools: node npm:pnpm sops github:anomalyco/opencode http:antigravity
-
-      - uses: ./.github/actions/programs
-
-      - name: Get Claude Agent
-        run: pnpm install-claude
-
-      - name: Keep compiled modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VITEST_FS_MODULE_CACHE_PATH }}
-          key: vitest-database-${{ matrix.shard }}-${{ github.sha }}
-          restore-keys: vitest-database-${{ matrix.shard }}-
+          part: database-${{ matrix.shard }}
 
       - name: Test
-        run: pnpm test:database --shard=${{ matrix.shard }}/4
+        run: pnpm test:database --shard=${{ matrix.shard }}/6 --maxWorkers=6
 
   bundle:
     runs-on: ubuntu-26.04-arm

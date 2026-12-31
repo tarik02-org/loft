@@ -72,8 +72,12 @@ jobs:
         with:
           packages: --ignore-scripts --filter @loft/server
 
-      - uses: ./.github/actions/programs
+      # As for the other tests.
+      - name: Install and allow the sandbox
         if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -qq --no-install-recommends bubblewrap
+          sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Keep what is compiled
         uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
