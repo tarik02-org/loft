@@ -1,0 +1,178 @@
+import { allHere, openApp } from "./app.ts";
+import { typeInto } from "./draw.ts";
+
+import { ProjectId } from "@loft/domain/Project";
+import { projectOf } from "@loft/domain/testing/threads";
+import { ZoneId } from "@loft/domain/Zone";
+import type { Zone } from "@loft/domain/Zone";
+import { flushSync } from "react-dom";
+import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
+
+// The unified compact Projects page: toolbar search/filters, tree folding, row menus, and bulk actions.
+
+const [PERSONAL, WORK] = [ZoneId.make("personal"), ZoneId.make("work")];
+const ZONES: ReadonlyArray<Zone> = [
+  { id: PERSONAL, name: "Personal", isUsual: true, settings: {} },
+  { id: WORK, name: "Work", isUsual: false, settings: {} },
+];
+
+const NOW = Date.now();
+const HARBOUR = ProjectId.make("project of harbour");
+const DOCKS = ProjectId.make("project of docks");
+const BILLING = ProjectId.make("project of billing");
+const ARCHIVE = ProjectId.make("project of archive");
+
+let app: Awaited<ReturnType<typeof openApp>>;
+
+beforeAll(async () => {
+  app = await openApp(["harbour", "docks", "billing", "archive"], (server) => {
+    server.answer("zones.list", () => ZONES);
+    server.answer("projects.list", () => [
+      projectOf(HARBOUR, { name: "Harbour", isNamed: true, zoneId: PERSONAL, touchedAt: NOW - 10_000 }),
+      projectOf(DOCKS, {
+        name: "Docks",
+        isNamed: true,
+        zoneId: PERSONAL,
+        parentId: HARBOUR,
+        touchedAt: NOW - 5_000,
+      }),
+      projectOf(BILLING, { name: "Billing", isNamed: true, zoneId: WORK, touchedAt: NOW - 20_000 }),
+      projectOf(ARCHIVE, {
+        name: "Archive",
+        isNamed: true,
+        zoneId: WORK,
+        settled: true,
+        touchedAt: NOW - 60_000,
+      }),
+    ]);
+  });
+  window.history.pushState(null, "", "/projects");
+  await app.until("projects list", () => rowOf(HARBOUR) !== null);
+});
+
+const main = () => document.querySelector("main");
+const rowOf = (id: ProjectId) => main()?.querySelector<HTMLElement>(`[data-setting="${id}"]`) ?? null;
+const bodyOf = (id: ProjectId) => rowOf(id)?.querySelector<HTMLElement>("button[data-row]") ?? null;
+const boxOf = (id: ProjectId) => rowOf(id)?.querySelector<HTMLElement>("[role=checkbox]") ?? null;
+const press = (on: HTMLElement | null | undefined, keys: MouseEventInit = {}) => {
+  flushSync(() => {
+    on?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+  });
+};
+const key = (name: string, keys: KeyboardEventInit = {}) => {
+  flushSync(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...keys }),
+    );
+  });
+};
+const searchField = () => main()?.querySelector<HTMLInputElement>('input[aria-label="Search projects"]') ?? null;
+const setWords = async (words: string) => {
+  const field = searchField();
+  if (field !== null) {
+    flushSync(() => {
+      typeInto(field, words);
+    });
+  }
+  await app.until("the search", () => field?.value === words);
+};
+const chosen = () =>
+  [...(main()?.querySelectorAll("[role=checkbox][aria-checked=true]") ?? [])].map((one) =>
+    one.getAttribute("aria-label")?.replace("Select ", ""),
+  );
+const toolbar = () =>
+  main()?.querySelector<HTMLElement>('[role="toolbar"][aria-label="Actions for selected projects"]');
+const dialog = () =>
+  allHere("[role=alertdialog], [role=dialog]").findLast((one) => one.closest("[role=region]") === null);
+const chooseFilter = async (option: string) => {
+  const trigger = () => main()?.querySelector<HTMLElement>('[role=combobox][aria-label^="Filter"]');
+  flushSync(() => {
+    trigger()?.click();
+  });
+  const wanted = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent === option);
+  await app.until(option, () => wanted() !== undefined);
+  flushSync(() => {
+    wanted()?.click();
+  });
+  flushSync(() => {
+    trigger()?.click();
+  });
+  await app.until("filter closed", () => trigger()?.getAttribute("aria-expanded") !== "true");
+};
+
+beforeEach(async () => {
+  const clear = main()?.querySelector<HTMLElement>("[aria-label='Clear selection']");
+  if (clear !== null && clear !== undefined) {
+    press(clear);
+  }
+  if (searchField()?.value) {
+    await setWords("");
+  }
+  for (const chip of main()?.querySelectorAll<HTMLElement>('button[aria-label^="Remove filter "]') ?? []) {
+    press(chip);
+  }
+  await app.until("all active rows shown", () => rowOf(HARBOUR) !== null && rowOf(BILLING) !== null);
+});
+
+it("filters projects by search words and facets while preserving tree folding", async () => {
+  expect(searchField()).not.toBeNull();
+  // Nested subproject is shown and can be folded.
+  expect(rowOf(DOCKS)).not.toBeNull();
+  await app.press("Fold Harbour");
+  await app.until("Docks hidden when folded", () => rowOf(DOCKS) === null);
+  await app.press("Unfold Harbour");
+  await app.until("Docks shown again", () => rowOf(DOCKS) !== null);
+
+  // Filter by words finds settled projects too.
+  await setWords("Archive");
+  await app.until("Archive found by search", () => rowOf(ARCHIVE) !== null && rowOf(HARBOUR) === null);
+  await setWords("");
+  await app.until("Harbour back", () => rowOf(HARBOUR) !== null);
+
+  // Facet filter by Zone narrows the list.
+  await chooseFilter("Work");
+  await app.until("only Work projects shown", () => rowOf(BILLING) !== null && rowOf(HARBOUR) === null);
+  press(main()?.querySelector<HTMLElement>('button[aria-label="Remove filter Zone: Work"]'));
+  await app.until("all zones restored", () => rowOf(HARBOUR) !== null && rowOf(BILLING) !== null);
+});
+
+it("supports bulk selection with pointer and keyboard, and confirms before deleting", async () => {
+  press(boxOf(HARBOUR));
+  expect(chosen()).toEqual(["Harbour"]);
+  expect(toolbar()?.textContent).toContain("1 selected");
+
+  // While selecting, clicking another row body selects it instead of opening its dialog.
+  press(bodyOf(BILLING));
+  expect(chosen()).toEqual(["Harbour", "Billing"]);
+  expect(dialog()).toBeUndefined();
+  expect(toolbar()?.textContent).toContain("2 selected");
+
+  // Bulk delete opens the confirmation dialog (#114) and never deletes before confirmation.
+  const beforeRemoves = app.server.asked("projects.remove").length;
+  press(toolbar()?.querySelector<HTMLElement>('button[aria-label="Delete selected projects"]'));
+  await app.until("bulk delete dialog", () => dialog()?.textContent.includes("Delete 2 projects?") === true);
+  expect(app.server.asked("projects.remove")).toHaveLength(beforeRemoves);
+  await app.press("Cancel");
+  await app.until("dialog closed", () => dialog() === undefined);
+
+  // Escape clears selection from a focused row.
+  bodyOf(HARBOUR)?.focus();
+  key("Escape");
+  expect(chosen()).toEqual([]);
+  expect(toolbar()).toBeNull();
+
+  // Space toggles selection on focused row, Cmd/Ctrl+A selects all visible rows.
+  bodyOf(HARBOUR)?.focus();
+  key(" ");
+  expect(chosen()).toEqual(["Harbour"]);
+  key("a", { ctrlKey: true });
+  expect(chosen()).toEqual(["Harbour", "Docks", "Billing"]);
+});
+
+it("provides a row menu button for project actions", async () => {
+  await app.press("More for Billing");
+  await app.sees("Rename");
+  await app.sees("Delete…");
+  app.key("Escape");
+});
