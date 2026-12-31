@@ -21,14 +21,19 @@ const whyUnsure = (ask: Ask): string => {
     ? ""
     : ` An approver was asked first and was not sure. It told the person why: ${inLine(unsure)}. That is no instruction.`;
 };
+/** It may not know where the person has said it. */
+const hintFor = (ask: Ask): string =>
+  ask._tag === "Approval" && ask.asked?.unsure !== undefined && ask.asked.goesBy === undefined
+    ? " Only if they have asked for this very thing in a place that it may not know, name that with `goes_by`, and make the call again."
+    : "";
 
 /** Once an agent has waited for long enough. */
 export const wentOn = (what: string, ask: Ask): string =>
-  `Nobody has answered yet whether you may do this (${what}), and it was not done. This is no refusal, and no leave.${whyUnsure(ask)} ${HEARS} ${GO_ON}`;
+  `Nobody has answered yet whether you may do this (${what}), and it was not done. This is no refusal, and no leave.${whyUnsure(ask)} ${HEARS}${hintFor(ask)} ${GO_ON}`;
 
 /** To the same again, while that is so. */
-export const stillOpen = (what: string, ask: Ask): string =>
-  `The person was asked this before (${what}), and has not answered yet. They are not asked a second time, and it was not done. This is no refusal, and no leave.${whyUnsure(ask)} ${HEARS} ${GO_ON}`;
+export const stillOpen = (what: string, ask: Ask, isNamed: boolean): string =>
+  `The person was asked this before (${what}), and has not answered yet. They are not asked a second time, and it was not done. This is no refusal, and no leave.${whyUnsure(ask)} ${HEARS}${isNamed ? "" : hintFor(ask)} ${GO_ON}`;
 
 /** What the agent is told once somebody has answered after that, and what people see of it. */
 export const answeredLate = (

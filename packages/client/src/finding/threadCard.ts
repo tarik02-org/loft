@@ -95,7 +95,8 @@ export function answerableIn({ ask: of, programs }: Pick<Request, "ask" | "progr
     folders !== undefined ||
     letter !== undefined ||
     doubt !== undefined ||
-    asked?.unsure !== undefined;
+    asked?.unsure !== undefined ||
+    asked?.goesBy !== undefined;
   const all = `${about ?? ""}\n${action.detail}`;
   // A sign that nobody sees is spelled out in the thread.
   const isWhole =

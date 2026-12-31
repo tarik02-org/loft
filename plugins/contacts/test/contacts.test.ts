@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
 import { linkOf } from "../src/Contact.ts";
+import { whoIsIn } from "../src/server/whoIs.ts";
 import { at, idsIn, linkTo, makeContactHost } from "./contactHost.ts";
 
 const saved = (more: { readonly name?: string; readonly note?: string; readonly isBotSaid?: boolean } = {}) => ({
@@ -239,4 +240,25 @@ it.effect(
       expect((yield* lineOf("m3")).id).not.toBe(joined.id);
       expect((yield* lineOf("m1")).id).not.toBe((yield* lineOf("m2")).id);
     }),
+);
+
+it.effect("says who an account is by its ID alone, with the note of the person", () =>
+  Effect.gen(function* () {
+    const { zone, threadIn, meet, lineOf, contacts } = yield* makeContactHost;
+    const office = yield* threadIn(yield* zone);
+    const anna = at("7", { handle: "anna", name: "Anna Kovalenko" });
+    yield* meet(office.id, { how: "wrote", who: anna });
+    yield* contacts.save({
+      contactId: (yield* lineOf("7")).id,
+      ...saved({ name: "Anna", note: "Leads the tide worker." }),
+    });
+    const { of } = whoIsIn(contacts);
+    const { projectId } = office;
+    expect(yield* of({ who: at("7", { name: "Somebody else" }), projectId })).toEqual({
+      name: "Anna",
+      note: "Leads the tide worker.",
+      isBot: false,
+    });
+    expect(yield* of({ who: at("8", { handle: "anna", name: "Anna Kovalenko" }), projectId })).toBeUndefined();
+  }),
 );

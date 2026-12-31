@@ -26,7 +26,7 @@ import { CheckIcon, StampIcon, XIcon } from "lucide-react";
 import { Fragment, useContext } from "react";
 import type { ReactNode } from "react";
 
-import { ActionWords, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
+import { ActionWords, GoesByFacts, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
 import { Words } from "#/components/requests/Words.tsx";
 import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
@@ -227,6 +227,7 @@ function Approval({ of: { id, answer }, ask }: { readonly of: Leave; readonly as
       {doubt !== undefined && <Note tone="warning">{showHidden(doubt)}</Note>}
       {key !== undefined && <KeyFacts of={key} />}
       {signUp !== undefined && <SignUpFacts of={signUp} keptAs={given?.keptAs ?? signUp.keptAs} />}
+      <GoesByFacts ask={ask} />
     </>
   );
 }

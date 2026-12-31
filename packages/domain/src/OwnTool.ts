@@ -25,6 +25,7 @@ export const OwnTool = Schema.Literals([
   "finish",
   "folder",
   "generate_image",
+  "goes_by",
   "left_call",
   "list_credentials",
   "list_events",

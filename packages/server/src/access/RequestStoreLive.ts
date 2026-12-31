@@ -83,7 +83,8 @@ export const makeRequestStore = Effect.fn("makeRequestStore")(function* () {
 
   const at = ({ threadId, callId, key }: RequestPlace) =>
     sql`thread_id = ${threadId} AND call_id = ${callId} AND key = ${key}`;
-  const plain = (ask: Statement.Fragment) => sql`${ask} #- '{asked,unsure}' #- '{asked,risk}' #- '{asked,isAnother}'`;
+  const plain = (ask: Statement.Fragment) =>
+    sql`${ask} #- '{asked,unsure}' #- '{asked,risk}' #- '{asked,isAnother}' #- '{asked,goesBy}'`;
   const asksThis = (json: string) => sql`${plain(sql`ask`)} = ${plain(sql`${json}::text::jsonb`)}`;
   const isQuestions = sql`ask->>'_tag' = 'Questions'`;
   const conditionOf = (which: Unwanted) => {

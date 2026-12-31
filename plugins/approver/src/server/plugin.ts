@@ -19,7 +19,10 @@ export const approverPlugin = ServerPlugin.make({
       title: "Small model",
       decide: Effect.fn("Approver.decide")(function* (one) {
         const of = { threadId: one.threadId };
-        if (one.steps.every((step) => "passedOn" in step) || (yield* models.small(of, TASK)) === undefined) {
+        if (
+          !one.steps.some(({ _tag }) => _tag === "Said" || _tag === "Standing") ||
+          (yield* models.small(of, TASK)) === undefined
+        ) {
           return ASK;
         }
         const asking = { of, task: TASK, instructions: instructionsFor(one), text: textFor(one) };

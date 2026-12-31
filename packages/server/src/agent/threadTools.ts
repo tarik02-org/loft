@@ -20,6 +20,7 @@ import { makeChangeTool } from "./changeEnvironmentTool.ts";
 import { makeCreateTool } from "./createEnvironmentTool.ts";
 import { makeDocsTool } from "./docsTool.ts";
 import { makeFileTools } from "./copyTools.ts";
+import { makeGoesBy } from "./goesByTool.ts";
 import { makeHandingOn } from "./handingOn.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLookTool } from "./lookTool.ts";
@@ -123,6 +124,7 @@ const SOURCES = [
     }),
   ),
   alone("main", ({ thread }) => Effect.flatMap(Subagents, (subagents) => makeStopThread(thread, subagents))),
+  alone("all", ({ thread }) => makeGoesBy(thread)),
   alone("all", ({ thread }) => makeTellThread(thread)),
   source("starter", ({ thread }) =>
     Effect.gen(function* () {
