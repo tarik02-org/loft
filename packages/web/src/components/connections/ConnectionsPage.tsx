@@ -46,6 +46,9 @@ export function ConnectionsPage({ section, bot }: Destination) {
   const { row, place, settings } = useSearch({ from: "__root__" });
   const { contributed } = usePlugins();
   const zones = useZones();
+  const isPhone = useIsPhone();
+  const overview =
+    section === "overview" || (!isPhone && section === undefined && bot === undefined && row === undefined);
   const chosen = useChosenPlace(place);
   const page = connectionPages(contributed).find((one) => one.name === section);
   const canChoose = page === undefined ? zones.length > 1 : hasPlaces(page, zones.length);
@@ -53,7 +56,7 @@ export function ConnectionsPage({ section, bot }: Destination) {
   return (
     <PlaceContext value={zone}>
       <ZoneHereContext value={zone}>
-        <KnownConnections services={allServices(contributed)} isLookedAt>
+        <KnownConnections services={allServices(contributed)} isLookedAt={overview}>
           {(known) => (
             <Workspace
               known={known}
@@ -307,19 +310,6 @@ interface OverviewProps {
 function Overview({ items, known, onOpen }: OverviewProps) {
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Chosen>();
-  if (items.length === 0) {
-    return (
-      <>
-        <Choices title="Connect a service" known={known} onChoose={setChosen} />
-        <Adding
-          chosen={chosen}
-          onClose={() => {
-            setChosen(undefined);
-          }}
-        />
-      </>
-    );
-  }
   const words = SearchWords.of(query);
   const found =
     words.length === 0
@@ -347,15 +337,27 @@ function Overview({ items, known, onOpen }: OverviewProps) {
     );
   return (
     <>
-      <ListFilter label="Filter connections" value={query} onChange={setQuery} />
-      {found.length === 0 && <Empty>No connections match “{query}”.</Empty>}
-      {group("Needs attention", found.filter(needs))}
-      {KINDS.map((kind) =>
-        group(
-          kind.title,
-          found.filter((one) => one.service.for === kind.for && !needs(one)),
-        ),
+      {items.length === 0 ? (
+        <Choices title="Connect a service" known={known} onChoose={setChosen} />
+      ) : (
+        <>
+          <ListFilter label="Filter connections" value={query} onChange={setQuery} />
+          {found.length === 0 && <Empty>No connections match “{query}”.</Empty>}
+          {group("Needs attention", found.filter(needs))}
+          {KINDS.map((kind) =>
+            group(
+              kind.title,
+              found.filter((one) => one.service.for === kind.for && !needs(one)),
+            ),
+          )}
+        </>
       )}
+      <Adding
+        chosen={chosen}
+        onClose={() => {
+          setChosen(undefined);
+        }}
+      />
     </>
   );
 }

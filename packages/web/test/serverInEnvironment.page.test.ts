@@ -2,6 +2,7 @@ import { openApp } from "./app.ts";
 import { finishDrawing, typeInto } from "./draw.ts";
 
 import { EnvironmentId } from "@loft/domain/Environment";
+import { atAddress, McpServerName } from "@loft/domain/McpServer";
 import type { McpAt, McpServer } from "@loft/domain/McpServer";
 import { NO_ZONE } from "@loft/domain/Zones";
 import { flushSync } from "react-dom";
@@ -72,15 +73,40 @@ beforeEach(async () => {
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["mcpServers"]]);
   await app.until("no settings", () => front() === undefined);
+});
+
+it("keeps the first setup form open when the server appears before sign-in finishes", async () => {
+  window.history.pushState(null, "", "/connections");
+  await app.press("Connect MCP server");
+  await fill("Tracker", "Tides");
+  servers = [
+    {
+      name: McpServerName.make("tides"),
+      title: "Tides",
+      at: atAddress("https://tides.example/mcp"),
+      signIn: { _tag: "None" },
+      zones: NO_ZONE,
+    },
+  ];
+  app.server.tell("changes.watch", [["mcpServers"]]);
+  await app.until(
+    "the new connection",
+    () => document.querySelector("[data-anchor=connections]")?.textContent.includes("Tides") === true,
+  );
+  expect(nameNow()).toBe("tides");
+});
+
+const inEnvironment = async () => {
   window.history.pushState(null, "", "/?settings=mcp");
   await app.until("the page", () => document.querySelector("[data-anchor=connections]") !== null);
   await app.press("Connect MCP server");
   await app.until("the form", () => says().includes("New MCP server"));
   await fill("Tracker", "Припливи");
   await press("In an environment");
-});
+};
 
 it("adds a command with its folder and variables, also one that does not work yet", async () => {
+  await inEnvironment();
   problem = "It can't be reached: it ended with exit code 1.";
   await fill("npx -y @example/mcp-server", "node dist/server.js");
   await fill("Where commands start", "~/tides");
@@ -112,6 +138,7 @@ it("adds a command with its folder and variables, also one that does not work ye
 });
 
 it("makes the name of the title, until somebody writes another one", async () => {
+  await inEnvironment();
   await press("An address in it");
   await fill("http://localhost:3000/mcp", "http://localhost:3000/mcp");
   expect(nameNow()).toBe("pryplyvy");
@@ -128,6 +155,7 @@ it("makes the name of the title, until somebody writes another one", async () =>
 });
 
 it("adds an address there", async () => {
+  await inEnvironment();
   await press("An address in it");
   await fill("http://localhost:3000/mcp", "http://localhost:3000/mcp");
   submit();

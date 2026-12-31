@@ -75,6 +75,7 @@ it("turns one off and on in its menu, and leaves the others as they are", async 
   window.history.pushState(null, "", "/?settings=browsers");
   await app.until("what is wrong with it", () => rowOf(ONE).includes("Sign in again"));
   await app.until("the page to need the person", needsYou);
+  expect(asked).toBe(0);
 
   await app.press(`More for ${ONE}`);
   await app.press("Turn off");

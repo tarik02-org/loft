@@ -110,12 +110,12 @@ it("answers a pending group and edits just that chat inline", async () => {
   expect(testers()).toEqual({ listensTo: "me" });
 });
 
+const reads = () => allHere("dt").find((one) => one.textContent === "Reads")?.nextElementSibling?.textContent;
 it("distinguishes direct chat defaults from the general rule", async () => {
   await app.press("Defaults & setup");
   await change("Everywhere", "Nothing");
   await app.press("Chats & channels");
   await find("Find a chat", "direct");
-  const reads = () => allHere("dt").find((one) => one.textContent === "Reads")?.nextElementSibling?.textContent;
   await change("Direct chats", "Mentions");
   await app.until("the override", () => reads() === "Mentions Direct chats");
   await change("Direct chats", "Default");

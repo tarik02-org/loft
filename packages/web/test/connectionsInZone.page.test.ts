@@ -2,6 +2,7 @@ import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { keepZone } from "@loft/client/finding/shownZone";
 import { MethodId, ServiceId } from "@loft/domain/Connection";
 import type { Service } from "@loft/domain/Connection";
 import { CredentialRef, OWN_STORE } from "@loft/domain/Credential";
@@ -276,4 +277,11 @@ it("finds what another zone has, and shows it where all are", async () => {
   await app.until("back in connections", () => window.location.pathname === "/connections");
   await lists(["tides", "cellar"]);
   expect([shownFor(), place()]).toEqual(["Everywhere", null]);
+});
+
+it("opens Connections from the sidebar in the shown zone", async () => {
+  keepZone(WORK.id, "/");
+  await app.touch("Connections");
+  await app.until("a zone picker", () => shownFor() !== undefined);
+  expect(shownFor()).toBe("Work");
 });

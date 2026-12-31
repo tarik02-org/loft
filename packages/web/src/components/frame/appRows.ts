@@ -1,3 +1,4 @@
+import { useShownZone } from "@loft/client/finding/shownZone";
 import { ArrangedRows, DEFAULT_ROWS, rowsAsArranged, rowsBehind } from "@loft/client/finding/sidebarRows";
 import type { PlacedRow } from "@loft/client/finding/sidebarRows";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
@@ -56,7 +57,7 @@ export interface RowToCome extends PlacedRow {
   readonly _tag: "ToCome";
 }
 
-const OWN: ReadonlyArray<AppRow> = [
+const ownRows = (place?: string): ReadonlyArray<AppRow> => [
   {
     _tag: "Page",
     id: "/projects",
@@ -86,7 +87,7 @@ const OWN: ReadonlyArray<AppRow> = [
     place: "shown",
     isTab: false,
     Count: ConnectionsCount,
-    link: { to: "/connections", search: toSettings(undefined) },
+    link: { to: "/connections", search: toSettings(undefined, undefined, place) },
   },
   {
     _tag: "Page",
@@ -126,8 +127,8 @@ const defaultOf = (id: string): Default => DEFAULTS.get(id) ?? OTHERS;
 const pathOfPage = (plugin: PluginId): string => UrlPath.make`/pages/${plugin}`;
 
 /** All that there are, each where it is by default. */
-export const appRows = (contributed: ReadonlyArray<Contributed>): ReadonlyArray<AppRow> => [
-  ...OWN,
+export const appRows = (contributed: ReadonlyArray<Contributed>, place?: string): ReadonlyArray<AppRow> => [
+  ...ownRows(place),
   ...addedTo(contributed, TabKinds).flatMap(({ plugin, thing: { bar } }): ReadonlyArray<AppRow> => {
     if (bar === undefined) {
       return [];
@@ -175,7 +176,7 @@ export function useAppRows() {
   const { contributed, infos } = usePlugins();
   const areHere = useArePluginsHere();
   const [arrangement, arrange] = usePreference("sidebar/rows", ArrangedRows, DEFAULT_ROWS);
-  const rows = appRows(contributed);
+  const rows = appRows(contributed, useShownZone()?.id);
   const all: ReadonlyArray<AppRow | RowToCome> = areHere ? rows : [...rows, ...rowsToCome(rows, arrangement, infos)];
   return {
     rows,

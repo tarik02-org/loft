@@ -78,7 +78,7 @@ export function movedTo(
   wanted: string | undefined,
   projects: ReadonlyArray<{ readonly id: ProjectId }>,
   contributed: ReadonlyArray<Contributed>,
-  place?: string | undefined,
+  place?: string,
 ) {
   const found = meant(linked, wanted, contributed);
   if (found === undefined) {

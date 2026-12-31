@@ -228,13 +228,13 @@ export interface SettingsPages {
 
 /** All connection pages (kinds and their individual service pages) for search and command entries. */
 export function connectionPages(contributed: ReadonlyArray<Contributed>): ReadonlyArray<Page> {
-  const kinds = KINDS.flatMap((kind) => {
+  return KINDS.flatMap((kind) => {
     const services = servicesFor(kind.for, contributed);
-    return services.length === 0 ? [] : [pageOfKind(kind, services)];
-  });
-  return kinds.flatMap((page) => {
-    const { services = [] } = page;
-    return [page, ...(services.length > 1 ? services.map((one) => pageOfService(one, page)) : [])];
+    if (services.length === 0) {
+      return [];
+    }
+    const page = pageOfKind(kind, services);
+    return services.length === 1 ? [page] : [page].concat(services.map((one) => pageOfService(one, page)));
   });
 }
 
