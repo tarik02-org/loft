@@ -38,13 +38,14 @@ export class ProgramFailed extends Schema.TaggedError<ProgramFailed>()("ProgramF
   }
 }
 
-const run = Effect.fnUntraced(function* (program: string, args: ReadonlyArray<string>) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const exitCode = yield* spawner.exitCode(ChildProcess.make(program, args, { stdout: "inherit", stderr: "inherit" }));
-  if (exitCode !== 0) {
-    return yield* new ProgramFailed({ program, exitCode });
-  }
-});
+const checked = (program: string) =>
+  Effect.flatMap(({ exitCode }: ChildProcessSpawner.ChildProcessHandle) =>
+    Effect.filterOrFail(
+      exitCode,
+      (code) => code === 0,
+      (code) => new ProgramFailed({ program, exitCode: code }),
+    ),
+  );
 
 /** What the archive of each is called: by what `uname -sm` says there, so that one line gets the right one everywhere. */
 const ARCHIVES: Readonly<Record<string, string>> = {
@@ -93,6 +94,8 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(out, { recursive: true });
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const options = { stdout: "inherit", stderr: "inherit" } as const;
   const binaries = path.join(dist, "binaries");
   for (const name of (yield* fs.readDirectory(binaries)).toSorted()) {
     const file = path.join(out, yield* Effect.fromNullishOr(ARCHIVES[name]));
@@ -115,10 +118,12 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
         yield* fs.chmod(path.join(folder, "loft"), 0o755);
         if (name.includes("darwin")) {
           // With no certificate, as the desktop app: Macs with Apple's chips start nothing without a signature.
-          yield* run("rcodesign", ["sign", path.join(folder, "loft")]);
+          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], options);
+          yield* spawner.spawn(sign).pipe(checked(sign.command), Effect.scoped);
         }
         yield* Effect.forEach(TERMS, (terms) => fs.copyFile(path.join(dist, "loft", terms), path.join(folder, terms)));
-        yield* run("tar", ["-czf", file, "-C", folder, "loft", ...TERMS]);
+        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], options);
+        yield* spawner.spawn(tar).pipe(checked(tar.command), Effect.scoped);
       }),
     );
   }
