@@ -12,18 +12,18 @@ import type { Aperture } from "./aperture.ts";
 const OPEN = "Open browser tab";
 const BROWSER = "Open browser";
 
+const thumbnail = Effect.fnUntraced(function* (client: Aperture["client"], id: TabRef["id"], tab: number) {
+  const { image } = yield* client.shoot({ id, tab, width: 320 });
+  const thumb = new Image();
+  thumb.src = `data:image/png;base64,${Base64.encode(image)}`;
+  yield* Effect.tryPromise(() => thumb.decode());
+  return { src: thumb.src, width: thumb.naturalWidth, height: thumb.naturalHeight };
+}, Effect.option);
+
 function Preview({ id, tab, client }: TabRef & Pick<Aperture, "client">) {
   const { data } = useSuspenseQuery({
     queryKey: ["aperture-preview", id, tab],
-    queryFn: askingAlways(() =>
-      Effect.gen(function* () {
-        const { image } = yield* client.shoot({ id, tab, width: 320 });
-        const thumb = new Image();
-        thumb.src = `data:image/png;base64,${Base64.encode(image)}`;
-        yield* Effect.tryPromise(() => thumb.decode());
-        return { src: thumb.src, width: thumb.naturalWidth, height: thumb.naturalHeight };
-      }).pipe(Effect.option),
-    ),
+    queryFn: askingAlways(() => thumbnail(client, id, tab)),
     staleTime: Infinity,
     gcTime: 1000,
   });
