@@ -987,6 +987,26 @@ it("says in one line that a provider could not go on, and what does instead", ()
 const choiceAt = (position: number, model: string) =>
   itemAt(position, { _tag: "Choice", model: ModelId.make(model), engine: EngineId.make("pi"), effort: null });
 
+it("keeps the previous harness and names the new profile on fallback", () => {
+  const insteadOf = ModelId.make("harbor/one");
+  const engine = EngineId.make("other");
+  const model = ModelId.make("bay/two");
+  const failed = [
+    userAt(4),
+    itemAt(5, { ...says(""), error: "Busy" }),
+    itemAt(6, { _tag: "Handover", engine: "Other", because: "engine", how: "Record", way: "record" }),
+    itemAt(7, { _tag: "Choice", engine, model, effort: null, profile: "Careful" }),
+  ];
+  const rows = rowsOfTurns([
+    turnOf([userAt(1), itemAt(2, says("Yes")), choiceAt(3, insteadOf)]),
+    turnOf(failed, { ordinal: 2 }),
+    turnOf([itemAt(8, { _tag: "Restart", calls: [], said: [], insteadOf }), itemAt(9, says("Done"))], { ordinal: 3 }),
+  ]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toContain(
+    "one (harbor · pi) → two (bay · Other) · profile “Careful”",
+  );
+});
+
 it("uses the model that answered the turn, then follows choices but not across a gap", () => {
   const used = { input: 20, output: 4, cacheRead: 0, cacheWrite: 0, cost: null };
   const first = turnOf([userAt(1), itemAt(2, says("Yes")), choiceAt(3, "a/two")], { usage: { "a/one": used } });

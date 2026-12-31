@@ -96,25 +96,23 @@ export function chosenAnew(
       words.push(" (", ...details, ")");
     }
   };
-  if (!onlyProvider) {
-    if (from !== undefined && (from !== model || changesHarness)) {
-      const routes = models.filter(({ id }) => id === from);
-      const agent =
-        typeof previous === "object" ? previous.engine : routes.length === 1 ? routes[0]?.engine : undefined;
-      show("from", from, agent);
-      words.push(" → ");
-    } else {
-      words.push("Continues with ");
-    }
-  }
-  if (profile !== undefined) {
-    words.push(`the profile “${profile}” as it is now: `);
+  const switches = from !== undefined && (from !== model || changesHarness);
+  if (switches && !onlyProvider) {
+    const routes = models.filter(({ id }) => id === from);
+    const agent = typeof previous === "object" ? previous.engine : routes.length === 1 ? routes[0]?.engine : undefined;
+    show("from", from, agent);
+    words.push(" → ");
+  } else if (!switches) {
+    words.push(profile === undefined ? "Continues with " : `Continues with the profile “${profile}” as it is now: `);
   }
   show("to", model, engine);
   if (onlyProvider) {
     words.push(" (", provider(via.provider), " → ", provider(next.provider), ")");
   } else if (!changesProvider && through !== undefined) {
     words.push(" through ", provider(through));
+  }
+  if (switches && profile !== undefined) {
+    words.push(` · profile “${profile}”`);
   }
   if (effort !== null) {
     words.push(` · ${EFFORTS[effort]} reasoning`);

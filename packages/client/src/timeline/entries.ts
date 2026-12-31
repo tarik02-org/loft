@@ -235,7 +235,10 @@ export function shownTurn(
         break;
       case "Choice": {
         const before = entries.at(-1);
-        const from = around.insteadOf ?? previous;
+        const from =
+          typeof previous === "object" && previous.model === around.insteadOf
+            ? previous
+            : (around.insteadOf ?? previous);
         previous = content;
         if (before?._tag === "Note" && before.item.content._tag === "Handover" && before.choice === undefined) {
           const handoff = before.item.content;
