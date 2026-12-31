@@ -124,7 +124,7 @@ const READ_ARGUMENTS = {
   run_build: Schema.Struct({ at: optional, path: Text }),
   save_attachment: Schema.Struct({ at: optional, path: Text, name: optional }),
   save_credential: Schema.Struct({ service: optional, name: optional, client_id: optional }),
-  search_threads: Schema.Struct({ words: Text }),
+  search_threads: Schema.Struct({ words: Text, who: optional }),
   see_terminal: Schema.Struct({ terminal: optional }),
   show_credentials: Schema.Struct({ credentials: Schema.Array(Schema.Struct({ name: Text })) }),
   sign_in: Schema.Struct({ app: optional, came_to: optional }),

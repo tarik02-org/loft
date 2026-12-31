@@ -35,7 +35,17 @@ export type Action =
   | `plugin ${string}`;
 export type WorkIcon = CallIcon | "code" | "brain" | "hammer";
 /** What an opened call shows. The components are in `components/timeline/details`. */
-export type Details = "command" | "script" | "look" | "file" | "change" | "project" | "thread" | "server" | "call";
+export type Details =
+  | "command"
+  | "script"
+  | "look"
+  | "search"
+  | "file"
+  | "change"
+  | "project"
+  | "thread"
+  | "server"
+  | "call";
 
 type Status = Work["status"];
 
@@ -411,6 +421,8 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
         lineOf("words"),
       ),
     ),
+    details: "search",
+    saysMore: () => true,
     icon: "messages",
     kind: "knowledge",
   },
@@ -419,6 +431,8 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
       ({ call, status, thread = "another thread" }) =>
         `${READ[status]} ${textIn(call, "thread") === undefined ? "back in this thread" : thread}`,
     ),
+    details: "search",
+    saysMore: () => true,
     icon: "messages",
     kind: "knowledge",
   },

@@ -115,6 +115,7 @@ export const CONTRACT = {
     "disclosure",
     "download",
     "dragging",
+    "EditDiff",
     "fields",
     "firstFocus",
     "firstRows",

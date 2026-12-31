@@ -1,20 +1,18 @@
-import { showHidden } from "@loft/domain/hiddenText";
+import { calledServer } from "@loft/client/connection/serverTitles";
+import { answerOf, inputOf } from "@loft/client/timeline/callTexts";
+import type { Call } from "@loft/client/timeline/callTexts";
+import { serverCall } from "@loft/client/timeline/toolCalls";
 import type { ScriptCall } from "@loft/domain/Thread";
+import { Fold } from "@loft/ui/Fold";
+import { FoldChevron } from "@loft/ui/FoldChevron";
 import type * as Schema from "effect/Schema";
 import { PlugIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
 
-import { FoldChevron } from "@loft/ui/FoldChevron";
-import { Fold } from "@loft/ui/Fold";
-import { Highlighted } from "@loft/ui/Highlighted";
-import { cn } from "@loft/ui/utils";
 import { TimelineContext } from "#/components/timeline/context.ts";
-import { answerOf, inputOf, readable } from "@loft/client/timeline/callTexts";
-import type { Call } from "@loft/client/timeline/callTexts";
+import { CallAnswer, CallArguments, visibleArguments } from "#/components/timeline/details/CallDetails.tsx";
 import { SeenImages } from "#/components/timeline/details/SeenImages.tsx";
-import { serverCall } from "@loft/client/timeline/toolCalls";
-import { calledServer } from "@loft/client/connection/serverTitles";
 
 interface ServerCallProps {
   readonly name: string;
@@ -26,7 +24,7 @@ interface ServerCallProps {
 /** A call to a tool that is not Loft's own: whose it is, what it was sent, and what came back. */
 function ServerCallDetails({ name, input, output, isError }: ServerCallProps) {
   const { server = "", tool = name } = serverCall(name) ?? {};
-  const answer = readable(output);
+  const shownInput = visibleArguments(input);
   return (
     <div className="my-1 overflow-hidden rounded-lg border border-border bg-code text-(length:--font-size-code,var(--text-xs)) select-text">
       <div className="flex items-center gap-2 bg-foreground/5 px-3 py-1.5">
@@ -37,34 +35,8 @@ function ServerCallDetails({ name, input, output, isError }: ServerCallProps) {
           <span className="font-mono">{tool}</span>
         </span>
       </div>
-      {input.length > 0 && (
-        <dl
-          aria-label="Arguments"
-          className="grid max-h-80 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 overflow-y-auto border-t border-border px-3 py-1.5 font-mono"
-        >
-          {input.map(([key, value]) => (
-            <div key={key} className="contents">
-              <dt className="text-muted-foreground">{showHidden(key)}</dt>
-              <dd data-find="" className="wrap-anywhere whitespace-pre-wrap">
-                {showHidden(typeof value === "string" ? value : JSON.stringify(value, null, 2))}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {answer.text !== "" && (
-        <section
-          aria-label="Answer"
-          data-find=""
-          data-answer=""
-          className={cn(
-            "max-h-80 overflow-auto border-t border-border px-3 py-1.5 font-mono wrap-anywhere whitespace-pre-wrap",
-            isError ? "text-destructive" : "text-foreground/85",
-          )}
-        >
-          {answer.language === "json" ? <Highlighted code={answer.text} language="json" /> : answer.text}
-        </section>
-      )}
+      <CallArguments input={shownInput} hasAbove />
+      <CallAnswer output={output} isError={isError} hasAbove />
     </div>
   );
 }
