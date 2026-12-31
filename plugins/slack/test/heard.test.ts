@@ -321,8 +321,8 @@ it.effect("resolves empty-label channel mentions via cached conversations.info a
     const askedChannels = () =>
       slack.asked
         .filter(({ method }) => method === "conversations.info")
-        .map(({ form }) => form["channel"])
-        .toSorted();
+        .map(({ form }) => form["channel"] ?? "")
+        .toSorted((left, right) => left.localeCompare(right));
     expect(yield* connection.readable(yield* Effect.fromNullishOr(first))).toBe("See #tide-worker, #kept and #C0GONE");
     expect(askedChannels()).toEqual(["C0GONE", "C0TIDE"]);
     // C0TIDE stays cached; C0GONE failed so it is tried again, and resolves once Slack knows it.
