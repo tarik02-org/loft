@@ -12,32 +12,11 @@ import { ScriptJournal } from "../src/scripts/ScriptJournal.ts";
 import { ScriptJournalLive } from "../src/scripts/ScriptJournalLive.ts";
 import { ScriptSecrets } from "../src/scripts/ScriptSecrets.ts";
 import { ScriptSecretsLive } from "../src/scripts/ScriptSecretsLive.ts";
-import { Secrets } from "../src/secrets/Secrets.ts";
-import { makeSealing } from "../src/secrets/sealing.ts";
-import { SealBroken } from "../src/secrets/Secrets.ts";
-import * as Aead from "effect/crypto/Aead";
+import { SecretsHere } from "./support/kits/credentialsHere.ts";
 import { START, ScriptGround } from "./support/contracts/scriptJournal.ts";
 import { scriptSecretsContract } from "./support/contracts/scriptSecrets.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { threadRow } from "./support/loft/threadRow.ts";
-
-const TestSecrets = Layer.effect(
-  Secrets,
-  Effect.gen(function* () {
-    const sealing = yield* makeSealing();
-    const key = yield* Aead.key(Aead.aes256Gcm, new Uint8Array(32).fill(7));
-    return Secrets.of({
-      file: Effect.succeed({ path: "/tmp/secrets.key", file: "same", writtenAt: null }),
-      seal: (secret, place) => sealing.seal(key, new TextEncoder().encode(Redacted.value(secret)), place),
-      open: (sealed, place) =>
-        sealing.open(key, sealed, place).pipe(
-          Effect.map((bytes) => Redacted.make(new TextDecoder().decode(bytes))),
-          Effect.catchTag("CryptoError", () => new SealBroken()),
-        ),
-      fingerprint: () => Effect.succeed("fp"),
-    });
-  }),
-).pipe(Layer.provide(NodeCrypto.layer));
 
 const Ground = Layer.effect(
   ScriptGround,
@@ -45,7 +24,7 @@ const Ground = Layer.effect(
 );
 const Live = Layer.provideMerge(
   Layer.mergeAll(ScriptSecretsLive, ScriptJournalLive, Ground),
-  Layer.mergeAll(MigratedDatabase, TestSecrets, NodeCrypto.layer),
+  Layer.mergeAll(MigratedDatabase, SecretsHere, NodeCrypto.layer),
 );
 
 scriptSecretsContract(Live);
@@ -67,15 +46,16 @@ layer(Live)("script_secrets in PostgreSQL", (it) => {
         SELECT what, sealed FROM script_secrets
         WHERE thread_id = ${id.threadId} AND call_id = ${id.callId} AND handle_id = ${handleId}
       `;
-      expect(row?.what).toBe("a token of Slack");
-      expect(Buffer.from(row?.sealed ?? []).toString("utf8")).not.toContain(plaintext);
+      const storedRow = yield* Effect.fromNullishOr(row);
+      expect(storedRow.what).toBe("a token of Slack");
+      expect(Buffer.from(storedRow.sealed).toString("utf8")).not.toContain(plaintext);
 
       // Copying ciphertext into another script's row fails AAD verification.
       const other = { ...id, callId: CallId.make("other") };
       yield* journal.open(other, START);
       yield* sql`
         INSERT INTO script_secrets (thread_id, call_id, handle_id, what, sealed)
-        VALUES (${other.threadId}, ${other.callId}, ${handleId}, 'a token of Slack', ${row!.sealed})
+        VALUES (${other.threadId}, ${other.callId}, ${handleId}, 'a token of Slack', ${storedRow.sealed})
       `;
       expect(yield* secrets.resolve(other, handle)).toBeUndefined();
 

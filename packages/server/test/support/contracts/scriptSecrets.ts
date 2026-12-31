@@ -30,6 +30,11 @@ export const scriptSecretsContract = <E>(where: Layer.Layer<ScriptSecrets | Scri
         expect(isSecretHandle(handle)).toBe(true);
         expect(handle).not.toContain("xoxb");
 
+        expect(yield* secrets.describe(id, handle)).toBe("a token of Slack");
+        expect(yield* secrets.describe(otherScript, handle)).toBeUndefined();
+        expect(yield* secrets.describe(otherThread, handle)).toBeUndefined();
+        expect((yield* secrets.list(id)).map(Redacted.value)).toEqual([raw]);
+
         const resolved = yield* secrets.resolve(id, handle);
         expect(resolved?.what).toBe("a token of Slack");
         expect(resolved === undefined ? undefined : Redacted.value(resolved.value)).toBe(raw);

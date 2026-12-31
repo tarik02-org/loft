@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { evidentSecret, evidentSecretsIn, replaceEvidentSecrets } from "./evidentSecret.ts";
+import { evidentSecret, evidentSecretsIn, hideEvident, replaceEvidentSecrets } from "./evidentSecret.ts";
 import { repositoryOf } from "./Repository.ts";
 import { isSecretHandle, secretHandleId, secretHandleOf } from "./SecretHandle.ts";
 
@@ -92,6 +92,20 @@ it("finds and replaces multiple evident secrets including Slack tokens, PEM keys
   // Opaque handles themselves are never mistaken for evident secrets.
   expect(evidentSecret(replaced)).toBeUndefined();
   expect(evidentSecretsIn(replaced)).toEqual([]);
+});
+
+it("hides full and truncated PEM private key bodies without issuing handles for truncated keys", () => {
+  const body = "b3BlbnNzaC1rZXktdjE=\nc3NoLXJzYQ==";
+  const full = `before\n-----BEGIN OPENSSH PRIVATE KEY-----\n${body}\n-----END OPENSSH PRIVATE KEY-----\nafter`;
+  expect(hideEvident(full)).toBe("before\n***\nafter");
+
+  const truncated = `before\n-----BEGIN OPENSSH PRIVATE KEY-----\n${body}\nplain trailing text`;
+  expect(hideEvident(truncated)).toBe("before\n***");
+  expect(hideEvident(JSON.stringify(truncated))).not.toContain("c3NoLXJzYQ==");
+  const found = evidentSecretsIn(truncated);
+  expect(found).toHaveLength(1);
+  expect(found[0]?.whole).toBe(false);
+  expect(found[0]?.value).toContain("c3NoLXJzYQ==");
 });
 
 it("validates opaque secret handles and rejects non-handles", () => {

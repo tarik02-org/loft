@@ -13,9 +13,15 @@ const makeKnownSecrets = () => {
   const all = new Map<string, ReadonlyArray<string>>();
   let mask = makeTextMask([]);
   return {
-    /** Has these hidden from now on, as what `of` has. */
+    /** Has these hidden from now on, as what `of` has. Passing none forgets `of`. */
     know: (of: string, secrets: Iterable<unknown>): void => {
       const values = [...secrets].filter(Redacted.isRedacted).map((one) => String(Redacted.value(one)));
+      if (values.length === 0) {
+        if (all.delete(of)) {
+          mask = makeTextMask([...all.values()].flat());
+        }
+        return;
+      }
       if (values.join("\n") !== all.get(of)?.join("\n")) {
         all.set(of, values);
         mask = makeTextMask([...all.values()].flat());

@@ -6,7 +6,7 @@
  * beginnings would read the rest of a long text.
  */
 const SHAPES: ReadonlyArray<readonly [what: string, shape: RegExp]> = [
-  ["a private key", /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/],
+  ["a private key", /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:(-----END \1-----)|$)/],
   ["an age key", /\bAGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{50,}/i],
   ["a token of GitHub", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/],
   ["a token of GitLab", /\bgl(?:pat|dt|rt|cbt|ptt|ft|soat|oas|agent|imt)-[A-Za-z0-9_-]{20,}/],
@@ -44,6 +44,8 @@ export interface EvidentSecret {
 export interface FoundSecret extends EvidentSecret {
   readonly start: number;
   readonly end: number;
+  /** False for a truncated private key (missing footer), which must be masked rather than issued as a handle. */
+  readonly whole: boolean;
 }
 
 /** Shapes that are only a part of the secret: its beginning, or an address around it. */
@@ -71,7 +73,6 @@ export const hideEvident = (text: string): string => EACH.reduce((left, shape) =
 /** What secret is evidently in a text, in words and without the secret itself; nothing if none is. */
 export const evidentSecret = (text: string): string | undefined => SHAPES.find(([, shape]) => shape.test(text))?.[0];
 
-const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
 const FULL_SHAPES: ReadonlyArray<readonly [what: string, shape: RegExp]> = SHAPES.map(([what, shape]) => {
   if (what === "a webhook of Slack") {
     return [what, /(?:https?:\/\/)?hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]{20,}/g];
@@ -92,16 +93,9 @@ export function evidentSecretsIn(text: string): ReadonlyArray<FoundSecret> {
     shape.lastIndex = 0;
     for (let match = shape.exec(text); match !== null; match = shape.exec(text)) {
       const start = match.index;
-      let end = start + match[0].length;
-      if (what === "a private key") {
-        PEM_END.lastIndex = end;
-        const closing = PEM_END.exec(text);
-        if (closing !== null) {
-          end = closing.index + closing[0].length;
-          shape.lastIndex = end;
-        }
-      }
-      candidates.push({ what, value: text.slice(start, end), start, end });
+      const end = start + match[0].length;
+      const whole = what !== "a private key" || match[2] !== undefined;
+      candidates.push({ what, value: text.slice(start, end), start, end, whole });
     }
   }
   if (candidates.length <= 1) {

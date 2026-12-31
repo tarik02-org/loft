@@ -1,5 +1,6 @@
 import { hideEvident } from "@loft/domain/evidentSecret";
 import type { ProjectId } from "@loft/domain/Project";
+import { factsOf } from "@loft/domain/ToolFacts";
 import * as Tool from "@loft/engine/Tool";
 import type { ToolOutput } from "@loft/engine/Tool";
 import type { JsonObject } from "@loft/mcp/McpContent";
@@ -291,7 +292,7 @@ export const makePageTools = Effect.gen(function* () {
         withHttp,
         failing,
         Effect.catchTag("ToolFailure", (failure) =>
-          Effect.fail(new Tool.ToolFailure({ ...failure, message: hideEvident(failure.message) })),
+          Effect.fail(new Tool.ToolFailure({ message: hideEvident(failure.message), ...factsOf(failure) })),
         ),
       ),
   });

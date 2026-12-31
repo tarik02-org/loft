@@ -1,4 +1,5 @@
 import { secretIn } from "@loft/domain/OwnTool";
+import { isSecretHandle } from "@loft/domain/SecretHandle";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -35,6 +36,14 @@ const withoutWords = (name: string, input: Schema.Json): Schema.Json => {
  */
 export const markOf = Effect.fnUntraced(function* (name: string, input: unknown) {
   if (!isJson(input) || secretIn(name, input) !== undefined) {
+    return undefined;
+  }
+  // Recapturing it on a later call would give a different handle and could never match this approval.
+  if (
+    isObject(input) &&
+    ((name === "save_credential" && isSecretHandle(input["secret"])) ||
+      (name === "bash" && isObject(input["credentials"]) && Object.values(input["credentials"]).some(isSecretHandle)))
+  ) {
     return undefined;
   }
   const digest = yield* Digest.Digest;

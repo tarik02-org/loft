@@ -313,12 +313,24 @@ it.live(
   () =>
     Effect.gen(function* () {
       const token = ["xoxb", "1234567890", "abcdefghijklmnopqrstuvwx"].join("-");
+      const b64 = Buffer.from(token).toString("base64");
       let unwrapped: string | undefined;
+      const unredacted = Tool.make({
+        name: "earlier_plain",
+        description: "Returns plaintext before redaction learns it",
+        input: Schema.Struct({}),
+        run: () => Effect.succeed(`earlier=${token}`),
+      });
       const producer = Tool.make({
         name: "page_read",
         description: "Reads a page with redaction",
         input: Schema.Struct({}),
-        run: () => Effect.flatMap(Tool.CallSecrets, (vault) => vault.redact(`tab: 1\nToken: ${token}`)),
+        run: () =>
+          Effect.flatMap(Tool.CallSecrets, (vault) =>
+            vault.redact(
+              `tab: 1\nToken: ${token}\nDup: prefix_${token}\nB64: ${b64}\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE=`,
+            ),
+          ),
       });
       const consumer = Tool.make({
         name: "use_secret",
@@ -338,16 +350,20 @@ it.live(
           }),
       });
       const { server, journal, secrets, threadId } = yield* makeScriptsHere;
-      const { run, callsOf } = yield* server({ tools: [producer, consumer] });
+      const { run, callsOf } = yield* server({ tools: [unredacted, producer, consumer] });
       const came = yield* cameTo(
         yield* run(
           `
+          await tools.earlier_plain({});
           const page = await tools.page_read({});
-          const handle = page.split("Token: ")[1];
+          const handle = page.match(/loft:secret\\/[A-Za-z0-9_-]+/)[0];
           const used = await tools.use_secret({ handle });
+          const again = await tools.earlier_plain({});
+          if (again.includes("xoxb") || page.includes("xoxb") || page.includes("eG94Yi")) throw Error("saw a copy");
           console.log(handle);
           emit(handle);
           return {
+            page,
             handle,
             used,
             chars: handle.split("").join("-"),
@@ -362,13 +378,13 @@ it.live(
       expect(came.isError).toBe(false);
       expect(came.text).toContain("used a token of Slack (40)");
       expect(unwrapped).toBe(token);
+      // Neither the raw token, its non-boundary duplicate, its base64, nor the truncated PEM body ever enters QuickJS or ScriptJournal.
       expect(all).not.toContain(token);
-      expect(all).not.toContain(Buffer.from(token).toString("base64"));
+      expect(all).not.toContain(b64);
+      expect(all).not.toContain("b3BlbnNzaC1rZXktdjE=");
 
       // Extract the returned handle and verify it was wiped once script-1 ended.
-      const match = /loft:secret\/[A-Za-z0-9_-]+/.exec(came.text);
-      expect(match).not.toBeNull();
-      const handle = match![0];
+      const handle = yield* Effect.fromNullishOr(/loft:secret\/[A-Za-z0-9_-]+/.exec(came.text)?.[0]);
       expect(isSecretHandle(handle)).toBe(true);
       if (isSecretHandle(handle)) {
         expect(yield* secrets.resolve({ threadId, callId: CallId.make("script-1") }, handle)).toBeUndefined();

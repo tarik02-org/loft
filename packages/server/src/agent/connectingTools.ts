@@ -65,7 +65,9 @@ interface OfApp {
   readonly other?: typeof Other.Type;
 }
 
-/** Where to sign in to it, or what is wrong with the address that an agent gave. */
+const INVALID_HANDLE = "This secret handle is unknown or no longer valid. Capture the secret again in the same script.";
+
+/** Where a service's own address is, or what is wrong with the address that an agent gave. */
 const addressFor = (service: Service, method: SignInMethod, given: string | undefined) => {
   const usual = (method._tag === "OAuth" ? method.address : null) ?? service.address;
   const address = given === undefined ? usual : addressOf(given);
@@ -160,19 +162,26 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
     { callId, resumes }: Pick<Tool.ToolCall, "callId" | "resumes">,
     make: (newId: string) => Effect.Effect<CredentialRef, Tool.ToolFailure>,
     facts: Readonly<Record<string, string | null>>,
-    whose?: KeptFor,
+    whose: KeptFor,
+    before?: string,
   ) {
     const { zoneId } = yield* Effect.orDie(projects.get(projectId));
     const project = yield* meant();
     const newId = yield* newIdOf(callId);
-    const ref = (yield* credentials.madeAs(newId)) ?? (yield* make(newId));
-    const account = (yield* connections.get(ref))?.login ?? null;
     const where = whoseSaid(whose, project) ?? { Zone: yield* zoneNames(onlyIn(zoneId)) };
-    yield* ask(callId, plainRef(ref), { ...facts, Account: account, ...where }).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit) || (Exit.hasInterrupts(exit) && resumes()) ? Effect.void : credentials.remove(ref),
-      ),
-    );
+    // Handles survive a restart, so approval can precede both storing and checking the token at a service.
+    if (before !== undefined) {
+      yield* ask(callId, before, { ...facts, ...where });
+    }
+    const ref = (yield* credentials.madeAs(newId)) ?? (yield* make(newId));
+    if (before === undefined) {
+      const account = (yield* connections.get(ref))?.login ?? null;
+      yield* ask(callId, plainRef(ref), { ...facts, Account: account, ...where }).pipe(
+        Effect.onExit((exit) =>
+          Exit.isSuccess(exit) || (Exit.hasInterrupts(exit) && resumes()) ? Effect.void : credentials.remove(ref),
+        ),
+      );
+    }
     const kept = (yield* credentials.list).find((one) => one.ref === ref);
     if (kept === undefined) {
       return yield* Tool.failed("The person has removed it meanwhile.");
@@ -270,21 +279,22 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             `Only a token or a login without a \`service\` can be kept for this ${whose} alone.`,
           );
         }
-        /** What a call that goes on after a restart has of its secret is only stars; opaque handles unwrap on the server. */
+        const rawSecret = input.secret === undefined ? undefined : Redacted.value(input.secret);
+        const handle = rawSecret !== undefined && isSecretHandle(rawSecret) ? rawSecret : undefined;
+        if (handle !== undefined && (yield* (yield* Tool.CallSecrets).describe(handle)) === undefined) {
+          return yield* Tool.failed(INVALID_HANDLE);
+        }
         const secret = Effect.gen(function* () {
           if (input.secret === undefined) {
             return undefined;
           }
-          const raw = Redacted.value(input.secret);
-          if (isHidden(raw)) {
+          if (isHidden(Redacted.value(input.secret))) {
             return yield* Tool.failed("These are only stars, and the secret is not known any more. Take it once more.");
           }
-          if (isSecretHandle(raw)) {
-            const resolved = yield* (yield* Tool.CallSecrets).resolve(raw);
+          if (handle !== undefined) {
+            const resolved = yield* (yield* Tool.CallSecrets).resolve(handle);
             if (resolved === undefined) {
-              return yield* Tool.failed(
-                "This secret handle is unknown or no longer valid. Capture the secret again in the same script.",
-              );
+              return yield* Tool.failed(INVALID_HANDLE);
             }
             return resolved.value;
           }
@@ -297,7 +307,6 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
           const newId = yield* newIdOf(callId);
           if ((yield* connections.appMadeAs(newId)) === undefined) {
             const { at, service, place } = yield* placeOfApp(input);
-            const value = (yield* secret) ?? null;
             // It gives nobody access: the person is asked about the account, unless a rule or a level says otherwise.
             yield* ask(
               callId,
@@ -305,6 +314,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
               { App: called, Service: `${service}, ${at}`, "Client ID": clientId },
               "allow",
             );
+            const value = (yield* secret) ?? null;
             const app = { ...(yield* place), name: called, clientId, secret: value };
             yield* told(connections.createApp(callback === undefined ? app : { ...app, callback }, newId));
           }
@@ -347,6 +357,12 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
                 ),
               ),
             { Service: `${service.name}, ${address}` },
+            undefined,
+            handle === undefined
+              ? undefined
+              : called === null
+                ? `${service.id}/${new URL(address).host}`
+                : plainRef(credentialRefOf(called)),
           );
         }
 
@@ -372,6 +388,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             ),
           { "What for": description, "User name": username ?? null },
           whose,
+          handle === undefined ? undefined : plainRef(ref),
         );
       }),
     }),

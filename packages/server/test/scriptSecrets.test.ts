@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { scriptJournalTest } from "../src/scripts/ScriptJournalTest.ts";
-import { scriptSecretsTest } from "../src/scripts/ScriptSecretsTest.ts";
+import { ScriptSecretsTest } from "../src/scripts/ScriptSecretsTest.ts";
 import { ScriptGround } from "./support/contracts/scriptJournal.ts";
 import { scriptSecretsContract } from "./support/contracts/scriptSecrets.ts";
 
@@ -13,7 +13,7 @@ const threads = new Set<ThreadId>();
 scriptSecretsContract(
   Layer.mergeAll(
     scriptJournalTest(threads),
-    scriptSecretsTest(),
+    ScriptSecretsTest,
     Layer.succeed(ScriptGround, {
       thread: Effect.sync(() => {
         nth += 1;

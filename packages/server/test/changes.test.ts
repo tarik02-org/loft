@@ -61,6 +61,7 @@ const SILENT = [
   "push_keys",
   "push_sends",
   "script_calls",
+  "script_secrets",
   "scripts",
   "search_texts",
   "seen_checkouts",

@@ -18,7 +18,11 @@ it.effect("tells calls apart by all that they are made with, but the order of it
     expect(yield* same("bash", run, { ...run, cwd: "/" })).toBe(false);
     expect(yield* same("mail", { description: "one" }, { description: "two" })).toBe(false);
     expect(yield* markOf("one", run)).not.toBe(yield* markOf("other", run));
-    // Nobody is to find out by it what the secret was.
+    // Nobody is to find out by it what the secret was, and ephemeral handles must wait rather than time out.
     expect(yield* markOf("save_credential", { name: "shop", secret: "hunter2" })).toBeUndefined();
+    expect(yield* markOf("save_credential", { name: "shop", secret: "loft:secret/AbCdEf012345" })).toBeUndefined();
+    expect(
+      yield* markOf("bash", { command: "curl", credentials: { TOKEN: "loft:secret/AbCdEf012345" } }),
+    ).toBeUndefined();
   }).pipe(Effect.provide(NodeCrypto.layer)),
 );

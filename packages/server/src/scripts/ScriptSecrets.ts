@@ -14,7 +14,10 @@ export class ScriptSecrets extends Context.Service<
   ScriptSecrets,
   {
     readonly store: (script: ScriptId, secret: Redacted.Redacted, what: string) => Effect.Effect<SecretHandle>;
+    readonly describe: (script: ScriptId, handle: SecretHandle) => Effect.Effect<string | undefined>;
     readonly resolve: (script: ScriptId, handle: SecretHandle) => Effect.Effect<ResolvedSecret | undefined>;
+    /** Opens all secrets currently held by this script, to repopulate masks when replaying after a restart. */
+    readonly list: (script: ScriptId) => Effect.Effect<ReadonlyArray<Redacted.Redacted>>;
     readonly wipe: (script: ScriptId) => Effect.Effect<void>;
   }
 >()("@loft/server/scripts/ScriptSecrets") {}

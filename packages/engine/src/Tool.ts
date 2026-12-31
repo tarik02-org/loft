@@ -129,13 +129,16 @@ export interface ResolvedSecret {
 export interface SecretVault {
   readonly store: (secret: Redacted.Redacted, what?: string) => Effect.Effect<SecretHandle | undefined>;
   readonly redact: (text: string) => Effect.Effect<string>;
+  /** Returns what kind of secret `handle` refers to without decrypting it, or `undefined` if unknown/expired. */
+  readonly describe: (handle: SecretHandle) => Effect.Effect<string | undefined>;
   readonly resolve: (handle: SecretHandle) => Effect.Effect<ResolvedSecret | undefined>;
 }
 
 const OUTSIDE_SCRIPT_SECRETS: SecretVault = {
-  store: () => Effect.succeed(undefined),
+  store: () => Effect.undefined,
   redact: (text) => Effect.succeed(hideEvident(text)),
-  resolve: () => Effect.succeed(undefined),
+  describe: () => Effect.undefined,
+  resolve: () => Effect.undefined,
 };
 
 export const CallSecrets = Context.Reference<SecretVault>("@loft/engine/Tool/CallSecrets", {

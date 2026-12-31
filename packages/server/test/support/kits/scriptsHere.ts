@@ -18,7 +18,7 @@ import type { Emitted } from "../../../src/scripts/scriptCalls.ts";
 import { ScriptJournal } from "../../../src/scripts/ScriptJournal.ts";
 import { scriptJournalTest } from "../../../src/scripts/ScriptJournalTest.ts";
 import { ScriptSecrets } from "../../../src/scripts/ScriptSecrets.ts";
-import { scriptSecretsTest } from "../../../src/scripts/ScriptSecretsTest.ts";
+import { ScriptSecretsTest } from "../../../src/scripts/ScriptSecretsTest.ts";
 import { makeScripts } from "../../../src/scripts/Scripts.ts";
 import { makeTextMask } from "../../../src/secrets/mask.ts";
 import { losable } from "../loft/losable.ts";
@@ -78,7 +78,7 @@ export const makeScriptsHere = Effect.gen(function* () {
   const world = makeWorld();
   const context = losable(
     yield* Layer.build(
-      Layer.mergeAll(scriptJournalTest(new Set([threadId])), scriptSecretsTest(), QuickJsVmLive, WithoutDatabase),
+      Layer.mergeAll(scriptJournalTest(new Set([threadId])), ScriptSecretsTest, QuickJsVmLive, WithoutDatabase),
     ),
   );
   const handed: Array<Emitted> = [];

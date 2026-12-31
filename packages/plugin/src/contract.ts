@@ -61,7 +61,6 @@ export const CONTRACT = {
     "replies",
     "Repository",
     "Request",
-    "SecretHandle",
     "sentAgain",
     "setOff",
     "SettingsPart",

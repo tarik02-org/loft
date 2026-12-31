@@ -211,11 +211,20 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       changed();
       const secretKey = `script:${threadId}:${call.callId}`;
       const activeSecrets: Array<Redacted.Redacted> = [];
+      let needsScrub = false;
       const rememberSecret = (secret: Redacted.Redacted) => {
-        hiding.add(Redacted.value(secret));
+        if (hiding.add(Redacted.value(secret))) {
+          needsScrub = true;
+        }
         activeSecrets.push(secret);
         knownSecrets.know(secretKey, activeSecrets);
       };
+      if (record.answers.length > 0) {
+        for (const prior of yield* scriptSecrets.list(id)) {
+          rememberSecret(prior);
+        }
+        needsScrub = false;
+      }
       const storeSecret = Effect.fnUntraced(function* (secret: Redacted.Redacted, what = "a secret") {
         const handle = yield* scriptSecrets.store(id, secret, what);
         rememberSecret(secret);
@@ -226,23 +235,27 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
         redact: Effect.fnUntraced(function* (text: string) {
           const found = evidentSecretsIn(text);
           if (found.length === 0) {
-            return text;
+            return hiding.isOn() ? hiding.text(text) : text;
           }
           const byValue = new Map<string, SecretHandle>();
           for (const one of found) {
+            if (!one.whole) {
+              // Truncated PEM key: mask all bytes without issuing a broken handle.
+              rememberSecret(Redacted.make(one.value));
+              continue;
+            }
             if (!byValue.has(one.value)) {
               byValue.set(one.value, yield* storeSecret(Redacted.make(one.value), one.what));
             }
           }
-          return replaceEvidentSecrets(text, found, (one) => byValue.get(one.value) ?? "***");
+          const replaced = replaceEvidentSecrets(text, found, (one) =>
+            one.whole ? (byValue.get(one.value) ?? "***") : "***",
+          );
+          // Mask any non-boundary or encoded duplicates of captured secrets before QuickJS sees them.
+          return hiding.text(replaced);
         }),
-        resolve: Effect.fnUntraced(function* (handle: SecretHandle) {
-          const resolved = yield* scriptSecrets.resolve(id, handle);
-          if (resolved !== undefined) {
-            rememberSecret(resolved.value);
-          }
-          return resolved;
-        }),
+        describe: (handle: SecretHandle) => scriptSecrets.describe(id, handle),
+        resolve: (handle) => scriptSecrets.resolve(id, handle),
       };
       let isOver = false;
       let isTakenOver = false;
@@ -326,6 +339,9 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
             }),
             Effect.catchTag("ToolFailure", ({ message }) => Effect.succeed({ value: message, isError: true })),
             Effect.catchCauseIf(Cause.hasDies, () => Effect.succeed({ value: "The tool broke.", isError: true })),
+            Effect.map((answer) =>
+              activeSecrets.length === 0 ? answer : { ...answer, value: hiding.json(answer.value) },
+            ),
           );
         if (deadline === null) {
           return yield* answered;
@@ -344,84 +360,88 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           ? Effect.asVoid(handOut(call.callId, toldIn([...progress.made.values(), ...calls].map(hiding.call))))
           : Effect.void;
       const hideBefore = Effect.andThen(journal.hide(id, hiding.json), hideOutputs(call.callId, hiding.text));
-      return yield* Effect.gen(function* () {
-        const end = yield* runScript({
-          code,
-          vm,
-          start: record.start,
-          progress,
-          make,
-          stopping,
-          journal: {
-            made: (calls) =>
-              Effect.suspend(() => {
-                const isNew = hiding.learn(calls);
-                return written(
-                  Effect.all([
-                    isNew ? hideBefore : Effect.void,
-                    journal.made(id, calls.map(hiding.call)),
-                    alsoHandOut(calls),
-                  ]),
-                );
-              }),
-            answered: (answers, after) =>
-              written(
-                Effect.andThen(
-                  hiding.isOn() ? hideOutputs(call.callId, hiding.text) : Effect.void,
-                  journal.answered(id, answers.map(hiding.answer), after),
-                ),
-              ).pipe(
-                Effect.tap(() =>
-                  Effect.sync(() => {
-                    for (const { n } of answers) {
-                      holds.get(n)?.forEach((undo) => {
-                        undo();
-                      });
-                      holds.delete(n);
-                    }
-                  }),
-                ),
-              ),
-          },
-          changed: (calls) =>
+      const end = yield* runScript({
+        code,
+        vm,
+        start: record.start,
+        progress,
+        make,
+        stopping,
+        journal: {
+          made: (calls) =>
             Effect.suspend(() => {
-              show(calls);
-              changed();
-              return calls.some(({ name }) => name === EMIT) ? handedOut : Effect.void;
+              const isNew = hiding.learn(calls) || needsScrub;
+              needsScrub = false;
+              return written(
+                Effect.all([
+                  isNew ? hideBefore : Effect.void,
+                  journal.made(id, calls.map(hiding.call)),
+                  alsoHandOut(calls),
+                ]),
+              );
             }),
-          ended: () => {
-            isOver = true;
-          },
-        }).pipe(
-          Effect.catchTag("LeaseLost", () => {
-            isTakenOver = true;
-            return Effect.fail(Tool.failed(Tool.TAKEN_OVER));
+          answered: (answers, after) =>
+            Effect.suspend(() => {
+              const shouldScrub = needsScrub;
+              needsScrub = false;
+              return written(
+                Effect.all([
+                  shouldScrub ? hideBefore : hiding.isOn() ? hideOutputs(call.callId, hiding.text) : Effect.void,
+                  journal.answered(id, answers.map(hiding.answer), after),
+                ]),
+              );
+            }).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  for (const { n } of answers) {
+                    holds.get(n)?.forEach((undo) => {
+                      undo();
+                    });
+                    holds.delete(n);
+                  }
+                }),
+              ),
+            ),
+        },
+        changed: (calls) =>
+          Effect.suspend(() => {
+            show(calls);
+            changed();
+            return calls.some(({ name }) => name === EMIT) ? handedOut : Effect.void;
           }),
-        );
-        const emitted = toldIn([...progress.made.values()].map(hiding.call));
-        const isHandedOut = emitted.length > 0 && (yield* handOut(call.callId, emitted));
-        const said = {
-          ...end,
-          text: end.text === undefined ? undefined : hiding.text(end.text),
-          printed: end.printed.map(hiding.text),
-        };
-        const text = [
-          textOf(said, isHandedOut ? [] : emitted.map((one) => one.text)),
-          ...(images.length > MOST_IMAGES && !end.isError
-            ? [`Only the last ${MOST_IMAGES} of ${images.length} pictures are shown.`]
-            : []),
-        ].join("\n");
-        const people = met.length === 0 ? {} : { people: met };
-        return end.isError
-          ? yield* new Tool.ToolFailure({ message: text, ...people })
-          : { text, ...people, ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }) };
+        ended: () => {
+          isOver = true;
+        },
       }).pipe(
+        Effect.catchTag("LeaseLost", () => {
+          isTakenOver = true;
+          return Effect.fail(Tool.failed(Tool.TAKEN_OVER));
+        }),
         Effect.onExit((exit) => {
-          knownSecrets.know(secretKey, []);
+          if (activeSecrets.length > 0) {
+            knownSecrets.know(secretKey, []);
+          }
           const willResume = isTakenOver || (Exit.hasInterrupts(exit) && call.resumes());
           return willResume ? Effect.void : Effect.ignore(scriptSecrets.wipe(id));
         }),
       );
+      const emitted = toldIn([...progress.made.values()].map(hiding.call));
+      const isHandedOut = emitted.length > 0 && (yield* handOut(call.callId, emitted));
+      const said = {
+        ...end,
+        text: end.text === undefined ? undefined : hiding.text(end.text),
+        printed: end.printed.map(hiding.text),
+      };
+      const text = [
+        textOf(said, isHandedOut ? [] : emitted.map((one) => one.text)),
+        ...(images.length > MOST_IMAGES && !end.isError
+          ? [`Only the last ${MOST_IMAGES} of ${images.length} pictures are shown.`]
+          : []),
+      ].join("\n");
+      const people = met.length === 0 ? {} : { people: met };
+      return end.isError
+        ? yield* new Tool.ToolFailure({ message: text, ...people })
+        : { text, ...people, ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }) };
     }),
   });
 
