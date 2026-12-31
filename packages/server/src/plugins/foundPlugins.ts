@@ -103,7 +103,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
     const [now] = known;
     // That somebody has signed it by now is news too.
     const isSignedSo = (before: KnownBuild) => signedBy === null || before.signedBy === signedBy;
-    // There is a nightly after each change of whatever is beside it, and most of them bring nothing.
+    // A nightly may only change what is beside this plugin.
     const isNothingNew =
       now !== undefined &&
       isNightly(manifest.version) &&

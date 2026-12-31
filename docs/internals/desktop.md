@@ -13,7 +13,7 @@ pnpm --dir packages/desktop package --mac       # or --win, --linux, into packag
 A package only offers to connect this computer if the files of Loft Link are in `crates/cli/dist` before it's made:
 
 ```sh
-gh run download <run> --name programs --dir crates/cli/dist   # of a push to master, within a day
+gh run download <run> --name programs --dir crates/cli/dist   # of a nightly, within a day
 chmod +x crates/cli/dist/*
 ```
 

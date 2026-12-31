@@ -52,6 +52,16 @@ describe("ImageVersions", () => {
     expect(names(ImageVersions.staleNightlies(nightlies, 10))).toEqual([]);
   });
 
+  it("counts deployed among recent nightlies without deleting it when it ages out", () => {
+    const nightlies = [
+      version("sha256:next", ["nightly", "0.1.0-nightly.20260103.aaaaaaa"], "2026-01-03T00:00:00Z"),
+      version("sha256:live", ["deployed", "0.1.0-nightly.20260102.bbbbbbb"], "2026-01-02T00:00:00Z"),
+      version("sha256:old", ["0.1.0-nightly.20260101.ccccccc"]),
+    ];
+    expect(names(ImageVersions.staleNightlies(nightlies, 2))).toEqual(["sha256:old"]);
+    expect(names(ImageVersions.staleNightlies(nightlies, 1))).toEqual(["sha256:old"]);
+  });
+
   it("counts no candidate among the nightlies, and deletes one that became none once a day has passed", () => {
     const [good, failed] = ["0.2.0-nightly.20260102.c0ffee1", "0.2.0-nightly.20260103.c0ffee2"];
     const all = [

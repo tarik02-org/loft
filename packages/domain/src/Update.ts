@@ -18,6 +18,24 @@ export const UpdateSource = Schema.Union([
 export type UpdateSource = typeof UpdateSource.Type;
 
 export const isNightly = (version: string): boolean => version.includes("-nightly.");
+export const isNightlyTag = (tag: string): boolean => /^v\d+\.\d+\.\d+-nightly\.\d{8}\.[\da-f]{7}$/.test(tag);
+
+export const GitHubRelease = Schema.Struct({
+  tag_name: Schema.String,
+  draft: Schema.Boolean,
+  prerelease: Schema.Boolean,
+  published_at: Schema.NullOr(Schema.String),
+});
+
+/** Several nightlies can have the same date, and their commits are in no order. */
+export const publishedNightlies = <A extends typeof GitHubRelease.Type>(releases: ReadonlyArray<A>) =>
+  releases
+    .filter(
+      (one): one is A & { readonly published_at: string } =>
+        !one.draft && one.prerelease && one.published_at !== null && isNightlyTag(one.tag_name),
+    )
+    .toSorted((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+
 /** Whoever runs a nightly gets nightlies where nobody says it. */
 export const usualSource = (version: string): UpdateSource => ({ _tag: isNightly(version) ? "Nightly" : "Stable" });
 

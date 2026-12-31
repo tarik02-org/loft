@@ -1,5 +1,4 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Argument from "effect/cli/Argument";
@@ -8,7 +7,6 @@ import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
-import * as Image from "./Image.ts";
 import * as ImageVersions from "./ImageVersions.ts";
 import * as Night from "./Night.ts";
 import * as Nightly from "./Nightly.ts";
@@ -56,10 +54,6 @@ const deletePreview = Command.make("delete-preview", { pull: pullRequestFlag }, 
   Command.provide(images),
 );
 
-const tagImage = Command.make("tag-image", { tags: Argument.String("tag").pipe(Argument.variadic()) }, ({ tags }) =>
-  Image.join(IMAGES, tags),
-).pipe(Command.withDescription("Make one image of those for each kind of machine, with these tags"));
-
 const deleteClosedPreviews = Command.make("delete-closed-previews", { dryRun: dryRunFlag }, ({ dryRun }) =>
   VersionDeletion.run(
     (versions) =>
@@ -76,24 +70,11 @@ const deleteClosedPreviews = Command.make("delete-closed-previews", { dryRun: dr
 const pruneNightlies = Command.make(
   "prune-nightlies",
   {
-    keep: Flag.Int("keep").pipe(Flag.withDescription("How many of the newest nightlies to keep"), Flag.withDefault(10)),
+    keep: Flag.Int("keep").pipe(Flag.withDescription("How many of the newest nightlies to keep"), Flag.withDefault(12)),
     dryRun: dryRunFlag,
   },
-  ({ keep, dryRun }) =>
-    VersionDeletion.run(
-      (versions) =>
-        Effect.map(DateTime.now, (now) => [
-          ...ImageVersions.staleNightlies(versions, keep),
-          ...ImageVersions.failedCandidates(versions, DateTime.subtract(now, { days: 1 })),
-        ]),
-      { dryRun },
-    ),
-).pipe(
-  Command.withDescription(
-    "Delete the nightly images (:nightly, :<version>-nightly.…) but the newest, and those that never became one",
-  ),
-  Command.provide(images),
-);
+  ({ keep, dryRun }) => Nightly.prune(keep, dryRun),
+).pipe(Command.withDescription("Delete older nightly releases, tags and images"), Command.provide(images));
 
 const releaseTitle = Command.make("release-title", {}, () => Release.title).pipe(
   Command.withDescription("Name the pull request of the next release"),
@@ -169,16 +150,15 @@ const nightlyVersion = Command.make("nightly-version", {}, () => Nightly.version
   Command.provide(GitHub.layer),
 );
 
-const renewNightly = Command.make(
-  "renew-nightly",
-  {
-    part: Argument.Literals("part", ["server", "files"]).pipe(Argument.withDescription("What of it is replaced")),
-    version: Argument.String("version"),
-    commit: Argument.String("commit"),
-  },
-  ({ part, version, commit }) => Nightly.renew(part, version, commit, RELEASE_FILES),
+const planNightly = Command.make("plan-nightly", {}, () => Nightly.plan).pipe(
+  Command.withDescription("Say whether master has commits since the last nightly"),
+  Command.provide(GitHub.layer),
+);
+
+const publishNightly = Command.make("publish-nightly", { version: Argument.String("version") }, ({ version }) =>
+  Nightly.publish(version, RELEASE_FILES, IMAGES),
 ).pipe(
-  Command.withDescription("Put the server or the other files of this nightly into the prerelease that people see"),
+  Command.withDescription("Publish a nightly with its image and changes since the last one"),
   Command.provide(GitHub.layer),
 );
 
@@ -223,11 +203,11 @@ export const command = Command.make("ci").pipe(
     lookAtKey,
     publishRelease,
     nightlyVersion,
-    renewNightly,
+    planNightly,
+    publishNightly,
     leftToDo,
     publishPreview,
     deletePreview,
-    tagImage,
     deleteClosedPreviews,
     pruneNightlies,
     tellOfNight,

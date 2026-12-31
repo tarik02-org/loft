@@ -33,31 +33,18 @@ const releasing = (version: string, tags: ReadonlyArray<string>) => {
   const made: Array<string> = [];
   const said: Array<string> = [];
   const layer = Layer.mergeAll(
-    Layer.succeed(
-      GitHub.GitHub,
-      GitHub.GitHub.of({
-        packageVersions: Effect.succeed([]),
-        deletePackageVersion: () => Effect.void,
-        openPullRequests: Effect.succeed([]),
-        hasTag: (tag) => Effect.succeed(tags.includes(tag)),
-        createTag: (tag, commit) => Effect.sync(() => void made.push(`tag ${tag} at ${commit}`)),
-        createRelease: (tag, notes, files, isLatest) =>
-          Effect.sync(
-            () =>
-              void made.push(
-                `${isLatest ? "latest " : ""}release ${tag}: ${notes}`,
-                ...files.map(({ name, bytes }) => (name === "SHA256SUMS" ? new TextDecoder().decode(bytes) : name)),
-              ),
-          ),
-        tellInIssue: () => Effect.void,
-        renewPrerelease: () => Effect.succeed(true),
-        deleteRelease: () => Effect.void,
-        renewComment: () => Effect.void,
-        deleteComment: () => Effect.void,
-        hasArtifact: () => Effect.succeed(false),
-        hasNewerRun: () => Effect.succeed(false),
-      }),
-    ),
+    Layer.mock(GitHub.GitHub, {
+      hasTag: (tag) => Effect.succeed(tags.includes(tag)),
+      createTag: (tag, commit) => Effect.sync(() => void made.push(`tag ${tag} at ${commit}`)),
+      createRelease: (tag, notes, files, isLatest) =>
+        Effect.sync(
+          () =>
+            void made.push(
+              `${isLatest ? "latest " : ""}release ${tag}: ${notes}`,
+              ...files.map(({ name, bytes }) => (name === "SHA256SUMS" ? new TextDecoder().decode(bytes) : name)),
+            ),
+        ),
+    }),
     NodeCrypto.layer,
     Path.layer,
     FileSystem.layerNoop({

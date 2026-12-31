@@ -49,13 +49,11 @@ const newestFirst = Order.flip(Order.mapInput(DateTime.Order, (version: PackageV
 /** The nightlies (`nightly`, `<version>-nightly.<date>.<commit>`) but the `keep` newest. */
 export const staleNightlies = (versions: ReadonlyArray<PackageVersion>, keep: number): ReadonlyArray<PackageVersion> =>
   Arr.sort(
-    versions.filter(
-      (version) =>
-        allTags(version, (tag) => nightlyTag.test(tag) || candidateTag.test(tag)) &&
-        tagsOf(version).some((tag) => nightlyTag.test(tag)),
-    ),
+    versions.filter((version) => tagsOf(version).some((tag) => nightlyTag.test(tag))),
     newestFirst,
-  ).slice(keep);
+  )
+    .slice(keep)
+    .filter((version) => allTags(version, (tag) => nightlyTag.test(tag) || candidateTag.test(tag)));
 
 /** Those that never became a nightly, and are from before that time. */
 export const failedCandidates = (

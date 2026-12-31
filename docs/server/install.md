@@ -10,7 +10,7 @@ Choose one of three ways:
 | [Single file](#run-the-single-file)            | a machine without containers | `git`, `ssh` and `curl`; on Linux glibc and `libatomic` too |
 | [From a checkout](../internals/development.md) | changing Loft itself         | Node.js and pnpm                                            |
 
-There is no stable release yet. A **nightly** is published after every change, under the tag `nightly`. It converts the data of an older one. [Going back](updates.md#while-there-are-only-nightlies) has limits.
+There is no stable release yet. Every three hours, if `master` has changed, a **nightly** is published with a tag of its own. The image `:nightly` follows the newest one. It converts the data of an older one. [Going back](updates.md#while-there-are-only-nightlies) has limits.
 
 ## Run the image
 
@@ -31,10 +31,12 @@ To use PostgreSQL 18 or newer instead of the built-in database, set `LOFT_DATABA
 
 ## Run the single file
 
-This gets the one for your system from the [nightly release](https://github.com/tarik02-org/loft/releases/tag/nightly), and starts it:
+With `jq`, this gets the one for your system from the newest nightly in [Releases](https://github.com/tarik02-org/loft/releases), and starts it:
 
 ```sh
-curl -fsSL https://github.com/tarik02-org/loft/releases/download/nightly/loft-$(uname -sm | tr ' ' -).tar.gz | tar xz loft
+tag=$(curl -fsSL 'https://api.github.com/repos/tarik02-org/loft/releases?per_page=100' |
+  jq -er '[.[] | select(.prerelease and (.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-nightly[.][0-9]{8}[.][0-9a-f]{7}$")))] | max_by(.published_at).tag_name') &&
+  curl -fsSL "https://github.com/tarik02-org/loft/releases/download/$tag/loft-$(uname -sm | tr ' ' -).tar.gz" | tar xz loft &&
 LOFT_DATA_DIR=$HOME/loft-data LOFT_ORIGIN=https://loft.example.com ./loft
 ```
 

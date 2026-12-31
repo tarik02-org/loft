@@ -38,7 +38,7 @@ const repositoryWith = Effect.fnUntraced(function* (
     tag_name: tag,
     body: null,
     draft: false,
-    prerelease: tag === "nightly",
+    prerelease: tag.includes("-nightly."),
     assets: [{ name: `sails-${version}.loft`, url: `${API}/assets/${version}` }],
   }));
   return (url: string) => {
@@ -48,7 +48,11 @@ const repositoryWith = Effect.fnUntraced(function* (
 });
 
 const nightlyOf = (day: number, code: string) =>
-  repositoryWith({ tag: "nightly", version: `0.2.0-nightly.2026122${day}.c0ffee${day}`, code });
+  repositoryWith({
+    tag: `v0.2.0-nightly.2026122${day}.c0ffee${day}`,
+    version: `0.2.0-nightly.2026122${day}.c0ffee${day}`,
+    code,
+  });
 
 /** What a Loft of this version finds of plugins there. `answers` may be another repository later. */
 const findingAs = Effect.fnUntraced(function* (loft: string, world: { answers: (url: string) => Response }) {
@@ -74,7 +78,7 @@ const [RELEASE, NIGHTLY] = ["0.1.0", "0.2.0-nightly.20261226.c0ffee1"];
 layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeCrypto.layer))((it) => {
   it.effect("takes the nightly of a plugin for a nightly of Loft, and else only where there is no release", () =>
     Effect.gen(function* () {
-      const nightly = { tag: "nightly", version: NIGHTLY, code: "new" };
+      const nightly = { tag: `v${NIGHTLY}`, version: NIGHTLY, code: "new" };
       const both = yield* repositoryWith(nightly, { tag: "v0.1.0", version: RELEASE, code: "old" });
       const alone = yield* repositoryWith(nightly);
       const versionFor = Effect.fnUntraced(function* (loft: string, answers: (url: string) => Response) {
