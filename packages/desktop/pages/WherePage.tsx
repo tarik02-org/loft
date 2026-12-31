@@ -41,8 +41,9 @@ export function WherePage({ trouble, onHere, onThere }: WherePageProps) {
         says="Loft starts when you sign in to this computer, and agents continue while this app is closed."
       >
         <Note tone="warning">
-          Agents run commands as you, without a sandbox. They can read and change all your files, and read your SSH keys
-          and the key to the credentials you save in Loft. Your permission level decides when they ask you first.
+          On macOS and Linux, Loft limits what agent commands can change to project folders and temporary files. On
+          Windows or without a working sandbox, normal commands run as you. File tools can still reach your other files,
+          including SSH keys. Your permission level decides when agents ask first.
         </Note>
         <Button onClick={onHere}>Use this computer</Button>
       </Choice>

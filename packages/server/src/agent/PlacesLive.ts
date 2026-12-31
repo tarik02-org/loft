@@ -190,7 +190,10 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           const other = named === undefined ? yield* inPlaceOfBash(environment) : undefined;
           return other === undefined ? end : { ...end, note: ranIn(other) };
         }
-        const readOnlyFolders = [...(from === undefined ? [] : [from.path]), ...(yield* projectFolders)];
+        const readOnlyFolders = [
+          ...(from === undefined || environment.target._tag === "Local" ? [] : [from.path]),
+          ...(yield* projectFolders),
+        ];
         return yield* alreadyBegun
           ? leavingNothing(run())
           : leavingNothing(

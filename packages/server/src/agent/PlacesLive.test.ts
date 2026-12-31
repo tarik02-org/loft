@@ -272,3 +272,14 @@ it.effect("refuses Read-only commands on Local when the OS sandbox prerequisite 
     expect(failed.message).toContain("Per-command sandboxing isn't supported on Windows yet");
   }),
 );
+
+it.effect("does not grant a former folder to local read-only commands", () =>
+  Effect.gen(function* () {
+    const { asked } = yield* runLocal({
+      isLocalMode: true,
+      readOnly: true,
+      outcome: { _tag: "Ready", argv: ["loft", "sandbox", "run", "--read-only", "--"] },
+    });
+    expect(asked).toEqual([{ readOnly: true, folders: ["/home/mira/extra"], cwd: REPOSITORY }]);
+  }),
+);

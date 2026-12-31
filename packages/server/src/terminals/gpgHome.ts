@@ -94,7 +94,7 @@ export const makeGpgHomes = Effect.fn("makeGpgHomes")(function* () {
     yield* forwarding.write(environment, socket, redirect);
     // Inside a sandbox that masks `/run`, `gpg` looks for `S.gpg-agent` directly in `GNUPGHOME`.
     const inHome = `${home}/S.gpg-agent`;
-    if (socket !== inHome) {
+    if (environment.target._tag === "Local" && socket !== inHome) {
       yield* forwarding.write(environment, inHome, redirect);
     }
     const [, version] = /^gpg .*?(\d+(?:\.\d+)+)/m.exec(said) ?? [];
