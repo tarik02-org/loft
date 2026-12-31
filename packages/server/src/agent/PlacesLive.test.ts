@@ -214,14 +214,15 @@ const runLocal = ({ isLocalMode, outcome, readOnly = false, inPlaceOfBash }: Loc
   );
 };
 
-it.effect("runs local-mode commands through the OS sandbox with chosen project folders", () =>
+it.effect("runs local-mode commands through the OS sandbox with only current project folders", () =>
   Effect.gen(function* () {
-    const argv = ["/opt/loft/link/loft", "sandbox", "run", "--write", REPOSITORY, "--"];
+    const argv = ["/opt/loft/link/loft", "sandbox", "run", "--write", "/home/mira/extra", "--"];
     const { result, ran, asked } = yield* runLocal({
       isLocalMode: true,
       outcome: { _tag: "Ready", argv },
     });
-    expect(asked).toEqual([{ readOnly: false, folders: [REPOSITORY, "/home/mira/extra"], cwd: REPOSITORY }]);
+    // `beginOf` returned REPOSITORY (e.g. a cached former main folder or default folder), which is NOT in `folders.list`.
+    expect(asked).toEqual([{ readOnly: false, folders: ["/home/mira/extra"], cwd: REPOSITORY }]);
     expect(ran[0]?.within).toEqual(argv);
     expect(result.note).toBeUndefined();
   }),
@@ -263,27 +264,11 @@ it.effect("refuses Read-only commands on Local when the OS sandbox prerequisite 
         readOnly: true,
         outcome: {
           _tag: "Unavailable",
-          reason: "The sandbox isn't set up on this computer yet",
+          reason: "Per-command sandboxing isn't supported on Windows yet. Use Loft Link for a Windows sandbox",
           isMissingProgram: false,
         },
       }),
     );
-    expect(failed.message).toContain("The sandbox isn't set up on this computer yet");
-  }),
-);
-
-it.effect("passes withinShell for PowerShell when Windows has no Git Bash", () =>
-  Effect.gen(function* () {
-    const argv = ["C:\\loft\\loft.exe", "sandbox", "run", "--"];
-    const pwsh: CommandShell = { name: "pwsh", path: "C:/Program Files/PowerShell/7/pwsh.exe" };
-    const { result, ran } = yield* runLocal({
-      isLocalMode: true,
-      outcome: { _tag: "Ready", argv },
-      inPlaceOfBash: pwsh,
-    });
-    expect(ran[0]?.within).toEqual(argv);
-    expect(ran[0]?.withinShell).toBe(pwsh.path);
-    expect(ran[0]?.shell).toBe(pwsh.path);
-    expect(result.note).toContain("PowerShell");
+    expect(failed.message).toContain("Per-command sandboxing isn't supported on Windows yet");
   }),
 );

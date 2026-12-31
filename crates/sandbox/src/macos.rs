@@ -85,31 +85,31 @@ pub fn direct(spec: &Run<'_>) -> Result<Command> {
         access: Access::Read,
     });
     let mut extra_sockets = Vec::new();
-    if spec.network == Network::Open
-        && !spec.read_only
-        && let Some((_, sock)) = spec.env.iter().find(|(name, _)| name == "SSH_AUTH_SOCK")
-        && let Ok(real_sock) = std::fs::canonicalize(sock)
-        && !folders
-            .iter()
-            .any(|one| one.access == Access::None && real_sock.starts_with(one.path))
-    {
-        extra_sockets.push(real_sock);
+    if spec.network == Network::Open && !spec.read_only {
+        for sock in &spec.extra_sockets {
+            if let Ok(real_sock) = std::fs::canonicalize(sock)
+                && !folders
+                    .iter()
+                    .any(|one| one.access == Access::None && real_sock.starts_with(one.path))
+            {
+                extra_sockets.push(real_sock);
+            }
+        }
     }
     let mode = match spec.network {
         Network::None => NetworkMode::None,
         Network::Open => NetworkMode::Open,
     };
     let text = profile_for(&folders, spec.tmp, mode, spec.read_only, &extra_sockets, true)?;
+    let tmp_str = spec.tmp.display().to_string();
     let mut env: Vec<(&str, &str)> = spec
         .env
         .iter()
-        .filter(|(name, _)| !spec.read_only || name != "TMPDIR")
+        .filter(|(name, _)| name != "TMPDIR")
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    let tmp_str = spec.tmp.display().to_string();
-    if spec.read_only || !env.iter().any(|(name, _)| *name == "TMPDIR") {
-        env.push(("TMPDIR", &tmp_str));
-    }
+    // Always point TMPDIR at the writable sandbox tmp so tools never write directly into the restricted Darwin user temp dir.
+    env.push(("TMPDIR", &tmp_str));
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command.arg("-p").arg(text).current_dir(spec.cwd).env_clear().envs(env);
     Ok(command)

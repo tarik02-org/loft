@@ -91,6 +91,8 @@ fn apart(network: Network) -> Command {
     for path in ["/usr", "/etc"] {
         show(&mut command, "--ro-bind", Path::new(path));
     }
+    // `/run` is masked so host daemons such as Docker cannot be reached.
+    command.args(["--tmpfs", "/run"]);
     for path in ["/opt", "/nix", "/run/current-system"] {
         show(&mut command, "--ro-bind-try", Path::new(path));
     }
@@ -231,14 +233,14 @@ fn direct_command(spec: &Run<'_>, places: &[Folder<'_>], writes: Writes) -> Comm
     let mut command = apart(spec.network);
     command.args(["--die-with-parent", "--bind"]).arg(spec.tmp).arg("/tmp");
     show_all(&mut command, places, writes);
-    let mut env: Vec<(&str, &str)> = spec
-        .env
-        .iter()
-        .filter(|(name, _)| name != "TMPDIR")
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    env.push(("TMPDIR", "/tmp"));
-    set(&mut command, env);
+    // Pass environment via process envp rather than `--setenv` argv so credentials never appear in `/proc/<pid>/cmdline`.
+    command.env_clear();
+    for (name, value) in &spec.env {
+        if name != "TMPDIR" {
+            command.env(name, value);
+        }
+    }
+    command.env("TMPDIR", "/tmp");
     command.arg("--chdir").arg(spec.cwd).arg("--");
     command
 }
@@ -369,32 +371,50 @@ mod tests {
             cwd: &work,
             tmp: &tmp,
             folders: places.clone(),
+            extra_sockets: Vec::new(),
             network: Network::Open,
             read_only: false,
             env: vec![
                 ("PATH".into(), "/usr/bin".into()),
+                ("GITHUB_TOKEN".into(), "secret-token-value".into()),
                 ("TMPDIR".into(), "/host/tmp".into()),
             ],
         };
         let args =
-            |cmd: Command| -> Vec<String> { cmd.get_args().map(|one| one.to_string_lossy().into_owned()).collect() };
-        let open_args = args(direct_command(&open, &places, Writes::Here));
+            |cmd: &Command| -> Vec<String> { cmd.get_args().map(|one| one.to_string_lossy().into_owned()).collect() };
+        let open_cmd = direct_command(&open, &places, Writes::Here);
+        let open_args = args(&open_cmd);
         assert!(!open_args.contains(&"--unshare-net".to_owned()), "{open_args:?}");
+        assert!(open_args.windows(2).any(|w| w == ["--tmpfs", "/run"]));
         assert!(
             open_args
                 .windows(3)
                 .any(|w| w == ["--bind-try", &work.display().to_string(), &work.display().to_string()])
         );
         assert!(!open_args.contains(&secret.display().to_string()));
-        assert!(open_args.windows(3).any(|w| w == ["--setenv", "TMPDIR", "/tmp"]));
-        assert!(!open_args.contains(&"/host/tmp".to_owned()));
+        // Credentials must live in envp, never in command-line arguments.
+        assert!(!open_args.contains(&"secret-token-value".to_owned()), "{open_args:?}");
+        assert!(!open_args.contains(&"--setenv".to_owned()), "{open_args:?}");
+        let envs: Vec<(String, Option<String>)> = open_cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(envs.contains(&("GITHUB_TOKEN".into(), Some("secret-token-value".into()))));
+        assert!(envs.contains(&("TMPDIR".into(), Some("/tmp".into()))));
+        assert!(!envs.contains(&("TMPDIR".into(), Some("/host/tmp".into()))));
 
         let ro = Run {
             network: Network::None,
             read_only: true,
             ..open
         };
-        let ro_args = args(direct_command(&ro, &places, Writes::InLayer));
+        let ro_cmd = direct_command(&ro, &places, Writes::InLayer);
+        let ro_args = args(&ro_cmd);
         assert!(ro_args.contains(&"--unshare-net".to_owned()), "{ro_args:?}");
         assert!(ro_args.windows(4).any(|w| {
             let p = work.display().to_string();

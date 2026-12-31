@@ -34,8 +34,6 @@ export interface RunCommand {
   readonly shell?: string | undefined;
   /** The program with its arguments that runs a shell with the command, where that is not to run as it is. */
   readonly within?: ReadonlyArray<string> | undefined;
-  /** The outer shell that launches `within` when it is not POSIX Bash (such as PowerShell on Windows without Git Bash). */
-  readonly withinShell?: string | undefined;
   readonly timeoutSeconds?: number | undefined;
   /** Whether it reads what is typed. */
   readonly isInteractive: boolean;

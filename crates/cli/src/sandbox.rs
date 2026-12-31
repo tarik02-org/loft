@@ -1,16 +1,23 @@
 //! Runs a single command inside Loft's OS sandbox (`crates/sandbox`) for local-mode.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use loft_resident::files::{private_folder, real};
-use loft_resident::problem::{Problem, Result};
-use loft_sandbox::{Access, Folder, Network, Run};
+use loft_resident::problem::Result;
 
 #[cfg(unix)]
 use crate::link::config::KEYS;
+#[cfg(unix)]
+use loft_resident::files::{private_folder, real};
+#[cfg(unix)]
+use loft_resident::problem::Problem;
+#[cfg(unix)]
+use loft_sandbox::{Access, Folder, Network, Run};
+#[cfg(unix)]
+use std::path::Path;
 
 /// Server-internal variables that sandboxed agent commands have no reason to see.
+#[cfg(unix)]
 const STRIPPED_ENV: [&str; 7] = [
     "LOFT_SERVICE_DIR",
     "LOFT_DATA_DIR",
@@ -20,6 +27,10 @@ const STRIPPED_ENV: [&str; 7] = [
     "LOFT_WEB_DIR",
     "LOFT_PLUGINS_DIR",
 ];
+
+#[cfg(windows)]
+const WINDOWS_UNSUPPORTED: &str =
+    "Per-command sandboxing isn't supported on Windows yet. Use Loft Link for a Windows sandbox";
 
 #[derive(Subcommand)]
 pub enum What {
@@ -65,6 +76,12 @@ pub struct RunCommand {
 }
 
 pub fn done_as_asked(what: What) -> Result<()> {
+    #[cfg(windows)]
+    {
+        let _ = what;
+        return Err(loft_resident::problem::Problem::said(WINDOWS_UNSUPPORTED));
+    }
+    #[cfg(unix)]
     match what {
         What::Check => loft_sandbox::check(),
         What::Run(cmd) => std::process::exit(run(cmd)?),
@@ -73,28 +90,106 @@ pub fn done_as_asked(what: What) -> Result<()> {
     }
 }
 
+#[cfg(unix)]
 struct OwnedFolder {
     path: PathBuf,
     access: Access,
 }
 
+#[cfg(unix)]
+#[derive(Debug, Default, PartialEq, Eq)]
+struct KeyResources {
+    read_dirs: Vec<PathBuf>,
+    write_dirs: Vec<PathBuf>,
+    sockets: Vec<PathBuf>,
+}
+
+#[cfg(unix)]
 fn is_stripped(name: &str) -> bool {
     STRIPPED_ENV.iter().any(|one| name.eq_ignore_ascii_case(one))
 }
 
+#[cfg(unix)]
 fn filtered_env(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
     vars.into_iter().filter(|(name, _)| !is_stripped(name)).collect()
 }
 
+/// Whether `dir` is a temporary directory created by Loft's key forwarding (`createTempDir("loft-")`).
+#[cfg(unix)]
+fn is_loft_key_dir(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("loft-"))
+        && dir.is_dir()
+}
+
+/// Collects ONLY Loft-prepared signing and key-forwarding directories/sockets (SSH, SOPS, GPG, Git commit signing),
+/// never arbitrary inherited host sockets such as a system SSH agent.
+#[cfg(unix)]
+fn loft_key_resources(env: &[(String, String)]) -> KeyResources {
+    let mut resources = KeyResources::default();
+    let get = |key: &str| {
+        env.iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
+    };
+
+    if let Some(sock) = get("SSH_AUTH_SOCK") {
+        let sock_path = Path::new(sock);
+        if let Some(parent) = sock_path.parent()
+            && is_loft_key_dir(parent)
+        {
+            resources.read_dirs.push(parent.to_path_buf());
+            resources.sockets.push(sock_path.to_path_buf());
+        }
+    }
+    if let Some(sops) = get("SOPS_KEYSERVICE").and_then(|value| value.strip_prefix("unix://")) {
+        let sock_path = Path::new(sops);
+        if let Some(parent) = sock_path.parent()
+            && is_loft_key_dir(parent)
+        {
+            resources.read_dirs.push(parent.to_path_buf());
+            resources.sockets.push(sock_path.to_path_buf());
+        }
+    }
+    if let Some(gnupg) = get("GNUPGHOME") {
+        let home_path = Path::new(gnupg);
+        if let Some(parent) = home_path.parent()
+            && is_loft_key_dir(parent)
+        {
+            // GPG writes lock/socket files inside `GNUPGHOME` and connects to `agent.sock` beside it.
+            resources.write_dirs.push(parent.to_path_buf());
+            resources.sockets.push(parent.join("agent.sock"));
+        }
+    }
+    if let Some(count) = get("GIT_CONFIG_COUNT").and_then(|value| value.parse::<usize>().ok()) {
+        for index in 0..count {
+            let key_name = format!("GIT_CONFIG_KEY_{index}");
+            let val_name = format!("GIT_CONFIG_VALUE_{index}");
+            if let Some(key) = get(&key_name)
+                && matches!(key, "gpg.ssh.program" | "gpg.program")
+                && let Some(program) = get(&val_name)
+                && let Some(parent) = Path::new(program).parent()
+                && is_loft_key_dir(parent)
+            {
+                resources.read_dirs.push(parent.to_path_buf());
+                resources.sockets.push(parent.join("agent.sock"));
+            }
+        }
+    }
+    resources
+}
+
 /// Builds the deduplicated, canonicalized folder rule list for a sandboxed command.
+/// Never turns `cwd` into a grant, and never grants write access to a parent of any denied path.
+#[cfg(unix)]
 fn build_folders(
     write: &[PathBuf],
     read: &[PathBuf],
     deny: &[PathBuf],
     home: Option<&Path>,
     home_secrets: bool,
-    cwd: &Path,
-    extra_write: Option<&Path>,
+    keys: &KeyResources,
 ) -> Vec<OwnedFolder> {
     let mut denied: Vec<PathBuf> = Vec::new();
     let mut push_denied = |path: &Path| {
@@ -108,7 +203,6 @@ fn build_folders(
     for path in deny {
         push_denied(path);
     }
-    #[cfg(unix)]
     if home_secrets && let Some(home) = home {
         let base = real(home).unwrap_or_else(|_| home.to_path_buf());
         push_denied(&base.join(".loft"));
@@ -116,53 +210,34 @@ fn build_folders(
             push_denied(&base.join(rel));
         }
     }
-    #[cfg(not(unix))]
-    let _ = (home, home_secrets);
 
     let is_denied = |path: &Path| denied.iter().any(|closed| path == closed || path.starts_with(closed));
+    // A writable folder containing a closed path would let a process move that closed path out of protection.
+    let contains_denied = |path: &Path| denied.iter().any(|closed| closed.starts_with(path));
     let mut entries: Vec<OwnedFolder> = Vec::new();
-    let mut writable: Vec<PathBuf> = Vec::new();
-    let mut readable: Vec<PathBuf> = Vec::new();
 
-    for path in write.iter().map(PathBuf::as_path).chain(extra_write) {
+    for path in write.iter().chain(&keys.write_dirs) {
         if let Ok(resolved) = real(path)
             && !is_denied(&resolved)
         {
-            writable.push(resolved.clone());
-            entries.push(OwnedFolder {
-                path: resolved,
-                access: Access::Write,
-            });
+            let access = if contains_denied(&resolved) {
+                Access::Read
+            } else {
+                Access::Write
+            };
+            entries.push(OwnedFolder { path: resolved, access });
         }
     }
-    for path in read {
+    for path in read.iter().chain(&keys.read_dirs) {
         if let Ok(resolved) = real(path)
             && !is_denied(&resolved)
         {
-            readable.push(resolved.clone());
             entries.push(OwnedFolder {
                 path: resolved,
                 access: Access::Read,
             });
         }
     }
-    // On Unix, expose `cwd` read-only if it lies outside any already-mounted folder and is neither denied nor an
-    // ancestor of a denied path (such as `/`), so `bwrap --chdir` and Seatbelt can enter it.
-    #[cfg(unix)]
-    if cwd != Path::new("/")
-        && !is_denied(cwd)
-        && !denied.iter().any(|closed| closed.starts_with(cwd))
-        && !writable.iter().chain(&readable).any(|open| cwd.starts_with(open))
-        && cwd.is_dir()
-    {
-        entries.push(OwnedFolder {
-            path: cwd.to_path_buf(),
-            access: Access::Read,
-        });
-    }
-    #[cfg(not(unix))]
-    let _ = (cwd, &writable, &readable);
-
     for path in denied {
         entries.push(OwnedFolder {
             path,
@@ -183,7 +258,6 @@ fn build_folders(
     });
     entries.dedup_by(|later, earlier| {
         if later.path == earlier.path {
-            // Keep the stricter rule (later has >= rank).
             earlier.access = later.access;
             true
         } else {
@@ -193,8 +267,10 @@ fn build_folders(
     entries
 }
 
+#[cfg(unix)]
 struct EphemeralDir(Option<PathBuf>);
 
+#[cfg(unix)]
 impl Drop for EphemeralDir {
     fn drop(&mut self) {
         if let Some(dir) = self.0.take() {
@@ -203,6 +279,7 @@ impl Drop for EphemeralDir {
     }
 }
 
+#[cfg(unix)]
 fn prepare_tmp(read_only: bool, persistent: Option<&Path>) -> Result<(PathBuf, EphemeralDir)> {
     if !read_only && let Some(dir) = persistent {
         private_folder(dir).map_err(|error| Problem::at(dir, error))?;
@@ -214,6 +291,7 @@ fn prepare_tmp(read_only: bool, persistent: Option<&Path>) -> Result<(PathBuf, E
     Ok((dir.clone(), EphemeralDir(Some(dir))))
 }
 
+#[cfg(unix)]
 fn run(cmd: RunCommand) -> Result<i32> {
     let program = std::env::current_exe()?;
     let env = filtered_env(std::env::vars());
@@ -223,20 +301,11 @@ fn run(cmd: RunCommand) -> Result<i32> {
     };
     let (tmp, _cleanup) = prepare_tmp(cmd.read_only, cmd.tmp.as_deref())?;
     let network = if cmd.read_only { Network::None } else { Network::Open };
-
-    // On Linux, if SSH key forwarding is active in normal mode, expose the agent socket directory.
-    #[cfg(target_os = "linux")]
-    let ssh_sock_dir = (!cmd.read_only)
-        .then(|| {
-            env.iter()
-                .find(|(name, _)| name == "SSH_AUTH_SOCK")
-                .and_then(|(_, sock)| Path::new(sock).parent().map(Path::to_path_buf))
-                .filter(|dir| dir.is_dir())
-        })
-        .flatten();
-    #[cfg(not(target_os = "linux"))]
-    let ssh_sock_dir: Option<PathBuf> = None;
-
+    let keys = if cmd.read_only {
+        KeyResources::default()
+    } else {
+        loft_key_resources(&env)
+    };
     let home = std::env::home_dir();
     let owned = build_folders(
         &cmd.write,
@@ -244,8 +313,7 @@ fn run(cmd: RunCommand) -> Result<i32> {
         &cmd.deny,
         home.as_deref(),
         cmd.home_secrets,
-        &cwd,
-        ssh_sock_dir.as_deref(),
+        &keys,
     );
     let folders: Vec<Folder<'_>> = owned
         .iter()
@@ -259,16 +327,17 @@ fn run(cmd: RunCommand) -> Result<i32> {
         cwd: &cwd,
         tmp: &tmp,
         folders,
+        extra_sockets: keys.sockets,
         network,
         read_only: cmd.read_only,
         env,
     };
 
-    run_platform(&spec, &cmd.line)
+    run_unix(&spec, &cmd.line)
 }
 
 #[cfg(unix)]
-fn run_platform(spec: &Run<'_>, line: &[String]) -> Result<i32> {
+fn run_unix(spec: &Run<'_>, line: &[String]) -> Result<i32> {
     use std::os::unix::process::ExitStatusExt;
     use tokio::signal::unix::{SignalKind, signal};
 
@@ -315,147 +384,7 @@ async fn end_child(child: &mut tokio::process::Child) {
     let _ = child.wait().await;
 }
 
-#[cfg(windows)]
-fn run_platform(spec: &Run<'_>, line: &[String]) -> Result<i32> {
-    let mark = std::env::temp_dir().join("loft-local-sandbox.mark");
-    if spec.network == Network::None {
-        return loft_sandbox::run(spec, None, line, &mark);
-    }
-    let port = loft_sandbox::proxy_port()?;
-    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
-    listener.set_nonblocking(true)?;
-    let proxy = std::thread::spawn(move || {
-        let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
-            return;
-        };
-        runtime.block_on(windows_proxy::serve(listener, stop_rx));
-    });
-    let result = loft_sandbox::run(spec, Some(port), line, &mark);
-    let _ = stop_tx.send(());
-    let _ = proxy.join();
-    result
-}
-
-/// Lightweight localhost pass-through HTTP/CONNECT proxy so Windows `srt-win` commands with `Network::Open`
-/// can reach the network through the WFP proxy port.
-#[cfg(windows)]
-mod windows_proxy {
-    use std::io;
-    use std::net::TcpListener as StdTcpListener;
-    use std::time::Duration;
-
-    use httparse::{EMPTY_HEADER, Request, Status};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
-    use tokio::net::{TcpListener, TcpStream};
-    use tokio::sync::oneshot;
-    use tokio::time::timeout;
-
-    const HEAD: usize = 64 * 1024;
-    const FIELDS: usize = 128;
-    const PATIENCE: Duration = Duration::from_secs(20);
-
-    pub async fn serve(std_listener: StdTcpListener, mut stop: oneshot::Receiver<()>) {
-        let Ok(listener) = TcpListener::from_std(std_listener) else {
-            return;
-        };
-        loop {
-            tokio::select! {
-                _ = &mut stop => break,
-                accepted = listener.accept() => {
-                    if let Ok((stream, _)) = accepted {
-                        tokio::spawn(async move {
-                            let _ = handle(stream).await;
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    async fn handle(mut client: TcpStream) -> io::Result<()> {
-        let mut buf = Vec::new();
-        let (method, target, head_end) = match timeout(PATIENCE, read_head(&mut client, &mut buf)).await {
-            Ok(Ok(Some(parsed))) => parsed,
-            _ => return Ok(()),
-        };
-        let is_connect = method.eq_ignore_ascii_case("CONNECT");
-        let Some((host, port, path)) = parse_target(&target, is_connect) else {
-            return Ok(());
-        };
-        let Ok(mut upstream) = TcpStream::connect((host.as_str(), port)).await else {
-            let _ = client
-                .write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                .await;
-            return Ok(());
-        };
-        if is_connect {
-            client.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
-            if head_end < buf.len() {
-                upstream.write_all(&buf[head_end..]).await?;
-            }
-        } else {
-            let rewritten = rewrite_request(&method, &path, &buf, head_end);
-            upstream.write_all(&rewritten).await?;
-        }
-        let _ = copy_bidirectional(&mut client, &mut upstream).await;
-        Ok(())
-    }
-
-    async fn read_head(client: &mut TcpStream, buf: &mut Vec<u8>) -> io::Result<Option<(String, String, usize)>> {
-        loop {
-            if buf.len() > HEAD || client.read_buf(buf).await? == 0 {
-                return Ok(None);
-            }
-            let mut headers = [EMPTY_HEADER; FIELDS];
-            let mut req = Request::new(&mut headers);
-            match req.parse(buf) {
-                Ok(Status::Complete(end)) => {
-                    let Some(method) = req.method else { return Ok(None) };
-                    let Some(path) = req.path else { return Ok(None) };
-                    return Ok(Some((method.to_owned(), path.to_owned(), end)));
-                }
-                Ok(Status::Partial) => {}
-                Err(_) => return Ok(None),
-            }
-        }
-    }
-
-    fn parse_target(target: &str, is_connect: bool) -> Option<(String, u16, String)> {
-        if is_connect {
-            let (host, port) = target.rsplit_once(':')?;
-            let host = host.trim_start_matches('[').trim_end_matches(']');
-            return Some((host.to_owned(), port.parse().ok()?, String::new()));
-        }
-        let rest = target.strip_prefix("http://")?;
-        let (authority, path) = match rest.find('/') {
-            Some(idx) => (&rest[..idx], &rest[idx..]),
-            None => (rest, "/"),
-        };
-        let (host, port) = match authority.rsplit_once(':') {
-            Some((h, p)) if !h.contains(']') => (h, p.parse().ok()?),
-            _ => (authority, 80),
-        };
-        Some((
-            host.trim_start_matches('[').trim_end_matches(']').to_owned(),
-            port,
-            path.to_owned(),
-        ))
-    }
-
-    fn rewrite_request(method: &str, path: &str, raw: &[u8], head_end: usize) -> Vec<u8> {
-        let mut out = Vec::with_capacity(raw.len());
-        let first_end = raw[..head_end]
-            .windows(2)
-            .position(|w| w == b"\r\n")
-            .unwrap_or(head_end);
-        out.extend_from_slice(format!("{method} {path} HTTP/1.1").as_bytes());
-        out.extend_from_slice(&raw[first_end..]);
-        out
-    }
-}
-
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -494,8 +423,7 @@ mod tests {
             std::slice::from_ref(&loft_data),
             Some(&home),
             true,
-            &work,
-            None,
+            &KeyResources::default(),
         );
         let access_of = |path: &Path| {
             let target = real(path).unwrap_or_else(|_| path.to_path_buf());
@@ -504,11 +432,32 @@ mod tests {
         assert_eq!(access_of(&work), Some(Access::Write));
         assert_eq!(access_of(&home), Some(Access::Read));
         assert_eq!(access_of(&loft_data), Some(Access::None));
-        #[cfg(unix)]
-        {
-            assert_eq!(access_of(&ssh), Some(Access::None));
-            assert_eq!(access_of(&home.join(".loft")), Some(Access::None));
-        }
+        assert_eq!(access_of(&ssh), Some(Access::None));
+        assert_eq!(access_of(&home.join(".loft")), Some(Access::None));
+    }
+
+    #[test]
+    fn writable_parent_containing_denied_secret_is_not_writable() {
+        let top = tempfile::tempdir().unwrap();
+        let home = top.path().join("home");
+        let config = home.join(".config");
+        let gh = config.join("gh");
+        std::fs::create_dir_all(&gh).unwrap();
+
+        let entries = build_folders(
+            std::slice::from_ref(&config),
+            std::slice::from_ref(&home),
+            &[],
+            Some(&home),
+            true,
+            &KeyResources::default(),
+        );
+        let access_of = |path: &Path| {
+            let target = real(path).unwrap_or_else(|_| path.to_path_buf());
+            entries.iter().find(|one| one.path == target).map(|one| one.access)
+        };
+        assert_eq!(access_of(&config), Some(Access::Read));
+        assert_eq!(access_of(&gh), Some(Access::None));
     }
 
     #[test]
@@ -522,8 +471,7 @@ mod tests {
             std::slice::from_ref(&secret),
             None,
             false,
-            top.path(),
-            None,
+            &KeyResources::default(),
         );
         let target = real(&secret).unwrap();
         assert_eq!(
@@ -532,7 +480,43 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    #[test]
+    fn exposes_only_loft_prepared_key_resources() {
+        let top = tempfile::tempdir().unwrap();
+        let ssh_dir = top.path().join("loft-ssh1");
+        let sops_dir = top.path().join("loft-sops1");
+        let gpg_dir = top.path().join("loft-gpg1");
+        let git_dir = top.path().join("loft-git1");
+        let system_dir = top.path().join("user-1000");
+        for dir in [&ssh_dir, &sops_dir, &gpg_dir.join("home"), &git_dir, &system_dir] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let loft_env = vec![
+            ("SSH_AUTH_SOCK".into(), ssh_dir.join("agent.sock").display().to_string()),
+            (
+                "SOPS_KEYSERVICE".into(),
+                format!("unix://{}", sops_dir.join("agent.sock").display()),
+            ),
+            ("GNUPGHOME".into(), gpg_dir.join("home").display().to_string()),
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "gpg.ssh.program".into()),
+            ("GIT_CONFIG_VALUE_0".into(), git_dir.join("sign").display().to_string()),
+        ];
+        let found = loft_key_resources(&loft_env);
+        assert!(found.read_dirs.contains(&ssh_dir));
+        assert!(found.read_dirs.contains(&sops_dir));
+        assert!(found.read_dirs.contains(&git_dir));
+        assert!(found.write_dirs.contains(&gpg_dir));
+        assert_eq!(found.sockets.len(), 4);
+
+        // An inherited host agent outside a `loft-*` directory must not be exposed.
+        let host_env = vec![(
+            "SSH_AUTH_SOCK".into(),
+            system_dir.join("ssh-agent.sock").display().to_string(),
+        )];
+        assert_eq!(loft_key_resources(&host_env), KeyResources::default());
+    }
+
     #[test]
     fn runs_real_sandbox_when_platform_supports_it() {
         if loft_sandbox::check().is_err() {
@@ -563,8 +547,7 @@ mod tests {
             &[],
             Some(&home),
             true,
-            &work,
-            None,
+            &KeyResources::default(),
         );
         let folders: Vec<Folder<'_>> = entries
             .iter()
@@ -575,12 +558,14 @@ mod tests {
             .collect();
         let env = filtered_env(std::env::vars());
 
-        // 1. Folder-scoped normal mode: can write inside `work`, cannot write in `outside`, cannot read `.ssh`.
+        // 1. Folder-scoped normal mode: can write inside `work`, cannot write in `outside`, cannot read `.ssh`,
+        //    and can write to `$TMPDIR`.
         let scoped = Run {
             program: &program,
             cwd: &work,
             tmp: tmp.path(),
             folders: folders.clone(),
+            extra_sockets: Vec::new(),
             network: Network::Open,
             read_only: false,
             env: env.clone(),
@@ -591,7 +576,7 @@ mod tests {
                 "sh",
                 "-c",
                 &format!(
-                    "echo ok > {w}/created.txt && ! (echo bad > {o}/bad.txt 2>/dev/null) && ! cat {s}/id_ed25519 2>/dev/null",
+                    "echo ok > {w}/created.txt && echo tmp > \"$TMPDIR/probe\" && ! (echo bad > {o}/bad.txt 2>/dev/null) && ! cat {s}/id_ed25519 2>/dev/null",
                     w = work.display(),
                     o = outside.display(),
                     s = secret.display()
@@ -603,26 +588,37 @@ mod tests {
         assert_eq!(std::fs::read_to_string(work.join("created.txt")).unwrap(), "ok\n");
         assert!(!outside.join("bad.txt").exists());
 
-        // 2. Read-only mode: writes inside `work` are discarded (or refused), original file unchanged.
+        // 2. Read-only mode: command actually runs and reads `existing.txt`, writes are discarded/refused,
+        //    and the host file stays unchanged.
         let ro_tmp = tempfile::tempdir().unwrap();
         let ro = Run {
             program: &program,
             cwd: &work,
             tmp: ro_tmp.path(),
             folders,
+            extra_sockets: Vec::new(),
             network: Network::None,
             read_only: true,
             env,
         };
         let mut cmd = loft_sandbox::direct(&ro).unwrap();
-        let _ = cmd
+        let ro_out = cmd
             .args([
                 "sh",
                 "-c",
-                &format!("echo mutated > {w}/existing.txt; true", w = work.display()),
+                &format!(
+                    "cat {w}/existing.txt && (echo mutated > {w}/existing.txt 2>/dev/null || true)",
+                    w = work.display()
+                ),
             ])
             .output()
             .unwrap();
+        assert!(
+            ro_out.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&ro_out.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&ro_out.stdout), "before\n");
         assert_eq!(std::fs::read_to_string(work.join("existing.txt")).unwrap(), "before\n");
     }
 }

@@ -115,6 +115,10 @@ const having = (answers: ReadonlyArray<number>, words: ReadonlyArray<string>) =>
   ...printing(answers)([]),
   traceless: () => Effect.succeed(words),
 });
+const withLocal = (outcome: LocalSandboxOutcome, answers: ReadonlyArray<number | "missing"> = []) => ({
+  ...printing(answers)([]),
+  local: { command: () => Effect.succeed(outcome) },
+});
 /** What the agent is told where there is none. */
 const why = (has: Parameters<typeof sandboxIn>[0], at = studio) =>
   Effect.map(Effect.flip(sandboxIn(has, at, [])), ({ message }) => message);
@@ -154,10 +158,6 @@ layer(NodeServices.layer)("what an environment has of it", (it) => {
   it.effect("uses the local OS sandbox runner for Local environments and reports platform prerequisites", () =>
     Effect.gen(function* () {
       const runner = ["/opt/loft/link/loft", "sandbox", "run", "--read-only", "--write", "/w/port", "--"];
-      const withLocal = (outcome: LocalSandboxOutcome, answers: ReadonlyArray<number | "missing"> = []) => ({
-        ...printing(answers)([]),
-        local: { command: () => Effect.succeed(outcome) },
-      });
       expect(yield* sandboxIn(withLocal({ _tag: "Ready", argv: runner }), studio, ["/w/port"])).toEqual(runner);
       expect(
         yield* why(

@@ -35,8 +35,8 @@ pub use own::check;
 pub use unix::{can_give, direct, left_out, not_started, start, traceless};
 #[cfg(windows)]
 pub use windows::{
-    Listening, call, can_give, is_held, is_in_here, left_out, listening, pipe, proxy_port, run, say_into, set_up,
-    start, take_down, who,
+    Listening, call, can_give, is_held, is_in_here, left_out, listening, pipe, proxy_port, say_into, set_up, start,
+    take_down, who,
 };
 
 /// Whether the ports in the sandbox are its own, and not among all others of the computer.
@@ -78,6 +78,7 @@ pub enum Access {
 }
 
 /// How a direct sandboxed command reaches the network.
+#[cfg(unix)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
     /// No network access at all.
@@ -87,8 +88,9 @@ pub enum Network {
 }
 
 /// A single command run directly inside the OS sandbox.
+#[cfg(unix)]
 pub struct Run<'a> {
-    /// This program itself, used for sandbox process cleanup on macOS and dispatch on Windows.
+    /// This program itself, used for sandbox process cleanup on macOS.
     pub program: &'a Path,
     /// Where the command begins.
     pub cwd: &'a Path,
@@ -96,6 +98,8 @@ pub struct Run<'a> {
     pub tmp: &'a Path,
     /// Folders and files with their access rules. The narrowest rule counts.
     pub folders: Vec<Folder<'a>>,
+    /// Specific Unix domain sockets prepared by Loft (SSH, SOPS, GPG, Git signing) that may be connected to.
+    pub extra_sockets: Vec<PathBuf>,
     pub network: Network,
     /// When true, writes inside writable folders are discarded (overlay on Linux, read-only elsewhere).
     pub read_only: bool,

@@ -1,5 +1,3 @@
-import * as Os from "node:os";
-
 import type { Environment } from "@loft/domain/Environment";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Duration from "effect/Duration";
@@ -7,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { serviceFolder } from "../site/ownComputer.ts";
@@ -23,7 +21,7 @@ const cleanReason = (text: string): string => text.trim().replace(/^error:\s*/i,
 
 export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+  const scope = yield* Effect.scope;
   const files = yield* ProgramFiles;
   const programs = yield* EnvironmentPrograms;
   const connections = yield* EnvironmentConnections;
@@ -32,12 +30,12 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
   const isLocalMode = serviceDir !== undefined;
   let verifiedProgram: string | undefined;
 
-  const ensureTmp = Effect.fnUntraced(function* () {
-    const uid = typeof process.getuid === "function" ? String(process.getuid()) : "user";
-    const dir = path.join(Os.tmpdir(), `loft-local-sandbox-${uid}`);
-    yield* Effect.ignore(fs.makeDirectory(dir, { recursive: true, mode: 0o700 }));
-    return dir;
-  });
+  const ensureTmp = yield* Effect.cached(
+    fs.makeTempDirectoryScoped({ prefix: "loft-local-sandbox-" }).pipe(
+      Scope.provide(scope),
+      Effect.orElseSucceed(() => undefined),
+    ),
+  );
 
   const checkProgram = Effect.fnUntraced(function* (environment: Environment) {
     const program = yield* files.local("loft");
@@ -72,7 +70,7 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
       }
       const { home, os } = yield* connections.opened(environment);
       const expand = (folder: string) => PosixPath.expandHome(folder, home);
-      const tmp = readOnly ? undefined : yield* ensureTmp();
+      const tmp = readOnly ? undefined : yield* ensureTmp;
       const argv = localSandboxArgs({
         program: status.program,
         os,

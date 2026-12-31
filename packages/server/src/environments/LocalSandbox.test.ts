@@ -4,6 +4,7 @@ import { NO_ZONE } from "@loft/domain/Zones";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
+import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,9 +19,8 @@ import { FileFailed } from "./EnvironmentFiles.ts";
 import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
 import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
 import { LocalSandboxLive } from "./LocalSandboxLive.ts";
-import { ProgramFiles } from "./ProgramFiles.ts";
+import { ProgramFiles, ProgramFilesLive } from "./ProgramFiles.ts";
 import { makePrograms } from "../../test/support/kits/programLoftHere.ts";
-import { ProgramFilesLive } from "./ProgramFiles.ts";
 
 const LOCAL: Environment = {
   id: EnvironmentId.make("00000000-0000-4000-8000-000000000010"),
@@ -145,7 +145,7 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
   it.effect("verifies the platform sandbox once, expands ~, and builds scoped and read-only commands", () =>
     Effect.gen(function* () {
       const { envLayer, checkedArgvs } = makeWorld({ checks: [{ exitCode: 0 }] });
-      const { isLocalMode, scoped, readOnly } = yield* Effect.gen(function* () {
+      const results = yield* Effect.gen(function* () {
         const sandbox = yield* LocalSandbox;
         const scoped = yield* sandbox.command(LOCAL, {
           readOnly: false,
@@ -160,24 +160,24 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
         return { isLocalMode: sandbox.isLocalMode, scoped, readOnly };
       }).pipe(Effect.provide(envLayer));
 
-      expect(isLocalMode).toBe(true);
+      expect(results.isLocalMode).toBe(true);
       expect(checkedArgvs).toEqual([["/opt/loft/link/loft-cli-macos-arm64", "sandbox", "check"]]);
-      expect(scoped._tag).toBe("Ready");
-      if (scoped._tag === "Ready") {
-        expect(scoped.argv).toContain("--home-secrets");
-        expect(scoped.argv).toContain("/Users/kim/work/app");
-        expect(scoped.argv).toContain("--read");
-        expect(scoped.argv).toContain("/Users/kim");
-        expect(scoped.argv).toContain("--deny");
-        expect(scoped.argv).toContain("/Users/kim/Library/Application Support/Loft/data");
-        expect(scoped.argv).toContain("--tmp");
-        expect(scoped.argv).not.toContain("--read-only");
+      expect(results.scoped._tag).toBe("Ready");
+      if (results.scoped._tag === "Ready") {
+        expect(results.scoped.argv).toContain("--home-secrets");
+        expect(results.scoped.argv).toContain("/Users/kim/work/app");
+        expect(results.scoped.argv).toContain("--read");
+        expect(results.scoped.argv).toContain("/Users/kim");
+        expect(results.scoped.argv).toContain("--deny");
+        expect(results.scoped.argv).toContain("/Users/kim/Library/Application Support/Loft/data");
+        expect(results.scoped.argv).toContain("--tmp");
+        expect(results.scoped.argv).not.toContain("--read-only");
       }
-      expect(readOnly._tag).toBe("Ready");
-      if (readOnly._tag === "Ready") {
-        expect(readOnly.argv).toContain("--read-only");
-        expect(readOnly.argv).not.toContain("--tmp");
-        expect(readOnly.argv).toContain("/Users/kim");
+      expect(results.readOnly._tag).toBe("Ready");
+      if (results.readOnly._tag === "Ready") {
+        expect(results.readOnly.argv).toContain("--read-only");
+        expect(results.readOnly.argv).not.toContain("--tmp");
+        expect(results.readOnly.argv).toContain("/Users/kim");
       }
     }),
   );
@@ -214,21 +214,21 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
           { exitCode: 0 },
         ],
       });
-      const { isLocalMode, first, second } = yield* Effect.gen(function* () {
+      const results = yield* Effect.gen(function* () {
         const sandbox = yield* LocalSandbox;
         const first = yield* sandbox.command(LOCAL, { readOnly: true, folders: ["/w/app"] });
         const second = yield* sandbox.command(LOCAL, { readOnly: true, folders: ["/w/app"] });
         return { isLocalMode: sandbox.isLocalMode, first, second };
       }).pipe(Effect.provide(envLayer));
 
-      expect(isLocalMode).toBe(false);
+      expect(results.isLocalMode).toBe(false);
       expect(checkedArgvs).toHaveLength(2);
-      expect(first).toEqual({
+      expect(results.first).toEqual({
         _tag: "Unavailable",
         reason: "Install bubblewrap first. Loft Link needs it to run agents in a sandbox",
         isMissingProgram: false,
       });
-      expect(second._tag).toBe("Ready");
+      expect(results.second._tag).toBe("Ready");
     }),
   );
 
@@ -271,6 +271,8 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
       }
       const checkCode = yield* spawner.exitCode(ChildProcess.make(program, ["sandbox", "check"], { extendEnv: true }));
       if (checkCode !== 0) {
+        // On provisioned Linux CI runners with bubblewrap installed, `loft sandbox check` must pass.
+        expect(yield* Config.Boolean("CI").pipe(Config.withDefault(false))).toBe(false);
         return;
       }
       const top = yield* fs.makeTempDirectoryScoped({ prefix: "loft-local-sandbox-e2e-" });
@@ -317,12 +319,14 @@ layer(NodeServices.layer)("LocalSandboxLive", (it) => {
         cwd: work,
       });
       const [roBin = "", ...roRest] = roArgs;
-      yield* spawner.exitCode(
-        ChildProcess.make(roBin, [...roRest, "sh", "-c", `echo mutated > ${work}/file.txt; true`], {
-          cwd: work,
-          extendEnv: true,
-        }),
+      const roOutput = yield* spawner.string(
+        ChildProcess.make(
+          roBin,
+          [...roRest, "sh", "-c", `cat ${work}/file.txt && (echo mutated > ${work}/file.txt 2>/dev/null || true)`],
+          { cwd: work, extendEnv: true },
+        ),
       );
+      expect(roOutput).toBe("before\n");
       expect(yield* fs.readFileString(`${work}/file.txt`)).toBe("before\n");
     }),
   );
