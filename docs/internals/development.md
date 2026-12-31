@@ -115,22 +115,11 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 ## CI
 
-A draft starts nothing. Once a pull request is ready, `ci.yml` checks, builds and runs the tests that need no database, unless only docs or crates changed. Other workflows run if a change touches what they are about.
+`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. **passed** is the one check that a pull request needs.
 
-Start one by hand for a branch or a draft:
+It all runs on GitHub's own machines, mostly on arm, where they're faster. A pull request from a fork waits for a yes before it runs, and has no secrets.
 
-```sh
-gh workflow run ci.yml --ref <branch>                         # check, and the tests without a database
-gh workflow run ci.yml --ref <branch> -f bundle=true          # with the bundle, the binaries and the image
-gh workflow run tests.yml --ref <branch>                      # those with a database
-gh workflow run tests.yml --ref <branch> -f file=<one file>
-```
-
-What has passed for the very same files isn't done again once the pull request is ready, or [on `master`](releasing.md#how-a-nightly-comes-about). Once it's merged or closed, its runs end.
-
-Ask for the bundle if you change what goes into it or how it is built: a dependency, a build script, the `Containerfile`. A pull request that is ready has it anyway.
-
-Tests with a database run on `master` before anything is published, and not for a pull request. Slow ones run at night, before a release, and for a pull request that touches a harness.
+**What is kept from one run to the next** are the tools of mise and the modules that Vitest has compiled. Packages aren't: to get them from npm takes as long as from GitHub's cache.
 
 ## Programs that tests need
 

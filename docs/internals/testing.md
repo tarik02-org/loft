@@ -45,7 +45,7 @@ export LOFT_TEST_DATABASE_URL=postgres://postgres:loft@127.0.0.1:5432/postgres
 pnpm test:database
 ```
 
-Each file makes its own databases there and removes them. In a pull request these tests don't run by themselves. Start them [by hand](development.md#ci).
+Each file makes its own databases there and removes them. CI runs them [for each pull request](development.md#ci).
 
 A test tagged `slow` runs a real program or process, where a quicker test shows most of the same. That a test takes long is no reason for the tag. Write it differently then.
 
