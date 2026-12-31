@@ -46,9 +46,11 @@ export const makeLaunchd = Effect.fn("makeLaunchd")(function* (place: Place, uid
   const file = path.join(folder, `${label}.plist`);
   const user = `gui/${uid}`;
   const own = `${user}/${label}`;
-  const launchctl = (...args: ReadonlyArray<string>) =>
-    checked(`launchctl ${args.join(" ")}`, spawner.spawn(ChildProcess.make(LAUNCHCTL, args, { stdin: "ignore" })));
-  const isLoaded = Effect.isSuccess(launchctl("print", own));
+  const options = { stdin: "ignore" } as const;
+  const print = ChildProcess.make(LAUNCHCTL, ["print", own], options);
+  const isLoaded = spawner.spawn(print).pipe(checked("launchctl", print), Effect.isSuccess);
+  const enable = ChildProcess.make(LAUNCHCTL, ["enable", own], options);
+  const enableService = spawner.spawn(enable).pipe(checked("launchctl", enable));
   const unwritten = unchanged(file);
   return ServiceManager.of({
     put: Effect.gen(function* () {
@@ -62,21 +64,28 @@ export const makeLaunchd = Effect.fn("makeLaunchd")(function* (place: Place, uid
       return true;
     }).pipe(unwritten),
     start: Effect.gen(function* () {
-      yield* launchctl("enable", own);
-      yield* (yield* isLoaded) ? launchctl("kickstart", own) : launchctl("bootstrap", user, file);
+      yield* enableService;
+      const start = ChildProcess.make(
+        LAUNCHCTL,
+        (yield* isLoaded) ? ["kickstart", own] : ["bootstrap", user, file],
+        options,
+      );
+      yield* spawner.spawn(start).pipe(checked("launchctl", start));
     }),
     halt: Effect.gen(function* () {
-      yield* launchctl("disable", own);
+      const disable = ChildProcess.make(LAUNCHCTL, ["disable", own], options);
+      yield* spawner.spawn(disable).pipe(checked("launchctl", disable));
       if (yield* isLoaded) {
         // It says that this is still going on, for as long as the server takes to end.
-        yield* Effect.ignore(launchctl("bootout", own));
+        const bootout = ChildProcess.make(LAUNCHCTL, ["bootout", own], options);
+        yield* spawner.spawn(bootout).pipe(checked("launchctl", bootout), Effect.ignore);
       }
       return true;
     }),
     remove: Effect.gen(function* () {
       yield* fs.remove(file, { force: true });
       // Else another one of this name would never start.
-      yield* launchctl("enable", own);
+      yield* enableService;
     }).pipe(unwritten),
   });
 });
