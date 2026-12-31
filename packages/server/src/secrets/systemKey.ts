@@ -16,23 +16,12 @@ export class KeyUnavailable extends Schema.TaggedError<KeyUnavailable>()("KeyUna
   }
 }
 
-type Tool = (
-  program: string,
-  args: ReadonlyArray<string>,
-  input?: string,
-) => Effect.Effect<string, KeyUnavailable, ChildProcessSpawner.ChildProcessSpawner>;
-
 // Neither the command line nor an error may contain the key. Even stderr may repeat the input.
-const run: Tool = Effect.fnUntraced(
-  function* (program, args, input) {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const process = yield* spawner.spawn(
-      ChildProcess.make(program, args, {
-        stdin: input === undefined ? "ignore" : Stream.succeed(new TextEncoder().encode(input)),
-        stderr: "ignore",
-        forceKillAfter: "2 seconds",
-      }),
-    );
+const options = { stderr: "ignore", forceKillAfter: "2 seconds" } as const;
+const stdin = (text: string) => Stream.succeed(new TextEncoder().encode(text));
+const checked = Effect.fnUntraced(
+  function* (spawned: ReturnType<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>) {
+    const process = yield* spawned;
     const text = yield* Stream.mkString(Stream.decodeText(process.stdout));
     if ((yield* process.exitCode) !== 0) {
       return yield* new KeyUnavailable();
@@ -47,7 +36,11 @@ const run: Tool = Effect.fnUntraced(
 const SECURITY = "/usr/bin/security";
 const SERVICE = "Loft Server";
 
-const windows = Config.String("SystemRoot").pipe(Config.withDefault("C:\\Windows"));
+const windows = Config.String("SystemRoot").pipe(
+  Config.withDefault("C:\\Windows"),
+  Config.map((root) => `${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`),
+  Effect.catchTag("ConfigError", () => new KeyUnavailable()),
+);
 const dpapi = (operation: "Protect" | "Unprotect") => [
   "-NoProfile",
   "-NonInteractive",
@@ -59,42 +52,49 @@ $result = [System.Security.Cryptography.ProtectedData]::${operation}($bytes, $nu
 [Console]::Out.Write([Convert]::ToBase64String($result))`,
 ];
 
-const onWindows = (tool: Tool, operation: "Protect" | "Unprotect", input: string) =>
-  windows.pipe(
-    Effect.catchTag("ConfigError", () => new KeyUnavailable()),
-    Effect.flatMap((root) =>
-      tool(`${root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, dpapi(operation), input),
-    ),
-  );
-
 /** A separate entry for each installation, including after deleting the data and installing again. */
-export const systemKey = (system: System, tool: Tool) => ({
+export const systemKey = (system: System) => ({
   system,
   protect: Effect.fnUntraced(function* (key: string) {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     if (system === "windows") {
-      return yield* onWindows(tool, "Protect", key);
+      return yield* spawner
+        .spawn(ChildProcess.make(yield* windows, dpapi("Protect"), { ...options, stdin: stdin(key) }))
+        .pipe(checked);
     }
     const id = yield* (yield* SecureRandom.SecureRandom).uuidV4();
-    if (system === "macos") {
-      // The signed system tool owns the entry, not a different ad-hoc signature with each Loft update.
-      yield* tool(SECURITY, ["-i"], `add-generic-password -s "${SERVICE}" -a ${id} -w ${key}\n`);
-    } else {
-      yield* tool("secret-tool", ["store", `--label=${SERVICE}`, "application", "loft", "key", id], key);
-    }
+    // The signed system tool owns the entry, not a different ad-hoc signature with each Loft update.
+    const command =
+      system === "macos"
+        ? ChildProcess.make(SECURITY, ["-i"], {
+            ...options,
+            stdin: stdin(`add-generic-password -s "${SERVICE}" -a ${id} -w ${key}\n`),
+          })
+        : ChildProcess.make("secret-tool", ["store", `--label=${SERVICE}`, "application", "loft", "key", id], {
+            ...options,
+            stdin: stdin(key),
+          });
+    yield* spawner.spawn(command).pipe(checked);
     return id;
   }),
-  recover: (reference: string) => {
-    switch (system) {
-      case "windows":
-        return onWindows(tool, "Unprotect", reference);
-      case "macos":
-        return tool(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", reference, "-w"]);
-      case "linux":
-        return tool("secret-tool", ["lookup", "application", "loft", "key", reference]);
-    }
-  },
+  recover: Effect.fnUntraced(function* (reference: string) {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const command =
+      system === "windows"
+        ? ChildProcess.make(yield* windows, dpapi("Unprotect"), { ...options, stdin: stdin(reference) })
+        : system === "macos"
+          ? ChildProcess.make(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", reference, "-w"], {
+              ...options,
+              stdin: "ignore",
+            })
+          : ChildProcess.make("secret-tool", ["lookup", "application", "loft", "key", reference], {
+              ...options,
+              stdin: "ignore",
+            });
+    return yield* spawner.spawn(command).pipe(checked);
+  }),
 });
 
 export const SystemKey = Context.Reference<ReturnType<typeof systemKey>>("@loft/server/secrets/SystemKey", {
-  defaultValue: () => systemKey(systemOf(process.platform), run),
+  defaultValue: () => systemKey(systemOf(process.platform)),
 });

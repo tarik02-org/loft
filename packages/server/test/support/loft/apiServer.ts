@@ -33,7 +33,7 @@ import * as NodeSharedPort from "../../../src/adapters/NodeSharedPort.ts";
 import { ServicesLive } from "../../../src/runtime.ts";
 import { issueSetupLink } from "../../../src/auth/setupLink.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
-import { KeyUnavailable, SystemKey, systemKey } from "../../../src/secrets/systemKey.ts";
+import { KeyUnavailable, SystemKey } from "../../../src/secrets/systemKey.ts";
 import { OwnTls } from "../../../src/secrets/OwnTls.ts";
 import { SiteLive } from "../../../src/site/SiteLive.ts";
 import { TelemetryLive } from "../../../src/telemetry/TelemetryLive.ts";
@@ -117,10 +117,11 @@ export const makeMachine = Effect.gen(function* () {
         Layer.provide(site),
         Layer.provide(InPlace),
         Layer.provide(
-          Layer.succeed(
-            SystemKey,
-            systemKey("linux", () => new KeyUnavailable()),
-          ),
+          Layer.succeed(SystemKey, {
+            system: "linux",
+            protect: () => new KeyUnavailable(),
+            recover: () => new KeyUnavailable(),
+          }),
         ),
         Layer.provide(TelemetryLive),
         Layer.provide(Logged),

@@ -6,12 +6,34 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Base64 from "effect/encoding/Base64";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { OWN_TLS_PLACE } from "./places.ts";
 import { KeyUnavailable, SystemKey, systemKey } from "./systemKey.ts";
 import { makeSecrets } from "./SecretsLive.ts";
+
+const reply = (text: string | undefined) => {
+  const stdout = Stream.succeed(new TextEncoder().encode(text));
+  const code = ChildProcessSpawner.ExitCode(text === undefined ? 1 : 0);
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(code),
+    exitStatus: Effect.succeed({ _tag: "Exited", code }),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    stdin: Sink.drain,
+    stdout,
+    stderr: Stream.empty,
+    all: stdout,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+    unref: Effect.succeed(Effect.void),
+  });
+};
 
 const computer = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -36,32 +58,46 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
         expect(original.length).toBe(32);
         const encoded = Base64.encode(original);
         const kept = new Map<string, string>();
-        const store = systemKey(system, (program, args, input) => {
-          expect(args.join(" ").includes(encoded)).toBe(false);
-          if (program.endsWith("powershell.exe")) {
-            expect(args.at(-1)).toContain("::CurrentUser");
-            if (args.at(-1)?.includes("::Protect(")) {
-              kept.set("protected", input ?? "");
-              return Effect.succeed("protected");
+        const spawner = ChildProcessSpawner.make((cmd) =>
+          Effect.gen(function* () {
+            if (cmd._tag !== "StandardCommand") {
+              return yield* Effect.die("Unexpected pipeline");
             }
-            return Effect.succeed(kept.get(input ?? "") ?? "");
-          }
-          if (program === "/usr/bin/security") {
-            const command = /-a (\S+) -w (\S+)/.exec(input ?? "");
-            if (command !== null) {
-              kept.set(command[1] ?? "", command[2] ?? "");
-              return Effect.succeed("");
+            const { command: program, options, args: words } = cmd;
+            const args = words.map(String);
+            const input = Stream.isStream(options.stdin)
+              ? yield* Stream.mkString(Stream.decodeText(options.stdin))
+              : "";
+            expect(options.stderr).toBe("ignore");
+            expect(args.join(" ").includes(encoded)).toBe(false);
+            if (program.endsWith("powershell.exe")) {
+              expect(args.at(-1)).toContain("::CurrentUser");
+              if (args.at(-1)?.includes("::Protect(")) {
+                kept.set("protected", input);
+                return reply("protected");
+              }
+              return reply(kept.get(input));
             }
-            return Effect.succeed(kept.get(args[args.indexOf("-a") + 1] ?? "") ?? "");
-          }
-          const id = args.at(-1) ?? "";
-          if (args[0] === "store") {
-            kept.set(id, input ?? "");
-            return Effect.succeed("");
-          }
-          return Effect.succeed(kept.get(id) ?? "");
-        });
-        const restart = start(true).pipe(Effect.provideService(SystemKey, store));
+            if (program === "/usr/bin/security") {
+              const command = /-a (\S+) -w (\S+)/.exec(input);
+              if (command !== null) {
+                kept.set(command[1] ?? "", command[2] ?? "");
+                return reply("");
+              }
+              return reply(kept.get(args[args.indexOf("-a") + 1] ?? ""));
+            }
+            const id = args.at(-1) ?? "";
+            if (args[0] === "store") {
+              kept.set(id, input);
+              return reply("");
+            }
+            return reply(kept.get(id));
+          }),
+        );
+        const restart = start(true).pipe(
+          Effect.provideService(SystemKey, systemKey(system)),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        );
         const local = yield* restart;
         const stored = yield* fs.readFile(file);
         expect(stored.length).toBeGreaterThan(32);
@@ -81,19 +117,24 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))((it) => {
     Effect.gen(function* () {
       const { fs, file, start } = yield* computer;
       const headless = start(true).pipe(
-        Effect.provideService(
-          SystemKey,
-          systemKey("linux", () => new KeyUnavailable()),
-        ),
+        Effect.provideService(SystemKey, {
+          system: "linux",
+          protect: () => new KeyUnavailable(),
+          recover: () => new KeyUnavailable(),
+        }),
       );
       const before = yield* headless;
       const credential = yield* before.seal(Redacted.make("private"), "credential");
       expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
       const original = yield* fs.readFile(file);
-      const broken = systemKey("linux", () => Effect.succeed(Base64.encode(new Uint8Array(32))));
+      const broken = {
+        system: "linux",
+        protect: () => Effect.succeed("entry"),
+        recover: () => Effect.succeed(Base64.encode(new Uint8Array(32))),
+      } as const;
       expect(yield* Effect.flip(Effect.provideService(start(true), SystemKey, broken))).toBeInstanceOf(KeyUnavailable);
       expect(yield* fs.readFile(file)).toEqual(original);
-      const available = systemKey("linux", () => Effect.succeed(Base64.encode(original)));
+      const available = { ...broken, recover: () => Effect.succeed(Base64.encode(original)) };
       const local = yield* Effect.provideService(start(true), SystemKey, available);
       expect(Redacted.value(yield* local.open(credential, "credential"))).toBe("private");
       expect(yield* Effect.flip(headless)).toBeInstanceOf(KeyUnavailable);
