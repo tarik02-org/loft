@@ -21,7 +21,7 @@ export const AppPage = ({ title, actions, children }: AppPageProps) => (
       {actions}
     </header>
     <div {...{ [KEEPS_SCROLL]: "page" }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-8 px-3 pt-5 pb-12 sm:px-6 max-md:gap-5 max-sm:px-2 max-md:pt-3">
+      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-8 px-3 pt-5 pb-12 has-[[data-list-actions]]:pb-0 sm:px-6 max-md:gap-5 max-sm:px-2 max-md:pt-3">
         {children}
       </div>
     </div>
