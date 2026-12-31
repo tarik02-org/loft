@@ -72,6 +72,6 @@ The new program has to state its version before it replaces the old one. If the 
 cd crates && LOFT_TEST_PI_ENV=<path to a pi-env> cargo test
 ```
 
-`link-files.yml` builds for all systems on Linux, with `zig` as the linker. Apple's development kit isn't needed: `crates/cli/apple` lists the names we link to, written by hand. If you use another one, the linker says which is missing.
+`programs.yml` builds for all systems on Linux, with `zig` as the linker. Apple's development kit isn't needed: `crates/cli/apple` lists the names we link to, written by hand. If you use another one, the linker says which is missing.
 
 `pnpm bundle` takes the files from `crates/cli/dist`. A Loft without them offers no command.
