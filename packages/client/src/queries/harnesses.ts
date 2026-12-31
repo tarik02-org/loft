@@ -34,6 +34,13 @@ export const useRemoveHarness = () =>
     reads: [KEYS.providers, KEYS.models],
   });
 
+/** Has the line that signs in run on its host, and answers with the terminal. */
+export const useSignInTo = () =>
+  useChange((name: Harness["name"]) => loft["harnesses.signIn"]({ name }), { reads: [] });
+
+export const useEndSignInTo = () =>
+  useChange((name: Harness["name"]) => loft["harnesses.endSignIn"]({ name }), { reads: [] });
+
 /** While somebody may be signing in to it right now, or its program is on its way. */
 const OFTEN = 5000;
 export const isAskedOften = (state: Harness["state"]): boolean =>

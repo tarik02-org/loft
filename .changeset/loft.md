@@ -19,7 +19,7 @@ Loft is your own server where agents work for you, with an app to talk to them: 
 
 ### Agents
 
-- Agents run with Pi, on models from the providers you add, or in a Claude Code, OpenCode or Antigravity that you're signed in to.
+- Agents run with Pi, on models from the providers you add, or in a Claude Code, OpenCode or Antigravity on your server, which you sign in to from the settings.
 - You choose the model, how much it thinks and how much context it gets, for a thread, a project or everywhere. If a provider fails, the next one takes over, and the page Usage shows what is left of your plan.
 - Agents can give work to subagents, start threads and projects, and write scripts that call their tools. What you or others said goes along as a quotation with its files, there and back, and in answers and questions too: with who said it, where and when. You set how many threads and projects of one agent work at the same time. Others wait for their turn.
 - Agents report what gets in their way in Loft. You answer it on the page Problems, or have an agent go through it, and the next one that meets the same knows.

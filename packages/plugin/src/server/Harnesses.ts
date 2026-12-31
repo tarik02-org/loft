@@ -54,7 +54,7 @@ export interface HarnessLook {
 
 /** A program that people sign in to themselves, and how it is asked about that. Nothing here reads what it keeps. */
 export interface HarnessProgram extends HarnessKind {
-  /** What a person types in a shell there to sign in. */
+  /** What signs in, for Bash there. Loft runs it in a terminal for the person, who may also type it themselves. */
   readonly signIn: (place: Omit<HarnessPlace, "environment">) => string;
   readonly look: (place: HarnessPlace) => Effect.Effect<HarnessLook, EnvironmentUnavailable>;
   /** The newest version that its maker has. Without it, nobody is offered another one than that of the plugin. */

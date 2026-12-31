@@ -66,13 +66,15 @@ export interface OpenOptions {
   readonly newId?: string | undefined;
 }
 
-/** A program that a plugin runs on Loft's own server for a person. */
+/** A program that a person works with by themselves, in no project. */
 export interface OwnProgram {
-  /** Of the plugin's choice, and never used before. */
+  /** Of the caller's choice, and of no terminal that is there. */
   readonly id: Terminal.TerminalId;
   readonly title: string;
   /** For `bash`. */
   readonly command: string;
+  /** Without it, Loft's own server. */
+  readonly environment?: Environment.Environment;
 }
 
 /** Terminals on environments. Programs in them outlive the server, which finds them again when it starts. */
@@ -96,7 +98,7 @@ export class Terminals extends Context.Service<
       environment: Environment.Environment,
       options?: OpenOptions,
     ) => Effect.Effect<Terminal.Terminal, Environment.EnvironmentUnavailable | FolderProblem | NoShell>;
-    /** Runs a program of a plugin on Loft's own server. No list has it, and only the plugin closes it. */
+    /** No agent and no project has it, and only who opened it closes it. */
     readonly openOwn: (program: OwnProgram) => Effect.Effect<void, Environment.EnvironmentUnavailable>;
     /** How that does; nothing for one that is not there. */
     readonly own: (id: Terminal.TerminalId) => Effect.Effect<Pick<Terminal.Terminal, "state" | "exitCode"> | undefined>;

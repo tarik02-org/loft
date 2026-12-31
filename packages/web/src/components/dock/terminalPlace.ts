@@ -32,13 +32,17 @@ const LONGEST = 200;
 const beginnings = ({ count, continues }: TerminalRows): ReadonlyArray<number> =>
   Array.from({ length: count }, (_, row) => row).filter((row) => row === 0 || !continues(row));
 
-function textOf({ count, continues, textAt }: TerminalRows, beginning: number): string {
+function textOf({ count, continues, textAt }: TerminalRows, beginning: number, longest = LONGEST): string {
   let text = textAt(beginning);
-  for (let row = beginning + 1; row < count && text.length < LONGEST && continues(row); row += 1) {
+  for (let row = beginning + 1; row < count && text.length < longest && continues(row); row += 1) {
     text += textAt(row);
   }
-  return text.slice(0, LONGEST).trimEnd();
+  return text.slice(0, longest).trimEnd();
 }
+
+/** All lines, each of them whole. */
+export const linesOf = (rows: TerminalRows): ReadonlyArray<string> =>
+  beginnings(rows).map((beginning) => textOf(rows, beginning, Infinity));
 
 /** What to keep of a row that is at the top. */
 export function placeAt(rows: TerminalRows, top: number): TerminalPlace {

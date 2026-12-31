@@ -18,7 +18,7 @@ import { showFailure } from "@loft/ui/toasts";
 import * as UrlPath from "@loft/utils/UrlPath";
 import { answerOf } from "@loft/utils/answering";
 import * as ErrorText from "@loft/utils/ErrorText";
-import { placeAt, rowFor, TerminalPlace } from "#/components/dock/terminalPlace.ts";
+import { linesOf, placeAt, rowFor, TerminalPlace } from "#/components/dock/terminalPlace.ts";
 import type { TerminalRows } from "#/components/dock/terminalPlace.ts";
 import { composers } from "@loft/client/message/composers";
 import { AboveKeyBar } from "#/components/frame/AboveKeyBar.tsx";
@@ -27,6 +27,7 @@ import { bringsKeyboard, useIsPhone } from "@loft/ui/useIsPhone";
 import { useFocusWhenShown } from "#/dock/panel.ts";
 import { useFork } from "@loft/plugin/client/effects";
 import { useViewRef } from "@loft/plugin/client/view";
+import { keptHere } from "@loft/ui/kept";
 import type { Kept } from "@loft/ui/kept";
 import { openSocket } from "@loft/client/connection/socket";
 
@@ -195,6 +196,7 @@ interface ScreenOptions {
   readonly onAway: (isAway: boolean) => void;
   /** Answers with what is said of that below what it printed. */
   readonly onEnded: (ended: Terminal.TerminalEnded) => string;
+  readonly onPrinted: (lines: () => ReadonlyArray<string>) => void;
 }
 
 /** Its own element: the library takes it over, and leaves what it did to it. */
@@ -218,7 +220,7 @@ const elementIn = (container: HTMLElement | null) =>
  */
 const openScreen = Effect.fnUntraced(function* (
   container: HTMLElement | null,
-  { terminalId, kept, onCtrlUsed, onAway, onEnded }: ScreenOptions,
+  { terminalId, kept, onCtrlUsed, onAway, onEnded, onPrinted }: ScreenOptions,
 ) {
   const element = yield* elementIn(container);
   const core = yield* answerOf(() => GhosttyCore.load({ wasmPath: ghosttyWasm, scrollbackLines: HISTORY_LINES }));
@@ -281,6 +283,7 @@ const openScreen = Effect.fnUntraced(function* (
           place.end();
         } else {
           term.write(data);
+          onPrinted(() => linesOf(rowsOf(core, 0)));
         }
         return false;
       }
@@ -322,6 +325,10 @@ interface TerminalViewProps {
   readonly onMention?: () => void;
   readonly whenLost?: string;
   readonly onEnd?: () => void;
+  /** Hears all lines each time, so it is only for a program that prints little. */
+  readonly onPrinted?: (lines: ReadonlyArray<string>) => void;
+  /** What it prints is secret: none of it is kept with where it is scrolled to, or offered for a message. */
+  readonly isPrivate?: boolean;
 }
 
 /** One terminal's screen and keyboard. The component must be keyed by the terminal. */
@@ -330,6 +337,8 @@ export function TerminalView({
   onMention,
   whenLost = "This terminal no longer exists",
   onEnd,
+  onPrinted,
+  isPrivate = false,
 }: TerminalViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const screen = useRef<Screen>(undefined);
@@ -338,7 +347,9 @@ export function TerminalView({
   const [isAway, setIsAway] = useState(false);
   const isPhone = useIsPhone();
   const start = useStart();
-  const kept = useViewRef("scroll", TerminalPlace);
+  const [keptUntilClosed] = useState(() => keptHere<TerminalPlace>());
+  const keptForLater = useViewRef("scroll", TerminalPlace);
+  const kept = isPrivate ? keptUntilClosed : keptForLater;
   useFocusWhenShown(() => {
     if (!bringsKeyboard()) {
       screen.current?.term.focus();
@@ -348,6 +359,7 @@ export function TerminalView({
     onEnd?.();
     return endedMessage(how, whenLost);
   });
+  const printed = useEffectEvent((lines: () => ReadonlyArray<string>) => onPrinted?.(lines()));
   useFork(
     () =>
       openScreen(container.current, {
@@ -358,6 +370,7 @@ export function TerminalView({
         },
         onAway: setIsAway,
         onEnded: (how) => ended(how),
+        onPrinted: (lines) => printed(lines),
       }).pipe(
         Effect.flatMap((opened) =>
           Effect.acquireRelease(
@@ -430,11 +443,12 @@ export function TerminalView({
         },
       },
       "separator",
-      selected !== "" && {
-        label: "Quote selection",
-        icon: QuoteIcon,
-        onSelect: () => composers.current()?.insertQuote(selected),
-      },
+      !isPrivate &&
+        selected !== "" && {
+          label: "Quote selection",
+          icon: QuoteIcon,
+          onSelect: () => composers.current()?.insertQuote(selected),
+        },
       onMention !== undefined && { label: "Mention in message", icon: AtSignIcon, onSelect: onMention },
     ];
   };

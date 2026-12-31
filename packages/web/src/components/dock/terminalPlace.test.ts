@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { placeAt, rowFor } from "#/components/dock/terminalPlace.ts";
+import { linesOf, placeAt, rowFor } from "#/components/dock/terminalPlace.ts";
 import type { TerminalRows } from "#/components/dock/terminalPlace.ts";
 
 /** As a terminal of so many columns has these lines, without the rows that it has forgotten. */
@@ -24,6 +24,11 @@ const numbered = (count: number, from = 0) => Array.from({ length: count }, (_, 
 /** What is at the top once it is all there again. */
 const topAfter = (before: TerminalRows, top: number, after: TerminalRows) =>
   after.textAt(rowFor(after, placeAt(before, top)));
+
+it("has each line whole, however many rows it takes", () => {
+  const long = "https://tides.test/".padEnd(500, "x");
+  expect(linesOf(printed(["one", long, "", "two"]))).toEqual(["one", long, "", "two"]);
+});
 
 it("comes back to the same line, also when more was printed", () => {
   const before = printed(numbered(50));
