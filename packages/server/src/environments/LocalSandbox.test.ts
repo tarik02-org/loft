@@ -1,0 +1,329 @@
+import type { Environment } from "@loft/domain/Environment";
+import { EnvironmentId } from "@loft/domain/Environment";
+import { NO_ZONE } from "@loft/domain/Zones";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, layer } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import { DataDirectory } from "../site/DataDirectory.ts";
+import { EnvironmentConnections } from "./EnvironmentConnections.ts";
+import type { Opened } from "./EnvironmentConnections.ts";
+import { FileFailed } from "./EnvironmentFiles.ts";
+import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
+import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
+import { LocalSandboxLive } from "./LocalSandboxLive.ts";
+import { ProgramFiles } from "./ProgramFiles.ts";
+import { makePrograms } from "../../test/support/kits/programLoftHere.ts";
+import { ProgramFilesLive } from "./ProgramFiles.ts";
+
+const LOCAL: Environment = {
+  id: EnvironmentId.make("00000000-0000-4000-8000-000000000010"),
+  name: "local",
+  target: { _tag: "Local" },
+  zones: NO_ZONE,
+};
+
+interface World {
+  readonly program?: string | null;
+  readonly os?: string;
+  readonly home?: string;
+  readonly dataDir?: string;
+  readonly serviceDir?: string | null;
+  readonly checks: ReadonlyArray<{ readonly exitCode: number; readonly error?: string } | "missing">;
+}
+
+const makeWorld = ({
+  program = "/opt/loft/link/loft-cli-macos-arm64",
+  os = "macos",
+  home = "/Users/kim",
+  dataDir = "/Users/kim/Library/Application Support/Loft/data",
+  serviceDir = "/Users/kim/Library/Application Support/Loft",
+  checks,
+}: World) => {
+  const checkedArgvs: Array<ReadonlyArray<string>> = [];
+  const config = ConfigProvider.layer(
+    ConfigProvider.fromUnknown(serviceDir === null ? {} : { LOFT_SERVICE_DIR: serviceDir }),
+  );
+  const envLayer = LocalSandboxLive.pipe(
+    Layer.provide([
+      NodeServices.layer,
+      config,
+      Layer.succeed(DataDirectory, { path: dataDir }),
+      Layer.mock(ProgramFiles, {
+        local: () => Effect.succeed(program ?? undefined),
+      }),
+      Layer.mock(EnvironmentConnections, {
+        // SAFETY: LocalSandboxLive reads only `home` and `os` from `opened`.
+        opened: () => Effect.succeed({ home, os } as unknown as Opened),
+      }),
+      Layer.mock(EnvironmentPrograms, {
+        print: (_env, argv) => {
+          const next = checks[checkedArgvs.length] ?? checks.at(-1) ?? { exitCode: 1, error: "unexpected" };
+          checkedArgvs.push(argv);
+          if (next === "missing") {
+            return Effect.fail(new FileFailed({ message: "loft did not run: ENOENT" }));
+          }
+          return Effect.succeed({ exitCode: next.exitCode, text: "", isCut: false, error: next.error ?? "" });
+        },
+      }),
+    ]),
+  );
+  return { envLayer, checkedArgvs };
+};
+
+layer(NodeServices.layer)("localSandboxArgs", (it) => {
+  it.effect("builds deduplicated sorted arguments for Unix and omits --home-secrets on Windows", () =>
+    Effect.sync(() => {
+      expect(
+        localSandboxArgs({
+          program: "/bin/loft",
+          os: "macos",
+          readOnly: false,
+          write: ["/w/b", "/w/a", "/w/a"],
+          read: ["/Users/kim"],
+          deny: ["/data", "/service"],
+          cwd: "/w/a",
+          tmp: "/tmp/loft-local",
+        }),
+      ).toEqual([
+        "/bin/loft",
+        "sandbox",
+        "run",
+        "--home-secrets",
+        "--write",
+        "/w/a",
+        "--write",
+        "/w/b",
+        "--read",
+        "/Users/kim",
+        "--deny",
+        "/data",
+        "--deny",
+        "/service",
+        "--cwd",
+        "/w/a",
+        "--tmp",
+        "/tmp/loft-local",
+        "--",
+      ]);
+
+      expect(
+        localSandboxArgs({
+          program: "C:\\loft\\loft.exe",
+          os: "windows",
+          readOnly: true,
+          write: ["C:\\work\\app"],
+          read: [],
+          deny: ["C:\\Users\\kim\\AppData\\Local\\Loft"],
+          cwd: "C:\\work\\app",
+          tmp: "C:\\Temp\\ignored-in-ro",
+        }),
+      ).toEqual([
+        "C:\\loft\\loft.exe",
+        "sandbox",
+        "run",
+        "--read-only",
+        "--write",
+        "C:\\work\\app",
+        "--deny",
+        "C:\\Users\\kim\\AppData\\Local\\Loft",
+        "--cwd",
+        "C:\\work\\app",
+        "--",
+      ]);
+    }),
+  );
+});
+
+layer(NodeServices.layer)("LocalSandboxLive", (it) => {
+  it.effect("verifies the platform sandbox once, expands ~, and builds scoped and read-only commands", () =>
+    Effect.gen(function* () {
+      const { envLayer, checkedArgvs } = makeWorld({ checks: [{ exitCode: 0 }] });
+      const { isLocalMode, scoped, readOnly } = yield* Effect.gen(function* () {
+        const sandbox = yield* LocalSandbox;
+        const scoped = yield* sandbox.command(LOCAL, {
+          readOnly: false,
+          folders: ["~/work/app"],
+          cwd: "~/work/app",
+        });
+        const readOnly = yield* sandbox.command(LOCAL, {
+          readOnly: true,
+          folders: ["~/work/app"],
+          cwd: "~",
+        });
+        return { isLocalMode: sandbox.isLocalMode, scoped, readOnly };
+      }).pipe(Effect.provide(envLayer));
+
+      expect(isLocalMode).toBe(true);
+      expect(checkedArgvs).toEqual([["/opt/loft/link/loft-cli-macos-arm64", "sandbox", "check"]]);
+      expect(scoped._tag).toBe("Ready");
+      if (scoped._tag === "Ready") {
+        expect(scoped.argv).toContain("--home-secrets");
+        expect(scoped.argv).toContain("/Users/kim/work/app");
+        expect(scoped.argv).toContain("--read");
+        expect(scoped.argv).toContain("/Users/kim");
+        expect(scoped.argv).toContain("--deny");
+        expect(scoped.argv).toContain("/Users/kim/Library/Application Support/Loft/data");
+        expect(scoped.argv).toContain("--tmp");
+        expect(scoped.argv).not.toContain("--read-only");
+      }
+      expect(readOnly._tag).toBe("Ready");
+      if (readOnly._tag === "Ready") {
+        expect(readOnly.argv).toContain("--read-only");
+        expect(readOnly.argv).not.toContain("--tmp");
+        expect(readOnly.argv).toContain("/Users/kim");
+      }
+    }),
+  );
+
+  it.effect("omits home read and --home-secrets on Windows", () =>
+    Effect.gen(function* () {
+      const { envLayer } = makeWorld({
+        program: "C:\\loft\\loft-cli-windows-x64.exe",
+        os: "windows",
+        home: "C:\\Users\\kim",
+        dataDir: "C:\\Users\\kim\\AppData\\Local\\Loft\\data",
+        serviceDir: "C:\\Users\\kim\\AppData\\Local\\Loft",
+        checks: [{ exitCode: 0 }],
+      });
+      const outcome = yield* Effect.flatMap(LocalSandbox, (sandbox) =>
+        sandbox.command(LOCAL, { readOnly: false, folders: ["C:\\work\\app"], cwd: "C:\\work\\app" }),
+      ).pipe(Effect.provide(envLayer));
+
+      expect(outcome._tag).toBe("Ready");
+      if (outcome._tag === "Ready") {
+        expect(outcome.argv).not.toContain("--home-secrets");
+        expect(outcome.argv).not.toContain("--read");
+        expect(outcome.argv).toContain("C:\\work\\app");
+      }
+    }),
+  );
+
+  it.effect("reports platform prerequisite failures cleanly and re-checks on later commands", () =>
+    Effect.gen(function* () {
+      const { envLayer, checkedArgvs } = makeWorld({
+        serviceDir: null,
+        checks: [
+          { exitCode: 1, error: "error: Install bubblewrap first. Loft Link needs it to run agents in a sandbox\n" },
+          { exitCode: 0 },
+        ],
+      });
+      const { isLocalMode, first, second } = yield* Effect.gen(function* () {
+        const sandbox = yield* LocalSandbox;
+        const first = yield* sandbox.command(LOCAL, { readOnly: true, folders: ["/w/app"] });
+        const second = yield* sandbox.command(LOCAL, { readOnly: true, folders: ["/w/app"] });
+        return { isLocalMode: sandbox.isLocalMode, first, second };
+      }).pipe(Effect.provide(envLayer));
+
+      expect(isLocalMode).toBe(false);
+      expect(checkedArgvs).toHaveLength(2);
+      expect(first).toEqual({
+        _tag: "Unavailable",
+        reason: "Install bubblewrap first. Loft Link needs it to run agents in a sandbox",
+        isMissingProgram: false,
+      });
+      expect(second._tag).toBe("Ready");
+    }),
+  );
+
+  it.effect("reports missing sandbox binary cleanly", () =>
+    Effect.gen(function* () {
+      const { envLayer } = makeWorld({ program: null, checks: [] });
+      const outcome = yield* Effect.flatMap(LocalSandbox, (sandbox) =>
+        sandbox.command(LOCAL, { readOnly: false, folders: [] }),
+      ).pipe(Effect.provide(envLayer));
+      expect(outcome).toEqual({
+        _tag: "Unavailable",
+        reason: "the sandbox runner (loft) is not available in this build",
+        isMissingProgram: true,
+      });
+    }),
+  );
+
+  it.effect("resolves the compiled loft binary through ProgramFiles and runs sandbox end-to-end when available", () =>
+    Effect.gen(function* () {
+      const { folder, isStandIn } = yield* makePrograms;
+      if (isStandIn) {
+        return;
+      }
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const program = yield* Effect.flatMap(ProgramFiles, (files) => files.local("loft")).pipe(
+        Effect.provide(
+          ProgramFilesLive.pipe(
+            Layer.provide([
+              NodeServices.layer,
+              NodeCrypto.layer,
+              ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR: folder })),
+            ]),
+          ),
+        ),
+      );
+      expect(program).toBeDefined();
+      if (program === undefined) {
+        return;
+      }
+      const checkCode = yield* spawner.exitCode(ChildProcess.make(program, ["sandbox", "check"], { extendEnv: true }));
+      if (checkCode !== 0) {
+        return;
+      }
+      const top = yield* fs.makeTempDirectoryScoped({ prefix: "loft-local-sandbox-e2e-" });
+      const work = `${top}/work`;
+      const outside = `${top}/outside`;
+      const secret = `${top}/data`;
+      yield* Effect.forEach([work, outside, secret], (dir) => fs.makeDirectory(dir));
+      yield* fs.writeFileString(`${work}/file.txt`, "before\n");
+      yield* fs.writeFileString(`${secret}/secrets.key`, "SUPER_SECRET\n");
+
+      const scopedArgs = localSandboxArgs({
+        program,
+        os: "linux",
+        readOnly: false,
+        write: [work],
+        read: [top],
+        deny: [secret],
+        cwd: work,
+      });
+      const [bin = "", ...args] = scopedArgs;
+      const scopedCode = yield* spawner.exitCode(
+        ChildProcess.make(
+          bin,
+          [
+            ...args,
+            "sh",
+            "-c",
+            `echo after > ${work}/created.txt && ! (echo nope > ${outside}/nope.txt 2>/dev/null) && ! cat ${secret}/secrets.key 2>/dev/null`,
+          ],
+          { cwd: work, extendEnv: true },
+        ),
+      );
+      expect(scopedCode).toBe(0);
+      expect(yield* fs.readFileString(`${work}/created.txt`)).toBe("after\n");
+      expect(yield* fs.exists(`${outside}/nope.txt`)).toBe(false);
+
+      const roArgs = localSandboxArgs({
+        program,
+        os: "linux",
+        readOnly: true,
+        write: [work],
+        read: [top],
+        deny: [secret],
+        cwd: work,
+      });
+      const [roBin = "", ...roRest] = roArgs;
+      yield* spawner.exitCode(
+        ChildProcess.make(roBin, [...roRest, "sh", "-c", `echo mutated > ${work}/file.txt; true`], {
+          cwd: work,
+          extendEnv: true,
+        }),
+      );
+      expect(yield* fs.readFileString(`${work}/file.txt`)).toBe("before\n");
+    }),
+  );
+});

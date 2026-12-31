@@ -9,7 +9,7 @@ use std::process::Command;
 use loft_resident::problem::{Problem, Result};
 
 use crate::unix::{self, environment, folder_of};
-use crate::{Access, Folder, Sandbox};
+use crate::{Access, Folder, Network, Run, Sandbox};
 
 const SEEN: [&str; 13] = [
     "/usr",
@@ -39,6 +39,19 @@ const SERVICES: [&str; 8] = [
     "com.apple.trustd",
 ];
 
+/// Additional system services needed when a direct local-mode sandbox allows network access (DNS and TLS trust).
+const OPEN_SERVICES: [&str; 4] = [
+    "com.apple.SystemConfiguration.configd",
+    "com.apple.SystemConfiguration.DNSConfiguration",
+    "com.apple.dnssd.service",
+    "com.apple.trustd.agent",
+];
+
+enum NetworkMode<'a> {
+    None,
+    Proxy { out: &'a Path, port: u16 },
+    Open,
+}
 /// There is one network for all on macOS, so it has to be a port that nobody else has.
 pub fn proxy_port() -> Result<u16> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
@@ -64,12 +77,58 @@ pub fn traceless(sandbox: &Sandbox<'_>, begins_in: &Path, terminal: &str) -> Res
     Ok(command)
 }
 
+/// Runs a single command directly in Seatbelt, with folder scoping and optional read-only isolation.
+pub fn direct(spec: &Run<'_>) -> Result<Command> {
+    let mut folders = spec.folders.clone();
+    folders.push(Folder {
+        path: spec.program,
+        access: Access::Read,
+    });
+    let mut extra_sockets = Vec::new();
+    if spec.network == Network::Open
+        && !spec.read_only
+        && let Some((_, sock)) = spec.env.iter().find(|(name, _)| name == "SSH_AUTH_SOCK")
+        && let Ok(real_sock) = std::fs::canonicalize(sock)
+        && !folders
+            .iter()
+            .any(|one| one.access == Access::None && real_sock.starts_with(one.path))
+    {
+        extra_sockets.push(real_sock);
+    }
+    let mode = match spec.network {
+        Network::None => NetworkMode::None,
+        Network::Open => NetworkMode::Open,
+    };
+    let text = profile_for(&folders, spec.tmp, mode, spec.read_only, &extra_sockets, true)?;
+    let mut env: Vec<(&str, &str)> = spec
+        .env
+        .iter()
+        .filter(|(name, _)| !spec.read_only || name != "TMPDIR")
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let tmp_str = spec.tmp.display().to_string();
+    if spec.read_only || !env.iter().any(|(name, _)| *name == "TMPDIR") {
+        env.push(("TMPDIR", &tmp_str));
+    }
+    let mut command = Command::new("/usr/bin/sandbox-exec");
+    command.arg("-p").arg(text).current_dir(spec.cwd).env_clear().envs(env);
+    Ok(command)
+}
+
 /// Without a port it reaches no network and keeps nothing.
 fn by(sandbox: &Sandbox<'_>, port: Option<u16>, begins_in: &Path) -> Result<Command> {
+    let mode = match port {
+        Some(port) => NetworkMode::Proxy {
+            out: folder_of(sandbox.out)?,
+            port,
+        },
+        None => NetworkMode::None,
+    };
+    let places = unix::places(sandbox)?;
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
         .arg("-p")
-        .arg(profile(sandbox, port)?)
+        .arg(profile_for(&places, sandbox.tmp, mode, port.is_none(), &[], false)?)
         .current_dir(begins_in)
         .env_clear()
         .envs(environment(sandbox, sandbox.tmp, port, "en_US.UTF-8"));
@@ -103,25 +162,34 @@ fn shared_tmp(keeps: bool) -> Result<String> {
 }
 
 /// Closed, and then what is named. The later rule counts.
-fn profile(sandbox: &Sandbox<'_>, port: Option<u16>) -> Result<String> {
-    let keeps = port.is_some();
+fn profile_for(
+    input_places: &[Folder<'_>],
+    tmp_path: &Path,
+    mode: NetworkMode<'_>,
+    read_only: bool,
+    extra_sockets: &[PathBuf],
+    allow_system_tmp: bool,
+) -> Result<String> {
+    let keeps = !read_only;
     let real = |path: &Path| std::fs::canonicalize(path).map_err(|error| Problem::at(path, error));
-    let out = real(folder_of(sandbox.out)?)?;
-    let tmp = real(sandbox.tmp)?;
+    let tmp = real(tmp_path)?;
     let system = SEEN.map(PathBuf::from).into_iter().filter(|path| path.exists());
 
     let mut open: Vec<PathBuf> = system.clone().collect();
     let mut write = Vec::new();
     let mut places = String::new();
     // One that is closed may not be there yet, and is closed as soon as it is.
-    let mut chosen: Vec<_> = unix::places(sandbox)?
-        .into_iter()
+    let mut chosen: Vec<_> = input_places
+        .iter()
         .filter_map(|Folder { path, access }| match real(path) {
-            Ok(path) => Some((path, access)),
-            Err(_) => (access == Access::None).then(|| (path.to_owned(), access)),
+            Ok(path) => Some((path, *access)),
+            Err(_) => (*access == Access::None).then(|| (path.to_path_buf(), *access)),
         })
         .collect();
     chosen.push((tmp.clone(), Access::Write));
+    if allow_system_tmp && keeps && Path::new("/private/tmp").exists() {
+        chosen.push((PathBuf::from("/private/tmp"), Access::Write));
+    }
     // By where they really are, as the rules go by that.
     chosen.sort_by(|(one, _), (other, _)| one.cmp(other));
     for (path, access) in chosen {
@@ -140,7 +208,11 @@ fn profile(sandbox: &Sandbox<'_>, port: Option<u16>) -> Result<String> {
     }
 
     // Whoever opens a file by its path has to pass the folders above it. They see of them that they are there, not more.
-    let above: BTreeSet<&Path> = open.iter().flat_map(|path| path.ancestors().skip(1)).collect();
+    let above: BTreeSet<&Path> = open
+        .iter()
+        .chain(extra_sockets.iter())
+        .flat_map(|path| path.ancestors().skip(1))
+        .collect();
 
     // One for each: of several folders in one filter, only the first counts.
     let mut sockets = Vec::new();
@@ -150,22 +222,40 @@ fn profile(sandbox: &Sandbox<'_>, port: Option<u16>) -> Result<String> {
             "(allow network-bind (local unix-socket{one}))(allow network-outbound (remote unix-socket{one}))"
         ));
     }
+    for path in extra_sockets {
+        let one = named("literal", [path.as_path()].into_iter())?;
+        sockets.push(format!("(allow network-outbound (remote unix-socket{one}))"));
+    }
 
     let system: Vec<_> = system.collect();
+    let mach_services = match mode {
+        NetworkMode::Open => SERVICES.iter().chain(OPEN_SERVICES.iter()).copied().collect::<Vec<_>>(),
+        NetworkMode::None | NetworkMode::Proxy { .. } => SERVICES.to_vec(),
+    };
     // On any port and any address: the rules of macOS tell no address of this computer from another one. They let nobody
     // in there reach a port, so what listens is reached through the proxy.
-    let network = match port {
-        Some(port) => [
-            format!(
-                "(allow network-outbound (remote unix-socket{}))",
-                named("subpath", [out.as_path()].into_iter())?
-            ),
-            format!("(allow network-bind network-inbound (local ip \"localhost:{port}\"))"),
-            format!("(allow network-outbound (remote ip \"localhost:{port}\"))"),
-            r#"(allow network-bind network-inbound (local tcp "localhost:*"))"#.to_owned(),
+    let network = match mode {
+        NetworkMode::Proxy { out, port } => {
+            let out = real(out)?;
+            [
+                format!(
+                    "(allow network-outbound (remote unix-socket{}))",
+                    named("subpath", [out.as_path()].into_iter())?
+                ),
+                format!("(allow network-bind network-inbound (local ip \"localhost:{port}\"))"),
+                format!("(allow network-outbound (remote ip \"localhost:{port}\"))"),
+                r#"(allow network-bind network-inbound (local tcp "localhost:*"))"#.to_owned(),
+            ]
+            .concat()
+        }
+        NetworkMode::Open => [
+            "(allow network-outbound (remote ip))",
+            "(allow network-inbound (local ip))",
+            "(allow network-bind (local ip))",
+            r#"(allow network-outbound (remote unix-socket (literal "/private/var/run/mDNSResponder")))"#,
         ]
         .concat(),
-        None => String::new(),
+        NetworkMode::None => String::new(),
     };
 
     Ok([
@@ -176,7 +266,13 @@ fn profile(sandbox: &Sandbox<'_>, port: Option<u16>) -> Result<String> {
         "(allow sysctl-read)".to_owned(),
         "(allow system-socket)".to_owned(),
         "(allow ipc-posix-sem)".to_owned(),
-        format!("(allow mach-lookup{})", SERVICES.map(|name| format!(" (global-name \"{name}\")")).concat()),
+        format!(
+            "(allow mach-lookup{})",
+            mach_services
+                .into_iter()
+                .map(|name| format!(" (global-name \"{name}\")"))
+                .collect::<String>()
+        ),
         format!("(allow file-read*{})", named("subpath", system.iter().map(PathBuf::as_path))?),
         // From wide to narrow.
         places,
@@ -202,4 +298,71 @@ fn named<'a>(what: &str, paths: impl Iterator<Item = &'a Path>) -> Result<String
         all.push_str(&format!(" ({what} {})", serde_json::to_string(path)?));
     }
     Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_profile_scopes_folders_and_toggles_network() {
+        let top = tempfile::tempdir().unwrap();
+        let home = top.path().join("home");
+        let work = home.join("work");
+        let secret = home.join(".ssh");
+        let tmp = top.path().join("tmp");
+        for dir in [&home, &work, &secret, &tmp] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let places = vec![
+            Folder {
+                path: &home,
+                access: Access::Read,
+            },
+            Folder {
+                path: &secret,
+                access: Access::None,
+            },
+            Folder {
+                path: &work,
+                access: Access::Write,
+            },
+        ];
+        let real_work = std::fs::canonicalize(&work).unwrap();
+        let real_secret = std::fs::canonicalize(&secret).unwrap();
+
+        let open = profile_for(&places, &tmp, NetworkMode::Open, false, &[], true).unwrap();
+        assert!(open.contains("(allow network-outbound (remote ip))"), "{open}");
+        assert!(
+            open.contains(&format!(
+                "(allow file-read* file-write* (subpath {}))",
+                serde_json::to_string(&real_work).unwrap()
+            )),
+            "{open}"
+        );
+        assert!(
+            open.contains(&format!(
+                "(deny file-read* file-write* (subpath {}))",
+                serde_json::to_string(&real_secret).unwrap()
+            )),
+            "{open}"
+        );
+
+        let ro = profile_for(&places, &tmp, NetworkMode::None, true, &[], true).unwrap();
+        assert!(!ro.contains("(allow network-outbound (remote ip))"), "{ro}");
+        assert!(
+            ro.contains(&format!(
+                "(allow file-read* (subpath {}))",
+                serde_json::to_string(&real_work).unwrap()
+            )),
+            "{ro}"
+        );
+        assert!(
+            !ro.contains(&format!(
+                "(allow file-read* file-write* (subpath {}))",
+                serde_json::to_string(&real_work).unwrap()
+            )),
+            "{ro}"
+        );
+    }
 }

@@ -1,5 +1,6 @@
 //! Linux: bubblewrap.
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,7 +8,17 @@ use std::process::Command;
 use loft_resident::problem::{Problem, Result};
 
 use crate::unix::{environment, folder_of, places};
-use crate::{Access, Folder, Sandbox};
+use crate::{Access, Folder, Network, Run, Sandbox};
+
+const APART_SHARED: [&str; 7] = [
+    "--unshare-user",
+    "--unshare-pid",
+    "--unshare-ipc",
+    "--unshare-uts",
+    "--unshare-cgroup-try",
+    "--disable-userns",
+    "--new-session",
+];
 
 const APART: [&str; 8] = [
     "--unshare-user",
@@ -67,14 +78,28 @@ pub fn tmp_inside(_sandbox: &Sandbox<'_>) -> PathBuf {
 }
 
 /// The system, and nothing else of the computer.
-fn apart() -> Command {
+fn apart(network: Network) -> Command {
     let mut command = Command::new("bwrap");
-    command.args(APART);
+    match network {
+        Network::None => {
+            command.args(APART);
+        }
+        Network::Open => {
+            command.args(APART_SHARED);
+        }
+    }
     for path in ["/usr", "/etc"] {
         show(&mut command, "--ro-bind", Path::new(path));
     }
     for path in ["/opt", "/nix", "/run/current-system"] {
         show(&mut command, "--ro-bind-try", Path::new(path));
+    }
+    // systemd-resolved links `/etc/resolv.conf` into `/run`; expose only that target when network is open.
+    if network == Network::Open
+        && let Ok(target) = std::fs::canonicalize("/etc/resolv.conf")
+        && target.starts_with("/run")
+    {
+        show(&mut command, "--ro-bind-try", &target);
     }
     for path in ["/bin", "/sbin", "/lib", "/lib32", "/lib64"].map(Path::new) {
         match std::fs::read_link(path) {
@@ -90,10 +115,10 @@ fn show(command: &mut Command, how: &str, path: &Path) {
     command.arg(how).arg(path).arg(path);
 }
 
-fn set(command: &mut Command, all: Vec<(&'static str, String)>) {
+fn set<K: AsRef<OsStr>, V: AsRef<OsStr>>(command: &mut Command, all: impl IntoIterator<Item = (K, V)>) {
     command.arg("--clearenv");
     for (name, value) in all {
-        command.args(["--setenv", name, &value]);
+        command.arg("--setenv").arg(name).arg(value);
     }
 }
 
@@ -158,7 +183,7 @@ fn show_open(command: &mut Command, path: &Path, closed: &[&Path], made: &mut Ve
 
 /// Nothing is there but what is named.
 pub fn closed(sandbox: &Sandbox<'_>, port: u16) -> Result<Command> {
-    let mut command = apart();
+    let mut command = apart(Network::None);
     command.arg("--as-pid-1").arg("--bind").arg(sandbox.tmp).arg("/tmp");
     show_all(&mut command, &places(sandbox)?, Writes::Here);
     set(
@@ -179,7 +204,7 @@ pub fn traceless(sandbox: &Sandbox<'_>, begins_in: &Path, terminal: &str) -> Res
         .filter(|one| !own.contains(&one.path))
         .collect();
     let with = |writes| {
-        let mut command = apart();
+        let mut command = apart(Network::None);
         command
             .args(["--die-with-parent", "--bind"])
             .arg(sandbox.tmp)
@@ -200,6 +225,44 @@ pub fn traceless(sandbox: &Sandbox<'_>, begins_in: &Path, terminal: &str) -> Res
     } else {
         Writes::Nowhere
     }))
+}
+
+fn direct_command(spec: &Run<'_>, places: &[Folder<'_>], writes: Writes) -> Command {
+    let mut command = apart(spec.network);
+    command.args(["--die-with-parent", "--bind"]).arg(spec.tmp).arg("/tmp");
+    show_all(&mut command, places, writes);
+    let mut env: Vec<(&str, &str)> = spec
+        .env
+        .iter()
+        .filter(|(name, _)| name != "TMPDIR")
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    env.push(("TMPDIR", "/tmp"));
+    set(&mut command, env);
+    command.arg("--chdir").arg(spec.cwd).arg("--");
+    command
+}
+
+/// Runs a single command directly in bubblewrap, with folder scoping and optional read-only isolation.
+pub fn direct(spec: &Run<'_>) -> Result<Command> {
+    let mut places = spec.folders.clone();
+    places.sort_by(|one, other| one.path.cmp(other.path));
+    if !spec.read_only {
+        return Ok(direct_command(spec, &places, Writes::Here));
+    }
+    let is_there = direct_command(spec, &places, Writes::InLayer)
+        .args(["/usr/bin/env", "true"])
+        .output()
+        .map_err(not_started)?;
+    Ok(direct_command(
+        spec,
+        &places,
+        if is_there.status.success() {
+            Writes::InLayer
+        } else {
+            Writes::Nowhere
+        },
+    ))
 }
 
 pub fn not_started(error: io::Error) -> Problem {
@@ -280,5 +343,62 @@ mod tests {
         assert!(has(&["--symlink", "site", &format!("{home}/link")]));
         assert!(has(&["--remount-ro", &home]) && has(&["--remount-ro", &config]));
         assert!(!said.contains(&gh), "{said:?}");
+    }
+
+    #[test]
+    fn direct_command_toggles_network_and_overrides_tmpdir() {
+        let top = tempfile::tempdir().unwrap();
+        let [home, work, secret, tmp] = ["home", "home/work", "home/.ssh", "tmp"].map(|name| at(top.path(), name));
+        let mut places = vec![
+            Folder {
+                path: &home,
+                access: Access::Read,
+            },
+            Folder {
+                path: &secret,
+                access: Access::None,
+            },
+            Folder {
+                path: &work,
+                access: Access::Write,
+            },
+        ];
+        places.sort_by(|one, other| one.path.cmp(other.path));
+        let open = Run {
+            program: Path::new("/bin/true"),
+            cwd: &work,
+            tmp: &tmp,
+            folders: places.clone(),
+            network: Network::Open,
+            read_only: false,
+            env: vec![
+                ("PATH".into(), "/usr/bin".into()),
+                ("TMPDIR".into(), "/host/tmp".into()),
+            ],
+        };
+        let args =
+            |cmd: Command| -> Vec<String> { cmd.get_args().map(|one| one.to_string_lossy().into_owned()).collect() };
+        let open_args = args(direct_command(&open, &places, Writes::Here));
+        assert!(!open_args.contains(&"--unshare-net".to_owned()), "{open_args:?}");
+        assert!(
+            open_args
+                .windows(3)
+                .any(|w| w == ["--bind-try", &work.display().to_string(), &work.display().to_string()])
+        );
+        assert!(!open_args.contains(&secret.display().to_string()));
+        assert!(open_args.windows(3).any(|w| w == ["--setenv", "TMPDIR", "/tmp"]));
+        assert!(!open_args.contains(&"/host/tmp".to_owned()));
+
+        let ro = Run {
+            network: Network::None,
+            read_only: true,
+            ..open
+        };
+        let ro_args = args(direct_command(&ro, &places, Writes::InLayer));
+        assert!(ro_args.contains(&"--unshare-net".to_owned()), "{ro_args:?}");
+        assert!(ro_args.windows(4).any(|w| {
+            let p = work.display().to_string();
+            w == ["--overlay-src", &p, "--tmp-overlay", &p]
+        }));
     }
 }

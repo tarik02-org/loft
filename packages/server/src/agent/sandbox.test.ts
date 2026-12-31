@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import type { LocalSandboxOutcome } from "../environments/LocalSandbox.ts";
 import { FileFailed } from "../environments/EnvironmentFiles.ts";
 import type { PrintOptions } from "../environments/EnvironmentPrograms.ts";
 import { sandboxesFor, sandboxIn } from "./sandbox.ts";
@@ -147,6 +148,36 @@ layer(NodeServices.layer)("what an environment has of it", (it) => {
       expect(yield* sandboxIn(having([0], own), computer, ["/w/port"])).toEqual(own);
       expect(yield* why(having([1], own), computer)).toContain("No permissions");
       expect(yield* why(printing([0])([]), computer)).toContain("Loft Link cannot make one there");
+    }),
+  );
+
+  it.effect("uses the local OS sandbox runner for Local environments and reports platform prerequisites", () =>
+    Effect.gen(function* () {
+      const runner = ["/opt/loft/link/loft", "sandbox", "run", "--read-only", "--write", "/w/port", "--"];
+      const withLocal = (outcome: LocalSandboxOutcome, answers: ReadonlyArray<number | "missing"> = []) => ({
+        ...printing(answers)([]),
+        local: { command: () => Effect.succeed(outcome) },
+      });
+      expect(yield* sandboxIn(withLocal({ _tag: "Ready", argv: runner }), studio, ["/w/port"])).toEqual(runner);
+      expect(
+        yield* why(
+          withLocal({
+            _tag: "Unavailable",
+            reason: "The sandbox isn't set up on this computer yet",
+            isMissingProgram: false,
+          }),
+        ),
+      ).toContain("The sandbox isn't set up on this computer yet");
+      if (process.platform === "linux") {
+        const [layered] = sandboxesFor(["/w/port"]);
+        expect(
+          yield* sandboxIn(
+            withLocal({ _tag: "Unavailable", reason: "missing runner", isMissingProgram: true }, [0]),
+            studio,
+            ["/w/port"],
+          ),
+        ).toEqual(layered);
+      }
     }),
   );
 });

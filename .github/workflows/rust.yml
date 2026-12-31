@@ -103,7 +103,7 @@ jobs:
 
       - name: Test them with Loft
         if: runner.os == 'Linux'
-        run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts plugins/microsandbox/src/server/programClient.test.ts
+        run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts packages/server/src/environments/LocalSandbox.test.ts plugins/microsandbox/src/server/programClient.test.ts
         working-directory: .
         env:
           LOFT_TEST_PROGRAM: ${{ github.workspace }}/crates/target/debug/loft

@@ -1,0 +1,91 @@
+import * as Os from "node:os";
+
+import type { Environment } from "@loft/domain/Environment";
+import * as PosixPath from "@loft/utils/PosixPath";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+
+import { DataDirectory } from "../site/DataDirectory.ts";
+import { serviceFolder } from "../site/ownComputer.ts";
+import { EnvironmentConnections } from "./EnvironmentConnections.ts";
+import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
+import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
+import { ProgramFiles } from "./ProgramFiles.ts";
+
+const TRYING = { cwd: "~", timeout: Duration.seconds(20), maxSize: 2000 };
+const MISSING_PROGRAM = "the sandbox runner (loft) is not available in this build";
+
+const cleanReason = (text: string): string => text.trim().replace(/^error:\s*/i, "");
+
+export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const files = yield* ProgramFiles;
+  const programs = yield* EnvironmentPrograms;
+  const connections = yield* EnvironmentConnections;
+  const { path: dataDir } = yield* DataDirectory;
+  const serviceDir = Option.getOrUndefined(yield* serviceFolder);
+  const isLocalMode = serviceDir !== undefined;
+  let verifiedProgram: string | undefined;
+
+  const ensureTmp = Effect.fnUntraced(function* () {
+    const uid = typeof process.getuid === "function" ? String(process.getuid()) : "user";
+    const dir = path.join(Os.tmpdir(), `loft-local-sandbox-${uid}`);
+    yield* Effect.ignore(fs.makeDirectory(dir, { recursive: true, mode: 0o700 }));
+    return dir;
+  });
+
+  const checkProgram = Effect.fnUntraced(function* (environment: Environment) {
+    const program = yield* files.local("loft");
+    if (program === undefined) {
+      return { _tag: "Unavailable" as const, reason: MISSING_PROGRAM, isMissingProgram: true };
+    }
+    if (verifiedProgram === program) {
+      return { _tag: "Ready" as const, program };
+    }
+    const checked = yield* programs.print(environment, [program, "sandbox", "check"], TRYING).pipe(
+      Effect.map((printed) => ({ _tag: "Ran" as const, printed })),
+      Effect.catchTag("FileFailed", ({ message }) => Effect.succeed({ _tag: "Missing" as const, message })),
+    );
+    if (checked._tag === "Missing") {
+      return { _tag: "Unavailable" as const, reason: checked.message, isMissingProgram: true };
+    }
+    if (checked.printed.exitCode !== 0) {
+      const reason =
+        cleanReason(checked.printed.error) || cleanReason(checked.printed.text) || "the OS sandbox check failed";
+      return { _tag: "Unavailable" as const, reason, isMissingProgram: false };
+    }
+    verifiedProgram = program;
+    return { _tag: "Ready" as const, program };
+  });
+
+  return LocalSandbox.of({
+    isLocalMode,
+    command: Effect.fn("LocalSandbox.command")(function* (environment, { readOnly, folders, cwd }) {
+      const status = yield* checkProgram(environment);
+      if (status._tag === "Unavailable") {
+        return status;
+      }
+      const { home, os } = yield* connections.opened(environment);
+      const expand = (folder: string) => PosixPath.expandHome(folder, home);
+      const tmp = readOnly ? undefined : yield* ensureTmp();
+      const argv = localSandboxArgs({
+        program: status.program,
+        os,
+        readOnly,
+        write: folders.map(expand),
+        read: os === "windows" ? [] : [home],
+        deny: [dataDir, ...(serviceDir === undefined ? [] : [serviceDir])],
+        cwd: cwd === undefined ? undefined : expand(cwd),
+        tmp,
+      });
+      return { _tag: "Ready", argv };
+    }),
+  });
+});
+
+export const LocalSandboxLive = Layer.effect(LocalSandbox, makeLocalSandbox());

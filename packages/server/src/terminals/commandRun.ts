@@ -17,7 +17,7 @@ import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { quoted } from "../environments/linkScript.ts";
-import { wordsFor } from "../environments/shellStart.ts";
+import { isPowerShell, literal, wordsFor } from "../environments/shellStart.ts";
 import { Machines } from "../machines/Machines.ts";
 import { watchSilence } from "./commandSilence.ts";
 import type { TerminalFollowing } from "./terminalFollowing.ts";
@@ -47,8 +47,14 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
   const random = yield* SecureRandom.SecureRandom;
 
   return Effect.fn("Terminals.run")(function* (options: RunCommand) {
-    const { thread, callId, environment, command, shell, within, isStand = false } = options;
-    const run = within === undefined ? command : [...within, ...wordsFor(shell ?? BASH, command)].map(quoted).join(" ");
+    const { thread, callId, environment, command, shell, within, withinShell, isStand = false } = options;
+    const isOuterPowerShell = within !== undefined && withinShell !== undefined && isPowerShell(withinShell);
+    const run =
+      within === undefined
+        ? command
+        : isOuterPowerShell
+          ? `& ${[...within, ...wordsFor(shell ?? withinShell, command)].map(literal).join(" ")}`
+          : [...within, ...wordsFor(shell ?? BASH, command)].map(quoted).join(" ");
     // Known before the row is, which what it was given is bound to.
     const fresh = TerminalId.make(yield* random.uuidV4());
     const isNew = yield* holds.add({
@@ -60,8 +66,8 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       title: command,
       // Kept as it runs: it may be started only after a restart.
       command: run,
-      // Bash starts what stands before it.
-      shell: within === undefined ? (shell ?? null) : null,
+      // Bash starts what stands before it, unless Windows has only PowerShell.
+      shell: within === undefined ? (shell ?? null) : isOuterPowerShell ? withinShell : null,
       // Without anything to read, or a command that asks, or was given no file by mistake, waits for good. It keeps its
       // terminal for all else: `sudo` and `ssh` ask for a password at `/dev/tty`.
       readsInput: options.isInteractive,

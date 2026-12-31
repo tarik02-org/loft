@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 
 import type { ComputerLinks } from "../environments/ComputerLinks.ts";
 import type { EnvironmentPrograms, Printed } from "../environments/EnvironmentPrograms.ts";
+import type { LocalSandbox } from "../environments/LocalSandbox.ts";
 import type { CommandEnd } from "../scripts/commandAnswer.ts";
 
 /** Whether what a call runs is to leave nothing behind, as its level says. */
@@ -68,7 +69,10 @@ export const withoutSandbox = (name: string, why: string): Tool.ToolFailure =>
 
 const TRYING = { cwd: "~", timeout: Duration.seconds(20), maxSize: 1000 };
 
-type Making = Pick<EnvironmentPrograms["Service"], "print"> & Pick<ComputerLinks["Service"], "traceless">;
+type Making = Pick<EnvironmentPrograms["Service"], "print"> &
+  Pick<ComputerLinks["Service"], "traceless"> & {
+    readonly local?: Pick<LocalSandbox["Service"], "command"> | undefined;
+  };
 
 /** By what a command can be run there, the better one first, and why there is none if that is not installed. */
 const waysIn = Effect.fnUntraced(function* (
@@ -97,9 +101,19 @@ export const sandboxIn = Effect.fn("sandboxIn")(function* (
   making: Making,
   environment: Environment,
   folders: ReadonlyArray<string>,
+  cwd?: string,
 ) {
-  const { ways, missing } = yield* waysIn(making, environment, folders);
   const none = (why: string) => withoutSandbox(environment.name, why);
+  if (environment.target._tag === "Local" && making.local !== undefined) {
+    const outcome = yield* making.local.command(environment, { readOnly: true, folders, cwd });
+    if (outcome._tag === "Ready") {
+      return outcome.argv;
+    }
+    if (!outcome.isMissingProgram || process.platform !== "linux") {
+      return yield* none(outcome.reason);
+    }
+  }
+  const { ways, missing } = yield* waysIn(making, environment, folders);
   let last: Printed | undefined;
   for (const sandbox of ways) {
     last = yield* making

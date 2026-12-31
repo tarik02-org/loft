@@ -23,7 +23,7 @@ use crate::refused::cannot_give;
 use crate::{Inside, Sandbox};
 use holder::{HOLDER, Held, LEFT_OUT};
 
-pub use holder::is_held;
+pub use holder::{is_held, run};
 pub use system::{Listening, call, is_in_here, listening, pipe, say_into};
 
 /// What `srt-win` ends with if the person did not let an administrator do it.

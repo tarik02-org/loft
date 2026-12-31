@@ -14,7 +14,7 @@ export interface CommandToStart {
   readonly readsInput: boolean;
 }
 
-const isPowerShell = (path: string) => /^(?:pwsh|powershell)(?:-preview)?$/.test(shellAt(path));
+export const isPowerShell = (path: string) => /^(?:pwsh|powershell)(?:-preview)?$/.test(shellAt(path));
 
 /**
  * What PowerShell is told, with a command in `$loft`. It ends with 1 for whatever a program ended with, so what follows the
@@ -27,13 +27,15 @@ const RUN_LOFT = [
 ];
 
 /** As it stands: only its quotes have a meaning in there, and PowerShell takes some others for the same. */
-const literal = (text: string) => `'${text.replaceAll(/['\u2018-\u201B]/g, "$&$&")}'`;
+export const literal = (text: string) => `'${text.replaceAll(/['\u2018-\u201B]/g, "$&$&")}'`;
 
 /** The words that have a shell run a command, for a system that hands on words as they are. */
 export const wordsFor = (path: string, command: string): ReadonlyArray<string> =>
   isPowerShell(path)
     ? [path, "-NoLogo", "-NoProfile", "-Command", [`$loft = ${literal(command)}`, ...RUN_LOFT].join("\n")]
-    : [path, "-c", command];
+    : shellAt(path) === "cmd"
+      ? [path, "/d", "/s", "/c", command]
+      : [path, "-c", command];
 
 const WITHOUT_INPUT = 'exec "$@" </dev/null';
 

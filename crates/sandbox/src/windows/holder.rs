@@ -16,7 +16,7 @@ use srt_win::SRT_WIN_DISPATCH_ARG1;
 use super::system::{hide, show};
 use super::{verify, who};
 use crate::refused::refused;
-use crate::{Access, Inside, Sandbox};
+use crate::{Access, Inside, Run, Sandbox};
 
 /// The first word for a holder, and behind it what to hold.
 pub const HOLDER: &str = "--loft-sandbox-holder";
@@ -232,8 +232,82 @@ pub fn is_held(mark: &Path) -> bool {
     File::open(mark).is_err_and(|error| error.raw_os_error() == Some(IN_USE))
 }
 
+/// Runs a single command directly inside the Windows sandbox, inheriting stdio and returning its exit code.
+pub fn run(spec: &Run<'_>, proxy_port: Option<u16>, argv: &[String], mark: &Path) -> Result<i32> {
+    let (program, arguments) = argv
+        .split_first()
+        .ok_or_else(|| Problem::said("No command was given"))?;
+    let mut read = Vec::new();
+    let mut write = Vec::new();
+    for one in &spec.folders {
+        if !one.path.exists() {
+            continue;
+        }
+        match one.access {
+            Access::Read => read.push(one.path.to_path_buf()),
+            Access::Write if spec.read_only => read.push(one.path.to_path_buf()),
+            Access::Write => write.push(one.path.to_path_buf()),
+            Access::None => {}
+        }
+    }
+    let tmp = spec.tmp.display().to_string();
+    let mut env: Vec<(String, String)> = spec
+        .env
+        .iter()
+        .filter(|(name, _)| {
+            !matches!(
+                name.to_ascii_uppercase().as_str(),
+                "TEMP" | "TMP" | "TMPDIR" | "HTTP_PROXY" | "HTTPS_PROXY" | "NODE_USE_ENV_PROXY"
+            )
+        })
+        .cloned()
+        .collect();
+    env.extend([
+        ("TEMP".into(), tmp.clone()),
+        ("TMP".into(), tmp.clone()),
+        ("TMPDIR".into(), tmp),
+    ]);
+    if let Some(port) = proxy_port {
+        let proxy = format!("http://127.0.0.1:{port}");
+        env.extend([
+            ("NODE_USE_ENV_PROXY".into(), "1".into()),
+            ("HTTP_PROXY".into(), proxy.clone()),
+            ("HTTPS_PROXY".into(), proxy),
+        ]);
+    }
+    let held = Held {
+        program: PathBuf::from(program),
+        arguments: arguments.to_vec(),
+        home: spec.cwd.to_path_buf(),
+        environment: env,
+        own: Rights {
+            read: vec![spec.program.to_path_buf()],
+            write: vec![spec.tmp.to_path_buf()],
+        },
+        chosen: Rights { read, write },
+        mark: mark.to_path_buf(),
+    };
+    let mut mark = marked(&held.mark)?;
+    srt(&["acl", "recover"], "")?;
+    with(&held.own, |own, who| {
+        verify()?;
+        let rights = give_chosen(&held, own, who);
+        let seen = see_above(&rights, &mut mark, who)?;
+        let ended = run_in_stdio(&held, own, Stdio::inherit());
+        for folder in seen {
+            let _ = hide(&folder, who);
+        }
+        let _ = mark.set_len(0);
+        ended
+    })
+}
+
 /// Has the program run in the sandbox until it ends, or this process does.
 fn run_in(held: &Held, own: &str) -> Result<i32> {
+    run_in_stdio(held, own, Stdio::null())
+}
+
+fn run_in_stdio(held: &Held, own: &str, stdin: Stdio) -> Result<i32> {
     let mut command = Command::new(std::env::current_exe()?);
     command.args([SRT_WIN_DISPATCH_ARG1, "exec", "--quiet", "--write-restricted-token"]);
     command.args(["--held-by", own]);
@@ -245,7 +319,7 @@ fn run_in(held: &Held, own: &str) -> Result<i32> {
         .arg(&held.program)
         .args(&held.arguments)
         .current_dir(existing(&held.home)?)
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .status()?;
     Ok(ended.code().unwrap_or(1))
 }
