@@ -96,6 +96,41 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
       }),
     );
 
+    it.effect("has for a thread its own, what others' work is about, and what it spoke of by any name", () =>
+      Effect.gen(function* () {
+        const [store, ground] = [yield* LinkStore, yield* LinkGround];
+        const [me, started, other] = [yield* ground.thread(), yield* ground.thread(), yield* ground.thread()];
+        const address = "https://around.example";
+        const accountId = yield* ground.account(address);
+        const [own, theirs, watched, spoken, taken] = [1, 2, 3, 4, 5].map(() => pullOf(accountId)) as [
+          ItemRef,
+          ItemRef,
+          ItemRef,
+          ItemRef,
+          ItemRef,
+        ];
+        yield* store.add(me.id, own, "watch");
+        yield* store.add(started.id, theirs, "agent");
+        yield* store.add(started.id, watched, "watch");
+        yield* store.add(other.id, spoken, "agent");
+        yield* store.add(other.id, pullOf(accountId), "agent");
+        yield* store.add(started.id, taken, "agent");
+        const [link] = yield* store.list({ ref: taken });
+        yield* store.hide((yield* Effect.fromNullishOr(link)).id);
+        const { accountId: _account, ...subject } = spoken;
+        const around = (address_: string) =>
+          Effect.map(
+            store.around(me.id, {
+              started: [started.id],
+              spoken: [{ ...subject, repository: "Acme/App", address: address_ }],
+            }),
+            numbersOf,
+          );
+        expect(yield* around(address)).toEqual(numbersOf([own, theirs, spoken].map((ref) => ({ ref }))));
+        expect(yield* around("https://elsewhere.example")).toEqual(numbersOf([own, theirs].map((ref) => ({ ref }))));
+      }),
+    );
+
     it.effect("links nothing with an account that is gone", () =>
       Effect.gen(function* () {
         const [store, ground] = [yield* LinkStore, yield* LinkGround];

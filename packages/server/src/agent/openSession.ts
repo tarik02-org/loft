@@ -19,6 +19,7 @@ import type { Attachments } from "../files/Attachments.ts";
 import type { PlaceFiles } from "../files/PlaceFiles.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
+import { limitingIn } from "../history/Mark.ts";
 import type { Plugins } from "../plugins/Plugins.ts";
 import type { Projects } from "../projects/Projects.ts";
 import type { References } from "../references/References.ts";
@@ -31,6 +32,7 @@ import { makeCallNames, ownNames } from "./callNames.ts";
 import type { LastSessions } from "./lastSessions.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import type { OpenBenches } from "./openBenches.ts";
+import { startedSince } from "./startedSince.ts";
 import { makePlacedContexts } from "./placedContexts.ts";
 import type { Planning } from "./planning.ts";
 import type { Recording } from "./recording.ts";
@@ -163,6 +165,8 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       thread,
       sessionId,
       own: [{ id: "loft/folders", title: "Folders", text: folders.tell(thread) }],
+      ownChanges: [yield* Effect.provideService(startedSince(id), Threads, threads)],
+      isForOutside: Effect.map(threads.markOfTurn(id), (mark) => limitingIn(mark) !== null),
       placed,
     }).pipe(Effect.provideContext(services));
     yield* bench.connect({ offer: session.offer, context });

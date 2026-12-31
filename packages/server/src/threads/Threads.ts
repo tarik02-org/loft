@@ -25,6 +25,7 @@ import type { Mark, Party } from "../history/Mark.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
 import type { Question, Unanswered, WaitingMessage } from "../history/ThreadInbox.ts";
 import type { QueuedThread, WorkOfThread } from "../history/ThreadStore.ts";
+import type { BegunWork } from "./begunWork.ts";
 import type { HandedOn } from "./Forwards.ts";
 
 /** What somebody wrote, now or before. */
@@ -333,6 +334,8 @@ export class Threads extends Context.Service<
     readonly startBeside: (input: StartBeside) => Effect.Effect<Thread.Thread, NotFound | Rejected>;
     /** The threads that its agent began, and the first ones of projects that it did. */
     readonly startedBy: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<Thread.Thread>>;
+    /** The same with what became of it, also if that was deleted. Nothing of what is in another zone by now. */
+    readonly begunWork: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<BegunWork>>;
     /** How many of these are at work, how many wait for their turn, and how many may be at work at once. */
     readonly placesOf: (
       id: Thread.ThreadId,

@@ -17,7 +17,9 @@ import { ContextStore, KnownPart, Mark, MarkKind, MessageAt, StoredPart } from "
 import type { LeftOut, Part } from "./part.ts";
 
 const encodeSource = Schema.encodeSync(Schema.fromJsonString(PartSource));
-const encodeHandover = Schema.encodeSync(Schema.fromJsonString(PartHandover));
+const encodeDetails = Schema.encodeSync(Schema.fromJsonString(PartHandover));
+/** What is known with a part stands where others have how they were handed over, and is read as that by older versions. */
+const CHANGES = "changes";
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
@@ -27,12 +29,18 @@ const asTimes = rows(Schema.Struct({ at: Schema.Finite }));
 const asCounts = rows(Schema.Struct({ count: Schema.Int }));
 const asMessages = rows(MessageAt);
 
+const detailsOf = ({ known, handover }: Pick<Part, "handover" | "known">): string | null => {
+  const details = known === undefined ? handover : { way: CHANGES, details: known };
+  return details === undefined ? null : encodeDetails(details);
+};
+
 export const makeContextStore = Effect.fn("makeContextStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { lineOf, visible } = makeLines(sql);
   const fitting = (yield* makeFitting)("session_parts", KnownPart);
   const provideSql = Effect.provideService(SqlClient.SqlClient, sql);
   const shownItems = visible(sql`items`, sql`o.position`);
+  const handover = sql`CASE WHEN p.place <> 'message' THEN p.details END`;
 
   const write = Effect.fnUntraced(function* (
     sessionId: EngineSessionId,
@@ -40,7 +48,9 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
     parts: ReadonlyArray<Part | LeftOut | Tools>,
   ) {
     const time = yield* now;
-    const texts = parts.map((part) => ("text" in part ? new TextEncoder().encode(part.text) : null));
+    const texts = parts.map((part) =>
+      "text" in part && part.text !== "" ? new TextEncoder().encode(part.text) : null,
+    );
     yield* provideSql(storeContents(texts.flatMap((bytes) => bytes ?? [])));
     for (const [ordinal, part] of parts.entries()) {
       const bytes = texts[ordinal] ?? null;
@@ -50,27 +60,32 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
         )
         SELECT id, ${place}, ${part.id}, ${ordinal}, ${encodeSource(part.source)}::text::jsonb, ${part.title},
           sha256(${bytes}::bytea), ${"isDeferred" in part && part.isDeferred}, ${"problem" in part ? part.problem : null},
-          ${"handover" in part ? encodeHandover(part.handover) : null}::text::jsonb,
+          ${detailsOf(part)}::text::jsonb,
           coalesce((SELECT last_position FROM threads t WHERE t.id = s.thread_id), 0), ${time}
         FROM engine_sessions s WHERE id = ${sessionId}
         ON CONFLICT (session_id, place, id) DO UPDATE SET
           ordinal = excluded.ordinal, source = excluded.source, title = excluded.title,
-          is_deferred = excluded.is_deferred, problem = excluded.problem, details = excluded.details,
-          -- What went with an earlier message is still there when it could not be asked for now.
-          hash = CASE WHEN excluded.problem IS NOT NULL AND excluded.place = 'message' THEN p.hash ELSE excluded.hash END,
-          position = CASE WHEN excluded.problem IS NOT NULL THEN p.position ELSE excluded.position END,
-          told_at = CASE WHEN p.hash IS NOT DISTINCT FROM excluded.hash OR excluded.problem IS NOT NULL
+          is_deferred = excluded.is_deferred, problem = excluded.problem,
+          -- What went with an earlier message is still there when it could not be asked for now, or had nothing to say.
+          details = CASE WHEN excluded.problem IS NOT NULL AND excluded.place = 'message' THEN p.details
+            ELSE excluded.details END,
+          hash = CASE WHEN excluded.hash IS NULL AND excluded.place = 'message' THEN p.hash ELSE excluded.hash END,
+          position = CASE WHEN excluded.hash IS NULL THEN p.position ELSE excluded.position END,
+          told_at = CASE WHEN p.hash IS NOT DISTINCT FROM excluded.hash OR excluded.hash IS NULL
             THEN p.told_at ELSE excluded.told_at END
       `;
     }
   });
 
+  /** One that has told nothing yet is there only for what is known. */
+  const isSaid = sql`NOT (p.place = 'message' AND p.hash IS NULL AND p.problem IS NULL)`;
+
   return ContextStore.of({
     all: sql`
       SELECT p.session_id::text AS "sessionId", p.place, p.id, p.source, p.title, coalesce(c.size, 0) AS size, p.problem,
-        p.details AS handover, p.is_deferred AS "isDeferred", p.position::float8 AS position,
+        ${handover} AS handover, p.is_deferred AS "isDeferred", p.position::float8 AS position,
         ${millisOf(sql, "p.told_at")} AS "toldAt"
-      FROM session_parts p LEFT JOIN contents c ON c.hash = p.hash ORDER BY p.session_id, p.place, p.ordinal, p.id
+      FROM session_parts p LEFT JOIN contents c ON c.hash = p.hash WHERE ${isSaid} ORDER BY p.session_id, p.place, p.ordinal, p.id
     `.pipe(asStored),
     replace: Effect.fn("ContextStore.replace")(function* (sessionId, place, parts) {
       yield* sql`
@@ -89,7 +104,7 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
       const still = leftOut.map(({ id }) => id);
       yield* sql`
         DELETE FROM session_parts WHERE session_id = ${sessionId} AND place = 'message' AND hash IS NULL
-          AND NOT id = ANY(${still}::text[])
+          AND details IS NULL AND NOT id = ANY(${still}::text[])
       `;
       yield* sql`
         UPDATE session_parts SET problem = NULL WHERE session_id = ${sessionId} AND place = 'message'
@@ -106,8 +121,19 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
       ),
     toldFrom: (sessionId, position) =>
       sql`
-        SELECT p.id, p.source, p.title, c.bytes FROM session_parts p JOIN contents c ON c.hash = p.hash
-        WHERE p.session_id = ${sessionId} AND p.place = 'message' AND p.position >= ${position}
+        WITH line AS (
+          SELECT b.id, b.seq FROM engine_sessions s
+          JOIN engine_sessions b ON b.id = s.id OR (b.branch_id = s.branch_id AND b.seq < s.seq)
+          WHERE s.id = ${sessionId}
+        )
+        SELECT p.id, p.source, p.title, c.bytes, l.id <> ${sessionId} OR p.position < ${position} AS "isSummedUp",
+          p.details->'details' AS known
+        FROM line l JOIN session_parts p ON p.session_id = l.id AND p.place = 'message'
+        LEFT JOIN contents c ON c.hash = p.hash AND l.id = ${sessionId} AND p.position >= ${position}
+        WHERE c.hash IS NOT NULL OR (p.details IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM line later JOIN session_parts o ON o.session_id = later.id AND o.place = 'message'
+          WHERE later.seq > l.seq AND o.id = p.id AND o.details IS NOT NULL
+        ))
         ORDER BY p.ordinal, p.id
       `.pipe(fitting),
     lastSaid: (id) =>
@@ -130,20 +156,20 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
         )
         SELECT ${to}, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at
         FROM session_parts WHERE session_id = ${from} AND (
-          place = 'beginning' OR (place = 'message' AND hash IS NOT NULL AND position <= ${position})
+          place = 'beginning' OR (place = 'message' AND (hash IS NOT NULL OR details IS NOT NULL) AND position <= ${position})
         )
         ON CONFLICT DO NOTHING
       `;
     }),
     shown: (sessionId, summedUpTo) =>
       sql`
-        SELECT p.place, p.id, p.source, p.title, coalesce(c.size, 0) AS size, p.problem, p.details AS handover,
+        SELECT p.place, p.id, p.source, p.title, coalesce(c.size, 0) AS size, p.problem, ${handover} AS handover,
           CASE WHEN p.is_deferred THEN 'deferred'
             WHEN p.place IN ('beginning', 'message') AND p.position < ${summedUpTo} THEN 'summedUp'
             ELSE 'here' END AS state,
           ${millisOf(sql, "p.told_at")} AS "toldAt"
         FROM session_parts p LEFT JOIN contents c ON c.hash = p.hash
-        WHERE p.session_id = ${sessionId}
+        WHERE p.session_id = ${sessionId} AND ${isSaid}
         ORDER BY array_position(ARRAY['instructions', 'tools', 'beginning', 'message'], p.place), p.ordinal, p.id
       `.pipe(asShown),
 

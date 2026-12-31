@@ -40,12 +40,14 @@ export interface AroundContexts {
 interface Row extends Omit<StoredPart, "size"> {
   readonly ordinal: number;
   readonly text: string | null;
+  readonly known: Schema.Json | null;
 }
 
 const PLACES: ReadonlyArray<PartPlace> = ["instructions", "tools", "beginning", "message"];
 const isMark = Schema.is(MarkKind);
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const sizeOf = ({ text }: Row) => (text === null ? 0 : bytesOf(text).length);
+const isSaid = ({ place, text, problem }: Row) => place !== "message" || text !== null || problem !== null;
 const inOrder = (one: Row, other: Row) =>
   PLACES.indexOf(one.place) - PLACES.indexOf(other.place) ||
   one.ordinal - other.ordinal ||
@@ -73,9 +75,9 @@ export const contextStoreTest = (around: AroundContexts) =>
         const position = lastOf(around, around.sessions.get(sessionId));
         for (const [ordinal, part] of parts.entries()) {
           const before = rows.find((row) => row.sessionId === sessionId && row.place === place && row.id === part.id);
-          const said = "text" in part ? part.text : null;
+          const said = "text" in part && part.text !== "" ? part.text : null;
           const problem = "problem" in part ? part.problem : null;
-          const isAsBefore = before !== undefined && (problem !== null || before.text === said);
+          const isAsBefore = before !== undefined && (said === null || before.text === said);
           const row: Row = {
             sessionId,
             place,
@@ -83,12 +85,13 @@ export const contextStoreTest = (around: AroundContexts) =>
             ordinal,
             source: part.source,
             title: part.title,
-            // What went with an earlier message is still there when it could not be asked for now.
-            text: problem !== null && place === "message" ? (before?.text ?? null) : said,
+            // What went with an earlier message is still there when it could not be asked for now, or had nothing to say.
+            text: said === null && place === "message" ? (before?.text ?? null) : said,
             isDeferred: "isDeferred" in part && part.isDeferred,
             problem,
             handover: part.handover ?? null,
-            position: problem !== null && before !== undefined ? before.position : position,
+            known: part.known ?? (problem === null ? null : (before?.known ?? null)),
+            position: said === null && before !== undefined ? before.position : position,
             toldAt: isAsBefore ? before.toldAt : now,
           };
           rows = [...rows.filter((one) => one !== before), row];
@@ -98,8 +101,9 @@ export const contextStoreTest = (around: AroundContexts) =>
     return ContextStore.of({
       all: Effect.sync(() =>
         rows
+          .filter(isSaid)
           .toSorted(inOrder)
-          .map((row) => Struct.omit(Object.assign({}, row, { size: sizeOf(row) }), ["ordinal", "text"])),
+          .map((row) => Struct.omit(Object.assign({}, row, { size: sizeOf(row) }), ["ordinal", "text", "known"])),
       ),
       replace: (sessionId, place, parts) =>
         Effect.andThen(
@@ -112,7 +116,7 @@ export const contextStoreTest = (around: AroundContexts) =>
         const isStill = ({ id }: Row) => leftOut.some((one) => one.id === id);
         yield* forget((row) => isOf(row) && gone.includes(row.id));
         yield* add(sessionId, "message", [...told, ...leftOut]);
-        yield* forget((row) => isOf(row) && row.text === null && !isStill(row));
+        yield* forget((row) => isOf(row) && row.text === null && row.known === null && !isStill(row));
         rows = rows.map((row) => (isOf(row) && !isStill(row) ? Object.assign({}, row, { problem: null }) : row));
       }),
       text: (sessionId, place, id) =>
@@ -121,14 +125,27 @@ export const contextStoreTest = (around: AroundContexts) =>
           return row === undefined || row.text === null ? undefined : bytesOf(row.text);
         }),
       toldFrom: (sessionId, position) =>
-        Effect.sync(() =>
-          rows
-            .filter((row) => row.sessionId === sessionId && row.place === "message" && row.position >= position)
+        Effect.sync(() => {
+          const ofThread = [...around.sessions].flatMap(([id, thread]) =>
+            thread === around.sessions.get(sessionId) ? [id] : [],
+          );
+          const line = ofThread.slice(0, ofThread.indexOf(sessionId) + 1);
+          const all = rows.filter(({ place }) => place === "message");
+          const own = all.filter((row) => row.sessionId === sessionId);
+          const lastKnown = new Map(
+            line
+              .flatMap((id) => all.filter((row) => row.sessionId === id && row.known !== null))
+              .map((row) => [row.id, row]),
+          );
+          const others = [...lastKnown.values()].filter((row) => row.sessionId !== sessionId);
+          return [...own, ...others]
             .toSorted(inOrder)
-            .flatMap(({ id, source, title, text }) =>
-              text === null ? [] : [{ id, source, title, bytes: bytesOf(text) }],
-            ),
-        ),
+            .flatMap(({ id, source, title, text, known, position: toldTo, sessionId: of_ }) => {
+              const isSummedUp = of_ !== sessionId || toldTo < position;
+              const bytes = text === null || isSummedUp ? null : bytesOf(text);
+              return bytes === null && known === null ? [] : [{ id, source, title, bytes, isSummedUp, known }];
+            });
+        }),
       lastSaid: (id) =>
         Effect.sync(() => around.threads.get(id)?.said.findLast(({ sessionId }) => sessionId !== undefined)?.at),
       forgetFrom: (sessionId, position) =>
@@ -140,7 +157,7 @@ export const contextStoreTest = (around: AroundContexts) =>
             (row) =>
               row.sessionId === from &&
               (row.place === "beginning" ||
-                (row.place === "message" && row.text !== null && row.position <= position)) &&
+                (row.place === "message" && (row.text ?? row.known) !== null && row.position <= position)) &&
               !has.some((one) => one.place === row.place && one.id === row.id),
           );
           rows = [...rows, ...gets.map((row) => Object.assign({}, row, { sessionId: to }))];
@@ -148,7 +165,7 @@ export const contextStoreTest = (around: AroundContexts) =>
       shown: (sessionId, summedUpTo) =>
         Effect.sync(() =>
           rows
-            .filter((row) => row.sessionId === sessionId)
+            .filter((row) => row.sessionId === sessionId && isSaid(row))
             .toSorted(inOrder)
             .map((row): ContextPart => {
               const { place, id, source, title, problem, handover, isDeferred, position, toldAt } = row;

@@ -40,7 +40,6 @@ export const codingPlugin = ServerPlugin.make({
   layer: Layer.mergeAll(
     tools,
     mentions,
-    linked,
     accountInstances,
     idleAccounts,
     Items.add(
@@ -52,7 +51,7 @@ export const codingPlugin = ServerPlugin.make({
     spokenProjection,
     searching,
     requests,
-    Layer.provide(Layer.mergeAll(waits, aboutThreads, outcomes), LinkStoreLive),
+    Layer.provide(Layer.mergeAll(waits, aboutThreads, outcomes, linked), LinkStoreLive),
     Layer.provide(answers(CodingRpcs), handlers),
   ).pipe(
     Layer.provideMerge(CheckoutChangesLive),

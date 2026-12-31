@@ -28,6 +28,7 @@ export class ContextGround extends Context.Service<
 >()("@loft/server/test/ContextGround") {}
 
 const partOf = (id: string, text = `Text of ${id}`): Part => ({ id, source: LOFT, title: `Title ${id}`, text });
+const knows = (id: string, known: number) => ({ ...partOf(id, ""), known });
 const broken = (id: string) => ({ id, source: LOFT, title: `Title ${id}`, problem: "failed" }) as const;
 const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => ({
   told: [],
@@ -35,7 +36,7 @@ const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => 
   gone: [],
   ...more,
 });
-const textOf = (bytes: Uint8Array | undefined) => bytes && new TextDecoder().decode(bytes);
+const textOf = (bytes: Uint8Array | null | undefined) => bytes && new TextDecoder().decode(bytes);
 
 /** What a store of contexts promises, wherever it keeps them. */
 export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | ContextGround, E>) => {
@@ -98,6 +99,65 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
         expect(later).toEqual(["a"]);
         expect(left).toEqual(["a: Another"]);
         expect(yield* known).toEqual([]);
+      }),
+    );
+
+    it.effect("keeps what is known with what was told, also where nothing was, and shows only what was told", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const changed = (text: string, known: number) => news({ told: [{ ...partOf("a", text), known: { known } }] });
+        const state = Effect.map(store.toldFrom(sessionId, 2), (all) =>
+          all.map(({ bytes, isSummedUp, known }) => [textOf(bytes) ?? null, isSummedUp, known]),
+        );
+        const shown = Effect.map(store.shown(sessionId, 0), (all) =>
+          all.map(({ size, problem, handover }) => [size, problem, handover]),
+        );
+        const seen: Array<unknown> = [];
+        const tells = Effect.fnUntraced(function* (what: ReturnType<typeof news>) {
+          yield* store.tell(sessionId, what);
+          seen.push([yield* state, yield* shown]);
+        });
+        yield* ground.says(thread, { kind: "User" });
+        yield* tells(changed("", 1));
+        yield* tells(changed("News", 2));
+        yield* ground.says(thread, { kind: "User" });
+        yield* tells(changed("", 3));
+        yield* tells(news({ leftOut: [broken("a")] }));
+        yield* tells(changed("More", 4));
+        const other = yield* ground.session((yield* ground.thread).id);
+        yield* store.inherit({ from: sessionId, to: other, position: 2 });
+        expect(seen).toEqual([
+          [[[null, true, { known: 1 }]], []],
+          [[[null, true, { known: 2 }]], [[4, null, null]]],
+          [[[null, true, { known: 3 }]], [[4, null, null]]],
+          [[[null, true, { known: 3 }]], [[4, "failed", null]]],
+          [[["More", false, { known: 4 }]], [[4, null, null]]],
+        ]);
+        // One that comes after it in the same thread begins with that, and has none of the words.
+        const next = yield* ground.session(thread.id);
+        const begins = yield* store.toldFrom(next, 0);
+        yield* store.tell(next, changed("", 5));
+        expect(yield* store.toldFrom(other, 0)).toMatchObject([{ id: "a", known: { known: 4 } }]);
+        expect(begins).toMatchObject([{ id: "a", bytes: null, isSummedUp: true, known: { known: 4 } }]);
+        expect(yield* store.toldFrom(next, 0)).toMatchObject([{ isSummedUp: false, known: { known: 5 } }]);
+        expect(yield* state).toEqual([["More", false, { known: 4 }]]);
+      }),
+    );
+
+    it.effect("begins with what was known last of each thing, whichever session that was", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(sessionId, news({ told: [knows("a", 1), knows("b", 1)] }));
+        yield* store.tell(yield* ground.session(thread.id), news({ told: [knows("b", 2)] }));
+        // One that failed before it was told anything.
+        yield* ground.session(thread.id);
+        const last = yield* ground.session(thread.id);
+        yield* store.tell(last, news({ leftOut: [broken("a")] }));
+        expect(yield* store.toldFrom(last, 0)).toMatchObject([
+          { id: "a", isSummedUp: true, known: 1 },
+          { id: "b", isSummedUp: true, known: 2 },
+        ]);
       }),
     );
 

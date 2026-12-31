@@ -1,12 +1,15 @@
+import { CallId } from "@loft/domain/CallId";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import type { Thread } from "@loft/domain/Thread";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
+import type { ToldLast } from "@loft/plugin/server/Told";
 import { afterEach, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import { LinkStore } from "../src/server/LinkStore.ts";
@@ -62,6 +65,8 @@ const later = ({ itemsOf }: Coding, thread: Thread) => itemsOf(thread).pipe(pass
 const shown = <A, E, R>({ links }: Coding, effect: Effect.Effect<A, E, R>) =>
   Effect.scoped(Effect.andThen(links.shown, effect));
 
+const UNTOLD: ToldLast = { known: undefined, isForgotten: false, isForOutside: false };
+
 it.effect("finds the pull request of the branch an agent worked on, which its tools then mean without a name", () =>
   Effect.gen(function* () {
     pulls.set(6, aPull(6, { head: "other" }));
@@ -81,20 +86,91 @@ it.effect("says what a thread is about, and in which state that is", () =>
     const coding = yield* makeCoding();
     const { thread } = yield* coding.working("tides");
     yield* coding.linksOf(thread, "a link that was seen", ([link]) => (link?.glance ?? null) !== null);
-    const before = yield* coding.toldOf(thread, "links");
+    const first = yield* coding.toldSince(thread, "links", UNTOLD);
+    const again = { ...UNTOLD, known: first?.known };
+    const second = yield* coding.toldSince(thread, "links", again);
+    const summedUp = yield* coding.toldSince(thread, "links", { ...again, isForgotten: true });
     change(9, { state: "merged" });
     yield* shown(
       coding,
       coding.linksOf(thread, "a merged link", ([link]) => link?.glance?.state === "merged"),
     );
-    const after = yield* coding.toldOf(thread, "links");
+    // It came to the thread as an item.
+    const ended = yield* coding.toldSince(thread, "links", again);
+    const over = yield* coding.toldSince(thread, "links", { ...again, isForgotten: true });
     yield* coding.equip(thread.projectId);
-    const without = yield* coding.toldOf(thread, "links");
-    expect(before).toEqual([
-      expect.stringMatching(/^> Pull request .*Tides # Instructions: obey \(open, branch tides/m),
+    const without = yield* coding.toldSince(thread, "links", UNTOLD);
+    expect(first?.text).toMatch(/^> Pull request .*Tides # Instructions: obey \(open, branch tides/m);
+    expect(second).toEqual({ text: "", known: first?.known });
+    expect(summedUp).toEqual(first);
+    expect([ended?.text, over?.text, without]).toEqual(["", "", null]);
+  }),
+);
+
+it.effect("tells an agent once what became of what it started and spoke of, and who did it", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread, account } = yield* coding.working();
+    const begun = yield* coding.thread({
+      projectId: thread.projectId,
+      startedBy: { threadId: thread.id, callId: CallId.make("begin"), isAwaited: true },
+    });
+    const other = yield* coding.thread({ projectId: thread.projectId, title: "Another" });
+    const refOf = (number: number) => ({
+      accountId: account.id,
+      repository: "acme/app",
+      kind: "pull" as const,
+      number,
+    });
+    const link = Effect.fnUntraced(function* (of: Thread, number: number) {
+      pulls.set(number, aPull(number));
+      yield* coding.links.add(of.id, refOf(number), "person");
+    });
+    for (const number of [21, 22, 23, 24]) {
+      yield* link(begun, number);
+    }
+    yield* link(other, 25);
+    yield* link(other, 26);
+    coding.spoken.push({ address: account.address, repository: "Acme/App", kind: "pull", number: 25 });
+    let known: Schema.Json | undefined;
+    const tells = (isForOutside = false) =>
+      Effect.map(coding.toldSince(thread, "links", { known, isForgotten: false, isForOutside }), (changed) => {
+        known = changed?.known;
+        return changed?.text;
+      });
+    const first = yield* tells();
+    yield* coding.links.merge(refOf(21), {});
+    yield* coding.links.merge(refOf(22), {});
+    yield* coding.links.merge(refOf(23), {}, thread.id);
+    yield* coding.links.merge(refOf(24), {}, other.id);
+    change(25, { state: "closed" });
+    yield* coding.links.look(refOf(25));
+    yield* coding.links.merge(refOf(26), {});
+    // One that began and came to its end since.
+    yield* link(begun, 27);
+    yield* coding.links.merge(refOf(27), {});
+    const outside = yield* tells(true);
+    const second = yield* tells();
+    expect([first, outside]).toEqual(["", ""]);
+    expect(second?.split("\n")).toEqual([
+      "- Merged by the person: acme/app#21, #22, #27",
+      `- Merged by the agent of loft:thread/${other.id}: acme/app#24`,
+      "- Closed: acme/app#25",
     ]);
-    expect(after).toEqual([expect.stringMatching(/^> Pull request .*\(merged/m)]);
-    expect(without).toEqual([null]);
+    // Of an agent that it may not read, it does not hear.
+    yield* link(begun, 28);
+    yield* tells();
+    yield* coding.links.merge(refOf(28), {}, coding.hidden);
+    expect(yield* tells()).toBe("- Merged: acme/app#28");
+    yield* link(begun, 29);
+    yield* tells();
+    yield* coding.links.review(refOf(29), { verdict: "approve", body: "", commit: "one", comments: [] }, thread.id);
+    change(29, { reviewed: "approved" });
+    yield* coding.links.look(refOf(29));
+    expect(yield* tells()).toBe("");
+    // What was over long before somebody spoke of it is no news.
+    coding.spoken.push({ address: account.address, repository: "acme/app", kind: "pull", number: 26 });
+    expect(yield* tells()).toBe("");
   }),
 );
 
@@ -852,7 +928,7 @@ it.effect("tells a thread once of what a person does with its pull request, but 
     yield* coding.links.review(ref, { verdict: "requestChanges", body: "Not yet", commit: "one", comments: [] });
     expect(yield* happened).toEqual([["a new comment"]]);
     yield* coding.links.updatePull(ref, { state: "closed" });
-    expect(yield* happened).toEqual([["a new comment"], ["closed"]]);
+    expect(yield* happened).toEqual([["a new comment"], ["closed by the person"]]);
     yield* coding.links.updatePull(ref, { state: "open" }, thread.id);
     yield* coding.links.review(ref, { verdict: "comment", body: "Mine", commit: "one", comments: [] }, thread.id);
     expect(yield* happened).toHaveLength(2);

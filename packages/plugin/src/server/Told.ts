@@ -1,6 +1,7 @@
 import type { Mention } from "@loft/domain/Mention";
 import type { Known } from "@loft/domain/Who";
 import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 
 import { Opening } from "../Opening.ts";
 import type { Caller } from "./Caller.ts";
@@ -94,7 +95,34 @@ interface SpokenContext extends ContextAbout {
   readonly tellOf: (spoken: Spoken) => Effect.Effect<ReadonlyArray<SpokenPart>, Error, Caller>;
 }
 
-export type PluginContext = TimedContext | PlacedContext | SpokenContext;
+export interface ToldLast {
+  /** The `known` that went with what the agent was told last; nothing if it was not told yet. */
+  readonly known: Schema.Json | undefined;
+  /** What it was told was summed up since, so it may have lost it. */
+  readonly isForgotten: boolean;
+  /** As in `At`: what is left out for that turn stays in `known` as it was, and so is told with a later one. */
+  readonly isForOutside: boolean;
+}
+
+export interface Changed {
+  /** Only what is new, and empty if nothing is. */
+  readonly text: string;
+  /** What the agent knows with that, for the next time. It is kept with the session. */
+  readonly known: Schema.Json;
+}
+
+/** What has changed of something since the agent was told last. */
+interface ChangesContext extends ContextAbout {
+  /**
+   * With each message, beside what was told before, and not in its place. It wakes nobody. For what an agent has to know
+   * once, such as what the person did meanwhile, where `message` would say all of it again.
+   */
+  readonly when: "changes";
+  /** The rest is as with `text` of the others. */
+  readonly tellSince: (last: ToldLast) => Effect.Effect<Changed | null, Error, Caller>;
+}
+
+export type PluginContext = TimedContext | PlacedContext | SpokenContext | ChangesContext;
 
 /** Tells agents something in their instructions, or with a message when it changes. */
 export class Told extends Opening<Told, PluginContext>()("@loft/plugin/server/Told") {}

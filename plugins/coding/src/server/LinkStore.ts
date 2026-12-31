@@ -11,6 +11,7 @@ import type { Glance, LinkId } from "../Link.ts";
 import { PullState } from "../contract/Forge.ts";
 import type { AccountId, ItemRef } from "../contract/Forge.ts";
 import { Seen } from "./news.ts";
+import type { Subject } from "./Spoken.ts";
 
 export const StoredLink = Schema.Struct({
   ...Link.fields,
@@ -24,6 +25,8 @@ export const StoredLink = Schema.Struct({
   mark: Schema.NullOr(Schema.String),
   /** Whether the work of the thread is about it, and does not only wait for it. */
   isOwn: Schema.Boolean,
+  /** When it was seen merged or closed; nothing if it was that when it was linked. */
+  endedAt: Schema.NullOr(Schema.Finite),
 });
 export type StoredLink = typeof StoredLink.Type;
 
@@ -40,8 +43,7 @@ export const PullOfProject = Schema.Struct({
   commit: Schema.NullOr(Schema.String),
   /** Whether the work there is about it, and does not only wait for it. */
   isOwn: Schema.Boolean,
-  /** When it was seen merged or closed; nothing if it was that when it was linked. */
-  endedAt: Schema.NullOr(Schema.Finite),
+  ...Struct.pick(StoredLink.fields, ["endedAt"]),
 });
 export type PullOfProject = typeof PullOfProject.Type;
 
@@ -60,6 +62,7 @@ export const SeenChange = Schema.Struct({
   /** `null` where checks run again, so that what they come to is news also if it is the same. */
   checked: Schema.optionalKey(Seen.fields.checked),
   isPassing: Schema.optionalKey(Seen.fields.isPassing),
+  ...Struct.pick(Seen.fields, ["stateBy", "reviewedBy", "ranAgainAt"]),
 });
 export type SeenChange = typeof SeenChange.Type;
 
@@ -95,6 +98,14 @@ export class LinkStore extends Context.Service<
     /** Every row, also of those that were taken away. */
     readonly all: Stored<ReadonlyArray<StoredLink>>;
     readonly list: (of?: Meant) => Stored<ReadonlyArray<StoredLink>>;
+    /**
+     * What a thread may hear of: its own, what the work of others is about that it has `started`, and what it has
+     * `spoken` of, wherever that is linked.
+     */
+    readonly around: (
+      id: ThreadId,
+      others: { readonly started: ReadonlyArray<ThreadId>; readonly spoken: ReadonlyArray<Subject> },
+    ) => Stored<ReadonlyArray<StoredLink>>;
     /** Those that these threads wait for, or any thread. */
     readonly watched: (threads: ReadonlyArray<ThreadId> | undefined) => Stored<ReadonlyArray<WatchedLink>>;
     /** Those that have one which is open or that they wait for: they may have been put away. */

@@ -111,10 +111,9 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
 
   /** Keeps what was seen, and tells the thread what is new if it watches. */
   const keep = Effect.fnUntraced(function* (row: StoredLink, looked: Looked, mark: string | null = null) {
-    const { seen, news } = look(row.seen ?? undefined, looked);
-    const glance = glanceOf(looked);
-    const hasEnded = isOver(glance.state);
     const at = yield* Clock.currentTimeMillis;
+    const { seen, glance, news } = look(row.seen ?? undefined, looked, at);
+    const hasEnded = isOver(glance.state);
     const endedAt = rested.has(row.id) ? (row.lookedAt ?? at) : at;
     const write = Effect.andThen(
       ask(store.see(row.id, { glance, seen, mark, isOver: hasEnded, at, endedAt })),

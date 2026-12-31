@@ -21,6 +21,15 @@ What people wrote stands last in the instructions, because the later one counts.
 
 The tab **Context** shows what was _given_, not what would be given now. `session_parts` keeps each part with the hash of its text.
 
+## What has changed
+
+`<context>` says how things are, and takes the place of what was said before. `<news>` says only what is new, so that nothing is told twice and the prompt stays short. It wakes nobody.
+
+- **What the agent knows** is kept with the part, in `details` of `session_parts`, in the form of a handover, which older versions read there. A part without a text only knows something, and isn't shown in the tab. A new session of a thread begins with what the one before it knew.
+- **What it has started** (`startedSince.ts`): settled or deleted by the person, or stopped. Who stopped something isn't stored, so that isn't said. Whoever waits for an answer is told of a stop anyway, and gets no news of it.
+- **Pull requests and issues** (`since.ts` of `plugins/coding`): of the thread, of what it has started, and of what was spoken of in it, as far as Loft has looked at them for any thread. No host is asked for this. What comes into the thread as an item, or wakes it, is left out, and so is what its agent did itself.
+- **While somebody outside has a hand in the turn**, only what the thread itself is about is told. The rest waits for a turn without them.
+
 ## Tags
 
 In what agents read, a **link** points to a thing, `[@Fix login](loft:thread/<id>)`, and a **tag** stands around text, `<events>`. There is no third way. All tags are in `domain/src/messageTags.ts`, and a test finds a tag that is written by hand.
@@ -49,6 +58,7 @@ Agents write tags, too, for [chats](services.md#chats). `writtenTags.ts` reads t
 | `<events>`      | what happened meanwhile, or woke the agent                                   | JSON, a line each  |
 | `<folders>`     | folders that a message is about, of which nothing was sent                   | JSON, a line each  |
 | `<harness>`     | remarks of a tool on its own answer, such as that it is cut                  |                    |
+| `<news>`        | what has changed [since the agent was told last](#what-has-changed)          |                    |
 | `<note>`        | what a plugin tells the agent of its work, which nobody wrote                | `place`            |
 | `<record>`      | a thread that [another agent](#handing-over-a-thread) had                    |                    |
 | `<restart>`     | what a turn was at that was cut off                                          | JSON, a line each  |

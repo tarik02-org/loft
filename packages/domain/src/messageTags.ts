@@ -17,6 +17,7 @@ export const PLAIN = [
   "events",
   "folders",
   "harness",
+  "news",
   "note",
   "record",
   "restart",

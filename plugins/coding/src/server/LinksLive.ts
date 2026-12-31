@@ -6,7 +6,8 @@ import * as Layer from "effect/Layer";
 
 import type { Link, LinkId } from "../Link.ts";
 import { ForgeProblem, mergedWith, shortCommit } from "../contract/Forge.ts";
-import type { AsSeen, ItemRef } from "../contract/Forge.ts";
+import type { AsSeen, ItemRef, PullState, Reviewed } from "../contract/Forge.ts";
+import type { Review } from "../contract/Adapters.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { LinkStore } from "./LinkStore.ts";
 import type { Meant, SeenChange, StoredLink } from "./LinkStore.ts";
@@ -14,8 +15,15 @@ import { LinkStoreLive } from "./LinkStoreLive.ts";
 import { Links } from "./Links.ts";
 import { Mine } from "./Mine.ts";
 import { makeFinding } from "./finding.ts";
+import { endOf } from "./news.ts";
 import { makeRefreshing } from "./refreshing.ts";
 import { makeRounds } from "./rounds.ts";
+
+/** What a pull request is reviewed as with that; a comment changes nothing. */
+const REVIEWED: Partial<Record<Review["verdict"], Reviewed>> = {
+  approve: "approved",
+  requestChanges: "changesRequested",
+};
 
 const shownAs = ({
   address: _address,
@@ -24,6 +32,7 @@ const shownAs = ({
   lookedAt: _lookedAt,
   mark: _mark,
   isOwn: _isOwn,
+  endedAt: _endedAt,
   ...link
 }: StoredLink): Link => link;
 
@@ -39,17 +48,25 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
     yield* ask(store.stir(of, yield* Clock.currentTimeMillis));
   });
 
+  const noteEnd = (ref: ItemRef, state: PullState, threadId: ThreadId | undefined) =>
+    ask(store.note({ ref }, { stateBy: { is: endOf(state), who: threadId ?? "person" } }));
+
   /** Changes something, and notes what Loft did itself as seen, so that it is no news to those who are meant. */
   const change = Effect.fnUntraced(function* <A>(
     ref: ItemRef,
     changing: Effect.Effect<A, ForgeProblem>,
-    noted: (now: A) => { readonly of: Meant; readonly seen: SeenChange },
+    /** `state` is there if that was changed. */
+    noted: (now: A) => { readonly of: Meant; readonly seen: SeenChange; readonly state?: PullState },
+    threadId: ThreadId | undefined,
   ) {
     const now = yield* inTurn(ref)(
       Effect.gen(function* () {
         const changed = yield* changing;
-        const { of, seen } = noted(changed);
+        const { of, seen, state } = noted(changed);
         yield* ask(store.note(of, seen));
+        if (state !== undefined) {
+          yield* noteEnd(ref, state, threadId);
+        }
         yield* stir({ ref });
         return changed;
       }),
@@ -119,6 +136,10 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
             (code, host) => code.review({ ...host, ...ref }, review),
             threadId,
           );
+          const is = REVIEWED[review.verdict];
+          if (is !== undefined) {
+            yield* ask(store.note({ ref }, { reviewedBy: { is, who: threadId ?? "person" } }));
+          }
           if (threadId !== undefined) {
             yield* Effect.forEach(done.ids, (id) => ask(store.noteComment(ref, id)), { discard: true });
           }
@@ -137,7 +158,8 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
               (code, host) => code.rerun({ ...host, ...ref }, check, was),
               threadId,
             );
-            yield* ask(store.note({ ref }, { checked: null, isPassing: false }));
+            const ranAgainAt = yield* Clock.currentTimeMillis;
+            yield* ask(store.note({ ref }, { checked: null, isPassing: false, ranAgainAt }));
             yield* stir({ ref });
             return names;
           }),
@@ -157,7 +179,11 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       change(
         ref,
         accounts.askTracker(ref.accountId, (tracker, host) => tracker.move({ ...host, ...ref }, to), threadId),
-        ({ stage, name }) => ({ of: { ref }, seen: { state: stage === "done" ? "closed" : "open", status: name } }),
+        ({ stage, name }) => {
+          const state = stage === "done" ? "closed" : "open";
+          return { of: { ref }, seen: { state, status: name }, state };
+        },
+        threadId,
       ).pipe(Effect.tap(({ stage }) => (stage === "done" ? mine.note(ref, "over") : Effect.void))),
     ),
     assign: Effect.fn("Links.assign")((ref, to, threadId) =>
@@ -165,6 +191,7 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
         ref,
         accounts.askTracker(ref.accountId, (tracker, host) => tracker.assign({ ...host, ...ref }, to), threadId),
         (person) => ({ of: { ref }, seen: { assignees: person === null ? [] : [person.login] } }),
+        threadId,
       ),
     ),
     updatePull: Effect.fn("Links.updatePull")((ref, wanted, threadId) =>
@@ -175,7 +202,9 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
         ({ state }) => ({
           of: threadId === undefined ? { ref } : { ref, threadId },
           seen: wanted.state === undefined || threadId === undefined ? {} : { state },
+          ...(wanted.state === undefined ? {} : { state }),
         }),
+        threadId,
       ).pipe(Effect.tap((now) => mine.changed(ref, now))),
     ),
     updateIssue: Effect.fn("Links.updateIssue")((ref, wanted, threadId) =>
@@ -188,7 +217,9 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
             ...(wanted.state === undefined ? {} : { state }),
             ...(wanted.assignees === undefined ? {} : { assignees: assignees.map(({ login }) => login) }),
           },
+          ...(wanted.state === undefined ? {} : { state }),
         }),
+        threadId,
       ).pipe(Effect.tap((now) => mine.changed(ref, now))),
     ),
     merge: Effect.fn("Links.merge")(function* (ref, { method, commit, isReady = false }, threadId) {
@@ -233,6 +264,9 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
                 ),
               ),
             );
+          if (outcome === "merged") {
+            yield* Effect.forEach(all, (number) => noteEnd({ ...ref, number }, "merged", threadId));
+          }
           // One that is only in a queue is news once it is merged.
           if (threadId !== undefined && outcome === "merged") {
             yield* Effect.forEach(all, (number) =>

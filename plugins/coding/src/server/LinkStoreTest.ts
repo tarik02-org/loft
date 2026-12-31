@@ -19,7 +19,6 @@ interface Row extends StoredLink {
   readonly isHidden: boolean;
   readonly watchedAt: number;
   readonly stirredAt: number;
-  readonly endedAt: number | null;
 }
 
 const isOpen = ({ glance }: StoredLink) => glance === null || !isOver(glance.state);
@@ -64,6 +63,14 @@ export const LinkStoreTest = Layer.effect(
         of === undefined
           ? Effect.sync(() => shown(rows.values()))
           : Effect.map(isMeant(of), (isIt) => shown([...rows.values()].filter(isIt))),
+      around: (id, { started, spoken }) =>
+        Effect.sync(() => {
+          const keys = new Set(spoken.map(({ address, ...ref }) => itemKey(address, ref)));
+          return shown(rows.values()).filter(
+            ({ threadId, isOwn, address, ref }) =>
+              threadId === id || (isOwn && started.includes(threadId)) || keys.has(itemKey(address, ref)),
+          );
+        }),
       watched: (wanted) =>
         Effect.sync(() =>
           shown(rows.values()).flatMap(({ id, threadId, ref, isWatched }) =>

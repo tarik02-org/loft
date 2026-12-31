@@ -2,6 +2,7 @@ import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
 import { now, timeOf } from "@loft/database/time";
 import type { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
+import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -47,7 +48,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
   const found = (condition: Statement.Fragment) => sql`
     SELECT id::text, thread_id::text AS "threadId", by, address, note, watched AS "isWatched", glance, seen, mark, problem,
       is_own AS "isOwn",
-      ${millisOf(sql, "looked_at")} AS "lookedAt",
+      ${millisOf(sql, "looked_at")} AS "lookedAt", ${millisOf(sql, "ended_at")} AS "endedAt",
       ${refOf} AS ref
     FROM plugin_coding.links WHERE ${condition} ORDER BY created_at, number
   `;
@@ -56,6 +57,14 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
   return LinkStore.of({
     all: found(sql`true`).pipe(asLinks),
     list: (of) => shown(of === undefined ? sql`true` : isMeant(of)),
+    around: (id, { started, spoken }) =>
+      shown(sql`(
+        thread_id = ${uuid(id)} OR (is_own AND thread_id = ANY(${uuids(started)}::text[]::uuid[]))
+        OR (address, lower(repository), kind, number) IN (
+          SELECT s.address, lower(s.repository), s.kind, s.number
+          FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
+        )
+      )`),
     watched: (threads) =>
       sql`
         SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
