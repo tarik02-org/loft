@@ -1,4 +1,5 @@
 import { RequestRpcs } from "@loft/domain/RequestRpcs";
+import { SessionNeeded } from "@loft/domain/Secret";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
@@ -10,14 +11,21 @@ import type { Threads } from "../threads/Threads.ts";
 import type { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import { AllowOffers } from "./AllowOffers.ts";
 import { givenBefore } from "./givenBefore.ts";
+import { MayAsks } from "./MayAsks.ts";
 import { Requests } from "./Requests.ts";
 import { SaidByHand } from "./SaidByHand.ts";
+
+/** An app or a script with a token is one of those that this is about. */
+const needsSession = Effect.flatMap(Caller, ({ identity }) =>
+  identity?._tag === "Session" ? Effect.void : Effect.fail(new SessionNeeded({})),
+);
 
 export const requestRpcs = RequestRpcs.middleware(SignedIn).toLayer(
   Effect.gen(function* () {
     const store = yield* Requests;
     const byHand = yield* SaidByHand;
     const offers = yield* AllowOffers;
+    const mayAsks = yield* MayAsks;
     const services = yield* Effect.context<Attachments | GivenCredentials | Requests | SqlClient.SqlClient | Threads>();
     return RequestRpcs.of({
       "requests.open": () => store.open,
@@ -35,6 +43,9 @@ export const requestRpcs = RequestRpcs.middleware(SignedIn).toLayer(
       "requests.takeBack": ({ byHandId }) => byHand.takeBack(byHandId),
       "requests.offer": ({ threadId }) => offers.in(threadId),
       "requests.answerOffer": ({ projectId, thing, keep }) => offers.answer(projectId, thing, keep),
+      "requests.mayAsk": () => mayAsks.list,
+      "requests.letAsk": (one) => Effect.andThen(needsSession, mayAsks.save(one)),
+      "requests.endMayAsk": ({ id }) => Effect.andThen(needsSession, mayAsks.remove(id)),
     });
   }),
 );

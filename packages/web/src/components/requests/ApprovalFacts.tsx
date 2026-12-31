@@ -14,6 +14,7 @@ import { Select } from "@loft/ui/select";
 import { cn } from "@loft/ui/utils";
 import { Fragment } from "react";
 
+import { HandedOn } from "#/components/cite/HandedOn.tsx";
 import { Given } from "#/components/requests/Given.tsx";
 import { Words } from "#/components/requests/Words.tsx";
 
@@ -59,6 +60,15 @@ export function ActionWords({
     )
   );
 }
+
+/** What the agent says that it goes by, as it was said: whose words they are is Loft's to say. */
+export const GoesByFacts = ({ ask: { asked } }: { readonly ask: Pick<AskOf<"Approval">, "asked"> }) =>
+  asked?.goesBy !== undefined && (
+    <figure className="grid gap-1">
+      <figcaption className="text-xs text-muted-foreground">The agent goes by</figcaption>
+      <HandedOn along={{ citations: asked.goesBy }} />
+    </figure>
+  );
 
 interface SignUpFactsProps {
   readonly of: SignUpAsk;

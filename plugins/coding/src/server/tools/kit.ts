@@ -97,6 +97,7 @@ export const tool = <Input, Encoded, Output extends Schema.Json>({
   ) => Effect.Effect<PluginTool.Shown, ForgeProblem, Caller>;
   readonly asks?: {
     readonly action: PluginAction;
+    readonly mayBeForOthers?: true;
     readonly of: (
       input: Input,
       asking: PluginTool.Asking,
@@ -112,7 +113,7 @@ export const tool = <Input, Encoded, Output extends Schema.Json>({
     ...(asks === undefined
       ? {}
       : {
-          asks: { action: asks.action, of: (input, asking) => Effect.mapError(asks.of(input, asking), Tool.toFailure) },
+          asks: { ...asks, of: (input, asking) => Effect.mapError(asks.of(input, asking), Tool.toFailure) },
         }),
     // SAFETY: an `Output` is JSON, so it is something, which the type of an answer asks of one that is not known yet.
     run: (input, call) =>

@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { Thread } from "@loft/domain/Thread";
+import type { Known } from "@loft/domain/Who";
 import type { Mark } from "../history/Mark.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
 import type { Within } from "./within.ts";
@@ -45,5 +46,10 @@ export class Ceilings extends Context.Service<
      * these, and for nobody who comes later.
      */
     readonly behind: (place: MarkedPlace) => Effect.Effect<ReadonlyArray<string>>;
+    /**
+     * The accounts of all whose limits hold a call, where each of them is somebody in a service. None if a program has a
+     * hand in it, or what others have reported.
+     */
+    readonly askers: (place: MarkedPlace) => Effect.Effect<ReadonlyArray<Known>>;
   }
 >()("@loft/server/threads/Ceilings") {}

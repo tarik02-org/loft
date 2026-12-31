@@ -29,7 +29,7 @@ export const standingIn = (places: ReadonlyArray<ReadonlyArray<Said<string>>>): 
     // Where several have it, it stands where the nearest has it.
     known.delete(key);
     known.set(key, {
-      word: { standing: value, holds: holdsFor(source, own.includes(key)) },
+      word: { _tag: "Standing", standing: value, holds: holdsFor(source, own.includes(key)) },
       source,
       givesLeave: keys.every((all) => all.includes(key)),
     });

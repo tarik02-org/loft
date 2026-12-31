@@ -4,7 +4,7 @@ import { asked as titleOf } from "@loft/client/requests/requests";
 import type { AskOf } from "@loft/client/requests/requests";
 import { showHidden } from "@loft/domain/hiddenText";
 
-import { ActionWords, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
+import { ActionWords, GoesByFacts, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
 import { LetterFacts } from "#/components/requests/LetterFacts.tsx";
 import { PictureFacts } from "#/components/requests/PictureFacts.tsx";
 import { FolderFacts } from "#/components/requests/FolderFacts.tsx";
@@ -74,6 +74,7 @@ export function ApprovalCard({ ask, ...card }: CardProps & { readonly ask: AskOf
         />
       )}
       {letter === undefined && <ActionWords of={request} ask={ask} />}
+      <GoesByFacts ask={ask} />
     </RequestFrame>
   );
 }

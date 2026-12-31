@@ -5,6 +5,7 @@ import type { AboutProps } from "../kit/About.ts";
 import type { EnvironmentNoticeProps } from "../kit/EnvironmentNotice.ts";
 import type { LevelProps } from "../kit/Level.ts";
 import type { NewEnvironmentOfProps } from "../kit/NewEnvironmentOf.ts";
+import type { MayAskForProps } from "../kit/MayAskFor.ts";
 import type { ModelOptionRowProps, TextOptionRowProps } from "../kit/OptionRows.ts";
 import type { PathFieldProps } from "../kit/PathField.ts";
 import type { PermissionsOfProps } from "../kit/PermissionsOf.ts";
@@ -19,6 +20,7 @@ export interface AppParts {
   readonly EnvironmentNotice: EnvironmentNoticeProps;
   readonly Level: LevelProps;
   readonly LoginCommand: object;
+  readonly MayAskFor: MayAskForProps;
   readonly MessageField: MessageFieldProps;
   readonly ModelOptionRow: ModelOptionRowProps;
   readonly NewEnvironmentOf: NewEnvironmentOfProps;

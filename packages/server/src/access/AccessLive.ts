@@ -90,7 +90,13 @@ interface Known extends Said {
   readonly chain: Chain;
   /** Set where only the levels of other threads have it asked. */
   readonly because?: ReadonlyArray<Because>;
+  /** Whether a level has it asked that is none of somebody outside: the person has chosen to be asked then. */
+  readonly isOfPersonsLevel: boolean;
 }
+const categoryIn = (known: ReadonlyArray<Known>) =>
+  Category.literals.findLast((one) =>
+    known.some(({ chain }) => chain.some((thing) => thing._tag === "Tools" && thing.category === one)),
+  );
 const asks = ({ word }: Pick<Said, "word">): boolean => word === "ask" || word === "always";
 /** Several things that are asked together are allowed together: as they are, or as far as the lines speak that ask. */
 const stepsIn = (known: ReadonlyArray<Known>): ReadonlyArray<ReadonlyArray<Thing>> => {
@@ -203,26 +209,54 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       return unansweredIn(settings) === "wait" ? undefined : usualPatience[risk];
     }).pipe(Effect.orDie);
 
+  /**
+   * The same where others have a hand in it, as far as the person lets them ask for things. Their level has it asked then,
+   * and the leave takes the place of the person's yes to that, and of nothing else.
+   */
+  const approvedForOthers = (
+    { threadId, callId }: { readonly threadId: ThreadId; readonly callId: CallId },
+    known: ReadonlyArray<Known>,
+    { action, about, doubt }: Pick<ApprovalAsk, "action" | "about" | "doubt">,
+    parts: ReadonlyArray<Pick<Intended, "kind" | "target" | "isFurther" | "mayBeForOthers">>,
+  ): Before | undefined =>
+    known.some(({ word, isOfPersonsLevel }) => word !== "ask" || isOfPersonsLevel) ||
+    parts.some(({ isFurther }) => isFurther === true)
+      ? undefined
+      : Effect.gen(function* () {
+          const { projectId } = yield* Effect.orDie(threads.get(threadId));
+          const category = categoryIn(known);
+          const what = { threadId, callId, projectId, action, category, about, doubt, parts };
+          const decided = yield* approving.decideForOthers(what);
+          if (decided === undefined) {
+            const { kind, target } = action;
+            yield* Effect.logInfo("The approver is not asked: somebody else has a hand in this turn", {
+              threadId,
+              kind,
+              target,
+            });
+            return undefined;
+          }
+          const { name, approval, asked } = decided;
+          const reason = Excerpt.start(Excerpt.line(approval.reason ?? ""), LONGEST_REASON);
+          return approval._tag === "Allow" && asked !== undefined
+            ? { _tag: "Answered", answer: { _tag: "Approved", approver: { name, reason, asked } } }
+            : {
+                _tag: "Unsure",
+                risk: (approval._tag === "Ask" ? approval.risk : undefined) ?? "great",
+                ...(reason === "" ? {} : { unsure: reason }),
+              };
+        });
+
   /** Has the approver look first, where a soft word asks: not one of the level, which the person has chosen to be asked. */
   const approvedBefore = (
     { threadId }: { readonly threadId: ThreadId },
-    isPersonsAlone: boolean,
     known: ReadonlyArray<Known>,
     { action, about, doubt }: Pick<ApprovalAsk, "action" | "about" | "doubt">,
   ): Before | undefined => {
     if (known.some(({ word, by }) => word !== "ask" || by.kind === "level")) {
       return undefined;
     }
-    if (!isPersonsAlone) {
-      const { kind, target } = action;
-      return Effect.as(
-        Effect.logInfo("The approver is not asked: somebody else has a hand in this turn", { threadId, kind, target }),
-        undefined,
-      );
-    }
-    const category = Category.literals.findLast((one) =>
-      known.some(({ chain }) => chain.some((thing) => thing._tag === "Tools" && thing.category === one)),
-    );
+    const category = categoryIn(known);
     return Effect.gen(function* () {
       const { projectId } = yield* Effect.orDie(threads.get(threadId));
       const decided = yield* approving.decide({ threadId, projectId, action, category, about, doubt });
@@ -298,15 +332,19 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
                 : [{ threadId: one.level.ofThread, level: one.level.name }],
             )
           : undefined;
+      const isOfPersonsLevel = each.some(
+        (one) => asks(one) && one.by.kind === "level" && (one.level === levels[0] || one.level.ofThread !== undefined),
+      );
       const [itself] = chain;
       // What is new and that nobody has a word for is asked.
       return said === undefined
-        ? { chain, word: "ask", by: { kind: "basics", name: "" }, thing: itself }
+        ? { chain, word: "ask", by: { kind: "basics", name: "" }, thing: itself, isOfPersonsLevel }
         : {
             chain,
             word: said.word,
             by: said.by,
             thing: said.thing,
+            isOfPersonsLevel,
             ...(because === undefined ? {} : { because }),
           };
     };
@@ -339,7 +377,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       isNeverInSandbox === true && heard.word === "sandbox"
         ? { ...heard, word: "never" }
         : isAlwaysAsked && heard.word !== "never"
-          ? { chain, word: "always", by: heard.by, thing: heard.thing }
+          ? { chain, word: "always", by: heard.by, thing: heard.thing, isOfPersonsLevel: heard.isOfPersonsLevel }
           : heard;
     const beside: ReadonlyArray<Known> = [
       ...(place?.isWholeComputer === true ? [hear([{ _tag: "Own", what: "computers" }])] : []),
@@ -356,7 +394,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     // Whoever has to do with it takes it for the person's word, so a leave has to be meant for this.
     const known: Known =
       said.word === "allow" && (intended.isFurther === true || (isForPerson(intended) && said.thing._tag !== "Tool"))
-        ? { chain, word: "ask", by: { kind: "usual", name: "" }, thing: itself }
+        ? { chain, word: "ask", by: { kind: "usual", name: "" }, thing: itself, isOfPersonsLevel: false }
         : said;
     const isGiven =
       isPersonsAlone &&
@@ -436,10 +474,12 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       const isTheirs = asked.some(isForPerson);
       const asking = asked.flatMap((one) => one.asking);
       const repeated = seen.isPersonsAlone ? asked.flatMap((one) => repeatedIn(one, one.asking)) : [];
+      const goesBy = yield* approving.goesBy(threadId);
       const by = {
         ...(isTheirs ? ofPerson(askedBy(asking)) : askedBy(asking)),
         ...(asked.some(({ isFurther }) => isFurther === true) ? { steps: [] } : {}),
         ...(repeated.length === 0 ? {} : { repeated }),
+        ...(goesBy.length === 0 ? {} : { goesBy }),
       };
       const installs = asked.find((one) => one.installs !== undefined)?.installs;
       const approval: ApprovalAsk = {
@@ -461,13 +501,17 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       // A yes to typing in a program is for that run of it.
       const runs = asked.flatMap(({ during }) => (during === undefined ? [] : [during.callId]));
       const mark = ofCall === undefined ? undefined : [ofCall, ...runs].join(" ");
-      const before = !isTheirWord ? approvedBefore(call, seen.isPersonsAlone, asking, approval) : undefined;
+      const before = isTheirWord
+        ? undefined
+        : seen.isPersonsAlone
+          ? approvedBefore(call, asking, approval)
+          : approvedForOthers(call, asking, approval, asked);
       const again = mark === undefined ? undefined : yield* requests.again({ threadId, callId, ask: approval, mark });
       let answer: Answer | undefined;
       if (again?._tag === "Allowed") {
         answer = again.answer;
       } else if (again?._tag === "Open") {
-        const { id, ask: open } = again.request;
+        const { id } = again.request;
         // Once the person has said something else since, that may be the answer.
         const looked =
           before === undefined
@@ -481,7 +525,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
         }
         const { came } = looked;
         if (came?._tag !== "Answered") {
-          return yield* refused(stillOpen(what, open));
+          return yield* refused(stillOpen(what, again.request, goesBy.length > 0));
         }
         answer = (yield* requests.answerAgain(id, came.answer, callId)) ? came.answer : undefined;
       } else if (mark !== undefined) {
@@ -494,7 +538,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           isSame,
         );
         if (said?._tag === "Left") {
-          return yield* refused(wentOn(what, said.request.ask));
+          return yield* refused(wentOn(what, said.request));
         }
         answer = said;
       } else {
@@ -536,8 +580,8 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           ? "ask"
           : known.word;
     // A key asks by itself too, whatever the level.
-    const { chain, by, thing } = known;
-    return { chain, by, thing, word, isPersonsAlone };
+    const { chain, by, thing, isOfPersonsLevel } = known;
+    return { chain, by, thing, isOfPersonsLevel, word, isPersonsAlone };
   }, askedAnew);
 
   const checkKeyUse = Effect.fn("Access.checkKeyUse")(function* (
@@ -585,7 +629,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
         const answer = yield* askWhile(
           requests.ask(
             { threadId, callId, key: `key:${what}`, ask },
-            isVague(use) ? undefined : approvedBefore({ threadId }, seen.isPersonsAlone, [seen], ask),
+            isVague(use) || !seen.isPersonsAlone ? undefined : approvedBefore({ threadId }, [seen], ask),
           ),
           Effect.map(judged, (now) => Equal.equals(now, seen)),
         );

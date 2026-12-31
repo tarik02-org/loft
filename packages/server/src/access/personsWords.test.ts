@@ -57,7 +57,7 @@ it("has what the person says of each quotation by itself, beside the words that 
     { text: "Check it, and merge it if it is good", answering: mac.words },
     { text: "Why?", answering: archive.words },
   ]);
-  // Words of somebody else, or from another thread, are not told: they may be a stranger's. Nor do they answer the last ones.
+  // Words of somebody else, or from another thread, are none of the agent's: they may be a stranger's.
   const passedOn = { _tag: "Thread", id: "cd-2/7/text/0-30", title: "Anna's boat", who: "agent", at: 1 } as const;
   for (const other of [
     { who: "plugin" },
@@ -67,9 +67,10 @@ it("has what the person says of each quotation by itself, beside the words that 
   ] as const) {
     expect(wordsOf({ ...item, citations: [{ ...mac, ...other }] }, ["Shall I tidy up?"])[1]).toEqual({
       text: "Check it, and merge it if it is good",
+      quoting: { heard: mac.words, by: "agent", ...("who" in other ? { by: other.who } : {}) },
     });
   }
-  // Where others had a hand in what the agent said, nothing of it is.
+  // Where others had a hand in what the agent said, it is no more than that either.
   expect(wordsOf(item, undefined).map(({ answering }) => answering)).toEqual([undefined, undefined, undefined]);
 });
 

@@ -123,6 +123,8 @@ interface AskedFor {
   readonly left?: ReadonlyArray<string> | undefined;
   /** What other threads are called, as far as whoever reads it there may know. */
   readonly titles?: ReadonlyMap<ThreadId, string> | undefined;
+  /** Whether only the person reads it there, so that what the agent goes by can be told, and why an approver was not sure. */
+  readonly isForPerson?: boolean;
 }
 
 const LONGEST_TITLE = 150;
@@ -147,7 +149,7 @@ const whole = (...parts: ReadonlyArray<string>): Shown => ({ text: parts.join("\
 /** What waits for the person. */
 export const shownOf = (
   ask: Ask,
-  { title, about, askedBy, titles, left = [] }: AskedFor,
+  { title, about, askedBy, titles, left = [], isForPerson = false }: AskedFor,
   { limits, measure }: Pick<Descriptor, "limits" | "measure">,
 ): Shown => {
   const head = [
@@ -165,10 +167,12 @@ export const shownOf = (
         ...(subject === undefined ? [] : [`About: ${subject}`]),
         ...account.map(([name, value]) => `${name}: ${value}`),
         ...(doubt === undefined ? [] : [doubt]),
-        ...(unsure === undefined ? [] : [`Why you're asked: ${unsure}`]),
+        // It may be in words that the person wrote elsewhere.
+        ...(unsure === undefined || !isForPerson ? [] : [`Why you're asked: ${unsure}`]),
         ...(hostKey === undefined ? [] : [`Host key: ${hostKey}`]),
         ...(files.length === 0 ? [] : [`One of: ${files.join(", ")}`]),
         ...(at === undefined ? [] : [`At: ${at}`]),
+        ...(isForPerson ? (ask.asked?.goesBy ?? []) : []).map((one) => `The agent goes by: ${citedText(one)}`),
       ];
       const label = ask.key === undefined ? "In the agent’s words:" : "The command:";
       const withDetail = (text: string) => [

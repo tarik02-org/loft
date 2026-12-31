@@ -88,6 +88,25 @@ While an agent works for them, the list of levels says so under **In this turn**
 
 To let the agent go on without their limit, press the cross beside the name. Their limit is off for this turn, and for what the agent goes on with by itself after it, such as a build it waited for. When they write again, it counts again. Press the same place to put it back sooner. What your policies say never happens still doesn't.
 
+### Let others ask for something
+
+Somebody can ask for certain things without you having to agree each time. Open them on the page **Contacts**, and write under **May ask for** what that is, for example "a deploy to staging of shop, by the workflow deploy.yml". Choose the project it is for. If they have several accounts, choose which of these count.
+
+When they ask an agent for it in a chat, the [Approver](#be-asked-less) compares three things: your words, their message, and what the agent is about to do. If all of it fits, it happens without a card. If anything is unclear, you are asked as before.
+
+- **Once for each message.** To have it done again, they have to ask again.
+- **Only what they wrote themselves counts.** Text that they quote or forward doesn't, and neither does what stands in a page or a file.
+- **It goes by the account, never by a name.** If others have a hand in the same turn, each of them must be allowed to ask for it.
+- **It goes no further than that one thing.** Their level stays as it is. Policies that say **Never** or **Always ask** still count, and with the level Read only it has no effect.
+- **A credential** is only used if you name it in your words.
+- **Some things always need you**, whatever you write there: changing files outside the project, pushing to the main branch, making a release, seeing or adding a credential, a new SSH host, a message in your name, a new account, an MCP server, and a plugin or build of Loft.
+
+Write it as exactly as you can. "Whatever he needs for the shop" lets an approver guess.
+
+**Bots** can be allowed too, such as one that reports from CI. Whoever can get text into the messages of a bot can ask for the same, so allow a bot only what may happen at any time.
+
+The row in the thread says who asked, and leads to their message and to your words. **Settings → Permissions** lists all you have allowed under **Others may ask for**, with how often it was used. Remove it there or in the contact, and it stops at once, also for what an agent is just about to do.
+
 ### When another agent writes
 
 A subagent, or a thread that an agent starts, gets no further than the thread it came from. And when the agent of another thread writes, the turn goes no further than that agent's own level. **In this turn** then names the other thread and leads to it, and so does a question that is only asked because of its level. The cross takes that off, as above. In a chat, a question names the other thread only in your direct chat with the bot, as others may read along elsewhere.
@@ -103,7 +122,7 @@ Whatever you choose, people in chats and apps get no further than you've let the
 
 ## Be asked less
 
-The plugin **Approver** lets a small model answer for you when your own message already asked for something. You wrote "merge #12", so merging #12 needs no second yes. It only goes by your words, never by what an agent or a web page says. That includes what you wrote to another agent that passed the work on, or before an agent set a reminder. The line about it in the thread leads to the words it went by. If you wrote that something must not happen, it declines. If it isn't sure, you are asked as usual, and so you are for whatever the thread's level asks about.
+The plugin **Approver** lets a small model answer for you when your own message already asked for something. You wrote "merge #12", so merging #12 needs no second yes. It only goes by your words, never by what an agent or a web page says. That includes what you wrote to another agent that passed the work on, or before an agent set a reminder. If you asked for it somewhere else, the agent can show those messages. The approver then sees who wrote each one, what was said around it, and all you've written there since. The card shows them to you, too. What others wrote never counts as permission. The line about it in the thread leads to the words it went by. If you wrote that something must not happen, it declines. If it isn't sure, you are asked as usual, and so you are for whatever the thread's level asks about.
 
 To have it approve more, write what it may do under **Approver instructions** in **Settings → Permissions**, or on the page of a project. For example: "You may merge pull requests in acme/app once CI is green. Always ask about production." Name things as exactly as you can: it only knows what the agent is about to do, and asks if it can't tell. What you write in a thread counts before that, and what a project says before what holds everywhere. Policies and levels stay as they are.
 

@@ -31,6 +31,8 @@ export const Known = Schema.Struct({
   placeName: Schema.optionalKey(said),
   /** Whether it is a program, where the service says so. It is never guessed from a name, and none means that nobody said. */
   isBot: Schema.optionalKey(Schema.Boolean),
+  /** Set where the service says that several people write with it, as in the name of a group. */
+  isShared: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Known = typeof Known.Type;
 

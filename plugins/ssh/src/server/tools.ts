@@ -149,7 +149,10 @@ export const tools = Tools.addMade(
       }),
       output: Ran,
       leavable: true,
-      asks: asking(RUN, ({ command }: { readonly host: string; readonly command: string }) => command),
+      asks: {
+        ...asking(RUN, ({ command }: { readonly host: string; readonly command: string }) => command),
+        mayBeForOthers: true,
+      },
       run: ({ host: name, command, seconds = DEFAULT_SECONDS }, call) =>
         Effect.gen(function* () {
           const host = yield* meant(name);

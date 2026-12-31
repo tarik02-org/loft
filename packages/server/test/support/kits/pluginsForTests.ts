@@ -270,6 +270,7 @@ export const shelfPlugin = ServerPlugin.make({
           input: Schema.Struct({ things: Schema.Array(Schema.String) }),
           asks: {
             action: DROP,
+            mayBeForOthers: true,
             of: ({ things }, { isForOutside }) =>
               things.includes("wall")
                 ? Tool.failed("The wall does not drop")

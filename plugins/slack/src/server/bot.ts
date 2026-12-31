@@ -31,7 +31,7 @@ import { changeIn } from "./changes.ts";
 import { scopesIn } from "./checking.ts";
 import { allIn, fieldsOf } from "./fields.ts";
 import { reactingWith } from "./reacting.ts";
-import { isShare, sharedIn } from "./sharing.ts";
+import { isFromElsewhere, isShare, sharedIn } from "./sharing.ts";
 import { readMessage } from "./showing.ts";
 import type { Written } from "./showing.ts";
 import { READ_LATER, signedWith } from "./slackHttp.ts";
@@ -133,10 +133,18 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
       return text;
     }
     const { blocks, attachments } = fieldsOf(raw);
-    const isOfPerson = !author.isBot;
-    // What a person shares is no word of theirs.
-    const own = isOfPerson ? allIn(attachments).filter((one) => !isShare(one)) : attachments;
-    return yield* read({ text, blocks, attachments: own, isOfPerson }, yield* slack.botUserId);
+    const self = yield* slack.botUserId;
+    const all = allIn(attachments);
+    if (!author.isBot) {
+      // What a person shares is no word of theirs.
+      const own = all.filter((one) => !isShare(one));
+      return yield* read({ text, blocks, attachments: own, isOfPerson: true }, self);
+    }
+    // An app says what it has to say in attachments too, but not in those that came with a link.
+    const [own, others] = [all.filter((one) => !isFromElsewhere(one)), all.filter(isFromElsewhere)];
+    const said = yield* read({ text, blocks, attachments: own, isOfPerson: false }, self);
+    const shown = others.length === 0 ? "" : yield* read({ text: "", attachments: others, isOfPerson: false }, self);
+    return [said, shown.replaceAll(/^/gm, "> ")].filter((one) => one !== "" && one !== "> ").join("\n\n");
   });
   const forwarded: Bot["forwarded"] = Effect.fnUntraced(function* (message) {
     // Only people share messages. An app writes into its own whatever it likes.

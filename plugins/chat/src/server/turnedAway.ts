@@ -16,6 +16,9 @@ import { threadAt } from "./store/ties.ts";
 
 /** Somebody may write again and again, and the owner knows by then. */
 const TOLD_AGAIN_AFTER = 10 * 60_000;
+/** Two bots could answer each other without end. So many messages of theirs go to agents in a row within that time. */
+export const MOST_IN_ROW = 5;
+export const IN_ROW_WITHIN = 60 * 60_000;
 /** Of what they wrote, for the agent. */
 const LONGEST = 2000;
 
@@ -32,16 +35,20 @@ export const makeTurnedAway = Effect.fn("makeTurnedAway")(function* () {
     { known }: ChatPerson,
     { message, kind }: MessageCreated,
     called: string,
+    /** Whether it is only for now, as nobody but bots has written there. */
+    isInRow = false,
   ) {
     const { id, adapter, linkTo, readable } = connection;
     const now = yield* Clock.currentTimeMillis;
-    if (yield* ask(store.lines.isTold(id, message.author.id, now - TOLD_AGAIN_AFTER))) {
+    if (yield* ask(store.lines.isTold(id, message.author.id, now - (isInRow ? IN_ROW_WITHIN : TOLD_AGAIN_AFTER)))) {
       return;
     }
     const text = yield* readable(message);
     const url = linkTo(message.thread, message.id);
     const markdown = [
-      `**${Excerpt.line(calledOf(known))}** wrote to me, and may not have anything done. I did not answer.`,
+      isInRow
+        ? `**${Excerpt.line(calledOf(known))}** wrote to me in ${Excerpt.line(called)}, where ${MOST_IN_ROW} messages in a row came from bots within an hour. I don’t answer bots there until a person writes, or some time has passed.`
+        : `**${Excerpt.line(calledOf(known))}** wrote to me, and may not have anything done. I did not answer.`,
       Excerpt.start(text, 500).replaceAll(/^/gm, "> "),
     ].join("\n\n");
     const posted = yield* adapter.post(threadAt(direct), {

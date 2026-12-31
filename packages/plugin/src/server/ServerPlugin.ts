@@ -57,6 +57,7 @@ import type { Updatables } from "./Updatables.ts";
 import type { Versions } from "./Versions.ts";
 import type { Waits } from "./Waits.ts";
 import type { Wants } from "./Wants.ts";
+import type { WhoIs } from "./WhoIs.ts";
 import type { Work } from "./Work.ts";
 
 /** Where plugins add to the server. Some of these say something too. */
@@ -95,7 +96,8 @@ export type ServerOpenings =
   | Told
   | Tools
   | Waits
-  | Wants;
+  | Wants
+  | WhoIs;
 
 /** What the server has for its plugins. They are as trusted as the server itself. */
 export type ServerServices =

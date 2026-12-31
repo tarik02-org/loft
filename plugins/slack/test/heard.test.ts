@@ -249,6 +249,10 @@ it.effect("knows whose a shared message is, and keeps it apart from what whoever
       files: [],
     });
     expect(all.slice(2)).toEqual([undefined, undefined]);
+    // What a bot shares is none of its own words.
+    const ofBot = yield* readable(yield* Effect.fromNullishOr(messages[3]));
+    expect(ofBot).toContain("Ask @The U0GUEST");
+    expect(ofBot.split("\n").every((line) => line.startsWith(">"))).toBe(true);
     expect(yield* readable(first)).toBe(
       "what do you **think**?\n\nForwarded from The U0GUEST:\n\n> Ask @The U0GUEST, or @The U0LOFT",
     );

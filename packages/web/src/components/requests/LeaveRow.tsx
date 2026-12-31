@@ -26,9 +26,10 @@ import { CheckIcon, StampIcon, XIcon } from "lucide-react";
 import { Fragment, useContext } from "react";
 import type { ReactNode } from "react";
 
-import { ActionWords, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
+import { ActionWords, GoesByFacts, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
 import { Words } from "#/components/requests/Words.tsx";
 import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
+import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
 
@@ -119,7 +120,8 @@ function LeaveDetails({ of }: { readonly of: Leave }) {
   const { asked } = ask;
   const why = asked === undefined ? undefined : asksInWords(asked.by, asked.lines, asked.steps.length === 0);
   const openSource = useOpenSource("permissions");
-  const { reason, by, standing } = answer.approver ?? {};
+  const { reason, by, standing, asked: forOthers } = answer.approver ?? {};
+  const openSettings = useOpenSettings();
   const note = answer._tag === "Declined" ? answer.note : undefined;
   return (
     <div className="ms-6 grid max-w-2xl gap-2 pt-1.5 text-sm select-text">
@@ -128,6 +130,8 @@ function LeaveDetails({ of }: { readonly of: Leave }) {
         all={[
           ["Asked to", sentence(showHidden(leaveInWords(ask, actions)))],
           why === undefined ? undefined : ["Why it asked", showHidden(why)],
+          forOthers === undefined ? undefined : ["Asked by", showHidden(forOthers.name)],
+          forOthers === undefined ? undefined : ["By your word", <Found key="word" text={forOthers.words} />],
           [answer._tag === "Declined" ? "Declined by" : "Allowed by", sentence(showHidden(deciderIn(answer)))],
           reason === undefined || reason === "" ? undefined : ["Reason", <Found key="reason" text={reason} />],
           note === undefined ? undefined : ["Said instead", <Found key="note" text={note} />],
@@ -150,6 +154,28 @@ function LeaveDetails({ of }: { readonly of: Leave }) {
         >
           {threadId === own ? "Go to the call" : "Open its thread"}
         </Button>
+        {forOthers !== undefined && (
+          <>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                goToWords(forOthers.message, openThread);
+              }}
+            >
+              Go to the message
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                openSettings("permissions", forOthers.mayAskId);
+              }}
+            >
+              Go to your word
+            </Button>
+          </>
+        )}
         {(by !== undefined || standing !== undefined) && (
           <Button
             size="xs"
@@ -227,6 +253,7 @@ function Approval({ of: { id, answer }, ask }: { readonly of: Leave; readonly as
       {doubt !== undefined && <Note tone="warning">{showHidden(doubt)}</Note>}
       {key !== undefined && <KeyFacts of={key} />}
       {signUp !== undefined && <SignUpFacts of={signUp} keptAs={given?.keptAs ?? signUp.keptAs} />}
+      <GoesByFacts ask={ask} />
     </>
   );
 }

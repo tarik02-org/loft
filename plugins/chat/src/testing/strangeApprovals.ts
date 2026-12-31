@@ -69,6 +69,7 @@ export const strangeApprovals = (service: Descriptor) =>
           title: "# Tides ![x](https://evil.example/x.png)",
           about: wordsOfApproval(ask, [], asItIs),
           askedBy: ["**Anna**", "tg://user?id=501"],
+          isForPerson: true,
         },
         service,
       ).text,

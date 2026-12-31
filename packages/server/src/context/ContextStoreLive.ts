@@ -18,7 +18,10 @@ import type { LeftOut, Part } from "./part.ts";
 
 const encodeSource = Schema.encodeSync(Schema.fromJsonString(PartSource));
 const encodeDetails = Schema.encodeSync(Schema.fromJsonString(PartHandover));
-/** What is known with a part stands where others have how they were handed over, and is read as that by older versions. */
+/**
+ * What is known with a part stands where others have how they were handed over, and is read as that by older versions.
+ * Beside it, `was` is the same as before its text was told, which the agent may never have got, and `at` where it was told.
+ */
 const CHANGES = "changes";
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
@@ -68,6 +71,10 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
           is_deferred = excluded.is_deferred, problem = excluded.problem,
           -- What went with an earlier message is still there when it could not be asked for now, or had nothing to say.
           details = CASE WHEN excluded.problem IS NOT NULL AND excluded.place = 'message' THEN p.details
+            WHEN excluded.place = 'message' AND p.details IS NOT NULL THEN excluded.details || jsonb_build_object('was',
+              -- What was told at the same place went with messages that the agent has or has not together.
+              CASE WHEN excluded.hash IS NULL OR (p.hash IS NOT NULL AND p.position = excluded.position)
+                THEN p.details->'was' ELSE p.details - 'was' || jsonb_build_object('at', p.position) END)
             ELSE excluded.details END,
           hash = CASE WHEN excluded.hash IS NULL AND excluded.place = 'message' THEN p.hash ELSE excluded.hash END,
           position = CASE WHEN excluded.hash IS NULL THEN p.position ELSE excluded.position END,
@@ -147,9 +154,22 @@ export const makeContextStore = Effect.fn("makeContextStore")(function* () {
     forgetFrom: Effect.fn("ContextStore.forgetFrom")(function* (sessionId, position) {
       yield* sql`
         DELETE FROM session_parts WHERE session_id = ${sessionId} AND place = 'message' AND position >= ${position}
+          AND (details IS NULL OR (hash IS NOT NULL AND details->>'was' IS NULL))
       `;
-    }),
+      yield* sql`
+        UPDATE session_parts SET details = details->'was', hash = NULL, position = (details->'was'->>'at')::bigint
+        WHERE session_id = ${sessionId} AND place = 'message' AND position >= ${position} AND hash IS NOT NULL
+      `;
+    }, partOf(sql.withTransaction)),
     inherit: Effect.fn("ContextStore.inherit")(function* ({ to, from, position }) {
+      // One that was told right there went with a message that was still queued behind it.
+      yield* sql`
+        INSERT INTO session_parts (session_id, place, id, ordinal, source, title, is_deferred, details, position, told_at)
+        SELECT ${to}, place, id, ordinal, source, title, is_deferred, details->'was', (details->'was'->>'at')::bigint, told_at
+        FROM session_parts WHERE session_id = ${from} AND place = 'message' AND position >= ${position}
+          AND (details->'was'->>'at')::bigint <= ${position}
+        ON CONFLICT DO NOTHING
+      `;
       yield* sql`
         INSERT INTO session_parts (
           session_id, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at

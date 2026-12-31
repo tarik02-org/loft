@@ -13,13 +13,13 @@ pnpm --dir packages/desktop package --mac       # or --win, --linux, into packag
 A package only offers to connect this computer if the files of Loft Link are in `crates/cli/dist` before it's made:
 
 ```sh
-gh run download <run> --pattern 'loft-cli*' --dir crates/cli/dist   # of link-files.yml
+gh run download <run> --name programs --dir crates/cli/dist   # of a push to master, within a day
 chmod +x crates/cli/dist/*
 ```
 
 **Help → Licenses** shows what others made that is in the shell. Those of Chromium are a file that Electron brings, and CI refuses a package without it.
 
-`desktop.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
+`files.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
 
 On a Mac, Electron shows notifications only for signed programs. To test them, make a certificate of your own in Keychain Access, trust it for code signing, and package with `-c.mac.identity=<its name>`.
 

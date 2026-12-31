@@ -11,6 +11,8 @@ import type { OnCard } from "./RequestStore.ts";
 
 // What the person themselves has said, and nothing of what others have.
 
+type Words = Omit<PersonsWord, "_tag">;
+
 /** Of what they declined, so that it is not cut where it begins. */
 const LONGEST_ABOUT = 200;
 const LONGEST_DETAIL = 500;
@@ -18,7 +20,7 @@ const LONGEST_DETAIL = 500;
 const withoutName = (mention: Mention, link: string): string => (isAttached(mention) ? `[${mention.kind}]` : link);
 
 /** Without what somebody else wrote there: nothing that it quotes, and no title of a page or name of a file. */
-const own = (text: string): string =>
+export const own = (text: string): string =>
   replaceMentions(text, (mention, link) =>
     // Its label is what somebody wrote there.
     mention.plugin === undefined && mention.kind === "message"
@@ -45,7 +47,7 @@ const readThere = (text: string, via: UserItem["via"]): string =>
 export function personsWords(
   { text, from, isPersons, note, forwarded, via, before, citations = [] }: UserItem,
   after: ReadonlyArray<string> | undefined,
-): ReadonlyArray<PersonsWord> {
+): ReadonlyArray<Words> {
   if (note !== undefined || (from !== undefined && isPersons !== true)) {
     return [];
   }
@@ -56,24 +58,23 @@ export function personsWords(
     from !== undefined || before !== undefined
       ? undefined
       : after?.map((one) => readThere(one, via).trim()).findLast((one) => one !== "");
-  /** What the agent said in this thread itself. Other words may be a stranger's, also those that came here by a quotation. */
-  const quoted = (id: string) =>
-    after === undefined
-      ? undefined
-      : citations.find(
-          ({ id: its, who, thread, way, words }) =>
-            its === id && who === "agent" && thread === null && way === undefined && words !== "",
-        )?.words;
+  /** Only what the agent said in this thread itself is its word. All else may be a stranger's, and is told as such. */
+  const quoted = (id: string): Pick<Words, "answering" | "quoting"> => {
+    const { who, thread, way, words = "" } = citations.find((one) => one.id === id) ?? {};
+    return who === undefined || words === ""
+      ? {}
+      : who === "agent" && thread === null && way === undefined && after !== undefined
+        ? { answering: words }
+        : { quoting: { heard: words, by: who } };
+  };
   return [
-    { said: own(body), answering },
-    ...cited.map(({ id, comment }) => ({ said: own(comment), answering: quoted(id) })),
-  ].flatMap(({ said, answering: to }) =>
-    said === "" ? [] : [{ text: said, ...(to === undefined ? {} : { answering: to }) }],
-  );
+    { text: own(body), ...(answering === undefined ? {} : { answering }) },
+    ...cited.map(({ id, comment }) => Object.assign({ text: own(comment) }, quoted(id))),
+  ].filter(({ text: said }) => said !== "");
 }
 
 /** What they say to questions of an agent, each with what it was asked. */
-export function wordsTo({ ask, answer }: Pick<Request, "ask" | "answer">): ReadonlyArray<PersonsWord> {
+export function wordsTo({ ask, answer }: Pick<Request, "ask" | "answer">): ReadonlyArray<Words> {
   // A program may answer in their place.
   if (ask._tag !== "Questions" || answer === null || "access" in answer) {
     return [];
@@ -106,7 +107,7 @@ const askedOn = ({ action: { kind, target, detail }, about }: OnCard): string =>
 };
 
 /** What they said to a card: a yes for that one time, or a no to that alone, whatever they wrote before it. */
-export function cardWord(card: OnCard): PersonsWord | undefined {
+export function cardWord(card: OnCard): Words | undefined {
   const { answer } = card;
   if (answer.approver !== undefined || answer.access !== undefined) {
     return undefined;

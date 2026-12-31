@@ -178,9 +178,12 @@ export const makeSessionStore = Effect.fn("makeSessionStore")(function* () {
     tellAgain: Effect.fn("SessionStore.tellAgain")(function* (id) {
       // What the turn that goes on was told came after the one before it had begun.
       const [last] = yield* sql`
-        UPDATE engine_sessions s SET told = least(told, coalesce((
-          SELECT first_position FROM turns t WHERE t.branch_id = s.branch_id ORDER BY ordinal DESC OFFSET 1 LIMIT 1
-        ), 0)) WHERE id = ${id} RETURNING told::float8 AS told
+        UPDATE engine_sessions s SET told = least(told, began.at) FROM (
+          SELECT coalesce((
+            SELECT t.first_position FROM engine_sessions o JOIN turns t ON t.branch_id = o.branch_id
+            WHERE o.id = ${id} ORDER BY t.ordinal DESC OFFSET 1 LIMIT 1
+          ), 0) AS at
+        ) began WHERE id = ${id} RETURNING began.at::float8 AS told
       `.pipe(asPositions);
       // Then it does not know any more what it had missed either.
       yield* sql`

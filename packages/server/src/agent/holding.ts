@@ -16,6 +16,7 @@ interface Deed {
   readonly kind: "command.run" | "file.read" | "file.write";
   readonly at: string | undefined;
   readonly detail: string;
+  readonly about?: string;
 }
 
 /**
@@ -25,8 +26,9 @@ interface Deed {
 const deedsOf = (name: string, given: unknown): ReadonlyArray<Deed> | undefined => {
   const call = ownCall(name, given);
   if (call?.tool === "bash") {
-    const { at, command, shell } = call.given;
-    return [{ kind: "command.run", at, detail: commandIn(command, shell) }];
+    const { at, command, cwd, shell } = call.given;
+    const about = cwd === undefined ? {} : { about: `In ${cwd}` };
+    return [{ kind: "command.run", at, detail: commandIn(command, shell), ...about }];
   }
   if (call?.tool === "read" || call?.tool === "save_attachment") {
     return [{ kind: "file.read", at: call.given.at, detail: call.given.path }];
@@ -81,6 +83,7 @@ const HELD_BY: Readonly<Record<OwnTool, "deeds" | "itself">> = {
   finish: "deeds",
   folder: "deeds",
   generate_image: "deeds",
+  goes_by: "itself",
   left_call: "itself",
   list_credentials: "itself",
   list_events: "itself",
@@ -155,6 +158,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* (threadId: ThreadI
             kind: deed.kind,
             target: place.name,
             detail: deed.detail,
+            about: deed.about,
             place: { isWholeComputer: place.isWholeComputer },
           });
           isInSandbox ||= inSandbox;

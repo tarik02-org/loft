@@ -9,6 +9,7 @@ import { Ceilings } from "../../../src/threads/Ceilings.ts";
 export const nobodyOutside = Layer.succeed(
   Ceilings,
   Ceilings.of({
+    askers: () => Effect.succeed([]),
     of: () => Effect.undefined,
     under: () => Effect.undefined,
     levels: () => Effect.succeed([levelNamed([], USUAL_LEVEL)]),

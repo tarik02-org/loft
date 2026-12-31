@@ -12,6 +12,7 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
@@ -97,6 +98,11 @@ export class GitHub extends Context.Service<
      * other workflows than the commit by now, all stays as it was. It may be asked again.
      */
     readonly renewPrerelease: (renewal: Renewal) => Effect.Effect<boolean, GitHubError>;
+    /** Deletes the release of a tag, and the tag, as far as they are there. */
+    readonly deleteRelease: (tag: string) => Effect.Effect<void, GitHubError>;
+    /** Writes the one comment of a pull request that begins with this mark, anew if it is there. */
+    readonly renewComment: (pull: number, mark: string, text: string) => Effect.Effect<void, GitHubError>;
+    readonly deleteComment: (pull: number, mark: string) => Effect.Effect<void, GitHubError>;
     /** Whether a run of this repository has left an artifact with this name. */
     readonly hasArtifact: (name: string) => Effect.Effect<boolean, GitHubError>;
     /** Whether a push to this branch that came after the run with this number has a run that is not over. */
@@ -336,6 +342,38 @@ export const make = Effect.fn("GitHub.make")(function* () {
     return true;
   });
 
+  const deleteRelease = Effect.fnUntraced(function* (tag: string) {
+    const shown = yield* shownRelease(tag);
+    if (shown !== undefined) {
+      yield* ask(`delete the release ${tag}`, Repos.deleteRelease({ ...here, release_id: shown.id }));
+    }
+    if (yield* hasTag(tag)) {
+      yield* ask(`delete the tag ${tag}`, Git.deleteRef({ ...here, ref: `tags/${tag}` }));
+    }
+  });
+
+  const markedComment = (pull: number, mark: string) =>
+    ask(
+      `list the comments of #${pull}`,
+      Issues.listComments.items({ ...here, issue_number: pull, per_page: 100 }).pipe(
+        Stream.filter(({ body }) => body?.startsWith(mark) === true),
+        Stream.runHead,
+      ),
+    );
+  const renewComment = Effect.fnUntraced(function* (pull: number, mark: string, text: string) {
+    const body = `${mark}\n${text}`;
+    yield* Option.match(yield* markedComment(pull, mark), {
+      onNone: () => ask(`comment on #${pull}`, Issues.createComment({ ...here, issue_number: pull, body })),
+      onSome: ({ id }) => ask(`change the comment ${id}`, Issues.updateComment({ ...here, comment_id: id, body })),
+    });
+  });
+  const deleteComment = Effect.fnUntraced(function* (pull: number, mark: string) {
+    yield* Option.match(yield* markedComment(pull, mark), {
+      onNone: () => Effect.void,
+      onSome: ({ id }) => ask(`delete the comment ${id}`, Issues.deleteComment({ ...here, comment_id: id })),
+    });
+  });
+
   const hasArtifact = (name: string) =>
     ask(`look for the artifact ${name}`, Actions.listArtifactsForRepo({ ...here, name, per_page: 100 })).pipe(
       Effect.map(({ artifacts }) =>
@@ -378,6 +416,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
     createTag,
     createRelease,
     renewPrerelease,
+    deleteRelease,
+    renewComment,
+    deleteComment,
     hasArtifact,
     hasNewerRun,
     tellInIssue,
