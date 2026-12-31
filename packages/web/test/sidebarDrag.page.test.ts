@@ -1,6 +1,20 @@
 import { openApp } from "./app.ts";
 import { haveDrags } from "./dragEvents.ts";
-import { dragOnto, HIGH, letGo, list, moveTo, placeRows, rowOf, rows, shown, take, TOP, WIDE } from "./sidebarRows.ts";
+import {
+  dragOnto,
+  HIGH,
+  letGo,
+  list,
+  middleOf,
+  moveTo,
+  placeRows,
+  rowOf,
+  rows,
+  shown,
+  take,
+  TOP,
+  WIDE,
+} from "./sidebarRows.ts";
 
 import { loft } from "@loft/client/connection/rpc";
 import { ProjectId } from "@loft/domain/Project";
@@ -118,7 +132,8 @@ it("leaves the first row alone until it is taken away from where it is", async (
   // Where it is counts as pinned for all others.
   await take(app, first);
   moveTo(60, TOP + HIGH + 1);
-  await listIs(atRest);
+  // Without its two threads.
+  await listIs(atRest.toSpliced(2, 2));
   moveTo(60, TOP + HIGH - 1);
   await app.until("it to be pinned", () => shown()[0] === "Pinned" && shown()[1] === first);
   flushSync(() => {
@@ -167,4 +182,33 @@ it("puts a pinned one past those that are seen, and so past one between them tha
   await app.until("the server to be told", () => pinnedNow().length === told + 1);
   expect(pinnedNow().at(-1)).toEqual([pins[2], pins[0], pins[1]]);
   expect(shown().slice(0, 3)).toEqual(["Pinned", "charts", "tides"]);
+});
+
+const flying = () => document.querySelector(".cursor-grabbing")?.querySelectorAll("[data-slides]").length;
+const escape = () => {
+  flushSync(() => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  });
+};
+const movedBy = () => rowOf("charts")?.closest<HTMLElement>("[style*=translate3d]")?.style.transform;
+it("is dragged by its row alone, and is open again wherever that ends", async () => {
+  const pins = ["tides", "charts"].map((name) => ProjectId.make(`project of ${name}`));
+  await ask(loft["projects.pin"]({ projectIds: pins }));
+  app.server.tell("changes.watch", [["projects"]]);
+  await app.until("both pinned", () => shown().slice(0, 4).join() === "Pinned,tides,tides,Fork of tides");
+  const atRest = shown();
+  const alone = atRest.filter((_, index) => index !== 2 && index !== 3);
+
+  await take(app, "tides");
+  expect(flying()).toBe(1);
+  await listIs(alone);
+  // Over the edge of the other one, which gives way by no more than a row.
+  moveTo(60, middleOf(rowOf("charts")) + HIGH / 2 - 2);
+  await app.until("the other to give way", () => movedBy() !== undefined);
+  expect(movedBy()).toBe(`translate3d(0, ${-HIGH}px, 0)`);
+  escape();
+  await listIs(atRest);
+
+  await dragOnto(app, "tides", "charts");
+  await listIs(["Pinned", "charts", "tides", "tides", "Fork of tides", ...atRest.slice(5)]);
 });
