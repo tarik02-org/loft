@@ -32,7 +32,11 @@ Object.assign(Element.prototype, {
     if (this.matches(".dv-render-overlay") && frames.translate?.includes("100% 0") === true) {
       turns.push(frames.translate[0] === "100% 0" ? "tab in" : "tab out");
     }
-    const move = Object.assign(new EventTarget(), { effect: null, cancel: vi.fn<() => void>() });
+    const move = Object.assign(new EventTarget(), {
+      effect: null,
+      cancel: vi.fn<() => void>(),
+      finished: Promise.resolve(),
+    });
     window.setTimeout(() => move.dispatchEvent(new Event("finish")));
     return move;
   },
