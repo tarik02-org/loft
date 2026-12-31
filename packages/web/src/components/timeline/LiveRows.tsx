@@ -12,6 +12,8 @@ import { usePaced } from "@loft/ui/usePaced";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Plural from "@loft/utils/Plural";
+import { Tip } from "@loft/ui/Tip";
+import { useCallAction } from "#/components/timeline/WorkRow.tsx";
 import { useViewHere } from "#/components/view/viewHere.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { RowIcon } from "@loft/ui/RowIcon";
@@ -168,10 +170,13 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
   const { work, thought, groupId, steps, expanded } = row;
   const { toggle } = useContext(TimelineContext).open;
   const count = Plural.count(steps, "step");
-  return (
+  const { button, preview } = useCallAction(
+    !expanded && work.content._tag === "Call" ? work.content.callLink : undefined,
+  );
+  const line = (
     <button
       type="button"
-      className={cn(LIVE_BUTTON, "flex-col")}
+      className={cn(LIVE_BUTTON, "min-w-0 flex-col")}
       aria-expanded={expanded}
       onClick={() => {
         toggle(groupId);
@@ -186,6 +191,14 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
         </span>
       </span>
     </button>
+  );
+  return (
+    <Tip fitRow says={preview}>
+      <div className="flex items-end gap-2">
+        {line}
+        {button}
+      </div>
+    </Tip>
   );
 }
 

@@ -189,7 +189,7 @@ For a tool whose `code` is JavaScript, `scripts` maps its name to a function of 
 
 If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 
-A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab.
+A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab. `CallPreview` is drawn on demand when the pointer rests anywhere on the row.
 
 ## Mentions
 

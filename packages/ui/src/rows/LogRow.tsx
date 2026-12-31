@@ -1,3 +1,4 @@
+import { Tip } from "#/base/Tip.tsx";
 import { Fold } from "#/motion/Fold.tsx";
 import { FoldChevron } from "#/motion/FoldChevron.tsx";
 import { onResize } from "#/page/onResize.ts";
@@ -27,6 +28,7 @@ interface LogLine {
   readonly trailing?: ReactNode;
   /** Keep an action at the end out of the button that unfolds the row. */
   readonly hasAction?: boolean;
+  readonly preview?: ReactNode;
   /** Whether the label may take several lines, instead of being cut. */
   readonly wrapLabel?: boolean;
 }
@@ -41,10 +43,10 @@ interface LineProps extends LogLine {
   readonly button?: Omit<ComponentProps<"div">, "className" | "children"> | undefined;
 }
 
-function Line({ icon, label, beside, trailing, hasAction = false, wrapLabel = false, button }: LineProps) {
+function Line({ icon, label, beside, trailing, preview, hasAction = false, wrapLabel = false, button }: LineProps) {
   const isApart = beside !== undefined || hasAction;
   const ring = button !== undefined && RING;
-  return (
+  const line = (
     <div
       {...(isApart ? {} : button)}
       className={cn(
@@ -73,6 +75,13 @@ function Line({ icon, label, beside, trailing, hasAction = false, wrapLabel = fa
       )}
       {trailing}
     </div>
+  );
+  return preview === undefined ? (
+    line
+  ) : (
+    <Tip fitRow says={preview}>
+      {line}
+    </Tip>
   );
 }
 
