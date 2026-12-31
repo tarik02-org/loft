@@ -6,6 +6,8 @@ import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as Binaries from "./Binaries.ts";
+
 export const PLATFORMS = ["mac", "win"] as const;
 type Platform = (typeof PLATFORMS)[number];
 
@@ -85,7 +87,7 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const folder = path.join(DESKTOP, "release/mac-arm64");
-  const options = { cwd: folder, stdout: "inherit", stderr: "inherit" } as const;
+  const options = { ...Binaries.INHERIT_OUTPUT, cwd: folder };
   const link = path.resolve(folder, "Loft.app", LINK_IN);
   const server = path.resolve(folder, "Loft.app", SERVER_IN);
   yield* hasBrought(`${LINKS}/loft-cli-macos-arm64`, link);
@@ -97,7 +99,7 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   const fs = yield* FileSystem.FileSystem;
   for (const program of [link, server]) {
     if (yield* fs.exists(program)) {
-      const executable = ChildProcess.make("chmod", ["755", program], { stdout: "inherit", stderr: "inherit" });
+      const executable = ChildProcess.make("chmod", ["755", program], Binaries.INHERIT_OUTPUT);
       yield* spawner.spawn(executable).pipe(checked(executable.command), Effect.scoped);
     }
   }
@@ -137,7 +139,7 @@ export const make = Effect.fn("Desktop.make")(function* (platform: Platform, ver
       "never",
       `--config.extraMetadata.version=${version}`,
     ],
-    { stdout: "inherit", stderr: "inherit" },
+    Binaries.INHERIT_OUTPUT,
   );
   yield* spawner.spawn(pack).pipe(checked(pack.command), Effect.scoped);
   yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);

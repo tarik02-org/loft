@@ -10,6 +10,8 @@ import * as Zip from "effect/encoding/Zip";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+export const INHERIT_OUTPUT = { stdout: "inherit", stderr: "inherit" } as const;
+
 /** The terms of Loft, and of what others wrote in it. */
 const TERMS = ["LICENSE", "THIRD_PARTY_NOTICES.md"];
 
@@ -95,7 +97,6 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
   const path = yield* Path.Path;
   yield* fs.makeDirectory(out, { recursive: true });
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const options = { stdout: "inherit", stderr: "inherit" } as const;
   const binaries = path.join(dist, "binaries");
   for (const name of (yield* fs.readDirectory(binaries)).toSorted()) {
     const file = path.join(out, yield* Effect.fromNullishOr(ARCHIVES[name]));
@@ -118,11 +119,11 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
         yield* fs.chmod(path.join(folder, "loft"), 0o755);
         if (name.includes("darwin")) {
           // With no certificate, as the desktop app: Macs with Apple's chips start nothing without a signature.
-          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], options);
+          const sign = ChildProcess.make("rcodesign", ["sign", path.join(folder, "loft")], INHERIT_OUTPUT);
           yield* spawner.spawn(sign).pipe(checked(sign.command), Effect.scoped);
         }
         yield* Effect.forEach(TERMS, (terms) => fs.copyFile(path.join(dist, "loft", terms), path.join(folder, terms)));
-        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], options);
+        const tar = ChildProcess.make("tar", ["-czf", file, "-C", folder, "loft", ...TERMS], INHERIT_OUTPUT);
         yield* spawner.spawn(tar).pipe(checked(tar.command), Effect.scoped);
       }),
     );
