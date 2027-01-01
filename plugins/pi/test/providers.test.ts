@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import { Models } from "../src/server/models/Models.ts";
+import { Models, OnHeaders } from "../src/server/models/Models.ts";
 import { ModelsLive } from "../src/server/models/ModelsLive.ts";
 import { makePiEngine } from "../src/server/plugin.ts";
 import { storagesTest } from "../src/server/storage/StoragesTest.ts";
@@ -451,7 +451,7 @@ it.live("runs a message queued while an earlier turn failed with a stream discon
 );
 
 it.live.each<readonly [number, string]>([
-  [503, "transient"],
+  [401, "auth"],
   [429, "rate_limit"],
   [529, "overloaded"],
 ])("leaves retries to Loft: %i %s", ([status, failureKind]) =>
@@ -462,6 +462,34 @@ it.live.each<readonly [number, string]>([
     yield* say("hello");
     expect(apis.asked).toHaveLength(1);
     expect(last()).toMatchObject({ failureKind, isUnable: true });
+  }),
+);
+
+const TIMEOUT = {
+  status: 503,
+  body: JsonText.of({
+    error: {
+      message:
+        "auth_unavailable: no auth available (last upstream error: upstream connect error or disconnect/reset before headers. reset reason: connection timeout)",
+      type: "server_error",
+      code: "internal_server_error",
+    },
+  }),
+};
+
+it.live("asks again before Pi records a gateway timeout, even after Continue", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { kept, last, say } = yield* talk("openai-responses", { managesRetries: true, options: { retries: 5 } });
+    apis.failing.push(TIMEOUT, TIMEOUT, TIMEOUT);
+    yield* say("hello");
+    expect(apis.asked).toHaveLength(3);
+    expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
+
+    apis.failing.push(TIMEOUT, TIMEOUT);
+    yield* say("continue");
+    expect(apis.asked).toHaveLength(6);
+    expect(kept.items()).toMatchObject([{ error: expect.stringContaining("auth_unavailable") }, { error: null }]);
   }),
 );
 
@@ -484,5 +512,22 @@ it.live("recognizes an interrupted HTTP 200 response as transient", () =>
     apis.failing.push({ status: 200, body: "data: [DONE]\n\n", headers: { "content-type": "text/event-stream" } });
     yield* say("hello");
     expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
+  }),
+);
+
+it.live("stops a managed retry without reporting the refused attempt", () =>
+  Effect.gen(function* () {
+    const received = yield* Deferred.make<void>();
+    const { apis, talk } = yield* begun().pipe(
+      Effect.provideService(OnHeaders, () => Deferred.doneUnsafe(received, Effect.void)),
+    );
+    const { session, submit, kept } = yield* talk("openai-responses", { managesRetries: true });
+    apis.failing.push(TIMEOUT);
+    yield* submit("hello");
+    yield* Deferred.await(received);
+    yield* session.stop;
+    yield* session.settled;
+    expect(apis.asked).toHaveLength(1);
+    expect(kept.events.filter((event) => event._tag === "Ended")).toMatchObject([{ state: "stopped" }]);
   }),
 );

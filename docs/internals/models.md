@@ -37,7 +37,7 @@ The server enforces this for people, automations, subagents and plugins alike: `
 
 ## When a provider can't
 
-The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. The server handles retries for Pi in a thread, not for separate questions.
+The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. For Pi threads, the provider binding instead retries a transient refusal before the first stream event reaches Pi, after 1 and 2 seconds. It skips retries if the provider asks for more than a second or forbids a retry. The SDK and Pi retry loops are off. `retriesHandled` leaves only failover to the server, including for interrupted streams.
 
 `ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, except for issues restored from pending failovers.
 

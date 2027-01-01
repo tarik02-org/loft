@@ -97,7 +97,9 @@ export interface Counting {
   /** What summaries took since this was asked last. */
   readonly summed: () => Used | undefined;
   /** What an error tells of the provider. */
-  readonly failing?: (error: string) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter">;
+  readonly failing?: (
+    error: string,
+  ) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter" | "retriesHandled">;
 }
 
 /** One of Pi's entries as Loft is told of it; nothing for those only Pi needs, such as changes of the prompt. */

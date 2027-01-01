@@ -539,6 +539,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   toolCalls: Schema.Array(ToolCall),
   error: Schema.NullOr(Schema.String),
   ...failing,
+  /** The harness already applied the retry policy to this request. Only failover remains. */
+  retriesHandled: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
   /** The agent was stopped while it wrote this. */

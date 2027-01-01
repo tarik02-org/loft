@@ -1,4 +1,12 @@
-import type { AssistantMessage, Context as Asked, Message, SimpleStreamOptions } from "@earendil-works/pi-ai";
+import type {
+  AssistantMessage,
+  AssistantMessageEvent,
+  Context as Asked,
+  Message,
+  SimpleStreamOptions,
+} from "@earendil-works/pi-ai";
+import { lazyStream } from "@earendil-works/pi-ai/api/lazy";
+import type { Provider } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
 import type { Conversation, Harness } from "@earendil-works/pi-durable";
 import { imageLimits } from "@earendil-works/pi-durable/tools";
@@ -10,6 +18,7 @@ import { EngineFailed } from "@loft/engine/Engine";
 import type { Aside, SessionSettings } from "@loft/engine/Engine";
 import * as ErrorText from "@loft/utils/ErrorText";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
 import { usedBy, rateFor } from "./events.ts";
@@ -65,6 +74,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   const models = createModels();
   let model: ReturnType<typeof models.getModel>;
   let options: PiOptions = {};
+  let managesRetries = false;
   let retention: Retention | undefined;
   /** The same for what is asked on the side, which is no step of Pi and holds up no rest. */
   const aside = createModels();
@@ -82,6 +92,54 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   const priced = new Map<ModelId, Rate>();
   /** How the last request was answered. It is still the last one when Pi writes down that it failed. */
   let answered: Answered | undefined;
+
+  // Pi records even unsuccessful attempts. Give it only the first stream that starts, or the final refusal.
+  const retrying = (provider: Provider): Provider => ({
+    ...provider,
+    streamSimple: (of, context, asking) => {
+      const signal = asking?.signal;
+      const ask = () => provider.streamSimple(of, context, asking);
+      const request = Effect.gen(function* () {
+        for (const delay of [1000, 2000]) {
+          const first = yield* Deferred.make<AssistantMessageEvent>();
+          const stream = lazyStream(
+            of,
+            () => Promise.resolve(ask()),
+            {
+              onEvent: (event) => {
+                if (!Deferred.isDoneUnsafe(first)) {
+                  Deferred.doneUnsafe(first, Effect.succeed(event));
+                }
+              },
+            },
+            signal,
+          );
+          const event = yield* Deferred.await(first);
+          if (
+            event.type !== "error" ||
+            event.reason !== "error" ||
+            event.error.content.length > 0 ||
+            !event.error.errorMessage
+          ) {
+            return stream;
+          }
+
+          const failure = failureOf(event.error.errorMessage, answered);
+          if (
+            failure.failureKind !== "transient" ||
+            (failure.retryAfter ?? 0) > 1000 ||
+            answered?.headers["x-should-retry"] === "false"
+          ) {
+            return stream;
+          }
+          yield* Effect.sleep(delay);
+        }
+        return ask();
+      });
+      return lazyStream(of, () => runPromise(request, signal === undefined ? {} : { signal }), undefined, signal);
+    },
+  });
+
   /** What summaries took that nobody was told of yet. If the server stops before it is, that is not counted. */
   let summed: Record<string, Usage> = {};
   const pricing = (id: ModelId) => priced.get(id);
@@ -138,7 +196,10 @@ export const makeModelBinding = Effect.fnUntraced(function* (
     settings: () => harnessSettings(options, retention),
     counting: {
       pricing,
-      failing: (error) => failureOf(error, answered),
+      failing: (error) => ({
+        ...failureOf(error, answered),
+        ...(managesRetries ? { retriesHandled: true as const } : {}),
+      }),
       summed: () => {
         const used = summed;
         summed = {};
@@ -216,7 +277,8 @@ export const makeModelBinding = Effect.fnUntraced(function* (
       const { model: chosen, effort, maxSteps, instructions } = settings;
       const chosenOptions = yield* readPiOptions(settings.options);
       // When Loft manages recovery, even the last provider in the chain gets its retries from Loft alone.
-      options = settings.managesRetries ? { ...chosenOptions, retries: 0 } : chosenOptions;
+      managesRetries = settings.managesRetries === true;
+      options = managesRetries ? { ...chosenOptions, retries: 0 } : chosenOptions;
       const { window, compaction } = compactionOf(settings, options);
       const found = yield* source.get({
         chosen,
@@ -234,7 +296,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
         models.deleteProvider(provider);
       } else {
         aside.setProvider(found.provider);
-        models.setProvider(steps.asking(found.provider));
+        models.setProvider(steps.asking(managesRetries ? retrying(found.provider) : found.provider));
       }
       const rate = rateFor(chosen.price, settings.speed);
       if (rate === undefined) {
