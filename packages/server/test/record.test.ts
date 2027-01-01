@@ -196,10 +196,10 @@ it("goes by what a model takes in: more for a larger one, and never more than ha
 
 it("fits multibyte Cyrillic records inside a strict UTF-8 byte budget while keeping the tail and file pointer", () => {
   const items = conversation(
-    user("Початок роботи над посилками"),
-    ...Array.from({ length: 20 }, (_, index) => answer(`крок-${index} ${"посилка-".repeat(250)}`)),
-    user("останній-запит-поштомат-59157"),
-    answer("остання-відповідь-автоматизації"),
+    user("Початок роботи над таблицею припливів"),
+    ...Array.from({ length: 20 }, (_, index) => answer(`крок-${index} ${"приплив-".repeat(250)}`)),
+    user("останній-запит-маяк-42"),
+    answer("остання-відповідь-гавані"),
   );
   const keptAt = "The full handover record (80 KB) is in /workspace/handoff/t1.md at `workspace`.";
   const fitted = fitRecordInBytes(
@@ -211,8 +211,8 @@ it("fits multibyte Cyrillic records inside a strict UTF-8 byte budget while keep
   expect(utf8Bytes(fitted?.text ?? "")).toBeLessThanOrEqual(8192);
   expect(fitted?.text).toMatch(/^<record>.*<\/record>$/s);
   expect(fitted?.text).toContain("/workspace/handoff/t1.md");
-  expect(fitted?.text).toContain("останній-запит-поштомат-59157");
-  expect(fitted?.text).toContain("остання-відповідь-автоматизації");
+  expect(fitted?.text).toContain("останній-запит-маяк-42");
+  expect(fitted?.text).toContain("остання-відповідь-гавані");
 });
 
 it("shortens non-record handover text from the middle within UTF-8 bytes without cutting the end", () => {

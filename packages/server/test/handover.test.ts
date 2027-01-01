@@ -610,16 +610,16 @@ layer(
   it.effect("writes a large handover record to workspace and keeps the recent tail and waking message inline", () =>
     onServer(
       Effect.gen(function* () {
-        const { id, projectId } = yield* begin(SIMPLE, "Початок розмови про доставку посилок");
+        const { id, projectId } = yield* begin(SIMPLE, "Початок розмови про припливи в гавані");
         // Multibyte Cyrillic pushes UTF-8 bytes well past the inline cap even when character count looks moderate.
-        const middle = `середина-історії-${"посилка-в-дорозі-".repeat(250)}`;
+        const middle = `середина-історії-${"приплив-у-гавані-".repeat(250)}`;
         for (let step = 1; step <= 4; step += 1) {
           yield* ask(id, `крок-${step}: ${middle}`);
         }
-        const tail = "останній-статус-поштомат-59157";
+        const tail = "останній-запис-маяка-42";
         yield* ask(id, tail);
         yield* change(id, OTHER);
-        const waking = "перевір-посилки-зараз-автоматизація";
+        const waking = "перевір-рівень-води-зараз";
         const answer = yield* ask(id, waking);
         const inline = (yield* beginning(id)) ?? "";
         const filePath = `/workspace/handoff/${id}.md`;
@@ -630,7 +630,7 @@ layer(
         expect(inline).toContain(filePath);
         expect(inline).toContain(tail);
         expect(answer).toContain(waking);
-        expect(saved).toContain("Початок розмови про доставку посилок");
+        expect(saved).toContain("Початок розмови про припливи в гавані");
         expect(saved).toContain("крок-1:");
         expect(saved).toContain("крок-4:");
         expect(saved).toContain(tail);
