@@ -44,7 +44,7 @@ export function Agents({ part, models, providers }: AgentsProps) {
   const {
     local,
     modelSources: aboveWork,
-    locked,
+    lockedModels,
     settings: value,
     there: settings,
     inherited,
@@ -178,10 +178,10 @@ export function Agents({ part, models, providers }: AgentsProps) {
             }
           >
             <div className={cn("flex flex-wrap items-center gap-1.5 pt-1.5", which !== ANY_MODEL && "ps-8")}>
-              {fromAbove?.map(({ source, value }) => (
+              {fromAbove?.map(({ source, value: work }) => (
                 <Fragment key={`${source.kind}:${source.id}`}>
                   {source.kind === "preset" && <SectionSource title={title} from={source} />}
-                  {settingsInWords(value).map((words) => (
+                  {settingsInWords(work).map((words) => (
                     <span key={words} className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                       {words} from {sourceName(source)}
                     </span>
@@ -229,7 +229,7 @@ export function Agents({ part, models, providers }: AgentsProps) {
             models={models}
             engine={engineOf(changing)}
             value={ownWork[changing] ?? {}}
-            enforced={locked.modelSettings?.[changing]}
+            enforced={lockedModels.get(changing)}
             onSave={(next) => {
               onWork(withSaid(ownWork, { [changing]: next }));
             }}

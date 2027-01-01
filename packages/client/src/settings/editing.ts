@@ -7,6 +7,7 @@ import { changedBy, changeOf, changedModel, changeOfModel } from "@loft/domain/S
 /** A preset can decide one field without replacing what another says of the same family. */
 function workByModel(layers: Settings.Resolved["modelSettings"]) {
   const sources = new Map<Which, Settings.Said<ModelSettings>[]>();
+  const locked = new Map<Which, ModelSettings>();
   const closer = new Map<Which, ModelSettings>();
 
   for (const { source, value } of layers.toReversed()) {
@@ -20,31 +21,27 @@ function workByModel(layers: Settings.Resolved["modelSettings"]) {
       const entries = sources.get(which) ?? [];
       entries.push({ source, value: visible });
       sources.set(which, entries);
-      closer.set(which, changedModel(taken, visible));
+      const combined = changedModel(taken, visible);
+      closer.set(which, combined);
+      if (source.enforced) {
+        locked.set(which, combined);
+      }
     }
   }
 
-  return sources;
+  return { modelSources: sources, lockedModels: locked };
 }
 
 /** Edits exclude enforced choices on both sides of a patch. The stored values still count as local. */
 export function editing(stored: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
   const inherited = resolve(layers);
-  let locked: Settings.Settings = {};
-  for (const { source, settings } of layers) {
-    if (source.enforced) {
-      const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...choices } = settings;
-      locked = changedBy(locked, choices);
+  const masks = layers.flatMap(({ source, settings }) => {
+    if (!source.enforced) {
+      return [];
     }
-  }
-  const mask = changeOf(locked, {});
-  const editable = (values: Settings.GlobalSettings) => changedBy(values, mask);
-  return {
-    stored,
-    inherited,
-    locked,
-    kept: editable(stored),
-    editable,
-    modelSources: workByModel(inherited.modelSettings),
-  };
+    const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...choices } = settings;
+    return [changeOf(choices, {})];
+  });
+  const editable = (values: Settings.GlobalSettings) => masks.reduce<Settings.GlobalSettings>(changedBy, values);
+  return { inherited, kept: editable(stored), editable, ...workByModel(inherited.modelSettings) };
 }

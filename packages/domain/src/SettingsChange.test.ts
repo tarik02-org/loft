@@ -190,8 +190,8 @@ it("changes and resets whole picker choices even across concurrent edits", () =>
     handoverOptions: { short: { count: 4 } },
     settleDoneAfterHours: 0,
   } as const;
-  const patch = decodeChange(encodeChange(changeOf(shown, wanted)));
-  expect(changedBy(concurrent, patch)).toEqual({ ...wanted, isQuiet: true });
+  const choices = decodeChange(encodeChange(changeOf(shown, wanted)));
+  expect(changedBy(concurrent, choices)).toEqual({ ...wanted, isQuiet: true });
   expect(changedBy(shown, { model: null, handover: null, settleWhenDone: null })).toEqual({});
   expect(changedBy(shown, changeOf({ model, handover: "record", settleWhenDone: false }, {}))).toEqual({});
 });

@@ -56,7 +56,7 @@ function Skills() {
     const levels = levelsOf(lists, instance ?? { ref, usual: null, zones: ALL_ZONES });
     const say = (level: Level | undefined) => change(changedBy(settings, { equipment: { [ref]: level ?? null } }));
     const { onReset } = fromOrReset(local.equipment?.[ref], levels.source, () => say(undefined));
-    return { ...row, ...levels, ref, name: nameOfRow(row), say, onReset };
+    return Object.assign({}, row, levels, { ref, name: nameOfRow(row), say, onReset });
   });
 
   /** What settings say of a row, and of what goes with it, each with what it is said of. */

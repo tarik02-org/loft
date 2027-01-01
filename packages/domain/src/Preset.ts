@@ -17,13 +17,16 @@ export const UpdatePreset = Schema.Struct({
 export type UpdatePreset = typeof UpdatePreset.Type;
 
 const complete = Schema.makeFilter<SettingsChange>((change) => {
-  if ((change.effort != null || change.speed != null) && typeof change.model !== "string") {
+  if ((typeof change.effort === "string" || typeof change.speed === "string") && typeof change.model !== "string") {
     return "Choose a model with its effort and speed";
   }
-  if (Object.keys(change.handoverOptions ?? {}).some((way) => way !== change.handover)) {
+  if (
+    change.handoverOptions &&
+    (typeof change.handover !== "string" || Object.keys(change.handoverOptions).some((way) => way !== change.handover))
+  ) {
     return "Choose the handoff with its options";
   }
-  return change.settleDoneAfterHours == null || change.settleWhenDone === true || "Choose when to settle";
+  return typeof change.settleDoneAfterHours !== "number" || change.settleWhenDone === true || "Choose when to settle";
 });
 
 export const PresetChange = SettingsChange.check(complete);

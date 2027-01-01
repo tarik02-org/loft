@@ -9,6 +9,7 @@ import { layersOf, resolve } from "./Settings.ts";
 import { ZoneId } from "./Zone.ts";
 
 const decode = Schema.decodeUnknownOption(SavePreset);
+const decodeChange = Schema.decodeUnknownOption(PresetChange);
 const zone = { id: ZoneId.make("zone"), name: "Work", settings: { isQuiet: false } };
 const root = { id: ProjectId.make("root"), name: "Site", settings: { eventWakesPerHour: 24 } };
 const leaf = { id: ProjectId.make("leaf"), name: "API", settings: { plugins: { notes: true, mail: true } } };
@@ -160,6 +161,6 @@ it("does not accept preset options without their picker choice", () => {
     { settleDoneAfterHours: 1 },
   ]) {
     expect(decode({ ...preset("P", 1, [], {}), settings })._tag).toBe("None");
-    expect(Schema.decodeUnknownOption(PresetChange)(settings)._tag).toBe("None");
+    expect(decodeChange(settings)._tag).toBe("None");
   }
 });
