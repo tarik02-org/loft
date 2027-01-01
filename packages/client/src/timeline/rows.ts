@@ -593,7 +593,7 @@ function bodyRows(
   if (live) {
     rows.unshift({ kind: "working", id: RowId.working(turn.first), since: turn.at, groupId: id, ...header, place });
   } else {
-    const changes = hasFiles ? changedFiles(turn.entries, turn.files) : undefined;
+    const changes = hasFiles ? changedFiles(turn.entries, turn.files, turn.compared) : undefined;
     const files = changes === undefined ? [] : [...changes.saved, ...changes.edited.map(({ file }) => file)];
     const nothing = files.length === 0 && (holds.length === 0 || (!isWhole && holds.length === off.size));
     if (nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {

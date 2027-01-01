@@ -83,6 +83,7 @@ export type Entry =
 /** A turn of the thread as it is drawn. */
 export interface Shown {
   readonly files: Thread.Turn["files"];
+  readonly compared: Thread.Turn["compared"];
   /** The position of its first item, which is known also while that is not loaded. */
   readonly first: number;
   readonly at: number;

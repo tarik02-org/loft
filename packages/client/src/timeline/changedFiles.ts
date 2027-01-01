@@ -1,6 +1,6 @@
 import { editLinesOf } from "@loft/domain/Thread";
 import * as PosixPath from "@loft/utils/PosixPath";
-import type { ToolCall, TurnFile } from "@loft/domain/Thread";
+import type { ComparedFolder, ToolCall, TurnFile } from "@loft/domain/Thread";
 
 import type { Call } from "#/timeline/callTexts.ts";
 import type { Entry } from "#/timeline/entry.ts";
@@ -24,15 +24,13 @@ function countIn(content: Call): Counted {
 }
 
 /** One file may be named relative to the main folder, or by its absolute path. */
-export function changedFiles(entries: ReadonlyArray<Entry>, saved: ReadonlyArray<TurnFile> = []) {
-  const primary = saved.find((file) => file.environment !== undefined)?.environment;
-  const folders = new Map(saved.flatMap(({ folder, at }) => (folder === undefined ? [] : [[at, folder] as const])));
-  const keyOf = (path: string, at: string | undefined) => {
-    const folder = folders.get(at);
-    const full = folder === undefined ? path.replace(/^(?:\.\/)+/, "") : PosixPath.resolve(folder, "", path);
-    return JSON.stringify([at, full]);
-  };
-  const recorded = new Set(saved.map(({ path, at }) => keyOf(path, at)));
+export function changedFiles(
+  entries: ReadonlyArray<Entry>,
+  saved: ReadonlyArray<TurnFile> = [],
+  compared: ReadonlyArray<ComparedFolder> = [],
+) {
+  const primary = compared.find((folder) => folder.isPrimary)?.environment;
+  const recorded = new Set(saved.map(({ path, at }) => JSON.stringify([at, path])));
   const files = new Map<
     string,
     { file: ChangedFile; calls: Array<{ readonly item: Work["item"]; readonly content: Call }> }
@@ -48,8 +46,11 @@ export function changedFiles(entries: ReadonlyArray<Entry>, saved: ReadonlyArray
       continue;
     }
     const at = typeof given["at"] === "string" && given["at"] !== primary ? given["at"] : undefined;
-    const key = keyOf(path, at);
-    if (recorded.has(key)) {
+    const roots = compared.filter((one) => one.environment === (at ?? primary));
+    const main = roots.find((one) => one.isMain);
+    const full = main === undefined || path.startsWith("~/") ? path : PosixPath.resolve(main.path, "", path);
+    const key = JSON.stringify([at, path.replace(/^(?:\.\/)+/, "")]);
+    if (recorded.has(key) || roots.some((one) => PosixPath.isWithin(full, one.path))) {
       continue;
     }
     const before = files.get(key);

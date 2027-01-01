@@ -34,7 +34,7 @@ function editsOf(threadId: ThreadId, turn: Turn) {
   const turns = [turn];
   const around = surroundings({ turns, live: { partial: null, tools: [] }, children: [], requests: [] });
   const { entries } = shownTurn(turn, around(turn), undefined, callIn(turns));
-  const { edited } = changedFiles(entries, turn.files);
+  const { edited } = changedFiles(entries, turn.files, turn.compared);
 
   return Effect.forEach(
     edited,
