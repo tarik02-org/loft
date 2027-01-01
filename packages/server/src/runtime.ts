@@ -69,7 +69,7 @@ import type { NotificationOptions } from "./notifications/NotificationsLive.ts";
 import { ProfilesLive } from "./profiles/ProfilesLive.ts";
 import { HarnessesLive } from "./providers/HarnessesLive.ts";
 import { RepositoryProgramsLive } from "./providers/RepositoryProgramsLive.ts";
-import { ProviderHealth } from "./providers/ProviderHealth.ts";
+import { ProviderHealthLive } from "./providers/ProviderHealthLive.ts";
 import { ProvidersLive } from "./providers/ProvidersLive.ts";
 import { HeardAnswersLive } from "./access/HeardAnswersLive.ts";
 import { LeaveNotesLive } from "./access/LeaveNotesLive.ts";
@@ -255,7 +255,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
         Layer.mergeAll(ThreadsLive, ForwardsLive),
         Layer.provideMerge(
           Layer.mergeAll(ProfilesLive, ReferencesLive, ContextsLive, GivenCredentialsLive),
-          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ProviderHealth.live),
+          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ProviderHealthLive),
         ),
       ),
     ),

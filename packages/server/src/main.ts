@@ -23,11 +23,10 @@ import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as NodeCertificates from "./adapters/NodeCertificates.ts";
-import * as NodeClusterIngress from "./adapters/NodeClusterIngress.ts";
-import * as NodeOwnerFence from "./adapters/NodeOwnerFence.ts";
 import * as NodeRsaKeys from "./adapters/NodeRsaKeys.ts";
 import * as NodeSharedPort from "./adapters/NodeSharedPort.ts";
 import { AuthLive } from "./auth/AuthLive.ts";
+import * as Ingress from "./cluster/ingress.ts";
 import * as Ownership from "./cluster/Ownership.ts";
 import { DatabaseLive } from "./database/Database.ts";
 import { served } from "./http/serving.ts";
@@ -66,6 +65,8 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
     Runtime.defaultTeardown(exit, onExit);
   }
 };
+
+const occupied = Schema.is(Schema.Struct({ code: Schema.Literal("EADDRINUSE") }));
 
 class InvalidCluster extends Schema.TaggedError<InvalidCluster>()("InvalidCluster", { message: Schema.String }) {}
 
@@ -185,18 +186,22 @@ Effect.gen(function* () {
   const path = `\0loft-${yield* (yield* SecureRandom.SecureRandom).uuidV4()}`;
 
   const active = Effect.gen(function* () {
-    yield* NodeOwnerFence.acquire(fence).pipe(
-      Effect.retry({ while: (error) => error.code === "EADDRINUSE", schedule: Schedule.spaced("250 millis") }),
-    );
+    yield* Ingress.fence(fence);
     yield* serve({ path, exclusive: true });
     return yield* Effect.interrupt;
-  }).pipe(Effect.scoped);
+  }).pipe(
+    Effect.scoped,
+    Effect.retry({
+      while: (error) => error._tag === "SocketServerError" && occupied(error.reason.cause),
+      schedule: Schedule.spaced("250 millis"),
+    }),
+  );
 
   const start = yield* Effect.context<Effect.Services<typeof active>>();
   return yield* Ownership.run(
     runner.value,
     Effect.provideContext(active, start),
-    (resolve) => NodeClusterIngress.listen(host, port, resolve).pipe(Effect.andThen(Effect.never), Effect.scoped),
+    (resolve) => Ingress.listen(host, port, resolve).pipe(Effect.andThen(Effect.never), Effect.scoped),
     path,
   ).pipe(Effect.provide(PgClient.layer(postgresOptions(url))));
 }).pipe(

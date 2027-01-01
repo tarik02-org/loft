@@ -96,7 +96,7 @@ If the connection breaks before "accepted", the app sends the message again, and
 
 ## One runtime on two processes
 
-In [cluster mode](../server/configuration.md#two-server-processes-on-linux), `Ownership.ts` registers a singleton and an entity on one Effect Cluster shard. PostgreSQL holds the runner registry and shard locks. For each new TCP connection, either process asks the entity for the singleton's socket. The answer is transient. `NodeClusterIngress` pipes bytes, including TLS and upgrades, without parsing, authorizing or retrying requests. `NodeSharedPort` and the usual guards on the owner still decide who can do what.
+In [cluster mode](../server/configuration.md#two-server-processes-on-linux), `Ownership.ts` registers a singleton and an entity on one Effect Cluster shard. PostgreSQL holds the runner registry and shard locks. For each new TCP connection, either process asks the entity for the singleton's socket. The answer is transient. `cluster/ingress.ts` pipes bytes, including TLS and upgrades, without parsing, authorizing or retrying requests. `NodeSharedPort` and the usual guards on the owner still decide who can do what.
 
 Only the singleton builds `ServicesLive`. A thread's live text, Stop and Continue, tool calls, environment connections, pending answers, provider probes, schedules, notification senders and plugin listeners therefore meet in the same process, whichever port they used. PostgreSQL and the data folder keep their usual jobs; there is no second durable RPC queue. [Provider failures](models.md) follow the runtime in the data folder.
 
