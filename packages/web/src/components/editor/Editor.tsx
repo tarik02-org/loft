@@ -92,7 +92,7 @@ export interface EditorHandle {
   readonly takeHint: () => void;
 }
 
-function MentionView({ node, selected }: NodeViewProps) {
+function MentionView({ editor, node, selected }: NodeViewProps) {
   const looks = useContext(AttachedLooksContext);
   const mention = mentionIn(node.attrs);
   if (mention === undefined) {
@@ -115,6 +115,12 @@ function MentionView({ node, selected }: NodeViewProps) {
         <PreviewPicture
           name={look.name}
           url={look.preview}
+          onPreview={() => {
+            // Make the field, not the chip, the place the dialog returns focus to.
+            if (!bringsKeyboard()) {
+              editor.view.focus();
+            }
+          }}
           className={mentionChip(cn("hover:bg-foreground/[0.14]", ring))}
         >
           <MentionLabel mention={mention} />

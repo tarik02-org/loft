@@ -9,9 +9,10 @@ interface PreviewPictureProps {
   readonly url: string;
   readonly className: string;
   readonly children: ReactNode;
+  readonly onPreview?: () => void;
 }
 
-export function PreviewPicture({ name, url, className, children }: PreviewPictureProps) {
+export function PreviewPicture({ name, url, className, children, onPreview }: PreviewPictureProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -24,7 +25,10 @@ export function PreviewPicture({ name, url, className, children }: PreviewPictur
           "cursor-zoom-in focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           className,
         )}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          onPreview?.();
+          setOpen(true);
+        }}
       >
         {children}
       </button>

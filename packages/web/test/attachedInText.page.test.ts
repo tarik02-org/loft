@@ -163,12 +163,18 @@ it("shows the same picture from the text and the tile without changing the messa
 
   for (const selector of ["[contenteditable=true]", "[aria-label=Attached]"]) {
     const image = shown(allHere(`main ${selector} img`)[0]);
-    act(() => image.click());
+    act(() => {
+      image.closest("button")?.focus();
+      image.click();
+    });
     await app.until("the picture", () => allHere('[role=dialog] img[alt="shot.png"]').length === 1);
     expect(allHere("[role=dialog] img")[0]?.getAttribute("src")).toBe(image.getAttribute("src"));
     act(() => shown(allHere("[role=dialog] button[aria-label=Close]")[0]).click());
     await app.until("back at the field", () => allHere("[role=dialog]").length === 0);
     expect(editor()?.getJSON()).toEqual(draft);
+    if (field()?.contains(image)) {
+      expect(document.activeElement === field()).toBe(true);
+    }
   }
 
   await app.press("Remove shot.png");
