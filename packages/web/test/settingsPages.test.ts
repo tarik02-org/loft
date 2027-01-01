@@ -270,7 +270,7 @@ it("lists the settings in groups, in the order that was agreed", () => {
   expect(settings.all.groups.map(({ title, pages }) => [title, pages.map((page) => page.title)])).toEqual([
     ["App", ["General", "Appearance", "Thread view", "Panels", "Shortcuts", "Notifications"]],
     ["Agents", ["Models", "Skills"]],
-    ["Access", ["Zones", "Permissions", "Keychain", "Portal"]],
+    ["Access", ["Zones", "Presets", "Permissions", "Keychain", "Portal"]],
     ["Plugins", ["All plugins", "Bitwarden"]],
     ["Loft", ["Storage", "Sign-in", "Updates", "Diagnostics", "Licenses"]],
   ]);

@@ -217,6 +217,7 @@
     "./queries/models": "./src/queries/models.ts",
     "./queries/notifications": "./src/queries/notifications.ts",
     "./queries/policies": "./src/queries/policies.ts",
+    "./queries/presets": "./src/queries/presets.ts",
     "./queries/projects": "./src/queries/projects.ts",
     "./queries/requests": "./src/queries/requests.ts",
     "./queries/search": "./src/queries/search.ts",

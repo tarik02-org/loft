@@ -27,6 +27,7 @@ import { notificationsPage } from "#/components/settings/Notifications.tsx";
 import { panelsPage } from "#/components/settings/Panels.tsx";
 import { permissionsPage } from "#/components/settings/Permissions.tsx";
 import { zonesPage } from "#/components/settings/Places.tsx";
+import { presetsPage } from "#/components/settings/Presets.tsx";
 import { pluginsPage } from "#/components/settings/Plugins.tsx";
 import { PluginPage } from "#/components/settings/plugins/PluginPage.tsx";
 import { ADDRESSES, addressesOf, addressPart, iconOf } from "#/components/settings/plugins/ofPlugin.ts";
@@ -120,7 +121,7 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
       alone(skillsPage),
     ],
   },
-  { title: "Access", of: "access", pages: [zonesPage, permissionsPage, keychainPage].map(alone) },
+  { title: "Access", of: "access", pages: [zonesPage, presetsPage, permissionsPage, keychainPage].map(alone) },
   PLUGINS,
   {
     title: "Loft",

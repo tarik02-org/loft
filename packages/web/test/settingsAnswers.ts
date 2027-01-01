@@ -126,6 +126,16 @@ export const known = [
     limits: [{ models: "Gemini", most: { effort: "low" } }],
   }),
   answered("policies.list", KEYS.policies, []),
+  answered("presets.list", KEYS.presets, [
+    {
+      id: "shipping",
+      name: "Shipping",
+      mode: "enforced",
+      priority: 1,
+      settings: { isQuiet: true },
+      holds: [{ _tag: "Zone", zoneId: "zone" }],
+    },
+  ]),
   answered("levels.list", KEYS.levels, []),
   answered("providers.list", KEYS.providers, [
     {

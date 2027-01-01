@@ -1,0 +1,175 @@
+import { openApp } from "./app.ts";
+import { coding } from "./runningPlugin.ts";
+
+import { PresetId } from "@loft/domain/Preset";
+import type { Preset } from "@loft/domain/Preset";
+import { changedBy } from "@loft/domain/SettingsChange";
+import { ZoneId } from "@loft/domain/Zone";
+import type { Zone } from "@loft/domain/Zone";
+import { flushSync } from "react-dom";
+import { expect, it } from "vite-plus/test";
+
+const work = ZoneId.make("work");
+let zone: Zone = { id: work, name: "Work", isUsual: false, settings: {} };
+const original: Preset = {
+  id: PresetId.make("shipping"),
+  name: "Shipping",
+  mode: "default",
+  priority: 2,
+  holds: [{ _tag: "Zone", zoneId: work }],
+  settings: { isQuiet: true, pluginOptions: { "offline/option": "keep" }, plugins: { coding: false } },
+};
+let presets: ReadonlyArray<Preset> = [
+  original,
+  { ...original, id: PresetId.make("test"), name: "Test", priority: 3, settings: { notifications: { names: false } } },
+];
+
+const app = await openApp(["Tides"], (server) => {
+  server.answer("handover.ways", () => []);
+  server.answer("providers.imageModels", () => []);
+  server.answer("plugins.watch", () => [[{ ...coding, isByPlace: true, approver: "Small model" }]]);
+  server.answer("zones.list", () => [
+    { id: ZoneId.make("personal"), name: "Personal", isUsual: true, settings: {} },
+    zone,
+  ]);
+  server.answer("zones.update", ({ settings = {} }) => {
+    zone = { ...zone, settings: changedBy(zone.settings, settings) };
+    return zone;
+  });
+  server.answer("notifications.devices", () => []);
+  server.answer("notifications.key", () => "key");
+  server.answer("notifications.channels", () => []);
+  server.answer("presets.list", () => presets.toSorted((one, other) => other.priority - one.priority));
+  server.answer("presets.create", ({ newId, ...wanted }) => {
+    const made = { id: PresetId.make(newId ?? "new"), ...wanted };
+    presets = [...presets, made];
+    return made;
+  });
+  server.answer("presets.update", ({ presetId, ...wanted }) => {
+    const changed = { id: presetId, ...wanted };
+    presets = presets.map((one) => (one.id === presetId ? changed : one));
+    return changed;
+  });
+  server.answer("presets.remove", ({ presetId }) => {
+    presets = presets.filter((one) => one.id !== presetId);
+  });
+});
+
+const pick = async (name: string) => {
+  const option = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent === name);
+  await app.until(name, () => option() !== undefined);
+  flushSync(() => {
+    option()?.click();
+  });
+};
+
+const flip = async (name: string) => {
+  const field = () => document.querySelector<HTMLElement>(`[role=switch][aria-label="${name}"]`);
+  await app.until(name, () => field() !== null);
+  flushSync(() => {
+    field()?.click();
+  });
+};
+
+it("attaches one enforced preset to a zone and a project and only saves the settings chosen", async () => {
+  window.history.pushState(null, "", "/?settings=presets");
+  await app.press("Add to Presets");
+  await app.fill("Name", "Quiet hours");
+  await app.fill("Description", "No interruptions");
+  await app.fill("Priority", "1");
+  await app.press("Enforced");
+  await app.press("Zones");
+  await pick("Personal");
+  await app.press("Zones");
+  await app.press("Add a project");
+  await app.fill("Search projects", "Tid");
+  await app.until(
+    "the project picker",
+    () => document.querySelector("[data-slot=popover-popup][data-open]:not([data-starting-style])") !== null,
+  );
+  await pick("Tides");
+  await app.button("Without Tides");
+
+  await flip("Muted");
+  await app.press("Where it works");
+  await app.press("Add to Repositories");
+  await app.fill("Address", "https://github.com/acme/tides");
+  await app.press("Add");
+  await app.sees("acme/tides");
+  await app.press("Thread view");
+  await app.press("Calm");
+  await app.press("Agents");
+  await app.fill("Instructions", "Leave a note.");
+  app.leaveField();
+  await app.press("Notifications");
+  await flip("Thread title");
+  await app.press("Plugins");
+  await flip("Coding for agents");
+  await app.press("Permissions");
+  await app.press("Approver");
+  await pick("Off");
+  expect(app.server.asked("presets.create")).toEqual([]);
+
+  await app.press("Save");
+  await app.button("Quiet hours");
+  expect(presets.find(({ name }) => name === "Quiet hours")).toMatchObject({
+    description: "No interruptions",
+    priority: 1,
+    mode: "enforced",
+    holds: [
+      { _tag: "Zone", zoneId: "personal" },
+      { _tag: "Project", projectId: "project of Tides" },
+    ],
+  });
+  expect(presets.find(({ name }) => name === "Quiet hours")?.settings).toEqual({
+    isQuiet: true,
+    repositories: ["https://github.com/acme/tides"],
+    view: { look: "calm" },
+    instructions: "Leave a note.",
+    notifications: { names: false },
+    plugins: { coding: false },
+    approver: "nobody",
+  });
+  expect(app.server.asked("settings.change")).toEqual([]);
+});
+
+const first = () => document.querySelector("[data-page=presets] [data-setting]")?.getAttribute("data-setting");
+
+it("reorders a preset by priority, resets one field without losing others, and deletes only after confirmation", async () => {
+  window.history.pushState(null, "", "/?settings=presets");
+  await app.button("Shipping");
+  expect(first()).toBe("test");
+  await app.press("Shipping");
+  await app.fill("Priority", "4");
+  await app.press("Reset Muted");
+  await app.press("Save");
+  await app.until("Shipping first", () => first() === original.id);
+  expect(presets.find(({ id }) => id === original.id)).toEqual({
+    ...original,
+    priority: 4,
+    settings: { pluginOptions: { "offline/option": "keep" }, plugins: { coding: false } },
+  });
+
+  await app.press("More for Shipping");
+  await app.press("Delete…");
+  await app.button("Delete");
+  expect(presets).toContainEqual(expect.objectContaining({ id: original.id }));
+  await app.press("Delete");
+  await app.misses("Shipping");
+  expect(presets.some(({ id }) => id === original.id)).toBe(false);
+});
+
+const showsTitle = () =>
+  document.querySelector("[role=switch][aria-label='Thread title']")?.getAttribute("aria-checked");
+
+it("uses a preset for a zone’s notifications unless the zone chooses otherwise", async () => {
+  window.history.pushState(null, "", "/?settings=notifications&place=work");
+  await app.sees("From preset “Test”");
+  expect(showsTitle()).toBe("false");
+
+  await flip("Thread title");
+  await app.until("the zone’s own choice", () => zone.settings.notifications?.names === true);
+  await app.press("Reset Thread title");
+  await app.until("the preset again", () => zone.settings.notifications === undefined && showsTitle() === "false");
+});
