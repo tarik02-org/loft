@@ -5,6 +5,7 @@ export {
   makeCoding,
   useAccountStatuses,
   useCoding,
+  useLinksOfThread,
   useLookAt,
   useOverview,
   usePullUpdates,

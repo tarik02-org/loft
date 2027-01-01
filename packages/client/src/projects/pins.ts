@@ -24,9 +24,18 @@ export const pinsOf = <Id>(all: ReadonlyArray<Pinnable<Id>>): ReadonlyArray<Id> 
     .toSorted((one, other) => (one.pin ?? 0) - (other.pin ?? 0))
     .map(({ id }) => id);
 
-/** All of them, once only these are pinned. */
-export const pinnedAs = <Id, Of extends Pinnable<Id>>(all: ReadonlyArray<Of>, pins: ReadonlyArray<Id>) =>
-  all.map((one) => {
-    const index = pins.indexOf(one.id);
-    return Object.assign({}, one, { pin: index === -1 ? null : index + 1 });
+/** All of them, once only these are pinned. Keeps the same array when nothing changes. */
+export function pinnedAs<Id, Of extends Pinnable<Id>>(
+  all: ReadonlyArray<Of>,
+  pins: ReadonlyArray<Id>,
+): ReadonlyArray<Of> {
+  const order = new Map(pins.map((id, index) => [id, index + 1]));
+  const unchanged = all.every((one) => one.pin === (order.get(one.id) ?? null));
+  if (unchanged) {
+    return all;
+  }
+  return all.map((one) => {
+    const pin = order.get(one.id) ?? null;
+    return one.pin === pin ? one : Object.assign({}, one, { pin });
   });
+}

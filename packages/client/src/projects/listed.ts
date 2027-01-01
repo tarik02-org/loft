@@ -29,9 +29,14 @@ export const standIn = (branch: Branch, at: Whereabouts, now: number): Stand | u
     ...[...branch.threads, ...branch.settled].map((thread) => standOfThread(branch, thread, at)),
     isBack(branch.project, now) ? standOf({ isBack: true }) : undefined,
   ]);
+const isQuietSettled = (branch: Branch, now: number): boolean =>
+  branch.isSettled && branch.mark === undefined && branch.children.length === 0 && !isBack(branch.project, now);
+
 /** The same of several, with all inside of them. */
 export const standAmong = (all: ReadonlyArray<Branch>, at: Whereabouts, now: number): Stand | undefined =>
-  firstToSay(all.flatMap((one) => [standIn(one, at, now), standAmong(one.children, at, now)]));
+  firstToSay(
+    all.flatMap((one) => (isQuietSettled(one, now) ? [] : [standIn(one, at, now), standAmong(one.children, at, now)])),
+  );
 
 /**
  * The thread that a press on a row leads to: one that needs the person, and from there the next one. Without any, a project

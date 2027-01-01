@@ -28,7 +28,7 @@ A row's mark tells you what's going on in it:
 | Colored dot         | an agent finished, and you haven't looked               |
 | Gray hourglass      | it waits for something and continues by itself          |
 
-A dot at the arrow of a folded row says that something below it needs you, or has finished.
+A dot at the arrow of a folded row says that something below it needs you, or has finished. Deeper nested rows start folded and expand when you unfold them or open something inside.
 
 Rest the pointer on a row for a card with more, where you can often answer right away.
 
@@ -36,7 +36,7 @@ Rows don't jump around while agents work: what moves one up is you writing in it
 
 **Drag a row onto another one** to put it inside. The row that lights up is the one it goes into, and a folded one unfolds if you hold it there. To take it out again, drop it between rows of the open list that it has nothing to do with: the whole list lights up. **Move into a project…** in its menu does the same, also on a phone.
 
-To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
+To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. **Settled** lists stay collapsed until opened and load the most recent rows in pages, with **Load more** and **View all** (which opens **Projects** filtered to those settled rows). `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
 
 ## The threads of a project
 

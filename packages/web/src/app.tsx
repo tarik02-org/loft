@@ -6,6 +6,7 @@ import { McpSignInEnd } from "@loft/domain/McpServer";
 import { ThreadId } from "@loft/domain/Thread";
 import { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
+import { ZoneId } from "@loft/domain/Zone";
 import { byItself, makeRunning } from "@loft/utils/byItself";
 import {
   createRootRouteWithContext,
@@ -486,16 +487,22 @@ const thread = createRoute({
     context.makeReady({ projectId: undefined, threadId: decodeParams(params).threadId, draft, file, terminal }),
 });
 
+const ProjectStatusFilter = Schema.Literals(["open", "settled", "attention", "working", "snoozed"]);
 const decodeProjectsSearch = Schema.decodeUnknownSync(
-  Schema.Struct({ view: Schema.optional(Schema.Literal("automations")) }),
+  Schema.Struct({
+    view: Schema.optional(Schema.Literal("automations")),
+    status: Schema.optional(ProjectStatusFilter),
+    parent: Schema.optional(ProjectId),
+    zone: Schema.optional(ZoneId),
+  }),
 );
 const allProjects = createRoute({
   getParentRoute: () => root,
   path: "/projects",
   validateSearch: (search) => decodeProjectsSearch(search),
   component: function ProjectsRoute() {
-    const { view, row } = allProjects.useSearch();
-    return <ProjectsPage view={view} row={row} />;
+    const { view, row, status, parent, zone } = allProjects.useSearch();
+    return <ProjectsPage view={view} row={row} status={status} parent={parent} zone={zone} />;
   },
 });
 
