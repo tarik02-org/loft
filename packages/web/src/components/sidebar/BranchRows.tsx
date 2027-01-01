@@ -1,3 +1,4 @@
+import { useThreadDraft } from "@loft/client/drafts/useThreadDrafts";
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
 import { useFoldOf } from "@loft/client/finding/folds";
 import { useBringSettledThreads, useSettledPage } from "@loft/client/finding/outOfTheWay";
@@ -40,12 +41,23 @@ export interface Navigation {
   readonly at: Whereabouts;
   readonly activeAncestors: ReadonlySet<ProjectId>;
   readonly shownZone: ZoneId | undefined;
-  readonly draftsAt: (id: string) => ReadonlyArray<BegunThread>;
+  readonly draftsAt: (id: string) => ReadonlyArray<string>;
   /** Threads already shown under Needs you on the phone. */
   readonly above?: ReadonlySet<string>;
   readonly Row: ComponentType<BranchRowProps>;
   readonly DraftRow: ComponentType<{ readonly draft: BegunThread; readonly level: number }>;
   readonly FoldRow: ComponentType<FoldRowProps>;
+}
+
+interface DraftAtProps {
+  readonly list: Navigation;
+  readonly id: string;
+  readonly level?: number;
+}
+
+export function DraftAt({ list: { DraftRow }, id, level = 1 }: DraftAtProps) {
+  const draft = useThreadDraft(id);
+  return draft === undefined ? null : <DraftRow draft={draft} level={level} />;
 }
 
 interface BranchRowsProps {
@@ -265,7 +277,7 @@ export const BranchRows = memo(function BranchRows(props: BranchRowsProps) {
   const model = useBranchRow(props);
   const { list } = props;
   const { branch, level, canFold, isOpen } = model;
-  const { Row, DraftRow, draftsAt, surface } = list;
+  const { Row, draftsAt, surface } = list;
   const { project, children, done } = branch;
   const drafts = draftsAt(project.id);
   const showInside = canFold ? isOpen : drafts.length > 0;
@@ -275,8 +287,8 @@ export const BranchRows = memo(function BranchRows(props: BranchRowsProps) {
       {children.map((one) => (
         <BranchRows key={one.project.id} branch={one} list={list} level={level + 1} />
       ))}
-      {drafts.map((draft) => (
-        <DraftRow key={draft.id} draft={draft} level={level + 1} />
+      {drafts.map((id) => (
+        <DraftAt key={id} id={id} list={list} level={level + 1} />
       ))}
       {done.length > 0 && <NestedSettled parentId={project.id} done={done} list={list} level={level + 1} />}
     </>

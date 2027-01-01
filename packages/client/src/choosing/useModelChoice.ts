@@ -7,7 +7,7 @@ import type * as Zone from "@loft/domain/Zone";
 
 import { useModels, useOfThreads, useProfiles } from "#/queries/lists.ts";
 import { useSettingsFor } from "#/queries/together.ts";
-import { choiceOf, firstOffered, offeredBy } from "#/models/modelChoice.ts";
+import { choiceOf, firstOffered, modelFor, offeredBy } from "#/models/modelChoice.ts";
 import type { ModelChoice, Offered } from "#/models/modelChoice.ts";
 import { rowOf } from "#/choosing/picking.ts";
 
@@ -31,7 +31,7 @@ export function useLastModels(): ReadonlyArray<string> {
     lastOf(threads).flatMap(({ model }) => (typeof model === "string" ? [model] : [])),
   );
   const rows = used.flatMap((id) => {
-    const model = models.find((one) => one.id === id);
+    const model = modelFor(models, id, undefined);
     return model === undefined ? [] : [rowOf(model)];
   });
   return [...new Set(rows)].slice(0, MOST_LAST);
@@ -65,7 +65,7 @@ export function useModelChoice(
   const [first] = offered.models;
   /** Where settings say how long a model thinks, what was chosen for the last thread was for that one alone. */
   const hasUsualEffort = ({ model }: ModelChoice) => {
-    const known = models.find((one) => one.id === model);
+    const known = typeof model === "string" ? modelFor(models, model, undefined) : undefined;
     return known !== undefined && usualFor(settings, known, undefined).effort !== undefined;
   };
   const choice = firstOffered(offered, [

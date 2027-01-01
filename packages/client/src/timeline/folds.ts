@@ -65,60 +65,83 @@ function withGroups(rows: ReadonlyArray<Row>, after: Row | undefined): ReadonlyA
   });
 }
 
-/**
- * Puts what folds into places of its own, which stay while it is folded: so that it can move, and what is around it is
- * not drawn anew. A folded turn still shows some of its rows, so it has a place before the first and after each of them.
- */
-export function foldsIn(rows: ReadonlyArray<Row>): ReadonlyArray<Part> {
-  const parts: Array<Part> = [];
+interface Section {
+  readonly rows: ReadonlyArray<Row>;
+  readonly after: Row | undefined;
+  readonly parts: ReadonlyArray<Part>;
+}
+
+/** A section ends at a header or where its turn ends. Its last row also depends on the next one. */
+function sections(rows: ReadonlyArray<Row>, known?: WeakMap<Row, Section>): ReadonlyArray<Part> {
+  const all: Array<Part> = [];
   let start = 0;
   while (start < rows.length) {
     const first = rows[start];
-    let end = start + 1;
-    if (!isHeader(first)) {
-      while (end < rows.length && !isHeader(rows[end])) {
-        end += 1;
-      }
-      parts.push(...withGroups(rows.slice(start, end), rows[end]));
-      start = end;
+    if (first === undefined) {
+      break;
+    }
+    const previous = known?.get(first);
+    if (
+      previous !== undefined &&
+      previous.after === rows[start + previous.rows.length] &&
+      previous.rows.every((row, i) => rows[start + i] === row)
+    ) {
+      all.push(...previous.parts);
+      start += previous.rows.length;
       continue;
     }
-    while (end < rows.length && rows[end] !== undefined && !endsTurn(rows[end] ?? first)) {
+
+    const stops = isHeader(first) ? endsTurn : isHeader;
+    let end = start + 1;
+    for (let row = rows[end]; row !== undefined && !stops(row); row = rows[end]) {
       end += 1;
     }
-    const held = new Set(first.holds);
-    parts.push({ kind: "row", row: first, next: rows[start + 1] });
-    let place = foldOf(first);
-    let folded: Array<Row> = [];
-    const close = (next: Row | undefined) => {
-      const isWithin = first.kind === "news" && place === first.id;
-      parts.push({
-        kind: "fold",
-        id: `${place}:fold`,
-        parts: withGroups(folded, next),
-        ...(isWithin ? { isWithin } : {}),
-      });
-      folded = [];
-    };
-    for (let index = start + 1; index < end; index += 1) {
-      const row = rows[index];
-      if (row === undefined) {
-        continue;
-      }
-      if (!goesOnNow(row) && idsOf(row).every((id) => held.has(id))) {
-        folded.push(row);
-      } else {
-        close(row);
-        // With the group that it opens.
-        const more = rows[index + 1]?.kind === "work-group" ? 1 : 0;
-        parts.push(...withGroups(rows.slice(index, index + 1 + more), rows[index + 1 + more]));
-        index += more;
-        place = row.id;
-      }
-    }
-    close(rows[end]);
+    const parts = isHeader(first)
+      ? foldedParts(rows, start, end, first)
+      : withGroups(rows.slice(start, end), rows[end]);
+    known?.set(first, { rows: rows.slice(start, end), after: rows[end], parts });
+    all.push(...parts);
     start = end;
   }
+  return all;
+}
+
+export const foldsIn = (rows: ReadonlyArray<Row>) => sections(rows);
+
+/** A folded turn still shows some of its rows, so it has a place before the first and after each of them. */
+function foldedParts(rows: ReadonlyArray<Row>, start: number, end: number, first: Header): ReadonlyArray<Part> {
+  const parts: Array<Part> = [];
+  const held = new Set(first.holds);
+  parts.push({ kind: "row", row: first, next: rows[start + 1] });
+  let place = foldOf(first);
+  let folded: Array<Row> = [];
+  const close = (next: Row | undefined) => {
+    const isWithin = first.kind === "news" && place === first.id;
+    parts.push({
+      kind: "fold",
+      id: `${place}:fold`,
+      parts: withGroups(folded, next),
+      ...(isWithin ? { isWithin } : {}),
+    });
+    folded = [];
+  };
+  for (let index = start + 1; index < end; index += 1) {
+    const row = rows[index];
+    if (row === undefined) {
+      continue;
+    }
+    if (!goesOnNow(row) && idsOf(row).every((id) => held.has(id))) {
+      folded.push(row);
+    } else {
+      close(row);
+      // With the group that it opens.
+      const more = rows[index + 1]?.kind === "work-group" ? 1 : 0;
+      parts.push(...withGroups(rows.slice(index, index + 1 + more), rows[index + 1 + more]));
+      index += more;
+      place = row.id;
+    }
+  }
+  close(rows[end]);
   return parts;
 }
 
@@ -154,44 +177,52 @@ interface Leaving {
 }
 
 /** What of a turn is folded now, by the place in which it stood: after the last row before it that is still there. */
-function leavingIn(rows: ReadonlyArray<Row>, before: ReadonlyArray<Row>, header: Header): ReadonlyMap<string, Leaving> {
+function leavingIn(rows: ReadonlyArray<Row>, before: ReadonlyArray<Row>) {
   const now = new Set(rows.map(({ id }) => id));
-  // Works that stand together now are in their group. What came of one thing may have stood under another.
-  const held = new Set([
-    ...header.holds,
-    ...rows.flatMap((row) =>
-      row.kind === "work-toggle" ||
-      (header.kind === "working" && goesOnNow(row)) ||
-      (header.kind === "news" && row.kind === "news")
-        ? row.holds
-        : [],
-    ),
-  ]);
-  for (const row of rows) {
-    if (row.kind === "news") {
-      // It is what this one says now.
-      held.delete(row.opens);
-    }
-  }
-  // The thought may have gone straight from streaming to a group, under its stored name.
-  if (header.kind === "working" && before.some((row) => row.id === RowId.LIVE_THOUGHT)) {
-    const thought = rows.flatMap(idsOf).findLast(RowId.isThought);
-    if (thought !== undefined && held.has(thought)) {
-      held.add(RowId.LIVE_THOUGHT);
-    }
-  }
-  const places = new Map<string, Leaving>();
-  let place = foldOf(header);
+  const removed: Array<{ row: Row; next: Row | undefined; after: string | undefined }> = [];
+  let after: string | undefined;
   for (const [index, row] of before.entries()) {
     if (endsTurn(row) && row.kind !== "news") {
-      place = foldOf(header);
+      after = undefined;
     } else if (now.has(row.id)) {
-      place = row.id;
-    } else if (!goesOnNow(row) && idsOf(row).every((id) => held.has(id))) {
-      places.set(place, { rows: [...(places.get(place)?.rows ?? []), row], next: before[index + 1] });
+      after = row.id;
+    } else if (!goesOnNow(row)) {
+      removed.push({ row, next: before[index + 1], after });
     }
   }
-  return places;
+  if (removed.length === 0) {
+    return undefined;
+  }
+
+  const groups = new Set(rows.flatMap((row) => (row.kind === "work-toggle" ? row.holds : [])));
+  const working = new Set(rows.flatMap((row) => (goesOnNow(row) ? row.holds : [])));
+  const news = new Set(rows.flatMap((row) => (row.kind === "news" ? row.holds : [])));
+  const opens = new Set(rows.flatMap((row) => (row.kind === "news" ? [row.opens] : [])));
+  const thought = before.some((row) => row.id === RowId.LIVE_THOUGHT)
+    ? rows.flatMap(idsOf).findLast(RowId.isThought)
+    : undefined;
+
+  return (header: Header): ReadonlyMap<string, Leaving> => {
+    const held = new Set(header.holds);
+    const holds = (id: string) =>
+      !opens.has(id) &&
+      (held.has(id) ||
+        groups.has(id) ||
+        (header.kind === "working" && working.has(id)) ||
+        (header.kind === "news" && news.has(id)));
+    if (header.kind === "working" && thought !== undefined && holds(thought)) {
+      held.add(RowId.LIVE_THOUGHT);
+    }
+
+    const places = new Map<string, Leaving>();
+    for (const entry of removed) {
+      if (idsOf(entry.row).every(holds)) {
+        const place = entry.after ?? foldOf(header);
+        places.set(place, { rows: [...(places.get(place)?.rows ?? []), entry.row], next: entry.next });
+      }
+    }
+    return places;
+  };
 }
 
 interface Place {
@@ -206,22 +237,21 @@ interface Place {
  * stood there before, so that they can fold away. The lines of turns are where they are drawn.
  */
 export function makeFolds() {
+  const cache = new WeakMap<Row, Section>();
   let before: ReadonlyArray<Row> = [];
   let known: ReadonlyMap<string, Place> = new Map();
   return (rows: ReadonlyArray<Row>): ReadonlyArray<Part> => {
     const wasOpen = new Set(before.flatMap((row) => (isHeader(row) && row.expanded ? [foldOf(row)] : [])));
-    const now = new Set(rows.map(({ id }) => id));
-    // Else nothing can have been folded, and to look for it in each turn would take long in a thread of thousands.
-    const isLess = before.some((row) => !now.has(row.id) && !endsTurn(row));
+    const leaving = leavingIn(rows, before);
     const next = new Map<string, Place>();
     let left: ReadonlyMap<string, Leaving> = new Map();
-    const parts = foldsIn(rows).map((part): Part => {
+    const parts = sections(rows, cache).map((part): Part => {
       if (part.kind === "row") {
         const { row } = part;
         if (isHeader(row)) {
           // What was open a person has folded.
-          const isByItself = isLess && !row.expanded && !wasOpen.has(foldOf(row));
-          left = isByItself ? leavingIn(rows, before, row) : new Map();
+          const isByItself = leaving !== undefined && !row.expanded && !wasOpen.has(foldOf(row));
+          left = isByItself ? leaving(row) : new Map();
         } else if (endsTurn(row)) {
           left = new Map();
         }

@@ -1,6 +1,6 @@
 import type { Preset } from "@loft/domain/Preset";
 import type { CallId } from "@loft/domain/CallId";
-import { byId, groupsAmong, lineTo } from "@loft/domain/projectTree";
+import { groupsAmong, lineTo } from "@loft/domain/projectTree";
 import type * as Settings from "@loft/domain/Settings";
 import { isAwaited } from "@loft/domain/Request";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
@@ -15,6 +15,7 @@ import type { ThreadWaits, WaitsFor } from "@loft/domain/WaitsFor";
 import type * as Zone from "@loft/domain/Zone";
 import * as SearchWords from "@loft/utils/SearchWords";
 
+import { projectIndex, threadIndex, waitsByThread } from "#/projects/indexes.ts";
 import { needsPerson } from "#/timeline/awaited.ts";
 
 interface Facts {
@@ -62,7 +63,7 @@ function indexAmong<R extends Known["requests"][number]>(
   subscriptions: Known["subscriptions"] = [],
 ) {
   const asked = Map.groupBy(allRequests, ({ threadId }) => threadId);
-  const waking = new Map(allWaits.map(({ threadId, waits }) => [threadId, waits]));
+  const waking = waitsByThread(allWaits);
   const cannot = new Set(
     subscriptions.flatMap(({ threadId, state, problem }) =>
       state._tag === "Active" && problem !== null ? [threadId] : [],
@@ -168,15 +169,52 @@ const lastFirst = (threads: ReadonlyArray<Thread.Thread>): ReadonlyArray<Thread.
 function entriesOf(
   { projects, threads, older, requests, subscriptions, waits }: Known,
   now: number,
+  previous?: Growth,
 ): ReadonlyArray<Entry> {
   const standing = indexAmong(requests, waits, subscriptions);
-  const known = byId(projects);
+  const known = projectIndex(projects).byId;
   const olderIn = new Map(older.map((one) => [one.projectId, one]));
-  const ofProjects = Map.groupBy(threads, ({ projectId }) => projectId);
+  const ofProjects = threadIndex(threads).byProject;
+  const before = previous?.known;
+  const prior = before && threadIndex(before.threads).byProject;
+  const changed = new Set<Thread.ThreadId>();
+  const compare = <T extends { readonly threadId: Thread.ThreadId }>(
+    one: ReadonlyArray<T>,
+    other: ReadonlyArray<T>,
+  ) => {
+    if (one === other) {
+      return;
+    }
+    const removed = new Set(one);
+    for (const row of other) {
+      if (!removed.delete(row)) {
+        changed.add(row.threadId);
+      }
+    }
+    for (const row of removed) {
+      changed.add(row.threadId);
+    }
+  };
+  if (before) {
+    compare(before.requests, requests);
+    compare(before.subscriptions, subscriptions);
+    compare(before.waits, waits);
+  }
   const groups = new Set(groupsAmong(projects, threads, older));
   return projects
     .map((project): Entry => {
-      const all = ofProjects.get(project.id) ?? [];
+      const old = previous?.plans.get(project.id)?.entry;
+      const rows = ofProjects.get(project.id);
+      if (
+        old &&
+        old.older === olderIn.get(project.id) &&
+        old.isProject === groups.has(project) &&
+        rows === prior?.get(project.id) &&
+        !rows?.some(({ id }) => changed.has(id))
+      ) {
+        return old;
+      }
+      const all = rows ?? [];
       const own = all.filter(({ parent }) => parent === null);
       const { facts, awaited, waiting, listening, subagents } = standing(all);
       const more = olderIn.get(project.id);
@@ -501,14 +539,54 @@ const apartIn = (one: Branch, known: Pick<Configured, "begun">, now: number): "s
   // Snoozed before settled: it is to come back, however old it gets.
   isSnoozed(one, now) ? "snoozed" : isAway(one, known) || one.project.pin === null ? undefined : "pinned";
 
+interface Plan {
+  readonly entry: Entry;
+  readonly own: Mark | undefined;
+  readonly decide: ReturnType<ReturnType<typeof prepareSettlement>>;
+}
+
+interface Growth {
+  readonly known: Configured;
+  readonly plans: Map<Project.ProjectId, Plan>;
+  readonly branches: Map<Project.ProjectId, Branch>;
+}
+
+const growthFor = (known: Configured): Growth => ({ known, plans: new Map(), branches: new Map() });
+
+// A plan depends on inherited settings, the full hierarchy and the clock. Only reuse it within that snapshot.
+function priorGrowth(
+  cache: ReadonlyArray<{ readonly growth: Growth; readonly now: number }>,
+  known: Configured,
+  now: number,
+) {
+  return cache.find(
+    ({ growth: { known: old }, now: time }) =>
+      time === now &&
+      old.projects === known.projects &&
+      old.settings === known.settings &&
+      old.zones === known.zones &&
+      old.presets === known.presets &&
+      old.places === known.places,
+  )?.growth;
+}
+
+const sameRows = <T>(one: ReadonlyArray<T>, other: ReadonlyArray<T>) =>
+  one.length === other.length && one.every((row, i) => row === other[i]);
+
 /** All projects, each under what it is inside of but those that `apart` takes. */
-function grown(known: Configured, now: number, apart: (one: Branch) => boolean): Trees {
+function grown(growth: Growth, previous: Growth | undefined, now: number, apart: (one: Branch) => boolean): Trees {
+  const { known } = growth;
   const all = new Set(known.projects.map(({ id }) => id));
   const prepare = prepareSettlement(known, now);
-  const entries = entriesOf(known, now);
+  const entries = entriesOf(known, now, previous);
 
   const plans = entries.map((entry) => {
     const { project } = entry;
+    const prior = previous?.plans.get(project.id);
+    if (prior?.entry === entry) {
+      return prior;
+    }
+
     const own = markOf(entry, now);
     const decide = prepare(project, {
       threads: goingIn(entry),
@@ -520,11 +598,14 @@ function grown(known: Configured, now: number, apart: (one: Branch) => boolean):
     });
     return { entry, own, decide };
   });
+  for (const plan of plans) {
+    growth.plans.set(plan.entry.project.id, plan);
+  }
+
   const inside = Map.groupBy(plans, ({ entry }) => {
     const { parentId } = entry.project;
     return parentId !== null && all.has(parentId) ? parentId : null;
   });
-  type Plan = (typeof plans)[number];
 
   const counted = countingOf(known.outcomes, (alone) => {
     const said = Map.groupBy(alone, ({ projectId }) => projectId);
@@ -549,9 +630,16 @@ function grown(known: Configured, now: number, apart: (one: Branch) => boolean):
   });
 
   const said = Map.groupBy(counted, ({ projectId }) => projectId);
+  // Shared outcomes may depend on activity elsewhere, even if the outcome list itself did not change.
+  const reusable = counted === known.outcomes && previous?.known.outcomes === known.outcomes ? previous : undefined;
   const branch = ({ entry, own, decide }: Plan): Branch => {
     const { id, snoozedUntil } = entry.project;
     const { open, done } = grow(id);
+    const old = reusable?.branches.get(id);
+    if (old && reusable?.plans.get(id)?.entry === entry && sameRows(old.children, open) && sameRows(old.done, done)) {
+      return old;
+    }
+
     const { settling, ofThreads, outcomes } = decide(said.get(id) ?? []);
     const goesOn = open.filter((one) => !one.isSettled);
     // With something inside that goes on, it is not done, whatever was said of it.
@@ -599,6 +687,7 @@ function grown(known: Configured, now: number, apart: (one: Branch) => boolean):
     const done: Branch[] = [];
     for (const entry of inside.get(id) ?? []) {
       const one = branch(entry);
+      growth.branches.set(one.project.id, one);
       if (!apart(one)) {
         (isAway(one, known) ? done : open).push(one);
       }
@@ -612,21 +701,35 @@ function grown(known: Configured, now: number, apart: (one: Branch) => boolean):
 }
 
 interface TreeCacheEntry {
+  readonly growth: Growth;
   readonly known: Configured;
   readonly now: number;
   readonly trees: Trees;
-  byId?: ReadonlyMap<Project.ProjectId, Branch>;
 }
 
 interface SectionsCacheEntry {
+  readonly growth: Growth;
   readonly known: Configured;
   readonly now: number;
   readonly sections: Sections;
 }
 
 const CACHE_LIMIT = 4;
-const treeCache: TreeCacheEntry[] = [];
-const sectionsCache: SectionsCacheEntry[] = [];
+
+function cacheFor<Cached>() {
+  const snapshots = new WeakMap<Configured["projects"], Cached[]>();
+  return ({ projects }: Configured) => {
+    let cache = snapshots.get(projects);
+    if (cache === undefined) {
+      cache = [];
+      snapshots.set(projects, cache);
+    }
+    return cache;
+  };
+}
+
+const treesFor = cacheFor<TreeCacheEntry>();
+const sectionsFor = cacheFor<SectionsCacheEntry>();
 
 const sameConfigured = (one: Configured, other: Configured): boolean =>
   one.projects === other.projects &&
@@ -643,6 +746,7 @@ const sameConfigured = (one: Configured, other: Configured): boolean =>
   one.begun === other.begun;
 
 function cachedTrees(known: Configured, now: number): TreeCacheEntry {
+  const treeCache = treesFor(known);
   const index = treeCache.findIndex((entry) => entry.now === now && sameConfigured(entry.known, known));
   const hit = index === -1 ? undefined : treeCache[index];
   if (hit !== undefined) {
@@ -652,7 +756,13 @@ function cachedTrees(known: Configured, now: number): TreeCacheEntry {
     }
     return hit;
   }
-  const entry: TreeCacheEntry = { known, now, trees: grown(known, now, () => false) };
+  const growth = growthFor(known);
+  const entry: TreeCacheEntry = {
+    known,
+    growth,
+    now,
+    trees: grown(growth, priorGrowth(treeCache, known, now), now, () => false),
+  };
   treeCache.unshift(entry);
   if (treeCache.length > CACHE_LIMIT) {
     treeCache.pop();
@@ -666,8 +776,7 @@ export const treesOf = (known: Configured, now: number): Trees => cachedTrees(kn
 /** One project of all, with its threads and what is inside of it; nothing for one that is gone. */
 export function branchOf(known: Configured, id: Project.ProjectId, now: number): Branch | undefined {
   const entry = cachedTrees(known, now);
-  entry.byId ??= new Map(everyBranch([...entry.trees.open, ...entry.trees.done]).map((one) => [one.project.id, one]));
-  return entry.byId.get(id);
+  return entry.growth.branches.get(id);
 }
 
 /** Whether a thread is the only one that its project has, which then stands for it: what is done to it is done to that. */
@@ -678,6 +787,7 @@ export const endOf = (branch: Branch, { id, closedAt }: Pick<Thread.Thread, "id"
 
 /** The sidebar's list. A project is in one place of it: under its parent, unless it is pinned or snoozed. */
 export function sectionsOf(known: Configured, now: number): Sections {
+  const sectionsCache = sectionsFor(known);
   const index = sectionsCache.findIndex((entry) => entry.now === now && sameConfigured(entry.known, known));
   const hit = index === -1 ? undefined : sectionsCache[index];
   if (hit !== undefined) {
@@ -689,7 +799,8 @@ export function sectionsOf(known: Configured, now: number): Sections {
   }
   const pinned: Branch[] = [];
   const snoozed: Branch[] = [];
-  const { open, done } = grown(known, now, (one) => {
+  const growth = growthFor(known);
+  const { open, done } = grown(growth, priorGrowth(sectionsCache, known, now), now, (one) => {
     const place = apartIn(one, known, now);
     if (place !== undefined) {
       (place === "pinned" ? pinned : snoozed).push(one);
@@ -702,7 +813,7 @@ export function sectionsOf(known: Configured, now: number): Sections {
     snoozed: snoozed.toSorted((one, other) => (one.project.snoozedUntil ?? 0) - (other.project.snoozedUntil ?? 0)),
     settled: done,
   };
-  sectionsCache.unshift({ known, now, sections });
+  sectionsCache.unshift({ known, growth, now, sections });
   if (sectionsCache.length > CACHE_LIMIT) {
     sectionsCache.pop();
   }
@@ -711,7 +822,7 @@ export function sectionsOf(known: Configured, now: number): Sections {
 
 /** Whether a thread is left in peace, as the server has it in `PutAway`. */
 export function putAwayBy(known: Configured, id: Thread.ThreadId, now: number): Thread.PutAwayBy | undefined {
-  const thread = known.threads.find((one) => one.id === id);
+  const thread = threadIndex(known.threads).byId.get(id);
   if (thread === undefined || thread.state === "running") {
     return undefined;
   }
