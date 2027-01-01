@@ -41,6 +41,8 @@ export interface Fold {
 }
 
 export interface ThingsProps<Thing> {
+  /** A flat list on a page of its own, with the arrows moving between rows. */
+  readonly compact?: boolean;
   /** `null` for what the page itself is about. */
   readonly id: string | null;
   readonly title: string;
@@ -140,6 +142,7 @@ const headsOf = <Thing,>(
 export function Things<Thing>({
   id,
   title,
+  compact = false,
   words: otherWords = "",
   description,
   learnMore,
@@ -196,7 +199,7 @@ export function Things<Thing>({
   const words = SearchWords.of(query);
   const isLike = (thing: Thing) =>
     // Whoever came to see one sees it, whatever they have looked for before.
-    keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
+    words.length === 0 || keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
   const findingFor = (thing: Thing): Finding =>
     inside === undefined
       ? isLike(thing)
@@ -232,6 +235,9 @@ export function Things<Thing>({
   const left = all.length - listed.length;
   // The search of the settings counts what is drawn, and shows only a few anyway.
   const isLong = inside === undefined && listed.length > LONG;
+  const isCompact = compact && inside === undefined;
+  // Compact lists keep every keyboard stop, even where nothing is painted yet.
+  const deferredPaint = isLong && isCompact && "[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]";
   const watch = useWatch();
   const begun =
     inside === undefined
@@ -249,6 +255,7 @@ export function Things<Thing>({
       <SettingsSection
         id={id}
         title={title}
+        compact={isCompact}
         words={otherWords}
         description={description}
         more={learnMore}
@@ -345,10 +352,11 @@ export function Things<Thing>({
               },
             ];
             return (
-              <ContextMenu render={<div className={cn("group/thing", inset)} />} entries={menuOf}>
+              <ContextMenu render={<div className={cn("group/thing", inset, deferredPaint)} />} entries={menuOf}>
                 <SettingsRow
                   id={key}
                   title={name}
+                  compact={isCompact}
                   icon={iconOf?.(thing)}
                   mark={fold === undefined ? markOf?.(thing) : <FoldMark isOpen={fold.isOpen || isSearched} />}
                   description={detail(thing)}
@@ -385,7 +393,7 @@ export function Things<Thing>({
               key={key}
               id={key}
               title={name}
-              isAtOnce={!isLong || index < AT_ONCE}
+              isAtOnce={isCompact || !isLong || index < AT_ONCE}
               watch={watch}
               className={cn(inset)}
             >
