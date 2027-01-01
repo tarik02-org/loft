@@ -51,7 +51,9 @@ A field adds entries of its own with `offerBesideText`. The message field gives 
 
 ## Single window and saved servers
 
-The shell keeps one `BaseWindow` and swaps `WebContentsView` instances in place when moving between the server picker, local setup, and a server's app. Each view keeps its own partition, preload, and sandbox, while the OS window keeps its bounds and never closes or reopens.
+The picker and local setup use a 600 × 580 window. Opening a server restores the app’s last position, size and maximized state. Neither setup nor a picture in a separate window changes what is saved for the app.
+
+The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view has its own partition, preload and sandbox.
 
 When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending. Inside an open Loft page, `ShellDesktop` (`heedDesktop`, `SwitchServer`, `LocalAction`, `SetAskOnLaunch`) lets the person switch servers or start, stop, restart, inspect logs for, and remove the local server from the sidebar header menu or **Settings → Desktop app**.
 
