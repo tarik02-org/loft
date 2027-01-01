@@ -10,10 +10,10 @@ import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { ArrowLeftIcon, ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { useRules, useUnlinkAccount } from "../client/chat.ts";
+import { useRules, useSaveRule, useUnlinkAccount } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
 import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
 import type { ShownConnection } from "../contract/Chat.ts";
@@ -159,16 +159,41 @@ function RulesForBot({
   const { data, error } = useRules(id);
   const [tab, setTab] = useState(0);
   const panel = useId();
+  const start = useRef<HTMLDivElement>(null);
+  const save = useSaveRule(id);
+  const focusStart = () => {
+    start.current?.focus({ preventScroll: true });
+    start.current?.scrollIntoView({ block: "start" });
+  };
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"rules" | "add" | "all">("rules");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<About>();
-  const showRules = () => {
+  const showRules = (focus = true) => {
+    save.reset();
+    if (focus) {
+      focusStart();
+    }
     setEditing(undefined);
     setMode("rules");
     setQuery("");
     setPage(0);
   };
+  const back = (
+    <Button
+      disabled={save.isPending}
+      className="justify-self-start"
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        showRules();
+      }}
+    >
+      <ArrowLeftIcon />
+      Back to rules
+    </Button>
+  );
+
   const projects = useProjects();
   const threads = useThreads();
   const names: Names = {
@@ -202,7 +227,7 @@ function RulesForBot({
   const candidates = entries.filter((about) => !stored.has(keyOf(about)));
   const words = SearchWords.of(query);
   const items = (mode === "rules" ? exceptions : mode === "add" ? candidates : entries).filter((about) =>
-    SearchWords.areIn(`${titleOf(about)} ${keyOf(about)}`, words),
+    SearchWords.areIn(titleOf(about), words),
   );
   const size = 20;
   const pages = Math.ceil(items.length / size);
@@ -245,6 +270,7 @@ function RulesForBot({
             key={key}
             className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted"
             onClick={() => {
+              focusStart();
               setEditing(about);
             }}
           >
@@ -272,6 +298,7 @@ function RulesForBot({
               key={label}
               type="button"
               role="tab"
+              disabled={save.isPending}
               aria-selected={tab === index}
               aria-controls={panel}
               id={`${panel}-${index}`}
@@ -295,7 +322,7 @@ function RulesForBot({
               }}
               onClick={() => {
                 setTab(index);
-                showRules();
+                showRules(false);
               }}
             >
               {label}
@@ -303,24 +330,26 @@ function RulesForBot({
           );
         })}
       </div>
-      <div role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} className="grid min-w-0 grid-cols-1 gap-4">
+      <div
+        role="tabpanel"
+        tabIndex={-1}
+        ref={start}
+        id={panel}
+        aria-labelledby={`${panel}-${tab}`}
+        className="grid min-w-0 grid-cols-1 gap-4 outline-none"
+      >
         {tab === 2 && setup}
         <Failed error={error} />
         {data === undefined || (selected !== undefined && isAsked) ? (
           error === null && <SettingsOutline />
         ) : selected !== undefined ? (
           <>
-            {tab !== 2 && (
-              <Button className="justify-self-start" variant="ghost" size="sm" onClick={showRules}>
-                <ArrowLeftIcon />
-                Back to rules
-              </Button>
-            )}
+            {tab !== 2 && back}
             <RuleCard
               key={keyOf(selected)}
               title={titleOf(selected)}
               about={selected}
-              connectionId={id}
+              save={save}
               hasGroups={hasGroups}
               zoneId={zoneId}
               rules={rules}
@@ -365,10 +394,7 @@ function RulesForBot({
               </>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <Button variant="ghost" size="sm" onClick={showRules}>
-                  <ArrowLeftIcon />
-                  Back to rules
-                </Button>
+                {back}
                 <h3 className="font-medium">{mode === "add" ? "Add rule" : browse}</h3>
               </div>
             )}
@@ -391,6 +417,7 @@ function RulesForBot({
                   variant="outline"
                   disabled={current === 0}
                   onClick={() => {
+                    focusStart();
                     setPage(current - 1);
                   }}
                 >
@@ -402,6 +429,7 @@ function RulesForBot({
                   variant="outline"
                   disabled={current + 1 === pages}
                   onClick={() => {
+                    focusStart();
                     setPage(current + 1);
                   }}
                 >

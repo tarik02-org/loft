@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
 import { HashIcon, MessageCircleIcon, UsersIcon, SlidersHorizontalIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useSaveRule } from "../client/chat.ts";
+import type { useSaveRule } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
 import {
   aboutName,
@@ -99,7 +99,7 @@ const projectOptions = (projects: ReadonlyArray<Project>, chosen: Project["id"])
 ];
 
 interface OneRuleProps extends Pick<ShownConnection, "hasGroups" | "zoneId"> {
-  readonly connectionId: ShownConnection["id"];
+  readonly save: ReturnType<typeof useSaveRule>;
   readonly about: About;
   readonly rules: ReadonlyArray<Rule>;
   readonly names: Names;
@@ -115,8 +115,7 @@ const READS = [
   { id: "nothing", name: VALUES.hears.nothing },
 ];
 
-export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules: stored, names, used }: OneRuleProps) {
-  const save = useSaveRule(connectionId);
+export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored, names, used }: OneRuleProps) {
   // What is on its way counts already, or the next choice would undo it.
   const rules = save.isPending ? [save.variables, ...stored] : stored;
   const projects = useProjects();

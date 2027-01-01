@@ -199,6 +199,7 @@ it("pages the directory and opens just one editor, even beyond the first thousan
   await app.touch("All known people");
   expect(app.buttonsSaying("Visitor ")).toHaveLength(20);
   await app.press("Next");
+  expect.soft(document.activeElement?.getAttribute("role")).toBe("tabpanel");
   expect(app.buttonsSaying("Visitor 0")).toHaveLength(0);
   await find("Find a person", "visitor 1247");
   await app.touch("Visitor 1247");
@@ -209,10 +210,16 @@ it("pages the directory and opens just one editor, even beyond the first thousan
   await app.press("Add rule");
   await find("Find a person", "visitor 1247");
   await app.touch("Visitor 1247");
+  app.server.withhold("chat/saveRule");
   await change("Visitor 1247", "Mentions");
+  expect.soft((await app.button("Back to rules")).matches(":disabled")).toBe(true);
+  app.server.giveNow("chat/saveRule");
   await app.press("Back to rules");
   await app.touch("Visitor 1247");
   await change("Visitor 1247", "Default");
   await app.press("Back to rules");
   await app.until("the last override gone", () => app.buttonsSaying("Visitor ").length === 0);
+  await app.press("Add rule");
+  await find("Find a person", "per");
+  expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
 });
