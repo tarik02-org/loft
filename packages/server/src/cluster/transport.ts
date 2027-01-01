@@ -74,6 +74,7 @@ export const transport = Layer.unwrap(
       runnerListenAddress: address,
       shardsPerGroup: 300,
       shardLockExpiration: "12 seconds",
+      entityTerminationTimeout: "5 seconds",
       shardLockRefreshInterval: "3 seconds",
       runnerHealthCheckInterval: "3 seconds",
     });

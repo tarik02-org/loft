@@ -30,12 +30,15 @@ const at = (issue: Issue, now: number): Issue =>
   issue.until !== null && issue.until <= now ? { ...issue, state: "half_open" } : issue;
 
 const Attempt = Schema.Struct({ id: Schema.String, owner: Schema.String, expires: Schema.Finite });
-const CircuitRow = Schema.Struct({
-  model: Schema.String,
-  active: Schema.Array(Attempt),
-  probing: Schema.NullOr(Schema.String),
-  issue: Schema.NullOr(Schema.Struct({ ...ProviderIssue.fields, resetsAt: Schema.optionalKey(Schema.Finite) })),
-});
+const CircuitRow = Schema.Union([
+  Schema.TaggedStruct("Provider", { issue: ProviderIssue }),
+  Schema.TaggedStruct("Model", {
+    model: Schema.String,
+    active: Schema.Array(Attempt),
+    probing: Schema.NullOr(Schema.String),
+    issue: Schema.NullOr(Schema.Struct({ ...ProviderIssue.fields, resetsAt: Schema.optionalKey(Schema.Finite) })),
+  }),
+]);
 const stateRows = rows(Schema.Struct({ circuits: Schema.Array(CircuitRow), now: Schema.Finite }));
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(CircuitRow)));
 
@@ -70,11 +73,11 @@ class State {
   snapshot() {
     const all: Array<typeof CircuitRow.Type> = [];
     for (const issue of this.auth.values()) {
-      all.push({ model: "", active: [], probing: null, issue });
+      all.push({ _tag: "Provider", issue });
     }
     for (const [model, circuit] of this.models) {
       if (circuit.active.length > 0 || circuit.issue !== null) {
-        all.push({ model, ...circuit });
+        all.push({ _tag: "Model", model, ...circuit });
       }
     }
     return all;
@@ -97,15 +100,16 @@ const database = Effect.gen(function* () {
         return yield* Effect.die(new Error("Missing provider health row"));
       }
       const state = new State();
-      for (const { model, active, probing, issue } of row.circuits) {
-        if (issue?.model === null) {
-          state.auth.set(issue.provider, issue);
+      for (const entry of row.circuits) {
+        if (entry._tag === "Provider") {
+          state.auth.set(entry.issue.provider, entry.issue);
         } else {
+          const { model, active, probing, issue } = entry;
           const live = active.filter((one) => one.expires > row.now);
           state.models.set(model, { active: live, probing: live.length === 0 ? null : probing, issue });
         }
       }
-      const result = update(state, row.now, row.now + 60_000);
+      const result = update(state, Math.floor(row.now), row.now + 60_000);
       if (!readOnly) {
         const json = yield* Effect.orDie(encode(state.snapshot()));
         yield* sql`UPDATE provider_health SET circuits = ${json}::text::jsonb WHERE singleton AND circuits <> ${json}::text::jsonb`;

@@ -100,7 +100,7 @@ it.live.skipIf(process.platform !== "linux")(
 
       const key = { provider: "north", model: null };
       const issue = { ...key, reason: "auth", failures: 1, state: "auth_broken", until: null };
-      const circuits = JSON.stringify([{ model: "", active: [], probing: null, issue }]);
+      const circuits = JSON.stringify([{ _tag: "Provider", issue }]);
       yield* b.onDatabase(
         Effect.flatMap(
           SqlClient.SqlClient,

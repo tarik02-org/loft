@@ -4,6 +4,7 @@ import type * as Thread from "@loft/domain/Thread";
 import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -12,6 +13,7 @@ import { expect, layer } from "@effect/vitest";
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { AgentSessions } from "../src/agent/AgentSessions.ts";
+import { LiveThreads } from "../src/agent/LiveThreads.ts";
 import { Changes } from "../src/changes/Changes.ts";
 import { History } from "../src/history/History.ts";
 import { Stopping } from "../src/site/Stopping.ts";
@@ -54,6 +56,25 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(say(id, "from the other one"));
         const seen = yield* soon(id, "answered again", isAnswered(2));
         expect(seen.tags).toEqual(["User", "Assistant", "User", "Assistant"]);
+      }),
+    ),
+  );
+
+  it.effect("skips a retry delay when asked by another server", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        const live = yield* LiveThreads;
+        const waiting = yield* Effect.forkChild(live.waitToRetry(id, 120_000));
+        const retry = yield* (yield* ThreadEvents).after(id, null).pipe(
+          Stream.filter((event) => event._tag === "Live"),
+          Stream.map((event) => event.live.retry),
+          Stream.filter((one) => one !== undefined),
+          Stream.runHead,
+          Effect.flatMap(Effect.fromOption),
+        );
+        yield* second.run(Effect.flatMap(Changes, ({ signal }) => signal({ kind: "retry", id, wait: retry.id })));
+        yield* Fiber.join(waiting).pipe(waitFor("the other server to skip the delay"));
       }),
     ),
   );

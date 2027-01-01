@@ -108,7 +108,7 @@ const ServerLive = Layer.unwrap(
       Layer.provideMerge(ServicesLive()),
       Layer.provide(AuthLive()),
       Layer.provide(SiteLive),
-      Layer.provide(isClustered ? transport : Layer.empty),
+      Layer.provide(isClustered ? Layer.fresh(transport) : Layer.empty),
       // Whoever stops asks it for other servers.
       Layer.provideMerge(DatabaseLive),
       Layer.provide(SecretsLive),
