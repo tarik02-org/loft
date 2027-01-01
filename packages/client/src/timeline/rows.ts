@@ -978,8 +978,9 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
       result.push(...(expanded.has(first.id) || first.isOpen ? run : [first]));
     } else {
       const opens = RowId.group(first.id);
-      const opened = [opens, ...works.map((work) => work.id)].filter((id) => expanded.has(id));
-      const open = opened.length > 0;
+      const shut = RowId.shut(opens);
+      const keep = !expanded.has(shut) && works.some(({ id }) => expanded.has(id));
+      const open = expanded.has(opens) || keep;
       const stopped = works.filter(isStop).length;
       const label = `${works.length} steps${stopped === 0 ? "" : ` · ${stopped} stopped`}`;
       result.push({
@@ -993,7 +994,7 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
         expanded: open,
         holds: run.map((row) => row.id),
         opens,
-        toggles: open ? opened : [opens],
+        toggles: keep ? (expanded.has(opens) ? [opens, shut] : [shut]) : [opens],
         rest: undefined,
       });
       if (open) {
@@ -1013,7 +1014,8 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
       !row.expanded &&
       next?.kind === "work" &&
       next.compact?.quiet &&
-      next.compact.first === row.item.position
+      next.compact.first === row.item.position &&
+      !expanded.has(RowId.whole(row.item.position))
     ) {
       if (!next.compact.joins) {
         flush();

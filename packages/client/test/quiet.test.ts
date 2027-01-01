@@ -260,9 +260,11 @@ const quietAfter = (call: Thread.ToolCall) => rowsOf(wokenBySilence(call, nothin
 it("leaves nothing where it muted the call or looked at it, and a line where it did more", () => {
   expect([quietAfter(leftCall("mute")), quietAfter(leftCall("look"))]).toEqual([BEFORE, BEFORE]);
   const withLine = [...BEFORE, "work"];
-  expect(
-    rowsWith({ line: "hidden", "shows.commands": false }, wokenBySilence(bash("own"), nothing(8))).slice(BEFORE.length),
-  ).not.toContain("note");
+  const turns = wokenBySilence(bash("own"), nothing(8));
+  const view = { line: "hidden", "shows.commands": false } as const;
+  const hidden = (...open: string[]) => rowsWith(view, turns, ...open).slice(BEFORE.length);
+  expect(hidden()).toEqual(["2 hidden"]);
+  expect(hidden("unfolded:5")).toEqual(["2 hidden", "note", "work"]);
   expect([quietAfter(leftCall("stop")), quietAfter(bash("own"))]).toEqual([withLine, withLine]);
   expect(rowsOf(wokenBySilence(leftCall("stop"), nothing(8)), "own")).toEqual([...BEFORE, "note", "work"]);
 });
@@ -332,14 +334,9 @@ it("does not put a failed or hidden call behind the compact line", () => {
     nothing(6),
   ]);
   expect(rowsOf([turn])).toEqual(["go", "work", "work", "work"]);
-  expect(rowsWith({ line: "hidden", "shows.commands": false }, [turn])).toEqual(["go", "3 hidden"]);
-  expect(rowsWith({ line: "hidden", "shows.commands": false }, [turn], "unfolded:1")).toEqual([
-    "go",
-    "3 hidden",
-    "work",
-    "work",
-    "work",
-  ]);
+  const view = { line: "hidden", "shows.commands": false } as const;
+  expect(rowsWith(view, [turn])).toEqual(["go", "3 hidden"]);
+  expect(rowsWith(view, [turn], "unfolded:1")).toEqual(["go", "3 hidden", "work", "work", "work"]);
 });
 
 it("previews the steps switch even when neither turn has two steps on its own", () => {
@@ -352,6 +349,8 @@ it("previews the steps switch even when neither turn has two steps on its own", 
 it("keeps open output when another step arrives", () => {
   const turns = [looked(1), looked(5)];
   expect(rowsOf(turns, "c1")).toEqual(["2 steps", "work", "work"]);
+  const [header] = timelineRows(inputOf(turns, "group:c1", "c1"));
+  expect(header).toMatchObject({ toggles: ["group:c1", "group:c1:shut"] });
 });
 
 it("keeps agent mail between the steps it separates", () => {
