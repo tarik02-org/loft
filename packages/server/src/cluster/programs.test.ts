@@ -243,3 +243,23 @@ it.effect("counts a slow pull that finishes between polls until its session expi
     yield* sessions.start("new", open);
   }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 1, bytes: 4 }))),
 );
+
+it.effect("holds a whole port batch until the next sink pull or shutdown", () =>
+  Effect.gen(function* () {
+    const q = yield* makeRelayQueue<Uint8Array>(2);
+    const other = yield* makeRelayQueue<Uint8Array>(2);
+    const frame = new Uint8Array(4);
+    expect(q.offerUnsafe(frame)).toBe(true);
+    expect(q.offerUnsafe(frame)).toBe(true);
+    expect(yield* q.pull).toEqual([frame, frame]);
+    expect(other.offerUnsafe(frame)).toBe(false);
+    const next = yield* Effect.forkChild(q.pull);
+    yield* TestClock.adjust(0);
+    expect(other.offerUnsafe(frame)).toBe(true);
+    expect(q.offerUnsafe(frame)).toBe(true);
+    expect(yield* Fiber.join(next)).toEqual([frame]);
+    expect(other.offerUnsafe(frame)).toBe(false);
+    yield* q.shutdown;
+    expect(other.offerUnsafe(frame)).toBe(true);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 2, bytes: 8 }))),
+);

@@ -26,7 +26,7 @@ export const linkMailbox = Effect.fnUntraced(function* <A, E>(failure: E) {
 
 export const relayMailbox = Effect.fnUntraced(function* <A extends string | Uint8Array, E>(failure: E) {
   const queue = yield* makeRelayQueue<A>(256);
-  return { takeAll: queue.takeAll, ...(yield* producer(queue.offerUnsafe, failure)) };
+  return { pull: queue.pull, takeAll: queue.takeAll, ...(yield* producer(queue.offerUnsafe, failure)) };
 });
 
 export const makeRelayWriter = Effect.gen(function* () {

@@ -28,3 +28,13 @@ it.effect("shares bytes between daemon callbacks and socket batches before eithe
     expect(yield* Effect.flip(daemon.overflow)).toBe("overflow");
   }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 2, bytes: 64 }))),
 );
+
+it.effect("holds daemon bytes while the runner write is waiting for its reply", () =>
+  Effect.gen(function* () {
+    const daemon = yield* relayMailbox<Uint8Array, string>("overflow");
+    const { writer } = yield* makeRelayWriter;
+    daemon.offer(new Uint8Array(64));
+    yield* daemon.pull;
+    expect(yield* Effect.isFailure(writer.write("next"))).toBe(true);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 2, bytes: 64 }))),
+);

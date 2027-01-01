@@ -94,5 +94,18 @@ export const makeRelayQueue = Effect.fnUntraced(function* <A extends Uint8Array 
     }),
   );
 
-  return { offer, offerUnsafe, takeAll, shutdown, end: Effect.asVoid(Queue.end(queue)) };
+  // A serial consumer accepts the last batch by asking for the next one.
+  let pending: ReadonlyArray<Release> = [];
+  const pull = Effect.suspend(() => {
+    for (const ticket of pending) {
+      release(ticket);
+    }
+    pending = [];
+    return Effect.map(Queue.takeAll(queue), (items) => {
+      pending = items.map((item) => item.release);
+      return Arr.map(items, (item) => item.frame);
+    });
+  });
+
+  return { offer, offerUnsafe, takeAll, pull, shutdown, end: Effect.asVoid(Queue.end(queue)) };
 });

@@ -87,7 +87,7 @@ export const hearEndpoint = Effect.fnUntraced(function* (
 
   const socket = Socket.make({
     reader: Effect.succeed({
-      pull: incoming.takeAll.pipe(
+      pull: incoming.pull.pipe(
         Effect.catchTag("Done", (cause) =>
           Effect.fail(new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) })),
         ),

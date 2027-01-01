@@ -154,7 +154,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
           const connection = yield* connect;
           const incoming = yield* makeRelayQueue<Uint8Array>(16);
           const flushed = yield* Deferred.make<void, PortLost>();
-          yield* Stream.fromPull(Effect.succeed(incoming.takeAll)).pipe(
+          yield* Stream.fromPull(Effect.succeed(incoming.pull)).pipe(
             Stream.run(connection.input),
             Effect.tap(() => Deferred.succeed(flushed, undefined)),
             Effect.tapError((cause) => Deferred.fail(flushed, cause)),
@@ -209,7 +209,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
             const outgoing = yield* makeRelayWriter;
             const socket = Socket.make({
               reader: Effect.succeed({
-                pull: Effect.catchTag(incoming.takeAll, "Done", socketFailure),
+                pull: Effect.catchTag(incoming.pull, "Done", socketFailure),
                 upgrade: Socket.SocketUpgradeError.unsupported,
               }),
               writer: Effect.succeed(outgoing.writer),
@@ -405,7 +405,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
         }
       });
 
-      const writing = writes.takeAll.pipe(Effect.flatMap(send), Effect.forever);
+      const writing = writes.pull.pipe(Effect.flatMap(send), Effect.forever);
 
       let closing = false;
       const worker = yield* Effect.raceAllFirst([writes.overflow, reading, writing]).pipe(
