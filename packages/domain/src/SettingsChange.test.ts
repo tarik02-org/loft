@@ -140,3 +140,25 @@ it("can override the failover delay with zero and reset it without losing other 
   expect(updated).toEqual({ failover: { maxFailoversPerTurn: 1, delaySeconds: 0 } });
   expect(changedBy(updated, decodeChange(encodeChange(changeOf(immediate, {}))))).toEqual(settings);
 });
+
+it("changes a model setting and an option without replacing others on the same family and harness", () => {
+  const shown = { modelSettings: { GPT: { context: 200_000, options: { pi: { pace: 1, crew: 4 } } } } };
+  const wanted = { modelSettings: { GPT: { options: { pi: { pace: 2, cutoff: null } } } } };
+  const mine = decodeChange(encodeChange(changeOf(shown, wanted)));
+
+  const meanwhile: GlobalSettings = {
+    modelSettings: {
+      GPT: { effort: "low", context: 200_000, options: { pi: { pace: 1, crew: 4, extra: true }, other: { cost: 1 } } },
+    },
+  };
+
+  expect(changedBy(meanwhile, mine)).toEqual({
+    modelSettings: {
+      GPT: { effort: "low", options: { pi: { pace: 2, cutoff: null, extra: true }, other: { cost: 1 } } },
+    },
+  });
+  expect(changedBy(shown, changeOf(shown, {}))).toEqual({});
+  expect(changedBy(meanwhile, changeOf(shown, {}))).toEqual({
+    modelSettings: { GPT: { effort: "low", options: { pi: { extra: true }, other: { cost: 1 } } } },
+  });
+});

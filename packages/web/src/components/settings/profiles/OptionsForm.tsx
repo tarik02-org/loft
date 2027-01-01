@@ -10,13 +10,20 @@ import { labelFor, withOption } from "@loft/client/models/engineOptions";
 interface OptionsFormProps {
   readonly fields: ReadonlyArray<FormField>;
   readonly value: Setup["options"];
+  readonly enforced?: Setup["options"] | undefined;
   readonly onChange: (value: Setup["options"]) => void;
 }
 
 const USUAL = ["", "Default"] as const;
 
-function Control({ field, value, onChange }: { readonly field: FormField } & Omit<OptionsFormProps, "fields">) {
-  const said = value[field.name];
+function Control({
+  field,
+  value,
+  enforced = {},
+  onChange,
+}: { readonly field: FormField } & Omit<OptionsFormProps, "fields">) {
+  const disabled = Object.hasOwn(enforced, field.name);
+  const said = disabled ? enforced[field.name] : value[field.name];
   const written = said === undefined ? "" : typeof said === "string" ? said : JSON.stringify(said);
   const write = (next: string) => {
     onChange(withOption(value, field, next));
@@ -30,13 +37,14 @@ function Control({ field, value, onChange }: { readonly field: FormField } & Omi
             ["false", "No"],
           ] as const)
         : type.options.map((option) => [option.value, option.label] as const);
-    return <Select value={written} options={[USUAL, ...words]} onChange={write} />;
+    return <Select disabled={disabled} value={written} options={[USUAL, ...words]} onChange={write} />;
   }
   return (
     <Input
       {...(type._tag === "Text"
         ? { type: "text" }
         : { type: "number", min: type.least, max: type.most, step: type.integer ? 1 : "any" })}
+      disabled={disabled}
       value={written}
       placeholder="Default"
       onChange={(event) => {
@@ -47,11 +55,11 @@ function Control({ field, value, onChange }: { readonly field: FormField } & Omi
 }
 
 /** What can be set of an engine alone, from what it says itself. */
-export const OptionsForm = ({ fields, value, onChange }: OptionsFormProps) => (
+export const OptionsForm = ({ fields, value, enforced, onChange }: OptionsFormProps) => (
   <div className="grid gap-4 sm:grid-cols-2">
     {fields.map((field) => (
       <Labeled key={field.name} label={field.label} hint={field.description}>
-        <Control field={field} value={value} onChange={onChange} />
+        <Control field={field} value={value} enforced={enforced} onChange={onChange} />
       </Labeled>
     ))}
   </div>

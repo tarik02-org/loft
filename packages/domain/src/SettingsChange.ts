@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
+import { ModelSettings } from "./ModelSettings.ts";
 import { MachineSettings } from "./Retention.ts";
 import { Failover, Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
 import { UpdateSettings } from "./Update.ts";
@@ -20,6 +21,17 @@ const saidOfNames = <K extends Schema.Record.Key, V extends Schema.Constraint>({
   readonly schema: { readonly key: K; readonly value: V };
 }) => Schema.optionalKey(Schema.Record(schema.key, Schema.NullOr(schema.value)));
 
+const modelChange = Schema.Struct({
+  effort: said(ModelSettings.fields.effort),
+  context: said(ModelSettings.fields.context),
+  cache: said(ModelSettings.fields.cache),
+  subagentCache: said(ModelSettings.fields.subagentCache),
+  options: ModelSettings.fields.options,
+  // An option may itself be JSON null.
+  resetOptions: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+} satisfies Record<keyof ModelSettings | "resetOptions", unknown>);
+export type ModelChange = typeof modelChange.Type;
+
 /**
  * Those of which each name is changed by itself. The fields of one that has some are its names too, and each has its
  * line here, or this does not compile.
@@ -36,7 +48,7 @@ const named = {
   handoverOptions: saidOfNames(fields.handoverOptions),
   providers: saidOfNames(fields.providers),
   engines: saidOfNames(fields.engines),
-  modelSettings: saidOfNames(fields.modelSettings),
+  modelSettings: Schema.optionalKey(Schema.Record(fields.modelSettings.schema.key, Schema.NullOr(modelChange))),
   plugins: saidOfNames(fields.plugins),
   pluginOptions: saidOfNames(fields.pluginOptions),
   equipment: saidOfNames(fields.equipment),
@@ -169,13 +181,69 @@ const differing = (shown: Values, wanted: Values): Values =>
 const replaced = (before: Values, change: Values): Values =>
   Object.fromEntries(Object.entries({ ...before, ...change }).filter(([, value]) => value !== null));
 
+/** As in `usualFor`, even options of the same harness are independent. */
+export function changeOfModel(
+  { options: from = {}, ...shown }: ModelSettings = {},
+  { options: to = {}, ...wanted }: ModelSettings = {},
+): ModelChange {
+  const options = Object.fromEntries(
+    Object.entries(to).flatMap(([engine, values]) => {
+      const edits = Object.entries(values).filter(([name, value]) => !Equal.equals(value, from[engine]?.[name]));
+      return edits.length === 0 ? [] : [[engine, Object.fromEntries(edits)] as const];
+    }),
+  );
+  const resetOptions = Object.fromEntries(
+    Object.entries(from).flatMap(([engine, values]) => {
+      const gone = Object.keys(values).filter((name) => to[engine]?.[name] === undefined);
+      return gone.length === 0 ? [] : [[engine, gone] as const];
+    }),
+  );
+  return withSaid<ModelChange>(differing(shown, wanted), { options, resetOptions });
+}
+
+function changesOfModels(from: Settings["modelSettings"] = {}, to: Settings["modelSettings"] = {}) {
+  return Object.fromEntries(
+    [...keysOf(from, to)].flatMap((which) => {
+      const edit = changeOfModel(from[which], to[which]);
+      return Object.keys(edit).length === 0 ? [] : [[which, edit] as const];
+    }),
+  );
+}
+
+export function changedModel(
+  { options: from = {}, ...before }: ModelSettings = {},
+  { options: set = {}, resetOptions = {}, ...change }: ModelChange,
+): ModelSettings {
+  const options = Object.fromEntries(
+    [...keysOf(from, set)].flatMap((engine) => {
+      const entries = Object.entries({ ...from[engine], ...set[engine] }).filter(
+        ([name]) => !resetOptions[engine]?.includes(name),
+      );
+      return entries.length === 0 ? [] : [[engine, Object.fromEntries(entries)] as const];
+    }),
+  );
+  return withSaid<ModelSettings>(replaced(before, change), { options });
+}
+
+function changedModels(from: Settings["modelSettings"] = {}, change: SettingsChange["modelSettings"] = {}) {
+  const edits = Object.entries(change).map(([which, edit]) => {
+    const model = edit === null ? {} : changedModel(from[which], edit);
+    return [which, Object.keys(model).length === 0 ? null : model] as const;
+  });
+  return replaced(from, Object.fromEntries(edits));
+}
+
 /** What a person has changed who was shown some settings and wants others. */
 export function changeOf(shown: GlobalSettings, wanted: GlobalSettings): GlobalSettingsChange {
+  const before: Values = shown;
   const change = Object.entries(differing(shown, wanted)).flatMap(([key, value]) => {
     if (!isNamed(key)) {
       return [[key, value]];
     }
-    const names = differing(namesIn(Object.entries(shown).find(([one]) => one === key)?.[1]), namesIn(value));
+    const names =
+      key === "modelSettings"
+        ? changesOfModels(shown.modelSettings, wanted.modelSettings)
+        : differing(namesIn(before[key]), namesIn(value));
     return Object.keys(names).length === 0 ? [] : [[key, names]];
   });
   // SAFETY: each key of settings has its value, or what is changed of that, as the schema above says.
@@ -189,7 +257,10 @@ export function changedBy(settings: GlobalSettings, change: GlobalSettingsChange
     if (!isNamed(key) || value === null) {
       return [key, value];
     }
-    const names = replaced(namesIn(before[key]), namesIn(value));
+    const names =
+      key === "modelSettings"
+        ? changedModels(settings.modelSettings, change.modelSettings)
+        : replaced(namesIn(before[key]), namesIn(value));
     return [key, Object.keys(names).length === 0 ? null : names];
   });
   // SAFETY: as in `changeOf`, without those that say nothing.

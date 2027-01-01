@@ -65,29 +65,30 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
 export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
   const inherited = resolve(layers);
 
-  // Mask overrides on both sides of the edit, never sending a reset for the stored value.
-  let kept = says;
-  for (const layer of layers) {
-    if (layer.source.enforced) {
-      const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...settings } = layer.settings;
-      kept = changedBy(kept, changeOf(settings, {}));
+  const masks = layers.flatMap(({ source, settings }) => {
+    if (!source.enforced) {
+      return [];
     }
-  }
+    const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...locked } = settings;
+    return [changeOf(locked, {})];
+  });
+  const editable = (values: Settings.GlobalSettings) => masks.reduce<Settings.GlobalSettings>(changedBy, values);
+  const kept = editable(says);
 
   const save = useChange(saved, {
     reads: (key) => [key],
     scope: of.kind === "project" || of.kind === "preset" ? `${of.kind} ${of.id}` : "settings",
   });
   const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
-  const shown = save.isPending && isOfThis ? save.variables.wanted : kept;
+  const shown = save.isPending && isOfThis ? editable(save.variables.wanted) : kept;
   return {
     shown,
     kept,
     inherited,
     change: (wanted: Settings.GlobalSettings) => {
-      save.mutate({ of, shown, wanted }, { failed: SHOWN_HERE });
+      save.mutate({ of, shown, wanted: editable(wanted) }, { failed: SHOWN_HERE });
     },
-    changed: (wanted: Settings.GlobalSettings) => save.mutateAsync({ of, shown, wanted }),
+    changed: (wanted: Settings.GlobalSettings) => save.mutateAsync({ of, shown, wanted: editable(wanted) }),
     problem: save.error === null || !isOfThis ? null : { message: `Not saved: ${save.error.message}` },
   };
 }
