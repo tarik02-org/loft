@@ -9,11 +9,23 @@ import { useBringThreads } from "#/queries/broughtThreads.ts";
 export const SETTLED_PAGE = 15;
 
 const NONE: ReadonlyArray<Branch> = [];
-const NO_IDS: ReadonlyArray<string> = [];
+
+/** Lazily brings missing lead threads for a visible slice of settled branches. Mount only while expanded. */
+export function useBringSettledThreads(branches: ReadonlyArray<Branch>): void {
+  const leadIds = useMemo(
+    () =>
+      branches.flatMap((branch) =>
+        branch.threads.length === 0 && branch.older?.leadsTo !== null && branch.older?.leadsTo !== undefined
+          ? [branch.older.leadsTo]
+          : [],
+      ),
+    [branches],
+  );
+  useBringThreads(leadIds);
+}
 
 /**
- * Paginates a settled branch list and lazily brings missing lead threads only for the currently visible page.
- * When collapsed, slices nothing and requests zero threads.
+ * Paginates a settled branch list without subscribing to the thread list while collapsed.
  */
 export function useSettledPage(settled: ReadonlyArray<Branch>, isOpen: boolean) {
   const [most, setMost] = useState(SETTLED_PAGE);
@@ -22,19 +34,6 @@ export function useSettledPage(settled: ReadonlyArray<Branch>, isOpen: boolean) 
   }, []);
 
   const shown = useMemo(() => (isOpen ? settled.slice(0, most) : NONE), [isOpen, settled, most]);
-  const leadIds = useMemo(
-    () =>
-      isOpen
-        ? shown.flatMap((branch) =>
-            branch.threads.length === 0 && branch.older?.leadsTo !== null && branch.older?.leadsTo !== undefined
-              ? [branch.older.leadsTo]
-              : [],
-          )
-        : NO_IDS,
-    [isOpen, shown],
-  );
-  useBringThreads(leadIds);
-
   const remaining = isOpen ? Math.max(0, settled.length - shown.length) : 0;
   const loadMore = useMemo(
     () =>

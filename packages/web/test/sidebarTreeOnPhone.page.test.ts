@@ -85,8 +85,9 @@ it("bounds depth, keeps settled unloaded while collapsed, paginates with Load mo
       window.location.pathname === "/projects" &&
       params.get("status") === "settled" &&
       params.get("parent") === LOFT &&
-      main?.querySelector('[aria-label="Remove filter Status: Settled"]') !== null &&
-      main?.querySelector('[aria-label="Remove filter Inside: Loft"]') !== null
+      main !== null &&
+      main.querySelector('[aria-label="Remove filter Status: Settled"]') !== null &&
+      main.querySelector('[aria-label="Remove filter Inside: Loft"]') !== null
     );
   });
 });

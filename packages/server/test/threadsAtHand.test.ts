@@ -276,15 +276,38 @@ it.live(
         const parentThread = yield* thread(parent, 1);
         yield* project(1, (sql) => sql`parent_id = ${parent}::uuid`);
 
+        const singleThreadParent = yield* project(1);
+        yield* thread(singleThreadParent, 1);
+        const humanSettledChild = yield* project(
+          1,
+          (sql) => sql`parent_id = ${singleThreadParent}::uuid, settled = true`,
+        );
+        const humanChildThread = yield* thread(humanSettledChild, 1);
+
+        const containerParent = yield* project(1);
+        const containerSettledChild = yield* project(
+          1,
+          (sql) => sql`parent_id = ${containerParent}::uuid, settled = true`,
+        );
+        const containerChildThread = yield* thread(containerSettledChild, 1);
+
         const { has, olderIn } = yield* seen;
         expect(has(idle)).toBe(false);
+        expect(has(containerChildThread)).toBe(false);
         expect(olderIn(settled)).toEqual({
           projectId: settled,
           count: 1,
           lastAt: NOW - DAY,
           leadsTo: idle,
         });
-        expect([unread, running, pinnedThread, snoozedThread, parentThread].map(has)).toEqual([
+        expect(olderIn(containerSettledChild)).toEqual({
+          projectId: containerSettledChild,
+          count: 1,
+          lastAt: NOW - DAY,
+          leadsTo: containerChildThread,
+        });
+        expect([unread, running, pinnedThread, snoozedThread, parentThread, humanChildThread].map(has)).toEqual([
+          true,
           true,
           true,
           true,

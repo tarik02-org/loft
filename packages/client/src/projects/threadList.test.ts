@@ -14,7 +14,7 @@ import { expect, it } from "vite-plus/test";
 
 import { fitsTogether } from "#/equipment/equipment.ts";
 import {
-  activeAncestorsOf,
+  activeAncestorsIn,
   begunBy,
   beside,
   branchOf,
@@ -810,9 +810,23 @@ it("sorts nested settled branches newest-first, resolves active ancestors, and r
   expect(treesOf(snapshot, now)).toBe(trees);
   expect(branchOf(snapshot, leaf.id, now)?.project.id).toBe(leaf.id);
 
-  const resolved = activeAncestorsOf(snapshot.projects, snapshot.threads, { threadId: leafThread.id });
+  const pinnedChild = project("pinned-child", now - 3, { parentId: parent.id, pin: 1, name: "Pinned child" });
+  const pinnedChildThread = thread("pinned-child-t", "pinned-child", now - 3);
+  const withPinned = {
+    ...snapshot,
+    projects: [...snapshot.projects, pinnedChild],
+    threads: [...snapshot.threads, pinnedChildThread],
+  };
+  const sectionsWithPinned = sectionsOf(withPinned, now);
+
+  const resolved = activeAncestorsIn(sectionsWithPinned, { threadId: leafThread.id });
   expect(resolved.activeId).toBe(leaf.id);
   expect([...resolved.ancestors]).toEqual([parent.id, child.id]);
+
+  // Pinned children are displayed at the top level under Pinned, so their storage parent is not a displayed ancestor.
+  const pinnedResolved = activeAncestorsIn(sectionsWithPinned, { threadId: pinnedChildThread.id });
+  expect(pinnedResolved.activeId).toBe(pinnedChild.id);
+  expect([...pinnedResolved.ancestors]).toEqual([]);
 });
 
 /** A subagent of `top`, unless another is named. */

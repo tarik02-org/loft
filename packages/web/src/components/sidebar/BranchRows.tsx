@@ -1,6 +1,6 @@
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
 import { useFoldOf } from "@loft/client/finding/folds";
-import { useSettledPage } from "@loft/client/finding/outOfTheWay";
+import { useBringSettledThreads, useSettledPage } from "@loft/client/finding/outOfTheWay";
 import type { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
 import { ofDone, ofProject, SETTLED, SNOOZED } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
@@ -193,6 +193,12 @@ interface NestedSettledProps {
   readonly level: number;
 }
 
+/** Mounted only while a Settled list is expanded so collapsed groups hold zero thread subscriptions. */
+function BringSettled({ branches }: { readonly branches: ReadonlyArray<Branch> }) {
+  useBringSettledThreads(branches);
+  return null;
+}
+
 /** Lazy, paginated settled children inside a project. Renders zero rows while collapsed. */
 function NestedSettled({ parentId, done, list, level }: NestedSettledProps) {
   const { FoldRow, surface, at, activeAncestors, shownZone } = list;
@@ -222,6 +228,7 @@ function NestedSettled({ parentId, done, list, level }: NestedSettledProps) {
       <Fold open={showsDone}>
         {showsDone && (
           <>
+            <BringSettled branches={shown} />
             {shown.map(draw)}
             <SettledFooter
               surface={surface}
@@ -240,10 +247,14 @@ function NestedSettled({ parentId, done, list, level }: NestedSettledProps) {
     return fold;
   }
 
+  const activeOutside = done.filter(
+    (one) => (isAt(one, at) || activeAncestors.has(one.project.id)) && (!showsDone || !shown.includes(one)),
+  );
+
   return (
     <div className={FAINT}>
-      {/* The one that is open is not folded away with the others. */}
-      {!showsDone && done.filter((one) => isAt(one, at) || activeAncestors.has(one.project.id)).map(draw)}
+      {/* The one that is open stays visible even when collapsed or beyond the currently loaded page. */}
+      {activeOutside.map(draw)}
       {fold}
     </div>
   );
@@ -330,6 +341,7 @@ export function OtherRows({ list, snoozed, settled, folds }: OtherRowsProps) {
           <Fold open={settledOpen}>
             {settledOpen && (
               <>
+                <BringSettled branches={shownSettled} />
                 {mobile ? settledRows : <div className={FAINT}>{settledRows}</div>}
                 <SettledFooter surface={surface} level={1} loadMore={showMore} shownZone={shownZone} />
               </>

@@ -126,6 +126,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           OR (t.parent_id IS NULL AND NOT EXISTS (
             SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.settled IS TRUE
               AND p.pin IS NULL AND p.snoozed_until IS NULL
+              AND (p.parent_id IS NULL OR t.started_by IS NOT NULL OR (
+                SELECT count(*) FROM threads pt WHERE pt.project_id = p.parent_id AND pt.parent_id IS NULL
+              ) <> 1)
               AND NOT EXISTS (
                 SELECT 1 FROM projects c
                 WHERE c.parent_id = p.id AND c.deleted_at IS NULL AND c.settled IS DISTINCT FROM true

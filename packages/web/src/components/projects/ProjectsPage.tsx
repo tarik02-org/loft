@@ -248,15 +248,22 @@ function ProjectList({
         return facet === "status" || facet === "parent" || facet === "zone";
       });
     const statusValue = nextStatus[0];
+    const nextSearch = onlyUrlFacets
+      ? {
+          ...(statusValue !== undefined && isProjectStatus(statusValue) ? { status: statusValue } : {}),
+          ...(nextParent[0] === undefined ? {} : { parent: ProjectId.make(nextParent[0]) }),
+          ...(nextZone[0] === undefined ? {} : { zone: ZoneId.make(nextZone[0]) }),
+        }
+      : {};
+    const nextUrlKey = [
+      ...(nextSearch.status === undefined ? [] : [chosenAs("status", nextSearch.status)]),
+      ...(nextSearch.parent === undefined ? [] : [chosenAs("parent", nextSearch.parent)]),
+      ...(nextSearch.zone === undefined ? [] : [chosenAs("zone", nextSearch.zone)]),
+    ].join("\0");
+    setUrlWords({ key: nextUrlKey, words: activeWords });
     void navigate({
       to: "/projects",
-      search: onlyUrlFacets
-        ? {
-            ...(statusValue !== undefined && isProjectStatus(statusValue) ? { status: statusValue } : {}),
-            ...(nextParent[0] === undefined ? {} : { parent: ProjectId.make(nextParent[0]) }),
-            ...(nextZone[0] === undefined ? {} : { zone: ZoneId.make(nextZone[0]) }),
-          }
-        : {},
+      search: nextSearch,
       replace: true,
     });
   };

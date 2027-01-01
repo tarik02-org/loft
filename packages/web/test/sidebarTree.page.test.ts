@@ -1,4 +1,5 @@
 import { openApp } from "./app.ts";
+import { typeInto } from "./draw.ts";
 import {
   ACTIVE_THREAD,
   DEEP_L4_THREAD,
@@ -135,10 +136,19 @@ it("keeps 200 nested settled rows unloaded while collapsed, paginates with Load 
     );
   });
 
-  // Removing the status filter chip clears status from URL while keeping parent scope.
+  // Typing search words and then removing the status filter chip preserves the search text and parent scope.
+  const searchInput = document.querySelector<HTMLInputElement>('main input[aria-label="Search projects"]');
+  expect(searchInput).not.toBeNull();
+  if (searchInput !== null) {
+    flushSync(() => {
+      typeInto(searchInput, "Sidebar");
+    });
+  }
+  await app.until("search typed", () => searchInput?.value === "Sidebar");
   press(document.querySelector<HTMLElement>('main button[aria-label="Remove filter Status: Settled"]'));
   await app.until("status filter removed", () => new URLSearchParams(window.location.search).get("status") === null);
   expect(new URLSearchParams(window.location.search).get("parent")).toBe(LOFT);
+  expect(document.querySelector<HTMLInputElement>('main input[aria-label="Search projects"]')?.value).toBe("Sidebar");
 
   // Top-level Settled: collapsed renders 0 top-settled rows; expanding renders 15 + Load more + View all.
   const topToggle = findNavButton((text) => text === `Settled${TOP_SETTLED_COUNT}`);
@@ -151,4 +161,37 @@ it("keeps 200 nested settled rows unloaded while collapsed, paginates with Load 
   );
   expect(navLinkText().some((text) => text.includes(`Top settled ${TOP_SETTLED_COUNT}`))).toBe(true);
   expect(navLinkText().some((text) => text.includes(`Top settled ${TOP_SETTLED_COUNT - 15}`))).toBe(false);
+});
+
+it("keeps an active settled child past page 1 visible when expanding nested Settled without duplicating it on Load more", async () => {
+  const openNested = findNavButton((text) => text === `${SETTLED_COUNT} settled`);
+  if (openNested?.getAttribute("aria-expanded") === "true") {
+    press(openNested);
+    await app.until("nested collapsed", () => openNested.getAttribute("aria-expanded") === "false");
+  }
+
+  // Navigate to the 16th settled child (Nested task 185, just past page 1 of 15).
+  const sixteenth = `nested-settled-${SETTLED_COUNT - 15}`;
+  window.history.pushState(null, "", `/projects/${sixteenth}`);
+  await app.until("16th settled child shown while collapsed", () =>
+    navLinkText().some((text) => text.includes(`Nested task ${SETTLED_COUNT - 15}`)),
+  );
+
+  // Expanding nested Settled keeps Nested task 185 visible alongside page 1 (15 + 1 = 16).
+  press(findNavButton((text) => text === `${SETTLED_COUNT} settled`));
+  await app.until(
+    "16th settled child stays visible after expand",
+    () =>
+      navLinkText().filter((text) => text.includes(`Nested task ${SETTLED_COUNT - 15}`)).length === 1 &&
+      navLinkText().some((text) => text.includes(`Nested task ${SETTLED_COUNT}`)),
+  );
+
+  // Load more includes Nested task 185 in page 2 without duplicating it.
+  const nestedLoadMore = navButtons().find((b) => b.textContent === "Load more");
+  press(nestedLoadMore);
+  await app.until(
+    "page 2 loaded without duplicate",
+    () => navLinkText().filter((text) => text.includes("Nested task")).length === 30,
+  );
+  expect(navLinkText().filter((text) => text.includes(`Nested task ${SETTLED_COUNT - 15}`))).toHaveLength(1);
 });

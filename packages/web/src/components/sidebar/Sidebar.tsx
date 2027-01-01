@@ -5,7 +5,7 @@ import { useDraftsForList, useThreadDraft } from "@loft/client/drafts/useThreadD
 import { useUnfoldAncestors } from "@loft/client/finding/folds";
 import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
-import { activeAncestorsOf, sectionsOf } from "@loft/client/projects/threadList";
+import { activeAncestorsIn, sectionsOf } from "@loft/client/projects/threadList";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
 import { needsPerson } from "@loft/client/timeline/awaited";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
@@ -228,13 +228,14 @@ function Projects() {
     () => (draftHere === undefined ? { threadId, projectId } : { projectId }),
     [draftHere, threadId, projectId],
   );
-  const activeThreadProjectId = useOfThreads((all) =>
-    at.threadId === undefined ? undefined : all.find(({ id }) => id === at.threadId)?.projectId,
-  );
-  const { activeId, ancestors: activeAncestors } = useMemo(
-    () => activeAncestorsOf(projects, [], { projectId: activeThreadProjectId ?? at.projectId }),
-    [projects, activeThreadProjectId, at.projectId],
-  );
+  const zone = useShownZone();
+  const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
+  const sections = useOfWork((lists) => {
+    const inSight =
+      zone === undefined ? lists.projects : lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
+    return sectionsOf({ ...lists, projects: pinnedAs(inSight, shown), begun }, now);
+  });
+  const { activeId, ancestors: activeAncestors } = useMemo(() => activeAncestorsIn(sections, at), [sections, at]);
   const unfoldAncestors = useUnfoldAncestors();
   const previousActive = useRef(activeId);
   useEffect(() => {
@@ -244,8 +245,6 @@ function Projects() {
     previousActive.current = activeId;
   }, [activeId, activeAncestors, unfoldAncestors]);
 
-  const zone = useShownZone();
-  const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
   const navigation = useMemo<Navigation>(
     () => ({
       surface: "desktop",
@@ -260,12 +259,6 @@ function Projects() {
     }),
     [now, at, activeAncestors, zone, draftsAt],
   );
-
-  const sections = useOfWork((lists) => {
-    const inSight =
-      zone === undefined ? lists.projects : lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
-    return sectionsOf({ ...lists, projects: pinnedAs(inSight, shown), begun }, now);
-  });
   const { pinned, active, snoozed, settled } = sections;
   const folds = useOutOfTheWay(settled);
 

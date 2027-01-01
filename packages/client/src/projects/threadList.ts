@@ -823,23 +823,36 @@ export interface Whereabouts {
 export const isAt = (branch: Branch, { threadId, projectId }: Whereabouts): boolean =>
   branch.project.id === projectId || membersOf(branch).some(({ id }) => id === threadId);
 
-/** The currently active project and its strict ancestors, from root down to parent. */
-export function activeAncestorsOf(
-  projects: ReadonlyArray<Pick<Project.Project, "id" | "parentId">>,
-  threads: ReadonlyArray<Pick<Thread.Thread, "id" | "projectId">>,
-  { threadId, projectId }: Whereabouts,
+/** The currently active project and its strict displayed ancestors in the sidebar tree (respecting pinned/snoozed hoisting). */
+export function activeAncestorsIn(
+  sections: Pick<Sections, "pinned" | "active" | "snoozed" | "settled">,
+  at: Whereabouts,
 ): { readonly activeId: Project.ProjectId | undefined; readonly ancestors: ReadonlySet<Project.ProjectId> } {
-  const activeId =
-    (threadId === undefined ? undefined : threads.find(({ id }) => id === threadId)?.projectId) ??
-    projects.find(({ id }) => id === projectId)?.id;
-  if (activeId === undefined) {
+  if (at.projectId === undefined && at.threadId === undefined) {
     return { activeId: undefined, ancestors: NO_ANCESTORS };
   }
-  const line = lineTo(byId(projects), activeId);
-  return {
-    activeId,
-    ancestors: line.length <= 1 ? NO_ANCESTORS : new Set(line.slice(0, -1).map(({ id }) => id)),
+  const walk = (
+    branches: ReadonlyArray<Branch>,
+    trail: ReadonlyArray<Project.ProjectId>,
+  ): { readonly activeId: Project.ProjectId; readonly ancestors: ReadonlySet<Project.ProjectId> } | undefined => {
+    for (const one of branches) {
+      if (isAt(one, at)) {
+        return { activeId: one.project.id, ancestors: trail.length === 0 ? NO_ANCESTORS : new Set(trail) };
+      }
+      const next = [...trail, one.project.id];
+      const found = walk(one.children, next) ?? walk(one.done, next);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
   };
+  return (
+    walk(sections.pinned, []) ??
+    walk(sections.active, []) ??
+    walk(sections.snoozed, []) ??
+    walk(sections.settled, []) ?? { activeId: undefined, ancestors: NO_ANCESTORS }
+  );
 }
 
 /** What all in these wait for. */
