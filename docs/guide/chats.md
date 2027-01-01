@@ -51,7 +51,7 @@ In **Connections**, choose your bot under **Chat bots**. On a phone, use **Back*
 - **People & access**: set limits for a kind of person or for one person.
 - **Defaults & setup**: change what applies everywhere and manage the linked account.
 
-Open a default rule or an exception to edit it. Use **Add rule** to find someone or a chat without an exception. **All known people** and **All known chats** include both. Choose **Default** to remove an override.
+Open a default rule or an exception to edit it. Use **Add rule** to search the dropdown for someone or a chat without an exception. Choose a name to open the editor. **All known people** and **All known chats** include both. Choose **Default** to remove an override.
 
 The list shows levels for a direct chat with each person, or for a member in each chat. In **Effective result**, change the person or chat to see which rules apply to that pair. The preview includes your edits. Choose **Save** to apply them or **Cancel** to discard them.
 

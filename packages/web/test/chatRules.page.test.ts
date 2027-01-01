@@ -228,6 +228,10 @@ it("pages the directory and opens just one editor, even beyond the first thousan
   expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
   await app.press("Add rule");
   await find("Find a person", "visitor 1247");
+  expect(oneHere('[data-slot="menu-popup"] [aria-label="Find a person"]')).not.toBeNull();
+  expect(allHere("[role=menuitem]")).toHaveLength(1);
+  expect(oneHere('[role=menuitem] [aria-hidden="true"]')?.textContent).toBe("V1");
+  expect(oneHere("[role=menuitem]")?.textContent).toContain("Telegram · Guest · user-1247");
   await app.touch("Visitor 1247");
   app.server.withhold("chat/saveRule");
   await change("Visitor 1247", "Mentions");
@@ -241,8 +245,12 @@ it("pages the directory and opens just one editor, even beyond the first thousan
   expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
   await app.press("Add rule");
   await find("Find a person", "per");
-  await app.sees("No results");
-  await close("Cancel");
+  await app.until(
+    "no matching name",
+    () => oneHere('[data-slot="menu-popup"]')?.textContent.includes("No results") === true,
+  );
+  app.key("Escape", { on: oneHere('[aria-label="Find a person"]') });
+  await app.until("menu closed", () => oneHere("[role=menu]") === null);
 });
 
 it("does not give a direct chat's limit to Everywhere", async () => {

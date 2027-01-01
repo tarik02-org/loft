@@ -6,20 +6,22 @@ import { ConnectionMark, ConnectionStatus } from "@loft/ui/ConnectionStatus";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { DialogHeader, DialogPanel, DialogFooter, DialogTitle } from "@loft/ui/dialog";
 import { DialogPresence, Modal } from "@loft/ui/dialogs";
+import { Menu, MenuFilter, MenuFilterInput, MenuItem, MenuList, MenuPopup, MenuTrigger } from "@loft/ui/menu";
 import { Empty, Failed, Note, Problem } from "@loft/ui/notes";
+import { PersonMark } from "@loft/ui/parts";
 import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
 import * as Equal from "effect/Equal";
-import { ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
+import { HashIcon, UsersIcon, ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useRules, useSaveRule, useUnlinkAccount } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
 import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
-import type { ShownConnection } from "../contract/Chat.ts";
+import type { PersonKind, ShownConnection } from "../contract/Chat.ts";
 import type { ChatAction } from "../contract/ChatServices.ts";
 import { settle, keyOf, type About, type Rule, type Says } from "../rules.ts";
 import { LINK, useConnectionsOf, useDetailOf } from "./ChatsKnown.tsx";
@@ -153,7 +155,7 @@ function Bot({ service, look, connection }: OfServiceProps & { readonly connecti
 const TABS = ["Chats & channels", "People & access", "Defaults & setup"] as const;
 
 function RulesForBot({
-  connection: { id, name, hasGroups, zoneId, newGroups, owner },
+  connection: { id, name, serviceName, hasGroups, zoneId, newGroups, owner },
   setup,
 }: {
   readonly connection: ShownConnection;
@@ -163,7 +165,7 @@ function RulesForBot({
   const [tab, setTab] = useState(0);
   const panel = useId();
   const save = useSaveRule(id);
-  const [dialog, setDialog] = useState<"add" | "all" | About>();
+  const [dialog, setDialog] = useState<"all" | About>();
   const [draft, setDraft] = useState<{ original: Says; rule: Rule }>();
   const close = () => {
     save.reset();
@@ -211,7 +213,33 @@ function RulesForBot({
     editing === undefined ? rules : [editing, ...rules.filter((rule) => !Equal.equals(rule.about, editing.about))];
   const isAsked = useBringThreads(editing === undefined ? [] : rules.flatMap(({ says }) => destinations(says)));
 
-  const rows = (list: ReadonlyArray<About>) => (
+  const identity = (about: About, summary?: ReactNode) => {
+    const title = titleOf(about);
+    const kind = named.get(keyOf(about))?.kind;
+    const Icon = hasGroups ? UsersIcon : HashIcon;
+    const detail =
+      about._tag === "Person"
+        ? [serviceName, about.userId === owner?.userId ? "You" : kind ? ROLES[kind] : undefined, about.userId]
+            .filter(Boolean)
+            .join(" · ")
+        : serviceName;
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+        {about._tag === "Person" ? (
+          <PersonMark name={title} isBot={kind === "bot"} className="size-8 text-xs" />
+        ) : (
+          <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        )}
+        <span className="grid min-w-0 gap-0.5">
+          <span className="truncate font-medium">{title}</span>
+          <span className="text-xs wrap-anywhere text-muted-foreground">{detail}</span>
+          {summary}
+        </span>
+      </span>
+    );
+  };
+
+  const rows = (list: ReadonlyArray<About>, directoryRow = false) => (
     <div className="divide-y divide-border/60 rounded-xl border border-border/60 bg-card empty:hidden">
       {list.map((about) => {
         const key = keyOf(about);
@@ -229,6 +257,18 @@ function RulesForBot({
           result === undefined
             ? "Unknown level"
             : `${person ? "Direct chats" : "Members"}: ${settledInWords(result, "may", names)}${keyOf(result.may.from) === key ? "" : ` · ${titleOf(result.may.from)}`}`;
+        const summary = (
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+            {!directoryRow && <span className="font-medium wrap-anywhere">{titleOf(about)}</span>}
+            {about._tag !== "Everywhere" && (
+              <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
+            )}
+            {(says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
+              <Summary says={says} names={names} />
+            )}
+          </span>
+        );
+
         return (
           <button
             type="button"
@@ -238,15 +278,7 @@ function RulesForBot({
               setDialog(about);
             }}
           >
-            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-              <span className="font-medium wrap-anywhere">{titleOf(about)}</span>
-              {about._tag !== "Everywhere" && (
-                <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
-              )}
-              {(says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
-                <Summary says={says} names={names} />
-              )}
-            </span>
+            {directoryRow ? identity(about, summary) : summary}
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
           </button>
         );
@@ -308,17 +340,13 @@ function RulesForBot({
             </div>
             <div className="flex items-center justify-between gap-2 text-sm">
               <h3 className="font-medium">Exceptions ({exceptions.length})</h3>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={candidates.length === 0}
-                onClick={() => {
-                  setDialog("add");
-                }}
-              >
-                <PlusIcon />
-                Add rule
-              </Button>
+              <AddRule
+                identity={identity}
+                entries={candidates}
+                label={searchLabel}
+                titleOf={titleOf}
+                onChoose={setDialog}
+              />
             </div>
             <RuleList key={tab} entries={exceptions} label={searchLabel} titleOf={titleOf} rows={rows} />
             <Button
@@ -344,17 +372,15 @@ function RulesForBot({
             }}
           >
             <DialogHeader>
-              <DialogTitle>
-                {editing !== undefined ? titleOf(editing.about) : dialog === "add" ? "Add rule" : browse}
-              </DialogTitle>
+              <DialogTitle>{editing !== undefined ? titleOf(editing.about) : browse}</DialogTitle>
             </DialogHeader>
             <DialogPanel key={editing === undefined ? "picker" : "editor"} className="grid grid-cols-1 gap-4 space-y-0">
               {editing === undefined ? (
                 <RuleList
-                  entries={dialog === "add" ? candidates : entries}
+                  entries={entries}
                   label={searchLabel}
                   titleOf={titleOf}
-                  rows={rows}
+                  rows={(list) => rows(list, true)}
                   searchable
                 />
               ) : changed ? (
@@ -429,16 +455,84 @@ function Summary({ says, names }: { readonly says: Says; readonly names: Names }
 
 const PAGE_SIZE = 20;
 
+interface DirectoryProps {
+  readonly entries: ReadonlyArray<About>;
+  readonly label: string;
+  readonly titleOf: (about: About) => string;
+}
+
+const ROLES: Readonly<Record<PersonKind, string>> = {
+  member: "Member",
+  guest: "Guest",
+  stranger: "Outside",
+  bot: "Bot",
+};
+
+function AddRule({
+  identity,
+  entries,
+  label,
+  titleOf,
+  onChoose,
+}: DirectoryProps & { readonly identity: (about: About) => ReactNode; readonly onChoose: (about: About) => void }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const words = SearchWords.of(query);
+  const matches = entries.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const search = (value: string) => {
+    setQuery(value);
+    setLimit(PAGE_SIZE);
+  };
+
+  return (
+    <MenuFilter filter={null} autoHighlight="always" value={query} onValueChange={search}>
+      <Menu
+        onOpenChange={() => {
+          search("");
+        }}
+      >
+        <MenuTrigger disabled={entries.length === 0} render={<Button variant="outline" size="sm" />}>
+          <PlusIcon />
+          Add rule
+        </MenuTrigger>
+        <MenuPopup align="end" className="w-72">
+          <MenuFilterInput aria-label={label} placeholder={label} />
+          <MenuList className="max-h-64 overflow-y-auto">
+            {matches.slice(0, limit).map((about) => (
+              <MenuItem
+                key={keyOf(about)}
+                onClick={() => {
+                  onChoose(about);
+                }}
+              >
+                {identity(about)}
+              </MenuItem>
+            ))}
+            {matches.length > limit && (
+              <MenuItem
+                closeOnClick={false}
+                onClick={() => {
+                  setLimit(limit + PAGE_SIZE);
+                }}
+              >
+                Show more
+              </MenuItem>
+            )}
+          </MenuList>
+          {matches.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">No results</p>}
+        </MenuPopup>
+      </Menu>
+    </MenuFilter>
+  );
+}
+
 function RuleList({
   entries,
   label,
   titleOf,
   rows,
   searchable = false,
-}: {
-  readonly entries: ReadonlyArray<About>;
-  readonly label: string;
-  readonly titleOf: (about: About) => string;
+}: DirectoryProps & {
   readonly rows: (list: ReadonlyArray<About>) => ReactNode;
   readonly searchable?: boolean;
 }) {
