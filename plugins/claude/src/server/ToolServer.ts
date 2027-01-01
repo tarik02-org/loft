@@ -73,7 +73,7 @@ export const makeToolServer = Effect.fnUntraced(function* ({
 }): Effect.fn.Return<ToolServer> {
   const run = Effect.runPromiseWith(yield* Effect.context());
   const server = new Server({ name: SERVER, version: "1" }, { capabilities: { tools: { listChanged: true } } });
-  // If it is gone, nobody asks: who waits does so only for a while.
+  // BOUNDARY: A missed notice leaves the waiter to time out; the next tools/list still reads the current tools.
   const news = makeNews("Claude Agent", Effect.ignore(Effect.tryPromise(() => server.sendToolListChanged())));
   server.setRequestHandler("tools/list", () => {
     // It has them before all that it is told later, so also before an answer.

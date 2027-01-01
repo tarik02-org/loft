@@ -70,7 +70,7 @@ export const EnvironmentsHere = Layer.unwrap(
           if (boat.isAway) {
             return yield* new EnvironmentUnavailable({
               environment: name,
-              reason: "Unreachable",
+              reason: { _tag: "Unreachable" },
               detail: "nobody answers",
             });
           }

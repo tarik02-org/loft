@@ -61,7 +61,7 @@ export const limited = (tool: Tool.Tool, hide = hideEvident): Tool.Tool => ({
             const shown = forAgent(output, hide, tool.name === "reveal_credential");
             return shown === output ? said : shown;
           }),
-          Effect.mapError((failure) => {
+          Effect.catchTag("ToolFailure", (failure) => {
             const output = Tool.outputOf(failure);
             const shown = forAgent(output, hide);
             return shown === output ? failure : new Tool.ToolFailure({ message: shown.text, ...factsOf(shown) });

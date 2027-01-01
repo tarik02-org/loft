@@ -59,7 +59,7 @@ export const find = Effect.fn("GitLab.find")(function* (wanted: HostSearch) {
   combinations = crossed(combinations, of("label"), (label) => ({ labels: [label] }));
   if (combinations.length > MOST_REQUESTS) {
     return yield* new ForgeProblem({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: "GitLab can't search for so many combinations. Choose fewer repositories, people or labels.",
     });
   }

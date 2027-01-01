@@ -45,7 +45,7 @@ const KNOWN = Duration.seconds(5);
 
 const isProxy = (way: WayId) => partsOfWay(way).kind === "proxy";
 const NO_TOKEN = "A tunnel needs a token";
-const refused = (detail: string) => new ApertureProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ApertureProblem({ reason: { _tag: "Refused" }, detail });
 
 export const makeWays = Effect.fn("makeWays")(function* () {
   const store = yield* WayStore;
@@ -143,7 +143,9 @@ export const makeWays = Effect.fn("makeWays")(function* () {
   });
 
   const loginOf = Effect.fnUntraced(function* (credential: CredentialRef) {
-    const { username, token } = yield* Effect.mapError(keychain.read(credential), ({ message }) => refused(message));
+    const { username, token } = yield* Effect.catchTag(keychain.read(credential), "CredentialMissing", ({ message }) =>
+      refused(message),
+    );
     return `${PercentCode.encode(username ?? "")}:${PercentCode.encode(Redacted.value(token))}@`;
   });
   /** With its login or token, as only Aperture gets it. */
@@ -155,7 +157,9 @@ export const makeWays = Effect.fn("makeWays")(function* () {
       if (credential === null) {
         return yield* refused(NO_TOKEN);
       }
-      const { token } = yield* Effect.mapError(keychain.read(credential), ({ message }) => refused(message));
+      const { token } = yield* Effect.catchTag(keychain.read(credential), "CredentialMissing", ({ message }) =>
+        refused(message),
+      );
       return { url: address, auth: Redacted.value(token) };
     }
     const [scheme = "", rest = ""] = address.split("://");
@@ -187,7 +191,9 @@ export const makeWays = Effect.fn("makeWays")(function* () {
       return yield* refused(NO_TOKEN);
     }
     if (credential !== null) {
-      const about = yield* Effect.mapError(keychain.about(credential), ({ message }) => refused(message));
+      const about = yield* Effect.catchTag(keychain.about(credential), "CredentialMissing", ({ message }) =>
+        refused(message),
+      );
       if (about.kind !== kind) {
         return yield* refused(`${credential} isn't a ${called}`);
       }

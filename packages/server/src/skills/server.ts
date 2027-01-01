@@ -47,7 +47,18 @@ const treeOf = (
         );
         return new Map(read);
       },
-      Effect.mapError((cause) => new SkillServerFailed({ server, cause })),
+      Effect.catchTag(
+        [
+          "McpUnreachable",
+          "McpSignInNeeded",
+          "McpProtocolBroken",
+          "McpRefused",
+          "McpUnsupported",
+          "McpStoreFailed",
+          "McpSkillRejected",
+        ],
+        (cause) => new SkillServerFailed({ server, cause }),
+      ),
     ),
   };
 };
@@ -64,9 +75,32 @@ const readSkill = Effect.fnUntraced(function* (server: McpServerName, skills: Mc
 });
 
 const connected = Effect.fnUntraced(function* (server: McpServerName) {
-  const failed = Effect.mapError((cause: McpError | NotFound) => new SkillServerFailed({ server, cause }));
-  const { skills } = yield* (yield* McpServers).connect(server).pipe(failed);
-  return { skills, listed: yield* skills.list.pipe(failed) };
+  const failed = (cause: McpError | NotFound) => new SkillServerFailed({ server, cause });
+  const { skills } = yield* (yield* McpServers)
+    .connect(server)
+    .pipe(
+      Effect.catchTag(
+        [
+          "NotFound",
+          "McpUnreachable",
+          "McpSignInNeeded",
+          "McpProtocolBroken",
+          "McpRefused",
+          "McpUnsupported",
+          "McpStoreFailed",
+        ],
+        failed,
+      ),
+    );
+  return {
+    skills,
+    listed: yield* skills.list.pipe(
+      Effect.catchTag(
+        ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+        failed,
+      ),
+    ),
+  };
 });
 
 /** What a server lists, of which nothing is read yet. */

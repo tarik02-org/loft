@@ -261,7 +261,7 @@ it("shows the error instead of stale cached details when refreshing the topmost 
     client: {
       accounts: () => Effect.succeed({ accounts: [], sites: [] }),
       links: () => Effect.succeed([]),
-      pull: () => Effect.fail(new ForgeProblem({ reason: "Refused", detail: "Host unreachable" })),
+      pull: () => Effect.fail(new ForgeProblem({ reason: { _tag: "Refused" }, detail: "Host unreachable" })),
     },
   } as unknown as Coding;
   const tabs = Context.make(Tabs, NOWHERE.tabs);

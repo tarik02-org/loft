@@ -26,7 +26,9 @@ const makeHere = Effect.fnUntraced(function* () {
   const asked = <A>(answer: () => A) =>
     Effect.suspend(() =>
       isAway
-        ? Effect.fail(new EnvironmentUnavailable({ environment: "boat", reason: "Asleep", detail: "it sleeps" }))
+        ? Effect.fail(
+            new EnvironmentUnavailable({ environment: "boat", reason: { _tag: "Asleep" }, detail: "it sleeps" }),
+          )
         : Effect.sync(answer),
     );
   const Files = Layer.mock(ProjectFiles, {

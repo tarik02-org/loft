@@ -129,7 +129,9 @@ export const makePluginBuilds = Effect.fn("makePluginBuilds")(function* (own: Re
       const found = yield* pluginOf(build).pipe(
         // Of this server's disk, and nothing of the build: it may be better the next time.
         Effect.catchTag("PlatformError", ({ message }) => Effect.succeed(message)),
-        Effect.catch(({ message }) => Effect.as(isLast ? Effect.void : noteProblem(build, message), message)),
+        Effect.catchTag(["Rejected", "NotLoaded"], ({ message }) =>
+          Effect.as(isLast ? Effect.void : noteProblem(build, message), message),
+        ),
       );
       if (typeof found === "string") {
         why = found;

@@ -32,6 +32,7 @@ export const makeThreadStanding = Effect.gen(function* () {
       ({ plugin, run }) =>
         Effect.suspend(() => run(thread)).pipe(
           Effect.timeout(PATIENCE),
+          // BOUNDARY: A plugin timeout or crash loses only its own optional lines, not the thread summary.
           Effect.catchCause((cause) =>
             Effect.as(Effect.logWarning("What a plugin knows of a thread is not told", { plugin, cause }), []),
           ),

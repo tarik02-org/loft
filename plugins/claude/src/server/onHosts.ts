@@ -26,7 +26,7 @@ export const makeOnHosts = Effect.fnUntraced(function* ({
 }) {
   const { placed: findPlace, keeperOf } = yield* makeHarnessPlaces(KIND);
   const placed = (harness: string) =>
-    Effect.mapError(findPlace(harness), ({ reason }) => new Unreached({ reason, isUnable: true }));
+    Effect.catchTag(findPlace(harness), "Unreached", ({ reason }) => new Unreached({ reason, isUnable: true }));
 
   return {
     keeperOf,
@@ -46,7 +46,11 @@ export const makeOnHosts = Effect.fnUntraced(function* ({
         },
         seat: Effect.fnUntraced(function* (launch, onStderr) {
           // The first one after an update of Loft may wait here for the program that comes with it.
-          const found = yield* Effect.mapError(claudeCode.ready(place), away);
+          const found = yield* Effect.catchTag(
+            claudeCode.ready(place),
+            ["EnvironmentUnavailable", "SetupFailed"],
+            away,
+          );
           return yield* claudeCode.seat(place, found, environmentOf(launch, app), onStderr);
         }),
       } satisfies Reached;

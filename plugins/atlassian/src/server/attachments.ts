@@ -23,7 +23,7 @@ export const terms = Effect.gen(function* () {
   const { enabled, uploadLimit } = yield* Jira.getAttachmentMeta({});
   return enabled === false
     ? yield* new ForgeProblem({
-        reason: "Refused",
+        reason: { _tag: "Refused" },
         detail: "Attachments are turned off in this Jira. Write the text without `files`.",
       })
     : { largest: uploadLimit, isPublic: false };

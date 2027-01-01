@@ -59,7 +59,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* removeProject(projectId);
       yield* catalog.removeZone(id);
       const empty = (yield* catalog.zones).some((left) => left.id === id);
-      expect(full).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+      expect(full).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       expect(empty).toBe(false);
     }),
   );

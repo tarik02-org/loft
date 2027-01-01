@@ -45,7 +45,11 @@ export const makeLentKeys = Effect.fn("makeLentKeys")(function* () {
         if (!isTheirs) {
           return yield* missing(`${ref} isn't a key for ${environment.name}`);
         }
-        const value = yield* Effect.mapError(places.current(ref), ({ message }) => missing(message));
+        const value = yield* Effect.catchTag(
+          places.current(ref),
+          ["NotFound", "StoreUnavailable", "NoToken", "PlaceClosed"],
+          ({ message }) => missing(message),
+        );
         if (value._tag !== "Ssh") {
           return yield* missing(`${ref} isn't an SSH key`);
         }

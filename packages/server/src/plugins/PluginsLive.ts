@@ -129,7 +129,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     along.all,
     ({ id }) =>
       Effect.flatMap(along.fileOf(id), (file) => (file === undefined ? Effect.void : found.bring(file))).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag(["NotFound", "Rejected"], (error) =>
           Effect.logWarning("A newer version that came along was not taken", { plugin: id, error }),
         ),
       ),
@@ -196,7 +196,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     (build, by) =>
       Effect.flatMap(found.take(build, by), (id) =>
         Effect.andThen(changes.signal({ kind: "pluginTurned", id }), settle(id)).pipe(
-          Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: "InUse", detail: message })),
+          Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: { _tag: "InUse" }, detail: message })),
         ),
       ),
     Semaphore.withPermits(inTurn, 1),
@@ -249,12 +249,12 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       function* (id) {
         yield* mustBeInstalled(id);
         if ((yield* thoseOn).has(id)) {
-          return yield* new Rejected({ reason: "InUse", detail: "Turn the plugin off first" });
+          return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "Turn the plugin off first" });
         }
         const { environments } = yield* provideSql(dataOf(id));
         if (environments.length > 0) {
           return yield* new Rejected({
-            reason: "InUse",
+            reason: { _tag: "InUse" },
             detail: `Its sandboxes still exist: ${environments.join(", ")}. Turn the plugin on and delete them first, because nothing else can manage them`,
           });
         }

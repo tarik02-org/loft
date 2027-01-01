@@ -17,6 +17,10 @@ import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { makeWorkplaces } from "../environments/workplaces.ts";
 
+type DiskError = Effect.Error<ReturnType<FileSystem.FileSystem["exists"]>>;
+const onDisk = <A, R>(operation: Effect.Effect<A, DiskError, R>) =>
+  Effect.catchTag(operation, "PlatformError", unavailableBy);
+
 const HERE: Environment = {
   id: EnvironmentId.make("folder-machines"),
   name: "this server",
@@ -48,7 +52,6 @@ export const makeFolderMachines = Effect.fn("makeFolderMachines")(function* (opt
   );
   const { root, can } = options;
   const at = (ref: string) => `${root}/${ref}`;
-  const onDisk = Effect.mapError(unavailableBy);
 
   const isThere = Effect.fnUntraced(function* (ref: string) {
     if (!(yield* onDisk(fs.exists(`${at(ref)}/label`)))) {
@@ -60,8 +63,12 @@ export const makeFolderMachines = Effect.fn("makeFolderMachines")(function* (opt
 
   const run: EnvironmentProvider["open"] = Effect.fnUntraced(function* (ref, argv, on) {
     const own = [`HOME=${at(ref)}/home`, `TMPDIR=${at(ref)}/t`, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/sh"];
-    const program = yield* onDisk(programs.open(HERE, { argv: ["env", "-i", ...own, ...argv] }, on));
-    return { ...program, exited: onDisk(program.exited) };
+    const program = yield* Effect.catchTag(
+      programs.open(HERE, { argv: ["env", "-i", ...own, ...argv] }, on),
+      "EnvironmentUnavailable",
+      unavailableBy,
+    );
+    return { ...program, exited: Effect.catchTag(program.exited, "EnvironmentUnavailable", unavailableBy) };
   });
 
   const provider: EnvironmentProvider = {

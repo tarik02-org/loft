@@ -18,7 +18,7 @@ import type { Begin } from "../folders/Folders.ts";
 import { idFrom } from "../idFrom.ts";
 import { Machines } from "../machines/Machines.ts";
 import { makeCommandRun } from "./commandRun.ts";
-import { isAtRest, makeTerminalFollowing } from "./terminalFollowing.ts";
+import { makeTerminalFollowing } from "./terminalFollowing.ts";
 import { makeTerminalGiven } from "./terminalGiven.ts";
 import { makeTerminalLog } from "./terminalLog.ts";
 import { makeTerminalHolds } from "./terminalHolds.ts";
@@ -242,13 +242,18 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
     close: Effect.fn("Terminals.close")(function* (id) {
       const terminal = yield* get(id);
       if (terminal.state === "running") {
-        yield* following.kill(id).pipe(
-          // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
-          Effect.catchIf(
-            ({ reason }) => terminal.callId === null && isAtRest(reason),
-            () => Effect.void,
-          ),
-        );
+        const kill = following.kill(id);
+        // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
+        yield* terminal.callId === null
+          ? kill.pipe(
+              Effect.catchReasons("EnvironmentUnavailable", {
+                Asleep: () => Effect.void,
+                Waking: () => Effect.void,
+                Gone: () => Effect.void,
+                TurnedOff: () => Effect.void,
+              }),
+            )
+          : kill;
       }
       if (terminal.callId === null) {
         yield* forget(id);

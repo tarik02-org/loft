@@ -144,17 +144,20 @@ export const makeCreateTool = Effect.fn("makeCreateTool")(function* (
         yield* access.check(by, { kind: KIND, target: template.name, detail: `${reason}\n\n${described(template)}` });
 
         const input = { templateId: template.id, projectId };
-        const environment = yield* Effect.mapError(
+        const environment = yield* Effect.catchTag(
           leave === undefined
             ? machines.create(input, by)
             : machines.waitToCreate(by, input, (write) => {
                 queued = true;
                 return leave(write);
               }),
+          ["NotFound", "Rejected"],
           Tool.toFailure,
         );
         yield* Effect.scoped(machines.use(environment)).pipe(
-          Effect.mapError(({ detail }) => Tool.failed(`The environment was not made: ${detail}`)),
+          Effect.catchTag("EnvironmentUnavailable", ({ detail }) =>
+            Tool.failed(`The environment was not made: ${detail}`),
+          ),
         );
 
         const value = { environment: environment.name };

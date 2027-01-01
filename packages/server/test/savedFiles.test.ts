@@ -252,7 +252,10 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a link 
       yield* machines.update(box.id, { wanted: "cold" });
       yield* arrived(box.id, "cold");
       expect(yield* state).toBe("Asleep");
-      expect(yield* Effect.flip(read(id))).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Asleep" });
+      expect(yield* Effect.flip(read(id))).toMatchObject({
+        _tag: "EnvironmentUnavailable",
+        reason: { _tag: "Asleep" },
+      });
       expect(yield* machine(box.id)).toMatchObject({ state: "cold", wanted: "cold" });
       yield* machines.update(box.id, { wanted: "hot" });
       yield* arrived(box.id, "hot");

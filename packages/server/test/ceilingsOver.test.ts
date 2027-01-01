@@ -220,7 +220,10 @@ it.effect("lets nothing be allowed for longer that somebody else has the agent d
     const waiting = yield* here.check(id, BOIL);
     const [request] = yield* here.asked(id);
     const longer = yield* approved(yield* Effect.fromNullishOr(request));
-    expect(yield* Effect.flip(here.answer(request, longer))).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(yield* Effect.flip(here.answer(request, longer))).toMatchObject({
+      _tag: "Rejected",
+      reason: { _tag: "Invalid" },
+    });
     yield* here.asked(id);
     expect(waiting.pollUnsafe()).toBeUndefined();
     yield* here.answer(request, { _tag: "Declined" });

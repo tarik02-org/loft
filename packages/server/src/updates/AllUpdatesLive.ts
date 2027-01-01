@@ -43,6 +43,7 @@ const thingsOf = (kind: KindOfThings): Effect.Effect<ReadonlyArray<Known>> =>
     Effect.map((all) => all.map((thing) => ({ kind, thing }))),
     Effect.timeoutOption(PATIENCE),
     Effect.map((all) => (all._tag === "Some" ? all.value : [])),
+    // BOUNDARY: Even a crashing plugin must not hide the versions reported by other providers.
     Effect.catchCause((cause) =>
       Effect.as(Effect.logWarning("Nobody knows the versions of some things", { kind: kind.id, cause }), []),
     ),
@@ -179,6 +180,7 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
     }
   });
   yield* throughOutages(updateByThemselves).pipe(
+    // BOUNDARY: Report a failed update cycle without terminating the recurring update fiber.
     Effect.catchCause((cause) => Effect.logError("Nothing was updated by itself", { cause })),
     Effect.delay(LOOKS),
     Effect.forever,
@@ -224,6 +226,7 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
       Effect.forEach(
         [...kinds.values()],
         ({ id, check = Effect.void }) =>
+          // BOUNDARY: A plugin check that crashes must not interrupt sibling checks.
           Effect.catchCause(check, (cause) => Effect.logWarning("Nobody could look for newer versions", { id, cause })),
         { concurrency: "unbounded", discard: true },
       ),
@@ -234,7 +237,10 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
         return yield* new NotFound({ entity: "Updatable", id });
       }
       if (one.thing.newer === undefined || typeof one.thing.update !== "function") {
-        return yield* new Rejected({ reason: "Invalid", detail: `There is nothing to update of ${one.thing.name}` });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `There is nothing to update of ${one.thing.name}`,
+        });
       }
       yield* begin(one, isNow);
       return undefined;

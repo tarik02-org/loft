@@ -59,7 +59,7 @@ export const onHost = <A, E>(id: Environment.EnvironmentId, operation: Effect.Ef
 
   return operation.pipe(
     Effect.tap(() => note(false)),
-    Effect.tapError((error) => (isUnavailable(error) ? note(error.reason === "Unreachable") : Effect.void)),
+    Effect.tapError((error) => (isUnavailable(error) ? note(error.reason._tag === "Unreachable") : Effect.void)),
   );
 };
 

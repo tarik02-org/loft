@@ -33,7 +33,7 @@ const itself = Effect.gen(function* () {
         release,
         doing: step === undefined ? undefined : { _tag: "Going", ...step },
         problem: problem ?? undefined,
-        update: () => Effect.mapError(updates.update, ({ detail }) => new UpdateFailed({ detail })),
+        update: () => Effect.catchTag(updates.update, "Rejected", ({ detail }) => new UpdateFailed({ detail })),
       },
     ]),
     check: updates.check,

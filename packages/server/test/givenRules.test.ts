@@ -120,7 +120,7 @@ it.effect("keeps no new one over another that has its name", () =>
     yield* giveTo(threadId, one);
     const other = yield* threadIn();
     const again = entered("taken", null, { _tag: "Secret", value: "another value" });
-    expect(yield* Effect.flip(giveTo(other, again))).toMatchObject({ reason: "NameTaken" });
+    expect(yield* Effect.flip(giveTo(other, again))).toMatchObject({ reason: { _tag: "NameTaken" } });
     expect(yield* credentials.read(refOf(one))).toMatchObject({ value: Redacted.make("a value") });
     expect(yield* here(other)).toEqual([]);
   }),
@@ -133,7 +133,7 @@ it.effect("gives nothing that the zone of the conversation does not have", () =>
     const [theirs, ofBoth] = [entered("theirs", onlyIn(other)), entered("of-both", onlyIn(other, zoneId))];
     const holder = yield* threadIn(other);
     yield* giveTo(holder, theirs, ofBoth);
-    expect(yield* Effect.flip(giveTo(threadId, stored(theirs)))).toMatchObject({ reason: "OutsideZone" });
+    expect(yield* Effect.flip(giveTo(threadId, stored(theirs)))).toMatchObject({ reason: { _tag: "OutsideZone" } });
     expect(yield* here(threadId)).toEqual([]);
     yield* giveTo(threadId, stored(ofBoth));
     expect(yield* here(threadId)).toEqual([refOf(ofBoth)]);
@@ -144,7 +144,7 @@ it.effect("gives nothing that a policy denies", () =>
   Effect.gen(function* () {
     const { giveTo, here, say, threadId, zoneId } = yield* makeHere;
     yield* say({ _tag: "Zone", zoneId }, ofCredential("loft/*", "never"));
-    expect(yield* Effect.flip(giveTo(threadId, entered("denied")))).toMatchObject({ reason: "TurnedOff" });
+    expect(yield* Effect.flip(giveTo(threadId, entered("denied")))).toMatchObject({ reason: { _tag: "TurnedOff" } });
     expect(yield* here(threadId)).toEqual([]);
   }),
 );
@@ -176,7 +176,7 @@ it.effect("takes the same answer twice as once, and no other one after it", () =
     yield* answerWith(id, given(token), token);
     expect(yield* answered(id)).toEqual(given(token));
     expect(yield* here(threadId)).toEqual([refOf(token)]);
-    expect(yield* Effect.flip(answerWith(id, given(other), other))).toMatchObject({ reason: "Answered" });
+    expect(yield* Effect.flip(answerWith(id, given(other), other))).toMatchObject({ reason: { _tag: "Answered" } });
     expect(yield* answered(id)).toEqual(given(token));
   }),
 );
@@ -195,7 +195,7 @@ it.effect("takes no name without a credential, none of another kind, and none fo
       yield* Effect.flip(answerWith(id, { _tag: "Approved" })),
       yield* Effect.flip(answerWith(id, { _tag: "Declined" }, one)),
     ];
-    expect(refused).toMatchObject(refused.map(() => ({ _tag: "Rejected", reason: "Invalid" })));
+    expect(refused).toMatchObject(refused.map(() => ({ _tag: "Rejected", reason: { _tag: "Invalid" } })));
     expect(yield* answered(id)).toBeNull();
   }),
 );
@@ -207,7 +207,9 @@ it.effect("goes on asking where what came with the answer may not be given", () 
     const theirs = entered("theirs", onlyIn(other));
     yield* giveTo(yield* threadIn(other), theirs);
     const { id } = yield* askedIn(threadId);
-    expect(yield* Effect.flip(answerWith(id, given(theirs), stored(theirs)))).toMatchObject({ reason: "OutsideZone" });
+    expect(yield* Effect.flip(answerWith(id, given(theirs), stored(theirs)))).toMatchObject({
+      reason: { _tag: "OutsideZone" },
+    });
     expect(yield* answered(id)).toBeNull();
   }),
 );

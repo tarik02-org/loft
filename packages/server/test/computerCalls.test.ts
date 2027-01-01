@@ -89,7 +89,7 @@ layer(Here, { excludeTestServices: true, timeout: "1 minute" })("somebody's own 
       const { own, environment, hangUp } = yield* linkedComputer("second");
       yield* hangUp;
       yield* until(environment.id, "away", ({ state }) => state === "Away");
-      expect(yield* Effect.flip(links.check(environment))).toMatchObject({ reason: "Away" });
+      expect(yield* Effect.flip(links.check(environment))).toMatchObject({ reason: { _tag: "Away" } });
       const again = yield* callingComputer("second", { own });
       yield* again.take("welcome");
       expect(again.heard()).not.toContain("pair");
@@ -193,7 +193,7 @@ layer(Here, { excludeTestServices: true, timeout: "1 minute" })("somebody's own 
       const paused = yield* until(environment.id, "paused", (one) => one.paused === "here");
       expect(paused).toMatchObject({ trouble: "No bubblewrap", rules: { network: "on" } });
       expect(yield* Effect.flip(check(environment))).toMatchObject({
-        reason: "Away",
+        reason: { _tag: "Away" },
         detail: "a person has paused it",
       });
       yield* check(environment, { evenIfPaused: true });
@@ -268,7 +268,7 @@ layer(Here, { excludeTestServices: true, timeout: "1 minute" })("somebody's own 
       yield* left.say({ type: "removed" });
       yield* left.over;
       yield* until(left.environment.id, "gone", ({ state }) => state === "Left");
-      expect(yield* Effect.flip(links.check(left.environment))).toMatchObject({ reason: "Gone" });
+      expect(yield* Effect.flip(links.check(left.environment))).toMatchObject({ reason: { _tag: "Gone" } });
     }).pipe(Effect.scoped),
   );
 

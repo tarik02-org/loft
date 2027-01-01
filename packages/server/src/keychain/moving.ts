@@ -136,7 +136,7 @@ export const makeMoving = Effect.fn("makeMoving")(function* () {
       yield* Effect.catchTag(
         credentials.move(ref, { ...home, description }),
         "StoreUnavailable",
-        ({ message }) => new Rejected({ reason: "Unavailable", detail: message }),
+        ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
       );
       return home.to;
     }),

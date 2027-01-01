@@ -57,10 +57,12 @@ const NONE: ReadonlyArray<Kept> = [];
 const isDeleted = ({ connection, os }: Opened) =>
   os !== "linux"
     ? Effect.succeed(false)
-    : Effect.tryPromise({
-        try: () => connection.request("realpath", { path: "/proc/self/exe" }),
-        catch: (error) => error instanceof RemoteError && error.code === "ENOENT",
-      }).pipe(Effect.as(false), Effect.catch(Effect.succeed));
+    : Effect.tryPromise(() => connection.request("realpath", { path: "/proc/self/exe" })).pipe(
+        Effect.as(false),
+        Effect.catchTag("UnknownError", ({ cause }) =>
+          Effect.succeed(cause instanceof RemoteError && cause.code === "ENOENT"),
+        ),
+      );
 
 export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections")(function* () {
   // One connection per environment, shared by every thread. It starts again by itself after it is lost. For a while after
@@ -195,7 +197,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
           away.add(environment.id);
           return isKnown
             ? Effect.void
-            : Effect.logWarning("An environment cannot be reached", { reason: error.reason, error });
+            : Effect.logWarning("An environment cannot be reached", { reason: error.reason._tag, error });
         }),
         Effect.annotateLogs({ environment: environment.name, environmentId: environment.id }),
       ),
@@ -299,12 +301,9 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
         return session === undefined || kept === undefined
           ? Effect.succeed(false)
           : // Asked within a session, a connection that is lost is not made again. Any answer will do.
-            Effect.tryPromise({
-              try: () => kept.connection.request("lstat", { path: "/" }, { session }),
-              catch: isConnectionLost,
-            }).pipe(
+            Effect.tryPromise(() => kept.connection.request("lstat", { path: "/" }, { session })).pipe(
               Effect.as(true),
-              Effect.catch((isLost) => Effect.succeed(!isLost)),
+              Effect.catchTag("UnknownError", ({ cause }) => Effect.succeed(!isConnectionLost(cause))),
             );
       }),
     files,

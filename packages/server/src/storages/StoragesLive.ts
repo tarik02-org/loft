@@ -13,7 +13,7 @@ import { StoredFiles } from "../files/StoredFiles.ts";
 import { makeMoving } from "./moving.ts";
 import { Storages } from "./Storages.ts";
 
-const inUse = (detail: string) => new Rejected({ reason: "InUse", detail });
+const inUse = (detail: string) => new Rejected({ reason: { _tag: "InUse" }, detail });
 
 /** Nothing new comes to one that is being emptied. */
 const unlessLeft = ({ name, movesTo }: StorageRow) =>
@@ -40,7 +40,9 @@ export const makeStorages = Effect.fn("makeStorages")(function* () {
     Effect.flatMap(blobs.areThere([id]), (isThere) =>
       isThere
         ? Effect.void
-        : Effect.fail(new Rejected({ reason: "Unavailable", detail: `The plugin that opens ${name} isn't available` })),
+        : Effect.fail(
+            new Rejected({ reason: { _tag: "Unavailable" }, detail: `The plugin that opens ${name} isn't available` }),
+          ),
     );
 
   const shown = Effect.fnUntraced(function* (row: StorageRow) {

@@ -52,7 +52,11 @@ it("has the branch and the folder of a repository chosen from what is there", { 
     })),
     isCut: false,
   }));
-  server.refuse("skills.refs", new Rejected({ reason: "Unavailable", detail: WHY }), ({ url }) => url === PRIVATE);
+  server.refuse(
+    "skills.refs",
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: WHY }),
+    ({ url }) => url === PRIVATE,
+  );
   server.answer("skills.look", () => ({ id: OfferId.make("offer"), skills: [] }));
   window.history.pushState(null, "", "/?settings=skills");
   await pressButton("Add");

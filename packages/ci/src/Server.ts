@@ -46,9 +46,8 @@ export const tryOut = Effect.fn("Server.tryOut")(function* (program: string, arg
   );
   yield* Effect.raceFirst(isWell, ended);
   for (const path of ["/", "/docs/guide/first-steps"]) {
-    yield* Effect.mapError(
-      http.get(`${at}${path}`),
-      ({ message }) => new ServerBroken({ description: `has no page at ${path}: ${message}` }),
+    yield* Effect.catchTag(http.get(`${at}${path}`), "HttpClientError", ({ message }) =>
+      Effect.fail(new ServerBroken({ description: `has no page at ${path}: ${message}` })),
     );
   }
   yield* Effect.logInfo("The server is well, and has its pages");

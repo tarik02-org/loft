@@ -1,3 +1,4 @@
+import { taggedReason } from "@loft/utils/Reason";
 import * as Schema from "effect/Schema";
 
 /**
@@ -7,7 +8,16 @@ import * as Schema from "effect/Schema";
  * whoever keeps the servers, of one that nobody is to reach now, and of one that is where nothing runs now.
  */
 export class McpUnreachable extends Schema.TaggedError<McpUnreachable>()("McpUnreachable", {
-  reason: Schema.Literals(["Network", "Blocked", "Closed", "Ended", "Timeout", "Http", "Off", "Asleep"]),
+  reason: Schema.Union([
+    taggedReason("Network"),
+    taggedReason("Blocked"),
+    taggedReason("Closed"),
+    taggedReason("Ended"),
+    taggedReason("Timeout"),
+    taggedReason("Http"),
+    taggedReason("Off"),
+    taggedReason("Asleep"),
+  ]),
   detail: Schema.String,
 }) {
   override get message(): string {

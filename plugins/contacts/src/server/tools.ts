@@ -129,8 +129,9 @@ export const tools = Tools.addMade(
               sameAs === undefined
                 ? { _tag: "Note" as const, note: note ?? "" }
                 : { _tag: "Same" as const, otherId: yield* known(sameAs) };
-            yield* Effect.mapError(
+            yield* Effect.catchTag(
               contacts.propose({ contactId, about, reason, threadId, isForOutside }),
+              ["ContactGone", "Rejected"],
               Tool.toFailure,
             );
             return "Proposed. The person decides it on the page Contacts.";

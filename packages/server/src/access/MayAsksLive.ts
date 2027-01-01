@@ -55,7 +55,7 @@ export const makeMayAsks = Effect.gen(function* () {
     save: Effect.fn("MayAsks.save")(function* ({ id, words, whom, projectId }) {
       const secret = evidentSecret(words);
       if (secret !== undefined) {
-        return yield* new Rejected({ reason: "Invalid", detail: `There is a secret in it: ${secret}` });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `There is a secret in it: ${secret}` });
       }
       const { name, accounts, tag } =
         whom._tag === "Tag" ? { name: whom.tag, accounts: [], tag: whom.tag } : { ...whom, tag: null };

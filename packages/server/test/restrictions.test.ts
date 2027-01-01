@@ -125,7 +125,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         expect(seen.profile).toBe(
           `The profile “On Pi ${seen.name}” may not be used: ${said}. Choose another profile or model.`,
         );
-        expect(seen.automation).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+        expect(seen.automation).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
         expect(seen.allowed).toEqual([SECOND, PI]);
       }),
   );
@@ -142,7 +142,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         yield* Effect.flip(threads.enqueue(id, more)),
         yield* Effect.flip(threads.update(id, { engine: PI })),
         yield* Effect.flip(threads.update(id, { model: claude, engine: PI })),
-      ].map((error) => error._tag === "Rejected" && error.reason);
+      ].map((error) => error._tag === "Rejected" && error.reason._tag);
       const { engine } = yield* threads.update(id, { model: claude });
       const seen = { refused, engine, taken: yield* threads.enqueue(id, more) };
       expect(seen).toEqual({ refused: ["TurnedOff", "TurnedOff", "TurnedOff"], engine: SECOND, taken: true });
@@ -237,7 +237,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(seen).toMatchObject({
         outside: ["claude second"],
         plugins: ["claude second"],
-        refused: { _tag: "Rejected", reason: "TurnedOff" },
+        refused: { _tag: "Rejected", reason: { _tag: "TurnedOff" } },
         asked: false,
         answered: true,
       });

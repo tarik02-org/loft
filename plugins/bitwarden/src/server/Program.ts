@@ -81,7 +81,7 @@ export const makeProgram = Effect.fn("makeProgram")(function* ({
   });
   // What is there already is not to be tidied away while this server runs.
   yield* there;
-  return Program.of({ path: Effect.mapError(ready, ({ detail }) => problem(detail)) });
+  return Program.of({ path: Effect.catchTag(ready, "SetupFailed", ({ detail }) => problem(detail)) });
 });
 
 export const ProgramLive = Layer.effect(Program, makeProgram()).pipe(

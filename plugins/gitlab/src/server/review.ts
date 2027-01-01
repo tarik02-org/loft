@@ -42,7 +42,7 @@ export const discuss = Effect.fnUntraced(function* (
 export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdict, body, commit, comments }: Review) {
   if (verdict === "requestChanges") {
     return yield* new ForgeProblem({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: "GitLab lets nobody ask for changes from outside. Say with `comment` what has to change.",
     });
   }
@@ -90,7 +90,7 @@ export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdic
   ids.push(...notes.map(String));
   if (ids.length === 0) {
     // Nothing of it is there.
-    return yield* new ForgeProblem({ reason: "Refused", detail: refused.join(" ") });
+    return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: refused.join(" ") });
   }
   const [first] = notes;
   const page = read.web_url ?? "";

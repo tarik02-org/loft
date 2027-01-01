@@ -259,7 +259,7 @@ it.live("is not led into the private network by the metadata of a server", () =>
     const needed = yield* neededOf(connect(serverUrl));
     expect(yield* Effect.flip(startSignIn({ ...common, serverUrl, needed }))).toMatchObject({
       _tag: "McpUnreachable",
-      reason: "Blocked",
+      reason: { _tag: "Blocked" },
     });
     expect(auth.seen.registrations).toBe(0);
   }),

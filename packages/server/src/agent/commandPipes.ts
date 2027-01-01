@@ -44,13 +44,13 @@ export const disconnected =
     // The original may hold a transport exception with an unmasked payload.
     const cause = new EnvironmentUnavailable({
       environment: maskText(hidden, environment),
-      reason,
+      reason: { _tag: reason._tag },
       detail: maskText(hidden, detail),
     });
     return Effect.fail(
       systemError(
         method,
-        reason === "UnknownHostKey" || reason === "ChangedHostKey" || reason === "TurnedOff"
+        reason._tag === "UnknownHostKey" || reason._tag === "ChangedHostKey" || reason._tag === "TurnedOff"
           ? "PermissionDenied"
           : "BadResource",
         cause.message,

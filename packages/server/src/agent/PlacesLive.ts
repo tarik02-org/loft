@@ -4,6 +4,7 @@ import type { CommandShell } from "@loft/domain/CommandShell";
 import * as Tool from "@loft/engine/Tool";
 import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type * as Thread from "@loft/domain/Thread";
+import type { FileProblem } from "@loft/domain/WorkspaceFile";
 import { HOME, MAX_FILE_SIZE, WORKSPACE } from "@loft/domain/WorkspaceFile";
 import * as TerminalText from "@loft/utils/TerminalText";
 import * as Duration from "effect/Duration";
@@ -55,11 +56,12 @@ const joinNotes = (...notes: ReadonlyArray<string | undefined>): string | undefi
   return present.length === 0 ? undefined : present.join("\n");
 };
 
-const failing = (
-  file: ByteSource.ByteSource<{ readonly message: string }>,
-): ByteSource.ByteSource<Tool.ToolFailure> => ({
+const failing = (file: ByteSource.ByteSource<FileProblem | FileFailed>): ByteSource.ByteSource<Tool.ToolFailure> => ({
   size: file.size,
-  read: (offset, length) => Stream.mapError(file.read(offset, length), Tool.toFailure),
+  read: (offset, length) =>
+    Stream.catchTag(file.read(offset, length), ["FileProblem", "FileFailed"], (error) =>
+      Stream.fail(Tool.toFailure(error)),
+    ),
 });
 
 export const makePlaces = Effect.fn("makePlaces")(function* () {
@@ -85,7 +87,12 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
   const awake = <A>(
     environment: Environment,
     work: Effect.Effect<A, EnvironmentUnavailable | FileFailed | NoShell | Tool.ToolFailure>,
-  ) => woken(environment).pipe(Effect.andThen(work), Effect.scoped, Effect.mapError(Tool.toFailure));
+  ) =>
+    woken(environment).pipe(
+      Effect.andThen(work),
+      Effect.scoped,
+      Effect.catchTag(["EnvironmentUnavailable", "FileFailed", "NoShell", "ToolFailure"], Tool.toFailure),
+    );
 
   /** Nothing where Bash runs a command that names no shell, or if nobody can tell any more. */
   const inPlaceOfBash = (environment: Environment) =>
@@ -183,7 +190,7 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
         Effect.andThen(
           environment.target._tag === "Computer" ? check(environment) : machines.mayBeReached(environment),
         ),
-        Effect.mapError(Tool.toFailure),
+        Effect.catchTag("EnvironmentUnavailable", Tool.toFailure),
       ),
       look: Effect.fnUntraced(function* (argv) {
         // It does not say to choose another one, as `start` does: an agent that may only read cannot.
@@ -195,7 +202,7 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
       openFile: (path, maxSize) =>
         woken(environment).pipe(
           Effect.andThen(there.openFile(environment, meant(path), maxSize)),
-          Effect.mapError(Tool.toFailure),
+          Effect.catchTag(["EnvironmentUnavailable", "FileFailed"], Tool.toFailure),
           Effect.map((file) => ({
             ...failing(file),
             at: { environment, path: file.path, modifiedAt: file.modifiedAt },
@@ -264,15 +271,18 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
         }),
       ),
       openFile: (path) =>
-        Effect.map(Effect.mapError(files.open(projectId, workspacePath(path)), Tool.toFailure), failing),
+        Effect.map(Effect.catchTag(files.open(projectId, workspacePath(path)), "FileProblem", Tool.toFailure), failing),
       writeFile: (path, file, beforeWrite) =>
         file.size > MAX_FILE_SIZE
           ? Effect.fail(Tool.failed(`The workspace takes files of up to ${MAX_FILE_SIZE / 1024 / 1024} MB`))
           : Effect.flatMap(Stream.mkUint8Array(ByteSource.content(file)), (bytes) =>
-              Effect.andThen(beforeWrite, Effect.mapError(write(workspacePath(path), bytes), Tool.toFailure)),
+              Effect.andThen(
+                beforeWrite,
+                Effect.catchTag(write(workspacePath(path), bytes), "FileProblem", Tool.toFailure),
+              ),
             ),
       filesAt: Effect.fnUntraced(function* (path, most = MAX_COPIED) {
-        const top = yield* Effect.mapError(files.stat(projectId, workspacePath(path)), Tool.toFailure);
+        const top = yield* Effect.catchTag(files.stat(projectId, workspacePath(path)), "FileProblem", Tool.toFailure);
         const isFolder = top.kind === "directory";
         const entries = isFolder
           ? (yield* files.all(projectId)).filter(
@@ -293,12 +303,9 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
             };
       }),
       makeExecutable: (paths) =>
-        Effect.mapError(
-          Effect.forEach(paths, (path) => files.change(projectId, workspacePath(path), { mode: 0o755 }), {
-            discard: true,
-          }),
-          Tool.toFailure,
-        ),
+        Effect.forEach(paths, (path) => files.change(projectId, workspacePath(path), { mode: 0o755 }), {
+          discard: true,
+        }).pipe(Effect.catchTag("FileProblem", Tool.toFailure)),
       copies: "always",
       gives: ["environment"],
       begun: (callId) => commands.hasBegun(threadId, callId),
@@ -322,14 +329,15 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           );
         }
         const folder = cwd === undefined ? HOME : workspacePath(cwd);
-        const { kind } = yield* Effect.mapError(files.stat(projectId, folder), Tool.toFailure);
+        const { kind } = yield* Effect.catchTag(files.stat(projectId, folder), "FileProblem", Tool.toFailure);
         if (kind !== "directory") {
           return yield* Tool.failed(`${folder} is not a folder`);
         }
         const timeout = Duration.seconds(Math.min(MOST_SECONDS, Math.max(1, timeoutSeconds)));
         const hidden = hiddenIn(given);
-        const ended = yield* Effect.mapError(
+        const ended = yield* Effect.catchTag(
           shell.run({ projectId, command, cwd: folder, timeout, env: given.env }),
+          "ShellFailed",
           ({ message }) => Tool.failed(maskText(hidden, message)),
         );
         const plain = TerminalText.make(undefined, "pipe");

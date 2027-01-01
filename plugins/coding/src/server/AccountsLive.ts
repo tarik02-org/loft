@@ -57,14 +57,17 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       .read(credential, threadId)
       .pipe(
         Effect.catchTag("CredentialMissing", ({ message }) =>
-          Effect.fail(new ForgeProblem({ reason: "SignIn", detail: message })),
+          Effect.fail(new ForgeProblem({ reason: { _tag: "SignIn" }, detail: message })),
         ),
       );
 
   const open = Effect.fnUntraced(function* ({ kind, address, credential }: AddAccount, threadId?: ThreadId) {
     const adapter = (yield* forges.adapters).get(kind);
     if (adapter === undefined) {
-      return yield* new ForgeProblem({ reason: "Unavailable", detail: `The plugin for ${kind} does not run` });
+      return yield* new ForgeProblem({
+        reason: { _tag: "Unavailable" },
+        detail: `The plugin for ${kind} does not run`,
+      });
     }
     const { token, username } = yield* signInOf(credential, threadId);
     return { adapter, host: { address, token, username } };
@@ -77,7 +80,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     }
     const isThere = (yield* uses).some((one) => one.id === id);
     return yield* new ForgeProblem({
-      reason: "Missing",
+      reason: { _tag: "Missing" },
       detail: isThere ? `${NOT_READ}. Add it again` : "The account was removed",
     });
   });
@@ -85,12 +88,12 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
   const available = Effect.fnUntraced(function* (id: AccountId) {
     const account = yield* find(id);
     if (yield* turnedOff.has(id)) {
-      return yield* new ForgeProblem({ reason: "Refused", detail: offText(account) });
+      return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: offText(account) });
     }
     const since = yield* Clock.currentTimeMillis;
     const rest = cooldowns.at(id, since);
     if (rest !== undefined) {
-      return yield* new ForgeProblem({ reason: "Busy", detail: waiting(account, rest) });
+      return yield* new ForgeProblem({ reason: { _tag: "Busy" }, detail: waiting(account, rest) });
     }
     return { account, since };
   });
@@ -110,16 +113,9 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
           counted.set(id, new Map(counted.get(id)).set(one.name, one));
         }),
       ),
-      Effect.catchTag(
-        "ForgeProblem",
-        Effect.fnUntraced(function* (problem) {
-          const { reason, detail, wait = 0 } = problem;
-          if (reason === "SignIn") {
-            yield* note(id, detail);
-          }
-          if (reason !== "Busy") {
-            return yield* problem;
-          }
+      Effect.tapError(({ reason, detail }) => (reason._tag === "SignIn" ? note(id, detail) : Effect.void)),
+      Effect.catchReason("ForgeProblem", "Busy", (reason, { wait = 0 }) =>
+        Effect.gen(function* () {
           const refused = request.refused(yield* Clock.currentTimeMillis, wait);
           return yield* new ForgeProblem({ reason, detail: waiting(account, refused) });
         }),
@@ -131,7 +127,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       // Last, as the app reads then what is remembered above.
       Effect.tap(() => liveness.heard(id)),
       Effect.tapError(({ reason, detail }) =>
-        reason === "Unavailable" ? liveness.down(id, detail) : liveness.heard(id),
+        reason._tag === "Unavailable" ? liveness.down(id, detail) : liveness.heard(id),
       ),
     );
   });
@@ -148,7 +144,11 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
         Effect.fromNullishOr(adapter[name]).pipe(
           Effect.catchTag(
             "NoSuchElementError",
-            () => new ForgeProblem({ reason: "Refused", detail: `${adapter.forge.name} has nothing of the kind` }),
+            () =>
+              new ForgeProblem({
+                reason: { _tag: "Refused" },
+                detail: `${adapter.forge.name} has nothing of the kind`,
+              }),
           ),
           Effect.flatMap((of) => use(of, host)),
         ),

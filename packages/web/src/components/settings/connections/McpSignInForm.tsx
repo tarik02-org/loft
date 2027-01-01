@@ -290,8 +290,8 @@ function AsItSays({
           return onLeave().pipe(
             Effect.andThen(signInToMcpServer(name, clientIn(form), isWanted)),
             Effect.map(goBeside),
-            Effect.catchIf(isClientNeeded, (needed) => {
-              if (clientNeeded !== undefined) {
+            Effect.catchTag("McpClientNeeded", (needed) => {
+              if (clientNeeded !== undefined || !isClientNeeded(needed)) {
                 return Effect.fail(needed);
               }
               setClientNeeded(needed);

@@ -106,7 +106,8 @@ export const partsOf = Effect.fnUntraced(function* ({ privateKey }: Pick<GpgValu
   return parts.flatMap((part): ReadonlyArray<GpgPart> => (part === undefined ? [] : [part]));
 }, Effect.provide(NodeCrypto.layerDigest));
 
-const refused = (why: string) => new Rejected({ reason: "Invalid", detail: `This key can't be used: ${why}` });
+const refused = (why: string) =>
+  new Rejected({ reason: { _tag: "Invalid" }, detail: `This key can't be used: ${why}` });
 
 /** A key as `gpg --export-secret-keys --armor` writes it. Its passphrase opens it now, and is not kept. */
 export const importGpg = Effect.fnUntraced(function* (text: string, passphrase: string | null) {

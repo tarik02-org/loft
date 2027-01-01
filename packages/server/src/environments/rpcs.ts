@@ -47,11 +47,11 @@ export const environmentRpcs = EnvironmentRpcs.toLayer(
       "environments.list": () => store.environments,
       "environments.create": ({ newId, ...environment }) =>
         environment.target._tag === "Made"
-          ? Effect.fail(new Rejected({ reason: "Invalid", detail: "Create it from its template instead" }))
+          ? Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: "Create it from its template instead" }))
           : isComputer(environment.target)
-            ? Effect.fail(new Rejected({ reason: "Invalid", detail: "Connect it from the computer instead" }))
+            ? Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: "Connect it from the computer instead" }))
             : isLocal(environment.target)
-              ? Effect.fail(new Rejected({ reason: "Invalid", detail: LOCAL_BY_DEPLOYING }))
+              ? Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: LOCAL_BY_DEPLOYING }))
               : once(
                   newId,
                   (id) => Effect.map(store.environments, (all) => all.find((one) => one.id === id)),
@@ -64,18 +64,18 @@ export const environmentRpcs = EnvironmentRpcs.toLayer(
         const { target } = existing;
         if (templateOf(target) !== templateOf(environment.target)) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: "A sandbox can't be turned into another kind of environment",
           });
         }
         if (isComputer(target) !== isComputer(environment.target)) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: "A computer with Loft Link can't be turned into another kind of environment",
           });
         }
         if (isLocal(target) !== isLocal(environment.target)) {
-          return yield* new Rejected({ reason: "Invalid", detail: LOCAL_BY_DEPLOYING });
+          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: LOCAL_BY_DEPLOYING });
         }
         // One that follows something goes on to do so, and while the plugin is off what is known of it stays.
         const isFollowing = target._tag === "Ssh" && target.follows !== undefined;
@@ -104,7 +104,7 @@ export const environmentRpcs = EnvironmentRpcs.toLayer(
           return yield* Effect.ignore(machines.remove(found.id));
         }
         if (found !== undefined && isLocal(found.target) && found.isTurnedOff !== true) {
-          return yield* new Rejected({ reason: "Invalid", detail: LOCAL_BY_DEPLOYING });
+          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: LOCAL_BY_DEPLOYING });
         }
         yield* store.removeEnvironment(environmentId);
         yield* reach.forget(environmentId);
@@ -145,7 +145,7 @@ export const computerRpcs = ComputerRpcs.toLayer(
       "computers.invite": Effect.fnUntraced(function* ({ isBrought }) {
         return !isBrought && (yield* files.hashes("loft")) === undefined
           ? yield* new Rejected({
-              reason: "Invalid",
+              reason: { _tag: "Invalid" },
               detail: "This Loft was built without Loft Link, so you can't download it here",
             })
           : { ...(yield* links.invite), pin: (yield* ownTls.offered) ?? null };

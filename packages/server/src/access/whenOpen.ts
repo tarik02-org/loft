@@ -49,7 +49,7 @@ export const makeWhenOpen = Effect.fn("makeWhenOpen")(function* () {
       },
     });
     if (answer._tag === "Visited") {
-      return yield* Effect.mapError(use, Tool.toFailure);
+      return yield* Effect.catchTag(use, ["NotFound", "StoreUnavailable", "NoToken", "PlaceClosed"], Tool.toFailure);
     }
     const note = answer._tag === "Declined" ? answer.note : undefined;
     return yield* Tool.failed(

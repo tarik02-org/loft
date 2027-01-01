@@ -91,7 +91,7 @@ export const profileStoreContract = <E, R>(
         // It may be written in another way, or be saved again as it is.
         yield* change(last, profileOf({ name: "zULU" }));
         const names = (yield* list).map(({ name }) => name).filter((name) => /^(?:zulu|alpha)$/i.test(name));
-        expect(taken).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }]);
+        expect(taken).toMatchObject([{ reason: { _tag: "NameTaken" } }, { reason: { _tag: "NameTaken" } }]);
         expect(names).toEqual(["alpha", "zULU"]);
       }),
     );

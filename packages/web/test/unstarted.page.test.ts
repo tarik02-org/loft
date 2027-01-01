@@ -46,7 +46,7 @@ it("has the message in its draft again where the thread is refused then", async 
   app.server.isAway = false;
   await beginAway("Mend the net");
   app.server.answer("threads.start", () => {
-    throw new Refused(new Rejected({ reason: "Unavailable", detail: "The model is gone" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: "The model is gone" }));
   });
   // The page from before is refused too. If that was before this one had looked, there would be nothing left to start:
   // it has once somebody can write here.

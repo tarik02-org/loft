@@ -29,6 +29,7 @@ const LOOK_AGAIN = Duration.minutes(1);
 const AFTER_FAILURE = "5 seconds";
 
 const failing = (id: RequestId) =>
+  // BOUNDARY: Each approval delivery runs independently; log even storage defects so other requests still reach the person.
   Effect.catchCause((cause) =>
     Effect.logWarning("What waits for the person was not told in a chat", { table: "asks", row: id, error: cause }),
   );

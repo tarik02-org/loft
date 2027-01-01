@@ -160,7 +160,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const { createEnvironment } = yield* Catalog;
         const zones = onlyIn((yield* zone).id);
         const refused = yield* Effect.flip(createEnvironment({ name: "workspace", target: { _tag: "Local" }, zones }));
-        expect(refused).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
+        expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "NameTaken" } });
       }),
     ),
   );

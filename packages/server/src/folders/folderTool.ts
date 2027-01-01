@@ -60,8 +60,9 @@ export const makeFolderTool = Effect.fn("makeFolderTool")(function* (thread: Pic
         );
       }
       if (what !== "remove") {
-        const folder = yield* Effect.mapError(
+        const folder = yield* Effect.catchTag(
           folders.add(projectId, { environmentId: environment.id, path, isMain: what === "main" }, "agent"),
+          ["NotFound", "EnvironmentUnavailable", "FolderProblem"],
           Tool.toFailure,
         );
         if (folder.isMain) {
@@ -85,7 +86,11 @@ export const makeFolderTool = Effect.fn("makeFolderTool")(function* (thread: Pic
         );
       }
       const before = yield* folders.beginOf(thread, environment);
-      yield* Effect.mapError(folders.remove(folder.id, "agent"), Tool.toFailure);
+      yield* Effect.catchTag(
+        folders.remove(folder.id, "agent"),
+        ["EnvironmentUnavailable", "FolderProblem"],
+        Tool.toFailure,
+      );
       const gone = `\`${folder.path}\` is no folder of this project any more. Its files are as they were.`;
       if (before?.path !== folder.path) {
         return gone;

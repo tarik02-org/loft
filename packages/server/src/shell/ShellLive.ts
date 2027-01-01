@@ -34,11 +34,11 @@ const openWorker = Effect.gen(function* () {
       ),
     )
     .pipe(
-      Effect.catch((error) => Queue.fail(heard, toShellFailed(error))),
+      Effect.catchTag("WorkerError", (error) => Queue.fail(heard, toShellFailed(error))),
       Effect.forkScoped,
     );
-  return { heard, tell: (message: ToShell) => Effect.mapError(worker.send(message), toShellFailed) };
-}).pipe(Effect.mapError(toShellFailed), Effect.provide(openThread));
+  return { heard, tell: (message: ToShell) => Effect.catchTag(worker.send(message), "WorkerError", toShellFailed) };
+}).pipe(Effect.catchTag("WorkerError", toShellFailed), Effect.provide(openThread));
 
 export const makeShell = Effect.fn("makeShell")(function* () {
   const files = yield* WorkspaceFiles;

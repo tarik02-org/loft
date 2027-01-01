@@ -34,7 +34,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         way,
         (host) => Effect.map(signInOf(host.credential), (signIn) => ({ host, signIn })),
         { concurrency: 4 },
-      ).pipe(Effect.mapError(({ message }) => new HostProblem({ detail: message })));
+      ).pipe(Effect.catchTag("CredentialMissing", ({ message }) => Effect.fail(new HostProblem({ detail: message }))));
       const client = yield* connectTo(hops);
       const last = way.at(-1);
       return { client, hasEnded: endingOf(client), name: last?.name ?? "", user: last?.user ?? "" };

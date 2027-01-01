@@ -106,14 +106,19 @@ const signIn = (hop: Hop, sock: ClientChannel | undefined): Effect.Effect<Client
   );
 };
 
-const forward = (client: Client, host: string, port: number) =>
-  Effect.callback<ClientChannel, Error>((resume) => {
+const forward = <E>(
+  client: Client,
+  host: string,
+  port: number,
+  refused: (error: Error & { readonly reason?: unknown }) => E,
+) =>
+  Effect.callback<ClientChannel, E>((resume) => {
     client.forwardOut("127.0.0.1", 0, host, port, (error, channel) => {
-      resume(error instanceof Error ? Effect.fail(error) : Effect.succeed(channel));
+      resume(error instanceof Error ? Effect.fail(refused(error)) : Effect.succeed(channel));
     });
   });
 const throughTo = (client: Client, before: Hop, { host }: Hop) =>
-  Effect.mapError(forward(client, host.address, host.port), ({ message }) =>
+  forward(client, host.address, host.port, ({ message }) =>
     problem(`${before.host.name} does not get to ${host.name}: ${message}`),
   );
 
@@ -121,9 +126,11 @@ const throughTo = (client: Client, before: Hop, { host }: Hop) =>
 const PROHIBITED = 1;
 /** Connects from a host to another one, whose name it looks up itself, until the scope closes. */
 export const reachFrom = Effect.fn("NodeSsh.reachFrom")(function* (client: Client, { host, port }: HostPort) {
-  const opening = Effect.mapError(
-    forward(client, host, port),
-    (error: Error & { readonly reason?: unknown }) =>
+  const opening = forward(
+    client,
+    host,
+    port,
+    (error) =>
       new HostClosed({
         detail:
           error.reason === PROHIBITED
@@ -133,7 +140,9 @@ export const reachFrom = Effect.fn("NodeSsh.reachFrom")(function* (client: Clien
   );
   const channel = yield* Effect.acquireRelease(opening, (open) => Effect.sync(() => void open.destroy()));
   const socket = yield* NodeSocket.fromDuplex(Effect.succeed(channel));
-  return yield* Effect.mapError(connectionOver(socket), ({ message }) => new HostClosed({ detail: message }));
+  return yield* Effect.catchTag(connectionOver(socket), "SocketError", ({ message }) =>
+    Effect.fail(new HostClosed({ detail: message })),
+  );
 });
 
 /** Signs in at the last of these, each reached through the one before. All of it ends with the scope. */

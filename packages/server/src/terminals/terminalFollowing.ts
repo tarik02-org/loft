@@ -45,10 +45,6 @@ interface Begun {
   isOnlySought: boolean;
 }
 
-/** Whether an environment is away on purpose. */
-export const isAtRest = (reason: Environment.EnvironmentUnavailable["reason"]) =>
-  reason === "Asleep" || reason === "Waking" || reason === "Gone" || reason === "TurnedOff";
-
 /** Follows terminals in their environments for as long as they run: keeps what they print, and passes on what is typed. */
 export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function* (
   output: TerminalOutput,
@@ -267,10 +263,10 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     }
     const environment = yield* environmentOf(row);
     // A computer that was removed does not come back either, nor does what ran on a server that is turned off.
-    if (reason === "Gone" || (reason === "TurnedOff" && environment.target._tag === "Local")) {
+    if (reason._tag === "Gone" || (reason._tag === "TurnedOff" && environment.target._tag === "Local")) {
       return yield* new TerminalGone();
     }
-    if (reason === "TurnedOff") {
+    if (reason._tag === "TurnedOff") {
       // It goes on over there, and is followed again from where that was left.
       return yield* turnedOff.changes.pipe(
         Stream.filterEffect(() =>
@@ -280,7 +276,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
         Stream.runDrain,
       );
     }
-    if (!isAtRest(reason)) {
+    if (reason._tag !== "Asleep" && reason._tag !== "Waking") {
       yield* Effect.raceFirst(Effect.sleep(Duration.seconds(5)), machines.slept(environment));
     }
     if (!(yield* machines.rested(environment))) {

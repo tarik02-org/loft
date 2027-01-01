@@ -38,7 +38,7 @@ const cookieOf = (origin: string, { until }: Pick<StoredPortal, "until">) => {
 };
 
 const whyAway = ({ reason }: EnvironmentUnavailable): string =>
-  reason === "Asleep" || reason === "Waking"
+  reason._tag === "Asleep" || reason._tag === "Waking"
     ? "The environment behind this page is asleep"
     : "The environment behind this page can't be reached right now";
 

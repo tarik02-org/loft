@@ -93,7 +93,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
       exited: endingOf(program.exited, [ends.stdout, ends.stderr], {
         whole: (exitCode) => exitCode,
         otherwise: (end) =>
-          "cause" in end
+          end._tag === "Failed"
             ? Effect.fail(unconnected(environment)(end.cause))
             : isMarked
               ? Effect.fail(unavailable(environment, "Unreachable", "what it printed at the end was lost"))
@@ -118,7 +118,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
       Effect.map(({ write, closeInput, exited }) => ({
         write,
         closeInput,
-        exited: Effect.mapError(exited, ({ detail }) => failed(detail)),
+        exited: Effect.catchTag(exited, "EnvironmentUnavailable", ({ detail }) => failed(detail)),
       })),
     );
     const exitCode = yield* runToEnd(running, {

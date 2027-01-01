@@ -68,7 +68,7 @@ const attached = Effect.fnUntraced(function* (
     exited: endingOf<TerminalEnd, TerminalGone | Environment.EnvironmentUnavailable>(terminal.exited, [ended], {
       whole: (exitCode) => ({ exitCode, output: isCut ? "cut" : "whole" }),
       otherwise: (end) =>
-        "code" in end
+        end._tag === "Exited"
           ? Effect.succeed({ exitCode: end.code, output: isMarked || isCut ? "cut" : "unknown" })
           : Effect.fail(isGone(end.cause) ? new TerminalGone() : unconnected(environment)(end.cause)),
     }),
@@ -116,7 +116,7 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
         return yield* launch;
       }
       return yield* launch.pipe(
-        Effect.catch((error) =>
+        Effect.catchTag("EnvironmentUnavailable", (error) =>
           Effect.flatMap(connections.renewed(environment, opened), (again) =>
             again === undefined ? Effect.fail(error) : startOver(again, environment, terminal),
           ),

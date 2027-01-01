@@ -10,13 +10,16 @@ import { makeRunning } from "./running.ts";
 export const ElectronMenuLive = Layer.succeed(
   ElectronMenu,
   ElectronMenu.of({
-    show: Effect.fnUntraced(function* ({ otherServer, licenses }) {
+    show: Effect.fnUntraced(function* ({ newWindow, otherServer, licenses }) {
       const run = yield* makeRunning;
       yield* Effect.sync(() => {
         Menu.setApplicationMenu(
           makeMenu({
-            openPage: () => {
-              run(otherServer);
+            newWindow: () => {
+              run(newWindow);
+            },
+            openPage: (contents) => {
+              run(otherServer(contents));
             },
             openLicenses: () => {
               run(licenses);

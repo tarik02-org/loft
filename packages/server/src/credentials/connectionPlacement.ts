@@ -194,7 +194,7 @@ export const makeConnectionPlacement = Effect.fn("makeConnectionPlacement")(func
           : yield* invalid(`${again} is of another service`);
       }
       const isTaken = name !== null && (yield* credentials.list).some(({ ref }) => ref === credentialRefOf(name));
-      return isTaken ? yield* new Rejected({ reason: "NameTaken", detail: "This name is taken" }) : undefined;
+      return isTaken ? yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: "This name is taken" }) : undefined;
     }),
     /** Where `keep` would put it, and in which zones it is then. */
     placeOf: (wanted: Wanted, way: Way, login: string | null, value: CredentialValue) =>

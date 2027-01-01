@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import { expect, layer } from "@effect/vitest";
 
-import { openPipes } from "../src/agent/commandPipes.ts";
+import { disconnected, openPipes } from "../src/agent/commandPipes.ts";
 import { unavailable } from "../src/environments/failures.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { Requests } from "../src/access/Requests.ts";
@@ -298,6 +298,17 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
     }).pipe(Effect.scoped),
   );
 
+  it.effect("reports denied access separately from transport failures", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      for (const reason of ["UnknownHostKey", "ChangedHostKey", "TurnedOff"] as const) {
+        const error = yield* Effect.flip(disconnected("spawn", [])(unavailable(env, reason, "denied")));
+        expect(error.reason._tag).toBe("PermissionDenied");
+        expect(error.cause).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: reason } });
+      }
+    }),
+  );
+
   it.effect("keeps a safe typed cause without retrying an ambiguous launch", () =>
     Effect.gen(function* () {
       const env = yield* environment((yield* zone).id);
@@ -317,7 +328,8 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
         ),
       );
       expect(attempts).toBe(1);
-      expect(error.cause).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Away" });
+      expect(error.reason._tag).toBe("BadResource");
+      expect(error.cause).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: "Away" } });
       expect(error.message).not.toContain(secret);
       expect(JSON.stringify(error.cause)).not.toContain(secret);
     }).pipe(Effect.scoped),

@@ -105,7 +105,7 @@ const worldOf = ({ there = [], sleeps = false, isHere = false, problem = null, c
     Layer.mock(Folders, {
       wanted: (_id, { path }) =>
         isAsleep
-          ? new EnvironmentUnavailable({ environment: "nimbus", reason: "Asleep", detail: "it is asleep" })
+          ? new EnvironmentUnavailable({ environment: "nimbus", reason: { _tag: "Asleep" }, detail: "it is asleep" })
           : Effect.succeed({ path: full(path), home: HOME, isThere: all.has(full(path)) }),
       make: (_id, path) => Effect.sync(() => void all.add(path)),
       add: (_id, { environmentId, path, isMain = false }, by) =>

@@ -139,19 +139,21 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("the siz
       const { resize, create } = yield* Machines;
       const now = { ...SMALL, cpus: 2 };
       expect(yield* Effect.flip(resize(box.id, { size: { ...now, cpus: 3 }, may: "ask" }))).toMatchObject({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail: "Folders on this server allows up to 2 CPUs for each sandbox",
       });
       expect(yield* Effect.flip(resize(box.id, { size: { ...now, memoryMb: 1536 }, may: "live" }))).toMatchObject({
         detail: "Folders on this server allows up to 1 GB of memory for each sandbox",
       });
       const { id: templateId } = yield* template(of, [zoneId], { memoryMb: 4096 });
-      expect(yield* Effect.flip(create({ templateId, projectId }))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(create({ templateId, projectId }))).toMatchObject({ reason: { _tag: "Invalid" } });
       // As if it was less than the sandbox has: the limit came later.
       Object.assign(most, { cpus: 1 });
       expect(yield* resize(box.id, { size: { ...now, memoryMb: 1024 }, may: "live" })).toBe("live");
       expect(yield* resize(box.id, { size: { ...now, cpus: 1 }, may: "live" })).toBe("live");
-      expect(yield* Effect.flip(resize(box.id, { size: now, may: "live" }))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(resize(box.id, { size: now, may: "live" }))).toMatchObject({
+        reason: { _tag: "Invalid" },
+      });
     }),
   );
 
@@ -179,7 +181,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("the siz
       const found = yield* machine(box.id);
       expect(found === undefined ? undefined : sizeOf(found.spec)).toEqual(SMALL);
       expect(yield* Effect.flip(resize(box.id, { size: { ...SMALL, cpus: 2 }, may: "ask" }))).toMatchObject({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
       });
     }),
   );

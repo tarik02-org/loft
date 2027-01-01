@@ -28,7 +28,7 @@ const LOOK = Duration.millis(250);
 const STORING = Duration.minutes(5);
 
 const taken = (ref: CredentialRef) =>
-  new Rejected({ reason: "NameTaken", detail: `A credential called ${plainNameOf(ref)} already exists` });
+  new Rejected({ reason: { _tag: "NameTaken" }, detail: `A credential called ${plainNameOf(ref)} already exists` });
 
 export const makeCredentials = Effect.fn("makeCredentials")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -153,10 +153,7 @@ export const makeCredentials = Effect.fn("makeCredentials")(function* () {
       if (before !== null) {
         const isThere = yield* store.write({ ...credential, ref: before }, value).pipe(
           Effect.as(true),
-          Effect.catchTag("NotFound", (error) =>
-            // A zone may be gone as well.
-            error.entity === "Credential" ? Effect.succeed(false) : Effect.fail(error),
-          ),
+          Effect.catchReason("NotFound", "Credential", () => Effect.succeed(false)),
         );
         if (isThere) {
           return before;

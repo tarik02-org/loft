@@ -8,7 +8,8 @@ export class ElectronMenu extends Context.Service<
   {
     /** Shows it, with the entries that are not the system's. */
     readonly show: (entries: {
-      readonly otherServer: Effect.Effect<void>;
+      readonly newWindow: Effect.Effect<void>;
+      readonly otherServer: (contents: number | undefined) => Effect.Effect<void>;
       readonly licenses: Effect.Effect<void>;
     }) => Effect.Effect<void, never, Scope.Scope>;
   }

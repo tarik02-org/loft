@@ -70,13 +70,13 @@ export const makeSshPlaces = Effect.fn("makeSshPlaces")(function* () {
       }
       const place = yield* known.get(follows.page)?.placeOf(follows.row) ?? Effect.undefined;
       if (place === undefined) {
-        return yield* new Rejected({ reason: "Invalid", detail: "The SSH host it uses isn't available now" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The SSH host it uses isn't available now" });
       }
       const next = following(follows, place);
       const why = whyNotReached(next);
       return why === undefined || why.reason === "UnknownHostKey"
         ? next
-        : yield* new Rejected({ reason: "Invalid", detail: why.detail });
+        : yield* new Rejected({ reason: { _tag: "Invalid" }, detail: why.detail });
     }),
   });
 });

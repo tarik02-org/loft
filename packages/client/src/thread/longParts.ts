@@ -8,6 +8,7 @@ import { ItemContent } from "@loft/domain/Thread";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
+import { NotFound } from "@loft/domain/error";
 import * as Schema from "effect/Schema";
 import { createContext, useContext, useEffect, useMemo } from "react";
 
@@ -17,6 +18,7 @@ import type { RowOf, Said, Work } from "#/timeline/row.ts";
 
 // Long texts and lists of a thread's items: rows have only their beginnings, and read the rest once it is wanted.
 
+const isNotFound = Schema.is(NotFound);
 const decodeContent = Schema.decodeUnknownSync(ItemContent);
 const encodeContent = Schema.encodeSync(ItemContent);
 
@@ -32,7 +34,7 @@ const partQuery = (threadId: Thread.ThreadId, position: number, path: string) =>
     staleTime: ({ state }) => (state.dataUpdatedAt === SEEN ? 0 : Infinity),
     gcTime: Infinity,
     // Until there is a connection again, or its row would stay as it is. What the thread does not show is not there.
-    retry: (_failures, error) => !("_tag" in error && error._tag === "NotFound"),
+    retry: (_failures, error) => !isNotFound(error),
     retryDelay: 1000,
   });
 

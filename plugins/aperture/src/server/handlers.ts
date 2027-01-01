@@ -22,7 +22,7 @@ export const Answered = ApertureRpcs.middleware(Asked);
 
 const asProblem = <A, R>(effect: Effect.Effect<A, ApertureProblem | ToolFailure, R>) =>
   Effect.catchTag(effect, "ToolFailure", ({ message }) =>
-    Effect.fail(new ApertureProblem({ reason: "Refused", detail: message })),
+    Effect.fail(new ApertureProblem({ reason: { _tag: "Refused" }, detail: message })),
   );
 
 /** What the app is answered. */
@@ -88,7 +88,7 @@ export const handlers = Answered.toLayer(
         ),
       fillIn: Effect.fnUntraced(function* ({ id, tab, login }) {
         if ((yield* Asker).standing !== null) {
-          return yield* new ApertureProblem({ reason: "Refused", detail: "Only a person fills in a login" });
+          return yield* new ApertureProblem({ reason: { _tag: "Refused" }, detail: "Only a person fills in a login" });
         }
         return yield* asProblem(filling.forPerson(yield* browsers.get(id), tab, login));
       }),
@@ -109,7 +109,7 @@ export const handlers = Answered.toLayer(
           const browser = yield* browsers.get(id);
           const routes = yield* width === undefined ? browsers.reach(browser) : browsers.awake(browser);
           if (routes === null) {
-            return yield* new ApertureProblem({ reason: "Suspended", detail: "This browser is asleep" });
+            return yield* new ApertureProblem({ reason: { _tag: "Suspended" }, detail: "This browser is asleep" });
           }
           const target = (yield* targetsOf(routes)).find((one) => one.tab === tab);
           return { image: yield* pictureOf(routes, tab, width), title: target?.title ?? "", url: target?.url ?? "" };

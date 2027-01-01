@@ -157,7 +157,9 @@ export const makeEvents = (client: HttpClient.HttpClient) => {
           Effect.scoped,
           Effect.interruptible,
           Effect.timeout("5 seconds"),
-          Effect.catch(() => Effect.logDebug("GitHub subscription left to expire")),
+          Effect.catchTag(["HttpClientError", "TimeoutError"], () =>
+            Effect.logDebug("GitHub subscription left to expire"),
+          ),
         );
         return { ...sub, release };
       }),

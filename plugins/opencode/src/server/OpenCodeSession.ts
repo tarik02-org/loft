@@ -266,6 +266,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
     Effect.flatMap(act),
     Effect.forever,
     Effect.tapCause((cause) => (state.isOver ? Effect.void : breakWith("work", cause))),
+    // BOUNDARY: breakWith reports the entire worker fiber failure to the session before this fork ends.
     Effect.ignoreCause,
     Effect.forkScoped,
   );
@@ -378,8 +379,9 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       if (!active.has(state.there) || results.some(({ callId }) => calls.leftBy(callId) === undefined)) {
         return false;
       }
-      yield* Effect.mapError(
+      yield* Effect.catchTag(
         sync.record(results.map(resultItem)),
+        "LeaseLost",
         (cause) => new EngineFailed({ operation: "finish", cause }),
       );
       for (const result of results) {

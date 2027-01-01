@@ -215,6 +215,7 @@ const signedInBy = Effect.fnUntraced(function* (
       const entered = yield* readBy(() => appIn(form, { service: place.service, address }));
       const app = yield* createApp(entered);
       return yield* leave({ service: entered.service, address: entered.address, method: place.method.id, app }).pipe(
+        // BOUNDARY: Sign-in callbacks return untagged Reasons; each must say the app was already saved.
         Effect.mapError(
           ({ message }) => new NotDone({ message: `The OAuth app was saved, but signing in didn't start: ${message}` }),
         ),

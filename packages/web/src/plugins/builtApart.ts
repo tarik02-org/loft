@@ -107,7 +107,7 @@ export const makeBuiltApart = (runner: Runner) => {
       others,
       ({ info: { id }, load }) =>
         Effect.tryPromise({ try: () => load().then(pluginOf), catch: (cause) => new NotLoaded({ cause }) }).pipe(
-          Effect.catch(({ cause }) =>
+          Effect.catchTag("NotLoaded", ({ cause }) =>
             Effect.as(
               Effect.logError("The half of a plugin in the app was not loaded", { plugin: id }, cause),
               undefined,

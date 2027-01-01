@@ -20,7 +20,7 @@ import { makeChosen } from "./chosen.ts";
 import { makeLeftovers, TAG } from "./leftovers.ts";
 import { makeReaching } from "./reaching.ts";
 import { Servers } from "./Servers.ts";
-import { isMissing, stateOf } from "./sessionStates.ts";
+import { stateOf } from "./sessionStates.ts";
 import { Ways } from "./Ways.ts";
 
 /** After this long without any use, an agent that uses it again begins anew, and the person is shown it. */
@@ -46,7 +46,8 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
   const ofProject = (id: ProjectId) => ask(store.ofProject(id));
   const get = Effect.fn("Browsers.get")(function* (id: BrowserId) {
     return (
-      (yield* ask(store.get(id))) ?? (yield* new ApertureProblem({ reason: "Missing", detail: "This browser is gone" }))
+      (yield* ask(store.get(id))) ??
+      (yield* new ApertureProblem({ reason: { _tag: "Missing" }, detail: "This browser is gone" }))
     );
   });
 
@@ -90,9 +91,10 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
             .ask(serverId, () => Sessions.get({ params: { id: sessionId } }))
             .pipe(
               Effect.map((session) => [{ id: browser, state: stateOf(session) }]),
-              Effect.catch((problem) =>
-                Effect.succeed(isMissing(problem) ? [{ id: browser, state: "gone" as const }] : []),
+              Effect.catchReason("ApertureProblem", "Missing", () =>
+                Effect.succeed([{ id: browser, state: "gone" as const }]),
               ),
+              Effect.catchTag("ApertureProblem", () => Effect.succeed([])),
             ),
         { concurrency: 4 },
       ).pipe(Effect.map((all) => all.flat()));
@@ -121,13 +123,13 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
       const server = on === undefined ? first : here.find(({ name }) => name === on);
       if (server === undefined && on !== undefined) {
         return yield* new ApertureProblem({
-          reason: "Missing",
+          reason: { _tag: "Missing" },
           detail: `This conversation has no Aperture ${on}. There are: ${here.map(({ name }) => name).join(", ")}.`,
         });
       }
       if (server === undefined) {
         return yield* new ApertureProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail:
             "There is no Aperture that this conversation may use. A person adds one in Connections, under Aperture.",
         });
@@ -156,7 +158,7 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
         )
         .pipe(
           // It may have been made all the same when no answer came: then the sweep finds it by its tag.
-          Effect.tapError(({ reason }) => (reason === "Unavailable" ? Effect.void : forget(id))),
+          Effect.tapError(({ reason }) => (reason._tag === "Unavailable" ? Effect.void : forget(id))),
         );
       yield* ask(store.made(id, session.id));
       const idle = yield* chosen.sleepsAfter(projectId);
@@ -177,7 +179,7 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
     attach: Effect.fn("Browsers.attach")(function* ({ projectId, serverId, sessionId, goes }) {
       if (!(yield* servers.usableIn(projectId)).some(({ id }) => id === serverId)) {
         return yield* new ApertureProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail: "This Aperture is for another zone than the conversation",
         });
       }
