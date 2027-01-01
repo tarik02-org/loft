@@ -54,8 +54,13 @@
     --corner-start: calc(var(--spacing) * 3);
   }
 
-  /* After those of a Mac it is free only as far as they are from the edge. Ours are as near to them as to each other. */
+  /* In an installed web app, the browser's own controls cover up to `--title-bar-start`. */
   :root[data-title-bar="start"] body {
+    --corner-start: var(--spacing);
+  }
+
+  /* In the desktop shell, a Mac's buttons leave as much empty room after them as before. */
+  :root[data-shell][data-title-bar="start"] body {
     --corner-start: calc(var(--spacing) * -1.5);
   }
 
