@@ -142,6 +142,14 @@
     min-height: 44px;
     font-size: 14px;
   }
+  /* Keep the diff's RTL scroll origin so the filename comes first. */
+  [data-title],
+  [data-prev-name] {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    text-overflow: clip;
+  }
 }
 [data-diffs-header]:hover {
   box-shadow: inset 3px 0 color-mix(in srgb, var(--code-foreground) 24%, transparent);
