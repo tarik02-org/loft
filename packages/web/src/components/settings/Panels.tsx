@@ -1,27 +1,18 @@
-import { withSaid } from "@loft/domain/SettingsChange";
+import { canChooseArea, comesUpAs, kindAs, withPanel } from "@loft/client/tabs/panelSettings";
 import { ComesUp, PanelArea } from "@loft/domain/Panels";
 import type { Panel, Panels as PanelSettings } from "@loft/domain/Panels";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
-import {
-  Override,
-  fromOrReset,
-  OpenSource,
-  SectionSource,
-  SettingsRow,
-  SettingsSection,
-} from "@loft/ui/settingsLayout";
+import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
 import { PanelsTopLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useStoredSettings, usePlaceSettings } from "#/components/settings/place.tsx";
-import { useOpenSource } from "#/components/settings/useOpenSource.ts";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { USUAL_PANELS, canChooseArea, comesUpAs, kindAs, withPanel } from "@loft/client/tabs/panelSettings";
 import { knownKinds } from "#/dock/tabKinds.ts";
 import type { KnownKind } from "#/dock/tabKinds.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
@@ -144,42 +135,30 @@ function KindRow({ known: { title, icon, kind }, isOwn, panels, onSay }: KindRow
 
 /** Where the tabs of each kind open, and which of them without being pressed: `docs/internals/interface.md`. */
 function Panels() {
-  const { settings, inherited, change, problem } = usePlaceSettings();
-  const stored = useStoredSettings();
-  const openSource = useOpenSource("panels");
-  const reset = () => change(withSaid(settings, { panels: undefined }));
+  const { value: panels, say, problem, from, action, isChanged, isOwn } = useWholeSetting("panels", "Panels");
   const { contributed } = usePlugins();
-  const panels = settings.panels ?? inherited.panels?.value ?? USUAL_PANELS;
-  const say = (next: PanelSettings) => {
-    change({ ...settings, panels: next });
-  };
   const { isQuiet, ...loud } = panels;
+
   return (
     <>
       <Problem error={problem} />
-      <OpenSource value={openSource}>
-        <SettingsSection
-          id={null}
-          title="Panels"
-          action={<SectionSource title="Panels" {...fromOrReset(settings.panels, inherited.panels?.source, reset)} />}
-        >
-          <SettingsRow
-            source={inherited.panels?.source}
-            {...PARTS.offered}
-            isChanged={stored.panels !== undefined}
-            control={
-              <Switch
-                aria-label={PARTS.offered.title}
-                checked={isQuiet !== true}
-                onCheckedChange={(isOn) => {
-                  say(isOn ? loud : { ...panels, isQuiet: true });
-                }}
-              />
-            }
-          />
-        </SettingsSection>
-      </OpenSource>
-      <Override from={inherited.panels?.source}>
+      <SettingsSection id={null} title="Panels" action={action}>
+        <SettingsRow
+          source={from}
+          {...PARTS.offered}
+          isChanged={isChanged}
+          control={
+            <Switch
+              aria-label={PARTS.offered.title}
+              checked={isQuiet !== true}
+              onCheckedChange={(isOn) => {
+                say(isOn ? loud : { ...panels, isQuiet: true });
+              }}
+            />
+          }
+        />
+      </SettingsSection>
+      <Override from={from}>
         <SettingsSection
           {...PARTS.kinds}
           more={
@@ -201,7 +180,7 @@ function Panels() {
             <KindRow
               key={known.kind.name}
               known={known}
-              isOwn={settings.panels !== undefined}
+              isOwn={isOwn}
               panels={panels}
               onSay={(said) => {
                 say(withPanel(panels, known.kind, said));

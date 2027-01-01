@@ -1,9 +1,8 @@
 import { settingsParts } from "@loft/domain/SettingsPart";
-import { withSaid } from "@loft/domain/SettingsChange";
 import type { Chosen } from "@loft/domain/Theme";
 import { Choice } from "@loft/ui/Choice";
 import { Problem } from "@loft/ui/notes";
-import { fromOrReset, OpenSource, SectionSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { ShownMark } from "@loft/ui/ShownThing";
 import { MessagesSquareIcon } from "lucide-react";
@@ -11,8 +10,8 @@ import { useState } from "react";
 
 import { appearance, useChosen } from "#/appearance/appearance.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { useStoredSettings, usePlaceSettings, OnlyEverywhere } from "#/components/settings/place.tsx";
-import { useOpenSource } from "#/components/settings/useOpenSource.ts";
+import { OnlyEverywhere } from "#/components/settings/place.tsx";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { ASKED_FIELDS, ASKED_ORDER } from "#/components/view/AskedFields.tsx";
 import type { Asked, AskedFieldSpec } from "#/components/view/AskedFields.tsx";
 import { sceneOf } from "#/components/view/pictured.ts";
@@ -63,48 +62,37 @@ function AskedField<Of extends Asked>({ of, onScene }: AskedFieldProps<Of>) {
 
 /** How much of a thread is there, with a picture of the moment that the last choice is about. */
 function View() {
-  const { settings, kind, inherited, change, problem } = usePlaceSettings();
-  const stored = useStoredSettings();
-  const openSource = useOpenSource("view");
-  const reset = () => change(withSaid(settings, { view: undefined }));
+  const view = useWholeSetting("view", PARTS.view.title);
   const [scene, setScene] = useState(() => sceneOf("done"));
   const isSearched = useIsSearched();
   const asked = ASKED_ORDER.map((of) => <AskedField key={of} of={of} onScene={setScene} />);
+
   return (
     <>
-      <Problem error={problem} />
-      <OpenSource value={openSource}>
-        <SettingsSection
-          {...PARTS.view}
-          isChanged={stored.view !== undefined}
-          plain
-          action={
-            <SectionSource title={PARTS.view.title} {...fromOrReset(settings.view, inherited.view?.source, reset)} />
-          }
-        >
-          <ViewSettings
-            says={settings.view ?? inherited.view?.value ?? {}}
-            from={inherited.view?.source}
-            scene={scene}
-            onScene={setScene}
-            onSay={(view) => {
+      <Problem error={view.problem} />
+      <SettingsSection {...PARTS.view} isChanged={view.isChanged} plain action={view.action}>
+        <ViewSettings
+          says={view.value}
+          from={view.from}
+          scene={scene}
+          onScene={setScene}
+          onSay={(next) => {
+            if (Object.keys(next).length > 0) {
+              view.say(next);
+            } else {
               // An explicit Normal overrides a different look from above.
-              if (Object.keys(view).length === 0 && (kind !== "global" || inherited.view !== undefined)) {
-                change({ ...settings, view: { look: "normal" } });
-              } else {
-                change(withSaid(settings, { view }));
-              }
-            }}
-          >
-            {!isSearched && kind === "global" && (
-              <div data-setting={PARTS.said.id} className="relative">
-                <ShownMark id={PARTS.said.id} />
-                <FieldsOf title={PARTS.said.title}>{asked}</FieldsOf>
-              </div>
-            )}
-          </ViewSettings>
-        </SettingsSection>
-      </OpenSource>
+              view.say(view.canOmitDefault ? undefined : { look: "normal" });
+            }
+          }}
+        >
+          {!isSearched && view.kind === "global" && (
+            <div data-setting={PARTS.said.id} className="relative">
+              <ShownMark id={PARTS.said.id} />
+              <FieldsOf title={PARTS.said.title}>{asked}</FieldsOf>
+            </div>
+          )}
+        </ViewSettings>
+      </SettingsSection>
       {isSearched && (
         <OnlyEverywhere>
           <SettingsSection {...PARTS.said}>{asked}</SettingsSection>

@@ -1,5 +1,5 @@
 import { useGeneralSettings } from "@loft/client/queries/settings";
-import { withSaid } from "@loft/domain/SettingsChange";
+import { changedBy } from "@loft/domain/SettingsChange";
 import type { TextOptionRowProps } from "@loft/plugin/kit/OptionRows";
 import { Problem } from "@loft/ui/notes";
 import { Override, SettingsRow } from "@loft/ui/settingsLayout";
@@ -9,8 +9,10 @@ import { Instructions } from "#/components/settings/SettingsFields.tsx";
 /** A text that a plugin goes by, everywhere. */
 export function TextOptionRow({ name, part, placeholder }: TextOptionRowProps) {
   const { shown, inherited, changed, problem } = useGeneralSettings();
-  const above = shown.pluginOptions?.[name] === undefined ? inherited.pluginOptions.get(name) : undefined;
-  const said = shown.pluginOptions?.[name] ?? above?.value;
+  const own = shown.pluginOptions?.[name];
+  const above = own === undefined ? inherited.pluginOptions.get(name) : undefined;
+  const said = own ?? above?.value;
+
   return (
     <>
       <SettingsRow {...part} from={above?.source}>
@@ -20,12 +22,9 @@ export function TextOptionRow({ name, part, placeholder }: TextOptionRowProps) {
             placeholder={placeholder}
             rows={3}
             kept={typeof said === "string" ? said : ""}
-            onTell={(text) => {
-              const pluginOptions = withSaid(shown.pluginOptions ?? {}, {
-                [name]: text.trim() === "" ? undefined : text,
-              });
-              return changed(withSaid(shown, { pluginOptions }));
-            }}
+            onTell={(text) =>
+              changed(changedBy(shown, { pluginOptions: { [name]: text.trim() === "" ? null : text } }))
+            }
           />
         </Override>
       </SettingsRow>

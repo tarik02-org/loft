@@ -26,25 +26,37 @@ export function settingsFor(
 }
 
 /** A place that is being changed: who it is, whoever shows it knows. */
-const HERE: Settings.Source = { kind: "global", id: null, name: "" };
+export const HERE: Settings.Source = { kind: "global", id: null, name: "" };
 
 const said = <A>(value: A | undefined): ReadonlyArray<Settings.Said<A>> =>
   value === undefined ? [] : [{ source: HERE, value }];
 
-/** What holds of models in a place that says this itself, below what the places above it say. */
-export function withOwn(
-  inherited: Settings.Resolved,
-  { providers = {}, engines, restrictions, modelSettings, limits }: Settings.Settings,
-): Settings.Resolved {
+function switches(above: Settings.Resolved["plugins"], own: Settings.Settings["plugins"]) {
+  if (own === undefined) {
+    return above;
+  }
+  const result = new Map(above);
+  for (const [name, value] of Object.entries(own)) {
+    if (!above.get(name)?.source.enforced) {
+      result.set(name, { source: HERE, value });
+    }
+  }
+  return result;
+}
+
+/** Models and equipment as in a place while it is being changed. */
+export function withOwn(inherited: Settings.Resolved, own: Settings.Settings): Settings.Resolved {
+  const { equipment } = inherited;
+  // An enforced level of a whole kind wins even over a local level of a single instance.
+  const here = equipment.findLastIndex(({ source }) => !source.enforced) + 1;
   return {
     ...inherited,
-    providers: new Map([
-      ...inherited.providers,
-      ...Object.entries(providers).map(([name, value]) => [name, { source: HERE, value }] as const),
-    ]),
-    engines: [...inherited.engines, ...said(engines)],
-    restrictions: [...inherited.restrictions, ...said(restrictions)],
-    modelSettings: [...inherited.modelSettings, ...said(modelSettings)],
-    limits: [...inherited.limits, ...said(limits)],
+    providers: switches(inherited.providers, own.providers),
+    plugins: switches(inherited.plugins, own.plugins),
+    equipment: equipment.toSpliced(here, 0, ...said(own.equipment)),
+    engines: [...inherited.engines, ...said(own.engines)],
+    restrictions: [...inherited.restrictions, ...said(own.restrictions)],
+    modelSettings: [...inherited.modelSettings, ...said(own.modelSettings)],
+    limits: [...inherited.limits, ...said(own.limits)],
   };
 }
