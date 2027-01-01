@@ -3,7 +3,7 @@ import type { Folder } from "@loft/domain/FilePlace";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Stats } from "ssh2";
 
@@ -12,8 +12,8 @@ import type { HostId } from "../Host.ts";
 import type { HostFile } from "../HostFile.ts";
 import { Connections } from "./Connections.ts";
 import { HostFiles } from "./HostFiles.ts";
-import { sftpOf } from "./NodeSftp.ts";
-import type { Sftp, SftpRefusal } from "./NodeSftp.ts";
+import { sftpOf, SftpRefusal } from "./NodeSftp.ts";
+import type { Sftp } from "./NodeSftp.ts";
 import { openSftp } from "./NodeSsh.ts";
 
 /** Of a folder with more, the first by their names. */
@@ -30,6 +30,7 @@ const refused = (user: string, path: string) => (refusal: SftpRefusal) =>
           ? `${user} may not do that with ${path}`
           : `${path}: ${refusal.message}`,
   });
+const isRefusal = Schema.is(SftpRefusal);
 const isMissing = ({ reason }: SftpRefusal) => reason === "Missing";
 const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
   name,
@@ -79,11 +80,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
   /** Asks for something about a path, and says what is wrong with that in words for a person. */
   const about = <A, E>(id: HostId, path: string, ask: (sftp: Sftp) => Effect.Effect<A, SftpRefusal | E>) =>
     Effect.flatMap(sftpTo(id), ({ sftp, user }) =>
-      Effect.catchIf(
-        ask(sftp),
-        (error): error is SftpRefusal => Predicate.isTagged(error, "SftpRefusal"),
-        (refusal) => Effect.fail(refused(user, path)(refusal)),
-      ),
+      Effect.catchIf(ask(sftp), isRefusal, (refusal) => Effect.fail(refused(user, path)(refusal))),
     ).pipe(Effect.scoped);
 
   const readNow = Effect.fnUntraced(function* (sftp: Sftp, path: string) {

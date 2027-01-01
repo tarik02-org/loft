@@ -2,9 +2,9 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { replaceExisting } from "./HostFilesLive.ts";
-import type { SftpRefusal } from "./NodeSftp.ts";
+import { SftpRefusal } from "./NodeSftp.ts";
 
-const denied: SftpRefusal = { _tag: "SftpRefusal", reason: "Forbidden", message: "denied" };
+const denied = new SftpRefusal({ reason: "Forbidden", message: "denied" });
 const failed = Effect.fail(denied);
 
 for (const refusal of ["rename", "chmod"]) {
