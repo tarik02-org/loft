@@ -1,4 +1,5 @@
 import { isWebAddress } from "@loft/domain/webAddress";
+import { allowHtml } from "@loft/ui/html";
 import { Markdown } from "@loft/ui/Markdown";
 import { useState } from "react";
 
@@ -9,12 +10,14 @@ interface ReleaseNotesProps {
 
 export function ReleaseNotes({ changes, page }: ReleaseNotesProps) {
   const [wrapped, setWrapped] = useState<string>();
+
   return (
     <>
       {changes !== null && (
         <div className="max-h-80 overflow-auto border-s-2 ps-3 pe-2">
           <Markdown
             text={changes}
+            html={allowHtml}
             externalOnly
             wraps={{
               has: (name) => wrapped === name,

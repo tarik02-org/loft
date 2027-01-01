@@ -241,8 +241,15 @@ it("has all that is newer in one list, and the rest out of the way", async () =>
 
 it("opens release notes only where available, without running HTML or following unsafe links", async () => {
   const notes = {
-    changes:
-      "**New tides** [Guide](https://example.com/guide) [Bad](javascript:alert) <img src=x> ![pixel](https://example.com/pixel)",
+    changes: [
+      '**New tides** [Guide](https://example.com/guide) [Bad](javascript:alert) <img src=x> <picture><source srcset="https://example.com/pixel.png"><img src="https://example.com/pixel.png" alt="pixel"></picture> <script>alert(1)</script> ![pixel](https://example.com/pixel)',
+      "",
+      "<details><summary>Full changelog</summary>",
+      "",
+      "- c0ffee1 allow renaming sandboxes (#228)",
+      "",
+      "</details>",
+    ].join("\n"),
     page: "https://example.com/release",
   };
   await show({ things: [ofLoft, { ...ofTides, newer: "1.1.0", notes }] });
@@ -254,12 +261,20 @@ it("opens release notes only where available, without running HTML or following 
   const item = document.querySelector(`[data-setting="${TIDES}"]`);
   expect(item?.querySelector("strong")?.textContent).toBe("New tides");
   expect(item?.querySelector("img")).toBeNull();
+  expect(item?.querySelector("source")).toBeNull();
+  expect(item?.querySelector("script")).toBeNull();
   expect(
     Array.from(item?.querySelectorAll('a[target="_blank"][rel~=noreferrer]') ?? [], (link) =>
       link.getAttribute("href"),
     ),
   ).toEqual(["https://example.com/guide", notes.page]);
   expect(item?.querySelector('a[href^="javascript:"]')).toBeNull();
+  const details = item?.querySelector("details");
+  expect(details).not.toBeNull();
+  expect(details?.querySelector("summary")?.textContent).toBe("Full changelog");
+  expect(details?.textContent).toContain("c0ffee1 allow renaming sandboxes (#228)");
+  expect(item?.textContent).not.toContain("<details>");
+  expect(item?.textContent).not.toContain("<summary>");
 });
 
 it("says of each what becomes of it, what is in the way, and how a person does it themselves", async () => {
@@ -306,6 +321,58 @@ it("updates all at once, unless there is nothing that a person has not to look a
   become({ things: [{ ...ofTides, newer: "2.0.0", isUntested: true }] });
   await app.until("no Loft among them", () => row(LOFT) === undefined);
   expect(await inSettings("button", "Update all")).toHaveProperty("disabled", true);
+});
+
+it("keeps updated rows visible with a checkmark after single update and update all", async () => {
+  const boats = { ...ofTides, id: BOATS, name: "Boats", version: "2.0.0", newer: "2.1.0" };
+  await show({
+    things: [ofLoft, { ...ofTides, newer: "1.1.0" }, boats],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("all three updatable", () => row(TIDES) !== undefined && row(BOATS) !== undefined);
+
+  // Single-item update transitions through Going and stays visible with Updated once done.
+  await press("button", "Update: Tides");
+  await app.until("tides downloading", () => row(TIDES)?.includes("Downloading") === true);
+  become({
+    things: [ofLoft, { ...ofTides, version: "1.1.0", newer: null, doing: null }, boats],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("tides marked updated", () => row(TIDES)?.includes("Updated") === true);
+  expect(row(TIDES)).toContain("1.1.0");
+  expect(row(TIDES)).toContain("Updated");
+  expect(page()).not.toContain("up to date");
+
+  // Update all keeps every remaining updated row visible with Updated too.
+  await press("button", "Update all");
+  await app.until("update all sent", () => app.server.asked("updates.startAll").length >= 2);
+  become({
+    things: [
+      { ...ofLoft, version: "0.2.0", newer: null, doing: null },
+      { ...ofTides, version: "1.1.0", newer: null, doing: null },
+      { ...boats, version: "2.1.0", newer: null, doing: null },
+    ],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until(
+    "all rows marked updated",
+    () => row(LOFT)?.includes("Updated") === true && row(BOATS)?.includes("Updated") === true,
+  );
+  expect(row(TIDES)).toContain("Updated");
+  expect(page()).not.toContain("Everything is up to date.");
+  expect(await inSettings("button", "Update all")).toHaveProperty("disabled", true);
+
+  // A subsequent newer version clears the Updated state and offers Update again.
+  become({
+    things: [
+      { ...ofLoft, version: "0.2.0", newer: null, doing: null },
+      { ...ofTides, version: "1.1.0", newer: "1.2.0", doing: null },
+      { ...boats, version: "2.1.0", newer: null, doing: null },
+    ],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("tides offers update again", () => row(TIDES)?.includes("1.1.0 1.2.0") === true);
+  expect(row(TIDES)).not.toContain("Updated");
 });
 
 it("has a choice for each kind of what becomes of newer versions, and tells of none that is off", async () => {

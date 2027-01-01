@@ -3,7 +3,7 @@ import { useCheckForUpdate, useStartAllUpdates, useStartUpdate } from "@loft/cli
 import { scriptCommand, scriptCommandForWindows } from "@loft/domain/ownTls";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { goesWithAll, LOFT_ITSELF } from "@loft/domain/Updatable";
-import type { Updatable, UpdateDoing } from "@loft/domain/Updatable";
+import type { Updatable, UpdatableId, UpdateDoing } from "@loft/domain/Updatable";
 import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Fold } from "@loft/ui/Fold";
 import { Button } from "@loft/ui/button";
@@ -13,7 +13,7 @@ import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
 import * as Plural from "@loft/utils/Plural";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useSandboxFilter, WITH_UPDATE } from "#/components/environments/sandboxFilter.ts";
@@ -67,8 +67,29 @@ const Progress = ({ part }: { readonly part: number }) => (
   </span>
 );
 
+const UpdatedMark = () => (
+  <span
+    role="status"
+    className={cn(
+      SAME_WIDTH,
+      "inline-flex h-7 items-center justify-end gap-1.5 text-sm font-medium text-success-foreground sm:h-6 sm:text-xs",
+    )}
+  >
+    <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+    Updated
+  </span>
+);
+
 /** The one thing to press for it, or how far it is. The same wherever it is shown. */
-export function UpdateControl({ thing }: { readonly thing: Updatable }) {
+export function UpdateControl({
+  thing,
+  onStart,
+  onStartFailed,
+}: {
+  readonly thing: Updatable;
+  readonly onStart?: (() => void) | undefined;
+  readonly onStartFailed?: (() => void) | undefined;
+}) {
   const { id, kind, name, at, newer, way, doing, problem } = thing;
   const start = useStartUpdate();
   const openSettings = useOpenSettings();
@@ -106,7 +127,14 @@ export function UpdateControl({ thing }: { readonly thing: Updatable }) {
         if (kind === LOFT_ITSELF) {
           noteStarted();
         }
-        start.mutate({ id, isNow: isWaiting }, { failed: `Couldn't update ${name}` });
+        onStart?.();
+        start.mutate(
+          { id, isNow: isWaiting },
+          {
+            failed: `Couldn't update ${name}`,
+            ...(onStartFailed === undefined ? {} : { onError: onStartFailed }),
+          },
+        );
       }}
     >
       {says}
@@ -139,7 +167,17 @@ function WhatsNew({ notes }: { readonly notes: NonNullable<Updatable["notes"]> }
   );
 }
 
-function UpdatableRow({ thing }: { readonly thing: Updatable }) {
+function UpdatableRow({
+  thing,
+  isUpdated = false,
+  onStart,
+  onStartFailed,
+}: {
+  readonly thing: Updatable;
+  readonly isUpdated?: boolean;
+  readonly onStart?: (() => void) | undefined;
+  readonly onStartFailed?: (() => void) | undefined;
+}) {
   const { id, name, at, version, newer, way, doing } = thing;
   const words = wordsOf(thing);
   const isGoing = doing?._tag === "Going";
@@ -171,7 +209,9 @@ function UpdatableRow({ thing }: { readonly thing: Updatable }) {
           {isGoing && <span>{words}</span>}
         </span>
       }
-      control={<UpdateControl thing={thing} />}
+      control={
+        isUpdated ? <UpdatedMark /> : <UpdateControl thing={thing} onStart={onStart} onStartFailed={onStartFailed} />
+      }
     >
       {thing.notes !== undefined && <WhatsNew key={newer} notes={thing.notes} />}
       {command !== undefined && (
@@ -222,12 +262,98 @@ interface UpdatableListProps {
 
 const isNews = ({ newer, doing, problem }: Updatable) => newer !== null || doing !== null || problem !== null;
 
+interface TrackedUpdates {
+  readonly before: ReadonlyArray<Updatable>;
+  readonly started: ReadonlySet<UpdatableId>;
+  readonly updated: ReadonlySet<UpdatableId>;
+}
+
+const nextTracked = (tracked: TrackedUpdates, things: ReadonlyArray<Updatable>): TrackedUpdates => {
+  if (tracked.before === things) {
+    return tracked;
+  }
+
+  const previous = new Map(tracked.before.map((one) => [one.id, one]));
+  const started = new Set(tracked.started);
+  const updated = new Set(tracked.updated);
+  const present = new Set<UpdatableId>();
+
+  for (const thing of things) {
+    present.add(thing.id);
+    const before = previous.get(thing.id);
+
+    if (isNews(thing)) {
+      updated.delete(thing.id);
+      if (thing.problem !== null) {
+        started.delete(thing.id);
+      }
+      continue;
+    }
+
+    const finished =
+      started.has(thing.id) ||
+      (before !== undefined && (before.doing !== null || (before.newer !== null && before.version !== thing.version)));
+
+    if (finished) {
+      started.delete(thing.id);
+      updated.add(thing.id);
+    }
+  }
+
+  for (const id of started) {
+    if (!present.has(id)) {
+      started.delete(id);
+    }
+  }
+
+  for (const id of updated) {
+    if (!present.has(id)) {
+      updated.delete(id);
+    }
+  }
+
+  return { before: things, started, updated };
+};
+
 /** All that has versions: first what a person can do something about, and the rest out of the way. */
 export function UpdatableList({ part, things }: UpdatableListProps) {
   const check = useCheckForUpdate();
   const startAll = useStartAllUpdates();
   const [showsRest, setShowsRest] = useState(false);
-  const [news, rest] = [things.filter(isNews), things.filter((one) => !isNews(one))];
+  const [tracked, setTracked] = useState<TrackedUpdates>(() => ({
+    before: things,
+    started: new Set(),
+    updated: new Set(),
+  }));
+
+  const current = tracked.before === things ? tracked : nextTracked(tracked, things);
+  if (current !== tracked) {
+    setTracked(current);
+  }
+
+  const markStarted = (ids: ReadonlyArray<UpdatableId>) => {
+    setTracked((state) => {
+      const started = new Set(state.started);
+      for (const id of ids) {
+        started.add(id);
+      }
+      return { ...state, started };
+    });
+  };
+
+  const unmarkStarted = (ids: ReadonlyArray<UpdatableId>) => {
+    setTracked((state) => {
+      const started = new Set(state.started);
+      for (const id of ids) {
+        started.delete(id);
+      }
+      return { ...state, started };
+    });
+  };
+
+  const isShown = (one: Updatable) => isNews(one) || current.updated.has(one.id);
+  const [shown, rest] = [things.filter(isShown), things.filter((one) => !isShown(one))];
+
   return (
     <SettingsSection
       {...part}
@@ -248,10 +374,17 @@ export function UpdatableList({ part, things }: UpdatableListProps) {
             disabled={!things.some(goesWithAll)}
             isBusy={startAll.isPending}
             onClick={() => {
+              const allIds = things.filter(goesWithAll).map(({ id }) => id);
               if (things.some((one) => one.kind === LOFT_ITSELF && goesWithAll(one))) {
                 noteStarted();
               }
-              startAll.mutate(undefined, { failed: "Couldn't update everything" });
+              markStarted(allIds);
+              startAll.mutate(undefined, {
+                failed: "Couldn't update everything",
+                onError: () => {
+                  unmarkStarted(allIds);
+                },
+              });
             }}
           >
             Update all
@@ -259,9 +392,19 @@ export function UpdatableList({ part, things }: UpdatableListProps) {
         </>
       }
     >
-      {news.length === 0 && <Empty>Everything is up to date.</Empty>}
-      {news.map((thing) => (
-        <UpdatableRow key={thing.id} thing={thing} />
+      {shown.length === 0 && <Empty>Everything is up to date.</Empty>}
+      {shown.map((thing) => (
+        <UpdatableRow
+          key={thing.id}
+          thing={thing}
+          isUpdated={!isNews(thing) && current.updated.has(thing.id)}
+          onStart={() => {
+            markStarted([thing.id]);
+          }}
+          onStartFailed={() => {
+            unmarkStarted([thing.id]);
+          }}
+        />
       ))}
       <LeadingElsewhere />
       {rest.length > 0 && (
