@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
+import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { Projects } from "../projects/Projects.ts";
 import { needsPerson } from "./needsPerson.ts";
 import type { OldThreadStore } from "./OldThreadStore.ts";
@@ -20,7 +21,6 @@ import { OldThreadStoreLive } from "./OldThreadStoreLive.ts";
 import { PutAway } from "./PutAway.ts";
 import { settledNow } from "./settledNow.ts";
 import { ThreadEvents } from "./ThreadEvents.ts";
-import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { Waiting } from "./Waiting.ts";
 
 const asResting = rows(Schema.Struct({ id: ThreadId, projectId: ProjectId, isClosed: Schema.Boolean }));

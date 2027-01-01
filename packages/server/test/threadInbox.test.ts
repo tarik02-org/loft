@@ -9,7 +9,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { placeParty } from "../src/history/Mark.ts";
-import { ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
@@ -27,7 +26,7 @@ const here = Effect.gen(function* () {
     yield* Effect.context<Layer.Success<typeof Stores> | SqlClient.SqlClient>(),
     projectRow(sql),
   );
-  return { sql, store: over.store, id: yield* over.thread(), inbox: yield* ThreadInbox, ...(yield* over.server) };
+  return { sql, id: yield* over.thread(), ...(yield* over.server) };
 });
 const textOf = (message: MessageItem) => (message._tag === "User" ? message.text : message._tag);
 
@@ -128,12 +127,12 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       yield* threads.setState(id, "running");
       yield* sql`INSERT INTO thread_inbox (thread_id, message, created_at) VALUES (${id}, '{"_tag":"Unheard of"}', ${yield* now})`;
       yield* threads.enqueue(id, { source: "user", text: "hello" });
-      const pending = yield* threads.pending(id);
+      const { fitting: pending } = yield* inbox.waiting(id);
       expect(pending.map(({ message }) => textOf(message))).toEqual(["hello"]);
       expect(yield* threads.rest(id, "idle")).toBe(false);
-      yield* Effect.forEach(pending, (one) => threads.delivered(one.id));
+      yield* Effect.forEach(pending, (one) => inbox.setDelivered(one.id));
       expect(yield* threads.rest(id, "idle")).toBe(true);
-      expect((yield* threads.workOf(id)).isUnfinished).toBe(false);
+      expect((yield* store.workOf(id)).isUnfinished).toBe(false);
       // Else it would count as stopped by the person, and nothing could wake it.
       expect(yield* store.standing([id])).toEqual([{ id, is: "resting" }]);
       // It is not lost: a later version may read it.
@@ -143,11 +142,11 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
 
   it.effect("has the agent go on where nothing waits but what nobody can read", () =>
     Effect.gen(function* () {
-      const { sql, id, threads, rests } = yield* here;
+      const { sql, id, threads, rests, pending } = yield* here;
       yield* rests(id, "stopped");
       yield* sql`INSERT INTO thread_inbox (thread_id, message, held, created_at) VALUES (${id}, '{"_tag":"Unheard of"}', true, ${yield* now})`;
       yield* threads.goOn(id);
-      expect((yield* threads.pending(id)).map(({ message }) => message._tag)).toEqual(["Restart"]);
+      expect((yield* pending(id)).map(({ message }) => message._tag)).toEqual(["Restart"]);
     }),
   );
 });

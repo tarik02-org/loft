@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { ModelId } from "@loft/domain/Model";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Clock from "effect/Clock";
@@ -7,12 +8,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { attach, attached, environment, removeProject, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { linesIn, programEnd, utf8 } from "./support/plain.ts";
+import { childrenOf } from "./support/threads.ts";
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("marks a thread unread when its agent ends, until somebody looks", () =>
@@ -136,7 +139,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         `& $ echo $$ > ${env.cwd}/pid; while true; do echo on >> ${env.cwd}/log; sleep 0.1; done`,
       );
       yield* linesIn(`${env.cwd}/log`, 2);
-      const family = [doomed.id, ...(yield* threads.children(doomed.id)).map(({ id }) => id)];
+      const family = [doomed.id, ...(yield* childrenOf(doomed.id)).map(({ id }) => id)];
 
       const sessions = sql<{ native: string }>`
         SELECT native FROM engine_sessions WHERE thread_id::text = ANY(${family})
@@ -146,7 +149,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const stopped = yield* programEnd(`${env.cwd}/pid`);
       const records = yield* sql`SELECT 1 FROM plugin_pi.sessions WHERE id = ANY(${natives})`;
       const bytes = (yield* Effect.exit(attached(mine.id)))._tag;
-      const left = (yield* threads.list).filter(({ projectId }) => projectId === doomed.projectId).length;
+      const left = (yield* ask((yield* ThreadStore).list)).filter(
+        ({ projectId }) => projectId === doomed.projectId,
+      ).length;
       const histories = [natives.length, records.length];
       const files = [bytes, new TextDecoder().decode(yield* attached(copy.id))];
       const others = (yield* threads.get(kept.id)).id === kept.id;
@@ -158,7 +163,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("removes a project whose thread was never run", () =>
     Effect.gen(function* () {
       const threads = yield* Threads;
-      const { id, projectId } = yield* threads.start({
+      const { id, projectId } = yield* threads.start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,

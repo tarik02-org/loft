@@ -15,6 +15,7 @@ import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, resultOf, texts } from "./support/plain.ts";
+import { childrenOf, itemsOf } from "./support/threads.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -76,7 +77,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         yield* use(id, "bash", { command: "echo from-parent > given.txt" });
         yield* start(id, `& ${call("bash", { command: "cat given.txt; echo from-child > back.txt" })}`);
         const items = yield* quiet(id, 1);
-        const beside = yield* (yield* Threads).start({
+        const beside = yield* (yield* Threads).start("user", {
           place: { projectId },
           model: ModelId.make("demo/echo"),
           effort: null,
@@ -84,11 +85,11 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         });
         yield* (yield* AgentRunner).wake(beside.id);
         const [, other] = [yield* settled(beside.id, 0), yield* thread()];
-        const child = (yield* (yield* Threads).children(id))[0];
+        const child = (yield* childrenOf(id))[0];
         const seen = {
-          child: texts(yield* (yield* Threads).itemsAfter(child?.id ?? id, 0)),
+          child: texts(yield* itemsOf(child?.id ?? id)),
           reports: items.length,
-          beside: texts(yield* (yield* Threads).itemsAfter(beside.id, 0)),
+          beside: texts(yield* itemsOf(beside.id)),
           other: yield* use(other.id, "bash", { command: "ls /workspace" }),
         };
         expect(seen.child.join("\n")).toContain("from-parent");

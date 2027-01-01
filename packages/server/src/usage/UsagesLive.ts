@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { workingWith } from "../threads/workingWith.ts";
 import type { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -20,7 +21,6 @@ import { History } from "../history/History.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { Threads } from "../threads/Threads.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Usages } from "./Usages.ts";
 
 const asUsages = rows(Schema.Struct({ usage: UsageByModel }));

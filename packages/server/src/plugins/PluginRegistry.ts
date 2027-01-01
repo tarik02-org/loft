@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
-import { putWhileOpen } from "./putWhileOpen.ts";
+import * as ScopedRegistry from "./ScopedRegistry.ts";
 
 export type ReadingOf = (item: PluginItem) => Option.Option<Reading | null>;
 
@@ -31,19 +31,8 @@ interface Hook<Of, A> {
   readonly run: (of: Of) => Effect.Effect<A>;
 }
 
-const scopedRegistry = <Value, Key = Value>(key: (value: Value) => Key) => {
-  const entries = new Map<Key, Value>();
-  const all = () => [...entries.values()];
-  const register = (value: Value) => putWhileOpen(entries, key(value), value);
-  const each = (tell: (one: Value) => Effect.Effect<void>) =>
-    Effect.suspend(() => Effect.forEach(all(), tell, { discard: true }));
-  return { register, all, each, get: (id: Key) => entries.get(id), has: (id: Key) => entries.has(id) };
-};
-
-const scopedSet = <A>() => scopedRegistry<A>((one) => one);
-
 export const makeItemKinds = () => {
-  const kinds = scopedRegistry<PluginItems, PluginItemKind>((items) => items.kind);
+  const kinds = ScopedRegistry.make<PluginItems, PluginItemKind>((items) => items.kind);
   // One that throws would break every run of the thread from then on. The plain text does as well.
   const readingOf: ReadingOf = (item) =>
     Option.flatten(Result.getSuccess(Result.try(() => kinds.get(item.kind)?.reading(item) ?? Option.none())));
@@ -51,7 +40,7 @@ export const makeItemKinds = () => {
 };
 
 const makeStorageKinds = () => {
-  const kinds = scopedRegistry<StorageKind, StorageKindId>((kind) => kind.id);
+  const kinds = ScopedRegistry.make<StorageKind, StorageKindId>((kind) => kind.id);
   const get = Effect.fnUntraced(function* (id: StorageKindId) {
     const kind = kinds.get(id);
     if (kind === undefined) {
@@ -68,27 +57,26 @@ const makeStorageKinds = () => {
 
 const makeToolSets = () => {
   type Owner = { readonly id: PluginId; readonly name: string };
-  const taken = scopedSet<{ readonly set: string; readonly plugin: Owner }>();
-  const owner = (set: string) => taken.all().find((one) => one.set === set)?.plugin;
-  const take = (set: string, plugin: Owner) =>
-    Effect.suspend(() => {
-      if (isOwnName(set)) {
-        return Effect.die(new Error(`Loft calls its own tools ${set}`));
-      }
-      const by = owner(set);
-      if (by !== undefined && by.id !== plugin.id) {
-        return Effect.die(new Error(`The plugin “${by.name}” has tools called ${set} already`));
-      }
-      return taken.register({ set, plugin });
-    });
+  type Taken = { readonly set: string; readonly plugin: Owner };
+  const owner = (set: string): Owner | undefined => taken.all().find((one) => one.set === set)?.plugin;
+  const taken = ScopedRegistry.set<Taken>(({ set, plugin }) => {
+    if (isOwnName(set)) {
+      throw new Error(`Loft calls its own tools ${set}`);
+    }
+    const by = owner(set);
+    if (by !== undefined && by.id !== plugin.id) {
+      throw new Error(`The plugin “${by.name}” has tools called ${set} already`);
+    }
+  });
+  const take = (set: string, plugin: Owner) => taken.register({ set, plugin });
   return { take, ownerOf: (set: string) => Effect.sync(() => owner(set)?.name) };
 };
 
 const makeBelongings = () => {
-  const known = scopedSet<PluginBelongings>();
+  const known = ScopedRegistry.set<PluginBelongings>();
   const of = Effect.fn("Belongings.of")(function* (ids: ReadonlyArray<ProjectId>) {
-    const all = yield* Effect.forEach(known.all(), ({ of, one, several }) =>
-      Effect.map(of(ids), (kept) =>
+    const all = yield* Effect.forEach(known.all(), ({ of: keptBy, one, several }) =>
+      Effect.map(keptBy(ids), (kept) =>
         kept.flatMap((some) => (some.count === 0 ? [] : [Object.assign({ one, several }, some)])),
       ),
     );
@@ -98,7 +86,7 @@ const makeBelongings = () => {
 };
 
 const makeOutcomes = () => {
-  const known = scopedSet<{ readonly plugin: PluginId; readonly outcomes: KnownOutcomes }>();
+  const known = ScopedRegistry.set<{ readonly plugin: PluginId; readonly outcomes: KnownOutcomes }>();
   const all = Effect.gen(function* () {
     const results = yield* Effect.forEach(
       known.all(),
@@ -133,13 +121,13 @@ const makeWants = Effect.gen(function* () {
 });
 
 export const makePluginRegistry = Effect.gen(function* () {
-  const spending = scopedSet<FollowsSpending>();
+  const spending = ScopedRegistry.set<FollowsSpending>();
   const spendings: FollowsSpending = {
     used: (used) => spending.each((one) => one.used(used)),
     passedOn: (from, to) => spending.each((one) => one.passedOn(from, to)),
   };
-  const splits = scopedSet<FollowsSplit>();
-  const repeating = scopedSet<string>();
+  const splits = ScopedRegistry.set<FollowsSplit>();
+  const repeating = ScopedRegistry.set<string>();
 
   return {
     kinds: makeItemKinds(),
@@ -151,9 +139,9 @@ export const makePluginRegistry = Effect.gen(function* () {
     spendings: { ...spendings, register: spending.register },
     splits: { register: splits.register, tell: (split: Split) => splits.each((follow) => follow(split)) },
     restHooks: {
-      resting: scopedSet<Hook<Rest, void>>(),
-      returning: scopedSet<Hook<Return, boolean>>(),
-      about: scopedSet<Hook<Thread, ReadonlyArray<string>>>(),
+      resting: ScopedRegistry.set<Hook<Rest, void>>(),
+      returning: ScopedRegistry.set<Hook<Return, boolean>>(),
+      about: ScopedRegistry.set<Hook<Thread, ReadonlyArray<string>>>(),
     },
     channels: yield* makeAdded<NotificationChannel>(),
     wants: yield* makeWants,

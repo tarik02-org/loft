@@ -11,8 +11,8 @@ import * as Excerpt from "@loft/utils/Excerpt";
 
 import { quotingSetOff } from "../history/render/citations.ts";
 import { renderNews } from "../history/render/news.ts";
-import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 import { renderWake } from "../history/render/wake.ts";
+import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 
 /** Heads what a person answered to a question, which counts as what they say in a message does. */
 export const ASKED = "Person, as they were asked";

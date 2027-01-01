@@ -24,7 +24,7 @@ import {
 } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, PIXEL, reportsIn, resultOf, texts, utf8 } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 const WORDS = "Take the second database, and keep the first for a week";
 const lastPosition = (id: Thread.ThreadId) => Effect.map(itemsOf(id), (items) => items.at(-1)?.position ?? 0);
@@ -170,7 +170,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const sent = resultOf(
         yield* say(asker.id, calling("start_thread", { title: "Read it", task, files, wait: false })),
       );
-      const [begun] = yield* (yield* Threads).startedBy(asker.id);
+      const [begun] = yield* startedBy(asker.id);
       const first = yield* messageIn((yield* Effect.fromNullishOr(begun)).id, "finish");
       const back = calling("finish", { status: "completed", answer: "Here it is", files });
       yield* start(asker.id, calling("start_thread", { title: "Bring it", task: back }));
@@ -194,9 +194,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const requests = yield* Requests;
       yield* requests.answer((yield* Effect.fromNullishOr(leave)).id, { _tag: "Approved" });
       yield* quiet(asker.id, 0);
-      const [project] = yield* (yield* Threads).startedBy(asker.id);
+      const [project] = yield* startedBy(asker.id);
       yield* say(asker.id, calling("delegate", { title: "Look", task: "Look", forward: [place] }));
-      const [child] = yield* (yield* Threads).children(asker.id);
+      const [child] = yield* childrenOf(asker.id);
       const firsts = [
         yield* messageIn((yield* Effect.fromNullishOr(project)).id, "Do it"),
         yield* messageIn((yield* Effect.fromNullishOr(child)).id, "Look"),
@@ -269,8 +269,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* tellAs(who, asker.id, calling("start_thread", { title: "Smuggled", task }));
       yield* tellAs(who, asker.id, calling("tell_thread", { thread: linkTo(other.id), message: LINKED(place) }));
       const items = yield* quiet(asker.id, 1);
-      const threads = yield* Threads;
-      const started = yield* Effect.forEach(yield* threads.startedBy(asker.id), ({ id }) => itemsOf(id));
+      const started = yield* Effect.forEach(yield* startedBy(asker.id), ({ id }) => itemsOf(id));
       const seen = { decided, results, all: JSON.stringify([plain, items, started, yield* itemsOf(other.id)]) };
       expect(seen.results.map((one) => one?.isError)).toEqual([true, true, true, true, true]);
       expect(seen.all).not.toContain(WORDS);
@@ -297,7 +296,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         });
         yield* start(asker.id, calling("start_thread", { title: "Ask around", task: finish }));
         yield* quiet(asker.id, 1);
-        const [begun] = yield* (yield* Threads).startedBy(asker.id);
+        const [begun] = yield* startedBy(asker.id);
         const { id: finished } = yield* Effect.fromNullishOr(begun);
         const answer = (yield* itemsOf(finished)).findLast(({ content }) => content._tag === "Assistant")?.position;
         const who = yield* reaching([asker, other]);

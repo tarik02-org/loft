@@ -31,13 +31,13 @@ import { NotificationStore } from "../../../src/notifications/NotificationStore.
 import { noteIn, notificationStoreTest } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { NotificationTables } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { Standing } from "../../../src/notifications/telling.ts";
+import { PluginRegistry, makePluginRegistry } from "../../../src/plugins/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Secrets } from "../../../src/secrets/Secrets.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
 import { Waiting } from "../../../src/threads/Waiting.ts";
 import { startPushService } from "../fakes/pushService.ts";
-import { PluginRegistry, makePluginRegistry } from "../../../src/plugins/PluginRegistry.ts";
 import { SecretsHere } from "./credentialsHere.ts";
 
 type Known = Omit<Standing, "parent" | "settings"> & { readonly isBroken?: boolean };

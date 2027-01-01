@@ -11,13 +11,13 @@ import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
 
-import { Threads } from "../src/threads/Threads.ts";
 import { quiet, start } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { hastened } from "./support/hastened.ts";
 import { added, answer, asked, startOutside, zoned } from "./support/kits/mcpServer.ts";
 import { call } from "./support/plain.ts";
 import { EVERYTHING } from "./support/policies.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** A plugin that takes its time to say whether its tools are of use: until then an agent gets no new ones at all. */
 const sluice = { isOpen: Latch.makeUnsafe(true), waiting: 0 };
@@ -68,8 +68,7 @@ layer(LoftTest({ plugins: [sluicePlugin], clock: hastened("3 seconds") }), {
       const waiting = Effect.sync(() => sluice.waiting);
       yield* waiting.pipe(waitUntil("the tools of the server to be on their way", (count) => count === 1));
       yield* answer(open, { _tag: "YouDecide" });
-      const threads = yield* Threads;
-      const results = Effect.map(threads.itemsAfter(started.id, 0), (items) =>
+      const results = Effect.map(itemsOf(started.id), (items) =>
         items.flatMap(({ content }) => (content._tag === "ToolResult" ? [content] : [])),
       );
       yield* Effect.all([waiting, results]).pipe(

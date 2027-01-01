@@ -22,7 +22,7 @@ import * as Redacted from "effect/Redacted";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { Secrets } from "../secrets/Secrets.ts";
-import { putWhileOpen } from "./putWhileOpen.ts";
+import { putWhileOpen } from "./ScopedRegistry.ts";
 
 /** For how long somebody is called as they were, without asking again. It is in memory alone. */
 const NAME_LASTS = Duration.minutes(10);

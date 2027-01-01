@@ -40,7 +40,7 @@ const placeWith = Effect.fnUntraced(function* (settings: Settings = {}) {
   const { model, name: provider } = yield* provide({ "claude-a": {}, "claude-b": {}, "gpt-a": {} });
   const { id, name } = yield* projectIn(null, { name: `Strict ${count}`, settings });
   const begin = Effect.fnUntraced(function* (chosen: ModelId, engine?: EngineId) {
-    return yield* (yield* Threads).start({
+    return yield* (yield* Threads).start("user", {
       place: { projectId: id },
       model: chosen,
       ...(engine === undefined ? {} : { engine }),
@@ -107,12 +107,16 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         const seen = {
           name,
           person: (yield* Effect.flip(begin(claude, PI))).message,
-          profile: (yield* Effect.flip(threads.start(profiled))).message,
+          profile: (yield* Effect.flip(threads.start("user", profiled))).message,
           automation: yield* Effect.flip(
-            threads.startAutomatic(
-              { place, model: claude, engine: PI, effort: null, message: { text: "hello", ceiling: null } },
-              "Each day",
-            ),
+            threads.start("automation", {
+              place,
+              model: claude,
+              engine: PI,
+              effort: null,
+              message: { text: "hello", ceiling: null },
+              title: "Each day",
+            }),
           ),
           allowed: [(yield* begin(claude)).engine, (yield* begin(gpt)).engine],
         };
@@ -251,7 +255,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         const { id: projectId } = yield* projectIn(null, { settings: { engines } });
         const begin = (chosen: Pick<StartThread, "model" | "engine">) =>
           Effect.map(
-            threads.start({
+            threads.start("user", {
               ...chosen,
               place: { projectId },
               effort: null,

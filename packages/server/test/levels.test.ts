@@ -23,7 +23,7 @@ import { LoftWithMachines } from "./support/loft/loftWithMachines.ts";
 import { askedBy, environment, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { configure } from "./support/saidSettings.ts";
-import { linkTo } from "./support/threads.ts";
+import { lastPosition, linkTo } from "./support/threads.ts";
 import { ofOwn } from "./support/policies.ts";
 
 endMachines();
@@ -38,7 +38,7 @@ const update = Effect.fnUntraced(function* (id: Thread.ThreadId, change: Thread.
   yield* (yield* Threads).update(id, change);
 });
 const lastOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 /** A level of the person's own: a copy of one that came with Loft, with something said otherwise. */
 const levelOf = Effect.fnUntraced(function* (name: string, of: LevelId, ...lines: ReadonlyArray<Line>) {

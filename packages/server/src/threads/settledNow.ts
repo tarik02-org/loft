@@ -4,10 +4,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { OldThreadStore } from "./OldThreadStore.ts";
 import { settlingProjects } from "./settledProjects.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Waiting } from "./Waiting.ts";
 
 /** The projects that are settled now, by all that is known of every thread: so it is nothing to ask often. */

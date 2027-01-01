@@ -7,11 +7,11 @@ import * as Effect from "effect/Effect";
 
 import { Requests } from "../access/Requests.ts";
 import { History } from "../history/History.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { PutAway } from "../threads/PutAway.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { LAST_TURN, openCallsIn } from "./openCalls.ts";
 import { doingLine, placeLine, saidLine } from "./standingWords.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeWorkplace } from "./workplace.ts";
 
 /** A plugin says what it knows already. */

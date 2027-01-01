@@ -28,9 +28,9 @@ import { History } from "../../../src/history/History.ts";
 import type { Mark } from "../../../src/history/Mark.ts";
 import { SessionStore } from "../../../src/history/SessionStore.ts";
 import type { Session } from "../../../src/history/SessionStore.ts";
+import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { Places } from "../../../src/repositories/Places.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
 
 const NOTHING: Spoken = { writers: [], mentions: [] };

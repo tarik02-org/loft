@@ -25,6 +25,7 @@ import { databaseNow, now } from "@loft/database/time";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { History } from "../src/history/History.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
@@ -95,7 +96,7 @@ const KEEPING = { engine: EngineId.make("keeping"), model: ModelId.make("simple/
 
 /** An idle thread on an engine that has answered `hello`. */
 const threadOn = Effect.fnUntraced(function* (on: typeof PI) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     ...on,
     effort: null,
@@ -412,7 +413,7 @@ layer(
           // It says half of its answer, and no more until it is stopped.
           const goesOn = yield* api.halt;
           const first = "The tide comes in";
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             engine: PI.engine,
             model: CLAUDE.model,
@@ -428,13 +429,17 @@ layer(
             );
           yield* heard(first).pipe(waitUntil("the agent to answer", (is) => is));
           yield* start(id, "mind the crane");
-          yield* threads.pending(id).pipe(waitUntil("the engine to have the message", (all) => all.length === 0));
+          yield* pending(yield* ThreadInbox, id).pipe(
+            waitUntil("the engine to have the message", (all) => all.length === 0),
+          );
           yield* runner.stop(id);
           yield* goesOn;
           yield* rested(id);
           const seen = {
             isRead: yield* heard("mind the crane"),
-            waits: (yield* threads.pending(id)).map(({ message }) => (message._tag === "User" ? message.text : "")),
+            waits: (yield* pending(yield* ThreadInbox, id)).map(({ message }) =>
+              message._tag === "User" ? message.text : "",
+            ),
             held: (yield* threads.get(id)).held,
           };
           yield* runner.goOn(id);
@@ -584,7 +589,7 @@ layer(
     onServer(
       Effect.gen(function* () {
         failures = 2;
-        const { id } = yield* (yield* Threads).start({
+        const { id } = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           ...SHAKY,
           effort: null,

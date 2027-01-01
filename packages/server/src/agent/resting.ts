@@ -19,13 +19,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Engines } from "../engines/Engines.ts";
 import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import type { makeCompaction } from "./compaction.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeLeftAlone } from "./leftAlone.ts";
 
 const asFound = rows(Schema.Struct({ found: Schema.Boolean }));

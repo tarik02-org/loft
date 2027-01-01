@@ -36,7 +36,7 @@ const talking = Effect.gen(function* () {
     return yield* lastPrompt;
   });
   const begin = Effect.fnUntraced(function* (place: Thread.StartThread["place"]) {
-    const started = yield* (yield* Threads).start({
+    const started = yield* (yield* Threads).start("user", {
       place,
       model,
       effort: null,

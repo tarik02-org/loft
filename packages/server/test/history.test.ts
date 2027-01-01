@@ -27,9 +27,10 @@ import { TurnStore } from "../src/history/TurnStore.ts";
 import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
-import { atOnce } from "./support/atOnce.ts";
 import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
+import { atOnce } from "./support/atOnce.ts";
 import { forFile } from "./support/forFile.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const runtime = await forFile(
   Layer.build(
@@ -102,7 +103,7 @@ const talk = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
 });
 const said = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    const items = yield* (yield* History).itemsAfter(id, 0);
+    const items = yield* itemsOf(id);
     return items.map(({ content }) => ("text" in content ? content.text : content._tag));
   });
 const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
@@ -111,7 +112,7 @@ const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 });
 const lastPosition = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    return (yield* (yield* History).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+    return (yield* itemsOf(id)).at(-1)?.position ?? 0;
   });
 
 it.live("keeps long parts apart, gives them back whole, and equal ones are there once", () =>

@@ -31,7 +31,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf, texts } from "./support/plain.ts";
 import { codingApp, checkedOut, shell, working, wakes, lookingAnew, untilSome } from "./support/kits/forgeKit.ts";
 import { useAnd, YES } from "./support/kits/memoryKit.ts";
-import { linkTo } from "./support/threads.ts";
+import { itemsOf, linkTo, startedBy } from "./support/threads.ts";
 import { ask } from "./support/tools.ts";
 import { ofTool, ofTools, zoneSays } from "./support/policies.ts";
 
@@ -90,9 +90,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const told = yield* untilSome("wakes", wakes(id).pipe(lookingAnew(id)));
       const woken = yield* untilSome(
         "messages of what woke it",
-        Effect.map((yield* Threads).itemsAfter(id, 0), (items) =>
-          texts(items).filter((text) => text.startsWith("This woke me")),
-        ),
+        Effect.map(itemsOf(id), (items) => texts(items).filter((text) => text.startsWith("This woke me"))),
       );
       yield* quiet(id, 0);
       const seen = { wakes: told, woken, read: texts(yield* say(id, "?")).at(-1) };
@@ -127,7 +125,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const { id } = yield* working();
       const watch = call("pulls__watch", { pull: "acme/app#12", note: "Check the tests" });
       yield* say(id, call("start_thread", { title: "Tests", task: watch, wait: false }));
-      const [started] = yield* (yield* Threads).startedBy(id);
+      const [started] = yield* startedBy(id);
       const other = yield* Effect.fromNullishOr(started);
       const first = yield* settled(other.id, 0);
       expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ name: "acme/app#12" }]);

@@ -18,6 +18,7 @@ import { attach, attached, outcomeIn, say, settled, start, thread } from "./supp
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { PIXEL, call, resultOf, texts } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
+import { lastPosition } from "./support/threads.ts";
 import { ask } from "./support/tools.ts";
 
 const WISH = { title: "A fox at night", prompt: "A red fox under the moon" };
@@ -174,7 +175,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { id } = yield* thread();
       yield* start(id, wish());
       yield* waitUntil("a wish for an image", (count) => count === 1)(Effect.sync(() => apis.asked.length));
-      const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       yield* start(id, "be quick");
       yield* settled(id, position);
       yield* Deferred.succeed(isDrawn, undefined);

@@ -32,13 +32,13 @@ import { RequestsLive } from "../src/access/RequestsLive.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { nobodyOutside } from "./support/fakes/nobodyOutside.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { quiet, say, start, unasked, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { added, answer, asked, startOutside, zoned } from "./support/kits/mcpServer.ts";
 import { EVERYTHING } from "./support/policies.ts";
+import { childrenOf, itemsOf } from "./support/threads.ts";
 
 const tracker = await forFile(startOutside(() => modern(() => makeTracker()).serve));
 const startWorkshop = (workshop: Workshop, port?: number) =>
@@ -162,13 +162,11 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           // Known to be slow, it is waited for only a moment.
           yield* waitsOf(offered(started));
           yield* start(started.id, script(`return await tools.${name}__print({ length: 5 });`));
-          yield* (yield* Threads)
-            .itemsAfter(started.id, 0)
-            .pipe(
-              waitUntil("the script to be called", (items) =>
-                items.some(({ content }) => content._tag === "Assistant" && content.toolCalls.length > 0),
-              ),
-            );
+          yield* itemsOf(started.id).pipe(
+            waitUntil("the script to be called", (items) =>
+              items.some(({ content }) => content._tag === "Assistant" && content.toolCalls.length > 0),
+            ),
+          );
           yield* Deferred.succeed(answers, undefined);
           return resultOf(yield* quiet(started.id, 0));
         }),
@@ -252,14 +250,13 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
   it.effect("gives servers to subagents and scripts, and shows what a script's calls got", () =>
     onServer(
       Effect.gen(function* () {
-        const threads = yield* Threads;
         const { zoneId, started } = yield* zoned(...EVERYTHING);
         const { name } = yield* added(tracker.url, [zoneId]);
         yield* say(started.id, call("delegate", { title: "adds", task: call(`${name}__add`, { a: 2, b: 2 }) }));
         yield* quiet(started.id, 1);
-        const [child] = yield* threads.children(started.id);
+        const [child] = yield* childrenOf(started.id);
         const code = `return [(await tools.${name}__add({ a: 20, b: 3 })).sum + 1, (await api("${name}__add")).includes("Promise<{ sum?: number }>")]`;
-        const delegated = child === undefined ? undefined : resultOf(yield* threads.itemsAfter(child.id, 0));
+        const delegated = child === undefined ? undefined : resultOf(yield* itemsOf(child.id));
         const scripted = resultOf(yield* say(started.id, script(code)));
         expect(delegated).toMatchObject({ isError: false, text: "4" });
         expect(scripted?.text).toContain("24");

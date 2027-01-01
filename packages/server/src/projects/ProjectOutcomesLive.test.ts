@@ -2,8 +2,9 @@ import { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
 import { expect, layer } from "@effect/vitest";
-import { PluginRegistry, PluginRegistryLive } from "../plugins/PluginRegistry.ts";
 import * as Effect from "effect/Effect";
+
+import { PluginRegistry, PluginRegistryLive } from "../plugins/PluginRegistry.ts";
 
 const projectId = ProjectId.make("project");
 const done: Outcome = { _tag: "Done", projectId, at: 1, because: "#1 merged" };

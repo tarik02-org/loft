@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Access } from "../src/access/Access.ts";
+import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { makeThreadServers } from "../src/agent/threadServers.ts";
@@ -32,7 +33,6 @@ import { promptOf } from "../src/mcp/offer.ts";
 import { SentCalls } from "../src/mcp/SentCalls.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Site } from "../src/site/Site.ts";
-import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
 import { nowhere } from "./support/fakes/nowhere.ts";
 
 const of = { id: ThreadId.make("a-thread"), projectId: ProjectId.make("a-project") };

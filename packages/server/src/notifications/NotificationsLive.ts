@@ -22,6 +22,7 @@ import { keepLooking } from "@loft/utils/keepLooking";
 import { History } from "../history/History.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { Notifications } from "./Notifications.ts";
@@ -31,7 +32,6 @@ import { makeChannels } from "./channels.ts";
 import { ASKED_LASTS, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
 
 /** Several things often happen at once, such as an answer and the end of a run, and a page may be quick to say it is seen. */

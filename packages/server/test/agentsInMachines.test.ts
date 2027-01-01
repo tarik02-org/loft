@@ -177,7 +177,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       yield* bringProvider(of);
       const { thread: first, box } = yield* workplace(of);
       const threads = yield* Threads;
-      const other = yield* threads.start({
+      const other = yield* threads.start("user", {
         place: { projectId: first.projectId },
         model: ModelId.make("demo/echo"),
         effort: null,
@@ -382,7 +382,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })(
       Effect.gen(function* () {
         const { created, box, zoneId } = yield* workplace();
         yield* zoneSays(zoneId, ofTools("dangerous", "allow"));
-        const { id: otherId } = yield* (yield* Threads).start({
+        const { id: otherId } = yield* (yield* Threads).start("user", {
           place: { projectId: created.projectId },
           model: ModelId.make("demo/echo"),
           effort: null,

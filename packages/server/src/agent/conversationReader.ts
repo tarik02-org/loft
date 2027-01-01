@@ -3,10 +3,10 @@ import type { Fragment, Reference } from "@loft/domain/Reference";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
-import { References } from "../references/References.ts";
-import { Threads } from "../threads/Threads.ts";
-import { AROUND, saidText, wholeText } from "./mentionTexts.ts";
+import { History } from "../history/History.ts";
 import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { References } from "../references/References.ts";
+import { AROUND, saidText, wholeText } from "./mentionTexts.ts";
 import { makeThreadStanding } from "./threadStanding.ts";
 
 /** What somebody may see of conversations: an agent, or a program outside. */
@@ -27,12 +27,12 @@ export interface View<E> {
 export const makeConversationReader = Effect.gen(function* () {
   const { readingOf } = (yield* PluginRegistry).kinds;
   const references = yield* References;
-  const threads = yield* Threads;
+  const history = yield* History;
   const standingOf = yield* makeThreadStanding;
   return <E>(view: View<E>) => ({
     thread: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const thread = yield* view.thread(id);
-      const items = yield* view.items(yield* threads.itemsAfter(thread.id, 0), thread.id);
+      const items = yield* view.items(yield* history.itemsAfter(thread.id, 0), thread.id);
       return wholeText(thread, yield* standingOf(thread, items, yield* view.isToldAll), items, readingOf);
     }),
     /** A message or words in one, with what was said around them. */
@@ -50,7 +50,7 @@ export const makeConversationReader = Effect.gen(function* () {
         "NotFound",
         () => Effect.fail(view.gone),
       );
-      const around = yield* threads.itemsAround(thread.id, reference.position, AROUND);
+      const around = yield* history.itemsAround(thread.id, reference.position, AROUND, { anyVersion: true });
       const way = yield* view.way(reference.way ?? []);
       return saidText(thread, { ...reference, way }, yield* view.items(around, thread.id), readingOf);
     }),

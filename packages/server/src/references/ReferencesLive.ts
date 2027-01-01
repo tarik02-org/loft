@@ -17,11 +17,11 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { linkingText } from "../history/told.ts";
 import type { Telling } from "../history/told.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeSearched, shownAt } from "./finding.ts";
 import { quotesIn } from "./quotes.ts";
 import { References } from "./References.ts";
 import { CITED, textsOf } from "./texts.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { ItemText } from "./texts.ts";
 
 /** Items other than messages that are looked through at once. */

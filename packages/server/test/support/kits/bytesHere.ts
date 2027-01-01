@@ -43,10 +43,10 @@ import { storedFileStoreTest } from "../../../src/files/StoredFileStoreTest.ts";
 import { Uploads } from "../../../src/files/Uploads.ts";
 import { makeUploads } from "../../../src/files/UploadsLive.ts";
 import { uploadStoreTest } from "../../../src/files/UploadStoreTest.ts";
+import { PluginRegistry, PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { SecretsLive } from "../../../src/secrets/SecretsLive.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
 import { Storages } from "../../../src/storages/Storages.ts";
-import { PluginRegistry, PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { makeStorages } from "../../../src/storages/StoragesLive.ts";
 
 export const MB = 1024 * 1024;

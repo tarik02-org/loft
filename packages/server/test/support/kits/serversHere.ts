@@ -41,13 +41,13 @@ import { McpToolsLive } from "../../../src/mcp/McpToolsLive.ts";
 import { promptOf } from "../../../src/mcp/offer.ts";
 import { SentCalls } from "../../../src/mcp/SentCalls.ts";
 import { SentCallsTest } from "../../../src/mcp/SentCallsTest.ts";
+import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
 import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import { equippedOf } from "../equipped.ts";
 import { nobodyOutside } from "../fakes/nobodyOutside.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { nowhere } from "../fakes/nowhere.ts";
 
 const threadId = ThreadId.make("a-thread");

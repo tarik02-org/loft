@@ -32,6 +32,7 @@ import type { CredentialValue } from "../src/credentials/value.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { ThreadServerStore } from "../src/mcp/ThreadServerStore.ts";
 import { makePluginCredentials } from "../src/plugins/credentials.ts";
+import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";
@@ -39,9 +40,8 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { ofCredential, projectSays } from "./support/policies.ts";
 import { tablesWith } from "./support/tablesWith.ts";
-import { projectIn } from "./support/threads.ts";
+import { lastPosition, projectIn, startedBy } from "./support/threads.ts";
 import { toldBy } from "./support/toldBy.ts";
-import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { use } from "./support/tools.ts";
 
 const VALUE = "of-the-project-7Kq/Zx+31";
@@ -134,7 +134,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const name = newName();
       const ref = yield* keep(own.id, name);
       const makes = Effect.fnUntraced(function* (id: ThreadId, input: Record<string, string>) {
-        const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+        const position = yield* lastPosition(id);
         const request = yield* askedFor(id, call("make_credential", { kind: "token", name, ...input }));
         yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
         return { ask: request.ask, result: resultOf(yield* settled(id, position)) };
@@ -175,7 +175,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const name = newName();
       const ref = refInProject(name, own.id);
       const input = { name, username: "mira", secret: "said-in-the-thread", kept_for: "project" };
-      const position = (yield* (yield* Threads).itemsAfter(own.thread, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(own.thread);
       const request = yield* askedFor(own.thread, call("save_credential", input));
       const meanwhile = yield* found(ref);
       yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
@@ -483,7 +483,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
         Effect.gen(function* () {
           const project = mentionHref({ kind: "project", id: to });
           yield* say(own.thread, call("start_thread", { title: "Beside", task: "test", project, wait: false }));
-          const all = yield* threads.startedBy(own.thread);
+          const all = yield* startedBy(own.thread);
           const { id } = yield* Effect.fromNullishOr(all.find((one) => one.projectId === to));
           yield* quiet(id, 0);
           return id;
@@ -513,7 +513,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const { own } = yield* family;
       const threads = yield* Threads;
       const { projectId: from } = yield* threads.get(own.thread);
-      const { id: other } = yield* threads.start({
+      const { id: other } = yield* threads.start("user", {
         place: { projectId: from },
         model: ModelId.make("demo/echo"),
         effort: null,
@@ -559,7 +559,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const { id, projectId } = yield* thread([env], above.id);
       const ref = yield* keep(above.id, newName(), { _tag: "Secret", value: Redacted.make(VALUE) });
       const { pathname } = new URL(import.meta.resolve("@loft/mcp/testing/program"));
-      const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       const command = `"${process.execPath}" "${pathname}"`;
       const connect = call("connect_mcp", { name: "tides", command, folder: env.cwd, credentials: { TOKEN: ref } });
       const request = yield* askedFor(id, connect);

@@ -5,6 +5,7 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { makeAheadClock } from "./support/aheadClock.ts";
@@ -121,9 +122,9 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         ]) {
           const sent = resultOf(yield* say(one.id, input));
           expect(sent?.isError).toBe(false);
-          yield* (yield* Threads)
-            .pending(two.id)
-            .pipe(waitUntil("the agent to have the message before the call ends", (waiting) => waiting.length === 0));
+          yield* pending(yield* ThreadInbox, two.id).pipe(
+            waitUntil("the agent to have the message before the call ends", (waiting) => waiting.length === 0),
+          );
         }
         yield* make(`${env.cwd}/go`);
         yield* toldAll(two.id, 2);

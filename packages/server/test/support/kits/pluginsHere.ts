@@ -66,6 +66,8 @@ import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { KeyForwarding } from "../../../src/environments/KeyForwarding.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { MachineTemplates } from "../../../src/machines/MachineTemplates.ts";
+import { NotificationStoreLive } from "../../../src/notifications/NotificationStoreLive.ts";
+import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { makePlugins } from "../../../src/plugins/PluginsLive.ts";
 import { PluginStore } from "../../../src/plugins/PluginStore.ts";
@@ -81,7 +83,6 @@ import { OwnTls } from "../../../src/secrets/OwnTls.ts";
 import { Secrets } from "../../../src/secrets/Secrets.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
 import { OPEN_HOOKS } from "../../../src/site/openRoutes.ts";
-import { NotificationStoreLive } from "../../../src/notifications/NotificationStoreLive.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
 import { Stopping, StoppingLive } from "../../../src/site/Stopping.ts";
@@ -101,7 +102,6 @@ import { AllUpdates } from "../../../src/updates/AllUpdates.ts";
 import { AllUpdatesLive } from "../../../src/updates/AllUpdatesLive.ts";
 import { OwnApp } from "../../../src/updates/OwnApp.ts";
 import { Views } from "../../../src/views/Views.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { equippedOf } from "../equipped.ts";
 
 /** Now, and then never again. */

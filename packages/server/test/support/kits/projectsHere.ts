@@ -35,6 +35,7 @@ import { Folders } from "../../../src/folders/Folders.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { makePluginEquipment } from "../../../src/plugins/equipment.ts";
+import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { makeProjects } from "../../../src/projects/ProjectsLive.ts";
 import { ProjectStore } from "../../../src/projects/ProjectStore.ts";
@@ -43,7 +44,6 @@ import { FoundServers } from "../../../src/mcp/FoundServers.ts";
 import { Skills } from "../../../src/skills/Skills.ts";
 import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import type { ThreadGiven } from "../contracts/projectStore.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { makeAccessHere } from "./accessHere.ts";
 
 /** A plugin whose accounts threads can work with. */

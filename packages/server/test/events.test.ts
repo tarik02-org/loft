@@ -17,7 +17,7 @@ import { LoftThatStops, onServer } from "./support/loft/loftTest.ts";
 import { call, resultOf, untilMade } from "./support/plain.ts";
 import { makeEvents, titles } from "./support/kits/eventsHarness.ts";
 import { forFile } from "./support/forFile.ts";
-import { linkTo, projectIn } from "./support/threads.ts";
+import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
 
 const { tracker, listener, subscribe, woken, nothingMore, answerWith, told, options, tidied } =
   await forFile(makeEvents);
@@ -45,7 +45,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const threads = yield* Threads;
         const result = yield* waitForSome("the answer to its call")(
           Effect.gen(function* () {
-            const items = yield* threads.itemsAfter(id, 0);
+            const items = yield* itemsOf(id);
             const isDone = (yield* threads.get(id)).state === "idle";
             return isDone ? items.findLast(({ content }) => content._tag === "ToolResult")?.content : undefined;
           }),
@@ -112,7 +112,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         yield* files.write(projectId, "/workspace/go", new Uint8Array());
         yield* woken(id);
         yield* nothingMore;
-        const items = (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) => content);
+        const items = (yield* itemsOf(id)).map(({ content }) => content);
         expect(items.map(({ _tag }) => _tag)).toEqual([
           "User",
           "Assistant",
@@ -137,7 +137,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const threads = yield* Threads;
         expect((yield* threads.get(id)).unread).toBe(true);
         // Nobody reads how it said so.
-        const items = yield* threads.itemsAfter(id, 0);
+        const items = yield* itemsOf(id);
         expect(items.at(-1)?.content).toMatchObject({ _tag: "Assistant", text: "", nothing: true });
       }),
     ).pipe(tidied),

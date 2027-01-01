@@ -21,12 +21,12 @@ import { Catalog } from "../catalog/Catalog.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
 import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import { makeEquipped } from "./equipped.ts";
 import { ProjectStoreLive } from "./ProjectStoreLive.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeZoneRules } from "./zoneRules.ts";
 
 /** Undoes what was only tried, as the transaction ends with it. */

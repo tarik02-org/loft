@@ -14,12 +14,14 @@ import * as Stream from "effect/Stream";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Usages } from "../src/usage/Usages.ts";
 import { say, settled } from "./support/loft/acting.ts";
 import { startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { itemsOf, lastPosition } from "./support/threads.ts";
 
 const HOUR = 3_600_000;
 const summing = Latch.makeUnsafe(true);
@@ -48,7 +50,7 @@ const returning = ServerPlugin.make({
 });
 
 const kinds = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) => content._tag);
+  return (yield* itemsOf(id)).map(({ content }) => content._tag);
 });
 const send = Effect.fnUntraced(function* (id: ThreadId, text: string, more: { readonly sumUpFirst?: true } = {}) {
   yield* (yield* Threads).enqueue(id, { source: "user", text, ...more });
@@ -61,7 +63,7 @@ const isSeen = Effect.fnUntraced(function* (id: ThreadId) {
   return Option.isSome(live) && live.value.live.summingUpSince !== undefined;
 });
 const endOf = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 
 /** Of the engine here, whose provider keeps conversations. */
@@ -151,7 +153,7 @@ layer(LoftTest({ plugins: [plugin, returning] }), { excludeTestServices: true, t
       const found = threads.get(id);
       yield* found.pipe(waitUntil("the agent at work", ({ state }) => state === "running"));
       yield* stop(id).pipe(
-        Effect.andThen(threads.pending(id)),
+        Effect.andThen(pending(yield* ThreadInbox, id)),
         waitUntil("the message to wait", (all) => all.length === 1 && all.every(({ isHeld }) => isHeld)),
       );
       yield* found.pipe(waitUntil("the agent at rest", ({ state }) => state === "idle"));

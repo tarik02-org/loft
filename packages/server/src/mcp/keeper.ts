@@ -28,6 +28,7 @@ import { Connections } from "../credentials/Connections.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { Machines } from "../machines/Machines.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { McpInside } from "./McpInside.ts";
 import { McpRegistry } from "./McpRegistry.ts";
 import type { McpSeen } from "./McpRegistry.ts";
@@ -36,7 +37,6 @@ import { CALLBACK, McpSignIns } from "./McpSignIns.ts";
 import { McpTools } from "./McpTools.ts";
 import { dialMcp, privateHostsOf } from "./open.ts";
 import { problemOf } from "./problem.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { seenOf } from "./seen.ts";
 
 const aboutOf = ({ title, version, instructions, tools, leftOut }: McpSeen): McpAbout => ({

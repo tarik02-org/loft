@@ -22,12 +22,12 @@ import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { boundaryOf } from "../history/render/message.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Engines } from "./Engines.ts";
 import { Handovers } from "./Handovers.ts";
 import type { Handed, Need } from "./Handovers.ts";
 import { firstRequest, recordOf } from "./handoverRecord.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { byRecord, byReturn, recordRoom } from "./handoverWays.ts";
 
 /** In characters. A person who switches in a thread as short as this is told nothing, as it hardly costs anything. */

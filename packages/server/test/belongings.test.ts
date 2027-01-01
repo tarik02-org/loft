@@ -11,11 +11,11 @@ import { expect, layer } from "@effect/vitest";
 
 import { previewMove } from "../src/actions/previewMove.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
-import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { projectIn } from "./support/threads.ts";
 
 /** Keeps shells for projects, by the zones that they were found in. */

@@ -7,9 +7,9 @@ import * as Effect from "effect/Effect";
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { makeSplitRows } from "../projects/splitRows.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Threads } from "../threads/Threads.ts";
 
 /** What there is to know of a thread that is to be a project of its own, with the subagents that go along. */

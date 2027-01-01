@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import { CredentialName } from "@loft/domain/Keychain";
 import type { Project, ProjectId } from "@loft/domain/Project";
@@ -7,9 +8,9 @@ import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { idFrom } from "../idFrom.ts";
 import { Projects } from "../projects/Projects.ts";
-import { Threads } from "../threads/Threads.ts";
 
 /** What the person is asked for a credential that an agent adds. */
 export const KIND = "credential.add";
@@ -40,11 +41,11 @@ export const whoseSaid = (whose: KeptFor, project: Pick<Project, "name">) =>
 /** The project that is meant by `project`. */
 export const makeProjectMeant = Effect.fnUntraced(function* (projectId: ProjectId) {
   const projects = yield* Projects;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   return Effect.fnUntraced(function* () {
     const { own, parents } = yield* Effect.orDie(projects.equipped(projectId));
     const all = yield* projects.list;
-    const talking = (yield* threads.list).filter(({ parent }) => parent === null);
+    const talking = (yield* ask(threadStore.list)).filter(({ parent }) => parent === null);
     const hasMore = ({ id }: Project) =>
       all.some(({ parentId }) => parentId === id) || talking.filter((one) => one.projectId === id).length > 1;
     return meantOf([...parents, own], hasMore) ?? own;

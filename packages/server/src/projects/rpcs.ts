@@ -10,6 +10,7 @@ import type { Subscriptions } from "../events/Subscriptions.ts";
 import type { Attachments } from "../files/Attachments.ts";
 import type { History } from "../history/History.ts";
 import type { Machines } from "../machines/Machines.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { Terminals } from "../terminals/Terminals.ts";
 import type { Threads } from "../threads/Threads.ts";
 import { equipByHand } from "../actions/equipByHand.ts";
@@ -18,7 +19,6 @@ import { deleteProject, removeForGood } from "../actions/deleteProject.ts";
 import { once } from "@loft/database/once";
 import { updateProject } from "../actions/updateProject.ts";
 import type { Requests } from "../access/Requests.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
 
 export const projectRpcs = ProjectRpcs.toLayer(
