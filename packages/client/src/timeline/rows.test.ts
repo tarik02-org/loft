@@ -3,6 +3,8 @@ import { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import { withoutNothing } from "@loft/domain/quietEnd";
+import { RequestId } from "@loft/domain/Request";
+import type { Request } from "@loft/domain/Request";
 import * as Thread from "@loft/domain/Thread";
 import { USUAL_LOOK } from "@loft/domain/ThreadView";
 import { expect, it } from "vite-plus/test";
@@ -109,8 +111,22 @@ it("uses a compact fold label without Worked-for on turns without an assistant r
 
   const hidden = timelineRows(inputOf([turn], { children: [subagent("d1", "running")] }));
   const fold = hidden.find((row) => row.kind === "turn-fold");
-  expect(fold).toMatchObject({ place: "above", label: "2 steps", activeAgents: 1, holds: ["r1", "r2"] });
+  expect(fold).toMatchObject({
+    place: "above",
+    label: "2 steps · 1 active agent",
+    activeAgents: 0,
+    holds: ["r1", "r2"],
+  });
   expect(fold?.label).not.toContain("Worked for");
+
+  const expandedHidden = timelineRows(
+    inputOf([turn], { children: [subagent("d1", "running")], expanded: new Set(["fold:1:end"]) }),
+  );
+  expect(expandedHidden.find((row) => row.kind === "turn-fold")).toMatchObject({
+    place: "above",
+    label: "2 steps",
+    activeAgents: 0,
+  });
 
   const above = timelineRows(
     inputOf([turn], { children: [subagent("d1", "running")], look: lookWith({ line: "above" }) }),
@@ -122,14 +138,33 @@ it("uses a compact fold label without Worked-for on turns without an assistant r
   });
 });
 
-it("keeps an empty label for an active-agent-only turn without folded steps when hidden", () => {
+it("builds the active-agent-only compact label directly and falls back to Work when expanded", () => {
   const onlyAgent = turnOf([userAt(1, "delegate"), itemAt(2, says("", [delegateCall("d1")]))], { endedAt: 120_000 });
   const rows = timelineRows(inputOf([onlyAgent], { children: [subagent("d1", "running")] }));
   expect(rows.find((row) => row.kind === "turn-fold")).toMatchObject({
     place: "above",
-    label: "",
-    activeAgents: 1,
+    label: "1 active agent",
+    activeAgents: 0,
     holds: [],
+  });
+
+  const thoughtAndAgent = turnOf([userAt(1, "delegate"), itemAt(2, says("", [delegateCall("d1")], "Planning"))], {
+    endedAt: 120_000,
+  });
+  const collapsed = timelineRows(inputOf([thoughtAndAgent], { children: [subagent("d1", "running")] }));
+  expect(collapsed.find((row) => row.kind === "turn-fold")).toMatchObject({
+    place: "above",
+    label: "1 active agent",
+    activeAgents: 0,
+    holds: ["2:thought"],
+  });
+  const expanded = timelineRows(
+    inputOf([thoughtAndAgent], { children: [subagent("d1", "running")], expanded: new Set(["fold:1:end"]) }),
+  );
+  expect(expanded.find((row) => row.kind === "turn-fold")).toMatchObject({
+    place: "above",
+    label: "Work",
+    activeAgents: 0,
   });
 });
 
@@ -330,4 +365,36 @@ it("keeps an adjacent outcome when the preceding call row does not match its fin
     expanded: false,
   };
   expect(withoutAdjacentOutcomes([workRow, outcomeRow])).toEqual([workRow, outcomeRow]);
+});
+
+it("keeps an outcome when an approver decision renders under the command row", () => {
+  const byApprover: Request = {
+    id: RequestId.make("req-1"),
+    threadId: PARENT,
+    callId: CallId.make("c1"),
+    ask: { _tag: "Approval", action: { kind: "tool.call", target: "bash", detail: "" } },
+    answer: { _tag: "Approved", approver: { name: "Approver", reason: "safe" } },
+    createdAt: 0,
+  };
+
+  const standalone = turnOf([
+    userAt(1, "run"),
+    itemAt(2, says("", [describedBash("c1", "pnpm test", "Run tests")])),
+    leftResult(3, "c1"),
+    outcome(4, "c1", "done"),
+  ]);
+  const standaloneRows = timelineRows(inputOf([standalone], { requests: [byApprover] }));
+  expect(standaloneRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
+
+  const grouped = turnOf([
+    userAt(1, "run"),
+    itemAt(2, says("", [bash("a", "ls"), describedBash("c1", "pnpm test", "Run tests")])),
+    resultAt(3, "a"),
+    leftResult(4, "c1"),
+    outcome(5, "c1", "done"),
+  ]);
+  const groupedRows = timelineRows(
+    inputOf([grouped], { requests: [byApprover], expanded: new Set(["fold:1:end", "group:a"]) }),
+  );
+  expect(groupedRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
 });

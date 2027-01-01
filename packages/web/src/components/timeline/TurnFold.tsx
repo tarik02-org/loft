@@ -149,29 +149,25 @@ export function WorkBelow({ work }: { readonly work: WorkUnder }) {
 }
 
 /** A finished turn's work, folded over its answer. */
-export const TurnFold = ({ row }: { readonly row: RowOf<"turn-fold"> }) => {
-  const active = !row.expanded && row.activeAgents > 0 ? Plural.count(row.activeAgents, "active agent") : undefined;
-  const label = row.label === "" && active === undefined ? "Work" : row.label;
-  return (
-    <TurnHeader
-      folds={row.holds.length === 0 ? [] : row.toggles}
-      rest={row.rest}
-      expanded={row.expanded}
-      isBelow={row.place === "below"}
-      trailing={<RowTimestamp at={row.at} className="ms-auto" />}
-    >
-      <span>
-        {label}
-        {active !== undefined && (
-          <>
-            {label !== "" && " · "}
-            <span className="whitespace-nowrap">{active}</span>
-          </>
-        )}
-      </span>
-    </TurnHeader>
-  );
-};
+export const TurnFold = ({ row }: { readonly row: RowOf<"turn-fold"> }) => (
+  <TurnHeader
+    folds={row.holds.length === 0 ? [] : row.toggles}
+    rest={row.rest}
+    expanded={row.expanded}
+    isBelow={row.place === "below"}
+    trailing={<RowTimestamp at={row.at} className="ms-auto" />}
+  >
+    <span>
+      {row.label}
+      {!row.expanded && row.activeAgents > 0 && (
+        <>
+          {" · "}
+          <span className="whitespace-nowrap">{Plural.count(row.activeAgents, "active agent")}</span>
+        </>
+      )}
+    </span>
+  </TurnHeader>
+);
 
 /** `Working for 12s`, over what the agent does now. */
 export const Working = ({ row }: { readonly row: RowOf<"working"> }) => (

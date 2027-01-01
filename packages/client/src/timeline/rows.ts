@@ -4,21 +4,22 @@ import { inWords } from "@loft/domain/providerWords";
 import { ownCall } from "@loft/domain/OwnTool";
 import { isSentOut } from "@loft/domain/replies";
 import { looseFiles } from "@loft/domain/Citation";
-import { byUrgency, isLeave } from "@loft/domain/Request";
+import { byUrgency, isByApprover, isLeave } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 import * as Elapsed from "@loft/utils/Elapsed";
-import * as Plural from "@loft/utils/Plural";
 import { endedOf } from "@loft/utils/unfinishedMarkdown";
 
 import type { Entry, Message, Shown, Woken } from "#/timeline/entry.ts";
 import { changedFiles } from "#/timeline/changedFiles.ts";
+import { endsTurn } from "#/timeline/folds.ts";
 import { deedOf, opensByItself, sightOf } from "#/timeline/inSight.ts";
 import type { Sight } from "#/timeline/inSight.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Expanded, Row, RowOf, TimelineInput, Work, WorkUnder } from "#/timeline/row.ts";
+import { tookOf } from "#/timeline/rowWords.ts";
 import { groupSummary, sameKind } from "#/timeline/toolLabels.ts";
 import * as RowId from "#/timeline/rowId.ts";
 
@@ -47,14 +48,6 @@ export function eachReasonOnce(
   return rows.some(isLeftOut) ? rows.filter((row, index) => !isLeftOut(row, index)) : rows;
 }
 
-const endsTurnRow = (row: Row): boolean =>
-  row.kind === "news" ||
-  row.kind === "turn-fold" ||
-  (row.kind === "user" && !row.steer) ||
-  row.kind === "working" ||
-  row.kind === "request" ||
-  row.kind === "gap";
-
 const endedOutcomeOf = (
   row: Row,
 ): { readonly callId: CallId; readonly state: "done" | "failed" | "stopped" } | undefined => {
@@ -70,7 +63,10 @@ const endedOutcomeOf = (
 
 const trailingCallOf = (row: Row): Work | undefined => {
   const work = row.kind === "work" ? row.work : row.kind === "work-group" ? row.works.at(-1) : undefined;
-  return work?.content._tag === "Call" ? work : undefined;
+  if (work?.content._tag !== "Call") {
+    return undefined;
+  }
+  return work.answered?.some(({ answer }) => isByApprover(answer)) === true ? undefined : work;
 };
 
 /**
@@ -96,7 +92,7 @@ export function withoutAdjacentOutcomes(rows: ReadonlyArray<Row>): ReadonlyArray
       continue;
     }
 
-    if (hasBelow && endsTurnRow(row)) {
+    if (hasBelow && endsTurn(row)) {
       hasBelow = false;
       lastCall = undefined;
     }
@@ -632,13 +628,14 @@ function bodyRows(
       const work: WorkUnder = { id, toggles, expanded: header.expanded, rest, took, askedBy, activeAgents, steps };
       rows[index] = { ...answer, work };
     } else if (head?.kind === "turn-fold" && (holds.length > 0 || activeAgents > 0 || turn.isStopped)) {
-      const compact = [
-        ...(turn.isStopped ? ["Stopped"] : []),
-        ...(steps === 0 ? [] : [Plural.count(steps, "step")]),
-        ...(askedBy === undefined ? [] : [askedBy]),
-      ];
-      const label = compact.length > 0 ? compact.join(" · ") : activeAgents > 0 ? "" : "Work";
-      rows[0] = { ...head, label, place: "above" };
+      const compact = tookOf({
+        took: turn.isStopped ? "Stopped" : undefined,
+        steps,
+        activeAgents: header.expanded ? 0 : activeAgents,
+        askedBy,
+      });
+      const label = compact.length > 0 ? compact.join(" · ") : "Work";
+      rows[0] = { ...head, label, activeAgents: 0, place: "above" };
     }
   }
 
