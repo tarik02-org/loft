@@ -2,7 +2,6 @@ import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import type * as Scope from "effect/Scope";
 
 import { AgentRunner } from "./agent/AgentRunner.ts";
 import { hasAnother } from "./database/Database.ts";
@@ -50,11 +49,7 @@ const noticed = isReplaced.pipe(
  * Lets agents come to rest between two steps, for as long as `waitedEnough` has it. While another server is there, that
  * one gets the pages after `leadsAfter`, and at once each thread that nothing holds here.
  */
-const rested = Effect.fnUntraced(function* (
-  leadsAfter: Duration.Duration,
-  exit: Effect.Effect<void>,
-  runtime?: Scope.Scope,
-) {
+const rested = Effect.fnUntraced(function* (leadsAfter: Duration.Duration, exit: Effect.Effect<void>) {
   const alone = yield* Config.Duration("LOFT_STOP_PATIENCE").pipe(Config.withDefault(Duration.minutes(1)));
   const runner = yield* AgentRunner;
   const stopping = yield* Stopping;
@@ -75,23 +70,22 @@ const rested = Effect.fnUntraced(function* (
     pause: runner.pause,
     sentAgain,
     exit,
-    runtime,
   });
 });
 
 /** Has every agent come between two steps, and begins none here any more, as another server is there for that. */
-export const atRest = Effect.fnUntraced(function* (exit: Effect.Effect<void>, runtime?: Scope.Scope) {
+export const atRest = Effect.fnUntraced(function* (exit: Effect.Effect<void>) {
   yield* (yield* Stopping).giveOver;
   // It has this one's port already.
-  yield* rested(Duration.zero, exit, runtime);
+  yield* rested(Duration.zero, exit);
 });
 
 /**
  * The same as this server is told to stop, with another one there or not. It has to end before anything is closed: layers
  * close beside each other, and requests are answered meanwhile.
  */
-export const patientStop = Effect.fnUntraced(function* (exit: Effect.Effect<void>, runtime?: Scope.Scope) {
+export const patientStop = Effect.fnUntraced(function* (exit: Effect.Effect<void>) {
   yield* (yield* Stopping).begin;
   yield* Effect.logInfo("Loft stops once no agent is in the middle of a step");
-  yield* Effect.all([rested(UNTIL_NOTICED, exit, runtime), noticed], { concurrency: "unbounded", discard: true });
+  yield* Effect.all([rested(UNTIL_NOTICED, exit), noticed], { concurrency: "unbounded", discard: true });
 });

@@ -14,6 +14,7 @@ import { runUpgrades } from "@loft/database/upgrades";
 import { isOwnBuild } from "@loft/domain/Update";
 
 import { CHANNEL, LEAVING } from "../changes/watchedTables.ts";
+import { clustered } from "../cluster/config.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { isBeside } from "../site/launching.ts";
 import { loftVersion } from "../site/version.ts";
@@ -65,6 +66,7 @@ import TurnFiles from "./migrations/0037_TurnFiles.ts";
 import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
 import ProfilePlaces from "./migrations/0039_ProfilePlaces.ts";
 import SkillPlaces from "./migrations/0040_SkillPlaces.ts";
+import ProviderHealth from "./migrations/0041_ProviderHealth.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -107,6 +109,7 @@ export const migrations = {
   "0038_SettingsPresets": SettingsPresets,
   "0039_ProfilePlaces": ProfilePlaces,
   "0040_SkillPlaces": SkillPlaces,
+  "0041_ProviderHealth": ProviderHealth,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
@@ -193,6 +196,7 @@ export const DatabaseLive = Layer.unwrap(
   Effect.gen(function* () {
     const { path: dataDir } = yield* DataDirectory;
     const url = yield* Config.option(Config.Redacted("LOFT_DATABASE_URL"));
+    const isClustered = yield* clustered;
     return Option.match(url, {
       onNone: () =>
         migrated(
@@ -214,7 +218,14 @@ export const DatabaseLive = Layer.unwrap(
             PgliteClient.layer({ dataDir: `${dataDir}/pglite`, startParams: START_PARAMS }),
           ),
         ),
-      onSome: (value) => migrated(PgClient.layer(postgresOptions(value))),
+      onSome: (value) =>
+        migrated(
+          PgClient.layer({
+            ...postgresOptions(value),
+            // A frozen process must not pin a lease row beyond recovery.
+            ...(isClustered ? { startupParameters: { idle_in_transaction_session_timeout: "30s" } } : {}),
+          }),
+        ),
     });
   }),
 );

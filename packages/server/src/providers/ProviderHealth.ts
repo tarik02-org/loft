@@ -29,6 +29,8 @@ export interface Health {
   readonly list: Effect.Effect<ReadonlyArray<ProviderIssue>>;
   readonly restore: (pending: PendingFailover) => Effect.Effect<ProviderIssue | undefined>;
   readonly reset: (key: HealthKey) => Effect.Effect<void>;
+  /** Run inside the wait reset transaction. Only the local implementation has work left after commit. */
+  readonly resetWithWaits: (key: HealthKey) => Effect.Effect<Effect.Effect<void>>;
   readonly resetIfCurrent: (issue: ProviderIssue) => Effect.Effect<void>;
 }
 

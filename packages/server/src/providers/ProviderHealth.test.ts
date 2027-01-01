@@ -1,21 +1,16 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { modelIdOf } from "@loft/domain/Model";
 import type { PendingFailover } from "@loft/domain/Thread";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
-import { DataDirectory } from "../site/DataDirectory.ts";
 import { ProviderHealth } from "./ProviderHealth.ts";
-import { ProviderHealthLive, ProviderHealthMemory } from "./ProviderHealthLive.ts";
+import { ProviderHealthMemory } from "./ProviderHealthLive.ts";
 
 const THREAD = ThreadId.make("one");
 const ANOTHER = ThreadId.make("two");
@@ -227,45 +222,4 @@ it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth 
     expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "rate_limit", until: 60_000 });
     expect(yield* health.blocked(OTHER)).toBeUndefined();
   }).pipe(Effect.provide(ProviderHealthMemory)),
-);
-
-it.effect("a successor keeps provider failures, takes over an abandoned probe and remembers resets", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* fs.makeTempDirectoryScoped();
-    const runtime = ProviderHealthLive.pipe(
-      Layer.provide(Layer.succeed(DataDirectory, { path })),
-      Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_CLUSTER_PORT: "3010" }))),
-    );
-    const start = Effect.provide(ProviderHealth, runtime);
-
-    const first = yield* start;
-    const limit = yield* Effect.provideService(take(), ProviderHealth, first);
-    yield* limit.failed("rate_limit", { resetsAt: 100 });
-    const refused = yield* Effect.provideService(take(OTHER), ProviderHealth, first);
-    yield* refused.failed("auth");
-
-    const second = yield* start;
-    expect(yield* second.blocked(OTHER)).toMatchObject({ reason: "auth" });
-    yield* second.reset({ provider: "north", model: null });
-    expect(yield* second.blocked(MODEL)).toMatchObject({ resetsAt: 100 });
-    yield* TestClock.setTime(100);
-    expect(yield* second.reserve(MODEL, THREAD)).toMatchObject({ _tag: "Reserved" });
-
-    const third = yield* start;
-    expect(yield* third.blocked(OTHER)).toBeUndefined();
-    const probe = yield* third.reserve(MODEL, ANOTHER);
-    if (probe._tag !== "Reserved") {
-      return yield* Effect.die("Expected a probe");
-    }
-    expect(yield* third.reserve(MODEL, THREAD)).toMatchObject({ _tag: "Blocked" });
-    expect(yield* probe.failed("overloaded")).toMatchObject({ failures: 2 });
-
-    const fourth = yield* start;
-    expect(yield* fourth.blocked(MODEL)).toMatchObject({ failures: 2 });
-    yield* TestClock.adjust("15 minutes");
-    yield* Effect.provideService(take(), ProviderHealth, fourth);
-    yield* fourth.answered(THREAD);
-    expect(yield* (yield* start).list).toEqual([]);
-  }).pipe(Effect.provide(NodeServices.layer)),
 );

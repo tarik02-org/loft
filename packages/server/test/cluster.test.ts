@@ -7,14 +7,15 @@ import { ModelId } from "@loft/domain/Model";
 import type { ThreadId } from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { onlyIn } from "@loft/domain/Zones";
-import { RunnerAddress } from "effect/cluster/RunnerAddress";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import * as HashRing from "effect/HashRing";
+import * as Latch from "effect/Latch";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
+import { tlsFiles } from "./support/clusterTls.ts";
 import { freePort } from "./support/localServer.ts";
 import { localAs, WITH_LOCAL } from "./support/loft/local.ts";
 import { LONGEST_START, makeSpawned } from "./support/loft/spawnedServer.ts";
@@ -26,43 +27,26 @@ const idle = (server: Process, threadId: ThreadId) =>
     waitUntil(`thread ${threadId} to rest`, (rows) => rows.some((row) => row.id === threadId && row.state === "idle")),
   );
 
-// B wins the single shard both on the first join and on its return.
-/* oxlint-disable effecttsgo/unstable-api-usage -- Use Effect Cluster’s own shard assignment. */
-const runnerPorts = Effect.gen(function* () {
-  const ports = yield* Effect.forEach([0, 1], () => freePort);
-  const runners = ports.map((port) => new RunnerAddress({ host: "127.0.0.1", port }));
-  const ring = HashRing.make<RunnerAddress>();
-  HashRing.addMany(ring, runners);
-  const take = Effect.gen(function* () {
-    const runner = yield* Effect.fromNullishOr(HashRing.getShards(ring, 1)?.[0]);
-    HashRing.remove(ring, runner);
-    return { LOFT_CLUSTER_PORT: String(runner.port) };
-  });
-  return { first: yield* take, second: yield* take };
-});
+const send = (server: Process, threadId: ThreadId, text: string) =>
+  server.loft["threads.send"]({ threadId, message: { text, attachmentIds: [] } });
 
-/* oxlint-enable effecttsgo/unstable-api-usage */
-
-// Only a real process death releases the owner's socket without running any finalizers.
+// A frozen process, unlike a dead one, keeps its old writer and can try to commit after takeover.
 it.live.skipIf(process.platform !== "linux")(
   "serves a thread through another node and takes over its unfinished work",
   () =>
     Effect.gen(function* () {
-      const ports = yield* runnerPorts;
+      const fs = yield* FileSystem.FileSystem;
       const b = yield* makeSpawned({
         ...WITH_LOCAL,
         LOFT_DEMO: "true",
         LOFT_DEMO_PACE: "500",
         LOFT_HOST: "127.0.0.1",
         LOFT_ORIGIN: `http://127.0.0.1:${yield* freePort}`,
-        ...ports.first,
+        ...(yield* tlsFiles),
+        LOFT_CLUSTER_HOST: "127.0.0.1",
+        LOFT_CLUSTER_PORT: String(yield* freePort),
       });
 
-      const fs = yield* FileSystem.FileSystem;
-      const key = { provider: "north", model: null };
-      const broken = [{ ...key, reason: "auth", failures: 1, state: "auth_broken", until: null }];
-      yield* fs.makeDirectory(`${b.dir}/data`);
-      yield* fs.writeFileString(`${b.dir}/data/provider-health.json`, JSON.stringify(broken));
       yield* b.start;
 
       const zones = onlyIn(...(yield* b.loft["zones.list"]()).map(({ id }) => id));
@@ -76,39 +60,99 @@ it.live.skipIf(process.platform !== "linux")(
         })).id;
       });
 
-      const holder = (id: ThreadId) =>
+      const leaseOf = (id: ThreadId) =>
         b.onDatabase(
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient;
-            const [lease] = yield* sql<{ holder: string }>`SELECT holder FROM thread_leases WHERE thread_id = ${id}`;
-            return (yield* Effect.fromNullishOr(lease)).holder;
+            const [lease] = yield* sql<{
+              holder: string;
+              epoch: string;
+            }>`SELECT holder, epoch::text FROM thread_leases WHERE thread_id = ${id}`;
+            return yield* Effect.fromNullishOr(lease);
           }),
         );
+
+      const holder = (id: ThreadId) => Effect.map(leaseOf(id), (lease) => lease.holder);
 
       const first = yield* begin(b, "= first");
       yield* idle(b, first);
       const owner = yield* holder(first);
 
-      const a = yield* b.besideWith(ports.second);
+      const dir = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(`${dir}/data`);
+      yield* fs.copyFile(`${b.dir}/data/secrets.key`, `${dir}/data/secrets.key`);
+      const a = yield* b.besideWith({ LOFT_CLUSTER_PORT: String(yield* freePort) }, dir);
       yield* a.start;
-      expect(yield* a.loft["providers.health"]()).toEqual(broken);
+
+      const joined = b
+        .onDatabase(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            return yield* sql`
+              SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 2
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              GROUP BY pid HAVING count(*) > 1
+            `;
+          }),
+        )
+        .pipe(waitUntil("both runners to hold shards", (sessions) => sessions.length === 2));
+      yield* joined;
+
+      const key = { provider: "north", model: null };
+      const issue = { ...key, reason: "auth", failures: 1, state: "auth_broken", until: null };
+      const circuits = JSON.stringify([{ model: "", active: [], probing: null, issue }]);
+      yield* b.onDatabase(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`UPDATE provider_health SET circuits = ${circuits}::jsonb WHERE singleton`,
+        ),
+      );
+      expect(yield* b.loft["providers.health"]()).toEqual([issue]);
       yield* a.loft["providers.resetHealth"](key);
       expect(yield* b.loft["providers.health"]()).toEqual([]);
 
-      const threadId = yield* begin(a, "= second");
-      yield* idle(a, threadId);
-      expect(yield* holder(threadId)).toBe(owner);
-
-      const send = yield* Effect.cached(
-        b.loft["threads.send"]({ threadId, message: { text: `= ${"pears ".repeat(3000)}`, attachmentIds: [] } }),
+      // The server chooses thread IDs. Find both owners without copying the cluster's hash function.
+      const claims = Effect.forEach(
+        [a, b, a, b],
+        (server) =>
+          Effect.gen(function* () {
+            const id = yield* begin(server, "= second");
+            yield* idle(server, id);
+            return { id, heldBy: yield* holder(id) };
+          }),
+        { concurrency: "unbounded" },
       );
+      const split = yield* claims.pipe(
+        waitUntil(
+          "both nodes to run threads concurrently",
+          (rows) => rows.some(({ heldBy }) => heldBy === owner) && rows.some(({ heldBy }) => heldBy !== owner),
+        ),
+      );
+      const { id: threadId } = yield* Effect.fromNullishOr(split.find(({ heldBy }) => heldBy === owner));
+      const { heldBy: successor } = yield* Effect.fromNullishOr(split.find(({ heldBy }) => heldBy !== owner));
+
+      const watching = yield* Latch.make();
+      const told = yield* a.loft["changes.watch"]().pipe(
+        Stream.tap(() => watching.open),
+        Stream.drop(1),
+        Stream.filter((batch) =>
+          batch.some((news) => typeof news !== "string" && news.topic === "threads" && news.ids.includes(threadId)),
+        ),
+        Stream.runHead,
+        Effect.flatMap(Effect.fromOption),
+        Effect.forkChild,
+      );
+      yield* watching.await;
+      const speak = yield* Effect.cached(send(b, threadId, `= ${"pears ".repeat(3000)}`));
       yield* a.loft["threads.events"]({ threadId, after: null }).pipe(
         fromPieces,
-        Stream.tap((event) => (event._tag === "State" ? send : Effect.void)),
+        Stream.tap((event) => (event._tag === "State" ? speak : Effect.void)),
         Stream.filter((event) => event._tag === "Live" && (event.live.partial?.text.length ?? 0) >= 100),
         Stream.runHead,
         Effect.flatMap(Effect.fromOption),
       );
+      yield* Fiber.join(told);
+      expect(yield* holder(threadId)).toBe(owner);
       yield* a.loft["threads.stop"]({ threadId });
       yield* idle(a, threadId);
       const stopped = yield* a.items(threadId);
@@ -120,18 +164,52 @@ it.live.skipIf(process.platform !== "linux")(
       expect(continued.length).toBeGreaterThan(stopped.length);
       expect(continued.at(-1)?.content).toMatchObject({ _tag: "Assistant", error: null });
 
+      const words = "quinces ".repeat(1000).trim();
+      yield* send(a, threadId, `= ${words}`);
+      yield* a.writes(threadId, 100);
+      const previous = yield* leaseOf(threadId);
+      expect(previous.holder).toBe(owner);
+
+      const interrupted = yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            Effect.sync(() => process.kill(b.pid(), "SIGSTOP")),
+            () => Effect.sync(() => process.kill(b.pid(), "SIGCONT")),
+          );
+          yield* holder(threadId).pipe(waitUntil("A to take over B's expired lease", (heldBy) => heldBy === successor));
+          yield* a.loft["threads.some"]({ threadIds: [threadId] }).pipe(
+            waitUntil("Pi to mark the interrupted answer", ([row]) => row?.state === "failed"),
+          );
+          const items = yield* a.items(threadId);
+          expect(items.at(-1)?.content).toMatchObject({ _tag: "Failure" });
+          return items;
+        }),
+      );
+
+      yield* b.health.pipe(waitUntil("the paused server to answer again", (response) => response?.status === 200));
+      yield* joined;
+      const remote = Effect.gen(function* () {
+        const id = yield* begin(a, "= remote");
+        yield* idle(a, id);
+        return (yield* holder(id)) === successor ? undefined : id;
+      }).pipe(waitUntil("B to run a new thread", (id) => id !== undefined));
+      const work = yield* remote;
+      expect(yield* leaseOf(threadId)).toEqual({ holder: successor, epoch: String(BigInt(previous.epoch) + 1n) });
+      expect(yield* b.items(threadId)).toEqual(interrupted);
+      yield* b.loft["threads.goOn"]({ threadId });
+      yield* idle(a, threadId);
+
       const log = `${b.dir}/started`;
       const go = `${b.dir}/go`;
       const command = `echo begun >> ${log}; ${untilMade(go)}; echo finished`;
-      const work = yield* begin(a, call("bash", { command, background: true }));
+      yield* send(a, work, call("bash", { command, background: true }));
       yield* linesIn(log, 1);
       yield* idle(a, work);
       expect(yield* holder(work)).toBe(owner);
 
       yield* b.kill(null);
       yield* make(go);
-      yield* a.health.pipe(waitUntil("the surviving node to serve again", (response) => response?.status === 200));
-      expect(yield* a.loft["providers.health"]()).toEqual([]);
+      yield* holder(work).pipe(waitUntil("A to recover the command", (heldBy) => heldBy === successor));
       const done = yield* a
         .items(work)
         .pipe(
@@ -144,23 +222,22 @@ it.live.skipIf(process.platform !== "linux")(
       expect(done.filter(({ content }) => content._tag === "Outcome").map(({ content }) => content)).toMatchObject([
         { state: "done", text: expect.stringContaining("finished") },
       ]);
-      expect(yield* linesIn(log, 1)).toBe(1);
-      const successor = yield* holder(work);
-      expect(successor).not.toBe(owner);
 
-      const offset = b.log().length;
       yield* b.start;
-      yield* Effect.sync(() => b.log().slice(offset)).pipe(
-        waitUntil("B to own the server again", (output) => output.includes("Listening on")),
-      );
-      yield* a.health.pipe(waitUntil("A to forward to B again", (response) => response?.status === 200));
-      const last = yield* begin(b, "= last");
-      yield* idle(a, last);
-      expect(yield* holder(last)).not.toBe(successor);
-      expect((yield* b.items(last)).map(({ content }) => content)).toMatchObject([
+      yield* joined;
+      yield* remote;
+      yield* send(b, threadId, "= last");
+      yield* idle(a, threadId);
+
+      const finished = yield* b.items(threadId);
+      expect(finished.slice(0, interrupted.length)).toEqual(interrupted);
+      expect(finished.slice(interrupted.length).map(({ content }) => content)).toMatchObject([
+        { _tag: "Restart", after: "failed" },
+        { _tag: "Assistant", error: null },
         { _tag: "User" },
-        { _tag: "Assistant", text: "last" },
+        { _tag: "Assistant", text: "last", error: null },
       ]);
+      expect(yield* linesIn(log, 1)).toBe(1);
     }).pipe(Effect.provide(NodeServices.layer)),
   4 * LONGEST_START,
 );

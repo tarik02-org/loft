@@ -1,0 +1,90 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster entities. */
+import { Live, ThreadId } from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
+import * as Entity from "effect/cluster/Entity";
+import * as Sharding from "effect/cluster/Sharding";
+import * as Rpc from "effect/rpc/Rpc";
+
+const failures = ["MailboxFull", "AlreadyProcessingMessage", "PersistenceError", "EntityNotAssignedToRunner"] as const;
+
+const Thread = Entity.make("LoftThread", [Rpc.make("wake")]);
+const Output = Entity.make("LoftOutput", [
+  Rpc.make("publish", { payload: Live }),
+  Rpc.make("follow", { stream: true, success: Live }),
+]);
+
+// Only a hint. The inbox was committed before this message, and the lease still decides who can write.
+export const routeWake = Effect.fn("routeWake")(function* (local: (id: ThreadId) => Effect.Effect<void>) {
+  const cluster = yield* Effect.serviceOption(Sharding.Sharding);
+  if (Option.isNone(cluster)) {
+    return local;
+  }
+  const sharding = cluster.value;
+  const scope = yield* Effect.scope;
+  yield* sharding.registerEntity(
+    Thread,
+    Effect.succeed(
+      Thread.of({
+        wake: ({ address }) => local(ThreadId.make(address.entityId)),
+      }),
+    ),
+    { disableFatalDefects: true },
+  );
+  const client = yield* sharding.makeClient(Thread);
+  return (id: ThreadId) =>
+    client(id)
+      .wake()
+      .pipe(
+        Effect.timeout("10 seconds"),
+        Effect.catchTag([...failures, "TimeoutError"], (error) =>
+          Effect.andThen(Effect.logWarning("Using the database lease to wake a thread", { id, error }), local(id)),
+        ),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      );
+});
+
+// An open session may retain its lease across a shard move. Both publisher and subscribers follow the shard.
+export const threadOutput = Effect.gen(function* () {
+  const cluster = yield* Effect.serviceOption(Sharding.Sharding);
+  if (Option.isNone(cluster)) {
+    return undefined;
+  }
+  const sharding = cluster.value;
+  yield* sharding.registerEntity(
+    Output,
+    Effect.gen(function* () {
+      const latest = yield* PubSub.sliding<Live>({ capacity: 1, replay: 1 });
+      return Output.of({
+        publish: ({ payload }) => Effect.asVoid(PubSub.publish(latest, payload)),
+        follow: () => Stream.fromPubSub(latest),
+      });
+    }),
+    { concurrency: "unbounded", disableFatalDefects: true },
+  );
+  const client = yield* sharding.makeClient(Output);
+  return {
+    publish: (id: ThreadId, live: Live) =>
+      client(id)
+        .publish(live)
+        .pipe(
+          Effect.timeout("2 seconds"),
+          Effect.catchTag([...failures, "TimeoutError"], (error) =>
+            Effect.logWarning("Could not relay live output", { id, error }),
+          ),
+        ),
+    follow: (id: ThreadId) =>
+      client(id)
+        .follow()
+        .pipe(
+          Stream.catchTag(failures, (error) =>
+            Stream.fromEffectDrain(Effect.logWarning("Lost live output from another server", { id, error })),
+          ),
+          Stream.repeat(Schedule.spaced("1 second")),
+        ),
+  };
+});

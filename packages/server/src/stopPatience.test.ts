@@ -1,7 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
-import * as Scope from "effect/Scope";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
@@ -73,26 +72,5 @@ it.effect.each(["look", "pause", "shutdown"] as const)("ends even if %s never fi
       yield* TestClock.adjust("30 seconds");
       expect(exited.isOpen()).toBe(true);
     }).pipe(Effect.ensuring(closed.open));
-  }),
-);
-
-it.effect("a completed handoff does not later exit the process serving the next owner", () =>
-  Effect.gen(function* () {
-    const exited = yield* Latch.make();
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const runtime = yield* Scope.fork(yield* Effect.scope);
-        yield* waitForRest({
-          alone: Duration.minutes(1),
-          look: Effect.succeed(false),
-          pause: Effect.void,
-          sentAgain: Effect.never,
-          exit: Effect.asVoid(exited.open),
-          runtime,
-        });
-      }),
-    );
-    yield* TestClock.adjust("31 seconds");
-    expect(exited.isOpen()).toBe(false);
   }),
 );

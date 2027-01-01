@@ -1,27 +1,21 @@
+import { makeAtomically, orDieAway, rows } from "@loft/database/Store";
+import { databaseNow } from "@loft/database/time";
 import { partsOf } from "@loft/domain/Model";
 import type { ModelId } from "@loft/domain/Model";
 import { isProviderFailure, ProviderIssue } from "@loft/domain/ProviderHealth";
 import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { FailureKind, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
-import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as SqlClient from "effect/sql/SqlClient";
 
-import { DataDirectory } from "../site/DataDirectory.ts";
+import { clustered } from "../cluster/config.ts";
 import { ProviderHealth } from "./ProviderHealth.ts";
 import type { Health, Issue, Reservation, Timing } from "./ProviderHealth.ts";
-
-interface Circuit {
-  active: number;
-  probing: ThreadId | undefined;
-  issue: Issue | undefined;
-}
 
 const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timing) => {
   const told = Math.max(now + (retryAfter ?? 0), resetsAt ?? 0);
@@ -35,222 +29,265 @@ const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timin
 const at = (issue: Issue, now: number): Issue =>
   issue.until !== null && issue.until <= now ? { ...issue, state: "half_open" } : issue;
 
-const Snapshot = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      ...ProviderIssue.fields,
-      resetsAt: Schema.optionalKey(Schema.Finite),
-    }),
-  ),
-);
+const Attempt = Schema.Struct({ id: Schema.String, owner: Schema.String, expires: Schema.Finite });
+const CircuitRow = Schema.Struct({
+  model: Schema.String,
+  active: Schema.Array(Attempt),
+  probing: Schema.NullOr(Schema.String),
+  issue: Schema.NullOr(Schema.Struct({ ...ProviderIssue.fields, resetsAt: Schema.optionalKey(Schema.Finite) })),
+});
+const stateRows = rows(Schema.Struct({ circuits: Schema.Array(CircuitRow), now: Schema.Finite }));
+const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(CircuitRow)));
 
-const decodeSnapshot = Schema.decodeEffect(Snapshot);
-const encodeSnapshot = Schema.encodeEffect(Snapshot);
+interface Circuit {
+  active: Array<typeof Attempt.Type>;
+  probing: string | null;
+  issue: Issue | null;
+}
 
-const make = (
-  initial: ReadonlyArray<Issue> = [],
-  save?: (issues: ReadonlyArray<Issue>) => Effect.Effect<void>,
-): Health => {
-  const auth = new Map<string, ProviderIssue>();
-  const models = new Map<ModelId, Circuit>();
+class State {
+  readonly auth = new Map<string, Issue>();
+  readonly models = new Map<string, Circuit>();
 
-  for (const issue of initial) {
-    if (issue.model === null) {
-      auth.set(issue.provider, issue);
-    } else {
-      models.set(issue.model, { active: 0, probing: undefined, issue });
-    }
+  lookup({ provider, model }: HealthKey) {
+    return model === null
+      ? this.auth.get(provider)
+      : partsOf(model).provider === provider
+        ? (this.models.get(model)?.issue ?? undefined)
+        : undefined;
   }
 
-  const snapshot = () => {
-    const issues = [...auth.values()];
-    for (const { issue } of models.values()) {
-      if (issue !== undefined) {
-        issues.push(issue);
+  blocking(model: ModelId, now: number) {
+    const broken = this.auth.get(partsOf(model).provider);
+    const circuit = this.models.get(model);
+    if (broken !== undefined || circuit === undefined || circuit.issue === null) {
+      return broken;
+    }
+    const issue = at(circuit.issue, now);
+    return issue.state === "half_open" && circuit.probing === null ? undefined : issue;
+  }
+
+  snapshot() {
+    const all: Array<typeof CircuitRow.Type> = [];
+    for (const issue of this.auth.values()) {
+      all.push({ model: "", active: [], probing: null, issue });
+    }
+    for (const [model, circuit] of this.models) {
+      if (circuit.active.length > 0 || circuit.issue !== null) {
+        all.push({ model, ...circuit });
       }
     }
-    return issues;
-  };
+    return all;
+  }
+}
 
-  const list = Effect.map(Clock.currentTimeMillis, (now) => snapshot().map((issue) => at(issue, now)));
+type Access = <A>(update: (state: State, now: number, expires: number) => A, readOnly?: boolean) => Effect.Effect<A>;
 
-  const writes = Semaphore.makeUnsafe(1);
-  let dirty = false;
-  const change = <A>(update: (now: number) => A) => {
-    const apply = Effect.map(Clock.currentTimeMillis, update);
-    if (save === undefined) {
-      return apply;
-    }
-    return Effect.gen(function* () {
-      const result = yield* apply;
-      if (dirty) {
-        yield* save(snapshot());
-        dirty = false;
+const database = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const transaction = yield* makeAtomically;
+  const access: Access = (update, readOnly = false) =>
+    Effect.gen(function* () {
+      if (!readOnly) {
+        yield* sql`SELECT 1 FROM provider_health WHERE singleton FOR UPDATE`;
+      }
+      const [row] = yield* stateRows(sql`SELECT circuits, (extract(epoch FROM ${databaseNow}) * 1000)::float8 AS now
+      FROM provider_health WHERE singleton`);
+      if (!row) {
+        return yield* Effect.die(new Error("Missing provider health row"));
+      }
+      const state = new State();
+      for (const { model, active, probing, issue } of row.circuits) {
+        if (issue?.model === null) {
+          state.auth.set(issue.provider, issue);
+        } else {
+          const live = active.filter((one) => one.expires > row.now);
+          state.models.set(model, { active: live, probing: live.length === 0 ? null : probing, issue });
+        }
+      }
+      const result = update(state, row.now, row.now + 60_000);
+      if (!readOnly) {
+        const json = yield* Effect.orDie(encode(state.snapshot()));
+        yield* sql`UPDATE provider_health SET circuits = ${json}::text::jsonb WHERE singleton AND circuits <> ${json}::text::jsonb`;
       }
       return result;
-    }).pipe((write) => writes.withPermit(write), Effect.uninterruptible);
-  };
+    }).pipe(transaction, orDieAway);
+  return access;
+});
 
-  // A pending decision outlives the process. A refused sign-in must still be visible to reset.
+const make = (shared?: Access): Health => {
+  const owner = SecureRandom.uuidV4Unsafe();
+  const local = new State();
+  const access: Access = shared ?? ((update) => Effect.map(Clock.currentTimeMillis, (now) => update(local, now, 0)));
+  const list = access(
+    (state, now) => state.snapshot().flatMap(({ issue }) => (issue === null ? [] : [at(issue, now)])),
+    true,
+  );
+  const blocked = (model: ModelId) => access((state, now) => state.blocking(model, now), true);
+  const current = (key: HealthKey) => access((state) => state.lookup(key), true);
+
   const restore = ({ model, reason, until }: PendingFailover) =>
-    change((now) => {
+    access((state, now) => {
       const { provider } = partsOf(model);
       if (!isProviderFailure(reason) || (reason === "auth" && until !== null)) {
         return;
       }
       if (reason === "auth") {
-        if (!auth.has(provider)) {
-          dirty = true;
-          auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
+        if (!state.auth.has(provider)) {
+          state.auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
         }
-        return auth.get(provider);
+        return state.auth.get(provider);
       }
       if (until === null || until <= now) {
         return;
       }
-      const circuit = models.get(model) ?? { active: 0, probing: undefined, issue: undefined };
-      if (circuit.issue === undefined || (circuit.issue.until ?? 0) < until) {
-        // A live request can still fail, but a successful probe predates the restored limit.
-        circuit.probing = undefined;
-        dirty = true;
+      const circuit = state.models.get(model) ?? { active: [], probing: null, issue: null };
+      if ((circuit.issue?.until ?? 0) < until) {
+        circuit.probing = null;
         circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };
-        models.set(model, circuit);
+        state.models.set(model, circuit);
       }
-      return circuit.issue;
+      return circuit.issue ?? undefined;
     });
 
-  const lookup = ({ provider, model }: HealthKey) =>
-    model === null ? auth.get(provider) : partsOf(model).provider === provider ? models.get(model)?.issue : undefined;
-  const current = (key: HealthKey) => Effect.sync(() => lookup(key));
-
   const reset = (key: HealthKey, expected?: ProviderIssue) =>
-    change(() => {
-      if (expected !== undefined && lookup(key) !== expected) {
+    access((state) => {
+      if (expected !== undefined && state.lookup(key) !== expected) {
         return;
       }
       const { provider, model } = key;
       if (model === null) {
-        dirty = true;
-        auth.delete(provider);
+        state.auth.delete(provider);
       } else if (partsOf(model).provider === provider) {
-        dirty = true;
-        models.delete(model);
+        state.models.delete(model);
       }
     });
-  const resetIfCurrent = (issue: ProviderIssue) => reset(issue, issue);
 
-  const blocking = (model: ModelId, now: number) => {
-    const broken = auth.get(partsOf(model).provider);
-    const circuit = models.get(model);
-    if (broken !== undefined || circuit?.issue === undefined) {
-      return broken;
-    }
-    const issue = at(circuit.issue, now);
-    return issue.state === "half_open" && circuit.probing === undefined ? undefined : issue;
-  };
-
-  const blocked = (model: ModelId) => Effect.map(Clock.currentTimeMillis, (now) => blocking(model, now));
+  // Only process-local health needs reconciliation after another server resets a wait.
+  const resetIfCurrent = (issue: ProviderIssue) => (shared === undefined ? reset(issue, issue) : Effect.void);
+  const resetWithWaits = (key: HealthKey) =>
+    shared === undefined
+      ? Effect.map(current(key), (issue) => (issue === undefined ? Effect.void : resetIfCurrent(issue)))
+      : Effect.as(reset(key), Effect.void);
 
   const answered = (id: ThreadId) =>
-    change(() => {
+    access(({ models }) => {
       for (const circuit of models.values()) {
-        if (circuit.probing === id) {
-          circuit.probing = undefined;
-          dirty = true;
-          circuit.issue = undefined;
+        if (circuit.probing === id && circuit.active.some((a) => a.owner === owner)) {
+          circuit.probing = null;
+          circuit.issue = null;
         }
       }
     });
 
-  // Check and reserve in one synchronous step. A probe starts a new generation: an older answer cannot undo it.
-  const begin = (model: ModelId, now: number, thread: ThreadId): Reservation => {
-    const previous = models.get(model);
-    const issue = blocking(model, now);
-    if (issue !== undefined && (issue.state !== "half_open" || previous?.probing !== thread)) {
-      return { _tag: "Blocked", issue };
-    }
-    const circuit: Circuit =
-      previous !== undefined && (previous.issue === undefined || previous.probing === thread)
-        ? previous
-        : { active: 0, probing: previous === undefined ? undefined : thread, issue: previous?.issue };
-    models.set(model, circuit);
-    circuit.active++;
-    let done = false;
-
-    const finish = () => {
-      if (done || models.get(model) !== circuit) {
-        return false;
+  const begin = (model: ModelId, thread: ThreadId, id: string) =>
+    access((state, now, expires): Reservation => {
+      const previous = state.models.get(model);
+      const issue = state.blocking(model, now);
+      const steering = previous?.probing === thread && previous.active.some((a) => a.owner === owner);
+      if (issue !== undefined && (issue.state !== "half_open" || !steering)) {
+        return { _tag: "Blocked", issue };
       }
-      done = true;
-      circuit.active--;
-      if (circuit.active === 0) {
-        circuit.probing = undefined;
-      }
-      return true;
-    };
 
-    const close = (success: boolean) =>
-      change(() => {
-        const probe = circuit.probing !== undefined;
-        if (finish() && circuit.active === 0 && (circuit.issue === undefined || (success && probe))) {
-          dirty ||= circuit.issue !== undefined;
-          models.delete(model);
+      const circuit: Circuit =
+        previous !== undefined && (previous.issue === null || steering)
+          ? previous
+          : { active: [], probing: previous?.issue ? thread : null, issue: previous?.issue ?? null };
+      state.models.set(model, circuit);
+      circuit.active.push({ id, owner, expires });
+
+      const finish = (models: State["models"]) => {
+        const found = models.get(model);
+        if (!found || !found.active.some((a) => a.id === id)) {
+          return;
         }
-      });
-
-    const release = close(false);
-    const failed = (reason: FailureKind, timing: Timing = {}) => {
-      if (!isProviderFailure(reason)) {
-        return Effect.as(release, undefined);
-      }
-      return change((time) => {
-        if (!finish()) {
-          return undefined;
+        found.active = found.active.filter((a) => a.id !== id);
+        const probe = found.probing !== null;
+        if (found.active.length === 0) {
+          found.probing = null;
         }
-        const { provider } = partsOf(model);
-        const failures = (circuit.issue?.failures ?? 0) + 1;
-        if (reason === "auth") {
-          const broken: ProviderIssue = {
-            provider,
-            model: null,
-            reason,
-            failures,
-            state: "auth_broken",
-            until: null,
-          };
-          dirty = true;
-          auth.set(provider, broken);
-          // Ignore late answers with the old credentials, but keep active cooldowns.
-          for (const [id, other] of models) {
-            if (partsOf(id).provider !== provider) {
-              continue;
-            }
-            if (other.issue === undefined || (id === model && (other.issue.until ?? 0) <= time)) {
-              models.delete(id);
-            } else {
-              models.set(id, { active: 0, probing: undefined, issue: other.issue });
-            }
+        return { found, probe };
+      };
+
+      const close = (success: boolean) =>
+        access(({ models }) => {
+          const done = finish(models);
+          if (done && done.found.active.length === 0 && (done.found.issue === null || (success && done.probe))) {
+            models.delete(model);
           }
-          return broken;
+        });
+      const release = close(false);
+      const failed = (reason: FailureKind, timing: Timing = {}) => {
+        if (!isProviderFailure(reason)) {
+          return Effect.as(release, undefined);
         }
-        const until = Math.max(circuit.issue?.until ?? 0, deadline(time, failures, timing));
-        const limit = reason === "rate_limit" && timing.resetsAt !== undefined ? { resetsAt: timing.resetsAt } : {};
-        dirty = true;
-        circuit.issue = { provider, model, reason, failures, state: "cooling", until, ...limit };
-        return circuit.issue;
-      });
-    };
+        return access(({ models, auth }, time) => {
+          const done = finish(models);
+          if (!done) {
+            return;
+          }
+          const { found } = done;
+          const { provider } = partsOf(model);
+          const failures = (found.issue?.failures ?? 0) + 1;
+          if (reason === "auth") {
+            const broken: ProviderIssue = {
+              provider,
+              model: null,
+              reason,
+              failures,
+              state: "auth_broken",
+              until: null,
+            };
+            auth.set(provider, broken);
+            for (const [name, other] of models) {
+              if (!name.startsWith(`${provider}/`)) {
+                continue;
+              }
+              if (other.issue === null || (name === model && (other.issue.until ?? 0) <= time)) {
+                models.delete(name);
+              } else {
+                models.set(name, { active: [], probing: null, issue: other.issue });
+              }
+            }
+            return broken;
+          }
+          const until = Math.max(found.issue?.until ?? 0, deadline(time, failures, timing));
+          const limit = reason === "rate_limit" && timing.resetsAt !== undefined ? { resetsAt: timing.resetsAt } : {};
+          found.probing = null;
+          found.issue = { provider, model, reason, failures, state: "cooling", until, ...limit };
+          return found.issue;
+        });
+      };
+      return { _tag: "Reserved", healthy: close(true), failed, release };
+    });
 
-    return { _tag: "Reserved", healthy: close(true), failed, release };
-  };
-
-  const reserve = (model: ModelId, id: ThreadId) =>
-    Effect.acquireRelease(
-      Effect.map(Clock.currentTimeMillis, (now) => begin(model, now, id)),
-      (attempt) => (attempt._tag === "Reserved" ? attempt.release : Effect.void),
+  const reserve = Effect.fnUntraced(function* (model: ModelId, thread: ThreadId) {
+    const id = SecureRandom.uuidV4Unsafe();
+    const result = yield* Effect.acquireRelease(begin(model, thread, id), (attempt) =>
+      attempt._tag === "Reserved" ? attempt.release : Effect.void,
     );
+    if (shared !== undefined && result._tag === "Reserved") {
+      const refresh = shared(({ models }, _, expires) => {
+        const circuit = models.get(model);
+        if (!circuit || !circuit.active.some((one) => one.id === id)) {
+          return false;
+        }
+        circuit.active = circuit.active.map((one) => (one.id === id ? { id, owner, expires } : one));
+        return true;
+      });
+      yield* Effect.gen(function* () {
+        do {
+          yield* Effect.sleep("15 seconds");
+        } while (yield* refresh);
+      }).pipe(
+        Effect.tapDefect((cause) => Effect.logError("Could not renew provider reservation", cause)),
+        Effect.forkScoped,
+      );
+    }
+    return result;
+  });
 
-  return { blocked, current, reserve, list, reset, resetIfCurrent, answered, restore };
+  return { blocked, current, reserve, list, reset, resetWithWaits, resetIfCurrent, answered, restore };
 };
 
 export const ProviderHealthMemory = Layer.sync(ProviderHealth, () => make());
@@ -258,20 +295,6 @@ export const ProviderHealthMemory = Layer.sync(ProviderHealth, () => make());
 export const ProviderHealthLive = Layer.effect(
   ProviderHealth,
   Effect.gen(function* () {
-    if (Option.isNone(yield* Config.option(Config.Port("LOFT_CLUSTER_PORT")))) {
-      return make();
-    }
-    const fs = yield* FileSystem.FileSystem;
-    const file = `${(yield* DataDirectory).path}/provider-health.json`;
-    const initial = (yield* fs.exists(file)) ? yield* decodeSnapshot(yield* fs.readFileString(file)) : [];
-
-    return make(
-      initial,
-      Effect.fn("ProviderHealth.save")(function* (issues: ReadonlyArray<Issue>) {
-        const json = yield* encodeSnapshot(issues);
-        yield* fs.writeFileString(`${file}.tmp`, json);
-        yield* fs.rename(`${file}.tmp`, file);
-      }, Effect.orDie),
-    );
+    return (yield* clustered) ? make(yield* database) : make();
   }).pipe(Effect.orDie),
 );

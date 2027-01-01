@@ -43,6 +43,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "loft/0038_SettingsPresets": "9dabc7a46bb7",
   "loft/0039_ProfilePlaces": "330127f946af",
   "loft/0040_SkillPlaces": "62ad08aa53d2",
+  "loft/0041_ProviderHealth": "2c3101c07d81",
   "antigravity/0001_Tables": "5ce5cbf37d42",
   "aperture/0001_Tables": "fa22b1f6f1d7",
   "automation/0001_Tables": "840b43216595",

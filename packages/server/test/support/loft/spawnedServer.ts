@@ -74,8 +74,8 @@ export const makeSpawned = (more: Readonly<Record<string, string>> = {}, program
     const url = new URL(POSTGRES);
     url.pathname = `/${row?.name ?? ""}`;
     const place: Place = { dir, variables: { LOFT_DATABASE_URL: url.href, ...more }, program, outside, secret: "" };
-    const besideWith = (others: Readonly<Record<string, string>>): Effect.Effect<Process> =>
-      Effect.suspend(() => makeProcess({ ...place, variables: { ...place.variables, ...others } })).pipe(
+    const besideWith = (others: Readonly<Record<string, string>>, home = dir): Effect.Effect<Process> =>
+      Effect.suspend(() => makeProcess({ ...place, dir: home, variables: { ...place.variables, ...others } })).pipe(
         Scope.provide(all),
         Effect.provide(NodeServices.layer),
         Effect.orDie,
@@ -87,7 +87,7 @@ export const makeSpawned = (more: Readonly<Record<string, string>> = {}, program
     return Object.assign(yield* beside, {
       /** Another one with the same database, data and people, as while a new version takes the place of the one before. */
       beside,
-      /** The same with variables of its own, once somebody has signed in. */
+      /** The same with variables and optionally a directory of its own, once somebody has signed in. */
       besideWith,
       /** Works on the database past the servers. */
       onDatabase: <A, E, R>(effect: Effect.Effect<A, E, R>) =>

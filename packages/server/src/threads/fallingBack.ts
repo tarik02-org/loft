@@ -346,10 +346,10 @@ export const makeFallingBack = Effect.gen(function* () {
     function* (key) {
       yield* ask(store.lockFailovers(key.provider));
       yield* ask(store.resetFailovers(key, yield* Clock.currentTimeMillis));
-      return yield* health.current(key);
+      return yield* health.resetWithWaits(key);
     },
     transaction,
-    Effect.flatMap((issue) => (issue === undefined ? Effect.void : health.resetIfCurrent(issue))),
+    Effect.flatten,
   );
 
   const goBack: Threads["Service"]["goBack"] = Effect.fn("Threads.goBack")(function* (id) {

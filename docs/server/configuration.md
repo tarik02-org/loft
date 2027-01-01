@@ -17,17 +17,16 @@ None is required. For a server, you mostly set `LOFT_ORIGIN`, and sometimes `LOF
 | `LOFT_LOCAL_ENVIRONMENT` | `false`             | Lets agents work [on the server itself](sandboxes.md#agents-on-the-server-itself). It is on for Loft on your own computer                             |
 | `LOFT_KEY_IS_LOST`       | `false`             | For one start, if [`secrets.key` is lost](backup.md#restore)                                                                                          |
 
-## Two server processes on Linux
+## Several servers
 
-For takeover after a process dies, run the **same build** twice, under the same account, on one trusted Linux host. Both accept connections. One runs all threads, plugins and background jobs. This does not spread the work or survive loss of the host.
+Each server accepts HTTP requests and runs threads. They use the same PostgreSQL database, not the same data directory. Without `LOFT_CLUSTER_PORT` Loft runs as before, including on the built-in database.
 
-1. Stop any stand-alone server. Use the same `LOFT_DATABASE_URL` (PostgreSQL, direct sessions), `LOFT_DATA_DIR` (the same directory, not a copy), keys, plugins and `LOFT_ORIGIN` for both. Back up before upgrading. Effect Cluster creates its own runner and message tables in this database.
-2. Set `LOFT_HOST=127.0.0.1`. Start the server directly under a supervisor with `LOFT_PORT=4400 LOFT_CLUSTER_PORT=5400` on one process and `LOFT_PORT=4401 LOFT_CLUSTER_PORT=5401` on the other. Start the first alone until setup is complete. Without `LOFT_CLUSTER_PORT` Loft runs as before, including on PGlite.
-3. Put a trusted reverse proxy in front of **4400 and 4401 only**. Pass the original Host, overwrite forwarding headers with the client address and public host, and allow WebSocket upgrades and long streams. Do not retry requests on broken connections. Use one public origin for cookies and links.
+1. Back up Loft. Start one server first. Use a direct connection to PostgreSQL 18 (`LOFT_DATABASE_URL`); transaction pooling loses session locks. Finish setup and [move all files and new writes to S3](files.md) before adding another server. A file in a local folder is not available on the other hosts.
+2. Give each host its own `LOFT_DATA_DIR`. Install the same build and plugins and securely copy `secrets.key` from the first host before the first start on each of the others. Never set `LOFT_KEY_IS_LOST` to make another host join. Use the same `LOFT_ORIGIN`. Leave `LOFT_LOCAL_ENVIRONMENT` off: a path or process on one host is not the same on another.
+3. Set `LOFT_CLUSTER_HOST` to a private DNS name or IP that this server can bind and the others can reach directly. Set `LOFT_CLUSTER_PORT` to a free port, for example `5400`. Each pair must be unique. `LOFT_CLUSTER_CA`, `LOFT_CLUSTER_CERT` and `LOFT_CLUSTER_KEY` are paths to PEM files: a dedicated CA, this node's certificate chain valid for that host and for client and server use, and its private key. Every certificate the CA accepts grants internal access. Allow only peer nodes to reach this port.
+4. Stop the ordinary server. Start the clustered servers. Effect Cluster creates runner and message tables in PostgreSQL. Put a trusted reverse proxy in front of **the HTTP ports only**. Pass the original Host, overwrite forwarding headers, allow WebSocket upgrades and long streams, and do not retry writes on broken connections.
 
-Keep both processes in the **same private network namespace**. Effect's runner ports use unauthenticated RPC on loopback. Only trusted programs may have access to that loopback, the abstract Unix sockets and the database. Do not give untrusted jobs host networking. Do not mix clustered and ordinary servers or use the launcher's rolling update: stop both, upgrade both, then start them again. To return to one process, stop both before removing `LOFT_CLUSTER_PORT`; the ordinary server ignores the shared cooldown snapshot.
-
-A join can also move ownership. Expect a gap while the old server closes, the new one starts and unfinished thread leases expire. Live streams disconnect; clients and environment programs must reconnect. If a process has stopped responding but still holds the runtime, terminate it before expecting takeover. See [ownership and recovery](../internals/overview.md#one-runtime-on-two-processes).
+Do not mix clustered and ordinary servers. Stop all nodes before upgrading or switching back to one ordinary server. Allow time for connections to reopen and [leases to expire](../internals/overview.md#thread-ownership). A model response interrupted by a crash may need **Continue**.
 
 ## Models and programs
 
