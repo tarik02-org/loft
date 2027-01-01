@@ -11,6 +11,8 @@ import type { Rolldown } from "vite-plus";
 export const mapsFor = (folder: string, name: string) => {
   const around = folder.endsWith(`/${name}`) ? folder.slice(0, -name.length) : undefined;
   return {
+    // Keep a name in the map for the element picker when a function moves into its only use.
+    minify: { compress: { keepNames: { function: true, class: false } } },
     sourcemapExcludeSources: true,
     sourcemapPathTransform: (source, map) => {
       const { pathname } = new URL(source, `file://${map}`);
