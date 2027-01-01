@@ -173,7 +173,8 @@ it.effect("renews a reused subscription before expiry, and replaces one that Git
 
 it.effect("honors Retry-After and pauses after repeated authentication failures", () =>
   Effect.gen(function* () {
-    const replies = [reply(503, {}, { "retry-after": "60" }), reply(401)];
+    const after = { "retry-after": "60" };
+    const replies = [reply(503, {}, after), reply(429, {}, after), reply(401)];
     const { asked, http } = answering({
       answers: { "POST api.github.com/event-subscriptions": () => replies.shift() ?? reply(401) },
       missing: {},
@@ -182,7 +183,9 @@ it.effect("honors Retry-After and pauses after repeated authentication failures"
     yield* code.listen(ref, signedIn, Effect.void).pipe(Effect.forkScoped);
     yield* TestClock.adjust("55 seconds");
     expect(asked).toHaveLength(1);
+    yield* TestClock.adjust("55 seconds");
+    expect(asked).toHaveLength(2);
     yield* TestClock.adjust("5 minutes");
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(4);
   }),
 );

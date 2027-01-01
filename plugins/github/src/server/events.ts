@@ -68,13 +68,14 @@ export const makeListener = (client: HttpClient.HttpClient): Listen => {
       const key = HttpClientResponse.matchStatus(response, {
         403: () => accountId,
         401: () => accountId,
+        429: () => accountId,
         "4xx": () => repo,
         orElse: () => undefined,
       });
-      if (key !== undefined) {
+      if (after._tag === "Success") {
+        without.set(key ?? repo, now + Duration.toMillis(Headers.retryAfterDelay(after.success, now)));
+      } else if (key !== undefined) {
         without.set(key, now + WITHOUT);
-      } else if (after._tag === "Success") {
-        without.set(repo, now + Duration.toMillis(Headers.retryAfterDelay(after.success, now)));
       }
       return yield* HttpClientResponse.filterStatusOk(response);
     });
