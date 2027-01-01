@@ -2,7 +2,7 @@ import { useGoTo } from "@loft/plugin/client/GoTo";
 import { useThread } from "@loft/plugin/client/known";
 import { useStart } from "@loft/plugin/client/start";
 import { Button } from "@loft/ui/button";
-import { ConfirmDialog, DialogPresence, FORM_WIDTH, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
+import { ConfirmDialog, DialogPresence, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
 import { Labeled, OneOf, text } from "@loft/ui/fields";
 import { State } from "@loft/ui/notes";
 import { Timestamp } from "@loft/ui/parts";
@@ -26,7 +26,7 @@ interface ProblemDialogProps {
 
 /** One problem, with all that was reported of it and what the person says to that. */
 export const ProblemDialog = ({ problemId, onBegin, onClose }: ProblemDialogProps) => (
-  <Modal className={FORM_WIDTH} onClose={onClose}>
+  <Modal className="sm:max-w-2xl" onClose={onClose}>
     {problemId !== undefined && <Shown problemId={problemId} onBegin={onBegin} onClose={onClose} />}
   </Modal>
 );

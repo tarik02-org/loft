@@ -8,6 +8,8 @@ Reports are about Loft and how it is set up, not about bugs in your own code. A 
 
 ## What you see
 
+**Open** shows unsolved problems, including those with an answer. Choose **Unanswered** to see just those waiting for you, **Resolved** for **Done** and **Won't do**, or **All** for both open and resolved problems. Search by title, ID, tool, severity, answer or link. The counts follow your search and zone.
+
 Each problem has a title, how often it was reported, and how bad it is:
 
 - **Blocked**: an agent can't do a part of its work.

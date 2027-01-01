@@ -37,7 +37,7 @@ const line = (name: string, more: Partial<ProblemLine> = {}): ProblemLine => ({
 let lines = [
   line("older"),
   line("memory", { lastAt: 2, count: 3, severity: "blocked", blocked: [ThreadId.make("harbor")] }),
-  line("linter", { state: "done" }),
+  line("linter", { title: "Build failed", state: "done", answer: "Upgrade TypeScript" }),
   line("sandbox", { answer: "nimbus is back", isByAgent: true }),
 ];
 
@@ -142,6 +142,7 @@ const showZone = async (name: string) => {
   await app.until("the zones", () => zone() !== undefined);
   zone()?.click();
 };
+const list = () => document.querySelector("main")?.textContent ?? "";
 const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 const words = () => dialog()?.textContent ?? "";
 const inDialog = (which: string, name: string) =>
@@ -189,6 +190,44 @@ it("has one less waiting once the person has answered", async () => {
   expect(answered).toEqual([{ problemId: "memory", state: "done", answer: "" }]);
 });
 
+it("searches within the selected status and returns to the same results after reopening", async () => {
+  await app.until("back at the open problems", () => dialog() === undefined && !list().includes("No memory"));
+  expect(list()).not.toContain("Build failed");
+
+  await app.fill("Search problems", "Build");
+  await app.until("no open match", () => list().includes("No results"));
+  await app.press("Resolved 1");
+  await app.press("Build failed");
+  await app.press("Cancel");
+  const search = await app.fill("Search problems", "LINTER typescript");
+  search.focus();
+  search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  expect(document.activeElement?.textContent).toBe("Build failed");
+  await app.press("Build failed");
+  app.key("Escape");
+  await app.until("back at the same result", () => dialog() === undefined && list().includes("Build failed"));
+
+  await app.fill("Search problems", "memory");
+  await app.press("No memory");
+  await app.until("the answer", () => words().includes("Save answer"));
+  inDialog("[role=radio]", "Open")?.click();
+  inDialog("button", "Save answer")?.click();
+  await app.until("no resolved matches", () => dialog() === undefined && list().includes("No results"));
+  await app.press("All 1");
+  expect(list()).toContain("No memory");
+  expect(list()).not.toContain("No sandbox");
+  await app.press("Clear search");
+  await app.press("Open 5");
+
+  window.history.pushState(null, "", "/pages/problems?row=linter");
+  await app.press("Build failed");
+  await app.until("the linked resolved problem", () => words().includes("Run the linter"));
+  await app.press("Cancel");
+  window.history.pushState(null, "", "/pages/problems");
+  await app.misses("Build failed");
+  expect((await app.button("Open 5")).getAttribute("aria-pressed")).toBe("true");
+});
+
 it("says where an agent has answered in the person's place, and only there", async () => {
   await app.press("No sandbox");
   await app.until("the answer of an agent", () => words().includes("An agent has answered this."));
@@ -218,7 +257,7 @@ it("updates the title, severity and links without sending the answer being writt
 
   await app.press("Remove link to team/loft#42");
   await app.until("no link", () => document.querySelector(link) === null);
-  expect(answered).toHaveLength(1);
+  expect(answered).toHaveLength(2);
   expect(draft.isConnected).toBe(true);
   expect(draft.value).toBe("Draft");
   await app.press("Cancel");
@@ -248,7 +287,7 @@ it("shows who commented and where, and lets the person add, edit and delete a co
   await app.until("back at the problem", () => words().includes("I found a way"));
   expect(words()).not.toContain("Tests passed");
   expect(dialog()?.querySelector("textarea")?.value).toBe("nimbus is back");
-  expect(answered).toHaveLength(1);
+  expect(answered).toHaveLength(2);
   await app.press("Cancel");
 });
 

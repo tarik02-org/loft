@@ -40,6 +40,8 @@ export interface Fold {
 }
 
 export interface ThingsProps<Thing> {
+  /** A flat list on a page of its own, with the arrows moving between rows. */
+  readonly compact?: boolean;
   /** `null` for what the page itself is about. */
   readonly id: string | null;
   readonly title: string;
@@ -138,6 +140,7 @@ const headsOf = <Thing,>(
 export function Things<Thing>({
   id,
   title,
+  compact = false,
   words: otherWords = "",
   description,
   learnMore,
@@ -193,7 +196,7 @@ export function Things<Thing>({
   const words = SearchWords.of(query);
   const isLike = (thing: Thing) =>
     // Whoever came to see one sees it, whatever they have looked for before.
-    keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
+    words.length === 0 || keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
   const findingFor = (thing: Thing): Finding =>
     inside === undefined
       ? isLike(thing)
@@ -246,6 +249,7 @@ export function Things<Thing>({
       <SettingsSection
         id={id}
         title={title}
+        compact={compact && inside === undefined}
         words={otherWords}
         description={description}
         more={learnMore}
@@ -346,6 +350,7 @@ export function Things<Thing>({
                 <SettingsRow
                   id={key}
                   title={name}
+                  compact={compact && inside === undefined}
                   icon={iconOf?.(thing)}
                   mark={fold === undefined ? markOf?.(thing) : <FoldMark isOpen={fold.isOpen || isSearched} />}
                   description={detail(thing)}

@@ -1,16 +1,24 @@
 import { useZones } from "@loft/plugin/client/known";
 import { useView } from "@loft/plugin/client/view";
+import { ListSearch } from "@loft/plugin/kit/ListSearch";
+import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { State } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
-import { ListFilter } from "@loft/ui/settingsLayout";
 import { SearchedContext } from "@loft/ui/settingsSearch";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { Things } from "@loft/ui/Things";
 import { useNow } from "@loft/ui/useNow";
 import * as SearchWords from "@loft/utils/SearchWords";
 import * as Schema from "effect/Schema";
-import { FolderPlusIcon, MergeIcon } from "lucide-react";
+import {
+  ArrowDownUpIcon,
+  CircleCheckIcon,
+  CircleDotIcon,
+  CircleSlashIcon,
+  FolderPlusIcon,
+  MergeIcon,
+} from "lucide-react";
 import { useContext, useState } from "react";
 
 import { isWaiting } from "../Problem.ts";
@@ -20,7 +28,7 @@ import { BeginDialog } from "./BeginDialog.tsx";
 import { JoinDialog } from "./JoinDialog.tsx";
 import { Links } from "./ProblemDetails.tsx";
 import { ProblemDialog } from "./ProblemDialog.tsx";
-import { factsOf, standingOf } from "./words.ts";
+import { factsOf, SEVERITIES, standingOf } from "./words.ts";
 
 const Which = Schema.Literals(["waiting", "open", "over", "all"]);
 const Order = Schema.Literals(["newest", "often"]);
@@ -33,6 +41,21 @@ const IS: Readonly<Record<typeof Which.Type, (line: ProblemLine) => boolean>> = 
   over: ({ state }) => state !== "open",
   all: () => true,
 };
+
+const FILTERS = [
+  ["open", "Open"],
+  ["over", "Resolved"],
+  ["all", "All"],
+  ["waiting", "Unanswered"],
+] as const;
+
+const NOTHING: Readonly<Record<typeof Which.Type, string>> = {
+  open: "No open problems",
+  over: "No resolved problems",
+  waiting: "No unanswered problems",
+  all: "No results",
+};
+
 const NONE: ReadonlyArray<ProblemLine> = [];
 
 type Doing =
@@ -54,25 +77,46 @@ export function Problems() {
   useSeenProblems(searched === undefined ? data : undefined, zone);
 
   const words = SearchWords.of(filter.words);
-  const listed = all
-    .filter(
-      (line) =>
-        (zone === "" || line.zoneId === zone) &&
-        (words.length === 0 ? IS[filter.which](line) : SearchWords.areIn(`${line.title} ${line.tool ?? ""}`, words)),
-    )
+  const names = new Map(zones.map(({ id, name }) => [id, name]));
+  const inZone = new Map<ProblemLine["zoneId"], number>();
+  for (const { zoneId } of all) {
+    inZone.set(zoneId, (inZone.get(zoneId) ?? 0) + 1);
+  }
+
+  const matches = all.filter((line) => {
+    if (zone !== "" && line.zoneId !== zone) {
+      return false;
+    }
+    if (words.length === 0) {
+      return true;
+    }
+    const { id, title, tool, answer, severity, links } = line;
+    return SearchWords.areIn([`#${id}`, title, tool, answer, SEVERITIES[severity].name, ...links].join(" "), words);
+  });
+  const listed = matches
+    .filter(IS[filter.which])
     .toSorted((one, other) =>
       filter.order === "often" ? other.count - one.count || other.lastAt - one.lastAt : other.lastAt - one.lastAt,
     );
+  const linked = cameFor === undefined ? undefined : all.find(({ id }) => id === cameFor);
   const shown =
-    searched === undefined
-      ? [...all.filter(({ id }) => id === cameFor && !listed.some((one) => one.id === id)), ...listed]
-      : all;
+    searched !== undefined ? all : linked === undefined || listed.includes(linked) ? listed : [linked, ...listed];
+  const empty =
+    data === undefined
+      ? null
+      : all.length === 0
+        ? "No reports yet."
+        : words.length > 0
+          ? "No results"
+          : NOTHING[filter.which];
+
   const close = () => {
     setDoing(undefined);
   };
   return (
     <>
       <Things
+        compact
         id={null}
         title="Problems"
         description="What agents say gets in their way in Loft or its settings."
@@ -80,37 +124,52 @@ export function Problems() {
         ways={[]}
         filter={
           all.length > 0 && (
-            <ListFilter
-              label="Search problems"
-              value={filter.words}
-              onChange={(next) => {
+            <ListSearch
+              what="problems"
+              words={filter.words}
+              onWords={(next) => {
                 setFilter({ ...filter, words: next });
               }}
+              groups={[]}
+              chosen={[]}
+              onChoose={() => {}}
+              end={
+                <Select
+                  aria-label="Order"
+                  className="ms-auto"
+                  says={
+                    <>
+                      <ArrowDownUpIcon aria-hidden className="size-4" />
+                      <span className="max-sm:hidden">
+                        {filter.order === "newest" ? "Newest first" : "Most reports first"}
+                      </span>
+                    </>
+                  }
+                  value={filter.order}
+                  options={[
+                    ["newest", "Newest first"],
+                    ["often", "Most reports first"],
+                  ]}
+                  onChange={(order) => {
+                    setFilter({ ...filter, order });
+                  }}
+                />
+              }
             >
-              <Select
-                aria-label="Which"
-                value={filter.which}
-                options={[
-                  ["waiting", `Unanswered (${all.filter(isWaiting).length})`],
-                  ["open", "Open"],
-                  ["over", "Closed"],
-                  ["all", "All"],
-                ]}
-                onChange={(which) => {
-                  setFilter({ ...filter, which });
-                }}
-              />
-              <Select
-                aria-label="Order"
-                value={filter.order}
-                options={[
-                  ["newest", "Newest first"],
-                  ["often", "Most reports first"],
-                ]}
-                onChange={(order) => {
-                  setFilter({ ...filter, order });
-                }}
-              />
+              {FILTERS.map(([which, label]) => (
+                <Button
+                  key={which}
+                  size="sm"
+                  variant={filter.which === which ? "secondary" : "ghost-muted"}
+                  aria-pressed={filter.which === which}
+                  className="px-2 text-sm"
+                  onClick={() => {
+                    setFilter({ ...filter, which });
+                  }}
+                >
+                  {label} <span className="text-xs tabular-nums">{matches.filter(IS[which]).length}</span>
+                </Button>
+              ))}
               {zones.length > 1 && (
                 <Select
                   aria-label="Zone"
@@ -122,15 +181,28 @@ export function Problems() {
                   }}
                 />
               )}
-            </ListFilter>
+            </ListSearch>
           )
         }
-        empty={data === undefined ? null : all.length > 0 ? "No results" : "No reports yet."}
+        empty={empty}
         things={shown}
         error={error}
         keyOf={({ id }) => id}
         nameOf={({ title }) => title}
-        detail={(line) => factsOf(line, now)}
+        markOf={({ state }) => {
+          const Icon = state === "open" ? CircleDotIcon : state === "done" ? CircleCheckIcon : CircleSlashIcon;
+          return (
+            <Icon
+              aria-label={state === "open" ? "Open" : "Resolved"}
+              className="mt-0.5 size-4 shrink-0 self-start text-muted-foreground"
+            />
+          );
+        }}
+        detail={(line) =>
+          [`#${line.id.slice(0, 8)}`, zones.length > 1 ? names.get(line.zoneId) : undefined, factsOf(line, now)]
+            .filter(Boolean)
+            .join(" · ")
+        }
         state={(line) => {
           const { name, tone } = standingOf(line);
           return <State tone={tone}>{name}</State>;
@@ -158,7 +230,7 @@ export function Problems() {
               setDoing({ what: "begin", problem });
             },
           },
-          all.some(({ id, zoneId }) => id !== problem.id && zoneId === problem.zoneId) && {
+          (inZone.get(problem.zoneId) ?? 0) > 1 && {
             label: "Merge into another…",
             icon: MergeIcon,
             onSelect: () => {
