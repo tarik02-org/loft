@@ -177,11 +177,8 @@ export const withComing = (turn: Mark | null, coming: Mark | null): Mark | null 
 
 /** A waiting message may steer only if it brings no new limit, including one the person had lifted. */
 export const canJoin = (turn: Mark | null, coming: Mark | null, chosenAt: number | undefined): boolean => {
-  if (coming === null) {
-    return true;
-  }
-  if (!isOfSame(turn, coming)) {
-    return false;
+  if (coming === null || !isOfSame(turn, coming)) {
+    return coming === null;
   }
 
   const held = countingIn(turn, chosenAt) ?? [];

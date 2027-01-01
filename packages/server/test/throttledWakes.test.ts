@@ -1,10 +1,12 @@
 // @module-tag database
+import { CallId } from "@loft/domain/CallId";
 import type { Settings } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { makeHolds } from "../src/agent/holds.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
@@ -128,19 +130,20 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const peer = yield* thread([env], one.projectId);
         yield* threads.update(peer.id, { level: "full" });
         yield* say(peer.id, tell(two, "now"));
-        const during = yield* pending(yield* ThreadInbox, two.id).pipe(
-          waitUntil(
-            "the peer to be heard",
-            (waiting) => !waiting.some(({ message }) => message._tag === "User" && message.text === "now"),
+        yield* pending(yield* ThreadInbox, two.id).pipe(
+          waitUntil("the peer to be heard", (waiting) =>
+            waiting.every(({ message: m }) => m._tag !== "User" || m.text !== "now"),
           ),
         );
         const held = yield* levels;
+        const startedBy = { threadId: peer.id, callId: CallId.make("start"), isAwaited: true };
+        const holds = yield* (yield* makeHolds)({ ...two, startedBy }, { isStopped: false });
         yield* make(`${env.cwd}/go`);
         const done = yield* toldAll(two.id, 3);
 
+        expect(holds({ at: 0 }).map(({ _tag }) => _tag)).not.toContain("Messages");
         expect(held).toEqual(["Full access"]);
         expect(sent?.text).toContain("a turn of its own");
-        expect(during).toMatchObject([{ message: { text: "note" } }, { message: { text: "later" } }]);
         expect(told(done.items)).toEqual(["now", "note", "later"]);
         expect(yield* levels).toEqual(["Full access", "Standard"]);
       }),

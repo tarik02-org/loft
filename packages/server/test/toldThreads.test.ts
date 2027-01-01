@@ -68,7 +68,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { asker, other } = yield* inProject();
       const threads = yield* Threads;
-      yield* threads.update(other.id, { settled: true });
+      yield* threads.update(other.id, { settled: true, level: "read" });
       const result = resultOf(yield* say(asker.id, tell(other.id, "High tide at noon", { wake: false })));
       expect(result).toMatchObject({ isError: false, text: expect.stringContaining("without waking") });
       expect(yield* askStore((yield* ThreadInbox).questions(other.id))).toEqual([]);

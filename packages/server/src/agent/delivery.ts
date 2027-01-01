@@ -20,7 +20,7 @@ import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { shownImages } from "../files/shownImages.ts";
 import { History } from "../history/History.ts";
-import { canJoin, placesIn, outsidersIn, saidTo } from "../history/Mark.ts";
+import { canJoin, isOfSame, placesIn, outsidersIn, saidTo } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
@@ -66,6 +66,9 @@ const goingWith =
   ({ id, levelChosenAt }: ThreadMeta, mark: Mark | null, isRunning: boolean) =>
   ({ isThrottled, ceiling, message }: WaitingMessage): boolean => {
     if (isThrottled) {
+      if (!isRunning && !canWake(message)) {
+        return ceiling === null || isOfSame(ceiling, mark);
+      }
       return canJoin(mark, saidTo(mark, { ceiling, isNewWord: isNewWord(message) }), levelChosenAt);
     }
     const isPersonsFromPlace =
