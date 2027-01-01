@@ -149,6 +149,16 @@ export const PullFile = Schema.Struct({
 });
 export type PullFile = typeof PullFile.Type;
 
+/** Two trees, even when neither commit is an ancestor of the other. */
+export const CommitRange = Schema.Struct({ before: CommitRef.fields.commit, after: CommitRef.fields.commit });
+export type CommitRange = typeof CommitRange.Type;
+
+export const Push = Schema.Struct({ ...CommitRange.fields, at: Schema.Finite, title: Schema.String });
+export type Push = typeof Push.Type;
+
+export const Comparison = Schema.Struct({ files: Schema.Array(PullFile), isCut: Schema.Boolean });
+export type Comparison = typeof Comparison.Type;
+
 /** A file of a repository as it is with a commit. */
 export const FileRef = Schema.Struct({
   ...RepositoryRef.fields,

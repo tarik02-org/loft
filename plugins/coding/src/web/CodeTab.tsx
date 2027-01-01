@@ -3,6 +3,8 @@ import { Button } from "@loft/ui/button";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { usePreviousHead, useVersions } from "../client/versions.ts";
+import type { Versions } from "../client/versions.ts";
 import { useFiles, useForgeOf, useMarkSeen, usePull, useSeenFiles } from "../client/coding.ts";
 import { useReviewDraft } from "../client/reviewing.ts";
 import type { ItemRef, Pull } from "../contract/Forge.ts";
@@ -14,9 +16,11 @@ import { OF_FINGERS } from "./presentation.tsx";
 import { SayAtLines } from "./SayAtLines.tsx";
 import { usePlaced } from "./usePlaced.ts";
 import { Waiting } from "./Waiting.tsx";
-import { useChangesOf } from "../client/changesOf.ts";
+import { VersionPicker } from "./VersionPicker.tsx";
+import { useChangesOf, useChangesOfCommit } from "../client/changesOf.ts";
 
 interface CodeTabProps {
+  readonly versions: Versions;
   readonly pull: Pull;
   readonly shown: boolean;
   /** The tree of files, whose button is in the bar. Without it the changes have a bar of their own. */
@@ -29,7 +33,7 @@ interface CodeTabProps {
  * What it changed as the person began to read, until they want to see what came since: nothing moves under their eyes, and
  * what they say of a line is said of that commit.
  */
-function useShownChanges(latest: Pull, shown: boolean) {
+function useShownChanges(latest: Pull, shown: boolean, choose: Versions["choose"]) {
   const [commit, setCommit] = useState(latest.commit);
   const kept = useFiles(latest.ref, commit, shown && commit === latest.commit);
   const isOld = commit !== latest.commit && kept.data !== undefined;
@@ -51,6 +55,7 @@ function useShownChanges(latest: Pull, shown: boolean) {
         className={`rounded-full px-3 ${OF_FINGERS}`}
         disabled={now.error === null && now.data === undefined}
         onClick={() => {
+          choose(undefined);
           setCommit(latest.commit);
         }}
       >
@@ -61,8 +66,71 @@ function useShownChanges(latest: Pull, shown: boolean) {
 }
 
 /** What a pull request changes, with what its review says at the lines. */
-export function CodeTab({ pull: latest, shown, tree, left }: CodeTabProps) {
-  const { pull, data, error, news } = useShownChanges(latest, shown);
+export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps) {
+  const { selected, choose, comparison } = versions;
+  const current = useShownChanges(latest, shown, choose);
+  const previous = usePreviousHead(current.pull, shown && current.data !== undefined && !selected && !current.news);
+
+  return (
+    <>
+      <VersionPicker pull={current.pull} previous={previous} selected={selected} choose={choose} />
+      {selected === undefined ? (
+        <AllChanges {...current} shown={shown} {...pane} />
+      ) : (
+        <Compared
+          key={`${selected.range.before} ${selected.range.after}`}
+          pull={latest}
+          selection={selected}
+          comparison={comparison}
+          news={current.news}
+          {...pane}
+        />
+      )}
+    </>
+  );
+}
+
+type Pane = Pick<CodeTabProps, "left" | "tree">;
+
+/** A comparison has different line numbers on both sides. Don't post its lines to a review of the whole pull request. */
+function Compared({
+  pull,
+  selection,
+  comparison,
+  news,
+  ...pane
+}: Pane & {
+  readonly pull: Pull;
+  readonly selection: NonNullable<Versions["selected"]>;
+  readonly comparison: Versions["comparison"];
+  readonly news: ReactNode;
+}) {
+  const { before, after } = selection.range;
+  const at = { ...pull.ref, pull: pull.ref.number, commit: after };
+  const of = useChangesOfCommit({ ref: at, id: after, title: `compared with ${before}` });
+
+  return (
+    <ChangedFiles
+      read={comparison.data?.files}
+      isCut={comparison.data?.isCut ?? false}
+      error={comparison.error}
+      of={of}
+      at={at}
+      news={news}
+      {...pane}
+    />
+  );
+}
+
+function AllChanges({
+  pull,
+  data,
+  error,
+  news,
+  shown,
+  tree,
+  left,
+}: ReturnType<typeof useShownChanges> & Pick<CodeTabProps, "shown" | "tree" | "left">) {
   const { forge } = useForgeOf(pull.ref);
   const keepsSeen = forge?.has?.includes("seen") === true;
   const { data: seenFiles } = useSeenFiles(pull.ref, pull.commit, shown && keepsSeen && news === undefined);
@@ -142,6 +210,7 @@ export function CodeTab({ pull: latest, shown, tree, left }: CodeTabProps) {
 /** The same by itself, for a phone. */
 export function CodePage({ of, shown }: { readonly of: ItemRef; readonly shown: boolean }) {
   const { data: pull, error } = usePull(of, shown);
+  const versions = useVersions(of, shown);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   return pull === undefined && error === null ? (
     <ChangesOutline />
@@ -150,6 +219,7 @@ export function CodePage({ of, shown }: { readonly of: ItemRef; readonly shown: 
   ) : (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <CodeTab
+        versions={versions}
         pull={pull}
         shown={shown}
         left={

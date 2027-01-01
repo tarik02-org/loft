@@ -37,6 +37,7 @@ import type { Note } from "./mapping.ts";
 import { makeMarks } from "./marks.ts";
 import { placesOfPicture } from "./pictures.ts";
 import {
+  compare,
   discussOnPull,
   listPulls,
   openPull,
@@ -44,6 +45,7 @@ import {
   readFiles,
   readMine,
   readPull,
+  readPushes,
   rerun,
   updatePull,
 } from "./pulls.ts";
@@ -208,6 +210,8 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
         return { ...list, items };
       }),
       files: (at) => asking(at)(readFiles(at)),
+      pushes: (at) => asking(at)(readPushes(at)),
+      compare: (at, range) => asking(at)(compare(at, range)),
       commit: (at) => asking(at)(readCommit(at)),
       file: (at) =>
         wholeFrom({

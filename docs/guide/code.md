@@ -52,6 +52,8 @@ What you'd open the host for, you can do right there:
 
 What can be taken back has **Undo** in the note. Loft merges, closes and reviews only the commit you've seen. If there is a newer one, you're told. You see only what the host has and your account may do.
 
+In **Code**, open **All changes** to see one push, or **Compare two pushes** to see what changed between them. **Since I last looked** starts at the last version you opened. Go back to **All changes** to review lines or mark files as seen.
+
 ### Review
 
 Write a comment at a line of the code, and choose:

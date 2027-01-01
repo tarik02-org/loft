@@ -77,6 +77,7 @@ export {
   useProjects,
   usePull,
   usePulls,
+  usePushes,
   usePutPicture,
   useReactors,
   useReadWhole,

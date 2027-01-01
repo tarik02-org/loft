@@ -16,6 +16,8 @@ import type {
   CodePlace,
   Comment,
   Commit,
+  CommitRange,
+  Comparison,
   Feeling,
   Forge,
   ForgeProblem,
@@ -37,6 +39,7 @@ import type {
   PullFile,
   PullItem,
   PullTerms,
+  Push,
   Reactors,
   RelatedIssue,
   SeenFile,
@@ -246,6 +249,9 @@ export interface PullRequests {
   /** The open ones that the account has to do with, in all repositories. */
   readonly mine: (host: Host) => Asked<Listing<UnplacedMine>>;
   readonly files: (at: ItemAt) => Asked<ReadonlyArray<PullFile>>;
+  /** Oldest first, including pushes that replace commits. */
+  readonly pushes: (at: ItemAt) => Asked<ReadonlyArray<Push>>;
+  readonly compare: (at: ItemAt, range: CommitRange) => Asked<Comparison>;
   readonly commit: (at: CommitAt) => Asked<Omit<Commit, "ref">>;
   readonly file: (at: FileAt) => Asked<WholeFile>;
   readonly checkLog: (at: RepositoryAt, check: string, wanted: LogWanted) => Asked<LogRead>;

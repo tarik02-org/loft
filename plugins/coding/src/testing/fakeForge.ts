@@ -318,6 +318,8 @@ export const adapter: ForgeAdapter = {
         }),
         "pull",
       ),
+    pushes: () => Effect.succeed([]),
+    compare: () => Effect.succeed({ files: [], isCut: false }),
     files: ({ number }) => Effect.sync(() => files.get(number) ?? []),
     commit: ({ token, commit: id }) =>
       signedIn(
