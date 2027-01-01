@@ -1,6 +1,5 @@
 import { asked, orDieAway } from "@loft/database/Store";
 import type { EnvironmentId } from "@loft/domain/Environment";
-import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Clock from "effect/Clock";
@@ -17,9 +16,15 @@ import type { MachineRecord } from "../environments/MachineStore.ts";
 import { makeMachineComparing } from "./machineComparing.ts";
 import type { MachineHolds } from "./machineHolds.ts";
 import type { MachineLimits } from "./machineLimits.ts";
-import { AFRESH, makeMachineSteps } from "./machineSteps.ts";
+import { AFRESH, phase } from "./machinePhase.ts";
+import { makeMachineSteps } from "./machineSteps.ts";
 import { isDue, makeMachineWork, mayGoOn } from "./machineWork.ts";
 import { makeRoomKeeper } from "./roomKeeper.ts";
+
+export interface Snapshot {
+  readonly all: ReadonlyArray<EnvironmentProvider>;
+  readonly alive: Effect.Effect<ReadonlyArray<MachineRecord>>;
+}
 
 const LOOK_AGAIN = Duration.minutes(1);
 
@@ -39,19 +44,13 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
   const work = yield* makeMachineWork(steps);
 
   const stirred = yield* Queue.sliding<void>(1);
-  const stir = Queue.offer(stirred, undefined);
-  /** Said when a provider came: what it has may have changed while it was away. */
-  const arrivals = yield* Queue.sliding<void>(1);
-  const comparing = yield* makeMachineComparing({ steps, work, stir });
-  const room = yield* makeRoomKeeper(limits, stir);
-
-  const abandon = Effect.gen(function* () {
-    yield* Effect.forEach(
-      (yield* records.alive).filter(isAbandoned),
-      ({ id }) => records.change(id, (now) => (isAbandoned(now) ? { ...AFRESH, wanted: "deleted" } : undefined)),
-      { discard: true },
-    );
+  const changed = Queue.offer(stirred, undefined);
+  const stir = Effect.suspend(() => {
+    machines.at = 0;
+    return changed;
   });
+  const comparing = yield* makeMachineComparing(steps, work, stir);
+  const room = yield* makeRoomKeeper(limits, stir);
 
   const rest = Effect.fnUntraced(function* (record: MachineRecord, now: number, provider?: EnvironmentProvider) {
     // Several that are archived at once would fill a disk that is almost full.
@@ -78,12 +77,8 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
 
   const check = Effect.fnUntraced(function* (record: MachineRecord) {
     const { id, ref, lastActiveAt } = record;
-    if (
-      !isAwake(record) ||
-      record.checkouts !== null ||
-      ref === null ||
-      holds.isInUse(id, yield* Clock.currentTimeMillis)
-    ) {
+    const now = yield* Clock.currentTimeMillis;
+    if (!isAwake(record) || record.checkouts !== null || ref === null || holds.isInUse(id, now)) {
       return;
     }
     const provider = (yield* providers.all).find((one) => one.id === record.spec.provider);
@@ -100,32 +95,29 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     );
   });
 
-  const round = Effect.gen(function* () {
-    yield* abandon;
+  const snapshot = Effect.all({ all: providers.all, alive: Effect.cached(records.alive) });
+  const round = Effect.fnUntraced(function* ({ all, alive: before }: Snapshot) {
+    for (const { id } of (yield* before).filter(isAbandoned)) {
+      yield* records.change(id, (now) => (isAbandoned(now) ? { ...AFRESH, wanted: "deleted" } : undefined));
+    }
+
     // A provider may come later than this server starts. Until then nothing is wrong with its machines, and while one is
     // away, time stands still for what it made: nothing is to be deleted as soon as it is back.
-    const known = new Map((yield* providers.all).map((provider) => [provider.id, provider]));
-    const present = [...known.values()].flatMap(({ id, away }) => (away === undefined ? [id] : []));
+    const known = new Map(all.map((provider) => [provider.id, provider]));
+    const present = all.flatMap(({ id, away }) => (away === undefined ? [id] : []));
     yield* orDieAway(asked(store.notePresent(present)));
     const now = yield* Clock.currentTimeMillis;
-    yield* Effect.forEach(yield* records.alive, (record) => rest(record, now, known.get(record.spec.provider)), {
-      discard: true,
-    });
+    for (const record of yield* records.alive) {
+      yield* rest(record, now, known.get(record.spec.provider));
+    }
     const alive = yield* records.alive;
-    const tightBusy = new Set<ProviderId>(
-      alive.flatMap(({ state, wanted, leaving, spec }) =>
-        state === "cold" && wanted === "archived" && leaving !== null ? [spec.provider] : [],
-      ),
+    const tightBusy = new Set(
+      alive.flatMap((one) => (phase(one).sleepingArchive && one.leaving !== null ? [one.spec.provider] : [])),
     );
     for (const record of alive) {
       const provider = known.get(record.spec.provider);
       if (isDue(record, now) && mayGoOn(record, provider)) {
-        if (
-          record.state === "cold" &&
-          record.wanted === "archived" &&
-          provider !== undefined &&
-          room.isTight(provider)
-        ) {
+        if (phase(record).sleepingArchive && provider !== undefined && room.isTight(provider)) {
           if (record.leaving === null && tightBusy.has(provider.id)) {
             continue;
           }
@@ -137,31 +129,55 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
   });
 
   // What time passed while no server ran is not time that nobody needed them.
-  yield* Effect.forEach(
-    yield* records.alive,
-    ({ id }) => records.change(id, ({ wanted }) => (wanted === "hot" ? { lastActiveAt: "now" } : undefined)),
-    { discard: true },
-  );
+  for (const { id } of yield* records.alive) {
+    yield* records.change(id, ({ wanted }) => (wanted === "hot" ? { lastActiveAt: "now" } : undefined));
+  }
+
+  // One alarm, independent deadlines. A slow provider must not block a wake, nor should a wake poll every provider.
+  const scope = yield* Effect.scope;
+  const machines = { run: round, at: 0, busy: false };
+  const comparison = { run: comparing.compareAll, at: 0, busy: false };
+  const jobs = [machines, comparison, { run: room.look, at: 0, busy: false }];
+  const poll = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const read = yield* Effect.cached(snapshot);
+    const due = jobs.filter((job) => !job.busy && job.at <= now);
+    // Remember even a request that comes while the snapshot is being read.
+    for (const job of due) {
+      job.at = Infinity;
+      job.busy = true;
+    }
+    for (const job of due) {
+      const done = Effect.flatMap(Clock.currentTimeMillis, (end) => {
+        job.busy = false;
+        job.at = Math.min(job.at, end + Duration.toMillis(LOOK_AGAIN));
+        return changed;
+      });
+      yield* read.pipe(
+        Effect.flatMap((data) => job.run(data)),
+        Effect.catchDefect((defect) => Effect.logError("Machines were not looked at", { defect })),
+        Effect.ensuring(done),
+        Effect.forkIn(scope),
+      );
+    }
+    const next = Math.min(...jobs.filter((job) => !job.busy).map(({ at }) => at));
+    return Duration.millis(Math.max(0, next - (yield* Clock.currentTimeMillis)));
+  });
   yield* keepLooking({
-    round: Effect.as(round, LOOK_AGAIN),
+    round: poll,
     news: Queue.take(stirred),
     broken: "Machines were not looked at",
     afterBroken: LOOK_AGAIN,
   }).pipe(Effect.forkScoped);
-  yield* keepLooking({
-    round: Effect.as(comparing.compareAll(false), LOOK_AGAIN),
-    news: Queue.take(arrivals),
-    broken: "Machines were not compared",
-    afterBroken: LOOK_AGAIN,
-  }).pipe(Effect.forkScoped);
+
   let known: ReadonlySet<EnvironmentProvider> = new Set();
   yield* providers.changes.pipe(
     Stream.runForEach(
       Effect.fnUntraced(function* () {
         const now = yield* providers.all;
-        for (const { id } of now.filter((one) => !known.has(one))) {
-          comparing.forget(id);
-          yield* Queue.offer(arrivals, undefined);
+        for (const provider of now.filter((one) => !known.has(one))) {
+          comparing.forget(provider);
+          comparison.at = 0;
         }
         known = new Set(now);
         yield* changes.tell("environmentProviders");
@@ -175,7 +191,11 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     /** Has it look now. */
     stir,
     /** Does what is due, and compares all with what providers have. */
-    look: Effect.all([round, room.look, comparing.compareAll(true)], { discard: true }),
+    look: Effect.gen(function* () {
+      yield* round(yield* snapshot);
+      yield* room.look(yield* snapshot);
+      yield* comparing.compareAll(yield* snapshot, true);
+    }),
     standingOf: comparing.standingOf,
     takenBy: comparing.takenBy,
     queuePace: room.queuePace,

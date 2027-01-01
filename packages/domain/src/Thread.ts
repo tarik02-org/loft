@@ -639,7 +639,9 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   calls: Schema.Array(Schema.Struct({ name: Schema.String, text: Schema.String, isError: Schema.Boolean })),
   /** Messages that it does not know any more. */
   said: Schema.Array(Schema.String),
-  /** Set when a person has it go on: how its last run ended. */
+  /** A parent that asks its subagent to continue waits for a new answer. */
+  by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
+  /** Set when asked to go on: how its last run ended. */
   after: Schema.optionalKey(Schema.Literals(["failed", "stopped"])),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),

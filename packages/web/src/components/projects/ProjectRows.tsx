@@ -1,239 +1,389 @@
-import { factsOf } from "@loft/client/projects/branchFacts";
-import { awaitedIn, awaitedOf, everyBranch } from "@loft/client/projects/threadList";
-import type { Branch } from "@loft/client/projects/threadList";
+import { factsOf, saidInBranch } from "@loft/client/projects/branchFacts";
+import { stateOf } from "@loft/client/projects/markWords";
+import { awaitedIn, awaitedOf } from "@loft/client/projects/threadList";
+import type { Branch, Mark } from "@loft/client/projects/threadList";
 import { useZones } from "@loft/client/queries/lists";
 import { useAlong } from "@loft/client/queries/projects";
-import type { ProjectId } from "@loft/domain/Project";
-import { chooseOnClick, RowCheckbox } from "@loft/plugin/kit/ListSelection";
+import { ProjectId } from "@loft/domain/Project";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
+import { useSeveral } from "@loft/plugin/client/several";
+import type { Several } from "@loft/plugin/client/several";
+import { useView } from "@loft/plugin/client/view";
+import { choiceOf, chooseOnClick, RowCheckbox } from "@loft/plugin/kit/ListSelection";
 import type { RowChoice } from "@loft/plugin/kit/ListSelection";
 import { Button } from "@loft/ui/button";
 import { ContextMenu, MenuButton } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
+import { State } from "@loft/ui/notes";
+import { SettingsRow } from "@loft/ui/settingsLayout";
 import { ShownMark, ShownThing } from "@loft/ui/ShownThing";
 import { STEP } from "@loft/ui/stepAlong";
 import { cn } from "@loft/ui/utils";
 import { unheard } from "@loft/utils/answering";
+import * as Schema from "effect/Schema";
 import { EllipsisIcon, FolderKanbanIcon } from "lucide-react";
-import { useContext } from "react";
+import { createContext, useContext } from "react";
+import type { ReactNode } from "react";
 
 import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { useProjectMenu } from "#/components/projects/menus.ts";
-import { DoneButton, MarkState } from "#/components/projects/ProjectTree.tsx";
 
-export interface TreeFold {
-  readonly isOpen: (branch: Branch, level: number) => boolean;
-  readonly onToggle: (id: ProjectId) => void;
-  readonly isDoneOpen: (branch: Branch) => boolean;
-  readonly onToggleDone: (id: ProjectId) => void;
+const ProjectFolds = Schema.Struct({
+  /** Branch IDs whose open state differs from the default (`level < 2`). */
+  toggled: Schema.Array(ProjectId),
+  /** Branch IDs whose nested `done` list is unfolded. */
+  doneOpen: Schema.Array(ProjectId),
+  settled: Schema.Boolean,
+});
+const DEFAULT_FOLDS: typeof ProjectFolds.Type = { toggled: [], doneOpen: [], settled: false };
+
+const toggleIn = (list: ReadonlyArray<ProjectId>, id: ProjectId): ReadonlyArray<ProjectId> =>
+  list.includes(id) ? list.filter((one) => one !== id) : [...list, id];
+
+type Branches = ReadonlyArray<Branch>;
+type Group = Pick<Branch, "children" | "done">;
+
+const Choosing = createContext<Several<ProjectId> | undefined>(undefined);
+
+interface DoneFold {
+  readonly doneOpen: boolean;
+  readonly onToggleDone: () => void;
 }
 
-/** Branches currently visible in top-to-bottom DOM order, respecting folded parents and folded done groups. */
-export function visibleBranchesIn(
-  branches: ReadonlyArray<Branch>,
-  fold: TreeFold,
-  shownId: string | undefined,
-  level = 0,
-): ReadonlyArray<Branch> {
-  const result: Array<Branch> = [];
-  for (const branch of branches) {
-    result.push(branch);
-    const inside = [...branch.children, ...branch.done];
-    const leads = everyBranch(inside).some((one) => one.project.id === shownId);
-    const open = inside.length > 0 && (fold.isOpen(branch, level) || leads);
-    if (!open) {
-      continue;
-    }
-    result.push(...visibleBranchesIn(branch.children, fold, shownId, level + 1));
-    if (branch.done.length > 0 && (fold.isDoneOpen(branch) || branch.done.some((one) => one.project.id === shownId))) {
-      result.push(...visibleBranchesIn(branch.done, fold, shownId, level + 1));
-    }
-  }
-  return result;
+interface Folds extends DoneFold {
+  readonly open: boolean;
+  readonly onToggle: () => void;
 }
 
-interface TreeProps {
-  readonly branches: ReadonlyArray<Branch>;
-  readonly now: number;
-  readonly level?: number;
-  /** Each by itself, with what it is inside of: as a search finds them. */
-  readonly isFlat?: boolean;
-  readonly fold: TreeFold;
-  readonly choiceOf: (id: ProjectId) => RowChoice;
-}
-
-/** Projects as compact scannable rows, with nested subprojects indented below their parent. */
-export const ProjectRows = ({ branches, now, level = 0, isFlat = false, fold, choiceOf }: TreeProps) =>
-  branches.map((branch) => (
-    <TreeRow
-      key={branch.project.id}
-      branch={branch}
-      now={now}
-      level={level}
-      isFlat={isFlat}
-      fold={fold}
-      choice={choiceOf(branch.project.id)}
-      choiceOf={choiceOf}
-      // Names stand under each other, also where only some can be unfolded.
-      hasGutter={!isFlat && (level > 0 || branches.some(({ children, done }) => children.length + done.length > 0))}
-    />
-  ));
-
-interface TreeRowProps {
-  readonly branch: Branch;
-  readonly now: number;
+interface KeptProps {
+  readonly id: ProjectId;
   readonly level: number;
-  readonly isFlat: boolean;
-  readonly hasGutter: boolean;
-  readonly fold: TreeFold;
-  readonly choice: RowChoice;
-  readonly choiceOf: (id: ProjectId) => RowChoice;
+  readonly children: (folds: Folds) => ReactNode;
 }
 
-function TreeRow({ branch, now, level, isFlat, hasGutter, fold, choice, choiceOf }: TreeRowProps) {
-  const { project, children, done, mark, own, isSettled } = branch;
-  const kept = useAlong();
+const openByDefault = (level: number) => level < 2;
+
+function KeptFolds({ id, level, children }: KeptProps) {
+  const [open, setOpen] = useView(`unfolded ${id}`, Schema.Boolean, openByDefault(level));
+  const [doneOpen, setDoneOpen] = useView(`done ${id}`, Schema.Boolean, false);
+
+  return children({ open, onToggle: () => setOpen(!open), doneOpen, onToggleDone: () => setDoneOpen(!doneOpen) });
+}
+
+const LINE = "border-border/50 not-first:border-t max-md:border-0!";
+const BORDER = "border-t border-border/50 max-md:border-0";
+const hasInside = ({ children, done }: Branch) => children.length + done.length > 0;
+
+/** Plan the folds and collect selectable rows together, in the order they appear. */
+function useRows(now: number, roots: Group, settled?: DoneFold, pageFolds?: (id: ProjectId, level: number) => Folds) {
+  const shown = useContext(ShownThing).id;
   const zones = useZones();
   const openProject = useOpenProjectSettings();
-  const entries = useProjectMenu(branch);
-  const shown = useContext(ShownThing);
-  const inside = isFlat ? [] : [...children, ...done];
-  // Whoever came to see one sees it.
-  const leads = everyBranch(inside).some((one) => one.project.id === shown.id);
-  const open = inside.length > 0 && (fold.isOpen(branch, level) || leads);
-  const doneOpen = fold.isDoneOpen(branch) || done.some((one) => one.project.id === shown.id);
-  const facts = factsOf(branch, { zones, kept, now, isApart: isFlat });
-  // Time is shown at the right edge of line 1; remaining facts sit on line 2.
-  const meta = facts.slice(0, -1).join(" · ");
-  const elapsed = facts.at(-1);
-  const stateMark = open || isFlat ? own : mark;
-  const stateAwaited = open || isFlat ? awaitedOf(branch) : awaitedIn([branch]);
-  const { isChosen, isChoosing } = choice;
-  return (
-    <div>
-      <ContextMenu
-        entries={entries}
-        onHold={choice.onHold}
-        render={
-          <div
-            data-setting={project.id}
-            data-chosen={isChosen ? "" : undefined}
-            className="group/row relative flex items-center gap-1 rounded-(--control-radius) select-none md:hover:bg-accent/60 data-chosen:bg-chosen"
-          />
-        }
-      >
-        <ShownMark id={project.id} />
-        {level > 0 && (
-          <span aria-hidden className="shrink-0" style={{ width: `calc(var(--spacing) * ${level * 5})` }} />
-        )}
-        {inside.length > 0 ? (
-          <button
-            type="button"
-            data-fold=""
-            aria-expanded={open}
-            aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
-            className="z-1 -me-1 mt-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center self-start rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:mt-1"
-            onClick={() => {
-              fold.onToggle(project.id);
-            }}
-          >
-            <FoldChevron isOpen={open} className="size-3.5" />
-          </button>
-        ) : (
-          hasGutter && <span aria-hidden className="-me-1 w-7 shrink-0" />
-        )}
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <button
-            {...STEP}
-            type="button"
-            data-row=""
-            aria-pressed={isChoosing ? isChosen : undefined}
-            className={cn(
-              "flex min-w-0 flex-1 cursor-pointer gap-2.5 rounded-(--control-radius) px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent md:py-1.5",
-              meta !== "" && "min-h-14 md:min-h-12",
-            )}
-            onClick={(event) => {
-              if (isChoosing || event.shiftKey || event.metaKey || event.ctrlKey) {
-                chooseOnClick(choice, event);
-              } else {
-                unheard(openProject(project.id));
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === " ") {
-                event.preventDefault();
-                choice.onTurn();
-              } else if (inside.length > 0 && event.key === "ArrowRight" && !open) {
-                event.preventDefault();
-                fold.onToggle(project.id);
-              } else if (inside.length > 0 && event.key === "ArrowLeft" && open) {
-                event.preventDefault();
-                fold.onToggle(project.id);
-              }
-            }}
-          >
-            <span
-              className={cn(
-                "flex h-6 w-4.5 shrink-0 items-center justify-center text-icon-muted md:h-5",
-                isChoosing
-                  ? "invisible"
-                  : "pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible",
-              )}
-            >
-              <FolderKanbanIcon aria-hidden className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-x-2 leading-6 max-md:text-base md:leading-5">
-                <span className={cn("min-w-0 flex-1 truncate", !isSettled ? "font-medium" : "text-muted-foreground")}>
-                  {project.name}
-                </span>
-                {stateMark !== undefined && (
-                  <span className="flex max-md:order-last max-md:basis-full max-md:[&>span]:whitespace-normal">
-                    <MarkState mark={stateMark} awaited={stateAwaited} />
-                  </span>
-                )}
-                <span className="shrink-0 text-faint-foreground tabular-nums max-md:text-sm md:text-xs">{elapsed}</span>
-              </span>
-              {meta !== "" && (
-                <span className="block truncate text-faint-foreground max-md:text-sm md:text-xs">{meta}</span>
-              )}
-            </span>
-          </button>
-          <RowCheckbox name={project.name} choice={choice} />
-        </div>
-        <MenuButton
-          entries={entries()}
-          render={
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              className="me-1 shrink-0"
-              aria-label={`More for ${project.name}`}
+  const isFlat = settled === undefined;
+  const visible: Branch[] = [];
+  const inSettings = pageFolds === undefined;
+  const border = inSettings ? BORDER : undefined;
+
+  // Follow the displayed tree: a project with only one thread may have given its place to its children.
+  const path = new Set<Branch>();
+
+  function leads(branch: Branch): boolean {
+    if (branch.project.id !== shown && !branch.children.some(leads) && !branch.done.some(leads)) {
+      return false;
+    }
+    path.add(branch);
+    return true;
+  }
+
+  if (shown !== undefined && settled !== undefined && !roots.children.some(leads)) {
+    roots.done.some(leads);
+  }
+
+  const hasRows = roots.children.length > 0 || (roots.done.length > 0 && (settled?.doneOpen || path.size > 0));
+  const kept = Map.groupBy(useAlong(hasRows), (one) => one.projectId);
+
+  function rows(branches: Branches, level: number): ReactNode {
+    const gutter = !isFlat && (level > 0 || branches.some(hasInside));
+    return branches.map((branch) => {
+      const { project } = branch;
+      const foldable = !isFlat && hasInside(branch);
+
+      const row = (folds?: Folds) => {
+        const open = folds !== undefined && (folds.open || (project.id !== shown && path.has(branch)));
+        const own = open || isFlat;
+        const mark = own ? branch.own : branch.mark;
+        const facts = factsOf(branch, { zones, kept: kept.get(project.id) ?? [], now, isApart: isFlat });
+        const awaited = mark !== "awaits" ? [] : own ? awaitedOf(branch) : awaitedIn([branch]);
+
+        const onOpen = () => unheard(openProject(project.id));
+        const state = markState(mark, awaited);
+
+        return (
+          <div key={project.id} className={inSettings ? LINE : undefined}>
+            <ProjectRow
+              branch={branch}
+              facts={facts}
+              state={state}
+              level={level}
+              gutter={gutter}
+              open={open}
+              onToggle={folds?.onToggle}
+              onOpen={onOpen}
             />
-          }
-        >
-          <EllipsisIcon />
-        </MenuButton>
-      </ContextMenu>
-      <Fold open={open}>
-        <ProjectRows branches={children} now={now} level={level + 1} fold={fold} choiceOf={choiceOf} />
+            {folds !== undefined && (
+              <Fold open={open} className={border}>
+                {open && group(branch, level + 1, folds)}
+              </Fold>
+            )}
+          </div>
+        );
+      };
+
+      if (pageFolds !== undefined) {
+        visible.push(branch);
+        return row(foldable ? pageFolds(project.id, level) : undefined);
+      }
+      if (!foldable) {
+        return row();
+      }
+      return (
+        <KeptFolds key={project.id} id={project.id} level={level}>
+          {row}
+        </KeptFolds>
+      );
+    });
+  }
+
+  function group({ children, done }: Group, level: number, fold: DoneFold): ReactNode {
+    const isTop = !inSettings && level === 0;
+    const open = fold.doneOpen || done.some((branch) => path.has(branch));
+
+    return (
+      <>
+        {rows(children, level)}
         {done.length > 0 && (
-          <div>
-            <DoneButton
-              level={level + 1}
-              open={doneOpen}
-              onToggle={() => {
-                fold.onToggleDone(project.id);
-              }}
-            >
-              {done.length} done
+          <div className={inSettings ? LINE : isTop && children.length > 0 ? "pt-2" : undefined}>
+            <DoneButton level={level} open={open} onToggle={fold.onToggleDone}>
+              {done.length} {isTop ? "settled" : "done"}
             </DoneButton>
-            <Fold open={doneOpen}>
-              <ProjectRows branches={done} now={now} level={level + 1} fold={fold} choiceOf={choiceOf} />
+            <Fold open={open} className={border}>
+              {open && rows(done, level)}
             </Fold>
           </div>
         )}
-      </Fold>
+      </>
+    );
+  }
+
+  const content = settled === undefined ? rows(roots.children, 0) : group(roots, 0, settled);
+  return { visible, content };
+}
+
+export function useProjectRows(now: number, open: Branches, done: Branches, found: Branches | undefined) {
+  const [folds, setFolds] = useView("projects/folds", ProjectFolds, DEFAULT_FOLDS);
+  const toggled = new Set(folds.toggled);
+  const doneOpen = new Set(folds.doneOpen);
+  const settled = {
+    doneOpen: folds.settled,
+    onToggleDone: () => setFolds({ ...folds, settled: !folds.settled }),
+  };
+  const roots = { children: found ?? open, done };
+
+  const { visible, content } = useRows(now, roots, found === undefined ? settled : undefined, (id, level) => ({
+    open: toggled.has(id) !== openByDefault(level),
+    onToggle: () => setFolds({ ...folds, toggled: toggleIn(folds.toggled, id) }),
+    doneOpen: doneOpen.has(id),
+    onToggleDone: () => setFolds({ ...folds, doneOpen: toggleIn(folds.doneOpen, id) }),
+  }));
+  const several = useSeveral(visible.map(({ project }) => project.id));
+
+  return { visibleBranches: visible, several, rows: <Choosing value={several}>{content}</Choosing> };
+}
+
+export function InsideRows({ branch, now }: { readonly branch: Branch; readonly now: number }) {
+  const [open, setOpen] = useView(`done ${branch.project.id}`, Schema.Boolean, false);
+  return useRows(now, branch, { doneOpen: open, onToggleDone: () => setOpen(!open) }).content;
+}
+
+export function FoundRows({ branches, now }: { readonly branches: Branches; readonly now: number }) {
+  return useRows(now, { children: branches, done: [] }).content;
+}
+
+interface RowProps {
+  readonly branch: Branch;
+  readonly open: boolean;
+  readonly onToggle: (() => void) | undefined;
+  readonly onOpen: () => void;
+  readonly facts: ReadonlyArray<string>;
+  readonly state: ReactNode;
+  readonly level: number;
+  readonly gutter: boolean;
+}
+
+function ProjectRow(row: RowProps) {
+  const { branch, facts, state, onOpen, open, onToggle, level, gutter } = row;
+  const { project } = branch;
+  const entries = useProjectMenu(branch);
+  const several = useContext(Choosing);
+  const choice = several === undefined ? undefined : choiceOf(several, project.id);
+  const gap = onToggle === undefined && gutter;
+
+  return (
+    <ContextMenu
+      entries={entries}
+      {...(choice && { onHold: choice.onHold })}
+      render={
+        choice ? (
+          <div
+            data-setting={project.id}
+            data-chosen={choice.isChosen ? "" : undefined}
+            className="group/row relative flex items-center gap-1 rounded-(--control-radius) select-none md:hover:bg-accent/60 data-chosen:bg-chosen"
+          />
+        ) : (
+          <div className="relative flex hover:bg-accent/40 [&_[data-setting]]:static! [&_[data-setting]]:bg-transparent!" />
+        )
+      }
+    >
+      {choice && <ShownMark id={project.id} />}
+      {level > 0 && <span aria-hidden className="shrink-0" style={{ width: `calc(var(--spacing) * ${level * 5})` }} />}
+      {onToggle && (
+        <button
+          type="button"
+          data-fold=""
+          aria-expanded={open}
+          aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
+          className={cn(
+            "z-1 flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            choice ? "-me-1 mt-1.5 size-7 self-start md:mt-1" : "-me-3 w-8 focus-visible:ring-inset sm:-me-4",
+          )}
+          onClick={onToggle}
+        >
+          <FoldChevron isOpen={open} className="size-3.5" />
+        </button>
+      )}
+      {choice ? (
+        <>
+          {gap && <span aria-hidden className="-me-1 w-7 shrink-0" />}
+          {selectable(row, choice)}
+          <MenuButton
+            entries={entries()}
+            render={
+              <Button size="icon-xs" variant="ghost-muted" className="me-1" aria-label={`More for ${project.name}`} />
+            }
+          >
+            <EllipsisIcon />
+          </MenuButton>
+        </>
+      ) : (
+        <div className={cn("min-w-0 flex-1", gap && "ps-5 sm:ps-4")}>
+          <SettingsRow
+            id={project.id}
+            title={project.name}
+            description={facts.join(" · ")}
+            says={saidInBranch(branch)}
+            state={state}
+            onOpen={onOpen}
+          />
+        </div>
+      )}
+    </ContextMenu>
+  );
+}
+
+function selectable({ branch, facts, state, onOpen, open, onToggle }: RowProps, choice: RowChoice) {
+  const { project, isSettled } = branch;
+  const { isChoosing, isChosen } = choice;
+  const meta = facts.slice(0, -1).join(" · ");
+
+  return (
+    <div className="relative flex min-w-0 flex-1 items-center">
+      <button
+        {...STEP}
+        type="button"
+        data-row=""
+        aria-pressed={isChoosing ? isChosen : undefined}
+        className={cn(
+          "flex min-w-0 flex-1 cursor-pointer gap-2.5 rounded-(--control-radius) px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent md:py-1.5",
+          meta !== "" && "min-h-14 md:min-h-12",
+        )}
+        onClick={(event) => {
+          if (isChoosing || event.shiftKey || event.metaKey || event.ctrlKey) {
+            chooseOnClick(choice, event);
+          } else {
+            onOpen();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === " ") {
+            event.preventDefault();
+            choice.onTurn();
+          } else if (onToggle !== undefined && event.key === (open ? "ArrowLeft" : "ArrowRight")) {
+            event.preventDefault();
+            onToggle();
+          }
+        }}
+      >
+        <span
+          className={cn(
+            "flex h-6 w-4.5 shrink-0 items-center justify-center text-icon-muted md:h-5",
+            isChoosing
+              ? "invisible"
+              : "pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible",
+          )}
+        >
+          <FolderKanbanIcon aria-hidden className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 leading-6 max-md:text-base md:leading-5">
+            <span className={cn("min-w-0 flex-1 truncate", !isSettled ? "font-medium" : "text-muted-foreground")}>
+              {project.name}
+            </span>
+            {state !== undefined && (
+              <span className="flex max-md:order-last max-md:basis-full max-md:[&>span]:whitespace-normal">
+                {state}
+              </span>
+            )}
+            <span className="shrink-0 text-faint-foreground tabular-nums max-md:text-sm md:text-xs">
+              {facts.at(-1)}
+            </span>
+          </span>
+          {meta !== "" && (
+            <span className="block truncate text-faint-foreground max-md:text-sm md:text-xs">{meta}</span>
+          )}
+        </span>
+      </button>
+      <RowCheckbox name={project.name} choice={choice} />
     </div>
   );
 }
+
+export function markState(mark: Mark | undefined, awaited: ReadonlyArray<WaitsFor>) {
+  if (mark === undefined) {
+    return undefined;
+  }
+
+  const { tone, says } = stateOf(mark, awaited);
+  return <State tone={tone}>{says}</State>;
+}
+
+interface DoneButtonProps {
+  readonly level?: number;
+  readonly open: boolean;
+  readonly children: ReactNode;
+  readonly onToggle: () => void;
+}
+
+/** What is out of the way in a list, in one row. */
+export const DoneButton = ({ level = 0, open, children, onToggle }: DoneButtonProps) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-xl pe-3 text-start text-xs text-muted-foreground outline-none hover:text-foreground max-md:min-h-11 max-md:text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    style={{ paddingInlineStart: `calc(var(--spacing) * ${level * 5 + 2.25})` }}
+    onClick={onToggle}
+  >
+    <FoldChevron isOpen={open} className="size-3.5 shrink-0" />
+    {children}
+  </button>
+);

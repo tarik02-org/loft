@@ -25,7 +25,7 @@ The tab **Context** shows what was _given_, not what would be given now. `sessio
 
 `<context>` says how things are, and takes the place of what was said before. `<news>` says only what is new, so that nothing is told twice and the prompt stays short. It wakes nobody.
 
-- **What the agent knows** is kept with the part, in `details` of `session_parts`, in the form of a handover, which older versions read there. A part without a text only knows something, and isn't shown in the tab. A new session of a thread begins with what the one before it knew.
+- **What the agent knows** is kept with the part, in `details` of `session_parts`. A part without a text only knows something, and isn't shown in the tab. A new session of a thread begins with what the one before it knew.
 - **If the agent never got it**, because the person stopped it before it took the message or edits that, it knows again what it knew before (`was`), and the news goes with the next message. That is one step back. Where Loft can't tell what the agent had read, it hears something twice rather than not at all.
 - **What it has started** (`startedSince.ts`): settled or deleted by the person, or stopped. Who stopped something isn't stored, so that isn't said. Whoever waits for an answer is told of a stop anyway, and gets no news of it.
 - **Pull requests and issues** (`since.ts` of `plugins/coding`): of the thread, of what it has started, and of what was spoken of in it, as far as Loft has looked at them for any thread. No host is asked for this. What comes into the thread as an item, or wakes it, is left out, and so is what its agent did itself.
@@ -118,6 +118,8 @@ Everything that was said is in it, if it fits. Only what calls got and answered 
 5. what is still open: changed files, failed calls, unanswered questions
 
 It ends with how to read the rest, with `read_thread` and `search_threads`. So the first request is always there, however long the thread is.
+
+If the handover text exceeds 24 KB of UTF-8 bytes, Loft writes the full handover record to `/workspace/handoff/<threadId>-<position>.md` (or `<threadId>-<sessionId>-<position>-missed.md` on Return) and keeps a compact inline record within 24 KB with the recent tail and a pointer to that file, so harnesses never truncate the tail or the waking message from the end.
 
 ## Compacting
 

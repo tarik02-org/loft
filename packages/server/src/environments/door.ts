@@ -4,13 +4,15 @@ import { unavailable } from "./failures.ts";
 import { isAwake } from "./MachineRecords.ts";
 import type { MachineRecord } from "./MachineStore.ts";
 
+export const deleted = (environment: Pick<Environment, "name">) => unavailable(environment, "Gone", "it was deleted");
+
 /** Why an environment that Loft made cannot be worked with now, if it cannot. */
 export const closedBecause = (
   environment: Pick<Environment, "name">,
   record: MachineRecord | undefined,
 ): EnvironmentUnavailable | undefined => {
   if (record === undefined || record.state === "deleted" || record.wanted === "deleted") {
-    return unavailable(environment, "Gone", "it was deleted");
+    return deleted(environment);
   }
   if (isAwake(record)) {
     return undefined;

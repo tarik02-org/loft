@@ -54,7 +54,7 @@ An agent that starts threads and projects beyond `startedAtOnce` isn't refused: 
 - **It begins once.** Whoever makes one, or lets one begin, holds the row of the thread that asked. Clearing `queued_at` and `running` are one statement.
 - **What counts:** one whose agent is in a turn, or has a subagent anywhere below it that is. One that rests until a check, a time or another thread wakes it holds no place: it costs nothing. When it wakes it goes on at once, so there can be more at work than the number for a while. To let it wait again would leave work half done.
 - **Subagents** have a fixed limit of five and are still refused. Their agent is at work and can wait for them.
-- **It is asked again.** `Access.refusalOf` says whether the start is forbidden by now, without asking the person. The zone, the ceiling and the model are looked at too. Then the thread fails, and whoever asked is told.
+- **It is asked again.** `Access.evaluate` says whether the start is forbidden by now, without asking the person. The zone, the ceiling and the model are looked at too. Then the thread fails, and whoever asked is told.
 - **The end:** 20 may wait for one agent. A chain can't grow, as what an agent has started has no tools to start with (`role.ts`).
 
 It looks when a run ends, when settings or policies change, and once a minute for what another server left.

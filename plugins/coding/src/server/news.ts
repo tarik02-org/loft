@@ -35,6 +35,8 @@ export const Seen = Schema.Struct({
   hasConflicts: Schema.Boolean,
   /** Whether a check runs, so that there will be news soon. */
   isRunning: Schema.optionalKey(Schema.Boolean),
+  /** Checks waiting for a person are unfinished, but need no faster polling. */
+  isWaiting: Schema.optionalKey(Schema.Literal(true)),
   /** The comments there were. */
   comments: Schema.Array(Schema.String),
   /** Of one in a stack: the branch it goes into, and the one that all of it does in the end. */
@@ -171,7 +173,10 @@ export function look(
     ...(hadPassed ? { hadPassed } : {}),
     comments: idsOf(item.entries),
     ...(looked.kind === "pull"
-      ? { isRunning: isUnlisted || looked.item.checks.some((check) => check.state === "pending") }
+      ? {
+          isRunning: isUnlisted || looked.item.checks.some(({ state }) => state === "pending"),
+          ...(looked.item.checks.some(({ state }) => state === "waiting") ? { isWaiting: true as const } : {}),
+        }
       : {
           ...(looked.item.status === undefined ? {} : { status: looked.item.status.name }),
           assignees: looked.item.assignees.map(({ login }) => login),
@@ -187,21 +192,29 @@ export function look(
   }
   const known = new Set(before.comments);
   const said = item.entries.flatMap(saidIn).filter(({ id }) => !known.has(id));
+  const finished =
+    glance.checked === "failing" &&
+    told === "failing" &&
+    (before.isRunning === true || before.isWaiting === true) &&
+    !seen.isRunning &&
+    !seen.isWaiting;
+  const tellChecks =
+    !isOver(item.state) &&
+    (finished || (checked !== told && checked !== null && !(isPassing && told === null && hadPassed)));
+
   const happened = [
     ...(item.state !== before.state && (isOver(item.state) || isOver(before.state))
       ? [`${isOver(item.state) ? item.state : "reopened"}${seen.stateBy?.who === "person" ? " by the person" : ""}`]
       : []),
     ...movesOf(before, seen),
-    ...(checked !== told && checked !== null && !isOver(item.state) && !(isPassing && told === null && hadPassed)
-      ? [`checks ${checked}`]
-      : []),
+    ...(tellChecks ? [finished ? "checks finished with failures" : `checks ${checked}`] : []),
     ...(seen.hasConflicts && !before.hasConflicts ? ["conflicts with the branch it goes into"] : []),
     ...(said.length > 0 ? [commentsInWords(said.length)] : []),
   ];
   if (happened.length === 0) {
     return { seen, glance, news: undefined };
   }
-  const failed = looked.kind === "pull" && checked === "failing" && checked !== told ? looked.item.checks : [];
+  const failed = looked.kind === "pull" && tellChecks && checked === "failing" ? looked.item.checks : [];
   return {
     seen,
     glance,

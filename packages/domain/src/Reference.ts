@@ -75,3 +75,28 @@ export function parseFragmentId(id: string): Fragment | undefined {
     decodeFragment({ threadId, position: Number(position), path, start: Number(start), end: Number(end) }),
   );
 }
+
+/** A whole message in a thread, or one of its texts without a character range. */
+export const MessagePlace = Schema.Struct({
+  threadId: ThreadId,
+  position: Schema.Int,
+  path: Schema.optionalKey(Schema.String),
+});
+export type MessagePlace = typeof MessagePlace.Type;
+
+const decodeMessagePlace = Schema.decodeUnknownOption(MessagePlace);
+const PLACE_ID = /^(?<threadId>[\w-]+)\/(?<position>\d+)(?<path>\/.+)?$/;
+
+/** Parses `<thread>/42` or `<thread>/42/text`, excluding full fragment IDs that carry a range. */
+export function parseMessagePlace(id: string): MessagePlace | undefined {
+  if (parseFragmentId(id) !== undefined) {
+    return undefined;
+  }
+  const { threadId, position, path } = PLACE_ID.exec(id)?.groups ?? {};
+  if (threadId === undefined || position === undefined) {
+    return undefined;
+  }
+  return Option.getOrUndefined(
+    decodeMessagePlace({ threadId, position: Number(position), ...(path === undefined ? {} : { path }) }),
+  );
+}

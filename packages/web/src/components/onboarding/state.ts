@@ -7,9 +7,9 @@ import * as Schema from "effect/Schema";
 import { createContext } from "react";
 import type { ReactNode } from "react";
 
+import { pluginServices } from "#/components/connections/service.ts";
 import { partKey } from "#/components/frame/page.ts";
 import { HARNESS_IDS, isPluginEnabled } from "#/components/onboarding/pluginsCatalog.ts";
-import { servicesFor } from "#/components/settings/connections/services.ts";
 import { hasPasskeys } from "#/connection/passkeys.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
 
@@ -90,8 +90,10 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       selector: '[data-onboarding-target="environments"]',
     },
   ];
+
+  const services = pluginServices(contributed);
   const hasForge = infos.some((one) => ["github", "gitlab", "atlassian"].includes(one.id) && isPluginEnabled(one));
-  if (hasForge && servicesFor("coding", contributed).length > 0) {
+  if (hasForge && services.some((service) => service.for === "coding")) {
     steps.push({
       id: "coding",
       label: "Coding",
@@ -101,7 +103,7 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       optional: true,
     });
   }
-  if (servicesFor("chats", contributed).length > 0) {
+  if (services.some((service) => service.for === "chats")) {
     steps.push({
       id: "chats",
       label: "Chats",

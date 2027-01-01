@@ -835,6 +835,32 @@ it("shows all of an answer that an engine told in several items, and copies it w
   expect(rows.at(-1)).toMatchObject({ answer: [{ text: "First." }, { text: "Then." }] });
 });
 
+it("ties identical answers to their own items across separate runs of work", () => {
+  const rows = rowsFor([
+    userAt(1),
+    itemAt(2, says("Yes.")),
+    userAt(3),
+    itemAt(4, says("", [bash("a")])),
+    resultAt(5, "a"),
+    itemAt(6, says("Yes.")),
+    userAt(7),
+    itemAt(8, says("", [bash("b")])),
+    resultAt(9, "b"),
+    itemAt(10, says("Yes.")),
+    itemAt(11, says("Yes.")),
+  ]);
+
+  expect(worked(rows)).toEqual(["a", "b"]);
+  const answers = rows.filter((row) => row.kind === "assistant");
+  expect(answers.map(({ answer }) => answer.map(({ item }) => item?.position))).toEqual([[2], [6], [], [10, 11]]);
+  expect(answers.map(({ id, isWithin, spent }) => [id, isWithin, spent?.first])).toEqual([
+    ["2:text", true, undefined],
+    ["6:text", true, undefined],
+    ["10:text", false, undefined],
+    ["11:text", false, 1],
+  ]);
+});
+
 it("shows the end of a turn whose beginning is not loaded, and keeps open what was opened there", () => {
   const items = [
     userAt(1, "go"),

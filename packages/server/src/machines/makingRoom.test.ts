@@ -113,8 +113,8 @@ it("goes by the free room of the sandboxes drive to wake one when sleeping ones 
     records: [one],
     sleeping: [sleeping(one, { bytes: 10 * GB })],
   });
-  expect(tight.archive).toBeUndefined();
-  expect(tight.room?.stuck?.why).toBe("nothing");
+  expect(tight?.going?.id).toBeUndefined();
+  expect(tight?.stuck?.why).toBe("nothing");
 
   // Very little on the asleep drive, plenty on the sandboxes drive to wake it.
   const roomy = nextForRoom({
@@ -127,7 +127,7 @@ it("goes by the free room of the sandboxes drive to wake one when sleeping ones 
     records: [one],
     sleeping: [sleeping(one, { bytes: 10 * GB })],
   });
-  expect(roomy.archive).toBe(one.id);
+  expect(roomy?.going?.id).toBe(one.id);
 });
 
 it("takes none that is awake, on its way, kept or needed soon", () => {
@@ -167,11 +167,11 @@ const server = (names: ReadonlyArray<string>, bytes = 2 * GB) => {
       records: all,
       sleeping: all.map((record) => sleeping(record, { bytes })),
     });
-    room = next.room ?? room;
-    if (next.archive !== undefined) {
-      change(next.archive, { wanted: "archived" });
+    room = next ?? room;
+    if (next?.going) {
+      change(next.going.id, { wanted: "archived" });
     }
-    return next.archive;
+    return next?.going?.id;
   };
   return {
     look,

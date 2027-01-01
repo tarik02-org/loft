@@ -24,6 +24,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Contexts } from "../src/context/Contexts.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { Handovers } from "../src/engines/Handovers.ts";
+import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
@@ -602,6 +603,62 @@ layer(
           ["Record", "record"],
         ]);
         expect(seen.part).toBe("record");
+      }),
+    ),
+  );
+
+  it.effect("writes a large handover record to workspace and keeps the recent tail and waking message inline", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, projectId } = yield* begin(SIMPLE, "Початок розмови про припливи в гавані");
+        // Multibyte Cyrillic pushes UTF-8 bytes well past the inline cap even when character count looks moderate.
+        const middle = `середина-історії-${"приплив-у-гавані-".repeat(250)}`;
+        for (let step = 1; step <= 4; step += 1) {
+          yield* ask(id, `крок-${step}: ${middle}`);
+        }
+        const tail = "останній-запис-маяка-42";
+        yield* ask(id, tail);
+        const firstUpTo = yield* lastPosition(id);
+        yield* change(id, OTHER);
+        const shown = yield* preview(id);
+        const firstFile = `/workspace/handoff/${id}-${firstUpTo}.md`;
+        // Preview predicts the abridged record without writing any workspace file.
+        expect(shown?.options.find((option) => option.id === "record")).toMatchObject({
+          details: { isWhole: false },
+        });
+        expect(yield* Effect.isFailure((yield* WorkspaceFiles).read(projectId, firstFile))).toBe(true);
+
+        const waking = "перевір-рівень-води-зараз";
+        const answer = yield* ask(id, waking);
+        const inline = yield* beginning(id);
+        const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
+
+        expect(new TextEncoder().encode(inline).length).toBeLessThanOrEqual(24 * 1024);
+        expect(inline).toMatch(/^<record>.*<\/record>$/s);
+        expect(inline).toContain(firstFile);
+        expect(inline).toContain(tail);
+        expect(answer).toContain(waking);
+        expect(saved).toContain("Початок розмови про припливи в гавані");
+        expect(saved).toContain("крок-1:");
+        expect(saved).toContain("крок-4:");
+        expect(saved).toContain(tail);
+
+        // A later handover writes to its own position-scoped path instead of overwriting the earlier file.
+        const secondTail = "другий-хвіст-гавані-99";
+        yield* ask(id, secondTail);
+        const secondUpTo = yield* lastPosition(id);
+        yield* change(id, {
+          model: ModelId.make("demo/echo"),
+          engine: EngineId.make("pi"),
+          handover: { way: "record" },
+        });
+        yield* ask(id, "пішли далі");
+        const secondFile = `/workspace/handoff/${id}-${secondUpTo}.md`;
+        expect(secondFile).not.toBe(firstFile);
+        const savedFirstStill = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
+        const savedSecond = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, secondFile));
+        expect(savedFirstStill).not.toContain(secondTail);
+        expect(savedSecond).toContain(secondTail);
       }),
     ),
   );

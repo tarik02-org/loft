@@ -24,6 +24,7 @@ import { makeRoomTold } from "../src/notifications/RoomToldLive.ts";
 
 const KVM = ProviderId.make("microsandbox:1");
 const ROOM: MakingRoom = {
+  _tag: "Archiving",
   provider: KVM,
   since: 0,
   until: null,
@@ -72,7 +73,14 @@ const place = Effect.fnUntraced(function* (settings: Settings = {}) {
       }),
     becomes: (more: Partial<MakingRoom>) =>
       store
-        .changeRoom(KVM, (now = ROOM) => ({ ...now, ...more }))
+        .changeRoom(KVM, (now = ROOM) => {
+          const { until, stuck, archived, toldAt } = { ...now, ...more };
+          const room = { ...ROOM, archived, toldAt };
+          if (until !== null) {
+            return { ...room, _tag: "Idle", until };
+          }
+          return stuck === null ? room : { ...room, _tag: "Stuck", stuck, going: null };
+        })
         .pipe(
           Effect.andThen(PubSub.publish(news, ["environmentProviders"])),
           // One after another: what is woken by one is through before the next.
@@ -95,7 +103,7 @@ it.effect("tells a person once that Loft can make no more room, and not that it 
     yield* becomes({ stuck: { why: "vain", detail: null, at: 1, again: 1 } });
     expect(told).toHaveLength(1);
     // Another time.
-    yield* becomes({ ...ROOM, ...STUCK });
+    yield* becomes({ ...STUCK, toldAt: null });
     expect(told).toHaveLength(2);
   }).pipe(Effect.scoped),
 );

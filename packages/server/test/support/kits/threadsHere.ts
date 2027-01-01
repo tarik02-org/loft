@@ -106,8 +106,12 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
-      refusalOf: (_call, { target }) =>
-        Effect.sync(() => (forbidden.has(ProjectId.make(target)) ? "This is not allowed." : undefined)),
+      evaluate: (_call, subject) =>
+        Effect.sync(() =>
+          subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))
+            ? { word: "never", refusal: "This is not allowed." }
+            : { word: "allow", refusal: undefined },
+        ),
     }),
     Layer.mock(Ceilings, { of: () => Effect.undefined }),
     Layer.mock(Engines, { models: Effect.succeed([]), list: Effect.succeed([]) }),
@@ -184,7 +188,11 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       settledThread: () => Effect.void,
       followTitle: () => Effect.void,
       comeBack: (id) =>
-        Effect.map(Effect.orDie(store.get(id)), (thread) => void (thread && settled.delete(thread.projectId))),
+        Effect.map(Effect.orDie(store.get(id)), (thread) => {
+          if (thread) {
+            settled.delete(thread.projectId);
+          }
+        }),
       touch: (id) => Effect.sync(() => void settled.delete(id)),
       reopen: (id) => Effect.sync(() => void settled.delete(id)),
     }),
@@ -355,8 +363,13 @@ export const makeThreadsHere = Effect.gen(function* () {
     happenings: Context.get(memory, HappeningStore),
     /** Has a script of its agent run, or not any more. */
     runs: (id: Thread.ThreadId, script: CallId, isSo = true) =>
-      Effect.sync(
-        () => void (isSo ? rows.scripts.add(scriptName(id, script)) : rows.scripts.delete(scriptName(id, script))),
-      ),
+      Effect.sync(() => {
+        const name = scriptName(id, script);
+        if (isSo) {
+          rows.scripts.add(name);
+        } else {
+          rows.scripts.delete(name);
+        }
+      }),
   };
 });

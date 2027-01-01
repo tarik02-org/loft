@@ -19,6 +19,8 @@ struct InMemory {
     /// What does not go, or after which this program is cut off.
     broken: Mutex<Option<&'static str>>,
     done: Mutex<Vec<String>>,
+    /// Guest files written via `write_file`: `(machine, path, content)`.
+    written: Mutex<Vec<(String, String, Vec<u8>)>>,
     /// Of the one that was changed last.
     memory: Mutex<u32>,
     /// Whether it is as on Windows.
@@ -72,6 +74,10 @@ impl Library for InMemory {
     }
     async fn resize(&self, name: &str, change: Change, most: Option<Most>) -> Result<u32> {
         let how = if most.is_some() { "restart" } else { "resize" };
+        if how == "restart" && *self.broken.lock().unwrap() == Some("restart_down") {
+            self.become_(name, Status::Down);
+            return Err(unavailable("restart_down"));
+        }
         self.step(how, name).await?;
         let mut memory = self.memory.lock().unwrap();
         *memory = change.memory.unwrap_or(*memory);
@@ -112,6 +118,21 @@ impl Library for InMemory {
     async fn destroy(&self, name: &str) -> Result<()> {
         self.step("destroy", name).await?;
         self.machines.lock().unwrap().remove(name);
+        Ok(())
+    }
+    async fn write_file(&self, name: &str, path: &str, content: &[u8]) -> Result<()> {
+        assert_eq!(
+            self.machines.lock().unwrap().get(name).copied(),
+            Some(Status::Running),
+            "write_file called on non-running machine {name}"
+        );
+        self.written
+            .lock()
+            .unwrap()
+            .push((name.into(), path.into(), content.to_vec()));
+        if *self.broken.lock().unwrap() == Some("write_file") {
+            return Err(unavailable("write_file"));
+        }
         Ok(())
     }
 }
@@ -552,4 +573,150 @@ async fn stops_all_before_the_computer_ends_and_begins_none_until_it_is_known_th
     assert_eq!(machines.wake(&id()).await.unwrap_err().reason, Reason::Unavailable);
     machines.end(false).await;
     machines.wake(&id()).await.unwrap();
+}
+
+fn written(machines: &Machines<InMemory>) -> Vec<(String, String, Vec<u8>)> {
+    std::mem::take(&mut *machines.library.written.lock().unwrap())
+}
+
+#[tokio::test]
+async fn enables_memory_overcommit_when_a_machine_boots_wakes_or_restarts() {
+    let overcommit = || {
+        vec![(
+            "loft-one".into(),
+            "/proc/sys/vm/overcommit_memory".into(),
+            b"1\n".to_vec(),
+        )]
+    };
+
+    let (machines, _folder) = with_one().await;
+    assert_eq!(written(&machines), overcommit());
+
+    // Live resize keeps the guest kernel running, so no rewrite is needed.
+    assert_eq!(
+        machines.resize(&id(), memory(4096), May::Live).await.unwrap(),
+        Cost::Live
+    );
+    assert!(written(&machines).is_empty());
+
+    // Restarting to resize boots a fresh guest kernel and enables overcommit again.
+    assert_eq!(
+        machines.resize(&id(), memory(256), May::Restart).await.unwrap(),
+        Cost::Restart
+    );
+    assert_eq!(written(&machines), overcommit());
+
+    // Waking from an asleep archive enables overcommit (covers checkpoints from before this change).
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    machines.wake(&id()).await.unwrap();
+    assert_eq!(written(&machines), overcommit());
+
+    // Resizing a stopped machine must not write into it; waking it from disk enables overcommit.
+    machines.library.break_at(Some("save"));
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Disk);
+    machines.library.break_at(None);
+    assert_eq!(
+        machines.resize(&id(), memory(1024), May::Restart).await.unwrap(),
+        Cost::Live
+    );
+    assert!(written(&machines).is_empty());
+    machines.wake(&id()).await.unwrap();
+    assert_eq!(written(&machines), overcommit());
+
+    // Waking with a due restart resize writes overcommit once on the restarted guest.
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    assert_eq!(
+        machines.resize(&id(), memory(512), May::Restart).await.unwrap(),
+        Cost::Restart
+    );
+    machines.wake(&id()).await.unwrap();
+    assert_eq!(written(&machines), overcommit());
+}
+
+#[tokio::test]
+async fn starts_and_wakes_even_if_memory_overcommit_cannot_be_written() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = InMemory::default();
+    library.break_at(Some("write_file"));
+    let machines = Machines::new(library, folder.path().into(), None).await.unwrap();
+
+    machines.create(&new("one", 1, 512)).await.unwrap();
+    assert_eq!(state(&machines.list().await.unwrap()), Some(MachineState::Awake));
+
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    machines.wake(&id()).await.unwrap();
+    assert_eq!(state(&machines.list().await.unwrap()), Some(MachineState::Awake));
+
+    assert_eq!(
+        machines.resize(&id(), memory(256), May::Restart).await.unwrap(),
+        Cost::Restart
+    );
+    assert_eq!(state(&machines.list().await.unwrap()), Some(MachineState::Awake));
+    assert_eq!(written(&machines).len(), 3);
+}
+
+#[tokio::test]
+async fn handles_failed_restart_resize_by_resulting_guest_state() {
+    let overcommit = || {
+        vec![(
+            "loft-one".into(),
+            "/proc/sys/vm/overcommit_memory".into(),
+            b"1\n".to_vec(),
+        )]
+    };
+
+    let (machines, _folder) = with_one().await;
+    written(&machines);
+
+    // Direct restart resize fails after microsandbox rolls back and boots the previous config: still configures the fresh guest once.
+    machines.library.break_at(Some("restart"));
+    assert_eq!(
+        machines
+            .resize(&id(), memory(256), May::Restart)
+            .await
+            .unwrap_err()
+            .reason,
+        Reason::Unavailable
+    );
+    assert_eq!(written(&machines), overcommit());
+
+    // Direct restart resize fails and leaves the guest stopped: never calls write_file (which would boot it).
+    machines.library.break_at(Some("restart_down"));
+    assert_eq!(
+        machines
+            .resize(&id(), memory(256), May::Restart)
+            .await
+            .unwrap_err()
+            .reason,
+        Reason::Unavailable
+    );
+    assert!(written(&machines).is_empty());
+
+    // Wake it back up, then queue a restart resize while asleep.
+    machines.library.break_at(None);
+    machines.wake(&id()).await.unwrap();
+    written(&machines);
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    assert_eq!(
+        machines.resize(&id(), memory(256), May::Restart).await.unwrap(),
+        Cost::Restart
+    );
+
+    // Deferred restart on wake fails and leaves the guest stopped: wake must not call write_file.
+    machines.library.break_at(Some("restart_down"));
+    machines.wake(&id()).await.unwrap();
+    assert!(written(&machines).is_empty());
+
+    // Deferred restart on wake fails while guest stays running (rollback): configured once, not twice.
+    machines.library.break_at(None);
+    machines.wake(&id()).await.unwrap();
+    written(&machines);
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    assert_eq!(
+        machines.resize(&id(), memory(128), May::Restart).await.unwrap(),
+        Cost::Restart
+    );
+    machines.library.break_at(Some("restart"));
+    machines.wake(&id()).await.unwrap();
+    assert_eq!(written(&machines), overcommit());
 }

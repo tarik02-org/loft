@@ -3,7 +3,6 @@ import type { NotFound, Rejected } from "@loft/domain/error";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Order from "effect/Order";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
@@ -12,20 +11,14 @@ import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvide
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord, Queued } from "../environments/MachineStore.ts";
-import { isSettled } from "./machineWork.ts";
+import { phase } from "./machinePhase.ts";
 
 /** One that sleeps is started to be archived, and a server has only room for a few more that are awake. */
 const AT_ONCE = 3;
 /** Another server may have been asked. */
 const LOOK_AGAIN = Duration.minutes(1);
 
-interface Waiting {
-  readonly id: EnvironmentId;
-  readonly queued: Queued;
-}
-const byTurn = Order.mapInput(Order.Number, ({ queued }: Waiting) => queued.at);
-
-const waits = (queued: Queued | null): queued is Queued => queued !== null && queued.refused === null;
+const waits = (queued: Queued | null): queued is Queued => queued?.refused === null;
 
 /** Whether this still waits, and nobody has stopped it, or came to the machine meanwhile. */
 export type StillWaits = (now: Pick<MachineRecord, "queued">) => boolean;
@@ -37,7 +30,7 @@ export type StillWaits = (now: Pick<MachineRecord, "queued">) => boolean;
 export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
   /** Changes a machine only if it still waits, in the same change that takes it out of the queue. */
   begin: (id: EnvironmentId, queued: Queued, stillWaits: StillWaits) => Effect.Effect<void, NotFound | Rejected>,
-  paceOf: (provider: EnvironmentProvider) => "free" | "one" | "wait" = () => "free",
+  paceOf: (provider: EnvironmentProvider) => "free" | "one" | "wait",
 ) {
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
@@ -52,33 +45,26 @@ export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
     );
     const alive = yield* records.alive;
     const archiving = new Set(
-      alive.flatMap(({ id, state, wanted, problem, spec }) =>
-        taken.has(id) || (wanted === "archived" && state !== "archived" && problem === null) ? [spec.provider] : [],
-      ),
+      alive.flatMap((record) => (taken.has(record.id) || phase(record).archiving ? [record.spec.provider] : [])),
     );
-    const [first] = alive
-      .flatMap(({ id, state, queued, spec }) => {
-        if (!waits(queued) || taken.has(id)) {
-          return [];
+    let first: { id: EnvironmentId; queued: Queued } | undefined;
+    for (const { id, state, queued, spec } of alive) {
+      if (!waits(queued) || taken.has(id) || (first && queued.at >= first.queued.at)) {
+        continue;
+      }
+      // Only deletion can be requested while the provider is away.
+      const provider = byId.get(spec.provider);
+      if (!provider && queued.to !== "deleted") {
+        continue;
+      }
+      if (provider && state === "cold" && (queued.to === "archived" || queued.to === "renewed")) {
+        const pace = paceOf(provider);
+        if (pace === "wait" || (pace === "one" && archiving.has(spec.provider))) {
+          continue;
         }
-        // One can be deleted without what made it, and all else waits until that is back.
-        if (queued.to === "deleted") {
-          return [{ id, queued }];
-        }
-        const provider = byId.get(spec.provider);
-        if (provider === undefined) {
-          return [];
-        }
-        // On a server that is short on room, sleeping ones wait for `roomKeeper`, or go one at a time when it is stuck.
-        if (state === "cold" && (queued.to === "archived" || queued.to === "renewed")) {
-          const pace = paceOf(provider);
-          if (pace === "wait" || (pace === "one" && archiving.has(spec.provider))) {
-            return [];
-          }
-        }
-        return [{ id, queued }];
-      })
-      .toSorted(byTurn);
+      }
+      first = { id, queued };
+    }
     if (first !== undefined) {
       taken.add(first.id);
     }
@@ -91,7 +77,7 @@ export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
     const there = (yield* providers.all).find((one) => one.id === provider);
     if (there !== undefined) {
       yield* Effect.raceFirst(
-        records.until(id, (record) => record === undefined || record.problem !== null || isSettled(record)),
+        records.until(id, (record) => record === undefined || record.problem !== null || phase(record).settled),
         providers.gone(there),
       );
     }
@@ -131,8 +117,5 @@ export const makeMachineQueue = Effect.fn("makeMachineQueue")(function* (
     Effect.forkScoped,
   );
 
-  return {
-    /** Has it look now. */
-    stir,
-  };
+  return { stir };
 });

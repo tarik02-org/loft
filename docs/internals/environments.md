@@ -62,6 +62,8 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 - **An archive is read back and compared** before the machine is deleted.
 - **A machine nobody knows** is left alone. It may belong to another Loft on a copy of the database.
 
+`machineKeeper.ts` schedules machine changes, provider comparisons and disk checks on one clock. Checks due together share a first read, not a lock: a slow provider must not delay a wake. `machinePhase.ts` reads the row for each decision. Changes that could put a machine to sleep or archive it check the row again under lock.
+
 **Who is refused one is told later.** An agent that can't have a sandbox, as its server is away or too many are awake, gets the reason and a row in `machine_waits`. `MachineTurnsLive.ts` tells it once it can, by the same way as events, so nobody polls or sets a timer.
 
 - **The first one refused comes first.** Its place is kept for five minutes. Until then, `checkLimit` refuses other agents, but never a person.
@@ -96,7 +98,7 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 - **One that fails sleeps on.** It isn't tried again and again as others are, as each try takes that much room.
 - **Who may need one** is asked of `AtWork`. Machines know nothing of threads, so `threads/AtWorkLive.ts` says it.
 
-What was done is in `making_room`, a row for each provider. `RoomToldLive.ts` notifies once each time, and says for how long that holds: browsers close a notification that isn't in `notifications.told`.
+What was done is in `making_room`, a row for each provider. `MakingRoom` reads it as `Idle` (finished), `Archiving` (including the wait for space to show up) or `Stuck` (nothing safe to try now). `RoomToldLive.ts` notifies once each time, and says for how long that holds: browsers close a notification that isn't in `notifications.told`.
 
 The folders could be read without waking a sandbox, but that isn't just unpacking a file. Its disk is a chain of layers with an ext4 on them, whose journal may have to be replayed. It has only what differs from the image, so both have to be put together as OverlayFS does. And what programs had written but the kernel hadn't is only in the memory.
 
@@ -113,6 +115,7 @@ The program in `crates/microsandbox` runs sandboxes on a person's server with [m
 - **Sandboxes continue** while the program or Loft restarts. Without a connection, they are stopped after a while and keep their disks.
 - **What the systems do differently** is in `src/system`: checks, the service, files of others. In the place of KVM and systemd, a Mac has Apple's hypervisor and launchd, and Windows the Hypervisor Platform and a task at sign-in. Only `msb` needs Apple's entitlement for the hypervisor, and comes signed with it. So this program is built on Linux, as Loft Link is.
 - **At a Mac or a PC with Windows sits a person**, so all machines that are awake share a part of the computer. The program counts, since only it knows what is awake. Loft tells it what the person has set each time it connects.
+- **Guests allow memory overcommit** (`/proc/sys/vm/overcommit_memory` = `1`), written via microsandbox's guest agent when a machine starts, wakes, or restarts. Sandboxes have no swap, so Linux's default heuristic (`0`) otherwise rejects virtual-only RW arena reservations (WASM, V8, `oxc_allocator`) on 4 GB guests with `ENOMEM`.
 - **Two faults of microsandbox on Windows** have a way around. At about every third start, the guest doesn't trust the processor's clock and takes one that stands still when idle. `tsc=reliable` prevents that, and the program checks each new machine's clock, in case a later version ignores it. Growing the disk of a running machine breaks it, so there it costs a restart.
 - **Before Windows ends the session**, it asks each window. The program has a hidden one, and stops the machines when it's asked.
 - **Before macOS ends the session**, it sends each process a signal. The program stops the machines when it gets one, unless another process holds the lock on the file `replacing`: then a newer version takes its place, and the machines go on. If a machine gets the signal first, it ends at once, and what its system hasn't written to the disk yet is lost.
@@ -136,7 +139,7 @@ It signs in and renews its key like [Loft Link](loft-link.md#how-it-calls).
 
 The program on a person's computer opens a WebSocket to Loft, and Loft starts `loft ssh serve` in the environment, over the daemon's plain pipes. So nothing listens on a port, and no key is needed: Loft already knows who it is. The program is copied there once for each version (`BroughtProgram`), and unused ones are removed after a week.
 
-In a sandbox it also listens on the sockets by which commands [sign with keys](credentials.md#the-way-to-the-socket) that stay on the server. Loft itself is connected to it then.
+In a sandbox it stays beside `pi-env` in `~/.local/share/loft`, so clearing caches leaves both programs in place. It also listens on the sockets by which commands [sign with keys](credentials.md#the-way-to-the-socket) that stay on the server. Loft itself is connected to it then.
 
 ## How they are doing
 

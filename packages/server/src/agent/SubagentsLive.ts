@@ -52,12 +52,16 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const connected = yield* ThreadServerStore;
   const holdsOf = yield* makeHolds;
 
-  /** Stops it without a word to the parent. */
-  const stopQuietly = Effect.fnUntraced(function* (parent: Thread.ThreadId, id: Thread.ThreadId) {
-    // The answer to the last task the parent gave, which it gets once however often the subagent runs.
-    const task = yield* ask(inbox.lastTask(id));
+  /** Stops it without a word to the agent that asked. */
+  const stopQuietly = Effect.fnUntraced(function* (asker: Thread.ThreadId, id: Thread.ThreadId, isMine: boolean) {
+    for (const question of yield* ask(inbox.questions(id))) {
+      if (question.askedBy === asker) {
+        yield* ask(inbox.settle(question.id));
+      }
+    }
+    const task = isMine ? yield* ask(inbox.lastTask(id)) : undefined;
     if (task !== undefined) {
-      yield* ask(inbox.withhold(parent, reportKey(task)));
+      yield* ask(inbox.withhold(asker, reportKey(task)));
     }
     yield* stop(id);
   });
@@ -158,9 +162,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   });
   const answerQuestion = Effect.fnUntraced(function* (
     question: Pick<Question, "id" | "askedBy">,
-    report: Pick<Reported, "handed" | "state" | "text" | "threadId" | "title">,
+    report: Reported,
+    parent?: Thread.ThreadId,
   ) {
-    yield* answer(question.askedBy, question.id, { ...report, isThread: true });
+    yield* answer(question.askedBy, question.id, parent === question.askedBy ? report : { ...report, isThread: true });
     yield* ask(inbox.settle(question.id));
   });
 
@@ -203,7 +208,9 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
         }
       } else {
         // The same answer twice would only make it wonder.
-        yield* told.has(askedBy) ? ask(inbox.settle(messageId)) : answerQuestion({ id: messageId, askedBy }, report);
+        yield* told.has(askedBy)
+          ? ask(inbox.settle(messageId))
+          : answerQuestion({ id: messageId, askedBy }, report, parent?.threadId);
       }
     }
   });
@@ -266,7 +273,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     const children = yield* ask(threadStore.children(parentId));
     yield* Effect.forEach(
       children.filter((child) => child.state === "running" || going.hasSome(child.id)),
-      (child) => stopQuietly(parentId, child.id),
+      (child) => stopQuietly(parentId, child.id, true),
       { concurrency: "unbounded", discard: true },
     );
   });
@@ -303,21 +310,18 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       yield* answerAll(thread, yield* ask(inbox.unanswered(thread.id)), report);
     }),
     giveUp: Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
-      for (const { id, title } of yield* ask(threadStore.some(ids))) {
+      for (const { id, title, parent } of yield* ask(threadStore.some(ids))) {
         for (const question of yield* ask(inbox.questions(id))) {
           if (!ids.includes(question.askedBy)) {
             const text = "It was deleted before it answered.";
-            yield* answerQuestion(question, { threadId: id, title, state: "stopped", text });
+            yield* answerQuestion(question, { threadId: id, title, state: "stopped", text }, parent?.threadId);
           }
         }
       }
     }),
     stopFor: Effect.fn("subagents.stopFor")(function* (asker, { id, parent, startedBy }) {
-      for (const question of (yield* ask(inbox.questions(id))).filter(({ askedBy }) => askedBy === asker)) {
-        yield* ask(inbox.settle(question.id));
-      }
       const isMine = parent?.threadId === asker || startedBy?.threadId === asker;
-      yield* Effect.all([isMine ? stopQuietly(asker, id) : stop(id), stopAll(id)], { concurrency: 2, discard: true });
+      yield* Effect.all([stopQuietly(asker, id, isMine), stopAll(id)], { concurrency: 2, discard: true });
     }),
     stopAll,
   });

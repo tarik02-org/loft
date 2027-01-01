@@ -20,7 +20,8 @@ const stored = (message: MessageItem) => decode(storableJson(encode(message)));
 const isAmong = (ids: ReadonlyArray<string>) => (row: StoredInboxMessage) => ids.includes(row.id);
 const isReport = (message: MessageItem | null): message is ReportItem => message?._tag === "Report";
 const fromOf = (message: MessageItem | null) => (message?._tag === "User" ? message.from : undefined);
-const byOf = (message: MessageItem | null) => (message?._tag === "User" ? message.by : undefined);
+const byOf = (message: MessageItem | null) =>
+  message?._tag === "User" || message?._tag === "Restart" ? message.by : undefined;
 /** What the agent that a thread works for wrote, and no other one. */
 const isTask = ({ message }: StoredInboxMessage) => fromOf(message) === "agent" && byOf(message) === undefined;
 const askerOf = ({ parent, startedBy }: StoredThread) =>
@@ -230,7 +231,10 @@ export const ThreadInboxTest = Layer.unwrap(
           const last = ofThread(id).findLast((row) => {
             const by = byOf(row.message);
             return (
-              (by?.threadId === asker && by.isAwaited && fromOf(row.message) === "agent") || (isTasked && isTask(row))
+              (by?.threadId === asker &&
+                by.isAwaited &&
+                (row.message?._tag === "Restart" || fromOf(row.message) === "agent")) ||
+              (isTasked && isTask(row))
             );
           });
           if (last === undefined) {

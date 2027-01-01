@@ -13,7 +13,8 @@ import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
-import { ARRIVED } from "./machineSteps.ts";
+import type { Snapshot } from "./machineKeeper.ts";
+import { ARRIVED, phase } from "./machinePhase.ts";
 import type { MachineSteps } from "./machineSteps.ts";
 import type { MachineWork } from "./machineWork.ts";
 
@@ -64,16 +65,11 @@ const makeStrangers = Effect.gen(function* () {
 });
 
 /** Compares what is known of machines with what their providers have, and keeps how each of those has answered. */
-export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* ({
-  steps,
-  work,
-  stir,
-}: {
-  readonly steps: MachineSteps;
-  readonly work: MachineWork;
-  /** Has machines looked at again. */
-  readonly stir: Effect.Effect<unknown>;
-}) {
+export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* (
+  steps: MachineSteps,
+  work: MachineWork,
+  stir: Effect.Effect<unknown>,
+) {
   const records = yield* MachineRecords;
   const connections = yield* EnvironmentConnections;
   const providers = yield* EnvironmentProviders;
@@ -83,8 +79,7 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   const taken = new Map<EnvironmentId, number>();
 
   /** Compares what is known of a provider's machines with what it has. */
-  const compare = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
-    const before = (yield* records.alive).filter(({ spec }) => spec.provider === provider.id);
+  const compare = Effect.fnUntraced(function* (provider: EnvironmentProvider, before: ReadonlyArray<MachineRecord>) {
     const seen = yield* provider.list;
     const byLabel = new Map<EnvironmentId, SeenMachine>(seen.map((one) => [one.label, one]));
     for (const { id } of before) {
@@ -102,7 +97,7 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
         continue;
       }
       const there = byLabel.get(id)?.state;
-      if ((record.state === "hot" || record.state === "cold") && there === undefined) {
+      if (phase(record).canStart && there === undefined) {
         yield* steps.lose(record);
       } else if (record.state === "hot" && there === "cold") {
         yield* connections.forget(id);
@@ -117,7 +112,8 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
     yield* seeStrangers(provider, seen);
   });
 
-  const compared = new Map<ProviderId, number>();
+  // An older snapshot can finish after a replacement with the same ID has arrived.
+  const compared = new WeakMap<EnvironmentProvider, number>();
   /** How each that was asked has answered, since it is so. */
   const standings = new Map<ProviderId, ProviderStanding>();
   const answered = (id: ProviderId, problem: string | null) =>
@@ -130,17 +126,18 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
       return changes.tell("environmentProviders");
     });
   /** Providers without a machine that is awake are asked now and then only, as that may cost a connection. */
-  const compareAll = Effect.fnUntraced(function* (isEach: boolean) {
+  const compareAll = Effect.fnUntraced(function* ({ all, alive }: Snapshot, isEach = false) {
     const now = yield* Clock.currentTimeMillis;
-    const awake = new Set((yield* records.alive).filter(isAwake).map(({ spec }) => spec.provider));
-    const due = (yield* providers.all).filter(
-      ({ id }) => isEach || awake.has(id) || now - (compared.get(id) ?? 0) >= STRANGERS_STAY_MS / 2,
+    const own = Map.groupBy(yield* alive, (one) => one.spec.provider);
+    const due = all.filter(
+      (provider) =>
+        isEach || own.get(provider.id)?.some(isAwake) || now - (compared.get(provider) ?? 0) >= STRANGERS_STAY_MS / 2,
     );
     yield* Effect.forEach(
       due,
       (provider) => {
-        compared.set(provider.id, now);
-        return compare(provider).pipe(
+        compared.set(provider, now);
+        return compare(provider, own.get(provider.id) ?? []).pipe(
           Effect.andThen(answered(provider.id, null)),
           Effect.catchTag("ProviderError", (error) =>
             Effect.andThen(
@@ -162,9 +159,9 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   return {
     compareAll,
     /** It came anew, and what it said before says nothing of it. */
-    forget: (id: ProviderId): void => {
-      compared.delete(id);
-      standings.delete(id);
+    forget: (provider: EnvironmentProvider): void => {
+      compared.delete(provider);
+      standings.delete(provider.id);
     },
     takenBy: (id: EnvironmentId) => taken.get(id),
     standingOf: (id: ProviderId) => standings.get(id) ?? NOT_ASKED,

@@ -152,7 +152,10 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
             return { name: variable, ref, value, code: now?.code };
           }
           // What it is for is known only as the command runs, and is asked then.
-          yield* access.checkKey(threadId, ref);
+          const { refusal } = yield* access.evaluate({ threadId, callId }, { _tag: "KeyPolicy", ref });
+          if (refusal !== undefined) {
+            return yield* Tool.refused(refusal);
+          }
           return { name: variable, ref, value: yield* whenOpen({ threadId, callId }, ref, places.current(ref)) };
         }),
       );
