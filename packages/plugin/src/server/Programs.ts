@@ -10,6 +10,8 @@ import {
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Socket from "effect/socket/Socket";
@@ -141,3 +143,36 @@ export const remoteStream = <A, E, R>(operation: string, stream: Stream.Stream<A
       });
     }),
   ).pipe(Stream.tapError((error) => (isRunnerFailure(error) ? report(operation, error) : Effect.void)));
+
+/** One outstanding request per direction. Asking for the next frame acknowledges the preceding one. */
+export const makeSequence = Effect.fnUntraced(function* <A, E>(lost: E) {
+  const scope = yield* Effect.scope;
+  const lock = yield* Semaphore.make(1);
+  let last: Fiber.Fiber<A, E> | undefined;
+  let next = 0;
+
+  return Effect.fnUntraced(
+    function* (sequence: number, run: Effect.Effect<A, E>) {
+      if (last !== undefined && sequence === next - 1) {
+        return yield* Fiber.join(last);
+      }
+      if (sequence !== next) {
+        return yield* Effect.fail(lost);
+      }
+      if (last !== undefined) {
+        yield* Fiber.await(last);
+      }
+
+      // Losing the RPC must not cancel an accepted write or forget which result to send again.
+      const accepted = yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          last = yield* Effect.forkIn(run, scope);
+          next++;
+          return last;
+        }),
+      );
+      return yield* Fiber.join(accepted);
+    },
+    Semaphore.withPermits(lock, 1),
+  );
+});
