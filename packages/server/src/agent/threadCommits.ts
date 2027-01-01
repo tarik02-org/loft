@@ -1,5 +1,6 @@
 import type { CallId } from "@loft/domain/CallId";
 import { NOT_SIGNED } from "@loft/domain/CommitSettings";
+import { COMMIT } from "@loft/domain/KeyUse";
 import type { CommitSettings } from "@loft/domain/CommitSettings";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -36,7 +37,9 @@ export const makeThreadCommits = Effect.fnUntraced(function* ({
             (one) => one.ref === key && (one.kind === "ssh" || one.kind === "gpg") && isHad(one),
           );
     const decided =
-      credential === undefined ? "never" : yield* access.commitsWith({ threadId, callId }, credential.ref);
+      credential === undefined
+        ? "never"
+        : (yield* access.evaluate({ threadId, callId }, { _tag: "Key", ref: credential.ref, use: COMMIT })).word;
     const value =
       credential === undefined || decided === "never"
         ? undefined

@@ -1,6 +1,8 @@
 import { CallId } from "@loft/domain/CallId";
 import { withCitations } from "@loft/domain/Mention";
 import { threadOf } from "@loft/domain/testing/threads";
+import { RequestId } from "@loft/domain/Request";
+import type { Request } from "@loft/domain/Request";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ItemContent, UserItem } from "@loft/domain/Thread";
 import type { Step } from "@loft/plugin/server/Approvers";
@@ -68,12 +70,30 @@ interface World {
   readonly begunBy?: string;
   /** What the agent says that it goes by: the name of the thread, and the position there. */
   readonly named?: ReadonlyArray<readonly [thread: string, position: number]>;
+  /** Cards returned by `requests.ofThread(threadId)` (may include subagent cards). */
+  readonly cards?: Readonly<Record<string, ReadonlyArray<Request>>>;
+  /** Counts per-thread fetches for assertions. */
+  readonly counts?: { readonly exchanges: Map<ThreadId, number>; readonly ofThread: Map<ThreadId, number> };
 }
 const isOfAgent = ({ content }: Said) =>
   content._tag === "User" && content.from !== undefined && content.isPersons !== true;
+const isPersonSide = ({ content }: Said) =>
+  content._tag === "ToolResult" ||
+  content._tag === "Outcome" ||
+  (content._tag === "User" && !isOfAgent({ at: 0, content }));
 
 /** What the approver hears of the thread `works`. */
-const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [], begunBy, named = [] }: World) => {
+const back = ({
+  threads,
+  origins = {},
+  declined = {},
+  allowed = {},
+  ofOthers = [],
+  begunBy,
+  named = [],
+  cards = {},
+  counts,
+}: World) => {
   const all = new Map(Object.entries(threads).map(([name, said]) => [idOf(name), said]));
   const callIn = (id: ThreadId, callId: string) =>
     (all.get(id) ?? []).findIndex(
@@ -92,10 +112,13 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
   const around = Layer.mergeAll(
     Layer.mock(History, {
       exchanges: (id, { most, isOfAgents = false, after = -1, before = Infinity, since = 0 }) =>
-        Effect.succeed(
-          (all.get(id) ?? [])
+        Effect.sync(() => {
+          if (!isOfAgents && counts !== undefined) {
+            counts.exchanges.set(id, (counts.exchanges.get(id) ?? 0) + 1);
+          }
+          return (all.get(id) ?? [])
             .map((one, position) => Object.assign({ position }, one))
-            .filter((one) => one.content._tag === "User" && isOfAgent(one) === isOfAgents)
+            .filter((one) => (isOfAgents ? isOfAgent(one) : isPersonSide(one)))
             .filter(({ at, position }) => position > after && position < before && at >= since)
             .slice(-most)
             .map(({ at, content, position, key = null, after: words, isAfterOthers = false }) => ({
@@ -113,8 +136,8 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
                         content: { _tag: "Assistant" as const, text: words, thinking: "", toolCalls: [], error: null },
                       },
                     ],
-            })),
-        ),
+            }));
+        }),
       itemsAround: (id, position, reach) =>
         Effect.succeed(
           (all.get(id) ?? [])
@@ -138,7 +161,13 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
       of: ({ callId = "" }) => Effect.succeed(ofOthers.includes(callId) ? ({} as never) : undefined),
     }),
     Layer.mock(Requests, {
-      ofThread: () => Effect.succeed([]),
+      ofThread: (id) =>
+        Effect.sync(() => {
+          if (counts !== undefined) {
+            counts.ofThread.set(id, (counts.ofThread.get(id) ?? 0) + 1);
+          }
+          return Object.entries(cards).flatMap(([name, those]) => (idOf(name) === id ? those : []));
+        }),
       declined: (id) =>
         Effect.succeed(Object.entries(declined).flatMap(([name, those]) => (idOf(name) === id ? those : []))),
       allowedOnce: (ids, since, most) =>
@@ -579,5 +608,46 @@ it.effect("follows a quotation to where it was said, and hears what the person s
     // Of what was said elsewhere, where and when that was.
     expect(found?.steps[0]).toMatchObject({ elsewhere: { thread: `Title ${idOf("3")}`, at: 1 } });
     expect(found?.steps[2]).not.toHaveProperty("elsewhere");
+  }),
+);
+
+it.effect("loads each thread's history and cards once across passes, ignoring subagent cards", () =>
+  Effect.gen(function* () {
+    const answered = (at: number, callId: string): Said => ({
+      at,
+      content: { _tag: "ToolResult", callId: CallId.make(callId), name: "ask_person", text: "", isError: false },
+    });
+    const questionCard = (thread: string, callId: string, answerText: string): Request => ({
+      id: RequestId.make(`${thread}-${callId}`),
+      threadId: idOf(thread),
+      callId: CallId.make(callId),
+      createdAt: 1,
+      ask: {
+        _tag: "Questions",
+        questions: [{ name: "q", question: "Proceed?", choices: [], several: false }],
+        isAwaited: true,
+      },
+      answer: { _tag: "Said", said: [{ chosen: [], words: answerText }] },
+    });
+    const counts = { exchanges: new Map<ThreadId, number>(), ofThread: new Map<ThreadId, number>() };
+    const found = yield* back({
+      threads: {
+        1: [answered(5, "q1"), answered(6, "q2"), told(30, "From two", "2", "c2")],
+        2: [person(2, "Do it"), calls(10, "c2"), person(40, "And more")],
+      },
+      named: [["2", 0]],
+      cards: {
+        1: [
+          questionCard("1", "q1", "Yes to first"),
+          questionCard("9", "q1", "Subagent decoy"),
+          questionCard("1", "q2", "Yes to second"),
+        ],
+      },
+      counts,
+    });
+    expect(textsOf(found)).toEqual(["Do it", "Yes to first", "Yes to second", "→ From two", "And more"]);
+    expect(counts.ofThread.get(idOf("1"))).toBe(1);
+    expect(counts.exchanges.get(idOf("1"))).toBe(1);
+    expect(counts.exchanges.get(idOf("2"))).toBe(1);
   }),
 );

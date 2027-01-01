@@ -106,8 +106,12 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
-      refusalOf: (_call, { target }) =>
-        Effect.sync(() => (forbidden.has(ProjectId.make(target)) ? "This is not allowed." : undefined)),
+      evaluate: (_call, subject) =>
+        Effect.sync(() =>
+          subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))
+            ? { word: "never", refusal: "This is not allowed." }
+            : { word: "allow", refusal: undefined },
+        ),
     }),
     Layer.mock(Ceilings, { of: () => Effect.undefined }),
     Layer.mock(Engines, { models: Effect.succeed([]), list: Effect.succeed([]) }),
