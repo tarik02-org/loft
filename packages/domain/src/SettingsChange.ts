@@ -62,6 +62,8 @@ const global = {
   ),
   updates: Schema.optionalKey(
     Schema.Struct({
+      minimumReleaseAgeDays: said(UpdateSettings.fields.minimumReleaseAgeDays),
+      exceptions: said(UpdateSettings.fields.exceptions),
       mode: said(UpdateSettings.fields.mode),
       kinds: said(UpdateSettings.fields.kinds),
       from: said(UpdateSettings.fields.from),

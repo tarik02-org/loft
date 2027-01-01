@@ -90,8 +90,8 @@ export const makePluginStore = Effect.fn("makePluginStore")(function* () {
           INSERT INTO found_plugins (hash, plugin_id, manifest, file, source, changes, page, signed_by, found_at)
           VALUES (${hash}, ${manifest.id}, ${encodeManifest(manifest)}::text::jsonb, ${file},
             ${encodeSource(source)}::text::jsonb, ${changes}, ${page}, ${signedBy}, ${time})
-          ON CONFLICT (hash) DO UPDATE SET source = excluded.source, changes = excluded.changes, page = excluded.page,
-            signed_by = excluded.signed_by, found_at = excluded.found_at
+          ON CONFLICT (hash) DO UPDATE SET manifest = excluded.manifest, source = excluded.source,
+            changes = excluded.changes, page = excluded.page, signed_by = excluded.signed_by, found_at = excluded.found_at
         `),
       ),
     forgetFound: (hash) => Effect.asVoid(sql`DELETE FROM found_plugins WHERE hash = ${hash}`),

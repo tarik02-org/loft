@@ -1,11 +1,12 @@
 import { throughOutages } from "@loft/database/statements";
-import { goesWithAll, LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
+import { goesWithAll, HARNESSES, LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
 import type { Updatable, UpdatableId, UpdateDoing } from "@loft/domain/Updatable";
-import { USUAL_MODE } from "@loft/domain/Update";
+import { autoUpdateAt, USUAL_MODE } from "@loft/domain/Update";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import type { KindOfThings, UpdatableThing } from "@loft/plugin/server/Updatables";
 import * as ErrorText from "@loft/utils/ErrorText";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -97,7 +98,13 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
     }
   });
 
-  const begin = Effect.fnUntraced(function* (one: Known, isNow: boolean) {
+  const eligible = Effect.fnUntraced(function* (one: Known) {
+    const { updates } = yield* catalog.settings;
+    const at = autoUpdateAt(updates, idOf(one), one.thing.release);
+    return updates?.kinds?.[one.kind.id] === "itself" && at !== null && at <= (yield* Clock.currentTimeMillis);
+  });
+
+  const begin = Effect.fnUntraced(function* (one: Known, isNow: boolean, automatic = false) {
     const id = idOf(one);
     const { update, newer } = one.thing;
     const before = doing.get(id);
@@ -120,11 +127,14 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
     const begun = yield* Deferred.make<void>();
     const fiber = yield* Deferred.await(begun).pipe(
       Effect.andThen(rested(id, one.thing)),
-      Effect.andThen(say({ _tag: "Going", step: "Updating", part: null })),
       Effect.andThen(
-        typeof update === "function"
-          ? update((step, part) => say({ _tag: "Going", step, part: part ?? null }))
-          : Effect.void,
+        Effect.gen(function* () {
+          // Someone may have pinned it while an agent was finishing.
+          if (typeof update === "function" && (!automatic || (yield* Deferred.isDone(now)) || (yield* eligible(one)))) {
+            yield* say({ _tag: "Going", step: "Updating", part: null });
+            yield* update((step, part) => say({ _tag: "Going", step, part: part ?? null }));
+          }
+        }),
       ),
       Effect.catchDefect((defect) => Effect.fail(new UpdateFailed({ detail: ErrorText.of(defect) }))),
       Effect.catchTag("UpdateFailed", ({ detail: why }) =>
@@ -150,12 +160,21 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
   /** Of kinds that have no settings of their own: those do so themselves. */
   const updateByThemselves = Effect.gen(function* () {
     for (const kind of kinds.values()) {
-      if (kind.mode === undefined && (yield* modeOf(kind)) === "itself") {
-        const due = (yield* thingsOf(kind)).filter((one) => {
-          const { problem } = shown(one);
-          return goesWithAll(shown(one)) && problem === null;
-        });
-        yield* Effect.forEach(due, (one) => begin(one, false), { discard: true });
+      if (kind.mode !== undefined || kind.isByHand === true || (yield* modeOf(kind)) !== "itself") {
+        continue;
+      }
+      for (const one of yield* thingsOf(kind)) {
+        const { newer, way, isUntested, doing: state, problem } = shown(one);
+        if (
+          newer !== null &&
+          way._tag === "Press" &&
+          state === null &&
+          problem === null &&
+          (isUntested !== true || kind.id === HARNESSES) &&
+          (yield* eligible(one))
+        ) {
+          yield* begin(one, false, true);
+        }
       }
     }
   });
@@ -175,14 +194,31 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
         () => Effect.sync(() => kinds.delete(kind.id)),
       ),
     now: Effect.gen(function* () {
-      const things = (yield* known).map(shown);
-      const withThings = [...kinds.values()].filter(({ id }) => things.some(({ kind }) => kind === id));
-      return {
-        kinds: yield* Effect.forEach(withThings, (kind) =>
-          Effect.map(modeOf(kind), (mode) => ({ ...Struct.pick(kind, ["id", "title", "isByHand"]), mode })),
-        ),
-        things,
-      };
+      const items = yield* known;
+      const withThings = [...kinds.values()].filter((kind) => items.some((one) => one.kind === kind));
+      const available = yield* Effect.forEach(withThings, (kind) =>
+        Effect.map(modeOf(kind), (mode) => ({ ...Struct.pick(kind, ["id", "title", "isByHand"]), mode })),
+      );
+      const { updates } = yield* catalog.settings;
+      const now = yield* Clock.currentTimeMillis;
+      const things = items.map((one): Updatable => {
+        const item = shown(one);
+        const at = autoUpdateAt(updates, item.id, one.thing.release);
+        if (at === null) {
+          return Object.assign(item, { isPinned: true as const });
+        }
+        const automatic =
+          one.thing.updatesItself ?? available.some(({ id, mode }) => id === item.kind && mode === "itself");
+        return automatic &&
+          at > now &&
+          item.newer !== null &&
+          item.way._tag === "Press" &&
+          item.doing === null &&
+          item.problem === null
+          ? Object.assign(item, { waitMillis: at - now })
+          : item;
+      });
+      return { kinds: available, things };
     }),
     check: Effect.suspend(() =>
       Effect.forEach(
@@ -204,7 +240,10 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
       return undefined;
     }),
     startAll: Effect.gen(function* () {
-      const all = (yield* known).filter((one) => goesWithAll(shown(one)));
+      const { updates } = yield* catalog.settings;
+      const all = (yield* known).filter(
+        (one) => goesWithAll(shown(one)) && updates?.exceptions?.[idOf(one)] !== "manual",
+      );
       const [itself, others] = [
         all.filter(({ kind }) => kind.id === LOFT_ITSELF),
         all.filter(({ kind }) => kind.id !== LOFT_ITSELF),

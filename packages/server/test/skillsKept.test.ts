@@ -343,3 +343,26 @@ it.effect("says which are looked for with a credential", () =>
     expect(yield* skills.credentialUsers).toEqual([{ name: "tides", ref: credentialRefOf("forge") }]);
   }),
 );
+
+it.effect("takes only the staged skill version that was checked for an automatic update", () =>
+  Effect.gen(function* () {
+    const { skills, repository, bring, find } = yield* makeSkillsHere();
+    const { at, commit } = repository();
+    commit({ "map/SKILL.md": manifest("map") });
+    yield* bring(at(), ["map", "map"]);
+    const stage = Effect.fnUntraced(function* (text: string) {
+      commit({ "map/SKILL.md": manifest("map", text) });
+      yield* skills.check(named("map"));
+      const skill = yield* find("map");
+      if (skill === undefined) {
+        return yield* Effect.die("Missing skill");
+      }
+      return skill;
+    });
+    const first = yield* stage("First");
+    const second = yield* stage("Second");
+    expect(yield* Effect.flip(skills.takeNewer(first))).toMatchObject({ _tag: "Rejected" });
+    yield* skills.takeNewer(second);
+    expect(yield* find("map")).toMatchObject({ current: second.newer, newer: null });
+  }),
+);
