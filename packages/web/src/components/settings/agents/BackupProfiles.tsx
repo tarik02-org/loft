@@ -8,6 +8,7 @@ import { State } from "@loft/ui/notes";
 import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
 import { Sheet } from "@loft/ui/Sheet";
 import { useIsPhone } from "@loft/ui/useIsPhone";
+import * as SearchWords from "@loft/utils/SearchWords";
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
@@ -82,7 +83,7 @@ function Picker({ profiles, order, nameOf, onChange }: BackupProfilesProps) {
   const [search, setSearch] = useState("");
   const engineName = useEngineNames();
   const { data: issues = [] } = useProviderHealth();
-  const words = search.toLowerCase().trim().split(/\s+/);
+  const words = SearchWords.of(search);
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
   const matches = (id: ProfileId) => {
     const profile = byId.get(id);
@@ -90,7 +91,7 @@ function Picker({ profiles, order, nameOf, onChange }: BackupProfilesProps) {
       profile === undefined
         ? nameOf(id)
         : `${profile.name} ${profile.model} ${engineName(profile.engine)} ${profile.engine}`;
-    return words.every((word) => text.toLowerCase().includes(word));
+    return SearchWords.areIn(text, words);
   };
   const selected = order.filter(matches);
   const available = profiles.filter(({ id }) => !order.includes(id) && matches(id));
