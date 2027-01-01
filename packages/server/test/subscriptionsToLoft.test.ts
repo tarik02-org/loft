@@ -70,6 +70,25 @@ it.effect("tells a thread that another one is done, with what it said last, once
   }),
 );
 
+it.effect("agent subscriptions only hear family, even inside a project or after a move", () =>
+  Effect.gen(function* () {
+    const { server, place, one, two, inside, wanted, moveTo, untold } = yield* desk;
+    const branch = yield* inside;
+    const direct = wanted(own("thread.ended", { thread: linkTo(two) }));
+    const all = wanted(own("thread.ended", { project: placeOf(place.id), inside: true }));
+    yield* server.subscribe(one.id, direct, CallId.make("one"));
+    yield* server.subscribe(one.id, all, CallId.make("all"));
+    yield* moveTo(two.projectId, ZONE, branch.projectId);
+    yield* server.ended(two, false);
+    expect(dataOf(yield* untold(one.id))).toEqual([]);
+    const listener = yield* inside;
+    expect(yield* Effect.isFailure(server.subscribe(listener.id, direct, CallId.make("later")))).toBe(true);
+    yield* server.subscribe(listener.id, direct);
+    yield* server.ended(two, false);
+    expect(dataOf(yield* untold(listener.id))).toMatchObject([{ thread: linkTo(two) }]);
+  }),
+);
+
 it.effect("tells of a failure also whoever only waits for that, and of nothing else", () =>
   Effect.gen(function* () {
     const { server, one, two, inside, wanted, says, untold } = yield* desk;

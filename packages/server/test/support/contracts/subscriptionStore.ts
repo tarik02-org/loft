@@ -79,6 +79,7 @@ export const subscriptionStoreContract = <E>(where: Layer.Layer<SubscriptionStor
           id,
           threadId: own.id,
           projectId: own.projectId,
+          callId: CALL,
           startedAt: null,
           cursor: null,
           hookKey: expect.any(String),

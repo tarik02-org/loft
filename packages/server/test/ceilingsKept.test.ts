@@ -246,7 +246,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     onServer(
       Effect.gen(function* () {
         const env = yield* environment((yield* zone).id);
-        const [here, other] = [yield* thread([env]), yield* thread([env])];
+        const here = yield* thread([env]);
+        const other = yield* thread([env], here.projectId);
         const who = yield* reaching([here, other]);
         const events = { server: "loft", event: "thread.ended", note: "Look" };
         const about = (id: Thread.ThreadId) => ({ ...events, arguments: JSON.stringify({ thread: linkTo(id) }) });
