@@ -8,14 +8,14 @@ catalogMode: strict
 minimumReleaseAgeExclude: ["@aperture-browser/*"]
 
 catalog:
-  "@fontsource-variable/inter": ^5.3.2
-  "@fontsource-variable/onest": ^5.3.2
-  "@fontsource-variable/golos-text": ^5.3.1
-  "@fontsource-variable/ibm-plex-sans": ^5.3.1
-  "@fontsource-variable/geist": ^5.3.1
-  "@fontsource-variable/geist-mono": ^5.3.1
-  "@fontsource-variable/jetbrains-mono": ^5.3.1
-  "@fontsource/ibm-plex-mono": ^5.3.2
+  "@fontsource-variable/inter": ^6.0.0
+  "@fontsource-variable/onest": ^6.0.0
+  "@fontsource-variable/golos-text": ^6.0.0
+  "@fontsource-variable/ibm-plex-sans": ^6.0.0
+  "@fontsource-variable/geist": ^6.0.0
+  "@fontsource-variable/geist-mono": ^6.0.0
+  "@fontsource-variable/jetbrains-mono": ^6.0.0
+  "@fontsource/ibm-plex-mono": ^6.0.0
   # the key service that `sops` asks
   "@grpc/grpc-js": ^1.14.7
   age-encryption: ^0.4.0
@@ -98,11 +98,13 @@ catalog:
   "@modelcontextprotocol/server": ^2.6.0
   "@changesets/cli": ^3.2.0
   "@base-ui/react": ^1.9.0
-  "@peculiar/x509": ^2.2.0
+  "@peculiar/asn1-schema": ^3.3.0
+  asn1js: ^4.0.0
+  "@peculiar/x509": ^3.0.0
   # that one asks for it, and leaves it to whoever loads it
   reflect-metadata: ^0.2.2
   "@pierre/diffs": ^1.7.3
-  diff: ^9.0.0
+  diff: ^10.0.0
   "@pierre/theme": ^2.1.0
   "@pierre/trees": ^1.5.0
   "@sinonjs/fake-timers": ^15.5.0
@@ -145,7 +147,7 @@ catalog:
   just-bash: 3.6.5
   # when an automation runs, in words
   cronstrue: ^3.71.0
-  es-module-lexer: ^2.3.2
+  es-module-lexer: ^3.0.0
   fake-indexeddb: ^6.2.5
   "@sindresorhus/slugify": ^4.0.1
   lru-cache: ^11.6.6

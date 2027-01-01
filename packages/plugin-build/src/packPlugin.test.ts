@@ -101,7 +101,12 @@ it.live("refuses what the plugin would not find in Loft, by the file and the imp
 
 it.live("says what a library in the server's half only looks for as it runs", () =>
   Effect.gen(function* () {
-    const server = `import "fs";\n${SERVER}export const draw = () => [import("canvas"), import("node:zlib"), import("effect/Effect")];\n`;
+    const server = `export const load = (name) => import(\`./locales/\${name}.js\`);
+export const url = import.meta.url;
+import "fs";
+${SERVER}
+export const draw = () => [import("canvas"), import("node:zlib"), import("effect/Effect")];
+`;
     expect((yield* packed({ server })).looksFor).toEqual(["canvas"]);
   }),
 );
