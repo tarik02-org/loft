@@ -16,8 +16,7 @@ import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Waiting } from "../src/threads/Waiting.ts";
-import { WaitingStore } from "../src/threads/WaitingStore.ts";
-import { WaitingStoreLive } from "../src/threads/WaitingStoreLive.ts";
+import { makeWaitingQueries } from "../src/threads/WaitingLive.ts";
 import { askedBy, quiet, say, settled, start, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
@@ -177,10 +176,9 @@ layer(LoftThatStops(options).pipe(Layer.provide(SHORT)), { excludeTestServices: 
         // Nobody who waits for one of them waits for the card.
         const waits = yield* Waiting;
         expect([yield* waits.of(id), yield* waits.of(child.id)]).toEqual([[], []]);
-        const known = (yield* Effect.provide(
-          Effect.flatMap(WaitingStore, (store) => store.known([child.id])),
-          WaitingStoreLive,
-        )).map(({ isWorking }) => isWorking);
+        const known = (yield* Effect.flatMap(makeWaitingQueries(), (store) => store.known([child.id]))).map(
+          ({ isWorking }) => isWorking,
+        );
         expect(known).toEqual([false]);
         yield* answer(card.id, { _tag: "Approved" });
         yield* heard(child.id, "now allows");

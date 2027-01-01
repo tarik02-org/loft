@@ -1,22 +1,18 @@
 // @module-tag database
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { ProfileStore } from "../src/profiles/ProfileStore.ts";
-import { ProfileStoreLive } from "../src/profiles/ProfileStoreLive.ts";
+import { makeProfileQueries } from "../src/profiles/ProfilesLive.ts";
 import { profileOf, profileStoreContract } from "./support/contracts/profileStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
-const Store = Layer.provideMerge(ProfileStoreLive, MigratedDatabase);
+profileStoreContract(MigratedDatabase, makeProfileQueries());
 
-profileStoreContract(Store);
-
-layer(Store)("the table of profiles", (it) => {
+layer(MigratedDatabase)("the table of profiles", (it) => {
   it.effect("lists the others where one cannot be read, and does not take that one for deleted", () =>
     Effect.gen(function* () {
-      const { add, get, list, remove } = yield* ProfileStore;
+      const { add, get, list, remove } = yield* makeProfileQueries();
       const sql = yield* SqlClient.SqlClient;
       const [good, bad] = [yield* add(profileOf()), yield* add(profileOf())];
       yield* sql`UPDATE profiles SET max_steps = -1 WHERE id = ${bad}`;

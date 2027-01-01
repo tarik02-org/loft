@@ -17,8 +17,7 @@ import { StorageStore } from "../src/blobs/StorageStore.ts";
 import { StorageStoreLive } from "../src/blobs/StorageStoreLive.ts";
 import { AttachmentStore } from "../src/files/AttachmentStore.ts";
 import { AttachmentStoreLive } from "../src/files/AttachmentStoreLive.ts";
-import { StoredFileStore } from "../src/files/StoredFileStore.ts";
-import { StoredFileStoreLive } from "../src/files/StoredFileStoreLive.ts";
+import { makeStoredFileQueries } from "../src/files/StoredFilesLive.ts";
 import { AttachmentGround, attachmentStoreContract } from "./support/contracts/attachmentStore.ts";
 import { wholeIn } from "./support/contracts/storedRows.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
@@ -76,18 +75,18 @@ const Ground = Layer.effect(
     },
   })),
 );
-const Stored = Layer.mergeAll(AttachmentStoreLive, StoredFileStoreLive, StorageStoreLive, Ground).pipe(
+const Stored = Layer.mergeAll(AttachmentStoreLive, StorageStoreLive, Ground).pipe(
   Layer.provideMerge(Layer.merge(MigratedDatabase, NodeCrypto.layer)),
 );
-attachmentStoreContract(Stored);
+attachmentStoreContract(Stored, makeStoredFileQueries());
 
 layer(Stored)("the table of attachments", (it) => {
   it.effect("goes with a project, so that nobody refers to its files any more", () =>
     Effect.gen(function* () {
-      const [store, files, ground] = [yield* AttachmentStore, yield* StoredFileStore, yield* AttachmentGround];
+      const [store, files, ground] = [yield* AttachmentStore, yield* makeStoredFileQueries(), yield* AttachmentGround];
       const sql = yield* SqlClient.SqlClient;
       const projectId = yield* ground.project;
-      const fileId = yield* wholeIn(yield* (yield* StorageStore).fresh);
+      const fileId = yield* wholeIn(files, yield* (yield* StorageStore).fresh);
       const file = { name: "a", mimeType: "text/plain", size: 1 };
       const id = yield* store.add({ ...file, projectId, held: { _tag: "Copy", fileId }, by: undefined });
       yield* sql`DELETE FROM projects WHERE id = ${uuid(projectId)}`;

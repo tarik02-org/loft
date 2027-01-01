@@ -58,7 +58,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           (rows) => rows.map(({ name }) => String(name)),
         );
       const found = { contents: yield* of("contents"), stored_files: yield* of("stored_files") };
-      // One more has to be in `history/collect.ts` or `files/StoredFileStoreLive.ts`, and here.
+      // One more has to be in `history/collect.ts` or `files/StoredFilesLive.ts`, and here.
       expect(found).toEqual(REFERRING);
     }),
   );

@@ -1,24 +1,38 @@
 import { query } from "@loft/database/statements";
-import { makeAtomically, orDieAway } from "@loft/database/Store";
-import type { DraftId, DraftValue } from "@loft/domain/Draft";
+import { makeAtomically, orDieAway, rows, uuid, uuids } from "@loft/database/Store";
+import { now } from "@loft/database/time";
+import { DraftId, DraftKind } from "@loft/domain/Draft";
+import type { DraftValue } from "@loft/domain/Draft";
+import type { PluginId } from "@loft/domain/Plugin";
 import type { PageId } from "@loft/domain/View";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { makeBoard } from "../changes/board.ts";
 import { makeNumbers } from "../changes/numbers.ts";
 import { watchValues } from "../changes/watchValues.ts";
 import { Drafts } from "./Drafts.ts";
-import { DraftStore } from "./DraftStore.ts";
-import { DraftStoreLive } from "./DraftStoreLive.ts";
 import { settled } from "./settled.ts";
 import type { Kept, Said } from "./settled.ts";
 
 /** So long the person may still take back that it was removed, and its files are there. */
 const KEPT_REMOVED = Duration.days(30);
+
+export const StoredDraft = Schema.Struct({
+  id: DraftId,
+  kind: DraftKind,
+  /** JSON as text, as `others`. None of one that was removed. */
+  value: Schema.NullOr(Schema.String),
+  others: Schema.NullOr(Schema.String),
+});
+export type StoredDraft = typeof StoredDraft.Type;
+
+const asDrafts = rows(StoredDraft);
 
 interface Saved {
   readonly at: number;
@@ -36,8 +50,50 @@ const changesOf = ({ id, kind }: Named, before: Kept, { value, others }: Kept): 
   ...(others === before.others ? [] : [{ id, kind, isOthers: true, value: others }]),
 ];
 
-export const makeDrafts = Effect.fn("makeDrafts")(function* () {
-  const store = yield* DraftStore;
+/** The table `drafts`. One that was removed is there for a while, with what it was, and with the files that it had. */
+export const makeDraftQueries = Effect.fn("makeDraftQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  return {
+    /** But for those that were removed. */
+    all: sql`SELECT id::text, kind, value, others FROM drafts WHERE removed_at IS NULL`.pipe(asDrafts),
+    /** These, also removed ones, which nobody else changes until the transaction is over. */
+    locked: (ids: ReadonlyArray<DraftId>) =>
+      sql`
+        SELECT id::text, kind, CASE WHEN removed_at IS NULL THEN value END AS value, others FROM drafts
+        WHERE id = ANY(${uuids(ids)}::text[]::uuid[]) ORDER BY id FOR UPDATE
+      `.pipe(asDrafts),
+    /** Also one that was removed. */
+    put: Effect.fn("Drafts.put")(function* ({
+      id,
+      kind,
+      value,
+      others,
+    }: Pick<StoredDraft, "id" | "kind"> & Kept & { readonly value: string }) {
+      yield* sql`
+        INSERT INTO drafts (id, kind, value, others) VALUES (${id}::uuid, ${kind}, ${value}, ${others})
+        ON CONFLICT (id) DO UPDATE
+        SET value = excluded.value, others = excluded.others, removed_at = NULL
+      `;
+    }),
+    remove: Effect.fn("Drafts.remove")(function* (id: DraftId) {
+      yield* sql`UPDATE drafts SET removed_at = ${yield* now}, others = NULL WHERE id = ${uuid(id)} AND removed_at IS NULL`;
+    }),
+    /** All that was filled in for a plugin. */
+    forgetPlugin: Effect.fn("Drafts.forgetPlugin")(function* (id: PluginId) {
+      yield* sql`DELETE FROM drafts WHERE starts_with(kind, ${`${id}/`})`;
+    }),
+    /** Those that were removed so long ago. */
+    forgetRemoved: Effect.fn("Drafts.forgetRemoved")(function* (after: Duration.Duration) {
+      yield* sql`
+        DELETE FROM drafts WHERE removed_at < ${yield* now} - ${Duration.toSeconds(after)}::float8 * interval '1 second'
+      `;
+    }),
+  };
+});
+export type DraftQueries = Effect.Success<ReturnType<typeof makeDraftQueries>>;
+
+export const makeDrafts = Effect.fn("makeDrafts")(function* (store: DraftQueries) {
   const atomically = yield* makeAtomically;
   const saved = makeBoard<Saved>();
   const numbers = makeNumbers();
@@ -94,11 +150,13 @@ export const makeDrafts = Effect.fn("makeDrafts")(function* () {
 /** With a look for what can be forgotten, at the start and then every hour. */
 export const DraftsLive = Layer.effect(
   Drafts,
-  Effect.tap(makeDrafts(), ({ tidy }) =>
-    tidy.pipe(
-      Effect.catchCause((cause) => Effect.logError("Drafts that were removed long ago were not forgotten", cause)),
-      Effect.repeat(Schedule.spaced(Duration.hours(1))),
-      Effect.forkScoped,
+  Effect.flatMap(makeDraftQueries(), makeDrafts).pipe(
+    Effect.tap(({ tidy }) =>
+      tidy.pipe(
+        Effect.catchCause((cause) => Effect.logError("Drafts that were removed long ago were not forgotten", cause)),
+        Effect.repeat(Schedule.spaced(Duration.hours(1))),
+        Effect.forkScoped,
+      ),
     ),
   ),
-).pipe(Layer.provide(DraftStoreLive));
+);

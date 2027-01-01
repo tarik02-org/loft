@@ -23,7 +23,7 @@ import { makeConnections } from "../src/credentials/ConnectionsLive.ts";
 import { ConnectionStoreTest } from "../src/credentials/ConnectionStoreTest.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
 import { OAuthAppsTest } from "../src/credentials/OAuthAppsTest.ts";
-import { SignInStoreTest } from "../src/credentials/SignInStoreTest.ts";
+import { makeSignInStoreTest } from "../src/credentials/SignInStoreTest.ts";
 import { NoRedirects } from "../src/site/askOnce.ts";
 import { CLIENT, describedAt, PERSONAL_TOKEN, startService } from "./support/fakes/serviceServer.ts";
 import { credentialsHere } from "./support/kits/credentialsHere.ts";
@@ -40,15 +40,11 @@ const makeHere = Effect.gen(function* () {
   const octo = yield* startService();
   const http = Context.get(yield* Layer.build(NoRedirects), HttpClient.HttpClient);
   const context = yield* Layer.build(
-    Layer.effect(Connections, makeConnections()).pipe(
+    Layer.effect(Connections, makeConnections(makeSignInStoreTest())).pipe(
       Layer.provideMerge(ConnectionStoreTest),
       Layer.provideMerge(credentialsHere({ zones: new Set([HARBOUR, SHORE]), apps: OAuthAppsTest, http })),
       Layer.provideMerge(
-        Layer.mergeAll(
-          SignInStoreTest,
-          NodeCrypto.layer,
-          Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
-        ),
+        Layer.mergeAll(NodeCrypto.layer, Layer.mock(Changes, { server: "here", tell: () => Effect.void })),
       ),
     ),
   );

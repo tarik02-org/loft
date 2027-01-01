@@ -1,16 +1,48 @@
-import { atomically, query } from "@loft/database/statements";
+import { atomically, inserted, query, rejectable } from "@loft/database/statements";
+import { makeFitting, rows, uuid } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as Profile from "@loft/domain/Profile";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 import { Engines } from "../engines/Engines.ts";
+import { StoredSpeed } from "../history/StoredSpeed.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Profiles } from "./Profiles.ts";
-import { ProfileStore } from "./ProfileStore.ts";
-import { ProfileStoreLive } from "./ProfileStoreLive.ts";
+
+const encodeCompactAt = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.CompactAt)));
+const encodeOptions = Schema.encodeEffect(Schema.fromJsonString(Profile.Setup.fields.options));
+const encodeNext = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.Chosen)));
+
+const Row = Schema.Struct({
+  ...Profile.Profile.fields,
+  speed: StoredSpeed,
+  purpose: Schema.NullOr(Schema.String),
+  handover: Schema.NullOr(Schema.String),
+  next: Schema.NullOr(Profile.Chosen),
+});
+
+const asProfiles = rows(Row);
+const asIds = rows(Schema.Struct({ id: Profile.ProfileId }));
+
+const profileOf = ({ purpose, handover, next, ...profile }: typeof Row.Type): Profile.Profile => ({
+  ...profile,
+  ...(purpose === null ? {} : { purpose }),
+  ...(handover === null ? {} : { handover }),
+  ...(next === null ? {} : { next }),
+});
+
+const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
+  return {
+    compactAt: yield* encodeCompactAt(input.compactAt),
+    options: yield* encodeOptions(input.options),
+    next: yield* encodeNext(input.next ?? null),
+  };
+}, Effect.orDie);
 
 const setupOf = ({ name, compactAt, maxSteps, handover, options }: Profile.SaveProfile): Profile.Setup => ({
   profile: name,
@@ -19,8 +51,50 @@ const setupOf = ({ name, compactAt, maxSteps, handover, options }: Profile.SaveP
   ...(handover === undefined ? {} : { handover }),
   options,
 });
-export const makeProfiles = Effect.fn("makeProfiles")(function* () {
-  const store = yield* ProfileStore;
+
+/** Profiles as people save them. No two are called the same, however that is written. */
+export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("profiles", Row);
+
+  const profiles = (condition: Statement.Fragment) => sql`
+    SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps", handover, options, next
+    FROM profiles WHERE ${condition} ORDER BY lower(name)
+  `;
+
+  return {
+    /** By their names, without those that cannot be read. */
+    list: Effect.map(profiles(sql`true`).pipe(fitting), (found) => found.map(profileOf)),
+    /** One that cannot be read is a defect, and not one that is gone. */
+    get: (id: string) => Effect.map(profiles(sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
+    add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
+      const { compactAt, options, next } = yield* columns(input);
+      const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
+      const { id } = yield* sql`
+        INSERT INTO profiles (id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, next) VALUES (
+          ${newId ?? sql`DEFAULT`}, ${name}, ${purpose}, ${engine}, ${model}, ${effort}, ${speed},
+          nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb, nullif(${next}::text::jsonb, 'null')
+        ) RETURNING id::text
+      `.pipe(asIds, rejectable, inserted);
+      return id;
+    }),
+    /** Changes nothing where there is none. */
+    change: Effect.fn("Profiles.change")(function* (id: string, input: Profile.SaveProfile) {
+      const { compactAt, options, next } = yield* columns(input);
+      const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
+      yield* rejectable(sql`
+        UPDATE profiles SET name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed},
+          compact_at = nullif(${compactAt}::text::jsonb, 'null'), max_steps = ${maxSteps}, handover = ${handover},
+          options = ${options}::text::jsonb, next = nullif(${next}::text::jsonb, 'null')
+        WHERE id = ${uuid(id)}
+      `);
+    }),
+    remove: (id: string) => Effect.asVoid(sql`DELETE FROM profiles WHERE id = ${uuid(id)}`),
+  };
+});
+export type ProfileQueries = Effect.Success<ReturnType<typeof makeProfileQueries>>;
+
+export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQueries) {
   const engines = yield* Engines;
   const threads = yield* ThreadStore;
   const provideSql = Effect.provideService(SqlClient.SqlClient, yield* SqlClient.SqlClient);
@@ -107,6 +181,6 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* () {
   });
 });
 
-export const ProfilesLive = Layer.effect(Profiles, makeProfiles()).pipe(
-  Layer.provide(Layer.merge(ThreadStoreLive, ProfileStoreLive)),
+export const ProfilesLive = Layer.effect(Profiles, Effect.flatMap(makeProfileQueries(), makeProfiles)).pipe(
+  Layer.provide(ThreadStoreLive),
 );

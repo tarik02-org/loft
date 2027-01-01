@@ -1,18 +1,214 @@
-import { ask } from "@loft/database/Store";
+import { ask, millisOf, rows, uuids } from "@loft/database/Store";
+import { CallId } from "@loft/domain/CallId";
+import { callName } from "@loft/domain/callName";
+import { subscribedTo } from "@loft/domain/loftEvents";
+import { ASK_TOOL } from "@loft/domain/OwnTool";
 import type { PluginId } from "@loft/domain/Plugin";
-import type { ThreadId } from "@loft/domain/Thread";
+import { ProjectId } from "@loft/domain/Project";
+import { NewSubscription, SubscriptionId } from "@loft/domain/Subscription";
+import { ThreadId } from "@loft/domain/Thread";
 import { waitsAmong } from "@loft/domain/WaitsFor";
 import type { KnownWaits, WaitsFor } from "@loft/domain/WaitsFor";
 import type { WaitingFor } from "@loft/plugin/server/Waits";
+import * as Plural from "@loft/utils/Plural";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+import * as Struct from "effect/Struct";
 
+import { isThreadThere } from "../history/thatAreThere.ts";
+import { reportKey } from "../history/ThreadInbox.ts";
 import { Waiting } from "./Waiting.ts";
-import { WaitingStore } from "./WaitingStore.ts";
-import { WaitingStoreLive } from "./WaitingStoreLive.ts";
 
-export const makeWaiting = Effect.fn("makeWaiting")(function* () {
-  const store = yield* WaitingStore;
+const since = Schema.Finite;
+
+const Row = Schema.Struct({
+  id: ThreadId,
+  isWorking: Schema.Boolean,
+  updatedAt: Schema.Finite,
+  resumesAt: Schema.NullOr(Schema.Finite),
+  wakesAt: Schema.NullOr(Schema.Finite),
+  queuedAt: Schema.NullOr(Schema.Finite),
+  calls: Schema.Array(
+    Schema.Struct({ since, callId: CallId, tool: Schema.String, input: Schema.fromJsonString(Schema.Unknown) }),
+  ),
+  owed: Schema.Array(Schema.Struct({ since, threadId: ThreadId, name: Schema.String, isSubagent: Schema.Boolean })),
+  events: Schema.Array(
+    Schema.Struct({
+      since,
+      id: SubscriptionId,
+      ...Struct.pick(NewSubscription.fields, ["server", "event", "arguments"]),
+    }),
+  ),
+  sandbox: Schema.NullOr(Schema.Struct({ since, name: Schema.NullOr(Schema.String) })),
+  messages: Schema.Struct({ count: Schema.Int, since: Schema.NullOr(Schema.Finite) }),
+});
+type Row = typeof Row.Type;
+
+const asRows = rows(Row);
+const asThreads = rows(Schema.Struct({ id: ThreadId, title: Schema.String }));
+const asProjects = rows(Schema.Struct({ id: ProjectId, name: Schema.String }));
+
+type Named = Parameters<typeof subscribedTo>[1];
+
+const knownOf = (
+  { id, isWorking, updatedAt, resumesAt, wakesAt, queuedAt, calls, owed, events, sandbox, messages }: Row,
+  named: Named,
+): KnownWaits => ({
+  id,
+  isWorking,
+  owed: owed.map(({ isSubagent, ...one }) => ({ _tag: isSubagent ? "Subagent" : "Thread", ...one })),
+  own: [
+    ...calls.map(({ input, ...call }): WaitsFor => ({ _tag: "Call", ...call, name: callName(call.tool, input) })),
+    ...(resumesAt === null
+      ? []
+      : [{ _tag: "Limit", name: "Reset of the usage limit", since: updatedAt, at: resumesAt } as const]),
+    ...(queuedAt === null ? [] : [{ _tag: "Turn", name: "its turn", since: queuedAt } as const]),
+    ...(sandbox === null
+      ? []
+      : [
+          {
+            _tag: "Sandbox",
+            name: sandbox.name ?? "a new sandbox",
+            since: sandbox.since,
+          } as const,
+        ]),
+    // Those of one that has not begun are what it begins with.
+    ...(messages.count === 0 || queuedAt !== null
+      ? []
+      : [
+          {
+            _tag: "Messages",
+            name: Plural.count(messages.count, "message"),
+            since: messages.since ?? updatedAt,
+            count: messages.count,
+            ...(wakesAt === null ? {} : { at: wakesAt }),
+          } as const,
+        ]),
+    ...events.map((one): WaitsFor => ({
+      _tag: "Event",
+      name: subscribedTo(one, named),
+      since: one.since,
+      subscriptionId: one.id,
+    })),
+  ],
+});
+
+/** What the tables of Loft itself know that threads wait for: calls, answers, events, limits and what is to be told. */
+export const makeWaitingQueries = Effect.fn("makeWaitingQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  /** Whether it can go on only once the person has answered: `isWaitedFor`. */
+  const asksPerson = (which: Statement.Fragment) => sql`EXISTS (
+    SELECT 1 FROM requests q WHERE q.thread_id = o.id AND q.answer IS NULL AND q.left_at IS NULL AND ${which}
+      AND (q.ask->>'_tag' <> 'Questions' OR (q.ask->>'isAwaited')::boolean)
+  )`;
+
+  // Where a message was given to a subagent, or to the first thread of a project, its answer is an entry of the inbox of
+  // who gave it, by the key that has the message in it. Others are asked by `asked_by`, until they have answered.
+  const known = (which: Statement.Fragment) => sql`
+    SELECT o.id::text, o.state = 'running' OR ${asksPerson(sql`true`)} AS "isWorking", ${millisOf(sql, "o.updated_at")} AS "updatedAt",
+      ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
+      ${millisOf(sql, "o.queued_at")} AS "queuedAt",
+      (
+        SELECT coalesce(json_agg(json_build_object(
+          'since', ${millisOf(sql, "c.left_at")}, 'callId', c.call_id, 'tool', c.tool, 'input', c.input
+        ) ORDER BY c.n), '[]')
+        FROM left_calls c WHERE c.thread_id = o.id AND c.outcome IS NULL AND c.tool <> ${ASK_TOOL}
+          AND NOT ${asksPerson(sql`split_part(q.call_id, '/', 1) = c.call_id`)}
+      ) AS calls,
+      (
+        SELECT coalesce(json_agg(json_build_object(
+          'since', a.since, 'threadId', a.thread_id, 'name', a.title, 'isSubagent', a.is_subagent
+        ) ORDER BY a.since, a.thread_id), '[]')
+        FROM (
+          SELECT DISTINCT ON (e.thread_id) e.* FROM (
+            SELECT t.id AS thread_id, t.title, coalesce(t.parent_id = o.id, false) AS is_subagent,
+              ${millisOf(sql, "m.created_at")} AS since
+            FROM thread_inbox m JOIN threads t ON t.id = m.thread_id
+            WHERE m.asked_by = o.id AND NOT (m.held AND m.delivered_at IS NULL)
+            UNION ALL
+            SELECT t.id, t.title, t.parent_id IS NOT NULL, ${millisOf(sql, "m.created_at")}
+            FROM threads t CROSS JOIN LATERAL (
+              SELECT i.id, i.created_at, i.held AND i.delivered_at IS NULL AS is_held FROM thread_inbox i
+              WHERE i.thread_id = t.id AND i.message->>'_tag' = 'User' AND i.message->>'from' = 'agent'
+                AND i.message->'by' IS NULL
+              ORDER BY i.seq DESC LIMIT 1
+            ) m
+            WHERE (t.parent_id = o.id OR (t.started_by = o.id AND t.is_awaited)) AND NOT m.is_held AND NOT EXISTS (
+              SELECT 1 FROM thread_inbox r WHERE r.thread_id = o.id AND r.key = ${reportKey("")}::text || m.id
+            )
+          ) e ORDER BY e.thread_id, e.since
+        ) a
+      ) AS owed,
+      (
+        SELECT coalesce(json_agg(json_build_object(
+          'since', ${millisOf(sql, "s.created_at")}, 'id', s.id, 'server', s.server, 'event', s.event,
+          'arguments', s.arguments
+        ) ORDER BY s.created_at, s.id), '[]')
+        FROM subscriptions s WHERE s.thread_id = o.id AND s.state = 'active'
+      ) AS events,
+      (
+        SELECT json_build_object('since', ${millisOf(sql, "v.since")}, 'name', e.name)
+        FROM machine_waits v LEFT JOIN environments e ON e.id = v.environment_id
+        WHERE v.thread_id = o.id AND v.told_at IS NULL
+      ) AS sandbox,
+      (
+        SELECT json_build_object('count', count(*)::int, 'since', ${millisOf(sql, sql`min(w.created_at)`)}) FROM (
+          SELECT i.created_at FROM thread_inbox i
+          WHERE i.thread_id = o.id AND i.delivered_at IS NULL AND NOT i.held AND message->>'wake' IS DISTINCT FROM 'false'
+          UNION ALL
+          SELECT h.created_at FROM thread_wakes h WHERE h.thread_id = o.id AND h.told_at IS NULL AND NOT h.held
+        ) w
+      ) AS messages
+    FROM threads o WHERE o.id IN (${which}) ORDER BY o.created_at, o.id
+  `;
+
+  const these = (ids: ReadonlyArray<ThreadId>) => sql`SELECT unnest(${uuids(ids)}::text[]::uuid[])`;
+
+  /** Most threads rest for good. Those that do not, and whoever is to have an answer of one of these. */
+  const goingOn = (also: ReadonlyArray<ThreadId>) => sql`
+    WITH RECURSIVE going (id) AS (
+      (
+        SELECT id FROM threads WHERE state = 'running' OR resume_at IS NOT NULL OR queued_at IS NOT NULL
+        UNION SELECT thread_id FROM left_calls WHERE outcome IS NULL
+        UNION SELECT thread_id FROM requests WHERE answer IS NULL
+        UNION SELECT thread_id FROM subscriptions WHERE state = 'active'
+        UNION SELECT thread_id FROM machine_waits WHERE told_at IS NULL
+        UNION SELECT thread_id FROM thread_inbox WHERE delivered_at IS NULL
+        UNION SELECT thread_id FROM thread_wakes WHERE told_at IS NULL
+        UNION (${these(also)})
+      )
+      UNION
+      SELECT owner.id FROM going JOIN threads t ON t.id = going.id CROSS JOIN LATERAL (
+        SELECT t.parent_id UNION ALL SELECT t.started_by
+        UNION ALL SELECT m.asked_by FROM thread_inbox m WHERE m.thread_id = t.id
+      ) owner (id)
+      WHERE owner.id IS NOT NULL
+    )
+    SELECT id FROM going WHERE ${isThreadThere(sql, sql`going.id`)}
+  `;
+
+  const read = Effect.fnUntraced(function* (which: Statement.Fragment) {
+    const found = yield* asRows(known(which));
+    // Events of Loft say which thread or project they are about by a link, and people know those by their names.
+    const isNaming = found.some(({ events }) => events.length > 0);
+    const threads = isNaming ? yield* asThreads(sql`SELECT id::text, title FROM threads`) : [];
+    const projects = isNaming ? yield* asProjects(sql`SELECT id::text, name FROM projects`) : [];
+    return found.map((row) => knownOf(row, { threads, projects }));
+  });
+
+  return {
+    known: (ids: ReadonlyArray<ThreadId>) => read(these(ids)),
+    /** Of all threads that go on or may wait for something, and of these with those that they owe an answer. */
+    goingOn: (also: ReadonlyArray<ThreadId>) => read(goingOn(also)),
+  };
+});
+export type WaitingQueries = Effect.Success<ReturnType<typeof makeWaitingQueries>>;
+
+export const makeWaiting = Effect.fn("makeWaiting")(function* (store: WaitingQueries) {
   const ofPlugins = new Set<{ readonly plugin: PluginId; readonly waits: WaitingFor }>();
 
   const known = Effect.fnUntraced(function* (ids?: ReadonlyArray<ThreadId>) {
@@ -85,4 +281,4 @@ export const makeWaiting = Effect.fn("makeWaiting")(function* () {
   });
 });
 
-export const WaitingLive = Layer.effect(Waiting, makeWaiting()).pipe(Layer.provide(WaitingStoreLive));
+export const WaitingLive = Layer.effect(Waiting, Effect.flatMap(makeWaitingQueries(), makeWaiting));

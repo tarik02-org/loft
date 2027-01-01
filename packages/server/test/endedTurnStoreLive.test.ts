@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { EndedTurnStoreLive } from "../src/outside/EndedTurnStoreLive.ts";
+import { makeEndedTurnQueries } from "../src/outside/outsideEvents.ts";
 import { endedTurnStoreContract, TurnGround } from "./support/contracts/endedTurnStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { projectRow } from "./support/loft/threadRow.ts";
@@ -47,4 +47,4 @@ const Ground = Layer.effect(
   })),
 );
 
-endedTurnStoreContract(Layer.provide(Layer.merge(EndedTurnStoreLive, Ground), MigratedDatabase));
+endedTurnStoreContract(Layer.provideMerge(Ground, MigratedDatabase), makeEndedTurnQueries());

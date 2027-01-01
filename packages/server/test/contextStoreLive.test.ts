@@ -12,8 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { ContextStore } from "../src/context/ContextStore.ts";
-import { ContextStoreLive } from "../src/context/ContextStoreLive.ts";
+import { makeContextQueries } from "../src/context/ContextsLive.ts";
 import { ContextGround, contextStoreContract } from "./support/contracts/contextStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
@@ -66,17 +65,14 @@ const Ground = Layer.effect(
       Effect.asVoid(query(sql`UPDATE session_parts SET told_at = told_at - make_interval(mins => ${minutes})`)),
   })),
 );
-const Stores = Layer.provideMerge(
-  Layer.merge(ContextStoreLive, Ground),
-  Layer.merge(MigratedDatabase, NodeCrypto.layer),
-);
+const Stores = Layer.provideMerge(Ground, Layer.merge(MigratedDatabase, NodeCrypto.layer));
 
-contextStoreContract(Stores);
+contextStoreContract(Stores, makeContextQueries());
 
 layer(Stores)("the table of what sessions were told", (it) => {
   it.effect("go by what a branch shows of the one that it came from, and by nothing that was said after", () =>
     Effect.gen(function* () {
-      const [store, ground, sql] = [yield* ContextStore, yield* ContextGround, yield* SqlClient.SqlClient];
+      const [store, ground, sql] = [yield* makeContextQueries(), yield* ContextGround, yield* SqlClient.SqlClient];
       const from = yield* ground.thread;
       yield* ground.says(from, { kind: "User" });
       const at = yield* ground.says(from, { kind: "Assistant" });

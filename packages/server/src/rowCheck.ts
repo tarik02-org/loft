@@ -5,13 +5,13 @@ import * as Stream from "effect/Stream";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { makeLeftCallStore } from "./agent/LeftCallStoreLive.ts";
-import { makeContextStore } from "./context/ContextStoreLive.ts";
+import { storedContextParts } from "./context/ContextsLive.ts";
 import { storedCredentials } from "./credentials/CredentialStoreLive.ts";
 import { makeComputerStore } from "./environments/ComputerStoreLive.ts";
 import { makeMachineStore } from "./environments/MachineStoreLive.ts";
 import { makeSubscriptionStore } from "./events/SubscriptionStoreLive.ts";
 import { makeAttachmentStore } from "./files/AttachmentStoreLive.ts";
-import { makeStoredFileStore } from "./files/StoredFileStoreLive.ts";
+import { storedFileRows } from "./files/StoredFilesLive.ts";
 import { makeUploadStore } from "./files/UploadStoreLive.ts";
 import { makeWorkspaceFileStore } from "./files/WorkspaceFileStoreLive.ts";
 import { makeFolderStore } from "./folders/FolderStoreLive.ts";
@@ -23,7 +23,7 @@ import { makeThreadInbox } from "./history/ThreadInboxLive.ts";
 import { makeThreadStore } from "./history/ThreadStoreLive.ts";
 import { makeTurnStore } from "./history/TurnStoreLive.ts";
 import { InstanceNamesLive } from "./catalog/InstanceNamesLive.ts";
-import { makeAnsweredServerStore } from "./mcp/AnsweredServerStoreLive.ts";
+import { storedAnsweredServers } from "./mcp/FoundServersLive.ts";
 import { makeMcpRegistry } from "./mcp/McpRegistryLive.ts";
 import { makeThreadServerStore } from "./mcp/ThreadServerStoreLive.ts";
 import { makeNotificationStore } from "./notifications/NotificationStoreLive.ts";
@@ -39,7 +39,7 @@ import { makeHappeningStore } from "./threads/HappeningStoreLive.ts";
 
 /** `all` of each store, by the first of its tables. */
 const STORES: Readonly<Record<string, Effect.Effect<unknown, unknown, SqlClient.SqlClient>>> = {
-  answered_mcp_servers: Effect.flatMap(makeAnsweredServerStore(), ({ all }) => all),
+  answered_mcp_servers: storedAnsweredServers,
   attachments: Effect.flatMap(makeAttachmentStore(), ({ all }) => all),
   branches: Effect.flatMap(makeBranchStore(), ({ all }) => all),
   called_skills: Effect.flatMap(makeCalledSkillStore(), ({ all }) => all),
@@ -55,9 +55,9 @@ const STORES: Readonly<Record<string, Effect.Effect<unknown, unknown, SqlClient.
   providers: Effect.flatMap(makeProviderStore(), ({ all }) => all),
   scripts: storedScripts,
   seen_checkouts: Effect.flatMap(makeCheckoutStore(), ({ all }) => all),
-  session_parts: Effect.flatMap(makeContextStore(), ({ all }) => all),
+  session_parts: storedContextParts,
   skills: Effect.flatMap(makeSkillStore(), ({ all }) => all),
-  stored_files: Effect.flatMap(makeStoredFileStore(), ({ all }) => all),
+  stored_files: storedFileRows,
   subscriptions: Effect.flatMap(makeSubscriptionStore(), ({ all }) => all),
   uploads: Effect.flatMap(makeUploadStore(), ({ all }) => all),
   told: Effect.flatMap(makeNotificationStore(), ({ all }) => all),

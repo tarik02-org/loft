@@ -6,13 +6,13 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
-import { EndedTurnStore } from "../../../src/outside/EndedTurnStore.ts";
-import type { EndedTurn, Place, TurnsOf } from "../../../src/outside/EndedTurnStore.ts";
+import type { EndedTurn, EndedTurnQueries, Place, TurnsOf } from "../../../src/outside/outsideEvents.ts";
 
 interface Here {
   readonly id: ThreadId;
   readonly projectId: ProjectId;
 }
+
 /** Threads with their turns, wherever they are kept. */
 export class TurnGround extends Context.Service<
   TurnGround,
@@ -32,14 +32,17 @@ const placeOf = ({ at, key }: EndedTurn): Place => ({ at, key });
 const firsts = (all: ReadonlyArray<EndedTurn>) => all.map(({ first }) => first);
 
 /** What a store of ended turns promises, wherever it keeps them. */
-export const endedTurnStoreContract = <E>(where: Layer.Layer<EndedTurnStore | TurnGround, E>) => {
+export const endedTurnStoreContract = <E, R>(
+  where: Layer.Layer<TurnGround | R, E>,
+  turns: Effect.Effect<EndedTurnQueries, never, R>,
+) => {
   layer(where)("a store of ended turns", (it) => {
     const after = Effect.fnUntraced(function* (
       of: Pick<TurnsOf, "projectIds"> & Partial<TurnsOf>,
       place = START,
       most = 100,
     ) {
-      return yield* (yield* EndedTurnStore).after({ onlyFailed: false, ...of }, place, most, LAG);
+      return yield* (yield* turns).after({ onlyFailed: false, ...of }, place, most, LAG);
     });
 
     it.effect("tells them in the order in which they ended, from a place on, in all versions of a thread", () =>
@@ -90,7 +93,7 @@ export const endedTurnStoreContract = <E>(where: Layer.Layer<EndedTurnStore | Tu
       Effect.gen(function* () {
         yield* TestClock.adjust("1 hour");
         const { thread, branch } = yield* TurnGround;
-        const { now } = yield* EndedTurnStore;
+        const { now } = yield* turns;
         const one = yield* thread();
         yield* branch(one, [
           { first: 1, state: "done", ago: 60_000 },

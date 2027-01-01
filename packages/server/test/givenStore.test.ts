@@ -9,16 +9,14 @@ import { GivenGround, givenStoreContract } from "./support/contracts/givenStore.
 const threads = new Map<ThreadId, { readonly begunFrom?: ThreadId | undefined }>();
 
 givenStoreContract(
-  Layer.merge(
-    givenStoreTest(threads),
-    Layer.succeed(GivenGround, {
-      thread: ({ parentId, startedBy }) =>
-        Effect.sync(() => {
-          const id = ThreadId.make(crypto.randomUUID());
-          threads.set(id, { begunFrom: parentId ?? startedBy });
-          return id;
-        }),
-      credential: Effect.sync(() => credentialRefOf(`c-${crypto.randomUUID()}`)),
-    }),
-  ),
+  Layer.succeed(GivenGround, {
+    thread: ({ parentId, startedBy }) =>
+      Effect.sync(() => {
+        const id = ThreadId.make(crypto.randomUUID());
+        threads.set(id, { begunFrom: parentId ?? startedBy });
+        return id;
+      }),
+    credential: Effect.sync(() => credentialRefOf(`c-${crypto.randomUUID()}`)),
+  }),
+  Effect.succeed(givenStoreTest(threads)),
 );

@@ -66,7 +66,6 @@ export const makeToldHere = Effect.gen(function* () {
   });
   const outside = Layer.mergeAll(
     WithoutDatabase,
-    contextStoreTest(around),
     Layer.mock(SessionStore, {
       get: (id) =>
         Effect.sync(() => {
@@ -100,7 +99,9 @@ export const makeToldHere = Effect.gen(function* () {
     Layer.mock(Places, { of: () => Effect.sync(() => where) }),
     Layer.mock(Threads, { markOfTurn: () => Effect.sync(() => mark) }),
   );
-  const context = yield* Layer.build(Layer.provideMerge(Layer.effect(Contexts, makeContexts()), outside));
+  const context = yield* Layer.build(
+    Layer.provideMerge(Layer.effect(Contexts, makeContexts(contextStoreTest(around))), outside),
+  );
   const contexts = Context.get(context, Contexts);
 
   const threadOf = (id: ThreadId) => Effect.orDie(Effect.fromNullishOr(around.threads.get(id)));
