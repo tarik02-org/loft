@@ -7,6 +7,7 @@ import { GitMergeIcon, SquareStackIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useForgeOf } from "../client/coding.ts";
+import { QUEUED } from "../client/merging.ts";
 import { ITEM } from "../client/tabs.ts";
 import { isOver, shortNameOf, stackMergeTarget } from "../contract/Forge.ts";
 import type { ItemRef, Stack, StackPlace } from "../contract/Forge.ts";
@@ -40,9 +41,11 @@ export function StackRows({ of, stack, mayMerge = false }: StackRowsProps) {
   const start = useStart();
   const { forge } = useForgeOf(of);
   const [isMergeOpen, setIsMergeOpen] = useState(false);
+  const [queuedTarget, setQueuedTarget] = useState<number>();
 
   const target = stackMergeTarget(stack);
   const canMergeStack = mayMerge && target !== undefined;
+  const isQueued = target !== undefined && queuedTarget === target.top.number;
 
   return (
     <section aria-label="Stack" data-anchor="stack" className="rounded-lg border border-border/60 text-xs">
@@ -64,7 +67,7 @@ export function StackRows({ of, stack, mayMerge = false }: StackRowsProps) {
             }}
           >
             <GitMergeIcon />
-            Merge stack ({target.count})…
+            {isQueued ? QUEUED : `Merge stack (${target.count})…`}
           </Button>
         )}
       </div>
@@ -108,6 +111,11 @@ export function StackRows({ of, stack, mayMerge = false }: StackRowsProps) {
           base={base}
           count={target.count}
           open={isMergeOpen}
+          onMerged={(outcome) => {
+            if (outcome === "queued") {
+              setQueuedTarget(target.top.number);
+            }
+          }}
           onOpenChange={setIsMergeOpen}
         />
       )}

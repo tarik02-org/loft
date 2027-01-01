@@ -19,7 +19,7 @@ import {
 } from "../client/merging.ts";
 import { isHeldUp, obstaclesOf, wordsOf } from "../client/standing.ts";
 import { isOver, shortNameOf } from "../contract/Forge.ts";
-import type { ItemRef, MergeMethod, Pull } from "../contract/Forge.ts";
+import type { ItemRef, MergeMethod, MergeOutcome, Pull } from "../contract/Forge.ts";
 import { useTurn } from "./useDoings.tsx";
 
 const SHEET_CLASS = "sm:max-w-lg sm:rounded-t-xl sm:border-x";
@@ -33,10 +33,12 @@ interface SheetBodyProps {
   readonly pull: Pull;
   readonly merge: ReturnType<typeof useMerge>;
   readonly subtitle?: string | undefined;
+  readonly isRefreshing?: boolean | undefined;
+  readonly onMerged?: ((outcome: MergeOutcome) => void) | undefined;
   readonly onClose: () => void;
 }
 
-function ReadySheetBody({ pull, merge, subtitle, onClose }: SheetBodyProps) {
+function ReadySheetBody({ pull, merge, subtitle, isRefreshing = false, onMerged, onClose }: SheetBodyProps) {
   const { ref, commit, methods, merging } = pull;
   const { ready } = useTurn(pull);
   const { mayManage } = useRights(pull);
@@ -50,7 +52,7 @@ function ReadySheetBody({ pull, merge, subtitle, onClose }: SheetBodyProps) {
       <div className="grid gap-2 px-3">
         <Button
           className="h-12 text-base"
-          disabled={merge.isPending}
+          disabled={merge.isPending || isRefreshing}
           onClick={() => {
             ready();
             onClose();
@@ -67,10 +69,19 @@ function ReadySheetBody({ pull, merge, subtitle, onClose }: SheetBodyProps) {
                 key={method}
                 variant="outline"
                 className="h-12 text-base"
-                disabled={merge.isPending}
+                disabled={merge.isPending || isRefreshing}
                 isBusy={merge.isPending && merge.variables.method === method}
                 onClick={() => {
-                  merge.mutate({ ref, commit, method, isReady: true }, { failed: SHOWN_HERE, onSuccess: onClose });
+                  merge.mutate(
+                    { ref, commit, method, isReady: true },
+                    {
+                      failed: SHOWN_HERE,
+                      onSuccess: (outcome) => {
+                        onMerged?.(outcome);
+                        onClose();
+                      },
+                    },
+                  );
                 }}
               >
                 <GitMergeIcon />
@@ -96,8 +107,11 @@ function ReadySheet({ pull }: { readonly pull: Pull }) {
   const merge = useMerge();
   const [isOpen, setIsOpen] = useState(false);
 
-  const close = () => {
-    setIsOpen(false);
+  const handleOpenChange = (next: boolean) => {
+    if (!next && merge.isPending) {
+      return;
+    }
+    setIsOpen(next);
   };
 
   return (
@@ -113,14 +127,20 @@ function ReadySheet({ pull }: { readonly pull: Pull }) {
         <GitPullRequestArrowIcon />
         Ready…
       </Button>
-      <Sheet open={isOpen} label="Ready for review" className={SHEET_CLASS} onOpenChange={setIsOpen}>
-        <ReadySheetBody pull={pull} merge={merge} onClose={close} />
+      <Sheet open={isOpen} label="Ready for review" className={SHEET_CLASS} onOpenChange={handleOpenChange}>
+        <ReadySheetBody
+          pull={pull}
+          merge={merge}
+          onClose={() => {
+            setIsOpen(false);
+          }}
+        />
       </Sheet>
     </>
   );
 }
 
-function MergingSheetBody({ pull, merge, subtitle, onClose }: SheetBodyProps) {
+function MergingSheetBody({ pull, merge, subtitle, isRefreshing = false, onMerged, onClose }: SheetBodyProps) {
   const { ref, methods, commit } = pull;
   const others = useMergesToo(pull);
   const [method, setMethod] = useMethod(pull);
@@ -171,9 +191,19 @@ function MergingSheetBody({ pull, merge, subtitle, onClose }: SheetBodyProps) {
           )}
           <Button
             className="h-12 text-base"
+            disabled={isRefreshing}
             isBusy={merge.isPending}
             onClick={() => {
-              merge.mutate({ ref, method, commit }, { failed: SHOWN_HERE, onSuccess: onClose });
+              merge.mutate(
+                { ref, method, commit },
+                {
+                  failed: SHOWN_HERE,
+                  onSuccess: (outcome) => {
+                    onMerged?.(outcome);
+                    onClose();
+                  },
+                },
+              );
             }}
           >
             <GitMergeIcon />
@@ -191,8 +221,11 @@ function MergingSheet({ pull }: { readonly pull: Pull }) {
   const isHeld = isHeldUp(pull);
   const heading = mergeSheetHeading(pull);
 
-  const close = () => {
-    setIsOpen(false);
+  const handleOpenChange = (next: boolean) => {
+    if (!next && merge.isPending) {
+      return;
+    }
+    setIsOpen(next);
   };
 
   return (
@@ -209,8 +242,14 @@ function MergingSheet({ pull }: { readonly pull: Pull }) {
         <GitMergeIcon />
         {merge.data === "queued" ? QUEUED : mergeTriggerLabel(pull)}
       </Button>
-      <Sheet open={isOpen} label={heading} className={SHEET_CLASS} onOpenChange={setIsOpen}>
-        <MergingSheetBody pull={pull} merge={merge} onClose={close} />
+      <Sheet open={isOpen} label={heading} className={SHEET_CLASS} onOpenChange={handleOpenChange}>
+        <MergingSheetBody
+          pull={pull}
+          merge={merge}
+          onClose={() => {
+            setIsOpen(false);
+          }}
+        />
       </Sheet>
     </>
   );
@@ -224,58 +263,67 @@ interface StackMergeSheetProps {
   readonly base: string;
   readonly count: number;
   readonly open: boolean;
+  readonly onMerged?: ((outcome: MergeOutcome) => void) | undefined;
   readonly onOpenChange: (open: boolean) => void;
 }
 
 /** Opens the merge sheet for the topmost open pull request of a stack, loading its details first. */
-export function StackMergeSheet({ from, target, base, count, open, onOpenChange }: StackMergeSheetProps) {
+export function StackMergeSheet({ from, target, base, count, open, onMerged, onOpenChange }: StackMergeSheetProps) {
   const { data: pull, error, isFetching, refetch } = usePull(target, open);
   const { forge } = useForgeOf(target);
   const merge = useMerge();
 
   const fallbackHeading = `Merge stack (${count}) into ${base}`;
   const label =
-    pull === undefined ? fallbackHeading : pull.state === "draft" ? "Ready for review" : mergeSheetHeading(pull);
+    error !== null || pull === undefined
+      ? fallbackHeading
+      : pull.state === "draft"
+        ? "Ready for review"
+        : mergeSheetHeading(pull);
   const subtitle =
     pull !== undefined && pull.ref.number !== from.number
       ? `${shortNameOf(pull.ref, forge)} · ${pull.title}`
       : undefined;
 
   const handleOpenChange = (next: boolean) => {
-    if (!next) {
+    if (!next && merge.isPending) {
+      return;
+    }
+    if (!next && merge.error !== null) {
       merge.reset();
     }
     onOpenChange(next);
   };
 
   const close = () => {
-    handleOpenChange(false);
+    onOpenChange(false);
   };
 
   return (
     <Sheet open={open} label={label} className={SHEET_CLASS} onOpenChange={handleOpenChange}>
-      {pull === undefined ? (
+      {error !== null ? (
         <>
           <h2 className="truncate px-5 pb-2 text-lg font-semibold">{fallbackHeading}</h2>
-          {error !== null ? (
-            <div className="grid gap-3 px-5 pb-3">
-              <p role="alert" className="text-sm text-error-foreground">
-                {error.message}
-              </p>
-              <Button
-                variant="outline"
-                className="h-11 text-base"
-                isBusy={isFetching}
-                onClick={() => {
-                  void refetch();
-                }}
-              >
-                Try again
-              </Button>
-            </div>
-          ) : (
-            <p className="px-5 pb-3 text-sm text-muted-foreground">Loading…</p>
-          )}
+          <div className="grid gap-3 px-5 pb-3">
+            <p role="alert" className="text-sm text-error-foreground">
+              {error.message}
+            </p>
+            <Button
+              variant="outline"
+              className="h-11 text-base"
+              isBusy={isFetching}
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        </>
+      ) : pull === undefined ? (
+        <>
+          <h2 className="truncate px-5 pb-2 text-lg font-semibold">{fallbackHeading}</h2>
+          <p className="px-5 pb-3 text-sm text-muted-foreground">Loading…</p>
         </>
       ) : isOver(pull.state) ? (
         <>
@@ -285,9 +333,23 @@ export function StackMergeSheet({ from, target, base, count, open, onOpenChange 
           </p>
         </>
       ) : pull.state === "draft" ? (
-        <ReadySheetBody pull={pull} merge={merge} subtitle={subtitle} onClose={close} />
+        <ReadySheetBody
+          pull={pull}
+          merge={merge}
+          subtitle={subtitle}
+          isRefreshing={isFetching}
+          onMerged={onMerged}
+          onClose={close}
+        />
       ) : (
-        <MergingSheetBody pull={pull} merge={merge} subtitle={subtitle} onClose={close} />
+        <MergingSheetBody
+          pull={pull}
+          merge={merge}
+          subtitle={subtitle}
+          isRefreshing={isFetching}
+          onMerged={onMerged}
+          onClose={close}
+        />
       )}
     </Sheet>
   );

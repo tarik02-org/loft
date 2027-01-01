@@ -5,7 +5,7 @@ import { views } from "./keptViews.ts";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { within } from "@loft/plugin-coding/client/coding";
 import type { Coding } from "@loft/plugin-coding/client/coding";
-import { AccountId } from "@loft/plugin-coding/contract/Forge";
+import { AccountId, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { ItemRef, Pull, Stack } from "@loft/plugin-coding/contract/Forge";
 import { StackRows } from "@loft/plugin-coding/web/StackRows";
 import { Tabs } from "@loft/plugin/client/Tabs";
@@ -221,5 +221,61 @@ it("hides Merge stack when only one open PR remains in the stack", () => {
   );
 
   expect(document.body.textContent).not.toContain("Merge stack");
+  leave();
+});
+
+it("shows In the merge queue in StackRows when the host queues a stack merge", async () => {
+  // SAFETY: it asks for these only.
+  const coding = {
+    hosts: createStore(() => []),
+    client: {
+      accounts: () => Effect.succeed({ accounts: [], sites: [] }),
+      links: () => Effect.succeed([]),
+      pull: () => Effect.succeed(topPull()),
+      merge: () => Effect.succeed("queued" as const),
+    },
+  } as unknown as Coding;
+  const tabs = Context.make(Tabs, NOWHERE.tabs);
+  const { leave } = draw(
+    <QueryClientProvider client={new QueryClient()}>
+      <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+        <Services add={tabs}>{within(coding)(<StackRows of={of} stack={TWO_OPEN} mayMerge />)}</Services>
+      </ViewsContext>
+    </QueryClientProvider>,
+  );
+
+  press(document.body, "Merge stack (2)…");
+  await until("the stack merge sheet", () => sheet()?.textContent.includes("Squash and merge stack (2)") === true);
+  press(sheet(), "Squash and merge stack (2)");
+  await until("the queued label", () => document.body.textContent.includes("In the merge queue"));
+  expect(document.body.textContent).toContain("In the merge queue");
+  leave();
+});
+
+it("shows the error instead of stale cached details when refreshing the topmost PR fails", async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(["coding", "pull", { ...of, number: 13 }], topPull());
+  // SAFETY: it asks for these only.
+  const coding = {
+    hosts: createStore(() => []),
+    client: {
+      accounts: () => Effect.succeed({ accounts: [], sites: [] }),
+      links: () => Effect.succeed([]),
+      pull: () => Effect.fail(new ForgeProblem({ reason: "Refused", detail: "Host unreachable" })),
+    },
+  } as unknown as Coding;
+  const tabs = Context.make(Tabs, NOWHERE.tabs);
+  const { leave } = draw(
+    <QueryClientProvider client={queryClient}>
+      <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+        <Services add={tabs}>{within(coding)(<StackRows of={of} stack={TWO_OPEN} mayMerge />)}</Services>
+      </ViewsContext>
+    </QueryClientProvider>,
+  );
+
+  press(document.body, "Merge stack (2)…");
+  await until("the error", () => sheet()?.textContent.includes("Host unreachable") === true);
+  expect(sheet()?.textContent).not.toContain("Squash and merge stack (2)");
+  expect(sheet()?.textContent).toContain("Try again");
   leave();
 });
