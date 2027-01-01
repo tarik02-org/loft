@@ -9,7 +9,7 @@ import type { MayAsk, Tagged } from "@loft/domain/MayAsk";
 import { whoKey } from "@loft/domain/Who";
 import type { Policy } from "@loft/domain/Policy";
 import { PolicyId } from "@loft/domain/Policy";
-import type { Settings } from "@loft/domain/Settings";
+import type { GlobalSettings as Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { wordsAfter } from "@loft/domain/ToolWords";
 import type { ToolWords } from "@loft/domain/ToolWords";
@@ -246,4 +246,17 @@ it("marks the enforced default and disables the alternative editor in the level 
   );
   expect(field("fieldset[disabled] [role=switch]")).not.toBeNull();
   expect(settings.level).toBe("ask");
+});
+
+it("can show a level again even with every choice hidden", async () => {
+  setPresets(app.server, []);
+  settings = { level: "work", hiddenLevels: ["work", "ask", "read", "full", "colleague"] };
+  window.history.pushState(null, "", "/?settings=permissions");
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.until("hidden choices", () => sections().includes("Hidden"));
+  await press("More for Standard");
+  await press("Show in pickers");
+  await app.until("shown again", () => !settings.hiddenLevels?.includes("work"));
+  expect(settings.level).toBe("work");
+  expect(usual()).toEqual(["work"]);
 });

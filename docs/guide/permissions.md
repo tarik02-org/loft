@@ -26,6 +26,10 @@ It asks before it changes the size of a sandbox, except [as far as its template 
 
 You can choose another default in **Settings → Permissions**, also for a zone. A project has its own under **Permission level** on its page. To make a level of your own, copy one and change its rules.
 
+In **Settings → Permissions → Levels**, drag a level or use **Move up** and **Move down** in its menu. **Hide from pickers** takes a level out of the lists, including when you answer a request. It doesn't change any permissions or the default. Threads keep their level. Under **Hidden**, choose **Show in pickers** to bring it back, even if you've hidden every level.
+
+Built-in levels can't be edited. When you copy a level, you can hide the original and make the copy the default for new threads. Neither happens unless you choose it.
+
 On every level except Full access, Loft also asks before it uses an SSH key on a host it doesn't know, even if you've allowed the key elsewhere.
 
 Even with Full access, it asks before it sends something in your name, unless you've allowed exactly that before.

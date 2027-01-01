@@ -36,6 +36,7 @@ export function LevelDialog({ level, like, onClose }: LevelDialogProps) {
   const { id: usualId, shown, changed, from } = useUsualLevel();
   const wasUsual = usualId === level?.id;
   const [isUsual, setIsUsual] = useState(wasUsual);
+  const [hideOriginal, setHideOriginal] = useState(false);
   const save = useSaveLevel();
   const sayUsual = (id: Level["id"]): Promise<unknown> =>
     from?.enforced || isUsual === wasUsual
@@ -46,7 +47,7 @@ export function LevelDialog({ level, like, onClose }: LevelDialogProps) {
       <SectionSource title="Default for new threads" from={from} />
       <Override from={from}>
         <SwitchField
-          label="Default for new threads"
+          label={like ? "Make copy the default" : "Default for new threads"}
           checked={from?.enforced ? wasUsual : isUsual}
           onChange={setIsUsual}
         />
@@ -56,11 +57,23 @@ export function LevelDialog({ level, like, onClose }: LevelDialogProps) {
   if (level === undefined || !isBuiltIn(level)) {
     return (
       <LinesDialog
-        title={level?.name ?? "New level"}
+        title={like ? `Copy ${like.name}` : (level?.name ?? "New level")}
         from={level ?? (like && { ...like, name: `${like.name} 2` })}
-        onSave={(wanted) => save.mutateAsync({ level, wanted }).then(({ id }) => sayUsual(id))}
+        onSave={(wanted) =>
+          level
+            ? save.mutateAsync({ level, wanted }).then(({ id }) => sayUsual(id))
+            : save.mutateAsync({
+                level,
+                wanted,
+                ...(like && hideOriginal && { hideOriginal: like.id }),
+                ...(isUsual && !from?.enforced && { makeDefault: true }),
+              })
+        }
         onClose={onClose}
       >
+        {like && !shown.hiddenLevels?.includes(like.id) && (
+          <SwitchField label="Hide original from pickers" checked={hideOriginal} onChange={setHideOriginal} />
+        )}
         {usual}
       </LinesDialog>
     );

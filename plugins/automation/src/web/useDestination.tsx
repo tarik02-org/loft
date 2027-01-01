@@ -65,7 +65,7 @@ export function useDestination({ before, destination, projectId, threadId }: Des
   const [level, setLevel] = useState(
     destination === undefined || destination._tag === "Thread" ? before?.level : destination.level,
   );
-  const chosen = level === undefined ? undefined : levelNamed(made, level);
+  const chosenLevel = level === undefined ? undefined : levelNamed(made, level);
   const environments = useEnvironments();
   const project = useProjects().find(({ id }) => id === projectId);
   const [place, setPlace] = useState<Place>(
@@ -145,8 +145,8 @@ export function useDestination({ before, destination, projectId, threadId }: Des
             {fields}
             <Labeled label="Permission level">
               <Select<LevelId | typeof AS_THERE>
-                value={chosen?.id ?? AS_THERE}
-                says={chosen === undefined ? undefined : <LevelName level={chosen} />}
+                value={chosenLevel?.id ?? AS_THERE}
+                says={chosenLevel === undefined ? undefined : <LevelName level={chosenLevel} />}
                 options={[
                   [AS_THERE, "Default of the project"],
                   ...visible.map(({ id, name }) => [id, name, <LevelIcon key={id} level={id} />] as const),

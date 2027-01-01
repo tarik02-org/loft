@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
+import { MadeLevelId } from "./LevelId.ts";
+import { visibleLevels } from "./LevelList.ts";
 import { isWithin, levelNamed, problemWithLevel } from "./Level.ts";
 import type { Level } from "./Level.ts";
 import type { LevelId } from "./LevelId.ts";
@@ -49,4 +51,13 @@ it("lets an explicit rule for all equipment cover sandboxes on a copy of Colleag
   const chain = chainOf({ kind: "environment.create", target: "node" });
   const all = { _tag: "Own", what: "bring" } as const;
   expect(problemWithLevel(levelNamed([], "colleague"), [all], "allow", [chain])).toBeUndefined();
+});
+
+it("orders visible choices without changing the level a thread has", () => {
+  const id = MadeLevelId.make("00000000-0000-4000-8000-000000000001");
+  const levels = [{ ...made(), id }];
+  const shown = visibleLevels(levels, { levelOrder: [id, "full", "work", id], hiddenLevels: ["work", "ask"] });
+  expect(shown.map((level) => level.name)).toEqual(["Night", "Full access", "Read only", "Colleague"]);
+  expect(levelNamed(levels, "work").name).toBe("Standard");
+  expect(visibleLevels(levels, { hiddenLevels: [...FOLLOWS, id] })).toEqual([]);
 });
