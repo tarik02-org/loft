@@ -151,6 +151,11 @@ function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
           aria-label="Name of copy"
           placeholder="Name of copy"
           maxLength={40}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+            }
+          }}
           value={level.copy}
           onChange={(event) => {
             onChange({ ...value, level: { ...level, copy: event.currentTarget.value } });
@@ -165,6 +170,8 @@ function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
             This permanent rule applies to every thread that uses{" "}
             {level.copy === undefined ? showHidden(level.source.name) : "the new level"}.
             {level.copy !== undefined && " This thread won’t switch to the copy."}
+            {level.source.id === "colleague" &&
+              " The copy asks before creating sandboxes unless this rule decides that."}
             {verb === "Allow" && " Other rules may still take precedence."}
           </Note>
         )
@@ -175,7 +182,8 @@ function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
 
 /** What is said for longer, where and for how long, in one sentence. */
 export function Sentence(props: SentenceProps) {
-  const { verb, steps, places, value, onChange } = props;
+  const { verb, steps, places, value, onChange, levels } = props;
+  const add = levels.length === 0 ? [] : [ADD_LEVEL];
   const { step, place, howLong } = value;
   const isOnlyTurn = places.length === 0;
   const isLevel = !isOnlyTurn && place === "level";
@@ -197,7 +205,7 @@ export function Sentence(props: SentenceProps) {
             <Pressed
               label="Where"
               value={place}
-              options={[...places.map(({ id, words }) => [id, words] as const), ADD_LEVEL]}
+              options={[...places.map(({ id, words }) => [id, words] as const), ...add]}
               onChange={(next) => {
                 onChange({ step, howLong, place: next });
               }}
@@ -212,7 +220,7 @@ export function Sentence(props: SentenceProps) {
               isOnlyTurn
                 ? HOW_LONG.filter(([id]) => id === "turn")
                 : howLong === "turn"
-                  ? [...HOW_LONG, ADD_LEVEL]
+                  ? [...HOW_LONG, ...add]
                   : HOW_LONG
             }
             onChange={(next) => {

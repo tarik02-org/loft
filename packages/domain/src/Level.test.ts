@@ -33,12 +33,13 @@ it("knows which go no further than one of them", () => {
 it("does not offer an Allow that loses to a final or more exact rule", () => {
   const one = { _tag: "Tool", tool: "issues/create" } as const;
   const all = { _tag: "Set", set: "issues" } as const;
-  const steps = [[one], [all]];
+  const chains = [[one, all, { _tag: "Tools", category: "write" }]] as const;
+  expect(problemWithLevel(levelNamed([], "read"), [one], "allow", chains)).toBeDefined();
   const blocked = made({ thing: all, word: "never" });
   const specific = made({ thing: one, word: "ask" });
 
-  expect(problemWithLevel(blocked, [one], "allow", steps)).toBeDefined();
-  expect(problemWithLevel(specific, [all], "allow", steps)).toBeDefined();
-  expect(problemWithLevel(specific, [all], "never", steps)).toBeUndefined();
-  expect(problemWithLevel(made({ thing: all, word: "ask" }), [one], "allow", steps)).toBeUndefined();
+  expect(problemWithLevel(blocked, [one], "allow", chains)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "allow", chains)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "never", chains)).toBeUndefined();
+  expect(problemWithLevel(made({ thing: all, word: "ask" }), [one], "allow", chains)).toBeUndefined();
 });

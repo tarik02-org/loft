@@ -119,6 +119,13 @@ const action: Action = { kind: "tool.call", target: "harbor/publish", detail: "V
 const askedBy: Extract<Ask, { readonly _tag: "Approval" }>["asked"] = {
   by: [{ kind: "policy", name: "Careful" }],
   lines: [{ _tag: "Tools", category: "write" }],
+  chains: [
+    [
+      { _tag: "Tool", tool: "harbor/publish" },
+      { _tag: "Set", set: "harbor", category: "write" },
+      { _tag: "Tools", category: "write" },
+    ],
+  ],
   steps: [[{ _tag: "Tool", tool: "harbor/publish" }], [{ _tag: "Set", set: "harbor", category: "write" }]],
 };
 
@@ -174,7 +181,8 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
   await app.press("Permission level");
   await selectLevel("Copy Standard");
   expect((await app.button("Decline")).matches(":disabled")).toBe(true);
-  await app.fill("Name of copy", "Careful");
+  const field = await app.fill("Name of copy", "Careful");
+  expect(app.key("Enter", { on: field })).toBe(true);
   await app.press("Decline");
   await app.sees("Not allowed");
 

@@ -32,8 +32,10 @@ export function useLonger(
   { draft, change }: { readonly draft: Draft; readonly change: (changes: Partial<Draft>) => void },
 ) {
   const { ask, programs } = request;
-  const steps = ask._tag === "Approval" || ask._tag === "Install" ? (ask.asked?.steps ?? []) : [];
-  const levels = choosable(useLevels());
+  const asked = ask._tag === "Approval" || ask._tag === "Install" ? ask.asked : undefined;
+  const steps = asked?.steps ?? [];
+  const made = useLevels();
+  const levels = asked?.chains === undefined ? [] : choosable(made);
   const projects = byId(useProjects());
   const zones = useZones();
   const own = useProjectOf(request);
@@ -68,7 +70,7 @@ export function useLonger(
     if (!levels.some((current) => Equal.equals(current, level.source))) {
       return "The level changed. Choose a level again.";
     }
-    return problemWithLevel(level.source, level.things, verb, steps);
+    return problemWithLevel(level.source, level.things, verb, asked?.chains ?? []);
   };
   const issue = problem();
 

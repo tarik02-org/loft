@@ -92,7 +92,11 @@ it.live("copies a built-in level only once for competing answers", () =>
       ),
     ).toMatchObject({ _tag: "Rejected" });
     expect((yield* owner["levels.list"]()).some(({ name }) => name === "Again")).toBe(false);
-    expect(copies[0]?.lines).toEqual([...source.lines, { thing: projects, word: allowed ? "allow" : "never" }]);
+    expect(copies[0]?.lines).toEqual([
+      ...source.lines,
+      { thing: { _tag: "Own", what: "bring", target: "template/*" }, word: "ask" },
+      { thing: projects, word: allowed ? "allow" : "never" },
+    ]);
   }),
 );
 

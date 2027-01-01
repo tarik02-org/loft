@@ -1,7 +1,7 @@
 import { uuid } from "@loft/database/Store";
 import { atomically, query } from "@loft/database/statements";
 import { Rejected } from "@loft/domain/error";
-import { BUILT_IN, problemWithLevel } from "@loft/domain/Level";
+import { BUILT_IN, linesWithRule, problemWithLevel } from "@loft/domain/Level";
 import type { LevelChoice } from "@loft/domain/Level";
 import type { Answer, RequestId } from "@loft/domain/Request";
 import * as Effect from "effect/Effect";
@@ -30,7 +30,7 @@ export const answerWithLevel = Effect.fn("answerWithLevel")(function* (
   }
 
   const { ask } = request;
-  const steps = ask._tag === "Approval" || ask._tag === "Install" ? ask.asked?.steps : undefined;
+  const asked = ask._tag === "Approval" || ask._tag === "Install" ? ask.asked : undefined;
   if (
     request.programs !== undefined ||
     (answer._tag !== "Approved" && answer._tag !== "Declined") ||
@@ -38,7 +38,8 @@ export const answerWithLevel = Effect.fn("answerWithLevel")(function* (
     answer.access !== undefined ||
     answer.approver !== undefined ||
     things.length === 0 ||
-    !steps?.some((step) => Equal.equals(step, things))
+    asked?.chains === undefined ||
+    !asked.steps.some((step) => Equal.equals(step, things))
   ) {
     return yield* invalid("This request does not offer that rule.");
   }
@@ -53,12 +54,12 @@ export const answerWithLevel = Effect.fn("answerWithLevel")(function* (
   }
 
   const word = answer._tag === "Approved" ? "allow" : "never";
-  const problem = problemWithLevel(current, things, word, steps);
+  const problem = problemWithLevel(current, things, word, asked.chains);
   if (problem !== undefined) {
     return yield* invalid(problem);
   }
 
-  const lines = [...current.lines, ...things.map((thing) => ({ thing, word }) as const)];
+  const lines = linesWithRule(current, things, word);
   if (builtIn !== undefined) {
     const name = copy?.trim();
     if (!name || BUILT_IN.some((level) => level.name === name)) {
