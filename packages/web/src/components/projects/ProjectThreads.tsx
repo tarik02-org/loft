@@ -1,5 +1,4 @@
 import { unheard } from "@loft/utils/answering";
-import { useDraftHere, useDraftRow } from "#/components/sidebar/DraftRows.tsx";
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
 import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
@@ -17,11 +16,12 @@ import { Button } from "@loft/ui/button";
 import { cn } from "@loft/ui/utils";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { useNavigate } from "@tanstack/react-router";
-import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { SettingsIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { useDraftHere, useDraftRow } from "#/components/sidebar/DraftRows.tsx";
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { ICONS, useThreadMenu } from "#/components/projects/menus.ts";
 import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
 import { Sign } from "#/components/sidebar/marks.tsx";
@@ -99,15 +99,14 @@ function ThreadRow({ branch, thread, now, isHere, onPress, carry }: ThreadRowPro
 
 interface DraftRowProps {
   readonly draft: BegunThread;
-  readonly projectId: ProjectId;
   readonly onPress: () => void;
 }
 
-function DraftRow({ draft, projectId, onPress }: DraftRowProps) {
-  const { title, isHere, entries } = useDraftRow(draft, projectId);
+function DraftRow({ draft, onPress }: DraftRowProps) {
+  const { title, isHere, entries, state, mark } = useDraftRow(draft, "project");
   return (
     <ContextMenu entries={entries} render={<div />}>
-      <PlainRow sign={null} name={title} detail="Draft" isHere={isHere} onPress={onPress} />
+      <PlainRow sign={mark} name={title} detail={state} isHere={isHere} onPress={onPress} />
     </ContextMenu>
   );
 }
@@ -179,7 +178,7 @@ export function ProjectThreads({ branch, now, at, replaces = false, carry, onDon
       />
       <PlainRow sign={<SquarePenIcon aria-hidden className="size-4" />} name="New thread" onPress={write(true)} />
       {drafts.map((draft) => (
-        <DraftRow key={draft.id} draft={draft} projectId={project.id} onPress={write(draft.id)} />
+        <DraftRow key={draft.id} draft={draft} onPress={write(draft.id)} />
       ))}
       {threads.toSorted((one, other) => order.indexOf(one.id) - order.indexOf(other.id)).map(draw)}
       {settled.length > 0 && (

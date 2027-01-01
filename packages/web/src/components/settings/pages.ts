@@ -16,12 +16,10 @@ import { templatesPage } from "#/components/environments/Templates.tsx";
 import { partKey } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { diagnosticsPage } from "#/components/settings/Diagnostics.tsx";
-import { KindPage } from "#/components/settings/connections/KindPage.tsx";
-import { KINDS } from "#/components/settings/connections/kinds.ts";
-import type { Kind } from "#/components/settings/connections/kinds.ts";
-import { bodyOfService } from "#/components/settings/connections/ServicePage.tsx";
-import type { Service } from "#/components/settings/connections/service.ts";
-import { servicesFor } from "#/components/settings/connections/services.ts";
+import { bodyOfConnections } from "#/components/connections/KindPage.tsx";
+import { KINDS } from "#/components/connections/kinds.ts";
+import type { Kind } from "#/components/connections/kinds.ts";
+import type { Service } from "#/components/connections/service.ts";
 import { filesPage } from "#/components/settings/Files.tsx";
 import { generalPage } from "#/components/settings/General.tsx";
 import { licensesPage } from "#/components/settings/Licenses.tsx";
@@ -156,14 +154,12 @@ export const pagesOfPlugins = (contributed: ReadonlyArray<Contributed>): Readonl
     parts: [{ name: plugin, plugin, page }],
   }));
 
-/** Made here once, so that a page stays as it is while plugins come and go. */
-const BODIES = new Map(KINDS.map(({ for: of, title }) => [of, () => KindPage({ of, title })]));
-
 const byPlaceIf = (is: boolean) => (is ? ({ isByPlace: true } as const) : {});
 const hasChoices = ({ choices = [] }: Service) => choices.length > 0;
 
 /** The page of what is connected for something. A service that is alone there has no other one. */
-function pageOfKind({ for: of, name, title, icon, words }: Kind, services: ReadonlyArray<Service>): Page {
+function pageOfKind(kind: Kind, services: ReadonlyArray<Service>): Page {
+  const { name, title, icon, words } = kind;
   const [only, ...others] = services;
   const page: PagePart["page"] = {
     title,
@@ -172,7 +168,7 @@ function pageOfKind({ for: of, name, title, icon, words }: Kind, services: Reado
     ...byPlaceIf(only !== undefined && others.length === 0 && hasChoices(only)),
     words: [words, ...services.map((one) => `${one.title} ${one.words ?? ""}`)].join(" "),
     ...(only === undefined || others.length > 0 ? {} : { parts: only.parts ?? [] }),
-    body: BODIES.get(of) ?? (() => null),
+    body: bodyOfConnections(name, kind),
   };
   return { name, title, icon, parts: [{ name, page }], services };
 }
@@ -182,7 +178,7 @@ const pageOfService = (service: Service, { name: under, title: kind }: Page): Pa
   const { name, plugin, title, icon, words = "" } = service;
   const page = {
     ...service,
-    body: bodyOfService(name),
+    body: bodyOfConnections(name),
     isUsedInZones: true as const,
     ...byPlaceIf(hasChoices(service)),
     words: `${kind} ${words}`,
@@ -227,9 +223,9 @@ export interface SettingsPages {
 }
 
 /** All connection pages (kinds and their individual service pages) for search and command entries. */
-export function connectionPages(contributed: ReadonlyArray<Contributed>): ReadonlyArray<Page> {
+export function connectionPages(all: ReadonlyArray<Service>): ReadonlyArray<Page> {
   return KINDS.flatMap((kind) => {
-    const services = servicesFor(kind.for, contributed);
+    const services = all.filter((service) => service.for === kind.for);
     if (services.length === 0) {
       return [];
     }

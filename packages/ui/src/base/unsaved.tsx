@@ -1,47 +1,13 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { Answering } from "@loft/utils/answering";
+import type { Question, Unsaved, UnsavedThings } from "@loft/utils/unsaved";
 
 // What is typed and not saved, as parts of `@loft/ui` tell of it. The app knows all of it, and asks: `unsaved.ts` in
 // `client`. Without an app around it, nobody is asked.
 
-interface Unsaved {
-  /** What people know it by: the title of its form, or the name of its field. */
-  readonly name: string;
-  /** Asked as somebody leaves: it may just have been sent. */
-  readonly isUnsaved: () => boolean;
-  /** Whether it is right as it is: a form may still lack something. */
-  readonly canBeSaved: () => boolean;
-  /** Answers whether it did. Why not is said where it was typed. */
-  readonly save: () => Answering<boolean>;
-  /** What was typed is not wanted any more. */
-  readonly discard: () => void;
-  /** Whether it stays wherever one goes in the app, and is lost only with the page. */
-  readonly isLostWithPage?: boolean;
-}
-interface Leaving {
-  readonly go: () => void;
-  readonly stay?: () => void;
-  readonly from?: ReadonlySet<Unsaved>;
-}
-export interface Question {
-  readonly names: ReadonlyArray<string>;
-  readonly canBeSaved: boolean;
-  readonly isSaving: boolean;
-  readonly save: () => void;
-  readonly discard: () => void;
-  readonly stay: () => void;
-}
-export interface UnsavedThings {
-  readonly store: {
-    readonly getState: () => { readonly question: Question | undefined; readonly places: ReadonlyArray<object> };
-    readonly subscribe: (heed: () => void) => () => void;
-  };
-  readonly hold: (one: Unsaved) => () => void;
-  readonly leave: (leaving: Leaving) => void;
-  readonly addPlace: (place: object) => () => void;
-}
+export type { Question, UnsavedThings };
+
 export const UnsavedContext = createContext<UnsavedThings | undefined>(undefined);
 
 /** The same for a part of the page that goes as a whole, such as a dialog: `leave` asks only for what is in it. */

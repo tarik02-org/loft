@@ -2,7 +2,7 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@lo
 import { ChevronsUpDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ModelOption } from "@loft/client/choosing/modelOptions";
+import type { MarkedOption } from "#/components/models/catalog.tsx";
 
 /** One line for each thing that is chosen for something: what it is, and what it is now. */
 export const OPTION =
@@ -15,12 +15,7 @@ export const OptionValue = ({ children }: { readonly children: ReactNode }) => (
   </>
 );
 
-interface OptionRowProps<Id extends string> extends ModelOption<Id> {
-  /** Before what it is now. */
-  readonly mark?: ReactNode;
-  /** Before each that it could be. */
-  readonly markOf?: (id: Id) => ReactNode;
-  readonly noteTitle?: string | undefined;
+interface OptionRowProps<Id extends string> extends MarkedOption<Id> {
   readonly isOpenAtFirst?: boolean;
 }
 

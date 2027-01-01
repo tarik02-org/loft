@@ -190,9 +190,11 @@ export function threadDraftsOf(store: ListedStore): StoreApi<ReadonlyArray<Begun
   const list = createStore<ReadonlyArray<BegunThread>>(() => listed(store.all(), startingHere.getState()));
   const read = () => {
     const before = list.getState();
-    const now = listed(store.all(), startingHere.getState()).map(
-      (one) => before.find((other) => Equal.equals(other, one)) ?? one,
-    );
+    const byId = new Map(before.map((one) => [one.id, one]));
+    const now = listed(store.all(), startingHere.getState()).map((one) => {
+      const old = byId.get(one.id);
+      return old !== undefined && Equal.equals(old, one) ? old : one;
+    });
     if (now.length !== before.length || now.some((one, index) => one !== before[index])) {
       list.setState(now, true);
     }

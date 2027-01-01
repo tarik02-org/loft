@@ -3,8 +3,8 @@ import { useIsUsableHere } from "@loft/plugin/kit/usableHere";
 import type { Connected } from "@loft/plugin/web/Connections";
 import type { ReactNode } from "react";
 
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
-import { allServices } from "#/components/settings/connections/services.ts";
+import { KnownConnections } from "#/components/connections/KnownConnections.tsx";
+import { allServices } from "#/components/connections/services.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
 export const waitingFor = ({ state = WELL, waiting = 0 }: Connected) =>
@@ -15,7 +15,7 @@ export function ConnectionsCount({ children }: { readonly children: (count: numb
   const services = allServices(usePlugins().contributed);
   const isUsableHere = useIsUsableHere();
   return (
-    <KnownConnections services={services} isLookedAt={false}>
+    <KnownConnections services={services}>
       {(known) => {
         const count = known
           .flatMap(({ connected }) => connected)

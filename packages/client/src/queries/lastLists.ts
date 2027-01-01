@@ -7,7 +7,6 @@ import type { ThreadId } from "@loft/domain/Thread";
 import type { QueryKey } from "@tanstack/react-query";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 import { authQuery, queryClient } from "#/connection/client.ts";
@@ -18,52 +17,23 @@ import { kindOf } from "#/connection/kept.ts";
 import type { Kind } from "#/connection/kept.ts";
 import { queries } from "#/queries/lists.ts";
 
-/** What answers each of them. */
-const ANSWERS = {
-  zones: "zones.list",
-  environments: "environments.list",
-  models: "providers.models",
-  profiles: "profiles.list",
-  settings: "settings.get",
-  policies: "policies.list",
-  levels: "levels.list",
-  providers: "providers.list",
-  harnesses: "harnesses.list",
-  keychain: "credentials.list",
-  mcpServers: "mcp.list",
-  skills: "skills.list",
-  turnedOff: "turnedOff.list",
-  equipment: "equipment.list",
-  projects: "projects.list",
-  threads: "threads.list",
-  older: "threads.older",
-  waits: "threads.waits",
-  outcomes: "projects.outcomes",
-  subscriptions: "subscriptions.list",
-  machines: "machines.list",
-  computers: "computers.list",
-  templates: "machines.templates",
-  environmentProviders: "machines.providers",
-  requests: "requests.open",
-} as const satisfies Record<keyof typeof queries, RpcGroup.Rpcs<typeof LoftRpcs>["_tag"]>;
-
 interface KeptList {
   readonly queryKey: QueryKey;
   readonly kind: Kind<unknown>;
 }
-const listOf = (name: keyof typeof ANSWERS): KeptList => {
-  // SAFETY: `ANSWERS` names only requests of this group, and what the server answers has no needs of its own.
-  const answer = LoftRpcs.requests.get(ANSWERS[name])?.successSchema as Schema.Codec<unknown, unknown>;
-  return { queryKey: queries[name].queryKey, kind: kindOf(`list/${name}`, answer) };
-};
 
 /** All that the app has before anything of it is drawn, by the names of the queries. */
 const KEPT = new Map<string, KeptList>(
-  // SAFETY: these are its own keys.
-  (Object.keys(ANSWERS) as ReadonlyArray<keyof typeof ANSWERS>)
-    .map(listOf)
-    .map((list) => [list.queryKey.join("/"), list]),
+  Object.entries(queries).map(([name, { queryKey, tag }]) => {
+    const request = LoftRpcs.requests.get(tag);
+    if (!request) {
+      throw new Error(`Unknown list: ${tag}`);
+    }
+    const kind = kindOf<Schema.Codec<unknown, unknown>>(`list/${name}`, request.successSchema);
+    return [queryKey.join("/"), { queryKey, kind }];
+  }),
 );
+
 const AUTH = kindOf("auth", AuthStatus);
 /** What agents asked in a thread, by its ID. */
 const ASKED = kindOf("asked", Schema.Array(Request));
