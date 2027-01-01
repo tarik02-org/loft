@@ -50,7 +50,7 @@ const ofSignIn = (server: Server, { reason, scope }: McpSignInNeeded): McpProble
 export const TURNED_OFF: McpProblem = { kind: "Unreachable", text: isOffText("It") };
 
 const ofUnreachable = ({ reason, detail }: McpUnreachable): McpProblem => {
-  switch (reason) {
+  switch (reason._tag) {
     case "Blocked":
       return {
         kind: "Private",

@@ -18,7 +18,7 @@ import { Tunnels } from "./Tunnels.ts";
 const SAME = Duration.minutes(10);
 
 const refused = ({ message }: { readonly message: string }) =>
-  new ApertureProblem({ reason: "Refused", detail: message });
+  new ApertureProblem({ reason: { _tag: "Refused" }, detail: message });
 
 /** Opens tabs, in the browser that is wanted, the one that was used last, or a new one. */
 export const makeOpeningTabs = Effect.fn("makeOpeningTabs")(function* ({ look, closeIn }: Looking) {
@@ -30,7 +30,10 @@ export const makeOpeningTabs = Effect.fn("makeOpeningTabs")(function* ({ look, c
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
 
   const openIn = (routes: SessionRoutes, url: string, phone = false) =>
-    openTab(routes, url, { keepOpen: true, ...(phone ? { phone } : {}) }).pipe(withHttp, Effect.mapError(refused));
+    openTab(routes, url, { keepOpen: true, ...(phone ? { phone } : {}) }).pipe(
+      withHttp,
+      Effect.catchTag("ToolFailure", refused),
+    );
 
   /** A person who goes to a port of an environment opens it by that. Its page says itself what is in the way. */
   const ready = Effect.fnUntraced(
@@ -67,21 +70,19 @@ export const makeOpeningTabs = Effect.fn("makeOpeningTabs")(function* ({ look, c
     if (chosen === undefined) {
       return browserId === null
         ? yield* inNew
-        : yield* new ApertureProblem({ reason: "Missing", detail: "This browser is gone" });
+        : yield* new ApertureProblem({ reason: { _tag: "Missing" }, detail: "This browser is gone" });
     }
-    return yield* Effect.gen(function* () {
+    const inChosen = Effect.gen(function* () {
       const routes = yield* browsers.reach(chosen, { resume: true });
       yield* ready(chosen, url);
       const tab = yield* openIn(routes, url ?? NEW_TAB, isOnPhone);
       yield* look(chosen, routes);
       return { id: chosen.id, tab };
-    }).pipe(
-      // The person asked for a tab, and not for this browser, which Aperture has lost.
-      Effect.catchIf(
-        ({ reason }) => browserId === null && reason === "Missing",
-        () => inNew,
-      ),
-    );
+    });
+    // The person asked for a tab, and not for this browser, which Aperture has lost.
+    return yield* browserId === null
+      ? Effect.catchReason(inChosen, "ApertureProblem", "Missing", () => inNew)
+      : inChosen;
   });
   const scope = yield* Effect.scope;
   // It goes on without who asked first: a page that is loaded again asks for the same tab once more.

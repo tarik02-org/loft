@@ -46,7 +46,10 @@ export const makeLooking = Effect.fn("makeLooking")(function* (
   ) {
     const source = yield* sourceOf(id);
     if (source === undefined) {
-      return yield* new Rejected({ reason: "TurnedOff", detail: "The plugin that looks at this does not run" });
+      return yield* new Rejected({
+        reason: { _tag: "TurnedOff" },
+        detail: "The plugin that looks at this does not run",
+      });
     }
     return { cause: source.cause, things: yield* source.look(wanted, projectId) };
   });

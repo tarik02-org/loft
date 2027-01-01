@@ -170,8 +170,8 @@ it.effect("says that it was asked too much, or gave no answer, and is asked agai
     now.answer = reply(502, "Bad gateway");
     const away = yield* Effect.flip(of(five));
     now.answer = projects({ [APP]: [merge] });
-    expect(busy).toMatchObject({ reason: "Busy", wait: 60_000 });
-    expect(away).toMatchObject({ reason: "Unavailable" });
+    expect(busy).toMatchObject({ reason: { _tag: "Busy" }, wait: 60_000 });
+    expect(away).toMatchObject({ reason: { _tag: "Unavailable" } });
     expect(yield* of(five)).toEqual([expect.any(String)]);
   }),
 );

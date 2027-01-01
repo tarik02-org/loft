@@ -36,7 +36,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Off") {
       const { provider } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -47,7 +47,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Zone") {
       const { provider, source: zone } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -60,7 +60,7 @@ export const makeModelChoice = Effect.gen(function* () {
       const { provider, source: by } = hindrance;
       const where = by === undefined || by.kind === "global" ? "everywhere" : `by the ${by.kind} ${by.name}`;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -76,7 +76,7 @@ export const makeModelChoice = Effect.gen(function* () {
     });
     const where = source.kind === "global" ? "the general settings" : `the ${source.kind} ${source.name}`;
     return yield* new Rejected({
-      reason: "TurnedOff",
+      reason: { _tag: "TurnedOff" },
       detail: isForOutside
         ? `${choice.model} may not be used like this there.`
         : profile === undefined

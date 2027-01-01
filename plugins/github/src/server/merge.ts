@@ -107,7 +107,7 @@ export const makeMerge = (asking: Asking) =>
               duration: PATIENCE,
               orElse: () =>
                 new ForgeProblem({
-                  reason: "Unavailable",
+                  reason: { _tag: "Unavailable" },
                   detail: "GitHub is still merging it. Look at it again in a few minutes.",
                 }),
             }),
@@ -116,6 +116,6 @@ export const makeMerge = (asking: Asking) =>
     const outcomes: Partial<Record<typeof status, MergeOutcome>> = { merged: "merged", enqueued: "queued" };
     return (
       outcomes[status] ??
-      (yield* new ForgeProblem({ reason: "Refused", detail: `GitHub did not merge it: ${said.message}` }))
+      (yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: `GitHub did not merge it: ${said.message}` }))
     );
   });

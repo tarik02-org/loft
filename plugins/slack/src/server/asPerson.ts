@@ -155,7 +155,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
             ? hear({ _tag: "Silent", why: "Slack does not answer" })
             : hear({ _tag: "Took" });
       }),
-      Effect.mapError((error) => problem(wordsFor(error))),
+      Effect.catchTag("ChatError", (error) => problem(wordsFor(error))),
     );
   const nameOf = (id: string) =>
     who(id).pipe(
@@ -259,7 +259,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
     place: (channel: string) => Cache.get(known, channel),
     channels,
     /** Those with such a name. */
-    people: (words: string) => Effect.mapError(search(words), ({ detail }) => problem(detail)),
+    people: (words: string) => Effect.catchTag(search(words), "PeopleProblem", ({ detail }) => problem(detail)),
     /** The direct chat with somebody, as far as it is known before there is one. */
     directWith: (user: string) =>
       who(user).pipe(
@@ -270,7 +270,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
           with: user,
           about: undefined,
         })),
-        Effect.mapError((error) => problem(wordsFor(error))),
+        Effect.catchTag("ChatError", (error) => problem(wordsFor(error))),
       ),
     /** Answers with the ID of the direct chat with somebody, and starts it where there was none. */
     open: (user: string) =>
@@ -295,7 +295,8 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
       api
         .call("chat.postMessage", { channel, markdown_text: text, thread_ts: threadTs }, { write: true, retry: false })
         .pipe(
-          Effect.mapError(
+          Effect.catchTag(
+            "ChatError",
             (error) => new NotSent({ isUncertain: error.retry === "uncertain", detail: wordsFor(error) }),
           ),
           Effect.flatMap((answer) =>

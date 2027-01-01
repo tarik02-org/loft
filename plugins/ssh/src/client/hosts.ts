@@ -6,7 +6,6 @@ import type { TerminalId } from "@loft/domain/Terminal";
 import { useQuery } from "@tanstack/react-query";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 
 import type { Host, HostId, NewHost, SaveHost, Shell, ShownKey } from "../Host.ts";
 import { SENT_AGAIN, SshRpcs } from "../SshRpcs.ts";
@@ -100,6 +99,6 @@ export function useLookAgain() {
   const client = useClient();
   return usePluginChange([PLUGIN, "looked"], (id: HostId) =>
     // Where it does not answer, the shell says why.
-    Effect.map(Effect.option(client.untrusted({ id, isAnew: true })), (found) => Option.getOrElse(found, () => null)),
+    Effect.catchTag(client.untrusted({ id, isAnew: true }), ["HostProblem", "ServerAway"], () => Effect.succeed(null)),
   );
 }

@@ -161,7 +161,7 @@ export const makeEventTools = Effect.fn("makeEventTools")(function* (threadId: T
             },
             callId,
           )
-          .pipe(Effect.mapError(Tool.toFailure));
+          .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
         if (made.state._tag === "Ended") {
           return `You had subscribed to this, and it is over:\n${lineOf(made)}`;
         }
@@ -214,7 +214,7 @@ export const makeEventTools = Effect.fn("makeEventTools")(function* (threadId: T
         });
         const changed = yield* subscriptions
           .change(found.id, { note, moreEvents: events ?? undefined, at: at ?? undefined }, callId)
-          .pipe(Effect.mapError(Tool.toFailure));
+          .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
         return `It is so from now on, and ends ${endOf(changed)}:\n${lineOf(changed)}`;
       }),
     }),
@@ -231,7 +231,7 @@ export const makeEventTools = Effect.fn("makeEventTools")(function* (threadId: T
           const target = `${found.server}/${found.event}`;
           yield* access.check(place, { kind: "event.unsubscribe", target, detail: found.note });
         }
-        const dropped = yield* Effect.mapError(subscriptions.end(found.id, "agent"), Tool.toFailure);
+        const dropped = yield* Effect.catchTag(subscriptions.end(found.id, "agent"), "NotFound", Tool.toFailure);
         return dropped === 0
           ? "Ended"
           : `Ended. ${dropped === 1 ? "One event" : `${dropped} events`} had come that you were not told of yet, and will not be: look yourself if that matters.`;

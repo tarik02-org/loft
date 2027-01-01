@@ -111,10 +111,11 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     problem = null;
     yield* start(found.version);
   }).pipe(
-    Effect.mapError(
+    Effect.catchTag(
+      ["PlatformError", "SetupFailed"],
       ({ message }) =>
         new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: getting === undefined ? message : didNotWork(getting.step, message),
         }),
     ),
@@ -160,7 +161,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       }
       logged = null;
     },
-    Effect.catch(({ message }) =>
+    Effect.catchTag("Rejected", ({ message }) =>
       Effect.suspend(() => {
         const isNew = message !== logged;
         problem = message;
@@ -189,12 +190,15 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       function* (server, mode) {
         if (!canRestart) {
           return yield* new Rejected({
-            reason: "Unavailable",
+            reason: { _tag: "Unavailable" },
             detail: "Start Loft with a launcher that supports restarts.",
           });
         }
         if (mode === "hard" && !canHardRestart) {
-          return yield* new Rejected({ reason: "Unavailable", detail: "The launcher doesn't allow hard restarts." });
+          return yield* new Rejected({
+            reason: { _tag: "Unavailable" },
+            detail: "The launcher doesn't allow hard restarts.",
+          });
         }
         if (server !== changes.server || stopping.isStopping()) {
           return;
@@ -209,7 +213,12 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         }
         yield* fs
           .makeDirectory(folder, { recursive: true })
-          .pipe(Effect.mapError(({ message }) => new Rejected({ reason: "Unavailable", detail: message })));
+          .pipe(
+            Effect.catchTag(
+              "PlatformError",
+              ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
+            ),
+          );
         problem = null;
         yield* start(version);
       },

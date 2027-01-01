@@ -121,7 +121,7 @@ layer(LoftThatStops({ plugins }), { excludeTestServices: true, timeout: "1 minut
           };
         }).pipe(Effect.scoped);
         expect(seen.refused).toMatchObject({
-          reason: "NameTaken",
+          reason: { _tag: "NameTaken" },
           detail: "The plugin “Zoo” has tools called animals. Give the server another name",
         });
         expect(seen.before).toEqual({ problem: null, answer: "called invented" });
@@ -156,7 +156,10 @@ layer(LoftThatStops({ plugins }), { excludeTestServices: true, timeout: "1 minut
           yield* (yield* McpRegistry).remove(name);
           return { refused, toolsets, problem };
         }).pipe(Effect.scoped);
-        expect(seen.refused).toMatchObject({ reason: "NameTaken", detail: expect.stringContaining("another name") });
+        expect(seen.refused).toMatchObject({
+          reason: { _tag: "NameTaken" },
+          detail: expect.stringContaining("another name"),
+        });
         expect(seen.toolsets).toEqual([]);
         expect(seen.problem).toMatchObject({
           kind: "Name",

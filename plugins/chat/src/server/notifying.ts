@@ -60,7 +60,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
     const takeBack = Effect.fnUntraced(function* (mark: string) {
       const { messageId, thread } = placeIn(mark);
       yield* adapter.delete(thread, messageId).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag("ChatError", (error) =>
           // Some services delete nothing that is old, but let it say something else.
           error.retry === "denied"
             ? Effect.ignore(adapter.edit(thread, messageId, { markdown: "This no longer needs you." }))
@@ -90,7 +90,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
             markdown,
             actions: [linkButton({ label: "Open in Loft", url })],
           })
-          .pipe(Effect.mapError(notTold));
+          .pipe(Effect.catchTag("ChatError", notTold));
         // Whoever answers it writes to that thread.
         yield* one.threadId !== undefined && (yield* isWithin(id, one.threadId))
           ? openBelow(store, connection, threadAt(known.direct), posted.id, one.threadId)

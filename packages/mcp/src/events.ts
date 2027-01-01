@@ -76,10 +76,8 @@ export const makeEvents = (client: Client, extension: EventsClientExtension, lim
     if (!schemas.has(target.name)) {
       yield* list;
     }
-    return yield* Effect.catchIf(
-      send,
-      (error) => error._tag === "McpRefused" && error.code === HEADER_MISMATCH,
-      () => Effect.andThen(list, send),
+    return yield* Effect.catchTag(send, "McpRefused", (error) =>
+      error.code === HEADER_MISMATCH ? Effect.andThen(list, send) : Effect.fail(error),
     );
   });
 

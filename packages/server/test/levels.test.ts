@@ -191,7 +191,9 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       expect(resultOf(yield* say(at.id, "$ echo hi"))?.text).toContain("(Night shift) does not allow this");
       yield* catalog.updateLevel(night.id, { name: "Late shift", lines: [] });
       expect(resultOf(yield* say(at.id, "$ echo hi"))?.isError).toBe(false);
-      expect(yield* Effect.flip(catalog.removeLevel(night.id, night.id))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(catalog.removeLevel(night.id, night.id))).toMatchObject({
+        reason: { _tag: "Invalid" },
+      });
       yield* catalog.removeLevel(night.id, "read");
       expect(resultOf(yield* say(at.id, "$ echo hi"))?.text).toContain("This ran in a sandbox");
     }),

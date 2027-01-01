@@ -40,7 +40,7 @@ const messageOf = (plugin: PluginId, { standing, attachmentIds = [], place, ...s
 const notStored =
   (name: string) =>
   ({ message }: { readonly message: string }) =>
-    new Rejected({ reason: "Unavailable", detail: `Couldn't store ${name}: ${message}` });
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: `Couldn't store ${name}: ${message}` });
 
 export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Asked) {
   const attachments = yield* Attachments;
@@ -58,7 +58,10 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
       nearer: [neverIn(yield* byHand.list, { own, parents })],
     });
     return said?.word === "never"
-      ? yield* new Rejected({ reason: "Invalid", detail: `The person never lets a thread be started in ${own.name}.` })
+      ? yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `The person never lets a thread be started in ${own.name}.`,
+        })
       : said?.word === "always";
   });
 
@@ -114,14 +117,14 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
       keep: Effect.fn("Work.keep")(function* ({ bytes, ...file }) {
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, null)
-          .pipe(Effect.mapError(notStored(file.name)));
+          .pipe(Effect.catchTag(["FileTooLarge", "BlobProblem"], notStored(file.name)));
         return id;
       }),
       put: Effect.fn("Work.put")(function* (call, { bytes, ...file }) {
         const { projectId } = yield* threads.meta(call.threadId);
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, projectId, call)
-          .pipe(Effect.mapError(notStored(file.name)));
+          .pipe(Effect.catchTag(["FileTooLarge", "BlobProblem"], notStored(file.name)));
         return pathsOf(yield* attachments.list(projectId)).get(id) ?? file.name;
       }),
       environmentsFor: Effect.fn("Work.environmentsFor")(function* (id) {

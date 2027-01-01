@@ -132,7 +132,8 @@ export const serveAssuan = Effect.fn("serveAssuan")(function* (path: string, beg
     Effect.catchDefect((defect) => Effect.logWarning("An agent for GPG broke off", { error: defect })),
   );
   const server = yield* NodeSocketServer.make({ path }).pipe(
-    Effect.mapError(
+    Effect.catchTag(
+      "SocketServerError",
       ({ reason: { cause } }) =>
         new AgentNotServed({ message: cause instanceof Error ? cause.message : "It is taken" }),
     ),

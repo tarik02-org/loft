@@ -110,6 +110,7 @@ export const handOverTo = Effect.fnUntraced(function* (
   yield* Effect.promise(() => landed(sent.id));
   yield* Effect.forEach(
     field?.getAnimations() ?? [],
+    // BOUNDARY: A cancelled animation rejects finished but no longer holds up the move.
     ({ finished }) => Effect.ignore(Effect.tryPromise(() => finished)),
     {
       concurrency: "unbounded",

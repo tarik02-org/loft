@@ -93,7 +93,7 @@ const comesOf = Effect.fnUntraced(function* (
         : ["Say `source` and `wanted`. There are:", ...all].join("\n"),
     );
   }
-  const wanted = yield* Effect.mapError(source.read(comes.wanted), Tool.toFailure);
+  const wanted = yield* Effect.catchTag(source.read(comes.wanted), "Rejected", Tool.toFailure);
   return { _tag: "Comes", source: source.id, wanted, minutes: every };
 });
 
@@ -234,7 +234,7 @@ export const tools = Tools.addMade(
               .create({ projectId, title, prompt: message, trigger, destination, isOn: true }, standing, {
                 by: { threadId, callId },
               })
-              .pipe(Effect.mapError(Tool.toFailure));
+              .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
             return `Scheduled as ${made.id}, ${describeTrigger(made.trigger, made.looksAt)}${made.nextAt === null ? "" : `; first at ${Iso.of(made.nextAt)}`}.`;
           }),
         }),

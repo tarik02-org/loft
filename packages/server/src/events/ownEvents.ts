@@ -1,4 +1,5 @@
 import { ask } from "@loft/database/Store";
+import { Rejected } from "@loft/domain/error";
 import { mentionHref, mentionsIn, parseMentionHref } from "@loft/domain/Mention";
 import type { MentionKind } from "@loft/domain/Mention";
 import { ProjectId } from "@loft/domain/Project";
@@ -32,6 +33,8 @@ import type { Kept } from "./SubscriptionStore.ts";
 export const ENDED = "thread.ended";
 export const FAILED = "thread.failed";
 export const ASKS = "thread.asks";
+
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 const About = Schema.Struct({
   thread: Schema.optionalKey(Schema.String),
@@ -128,7 +131,7 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
     { projectId, ceiling: mark }: Pick<Kept, "projectId" | "ceiling">,
     input: NewSubscription["arguments"],
   ) {
-    const about = yield* decodeAbout(input).pipe(Effect.mapError(({ message }) => message));
+    const about = yield* decodeAbout(input).pipe(Effect.catchTag("SchemaError", ({ message }) => invalid(message)));
     const ceiling = yield* ceilings.under(mark);
     const reached = ceiling === undefined ? undefined : new Set((yield* ceiling.projects).map(({ id }) => id));
     const readableHere = readableFrom(projects, projectId);
@@ -140,13 +143,13 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
       const thread =
         id === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(ThreadId.make(id))));
       return thread === undefined || (yield* readable(thread.projectId)) === undefined
-        ? yield* Effect.fail("There is no such thread, or it is in a zone that this one cannot reach")
+        ? yield* invalid("There is no such thread, or it is in a zone that this one cannot reach")
         : { threadId: thread.id };
     }
     const id = place === undefined ? projectId : linkedIn("project", place);
     const project = id === undefined ? undefined : yield* readable(ProjectId.make(id));
     return project === undefined
-      ? yield* Effect.fail("There is no such project, or it is in a zone that this thread cannot reach")
+      ? yield* invalid("There is no such project, or it is in a zone that this thread cannot reach")
       : { projectId: project.id, inside };
   });
 

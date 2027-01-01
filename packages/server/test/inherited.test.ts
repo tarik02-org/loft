@@ -97,7 +97,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       expect(seen.unsaid).toMatchObject({ isError: true });
       expect(seen.made).toMatchObject({ isError: false });
       expect(seen.made?.text).toContain(`${seen.box.name}-`);
-      expect(seen.taken).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+      expect(seen.taken).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       // The agent made it for its task, so it is the thread's.
       expect(seen.shared).toEqual([]);
       expect(seen.inParent).toEqual([]);

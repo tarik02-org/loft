@@ -29,7 +29,7 @@ export const reactingWith = (api: SlackWebApi["Service"]): Reacting => ({
     }
     return yield* api.call(isBack ? "reactions.remove" : "reactions.add", { channel, timestamp: messageId, name }).pipe(
       Effect.asVoid,
-      Effect.catchIf(isSo, () => Effect.void),
+      Effect.catchTag("ChatError", (error) => (isSo(error) ? Effect.void : Effect.fail(error))),
     );
   }),
 });

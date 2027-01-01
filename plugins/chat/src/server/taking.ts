@@ -129,7 +129,7 @@ export const makeTaking = Effect.fn("makeTaking")(function* ({ connections, deci
     const from =
       tied === undefined && chosen !== null
         ? yield* endOf(chosen).pipe(
-            Effect.catchTag("NotFound", () => new Rejected({ reason: "Invalid", detail: GONE })),
+            Effect.catchTag("NotFound", () => new Rejected({ reason: { _tag: "Invalid" }, detail: GONE })),
           )
         : null;
     const thread = isBegun

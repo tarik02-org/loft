@@ -94,7 +94,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const outcome = { sent: sentIn(own)[0], told, refused };
       expect(outcome.sent?.citations).toMatchObject([{ words: "", who: "person", thread: null }]);
       expect(outcome.told).toContain("There is a secret in the words");
-      expect(outcome.refused).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(outcome.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
     }),
   );
 

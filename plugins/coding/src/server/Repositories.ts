@@ -11,7 +11,7 @@ export const refOf = ({
   problem,
 }: RepositoryChoice): Effect.Effect<RepositoryRef, ForgeProblem> =>
   accountId === null
-    ? Effect.fail(new ForgeProblem({ reason: "Missing", detail: problem ?? "" }))
+    ? Effect.fail(new ForgeProblem({ reason: { _tag: "Missing" }, detail: problem ?? "" }))
     : Effect.succeed({ accountId, repository });
 
 /** Finds out which account to use for a repository, and remembers it. */

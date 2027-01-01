@@ -98,7 +98,9 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       Effect.provide(own),
       // The cookies of the partition go along, and those that come are kept there.
       Effect.provideService(FetchHttpClient.RequestInit, { credentials: "include", redirect: "error" }),
-      Effect.mapError(({ message }) => problem(`Loft didn't sign you in on this computer. ${message}`)),
+      Effect.catchTag(["HttpClientError", "SchemaError"], ({ message }) =>
+        Effect.fail(problem(`Loft didn't sign you in on this computer. ${message}`)),
+      ),
     );
     yield* kept.change((now) => ({ ...now, local: server }));
     return server;

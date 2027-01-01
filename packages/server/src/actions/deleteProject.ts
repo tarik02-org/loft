@@ -45,7 +45,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (id: Project.P
     const inside = yield* projects.inside(id);
     if (inside.length > 0 && children === undefined) {
       return yield* new Rejected({
-        reason: "InUse",
+        reason: { _tag: "InUse" },
         detail: `${inside.length === 1 ? "Another project is" : `${inside.length} projects are`} inside. Say what is to become of that`,
       });
     }

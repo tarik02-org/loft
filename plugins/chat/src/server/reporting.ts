@@ -50,6 +50,7 @@ interface ReportingOptions {
 }
 
 const failing = (one: Report) =>
+  // BOUNDARY: Isolate each report delivery, including storage defects, so one broken report cannot stall the queue.
   Effect.catchCause((cause) =>
     Effect.logWarning("What became of a report was not told", { table: "reports", row: one.id, error: cause }),
   );
@@ -150,10 +151,7 @@ export const makeReporting = Effect.fn("makeReporting")(function* ({ connections
     const found = yield* Effect.forEach(messages, ({ place, messageId }) =>
       messageOf(connection, { place, channel: tie.channel }, messageId).pipe(
         Effect.map((message): ReadonlyArray<ChatMessage> => [{ ...message, thread: threadAt(place) }]),
-        Effect.catchIf(
-          ({ reason }) => reason._tag === "NotFound",
-          () => Effect.succeed([]),
-        ),
+        Effect.catchReason("ChatError", "NotFound", () => Effect.succeed([])),
       ),
     );
     const [first, ...others] = found

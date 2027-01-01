@@ -40,7 +40,7 @@ export const makeSkillOffers = Effect.fn("makeSkillOffers")(function* () {
     make: Effect.fnUntraced(function* (offer: Offer) {
       if (offer.skills.length === 0) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: `No skills found: no folder has a ${Skill.MANIFEST}`,
         });
       }
@@ -51,7 +51,7 @@ export const makeSkillOffers = Effect.fn("makeSkillOffers")(function* () {
     /** What somebody was shown, who now decides by it. */
     shown: (id: Skill.OfferId) =>
       Effect.catchTag(Cache.get(offers, id), "NotFound", () =>
-        Effect.fail(new Rejected({ reason: "Invalid", detail: "This list has expired. Check again." })),
+        Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: "This list has expired. Check again." })),
       ),
     /** What is in a file of one, if that is still there. */
     content: (id: Skill.OfferId, digest: string) =>

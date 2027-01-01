@@ -87,7 +87,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const said = (room: Partial<SaidRoom>) =>
         limit(id, { most: {}, together: null, room: { ...USUAL_ROOM, ...room } });
       yield* said({ belowGb: 100, untilGb: 150 });
-      expect(yield* Effect.flip(said({ belowGb: 100, untilGb: 100 }))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(said({ belowGb: 100, untilGb: 100 }))).toMatchObject({ reason: { _tag: "Invalid" } });
       yield* first.gone;
       const again = yield* program.stay();
       yield* again.word;
@@ -320,7 +320,10 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       expect(yield* serverOf(id)).toMatchObject({ state: "Away" });
       const refused = { reason: "Unavailable", detail: AWAY };
       expect(yield* Effect.flip((yield* EnvironmentProviders).get(id))).toMatchObject(refused);
-      expect(yield* Effect.flip(using(made, Effect.void))).toMatchObject({ reason: "Unreachable", detail: AWAY });
+      expect(yield* Effect.flip(using(made, Effect.void))).toMatchObject({
+        reason: { _tag: "Unreachable" },
+        detail: AWAY,
+      });
       yield* (yield* Machines).look;
       expect(yield* machine(made.id)).toMatchObject({ isAway: true, whyAway: AWAY });
       expect(yield* machine(made.id)).toMatchObject({ state: "hot" });
@@ -486,7 +489,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const made = yield* boxOn(id);
       yield* arrived(made.id, "hot");
       const { remove } = yield* Servers;
-      expect(yield* Effect.flip(remove(id))).toMatchObject({ reason: "InUse" });
+      expect(yield* Effect.flip(remove(id))).toMatchObject({ reason: { _tag: "InUse" } });
       yield* (yield* Machines).remove(made.id);
       yield* arrived(made.id, "deleted");
       yield* remove(id);
@@ -528,7 +531,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const made = yield* boxOn(id);
       yield* arrived(made.id, "hot");
       yield* first.gone;
-      expect(yield* Effect.flip(boxOn(id))).toMatchObject({ reason: "Unavailable", detail: AWAY });
+      expect(yield* Effect.flip(boxOn(id))).toMatchObject({ reason: { _tag: "Unavailable" }, detail: AWAY });
       yield* (yield* Machines).remove(made.id);
       yield* arrived(made.id, "deleted");
       yield* (yield* Servers).remove(id);

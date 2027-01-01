@@ -75,8 +75,8 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "1 minute" })("s
       const { connect } = yield* programs;
       const connection = yield* connect(SERVER);
       const detail = "it ended with exit code 3";
-      expect(yield* Effect.flip(connection.callTool("quit", {}))).toMatchObject({ reason: "Closed", detail });
-      expect(yield* Effect.flip(connection.callTool("where", {}))).toMatchObject({ reason: "Ended", detail });
+      expect(yield* Effect.flip(connection.callTool("quit", {}))).toMatchObject({ reason: { _tag: "Closed" }, detail });
+      expect(yield* Effect.flip(connection.callTool("where", {}))).toMatchObject({ reason: { _tag: "Ended" }, detail });
     }),
   );
 
@@ -85,7 +85,7 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "1 minute" })("s
       const { connect } = yield* programs;
       expect(yield* Effect.flip(connect("exit 7"))).toMatchObject({
         _tag: "McpUnreachable",
-        reason: "Closed",
+        reason: { _tag: "Closed" },
         detail: "it ended with exit code 7",
       });
     }),

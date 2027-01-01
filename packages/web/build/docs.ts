@@ -59,7 +59,7 @@ export const docs = (): Plugin => ({
         Effect.map((found) => {
           say(found === undefined ? 404 : 200, found ?? "There is no such page", /\.\w+$/.exec(name)?.[0]);
         }),
-        Effect.catch(({ message }) =>
+        Effect.catchTag(["PlatformError", "DocsBroken"], ({ message }) =>
           Effect.sync(() => {
             say(500, message);
           }),

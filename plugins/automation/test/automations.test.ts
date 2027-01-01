@@ -230,7 +230,7 @@ it.effect("says why it could not run, and goes on with the next time", () =>
   Effect.gen(function* () {
     const { server, make, asked, loft } = yield* desk;
     const { id } = yield* make({ trigger: HOURLY });
-    loft.problem = new Rejected({ reason: "Invalid", detail: "The model is turned off" });
+    loft.problem = new Rejected({ reason: { _tag: "Invalid" }, detail: "The model is turned off" });
     const failed = yield* server.runNow(id);
     const [kept] = yield* server.list;
     loft.problem = undefined;

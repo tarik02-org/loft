@@ -29,7 +29,9 @@ export const makeStyles = Effect.gen(function* () {
       const { css, classes } = yield* decodeStyles(text);
       return { made: yield* Effect.tryPromise(() => compile(css)), classes };
     },
-    Effect.catch((error) => Effect.as(Effect.logError("Plugins have no styles", { error }), undefined)),
+    Effect.catchTag(["PlatformError", "SchemaError", "UnknownError"], (error) =>
+      Effect.as(Effect.logError("Plugins have no styles", { error }), undefined),
+    ),
   );
   /** Of the app that is shown, as that may become another one. */
   let compiler:

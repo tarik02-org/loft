@@ -29,6 +29,7 @@ export const useThreadRequests = (threadId: Thread.ThreadId): ReadonlyArray<Requ
 
 /** Ends once those of a thread are here as they are now, or cannot be had. */
 export const readRequests = (threadId: Thread.ThreadId): Effect.Effect<void> =>
+  // BOUNDARY: Opening a thread waits for this attempt, not for success. React Query keeps the error.
   Effect.ignore(Effect.tryPromise(() => queryClient.fetchQuery(ofThread(threadId))));
 
 export interface GivenAnswer {
@@ -44,10 +45,8 @@ export const useAnswer = (requestId: Request.RequestId) =>
     ({ answer, attachmentIds = [], credentials = [] }: GivenAnswer) =>
       loft["requests.answer"]({ requestId, answer, attachmentIds, credentials }).pipe(
         // It may also be a file that goes with it.
-        Effect.catchTag("NotFound", (error) =>
-          error.entity === "Request"
-            ? Effect.die(new Error("The agent is no longer waiting for an answer"))
-            : Effect.fail(error),
+        Effect.catchReason("NotFound", "Request", () =>
+          Effect.die(new Error("The agent is no longer waiting for an answer")),
         ),
       ),
     // A new one may be in the keychain by now, and the thread has it.

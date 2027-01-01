@@ -57,7 +57,7 @@ const app = await openApp(NAMES, (server) => {
       throw new Refused(
         new EnvironmentUnavailable({
           environment: "host-offline",
-          reason: "Unreachable",
+          reason: { _tag: "Unreachable" },
           detail: "Connection refused",
         }),
       );

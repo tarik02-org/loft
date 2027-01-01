@@ -73,11 +73,6 @@ const addressFor = (service: Service, method: SignInMethod, given: string | unde
     : Effect.succeed(address);
 };
 
-const isFailure = Schema.is(Tool.ToolFailure);
-/** What an agent does whose errors it can do something about. */
-const told = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E | Tool.ToolFailure, R>) =>
-  Effect.mapError(effect, (error) => (isFailure(error) ? error : Tool.toFailure(error)));
-
 /** With which an agent sets up a connection: what there is to sign in to, what that takes, and the way there and back. */
 export const makeConnectingTools = Effect.fnUntraced(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
@@ -116,8 +111,10 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
       return {
         at: new URL(other.authorize).origin,
         service: other.name,
-        place: told(
+        place: Effect.catchTag(
           Effect.map(connections.saveService(described), (saved) => ({ service: saved.id, address: saved.address })),
+          "Rejected",
+          (error) => Tool.toFailure(error),
         ),
       };
     }
@@ -182,11 +179,13 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
         ? credentials.keepFor(ref, {
             threadId: conversationOf(yield* Effect.orDie(threads.workFrom(threadId)), threadId),
           })
-        : told(
+        : Effect.catchTag(
             credentials.write(
               { ref, description: kept.description, zones: eitherOf(kept.zones, onlyIn(zoneId)) },
               undefined,
             ),
+            "NotFound",
+            Tool.toFailure,
           );
     return `It is kept as \`${ref}\`. Name it in the \`credentials\` of \`bash\`.\n\n${usesOf([kept.kind])}`;
   });
@@ -291,7 +290,11 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             );
             const value = (yield* secret) ?? null;
             const app = { ...(yield* place), name: called, clientId, secret: value };
-            yield* told(connections.createApp(callback === undefined ? app : { ...app, callback }, newId));
+            yield* Effect.catchTag(
+              connections.createApp(callback === undefined ? app : { ...app, callback }, newId),
+              ["NotFound", "Rejected"],
+              Tool.toFailure,
+            );
           }
           const app = (yield* connections.known).apps.find(({ id }) => id === newId);
           return app === undefined
@@ -313,7 +316,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             call,
             (newId) =>
               Effect.flatMap(needed, (value) =>
-                told(
+                Effect.catchTag(
                   connections.connect(
                     {
                       service: service.id,
@@ -329,6 +332,8 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
                     },
                     newId,
                   ),
+                  ["NotFound", "Rejected"],
+                  Tool.toFailure,
                 ),
               ),
             { Service: `${service.name}, ${address}` },
@@ -346,11 +351,13 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
           (newId) =>
             Effect.flatMap(needed, (value) =>
               Effect.as(
-                told(
+                Effect.catchTag(
                   credentials.create(
                     { ref, description, zones: NO_ZONE, madeAs: newId },
                     username === undefined ? { _tag: "Secret", value } : { _tag: "Login", username, password: value },
                   ),
+                  ["NotFound", "Rejected"],
+                  Tool.toFailure,
                 ),
                 ref,
               ),
@@ -378,7 +385,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
               "Nobody comes back from a sign-in with this address: it has no `code` and `state`. Give the whole one where the browser is after the last step.",
             );
           }
-          const { ref, service, login } = yield* told(
+          const { ref, service, login } = yield* Effect.catchTag(
             connections.finishFor(threadId, new URLSearchParams(came), (arrived) =>
               Effect.gen(function* () {
                 yield* ask(callId, arrived.ref, {
@@ -390,6 +397,8 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
                 yield* yield* Tool.CallNeedsEnd;
               }),
             ),
+            ["NotFound", "Rejected", "SignInFailed"],
+            Tool.toFailure,
           );
           return `Signed in to ${service}${login === null ? "" : ` as ${login}`}. The account is kept as \`${ref}\`. Name it in the \`credentials\` of \`bash\`.\n\n${usesOf(["oauth"])}`;
         }
@@ -404,7 +413,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
           );
         }
         yield* yield* Tool.CallNeedsEnd;
-        const { page } = yield* told(
+        const { page } = yield* Effect.catchTag(
           connections.start(
             {
               service: app.service,
@@ -418,6 +427,8 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             },
             { origin: home, browser: { threadId } },
           ),
+          ["NotFound", "Rejected"],
+          Tool.toFailure,
         );
         return `Open this page, within an hour:\n\n${page}`;
       }),

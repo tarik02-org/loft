@@ -24,7 +24,7 @@ const found =
       ? text
       : findReference({ threadId, ...source, ...selected }).pipe(
           Effect.map(mentionOf),
-          Effect.catch(() => text),
+          Effect.catchTag(["NotFound", "ServerAway"], () => text),
         );
 
 /** Cites what a conversation has, in the message field that was used last. */

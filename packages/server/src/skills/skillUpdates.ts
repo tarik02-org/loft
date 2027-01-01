@@ -142,7 +142,12 @@ export const skillUpdates = (own: Skills["Service"], catalog: Catalog["Service"]
           problem: problem ?? undefined,
           place: { page: "skills", row: name },
           update: canTake
-            ? () => Effect.mapError(own.takeNewer(skill), ({ message }) => new UpdateFailed({ detail: message }))
+            ? () =>
+                Effect.catchTag(
+                  own.takeNewer(skill),
+                  "Rejected",
+                  ({ message }) => new UpdateFailed({ detail: message }),
+                )
             : { _tag: "Look" },
         },
       ];

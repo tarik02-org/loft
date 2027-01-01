@@ -90,7 +90,7 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     const others = (yield* awakeNow).filter((other) => other.id !== id);
     if (others.length >= atOnce) {
       return yield* new Rejected({
-        reason: "InUse",
+        reason: { _tag: "InUse" },
         detail: `${others.length === 1 ? "One sandbox is" : `${others.length} sandboxes are`} awake, and the limit is ${atOnce}: ${others.map(({ name }) => name).join(", ")}. One goes to sleep automatically when nothing runs there for a while`,
       });
     }
@@ -104,7 +104,7 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     const ahead = line.slice(0, own === -1 ? line.length : own).filter(({ needsPlace }) => needsPlace);
     if (others.length + ahead.length >= atOnce) {
       return yield* new Rejected({
-        reason: "InUse",
+        reason: { _tag: "InUse" },
         detail: `The limit is ${atOnce} sandboxes awake at once, and other agents were refused one before you: the next free places are theirs`,
       });
     }

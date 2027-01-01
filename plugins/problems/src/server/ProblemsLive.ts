@@ -368,7 +368,7 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
       const secret = secretIn([answer]);
       if (secret !== undefined) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: `The answer contains a secret: ${secret}. Add it to the keychain and write its name instead.`,
         });
       }
@@ -395,7 +395,10 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
           yield* store.alone;
           const [one, other] = [yield* found(id), yield* found(into)];
           if (one.zoneId !== other.zoneId) {
-            return yield* new Rejected({ reason: "OutsideZone", detail: "These problems are in different zones" });
+            return yield* new Rejected({
+              reason: { _tag: "OutsideZone" },
+              detail: "These problems are in different zones",
+            });
           }
           yield* Effect.forEach(one.reports, ({ id: moved }) => store.move(moved, into), { discard: true });
           // It is the same report still, so the person is not notified of it again.

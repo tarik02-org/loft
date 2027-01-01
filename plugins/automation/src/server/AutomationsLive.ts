@@ -23,7 +23,7 @@ import { makePausing } from "./pausing.ts";
 import { makeReceiving } from "./receiving.ts";
 import { makeRounds } from "./rounds.ts";
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 export const makeAutomations = Effect.fn("makeAutomations")(function* () {
   const store = yield* AutomationStore;

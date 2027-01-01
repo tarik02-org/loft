@@ -29,7 +29,7 @@ export const approverPlugin = ServerPlugin.make({
         const asking = { of, task: TASK, instructions: instructionsFor(one), text: textFor(one) };
         return yield* models.askFor(Decision, asking).pipe(
           Effect.map(({ answer }) => approvalOf(answer)),
-          Effect.catch((error) =>
+          Effect.catchTag("ModelFailed", (error) =>
             Effect.as(Effect.logInfo("The small model did not say whether something is allowed", { error }), ASK),
           ),
         );
@@ -42,7 +42,7 @@ export const approverPlugin = ServerPlugin.make({
         const asking = { of, task: TASK, instructions: INSTRUCTIONS_FOR_OTHERS, text: textForOthers(one) };
         return yield* models.askFor(DecisionForOthers, asking).pipe(
           Effect.map(({ answer }) => approvalForOthers(answer)),
-          Effect.catch((error) =>
+          Effect.catchTag("ModelFailed", (error) =>
             Effect.as(
               Effect.logInfo("The small model did not say whether somebody may have something done", { error }),
               ASK,

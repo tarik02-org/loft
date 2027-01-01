@@ -43,7 +43,9 @@ export const makeTellingChanges = Effect.fn("makeTellingChanges")(function* () {
           ...(isCut || files.length > MOST_FILES ? ["[there are more]"] : []),
         ].join("\n"),
       ),
-      Effect.catch(({ message }) => Effect.succeed(`${place}\nIt could not be looked at: ${message}`)),
+      Effect.catchTag(["RepositoryProblem", "NotFound", "EnvironmentUnavailable"], ({ message }) =>
+        Effect.succeed(`${place}\nIt could not be looked at: ${message}`),
+      ),
     );
   };
 

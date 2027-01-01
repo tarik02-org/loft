@@ -75,14 +75,11 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
 
   /** The checkout that a folder is in, or a file's. */
   const lookAt = Effect.fnUntraced(function* (environment: Environment, path: string) {
-    const top = yield* git({ environment, path }, ["rev-parse", "--show-toplevel"]).pipe(
-      // Of a file, its folder is meant; it may also be gone by now.
-      Effect.catchTag("RepositoryProblem", (error) =>
-        /[^/\\]+[/\\][^/\\]+$/.test(path)
-          ? git({ environment, path: path.replace(/[/\\][^/\\]*$/, "") }, ["rev-parse", "--show-toplevel"])
-          : Effect.fail(error),
-      ),
-    );
+    const at = (folderPath: string) => git({ environment, path: folderPath }, ["rev-parse", "--show-toplevel"]);
+    // Of a file, its folder is meant; it may also be gone by now.
+    const top = yield* /[^/\\]+[/\\][^/\\]+$/.test(path)
+      ? Effect.catchTag(at(path), "RepositoryProblem", () => at(path.replace(/[/\\][^/\\]*$/, "")))
+      : at(path);
     const folder = top.text.replace(/\r?\n$/, "");
     const remote = yield* git({ environment, path: folder }, ["remote", "get-url", "origin"], [0, 2, 128]);
     const address = remote.exitCode === 0 ? remote.text.trim() : "";

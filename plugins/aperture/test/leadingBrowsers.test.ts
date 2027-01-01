@@ -87,7 +87,7 @@ it.live(
       yield* tunnels.leave(browser);
       expect(session?.proxy).toEqual({ rules: [theirs] });
       const own = yield* Effect.flip(ports.lead({ ...place, address: "https://studio.localhost" }));
-      expect(own.reason).toBe("Refused");
+      expect(own.reason._tag).toBe("Refused");
     }).pipe(Effect.scoped),
 );
 

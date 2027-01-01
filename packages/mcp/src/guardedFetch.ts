@@ -27,7 +27,9 @@ interface FetchOptions {
 type MaxBytesOf = (body: string | undefined) => number;
 
 const blocked = (host: string) =>
-  new Carried({ error: new McpUnreachable({ reason: "Blocked", detail: `${host} is not a public address` }) });
+  new Carried({
+    error: new McpUnreachable({ reason: { _tag: "Blocked" }, detail: `${host} is not a public address` }),
+  });
 
 const bare = (host: string): string => host.replace(/^\[|\]$/g, "").toLowerCase();
 
@@ -93,7 +95,7 @@ const makeAgent = (privateHosts: PrivateHosts, publicLookup: Lookup): Agent => {
       } else if (options.protocol !== "https:") {
         done(
           new Carried({
-            error: new McpUnreachable({ reason: "Blocked", detail: `${host} is not reached with https` }),
+            error: new McpUnreachable({ reason: { _tag: "Blocked" }, detail: `${host} is not reached with https` }),
           }),
           null,
         );

@@ -42,7 +42,7 @@ beforeAll(async () => {
     });
     server.answer("notifications.tryChannel", () => {
       if (trouble !== undefined) {
-        throw new Refused(new Rejected({ reason: "Unavailable", detail: trouble }));
+        throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: trouble }));
       }
     });
   });

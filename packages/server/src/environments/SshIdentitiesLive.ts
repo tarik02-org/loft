@@ -47,13 +47,16 @@ export const makeSshIdentities = Effect.fn("makeSshIdentities")(function* () {
       yield* keep(fs, value.publicKey);
       return { identityAgent: socket, identityFile: publicKey };
     },
-    Effect.mapError((error) => (error._tag === "NotSigning" ? error : new NotSigning({ detail: error.message }))),
+    Effect.catchTag(
+      ["NotFound", "StoreUnavailable", "NoToken", "PlaceClosed", "PlatformError", "AgentNotServed"],
+      ({ message }) => new NotSigning({ detail: message }),
+    ),
   );
 
   return SshIdentities.of({
     agentOf,
     signIn: Effect.fn("SshIdentities.signIn")(function* (environment: Environment.Environment, ref: CredentialRef) {
-      const found = yield* Effect.mapError(agentOf(ref), unreachable(environment));
+      const found = yield* Effect.catchTag(agentOf(ref), "NotSigning", unreachable(environment));
       yield* uses.record(ref, { by: "environment", at: environment.name });
       return found;
     }),
