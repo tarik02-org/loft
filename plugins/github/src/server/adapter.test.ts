@@ -478,7 +478,9 @@ it.live("reads pushes as groups of commits on the fork, only up to the head of t
           ? [
               { activity_type: "push", before: "abc", after: "def", timestamp: "2026-01-03T00:00:00Z" },
               { activity_type: "force_push", before: "bbb", after: "abc", timestamp: pull.updated_at },
-              { activity_type: "push", before: "aaa", after: "bbb", timestamp: pull.created_at },
+              { activity_type: "pr_merge", before: "aab", after: "bbb", timestamp: pull.created_at },
+              { activity_type: "merge_queue_merge", before: "aac", after: "aab", timestamp: pull.created_at },
+              { activity_type: "push", before: "aaa", after: "aac", timestamp: pull.created_at },
               { activity_type: "branch_creation", before: "0".repeat(40), after: "aaa", timestamp: pull.created_at },
               { activity_type: "push", before: "old", after: "aaa", timestamp: pull.created_at },
             ]
@@ -487,7 +489,9 @@ it.live("reads pushes as groups of commits on the fork, only up to the head of t
 
     expect(yield* adapter.code.pushes({ ...APP, number: 12 })).toMatchObject([
       { before: "base", after: "aaa", at: Date.parse(pull.created_at), title: "Original version" },
-      { before: "aaa", after: "bbb", at: Date.parse(pull.created_at) },
+      { before: "aaa", after: "aac", at: Date.parse(pull.created_at) },
+      { before: "aac", after: "aab", title: "Merge" },
+      { before: "aab", after: "bbb", title: "Merge" },
       { before: "bbb", after: "abc", at: Date.parse(pull.updated_at), title: "Force push" },
     ]);
   }),

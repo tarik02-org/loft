@@ -68,8 +68,9 @@ const onBranch = Effect.fnUntraced(function* (at: ItemAt, pull: Pulls.PullReques
       created = time(timestamp);
       break;
     }
-    if (kind === "push" || kind === "force_push") {
-      const title = kind === "force_push" ? "Force push" : actor ? `Push by ${actor.login}` : "Push";
+    const merged = kind === "pr_merge" || kind === "merge_queue_merge";
+    if (merged || kind === "push" || kind === "force_push") {
+      const title = merged ? "Merge" : kind === "force_push" ? "Force push" : actor ? `Push by ${actor.login}` : "Push";
       pushes.push({ before, after, at: time(timestamp), title });
       tip = before;
     }
@@ -124,7 +125,9 @@ export const readPushes = Effect.fn("GitHub.pushes")(function* (at: ItemAt, api:
   const commits = yield* upTo(Pulls.listCommits.items({ ...of, per_page: 100 }));
   const forced = (yield* quota.isSpent("graphql", at.token))
     ? []
-    : yield* forcePushes(at, api).pipe(Effect.orElseSucceed(() => []));
+    : yield* forcePushes(at, api).pipe(
+        Effect.catch(() => Effect.as(Effect.logDebug("GitHub force-push history unavailable; showing commits"), [])),
+      );
   const latest = forced.at(-1);
   const since: Array<Push> = [];
   let tip = pull.head.sha;
