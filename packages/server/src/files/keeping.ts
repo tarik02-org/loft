@@ -4,6 +4,9 @@ import * as Effect from "effect/Effect";
 
 import { WorkspaceFiles } from "./WorkspaceFiles.ts";
 
+/** Saved tool output must fit in a single read by the workspace shell. */
+export const MAX_KEPT = 20 * 1024 * 1024;
+
 /** For the name of a file, which must not lead anywhere else. */
 export const plainName = (text: string): string =>
   text

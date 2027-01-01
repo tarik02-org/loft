@@ -96,13 +96,17 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
       (header) => header.value === undefined && headersBefore[header.name] === undefined,
     );
     if (unknown !== undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: `The header ${unknown.name} needs a value` });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `The header ${unknown.name} needs a value` });
     }
     const unavailable = ({ detail }: ProviderProblem) => new Provider.ProviderUnavailable({ provider: name, detail });
-    const key = yield* Effect.mapError(keys.choose(input.key, before?.credential ?? null), unavailable);
+    const key = yield* Effect.catchTag(
+      keys.choose(input.key, before?.credential ?? null),
+      "ProviderProblem",
+      unavailable,
+    );
     const baseUrl = input.baseUrl.replace(/\/+$/, "");
     if (!URL.canParse(baseUrl)) {
-      return yield* new Rejected({ reason: "Invalid", detail: `${baseUrl} isn't an address` });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `${baseUrl} isn't an address` });
     }
     const headers = headersOver(input.headers, headersBefore, headersBefore);
     const listed = yield* listModels({ baseUrl, key: key.value, headers }, input.protocol).pipe(
@@ -117,10 +121,13 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
       Effect.gen(function* () {
         const now = (yield* store.locked).find(isIt);
         if (now === undefined && (yield* harnesses.has(name))) {
-          return yield* new Rejected({ reason: "NameTaken", detail: `A provider called ${name} already exists` });
+          return yield* new Rejected({
+            reason: { _tag: "NameTaken" },
+            detail: `A provider called ${name} already exists`,
+          });
         }
         if (before !== undefined && now === undefined) {
-          return yield* new Rejected({ reason: "Invalid", detail: `${name} was removed meanwhile` });
+          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `${name} was removed meanwhile` });
         }
         const headersNow = headersOver(input.headers, headersBefore, yield* keys.headersOf(now));
         const saved = {

@@ -45,7 +45,6 @@ export function makeCallEntries(
               : "stopped"
           : report.content.state,
         text: report?.content.text,
-        along: report?.content,
         endedAt: working ? undefined : report.createdAt,
       },
     };
@@ -111,6 +110,7 @@ export function makeCallEntries(
           call,
           index,
           result,
+          sgr: tool?.sgr,
           callLink: result?.callLink ?? tool?.callLink,
           answer: answer?.item,
           output: tool?.output ?? "",

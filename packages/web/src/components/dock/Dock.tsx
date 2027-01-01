@@ -1,6 +1,10 @@
 import type * as Project from "@loft/domain/Project";
 import { Boundary, PartBoundary } from "@loft/ui/Boundary";
 import { useIsHere, WhileHere } from "@loft/ui/here";
+import { besideButtons } from "@loft/ui/titleBar";
+import { useStart } from "@loft/plugin/client/start";
+import { orTell } from "@loft/plugin/client/tell";
+import * as Effect from "effect/Effect";
 import { DockviewReact, getPanelData } from "dockview-react";
 import type { DockviewTheme, IDockviewHeaderActionsProps } from "dockview-react";
 import * as Equal from "effect/Equal";
@@ -14,8 +18,9 @@ import { allEnvironmentIds } from "@loft/client/equipment/ofThread";
 import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
 import { connection, useIsAway } from "@loft/client/connection/connection";
 import { showFolders } from "@loft/client/queries/lastLists";
-import { knownNow } from "@loft/client/queries/together";
+import { knownNow, useSettingsFor } from "@loft/client/queries/together";
 import { useSavedLayout } from "@loft/client/queries/projects";
+import { useOpenShell } from "@loft/client/queries/terminals";
 import { useFork } from "@loft/plugin/client/effects";
 import { AddTab } from "#/components/addTab/AddTab.tsx";
 import { DockCommands } from "#/components/commands/DockCommands.tsx";
@@ -29,7 +34,7 @@ import { useIsPhone } from "@loft/ui/useIsPhone";
 import { PluginCompanions } from "#/components/plugins/PluginCompanions.tsx";
 import { TabHeaderEnd } from "#/components/dock/tabHeader.tsx";
 import { useSlidingTabs } from "#/components/dock/useSlidingTabs.ts";
-import { closeMoved, showThread } from "#/dock/opening.ts";
+import { closeMoved, showTerminal, showThread } from "#/dock/opening.ts";
 import { useVisible } from "#/dock/panel.ts";
 import { makeArrangement } from "#/dock/Arrangement.ts";
 import type { Arrangement } from "#/dock/Arrangement.ts";
@@ -122,13 +127,16 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
   const [id] = useState(() => crypto.randomUUID());
   return (
     <InDock dock={dock}>
-      <div className="flex size-full flex-col overflow-y-auto overscroll-contain">
+      <div className="flex size-full flex-col overflow-y-auto overscroll-y-contain">
         {useIsPhone() ? (
           <header className="flex cramped:hidden h-(--strip-height) shrink-0 items-center ps-13">
             <ThreadsButton />
           </header>
         ) : (
-          <div className="h-(--strip-height) shrink-0 empty:hidden">
+          <div
+            ref={besideButtons}
+            className="h-(--strip-height) shrink-0 ps-(--room-start) pe-(--room-end) empty:hidden"
+          >
             <ProjectHead dock={dock} group={undefined} />
           </div>
         )}
@@ -218,6 +226,7 @@ function ArrangedDock({
   threadId,
   draft,
   file,
+  terminal,
   layout,
   isSaid,
 }: Addressed & { readonly layout: Project.Layout; readonly isSaid: boolean }) {
@@ -225,6 +234,11 @@ function ArrangedDock({
   const projects = useProjects();
   const environmentIds = useOfThreads((threads) => allEnvironmentIds(alone, { threads, projects, environments }));
   const project = { ...alone, environmentIds };
+  const { panels } = useSettingsFor(project);
+  const preferences = useRef(panels);
+  useLayoutEffect(() => {
+    preferences.current = panels;
+  }, [panels]);
   const [dock, setDock] = useState<Arrangement>();
   const [isSeen, setIsSeen] = useState(false);
   useLayoutEffect(() => {
@@ -266,7 +280,26 @@ function ArrangedDock({
       arranged.current = saved;
     },
   });
-  useAddress(dock, { project, threadId, draft, file });
+  const start = useStart();
+  const openShell = useOpenShell(project.id);
+  useAddress(dock, {
+    project,
+    threadId,
+    draft,
+    file,
+    terminal,
+    onOpenTerminal: (arrangement, environmentId) => {
+      // Per-call onSuccess would only open the last tab if two sandboxes wake together.
+      start(
+        openShell.run({ environmentId }).pipe(
+          Effect.map((opened) => {
+            showTerminal(arrangement, opened);
+          }),
+          orTell("Couldn't open the terminal"),
+        ),
+      );
+    },
+  });
   const isBringing = useBringOfProject(project.id);
   useThreadTabs(isBringing ? undefined : dock, project.id, threadId);
   useClosedShells(dock, project.id);
@@ -325,7 +358,7 @@ function ArrangedDock({
               // It follows some frames late, and the text sways while the sidebar opens.
               disableAutoResizing
               onReady={({ api }) => {
-                const made = makeArrangement(api);
+                const made = makeArrangement(api, () => preferences.current?.value ?? {});
                 restore(made, layout);
                 closeMoved(made, project.id, knownNow().threads);
                 setDock(made);

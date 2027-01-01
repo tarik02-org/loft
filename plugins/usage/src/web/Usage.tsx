@@ -28,10 +28,10 @@ import { MakerMark } from "@loft/ui/MakerMark";
 import { dayHere } from "@loft/utils/wallClock";
 
 import { useDaysSpent } from "../client/days.ts";
-import { useLimits } from "../client/limits.tsx";
+import { useLimits, useShownLimits } from "../client/limits.tsx";
 import { eachDay, partsBy, partsByTree } from "../client/usageParts.ts";
 import type { Part, TreePart } from "../client/usageParts.ts";
-import { LimitsSection, useShownLimits } from "./LimitsSection.tsx";
+import { LimitsSection } from "./LimitsSection.tsx";
 import { costOf, shortTokens, spentLabel } from "@loft/domain/usageWords";
 
 const Range = Schema.Literals(["7", "30", "90"]);

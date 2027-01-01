@@ -20,6 +20,8 @@ The thread sets a reply apart in a box. Where there is room for a few words only
 
 **The person's own chat has one thread**, which knows nothing of what others send there. So as the person writes, that thread gets an item, `OTHERS`, with what is new. It wakes nobody. If the message is about one of those, `chat__hand_on` gives it to that thread as the person's own word, without asking them. A reply to what a thread or a notification has sent goes there by itself (`openings`).
 
+For a new task, `chat__hand_on` takes the number of one direct message as `message`, a `title` and optionally a `project`. Only that message and replies below it go to the new thread. The rest of the chat stays where it is. Starting a new thread even in the current project goes through the usual permission check, unlike answering a thread that wrote there.
+
 **Whom a reply calls** is decided in `calling.ts`, each time that something is sent:
 
 - `<mention id="502"/>` calls whoever has written in the place that the reply goes to, by the ID that the service gives. `marks` knows that, as it has the writer of each message that an agent was told of there. Whose turn it is makes no difference.
@@ -71,7 +73,7 @@ Both use `effect/chat`, which is unstable, so its version is fixed.
 
 - **Lines that have not changed** come from one file: the new one, whole. What it was before follows from its patch (`wholeFile.ts`), so nobody has to ask the host for the merge base. That also shows whether file and patch belong together. If not, no line is shown. GitHub is asked for the blob that its list of files names, and GitLab for the file at the commit. In a checkout, Git prints the same patch with all lines.
 - **The log of a job** is read line by line, and only what is shown is kept: `contract/jobLog.ts` chooses that for all hosts. An adapter only says which lines are errors, `##[error]` on GitHub and `ERROR: Job failed` on GitLab, and which come from cleaning up. The end alone would often be the output of a service.
-- **Polling, not webhooks.** Most Lofts aren't reachable from outside. A thread that waits is checked every 45 seconds, and less often when nothing happens. GitHub is mostly only asked whether something is new, which doesn't count against its limit.
+- **No webhook needed.** Loft checks what threads wait for every 45 seconds, less often when nothing happens. On GitHub.com it also opens one [event stream](https://docs.github.com/en/integrations/how-tos/using-github-event-streams) per watched pull request and account. A change or a new connection brings the next look forward. Polling continues: GitHub doesn't replay missed events or stream conversation comments and commit statuses. A refusal of the preview leaves the account on polling alone for an hour. GitHub is mostly only asked whether something is new, which doesn't count against its limit.
 - **What a person has to do with, on all accounts,** is read by the server for all windows together (`MineLive.ts`), and kept in memory. A window that shows the list asks for a look each minute, which is one reading however many do. While the app is only open, there is one every 15 minutes, for the count in the sidebar, and none while nobody has it open. A reading is three requests on GitHub, two of them searches, and four on GitLab: for the count that is 12 an hour for each GitHub account and 16 for each on GitLab, and while somebody looks 180 and 240. A count older than half an hour, or after a reading that failed, isn't shown. Issues are read in the same way, with two requests on each host, and have no count: 120 an hour while somebody looks, and none otherwise.
 - **GitLab counts that, too**, even where it answers that nothing is new. So one query asks for all merge requests of an account that threads wait for (`marks.ts`), and only those that changed are read. It needs GitLab 16.6. An older server is asked for each by itself, and for all at once again after an hour.
 - **What is merged is the commit that was seen.** If there's a newer one, the host refuses.
@@ -102,6 +104,7 @@ Browsers are sessions of [Aperture](https://github.com/tarik02/aperture). `@aper
 - **Whoever has a site's name gets its cookies.** So an agent asks before a port takes the place of a real address, except for `localhost` and `.test`.
 - **Going out another way**, through an environment or an SSH host, uses the same tunnel. If that way is down, nothing goes out directly.
 - **A browser call points to its own tab.** Loft reserves a tab before running code without a tab number, even at the default size. That way the person can follow a long call without guessing which of several pages it opened. A preview uses `shoot` without waking the browser.
+- **Session tools** that Loft does not wrap come from `/mcp` of awake browsers. They wait for a search or a script. Loft checks a call as a plugin tool, then resolves the browser again. Recordings come from `/files/recordings/`, not through a ticket of the page.
 - **A tunnel keeps the session awake.** So it's only there while somebody watches, or for ten minutes after an agent used it.
 - **Filling in a login** runs in a world of its own in the page, which the page's scripts can't reach. An agent's code can read what stands in a field, but no answer or history of Loft has it.
 
@@ -130,11 +133,12 @@ A run, its message and the next time are written in one transaction, under a key
 
 ## Problems
 
-Agents report what hinders them in Loft with one tool, `report_problem` (`plugins/problems`). Others, in `managing.ts`, list, read, answer and merge problems, for a person who asks for that.
+Agents report what hinders them in Loft with one tool, `report_problem` (`plugins/problems`). Others, in `managing.ts`, list, read, update, comment on, answer and merge problems, for a person who asks for that.
 
 - **The tool is always listed.** It costs about 350 tokens, which the provider mostly reads from its cache. If agents only saw its name, they would have to look it up first, and hardly any would do that in the middle of other work.
 - **No model is asked what is the same.** The same quoted error of the same tool, or a part of it, without its numbers, IDs, paths, addresses and names of environments, is the same problem. If it is about an environment, the tool may be another one. What only has words in common is shown to the agent, which says so with a second, short call. Its report is kept in any case.
 - **What agents wrote is a stranger's word** for the next agent, as it may quote one. It stands in quotation marks that it can't close, and goes into a new project as data. Only the person's answer counts as theirs, and it says that it gives no leave.
+- **Comments and links** follow the last report in a merge. Comments retain their source even after edits. Neither a comment nor a severity override changes who is blocked: only reports do.
 - **An answer wakes** the threads that are blocked and still open. For a subagent, that is the thread it works for.
 - **An answer says whose it is** (`by_agent`). What an agent answers is never told to another one as the person's word.
 - **The notification is known by the report** that is behind it, and not by the problem. So nobody is notified again if two problems are merged.
@@ -147,7 +151,10 @@ People come in by themselves: they wrote, were named, were given something, or w
 
 The database notes each change of a thread's state in `notices`, with triggers, in the same transaction. So a server that dies loses none. `telling.ts` decides what is true _now_, and looks again before each try.
 
+- **A mute covers a thread and its subagents**, not other threads of the same project. `threads.is_quiet` holds until the person unmutes the thread. A temporary mute in `ThreadSettings` shares its end with any raised wake limits. Adding one doesn't extend the other, and resetting either leaves the other alone.
 - **What a plugin wants the person for** (`Wants`) is told as a question of the agent is, until somebody writes in the thread. If the agent has a question as well, that is told.
 - **A thread counts as seen** if its tab is in front in a visible window, and somebody did something in that window within two minutes. An open page alone isn't somebody.
+- **Channels** are set up once in `notification_channels`, including which kinds they tell. `notificationChannels` selects from those as a whole at each place, including in presets. The default is `"all"`; `[]` selects none. The queue filters by that choice, and a channel checks it again before each try, including for the count of several threads. Devices don't use it. `Notifications.tell` uses Everywhere; a manual test goes straight to its channel.
 - **Web Push** is encrypted for the browser. The push service learns the address of this Loft, which the standard wants for contact, and that two messages belong to the same thread, by a keyed hash.
+- **What is of no thread** (`Notifications.tell`), such as a server whose disk is full, is sent once, and not tried again. Who can't be reached then finds it in the app.
 - **There are no silent messages.** Safari stops notifying for a page that shows nothing. So a notification is taken away on other devices only when their page is open, or with the next one.

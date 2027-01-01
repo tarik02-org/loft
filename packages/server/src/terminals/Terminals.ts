@@ -17,6 +17,8 @@ import type { Given } from "../credentials/given.ts";
 import type { CommandEnd } from "../scripts/commandAnswer.ts";
 import type { Size } from "./terminalScreen.ts";
 
+import type { ThreadMeta } from "../history/ThreadStore.ts";
+
 export type TerminalEvent =
   | { readonly _tag: "Output"; readonly bytes: Uint8Array }
   /** All that it printed before is told. Once, and before it says that it ended. */
@@ -24,7 +26,7 @@ export type TerminalEvent =
   | Terminal.TerminalEnded;
 
 export interface RunCommand {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly callId: CallId;
   readonly environment: Environment.Environment;
   /** The home folder without it. */
@@ -37,6 +39,7 @@ export interface RunCommand {
   readonly timeoutSeconds?: number | undefined;
   /** Whether it reads what is typed. */
   readonly isInteractive: boolean;
+  readonly isStand?: boolean;
   /** What a new command gets of credentials. One that goes on has what it was given then. */
   readonly given: Given;
   /** Gets the readable output as it comes. */
@@ -98,6 +101,14 @@ export class Terminals extends Context.Service<
       environment: Environment.Environment,
       options?: OpenOptions,
     ) => Effect.Effect<Terminal.Terminal, Environment.EnvironmentUnavailable | FolderProblem | NoShell>;
+    /** Opens or resumes a shell in an environment with no project, waking it if asleep. */
+    readonly openAlone: (
+      environment: Environment.Environment,
+    ) => Effect.Effect<Terminal.TerminalId, Environment.EnvironmentUnavailable | NoShell>;
+    /** Ends the shell opened alone in an environment, and forgets what was printed there. */
+    readonly closeAlone: (
+      environmentId: Environment.EnvironmentId,
+    ) => Effect.Effect<void, Environment.EnvironmentUnavailable>;
     /** No agent and no project has it, and only who opened it closes it. */
     readonly openOwn: (program: OwnProgram) => Effect.Effect<void, Environment.EnvironmentUnavailable>;
     /** How that does; nothing for one that is not there. */

@@ -1,16 +1,23 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
+import { CallId } from "@loft/domain/CallId";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { makeDelivery } from "../src/agent/delivery.ts";
 import type { Delivery } from "../src/agent/delivery.ts";
+import { Attachments } from "../src/files/Attachments.ts";
+import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import type { NewMessage } from "../src/threads/Threads.ts";
-import { thread } from "./support/loft/acting.ts";
+import { attach, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { makePng } from "./support/kits/png.ts";
+import { PIXEL } from "./support/plain.ts";
 
 type Session = Parameters<Delivery["deliver"]>[1];
 
@@ -29,6 +36,7 @@ const played = (options: {
   const { steer = true, configured = "now", beside = {}, untold } = options;
   const done: Array<string> = [];
   const texts: Array<string> = [];
+  const submitted: Array<Parameters<Session["submit"]>[0]> = [];
   const note = (what: string) =>
     Effect.sync(() => {
       done.push(what);
@@ -38,6 +46,7 @@ const played = (options: {
     engine: { can: { steer } },
     calls: { heard: () => note("heard") },
     configure: () => Effect.succeed(configured),
+    setHasEnvironments: () => undefined,
     choose: () => Effect.void,
     equip: Effect.succeed({
       equipment: NOTHING_TOLD,
@@ -53,17 +62,23 @@ const played = (options: {
     settled: note("settled"),
     sumUpFirst: note("summed up"),
     givenBack: new Set(),
-    submit: ({ text }) =>
+    submit: (message) =>
       Effect.sync(() => {
         done.push("submitted");
-        texts.push(text);
+        texts.push(message.text);
+        submitted.push(message);
       }),
     context: {
       instructed: () => Effect.void,
-      news: () => Effect.succeed({ text: beside.context, told: note(`told ${beside.context ?? "nothing"}`) }),
+      news: () =>
+        Effect.succeed({
+          text: beside.context,
+          instructions: undefined,
+          told: note(`told ${beside.context ?? "nothing"}`),
+        }),
     },
   };
-  return { session, done, texts };
+  return { session, done, texts, submitted };
 };
 
 /** Hands messages over to a session, and answers with how many still wait. Nobody else runs the thread meanwhile. */
@@ -72,12 +87,12 @@ const handOver = Effect.fnUntraced(function* (session: Session, ...messages: Rea
   const { id }: Pick<Thread.Thread, "id"> = yield* thread();
   for (const message of messages) {
     yield* threads.enqueue(id, message);
-    yield* threads.hold(id);
+    yield* ask((yield* ThreadInbox).hold(id));
     yield* threads.setState(id, "idle");
   }
   const { deliver } = yield* makeDelivery();
   const isStale = yield* deliver(id, session, goesOn);
-  return { isStale, waiting: (yield* threads.pending(id)).length };
+  return { isStale, waiting: (yield* pending(yield* ThreadInbox, id)).length };
 });
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
@@ -130,7 +145,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { deliver } = yield* makeDelivery();
       const { id } = yield* thread();
       yield* threads.enqueue(id, { ...user("one"), ...more });
-      yield* threads.hold(id);
+      yield* ask((yield* ThreadInbox).hold(id));
       yield* threads.setState(id, "idle");
       const [first, second] = [played({}), played({})];
       let looks = 0;
@@ -139,7 +154,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         looks += 1;
         return first.done.length === 0 && looks > 1;
       });
-      const waiting = (yield* threads.pending(id)).length;
+      const waiting = (yield* pending(yield* ThreadInbox, id)).length;
       yield* deliver(id, second.session, goesOn);
       expect(first.done).toEqual([]);
       expect(waiting).toBe(1);
@@ -180,12 +195,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const seen: Array<readonly [string, boolean]> = [];
       const { id, projectId } = yield* thread();
       const [threads, projects] = [yield* Threads, yield* Projects];
+      const inbox = yield* ThreadInbox;
       const { deliver } = yield* makeDelivery();
       const { session } = played({});
       /** Nobody else runs the thread meanwhile. */
       const write = Effect.fnUntraced(function* (text: string) {
         yield* threads.enqueue(id, user(text));
-        yield* threads.hold(id);
+        yield* ask(inbox.hold(id));
         yield* threads.setState(id, "idle");
       });
       const changed = Effect.gen(function* () {
@@ -216,13 +232,62 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       // As the run of each does.
       while (waiting.length < 2) {
         yield* deliver(id, watched, goesOn);
-        waiting.push((yield* threads.pending(id)).length);
+        waiting.push((yield* pending(yield* ThreadInbox, id)).length);
       }
       expect(seen).toEqual([
         [expect.stringContaining("before the change"), false],
         [expect.stringContaining("after the change"), true],
       ]);
       expect(waiting).toEqual([1, 0]);
+    }),
+  );
+
+  it.effect("omits corrupt image attachments from prompt images and keeps them as plain files with a note", () =>
+    Effect.gen(function* () {
+      const { session, submitted } = played({});
+      const corrupt8x8 = yield* makePng({ varied: true, sliceIdat: 6 });
+      const corrupt = yield* attach("corrupt.png", corrupt8x8, "image/png");
+      const valid = yield* attach("pixel.png", PIXEL, "image/png");
+      yield* handOver(session, { source: "user", text: "check these", attachmentIds: [corrupt.id, valid.id] });
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]?.images).toEqual([{ mimeType: "image/png", bytes: PIXEL }]);
+      expect(submitted[0]?.text).toContain("/attachments/corrupt.png");
+      expect(submitted[0]?.text).toContain(UNDECODABLE_IMAGE_NOTE);
+      expect(submitted[0]?.text).toContain("/attachments/pixel.png");
+    }),
+  );
+
+  it.effect("resolves the saved path when an image-only outcome carries a corrupt image", () =>
+    Effect.gen(function* () {
+      const { session, submitted } = played({});
+      const { id, projectId } = yield* thread();
+      const [attachments, threads] = [yield* Attachments, yield* Threads];
+      const callId = CallId.make("c1");
+      const bytes = yield* makePng({ varied: true, sliceIdat: 6 });
+      yield* attachments.see([{ name: "corrupt-outcome.png", mimeType: "image/png", bytes }], projectId, {
+        threadId: id,
+        callId,
+      });
+      const seen = (yield* attachments.seenBy(id, callId)).get(callId) ?? [];
+      yield* threads.enqueue(id, {
+        source: "call",
+        outcome: {
+          callId,
+          call: "call-1",
+          name: "read",
+          state: "done",
+          text: "[Image]",
+          images: seen,
+        },
+      });
+      yield* ask((yield* ThreadInbox).hold(id));
+      yield* threads.setState(id, "idle");
+      const { deliver } = yield* makeDelivery();
+      yield* deliver(id, session, goesOn);
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]?.images).toEqual([]);
+      expect(submitted[0]?.text).toMatch(/\/attachments\/seen\/\d{4}-\d\d-\d\d\/corrupt-outcome\.png/);
+      expect(submitted[0]?.text).toContain("couldn't be decoded");
     }),
   );
 });

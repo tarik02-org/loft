@@ -1,4 +1,6 @@
 import { expect, layer } from "@effect/vitest";
+import { USUAL_ROOM } from "@loft/domain/Room";
+import type { SaidRoom } from "@loft/domain/Room";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { fileOf, inRelease, RUNTIME } from "@loft/plugin-microsandbox/Runtime";
 import { PLUGIN } from "@loft/plugin-microsandbox/Server";
@@ -23,6 +25,7 @@ import {
   statusOf,
   wordOf,
 } from "./support/kits/microsandboxHere.ts";
+import { ASLEEP_BYTES } from "./support/kits/microsandboxKit.ts";
 import { agentHere } from "./support/kits/terminalsHere.ts";
 import { echoes, throughPort } from "./support/ports.ts";
 
@@ -61,7 +64,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const most = { cpus: 2, diskGb: 64 };
       const shown = Effect.map((yield* Machines).providers, (all) => all.find((one) => one.id === id)?.most);
       expect(yield* shown).toEqual({});
-      yield* (yield* Servers).limit(id, most, null);
+      yield* (yield* Servers).limit(id, { most, together: null, room: USUAL_ROOM });
       expect(yield* shown).toEqual(most);
       yield* first.gone;
       expect(yield* shown).toEqual(most);
@@ -69,8 +72,30 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       expect(yield* again.word).toBe("welcome");
       yield* isHere(id);
       expect(yield* shown).toEqual(most);
-      yield* (yield* Servers).limit(id, {}, null);
+      yield* (yield* Servers).limit(id, { most: {}, together: null, room: USUAL_ROOM });
       expect(yield* shown).toEqual({});
+      yield* again.gone;
+    }),
+  );
+
+  it.effect("keeps as much of a server's disk free as a person has said, or nothing", () =>
+    Effect.gen(function* () {
+      const { program, first, id } = yield* added;
+      const { limit } = yield* Servers;
+      const kept = Effect.map((yield* EnvironmentProviders).get(id), ({ keepsFree }) => keepsFree);
+      expect(yield* kept).toMatchObject({ belowGb: null, untilGb: null });
+      const said = (room: Partial<SaidRoom>) =>
+        limit(id, { most: {}, together: null, room: { ...USUAL_ROOM, ...room } });
+      yield* said({ belowGb: 100, untilGb: 150 });
+      expect(yield* Effect.flip(said({ belowGb: 100, untilGb: 100 }))).toMatchObject({ reason: { _tag: "Invalid" } });
+      yield* first.gone;
+      const again = yield* program.stay();
+      yield* again.word;
+      yield* isHere(id);
+      expect(yield* kept).toMatchObject({ belowGb: 100, untilGb: 150 });
+      yield* said({ isKept: false, belowGb: 100 });
+      expect(yield* kept).toBeUndefined();
+      expect((yield* serverOf(id))?.room).toEqual({ isKept: false, belowGb: 100, untilGb: null });
       yield* again.gone;
     }),
   );
@@ -87,11 +112,11 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       yield* isHere(id);
       expect(yield* serverOf(id)).toMatchObject({ system: "windows", together: { said: nothing, usual } });
       const said = { cpus: 4, memoryMb: 16 * 1024, diskGb: 100 };
-      yield* (yield* Servers).limit(id, {}, said);
+      yield* (yield* Servers).limit(id, { most: {}, together: said, room: USUAL_ROOM });
       expect(yield* pc.word).toBe("limits 4 16384 100");
       yield* pc.gone;
       // One that knows nothing of them takes nothing away.
-      yield* (yield* Servers).limit(id, { cpus: 2 }, null);
+      yield* (yield* Servers).limit(id, { most: { cpus: 2 }, together: null, room: USUAL_ROOM });
       const again = yield* program.stay({ system: "windows", usual, trouble: "Its drive is almost full" });
       expect([yield* again.word, yield* again.word]).toEqual(["welcome", "limits 4 16384 100"]);
       yield* isHere(id);
@@ -192,7 +217,8 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const made = yield* boxOn(id);
       yield* arrived(made.id, "hot");
       const provider = yield* (yield* EnvironmentProviders).get(id);
-      const stateOf = Effect.map(provider.list, (all) => all.find(({ label }) => label === made.id)?.state);
+      const seen = Effect.map(provider.list, (all) => all.find(({ label }) => label === made.id));
+      const stateOf = Effect.map(seen, (one) => one?.state);
       const [box] = yield* provider.list;
       const said = { stdout: "", stderr: "" };
       const on = (stream: keyof typeof said) => (bytes: Uint8Array) => {
@@ -209,7 +235,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       expect(yield* stateOf).toBe("hot");
       yield* (yield* Machines).update(made.id, { wanted: "cold" });
       yield* arrived(made.id, "cold");
-      expect(yield* stateOf).toBe("cold");
+      expect(yield* seen).toMatchObject({ state: "cold", takes: ASLEEP_BYTES });
       yield* first.gone;
     }),
   );
@@ -294,7 +320,10 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       expect(yield* serverOf(id)).toMatchObject({ state: "Away" });
       const refused = { reason: "Unavailable", detail: AWAY };
       expect(yield* Effect.flip((yield* EnvironmentProviders).get(id))).toMatchObject(refused);
-      expect(yield* Effect.flip(using(made, Effect.void))).toMatchObject({ reason: "Unreachable", detail: AWAY });
+      expect(yield* Effect.flip(using(made, Effect.void))).toMatchObject({
+        reason: { _tag: "Unreachable" },
+        detail: AWAY,
+      });
       yield* (yield* Machines).look;
       expect(yield* machine(made.id)).toMatchObject({ isAway: true, whyAway: AWAY });
       expect(yield* machine(made.id)).toMatchObject({ state: "hot" });
@@ -460,7 +489,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const made = yield* boxOn(id);
       yield* arrived(made.id, "hot");
       const { remove } = yield* Servers;
-      expect(yield* Effect.flip(remove(id))).toMatchObject({ reason: "InUse" });
+      expect(yield* Effect.flip(remove(id))).toMatchObject({ reason: { _tag: "InUse" } });
       yield* (yield* Machines).remove(made.id);
       yield* arrived(made.id, "deleted");
       yield* remove(id);
@@ -502,7 +531,7 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       const made = yield* boxOn(id);
       yield* arrived(made.id, "hot");
       yield* first.gone;
-      expect(yield* Effect.flip(boxOn(id))).toMatchObject({ reason: "Unavailable", detail: AWAY });
+      expect(yield* Effect.flip(boxOn(id))).toMatchObject({ reason: { _tag: "Unavailable" }, detail: AWAY });
       yield* (yield* Machines).remove(made.id);
       yield* arrived(made.id, "deleted");
       yield* (yield* Servers).remove(id);

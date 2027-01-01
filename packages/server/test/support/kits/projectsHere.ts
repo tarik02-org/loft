@@ -19,6 +19,7 @@ import type { PluginInstance } from "@loft/plugin/server/Equipment";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Result from "effect/Result";
 
 import { Access } from "../../../src/access/Access.ts";
@@ -32,12 +33,11 @@ import { Instances } from "../../../src/equipment/Instances.ts";
 import { InstancesLive } from "../../../src/equipment/InstancesLive.ts";
 import { TurnedOff } from "../../../src/equipment/TurnedOff.ts";
 import { Folders } from "../../../src/folders/Folders.ts";
-import { SpendingsLive } from "../../../src/history/Spendings.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
+import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { makePluginEquipment } from "../../../src/plugins/equipment.ts";
-import { BelongingsLive } from "../../../src/projects/BelongingsLive.ts";
-import { ProjectOutcomesLive } from "../../../src/projects/ProjectOutcomesLive.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { makeProjects } from "../../../src/projects/ProjectsLive.ts";
 import { ProjectStore } from "../../../src/projects/ProjectStore.ts";
@@ -75,13 +75,17 @@ export const makeProjectsHere = Effect.gen(function* () {
   const outside = Layer.mergeAll(
     WithoutDatabase,
     projectStoreTest(around),
-    BelongingsLive,
-    ProjectOutcomesLive,
-    SpendingsLive,
+    PluginRegistryLive,
+    Layer.mock(Plugins, {
+      ofHost: () => undefined,
+      hooks: { answer: () => Effect.succeed(HttpServerResponse.empty()), list: Effect.succeed([]) },
+      usedIn: () => Effect.succeed(new Set([RADIO])),
+    }),
     Layer.mock(Catalog, {
       zones: Effect.sync(zonesNow),
       usualZone: Effect.suspend(() => Effect.orDie(Effect.fromNullishOr(zonesNow()[0]))),
       settings: Effect.sync(() => around.settings),
+      defaults: Effect.sync(() => ({ settings: around.settings, presets: [] })),
       policies: Effect.sync(() => policies),
       environments: Effect.sync(environments),
       environment: (id) =>

@@ -2,6 +2,7 @@ import { useCardOfThread } from "@loft/client/finding/threadCard";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import type { Branch } from "@loft/client/projects/threadList";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
+import { threadInList } from "@loft/client/projects/indexes";
 import { useOfThreads } from "@loft/client/queries/lists";
 import { useBranch } from "@loft/client/queries/together";
 import type { Project } from "@loft/domain/Project";
@@ -38,10 +39,13 @@ interface ThreadCardProps {
 export function ThreadCard({ thread, isTitled, unfolding, isStill = false, onDone }: ThreadCardProps) {
   const now = useNow();
   const { threadId } = useParams({ strict: false });
-  const { state, says, next, mark, awaited, leadsTo, isKnown, project, awake, facts } = useCardOfThread(thread, {
-    now,
-    isOpen: thread.id === threadId,
-  });
+  const { state, says, next, mark, worksBelow, awaited, leadsTo, isKnown, project, awake, facts } = useCardOfThread(
+    thread,
+    {
+      now,
+      isOpen: thread.id === threadId,
+    },
+  );
   if (project === undefined) {
     return null;
   }
@@ -52,7 +56,7 @@ export function ThreadCard({ thread, isTitled, unfolding, isStill = false, onDon
       className={cn("flex gap-1.5 text-muted-foreground", (state === "needsYou" || state === "failed") && SAYS[state])}
     >
       <span className="flex h-[1lh] items-center">
-        <Marker mark={mark} awaited={awaited} />
+        <Marker mark={mark} awaited={awaited} worksBelow={worksBelow} />
       </span>
       <span className={cn("min-w-0 wrap-anywhere", isCut && "line-clamp-4")}>{says}</span>
     </p>
@@ -111,7 +115,7 @@ function Tools({ thread, project, onDone }: ToolsProps) {
   const navigate = useNavigate();
   /** Whether it is of the project whose tabs are open, but not the one that the person is in. */
   const canBeBeside = useOfThreads((all) => {
-    const at = all.find(({ id }) => id === threadId)?.projectId ?? projectId;
+    const at = threadInList(all, threadId)?.projectId ?? projectId;
     return at === thread.projectId && threadId !== thread.id;
   });
   const branch = useBranch(project.id, useNow());

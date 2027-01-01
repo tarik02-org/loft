@@ -10,6 +10,7 @@ import {
   linksGo,
   machineState,
   nextOf,
+  waysWith,
 } from "#/equipment/machines.ts";
 import { box } from "../testing/machineKit.ts";
 
@@ -61,6 +62,25 @@ it("offers to wake one that sleeps or did not start, and none that is to be dele
   expect(offered).toEqual([true, true, true, false, false, false, false, false]);
 });
 
+it("offers a terminal only for sandboxes that are not archived, deleted, lost, failed or away", () => {
+  const offered = (
+    [
+      {},
+      { state: "cold", wanted: "cold" },
+      { state: "cold", wanted: "hot" },
+      { state: "requested", wanted: "hot" },
+      { state: "requested", wanted: "hot", problem: "No such image" },
+      { state: "archived", wanted: "archived" },
+      { state: "cold", wanted: "archived" },
+      { state: "cold", wanted: "deleted" },
+      { state: "deleted", wanted: "deleted" },
+      { state: "lost", wanted: "cold", problem: "It is gone" },
+      { isAway: true },
+    ] as const
+  ).map((change) => waysWith(box(change), NOW).canTerminal);
+  expect(offered).toEqual([true, true, true, true, false, false, false, false, false, false, false]);
+});
+
 it("says that one is away before all else, and by which plugin", () => {
   const away = box({
     isAway: true,
@@ -102,6 +122,10 @@ it("tells what is left of a machine in its archive, and warns a day before nothi
   const archived = (at: number) =>
     box({ state: "archived", wanted: "archived", next: { state: "deleted", at: NOW + at } });
   expect(describeMachine(archived(HOUR), NOW)).toContain("Only ~/work, /srv is kept");
+  const early = { ...archived(HOUR), isEarly: true as const };
+  expect(describeMachine(early, NOW)).toMatch(/^Archived to make room on its server\. Only/);
+  expect(nextOf(early, NOW)).toMatch(/^Archived to make room · Will be deleted/);
+  expect(nextOf({ ...early, next: null }, NOW)).toBe("Archived to make room");
   expect(endsSoon(archived(23 * HOUR), NOW)).toBe(true);
   expect(endsSoon(archived(25 * HOUR), NOW)).toBe(false);
   expect(endsSoon(box({ next: { state: "cold", at: NOW + HOUR } }), NOW)).toBe(false);

@@ -56,7 +56,7 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     store: SealedStore,
     { name, sha256: expected }: ReturnType<typeof partsOf>[number],
   ) {
-    const bytes = yield* Effect.mapError(store.get(name), (problem) => notBack(problem.detail, problem));
+    const bytes = yield* Effect.catchTag(store.get(name), "BlobProblem", (problem) => notBack(problem.detail, problem));
     return (yield* sha256(bytes)) === expected ? bytes : yield* notBack("a part of it is another one");
   });
 
@@ -72,6 +72,15 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
   });
 
   return {
+    /** Whether something can be stored now. */
+    check: Effect.fn("Archives.check")(
+      function* (id: EnvironmentId) {
+        const store = blobs.at(yield* blobs.fresh);
+        const name = `${folderOf(id)}check-${yield* random.uuidV4()}`;
+        yield* Effect.andThen(store.put(name, yield* random.randomBytes(32)), store.remove(name));
+      },
+      Effect.catchTag("BlobProblem", (problem) => notStored(problem.detail, problem)),
+    ),
     /**
      * Stores the folders of a machine that are there, and has read all of it back once it returns. If it fails, nothing
      * of it stays.
@@ -98,7 +107,7 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
               const bytes = yield* read(offset, length);
               const hash = yield* sha256(bytes);
               const name = nameOf(id, made, index, number);
-              yield* Effect.mapError(store.put(name, bytes), (problem: BlobProblem) =>
+              yield* Effect.catchTag(store.put(name, bytes), "BlobProblem", (problem: BlobProblem) =>
                 notStored(problem.detail, problem),
               );
               return { size: length, sha256: hash };
@@ -144,7 +153,8 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     clear: Effect.fn("Archives.clear")(
       (id: EnvironmentId, storage: StorageId, kept?: Pick<Archive, "id">) =>
         empty(storage, folderOf(id), kept === undefined ? undefined : inFolder(id, kept)),
-      Effect.mapError(
+      Effect.catchTag(
+        "BlobProblem",
         (cause) =>
           new ProviderError({
             reason: "Unavailable",

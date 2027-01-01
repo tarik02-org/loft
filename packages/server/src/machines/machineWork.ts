@@ -11,23 +11,20 @@ import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvide
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
+import { phase } from "./machinePhase.ts";
 import { makeMachineClaims } from "./machineClaims.ts";
 import type { MachineSteps } from "./machineSteps.ts";
 
-export const isDue = ({ state, wanted, leaving, problem, tryAt }: MachineRecord, now: number) =>
-  (state !== wanted || leaving !== null) &&
-  !(state === "lost" && wanted !== "hot" && wanted !== "deleted") &&
-  (problem === null || (tryAt !== null && tryAt <= now));
+export const isDue = (record: MachineRecord, now: number) =>
+  phase(record).pending && (record.problem === null || (record.tryAt !== null && record.tryAt <= now));
 
 /**
  * Whether a step can be taken. While what made it is away, one can only be deleted, and one that was to wake fails: all of
  * them would else wake at once as that comes back.
  */
 export const mayGoOn = ({ wanted }: Pick<MachineRecord, "wanted">, provider: EnvironmentProvider | undefined) =>
-  provider !== undefined && (provider.away === undefined || wanted === "deleted" || wanted === "hot");
-
-/** It is where it should be, and nobody is about to do anything with it. */
-export const isSettled = ({ state, wanted, leaving }: MachineRecord) => state === wanted && leaving === null;
+  provider !== undefined &&
+  (provider.away === undefined || wanted === "deleted" || (wanted === "hot" && !provider.connecting));
 
 /** Brings each machine to where it should be, by one worker at a time. */
 export const makeMachineWork = Effect.fn("makeMachineWork")(function* (steps: MachineSteps) {
@@ -83,7 +80,7 @@ export const makeMachineWork = Effect.fn("makeMachineWork")(function* (steps: Ma
    */
   const atRest = Effect.fnUntraced(function* (id: EnvironmentId) {
     const settled = Effect.map(records.get(id), (record) =>
-      record !== undefined && isSettled(record) ? record : undefined,
+      record !== undefined && phase(record).settled ? record : undefined,
     );
     const worker = yield* FiberMap.get(working, id);
     const record = yield* settled;
@@ -93,7 +90,7 @@ export const makeMachineWork = Effect.fn("makeMachineWork")(function* (steps: Ma
     yield* Effect.raceFirst(
       Fiber.await(worker.value),
       // Somebody wants something else of it now, and that may take long.
-      records.until(id, (latest) => latest === undefined || !isSettled(latest)),
+      records.until(id, (latest) => latest === undefined || !phase(latest).settled),
     );
     return (yield* FiberMap.has(working, id)) ? undefined : yield* settled;
   });

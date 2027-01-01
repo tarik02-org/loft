@@ -54,6 +54,12 @@ Items aren't written again, except when an old thread is cleaned up. So a new fi
 
 **What a call or a subagent came to** goes on with the turn that asked for it. That a command is silent begins a turn of its own, and so does what comes after that. So the turn before keeps its time.
 
+### Changes during a turn
+
+At a message and at the end of a run the server takes Git snapshots outside the transaction, including for Pi, whose own writes share that transaction. Only the cursor that starts a turn writes its starting trees, by folder ID. A message that steers it changes none of them. A turn that goes on after an answer from a subagent keeps its original trees.
+
+At the end, the server compares the checkouts still attached to the thread against those trees. It saves the patches with the matching branch and ordinal. A fork that left before `files_at` doesn't see them. They travel with the turn, so their text is limited across files. The temporary index and the trees aren't needed to read the changes.
+
 ## Search
 
 `search_texts` has each item once, folded by the server and indexed by three letters in a row. It needs no extension of PostgreSQL. Answers of calls and thoughts are left out, and the find bar in a thread has those.
@@ -84,6 +90,8 @@ In its own answer an agent quotes by a link, `[@…](loft:message/<thread>/<posi
 `threads.events` sends a page of items, then everything new, and what is being written right now (`Live`). While an answer streams, only what's new in it is sent. The app starts with what the device still has, and asks for what follows its last position.
 
 A message is no item before an engine has taken it. Until then it stands in `waiting` of `State`, which is read before the items: a message that is taken at that moment is told of twice, and never not at all. The app shows it once, by `sentAs`. What a page has sent itself it shows from the press on, until the server tells of it.
+
+With `tell_thread({ wake: false })`, an agent or an app over MCP leaves a message without asking for an answer. It stays in `thread_inbox` but never goes to the waker. It can steer a running turn or go with the next message under the same [access limits](access.md), in one submission (`with_id`). A note to a subagent has a `by` like any other note: without it the message would be a new task. `wait: true` and `continue: true` both need a wake.
 
 ## Projections
 

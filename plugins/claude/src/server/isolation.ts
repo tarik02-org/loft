@@ -68,14 +68,9 @@ const besideOf = (compactAt: number) => Math.min(BESIDE, Math.floor(compactAt / 
  * What the program takes for the window. By itself it sums up only once a summary that was begun beside the conversation
  * did not come in time, and then the agent waits for it.
  */
-const windowOf = (
-  { model, compactAt }: SessionSettings,
-  { window }: ClaudeOptions,
-  isBeside: boolean,
-): number | undefined => {
+const windowOf = ({ model, compactAt }: SessionSettings, isBeside: boolean): number | undefined => {
   const wanted = [
     roomOf(model),
-    window ?? null,
     compactAt === null
       ? null
       : Math.max(compactAt + (isBeside ? besideOf(compactAt) : 0) + ROOM_FOR_SUMMARY, SMALLEST_WINDOW),
@@ -158,8 +153,8 @@ const KEPT_DAYS = 36_500;
 /** All that is set of a session, but for where its program runs, and what ties it to Loft: its store and its tools. */
 export const optionsOf = (launch: Launch, { modelId, account }: Pick<Reached, "account" | "modelId">): Options => {
   const { settings, own } = launch;
-  const window = windowOf(settings, own, account === undefined);
-  const isThinking = own.thinking !== "off" && settings.effort !== "off";
+  const window = windowOf(settings, account === undefined);
+  const isThinking = settings.effort !== "off";
   return {
     ...beginningOf(launch),
     model: modelId,
@@ -192,6 +187,7 @@ export const optionsOf = (launch: Launch, { modelId, account }: Pick<Reached, "a
     includePartialMessages: true,
     settings: {
       crossSessionInbound: "refuse",
+      fastMode: settings.speed === "fast",
       // It would make its summary beside the conversation, but does so only in a terminal, for a subscription, and with
       // flags that it fetches, which is forbidden here. What it does of that in another version nobody has tried.
       precomputeCompactionEnabled: false,

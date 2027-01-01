@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import { FINISH_TOOL, SCRIPT_TOOL, SECRET_ARGUMENT, secretIn, SHOW_TOOL } from "@loft/domain/OwnTool";
@@ -9,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Struct from "effect/Struct";
 
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { mayQuote } from "../search/markdownText.ts";
 import { Requests } from "../access/Requests.ts";
 import { CredentialCards } from "../credentials/CredentialCards.ts";
@@ -16,6 +18,7 @@ import { Attachments } from "../files/Attachments.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
 import { SentCalls } from "../mcp/SentCalls.ts";
+import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Repositories } from "../repositories/Repositories.ts";
 import { traceOf } from "../folders/work.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
@@ -96,8 +99,10 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const history = yield* History;
   const sentCalls = yield* SentCalls;
   const repositories = yield* Repositories;
+  const health = yield* ProviderHealth;
   const requests = yield* Requests;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const context = yield* Effect.context<Effect.Services<ReturnType<typeof makeHandingOn>>>();
   const { measured } = yield* Measuring;
 
@@ -108,9 +113,9 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     scripts: Scripts,
   ) {
     const isScript = content.name === SCRIPT_TOOL;
-    const { calls, emitted = [] } = (isScript ? yield* scripts.ended(content.callId) : undefined) ?? {};
+    const { calls, emitted = [], preview } = (isScript ? yield* scripts.ended(content.callId) : undefined) ?? {};
     if (isScript) {
-      yield* threads.letGoOf(id, content.callId, content.stopped === true);
+      yield* ask(inbox.letGoOf(id, content.callId, content.stopped === true));
     }
     // One that ended by itself has it in its result. Some engines give the agent what was printed until a stop.
     const lost =
@@ -144,7 +149,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
               return Object.assign(
                 {},
                 call,
-                output === undefined ? {} : { output },
+                output === undefined || preview === undefined ? {} : { output: preview(output) },
                 shown === undefined ? {} : { images: shown },
               );
             }),
@@ -170,6 +175,9 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     const calls = new Map<CallId, Thread.ToolCall>();
     return Effect.fnUntraced(function* (content: Thread.AssistantItem | Thread.ToolResultItem) {
       if (content._tag === "Assistant") {
+        if (content.toolCalls.length > 0 && content.error === null && !content.stopped) {
+          yield* health.answered(thread.id);
+        }
         for (const call of content.toolCalls) {
           calls.set(call.callId, call);
         }
@@ -193,6 +201,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     guard: Sink["inTransaction"]["guard"],
     names: CallNames,
     show: (live: EngineLive) => Effect.Effect<void>,
+    aroundTurn: NonNullable<Sink["inTransaction"]["aroundTurn"]> = (_, commit) => commit,
   ): Sink => {
     let last: EngineLive = NOTHING_LIVE;
     let isRecorded = false;
@@ -204,10 +213,13 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
       );
     return {
       record: (told) =>
-        throughOutages(
-          Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+        aroundTurn(
+          { starts: told.some((one) => one._tag === "Taken"), ends: told.some((one) => one._tag === "Ended") },
+          throughOutages(
+            Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+          ),
         ),
-      inTransaction: { guard, record: recordAndSay },
+      inTransaction: { guard, record: recordAndSay, aroundTurn },
       live: (live) =>
         Effect.suspend(() => {
           // Whoever follows the thread reads it again for this, so not for every word. It is only for the order, so that an

@@ -1,4 +1,5 @@
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -30,7 +31,7 @@ export const tryOut = Effect.fn("Server.tryOut")(function* (program: string, arg
   const port = yield* freePort;
   const env = { LOFT_PORT: String(port) };
   const server = yield* spawner.spawn(
-    ChildProcess.make(program, args, { env, extendEnv: true, stdout: "inherit", stderr: "inherit" }),
+    ChildProcess.make(program, args, { ...ChildProcessUtils.inheritStdio, env, extendEnv: true }),
   );
   const at = `http://127.0.0.1:${port}`;
   const ended = Effect.flatMap(server.exitCode, (code) =>
@@ -45,9 +46,8 @@ export const tryOut = Effect.fn("Server.tryOut")(function* (program: string, arg
   );
   yield* Effect.raceFirst(isWell, ended);
   for (const path of ["/", "/docs/guide/first-steps"]) {
-    yield* Effect.mapError(
-      http.get(`${at}${path}`),
-      ({ message }) => new ServerBroken({ description: `has no page at ${path}: ${message}` }),
+    yield* Effect.catchTag(http.get(`${at}${path}`), "HttpClientError", ({ message }) =>
+      Effect.fail(new ServerBroken({ description: `has no page at ${path}: ${message}` })),
     );
   }
   yield* Effect.logInfo("The server is well, and has its pages");

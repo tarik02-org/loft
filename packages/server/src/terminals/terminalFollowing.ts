@@ -43,10 +43,6 @@ interface Begun {
   isOnlySought: boolean;
 }
 
-/** Whether an environment is away on purpose. */
-export const isAtRest = (reason: Environment.EnvironmentUnavailable["reason"]) =>
-  reason === "Asleep" || reason === "Waking" || reason === "Gone" || reason === "TurnedOff";
-
 /** Follows terminals in their environments for as long as they run: keeps what they print, and passes on what is typed. */
 export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function* (
   output: TerminalOutput,
@@ -138,6 +134,10 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       hide: recording.hide,
     });
     const remote = yield* reach(row, environment, env, recording.take, begun);
+    // A command stopped during suspend could not be reached until now. Still collect its masked output and clear keys.
+    if (environment.target._tag === "Made" && row.state !== "running") {
+      yield* terminals.kill(environment, remote.keptId);
+    }
     yield* sessions.attach(id, { remote, on: environment });
     yield* Deferred.succeed(started, undefined);
     const { exitCode, output: came } = yield* remote.exited;
@@ -176,10 +176,10 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     }
     const environment = yield* environmentOf(row);
     // A computer that was removed does not come back either, nor does what ran on a server that is turned off.
-    if (reason === "Gone" || (reason === "TurnedOff" && environment.target._tag === "Local")) {
+    if (reason._tag === "Gone" || (reason._tag === "TurnedOff" && environment.target._tag === "Local")) {
       return yield* new TerminalGone();
     }
-    if (reason === "TurnedOff") {
+    if (reason._tag === "TurnedOff") {
       // It goes on over there, and is followed again from where that was left.
       return yield* turnedOff.changes.pipe(
         Stream.filterEffect(() =>
@@ -189,7 +189,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
         Stream.runDrain,
       );
     }
-    if (!isAtRest(reason)) {
+    if (reason._tag !== "Asleep" && reason._tag !== "Waking") {
       yield* Effect.raceFirst(Effect.sleep(Duration.seconds(5)), machines.slept(environment));
     }
     if (!(yield* machines.rested(environment))) {

@@ -75,6 +75,14 @@ A few things are different from Linux:
 - Windows reserves all of a sandbox's memory when it starts, even if the sandbox uses little. So more memory for a sandbox means a restart.
 - A larger disk means a restart, too.
 
+## When sandboxes sleep
+
+When you settle a project or its last open thread, Loft stops background commands in the settled threads, then puts unused sandboxes to sleep without waiting for the idle timeout. It skips any that another open project still uses, that have a running command, terminal, SSH visit or open portal, or that you keep awake.
+
+When a project settles automatically because its work is done, the same unused sandboxes go to sleep. Only settling by hand stops background commands. Settling after days of inactivity doesn’t change when a sandbox sleeps.
+
+An open portal alone doesn't keep a sandbox awake past the idle timeout, and visiting it won't wake one. To leave a preview available, choose **Keep awake** in the sandbox's menu. Traffic through it or Aperture counts as activity. So does a running command, except for a server or watcher started with both `background: true` and `silent: true`. That keeps the sandbox awake only while an agent in its project works (up to the command limit) or its terminal reads or writes.
+
 ## Templates
 
 A template says what a sandbox is made from. Create one on the page **Environments**:
@@ -110,6 +118,20 @@ A sandbox can have all the processors and memory its server has. To allow less, 
 
 The limits hold for templates, for new sandboxes, and when somebody changes a size. A sandbox that already has more keeps it.
 
+**Before the disk is full**, Loft archives sandboxes there that are asleep, one after another, until there is enough room again. The one that wasn't used for longest goes first, and those with work that isn't committed or pushed go last. If such work is in a folder that isn't among the **Folders to archive**, the sandbox isn't taken at all. The same goes for a repository there without a remote, and for one that Loft couldn't check. It also never takes one that is awake, that you **keep for good**, or that is never to be archived. And it leaves out those of a project where an agent works, or continues by itself within hours.
+
+By default, that starts when less than a twentieth of the disk is free, but at least 25 GB and at most 50 GB, and stops at one and a half times as much. On a disk under 125 GB, it starts at a fifth. **Limits…** has both numbers, and turns it off.
+
+To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has. So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again.
+
+The server's row says when Loft makes room, and when it needs you. You're also notified, once:
+
+- for half an hour, nothing was left that may go, or that fits into the room there is. If all that is left would lose work, the notification says how many sandboxes that are,
+- three sandboxes were archived, and there is hardly more room than before. Something else fills the disk, or keeps what was deleted, as snapshots of ZFS do. Loft tries again after a day,
+- sandboxes couldn't be archived, for example because the storage for archives is full. They sleep on, and Loft tries again after an hour.
+
+The program on the server has to be of this version or newer.
+
 On a Mac or a computer with Windows, the same dialog says what all sandboxes may have together. When the drive or that share is almost full, the server's row says so.
 
 ## Update or remove a server
@@ -124,7 +146,7 @@ An older program that can't do that yet, or one that Loft has no signature for, 
 
 ## Agents on the server itself
 
-Set `LOFT_LOCAL_ENVIRONMENT=true`, and agents can work on the machine or in the container that Loft runs in. It appears as the environment `local`.
+This is on for [Loft on your own computer](install.md#on-your-own-computer), and off everywhere else. Set `LOFT_LOCAL_ENVIRONMENT=true`, and agents can work on the machine or in the container that Loft runs in. It appears as the environment `local`.
 
 **Only do this if you'd give agents everything Loft has.** What runs there can read Loft's variables, its database and `secrets.key`.
 

@@ -54,6 +54,7 @@ export const makeMissed = Effect.fn("makeMissed")(function* (
             yield* throughOutages(ask(store.ties.since(connection.id, TIED_DAYS))),
             (tie) =>
               readAt(connection, tie).pipe(
+                // BOUNDARY: History recovery is best effort per tie; even a broken adapter must not stop recovery for other ties.
                 Effect.catchCause((cause) =>
                   Effect.logWarning("What a chat said meanwhile was not read", {
                     table: "ties",

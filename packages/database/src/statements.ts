@@ -5,6 +5,8 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
+import * as Predicate from "effect/Predicate";
+import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -63,6 +65,7 @@ export const transaction = Effect.fnUntraced(function* <A, E, R>(effect: Effect.
  * a part of that, which alone can start again.
  */
 export const atomically = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  // BOUNDARY: The transaction can also fail with the caller’s E. Only a genuine SQL error is a defect.
   Effect.catchIf(transaction(effect), SqlError.isSqlError, Effect.die);
 
 /**
@@ -75,9 +78,14 @@ export const partOf =
   (effect: Effect.Effect<A, E, R>): Effect.Effect<A | B, E | F, R | Q> =>
     Effect.flatMap(InTransaction, (isIn): Effect.Effect<A | B, E | F, R | Q> => (isIn ? effect : whole(effect)));
 
+/** Large rows, such as Pi's history with images or long tool outputs, exceed `@effect/sql-pg`'s 16 MiB default. */
+export const postgresOptions = (url: Redacted.Redacted) => ({ url, maxMessageSize: 256 * 1024 * 1024 });
+
 /** Whether what failed, or what made it fail, was that the database is away for now. */
 export function isOutage(error: unknown): boolean {
-  return ErrorText.causesOf(error).find(SqlError.isSqlError)?.reason.isRetryable ?? false;
+  const reason = ErrorText.causesOf(error).find(SqlError.isSqlError)?.reason;
+  // The driver closes the connection on a row it cannot parse. Waiting will not make that row any smaller.
+  return reason !== undefined && reason.isRetryable && !Predicate.isTagged(reason.cause, "PgProtocolParseError");
 }
 
 /** The database did not answer, or others were in the way each time: `cause` has which. The same may well work later. */
@@ -124,30 +132,34 @@ export const passingOver =
 export const rejectable = <A, E, R>(
   effect: Effect.Effect<A, E | SqlError.SqlError, R>,
 ): Effect.Effect<A, Exclude<E, SqlError.SqlError> | Rejected, R> =>
-  Effect.catch(effect, (error): Effect.Effect<never, Exclude<E, SqlError.SqlError> | Rejected> => {
-    if (!SqlError.isSqlError(error)) {
-      // SAFETY: what is not a `SqlError` is one of the others.
-      return Effect.fail(error as Exclude<E, SqlError.SqlError>);
-    }
-    switch (error.reason._tag) {
-      case "UniqueViolation":
-        return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
-      case "ConstraintError":
-        return Effect.fail(
-          new Rejected({ reason: "InUse", detail: "Something still uses this, or it uses something that is gone" }),
-        );
-      case "ConnectionError":
-      case "AuthenticationError":
-      case "AuthorizationError":
-      case "SqlSyntaxError":
-      case "DeadlockError":
-      case "SerializationError":
-      case "LockTimeoutError":
-      case "StatementTimeoutError":
-      case "UnknownError":
-        return Effect.die(error);
-    }
-  });
+  // BOUNDARY: The caller’s E may share this tag. Only the driver’s own errors carry SQL constraint reasons.
+  Effect.catchIf<A, E | SqlError.SqlError, R, SqlError.SqlError, never, Rejected, never>(
+    effect,
+    SqlError.isSqlError,
+    (error) => {
+      switch (error.reason._tag) {
+        case "UniqueViolation":
+          return Effect.fail(new Rejected({ reason: { _tag: "NameTaken" }, detail: "This name is taken" }));
+        case "ConstraintError":
+          return Effect.fail(
+            new Rejected({
+              reason: { _tag: "InUse" },
+              detail: "Something still uses this, or it uses something that is gone",
+            }),
+          );
+        case "ConnectionError":
+        case "AuthenticationError":
+        case "AuthorizationError":
+        case "SqlSyntaxError":
+        case "DeadlockError":
+        case "SerializationError":
+        case "LockTimeoutError":
+        case "StatementTimeoutError":
+        case "UnknownError":
+          return Effect.die(error);
+      }
+    },
+  );
 
 /**
  * Takes the values out of what the database says as it fails, such as the row that broke a rule or the parameters of

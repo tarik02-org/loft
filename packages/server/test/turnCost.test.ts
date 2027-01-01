@@ -8,6 +8,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { settled, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { lastPosition } from "./support/threads.ts";
 
 /**
  * Of a plain message in a session that is open. With a database a millisecond away, these trips are nearly all of the
@@ -16,7 +17,8 @@ import { LoftTest } from "./support/loft/loftTest.ts";
  * several statements is noticed. If this fails, look first whether somebody asks again and again for the same:
  * `oncePerMoment` is for that, and `together` for what several plugins ask of their own tables.
  */
-const MOST_TRIPS = 114;
+// Waiting.of also checks Loft and both plugins before calling a plain answer final.
+const MOST_TRIPS = 117;
 const ROUNDS = 3;
 
 const spans: Array<Tracer.NativeSpan> = [];
@@ -63,7 +65,7 @@ layer(LoftTest({ tracer }), { excludeTestServices: true, timeout: "1 minute" })(
       const rounds: Array<ReadonlyArray<string>> = [];
       for (let round = 0; round < ROUNDS; round += 1) {
         const threads = yield* Threads;
-        const position = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+        const position = yield* lastPosition(id);
         askers();
         yield* threads.enqueue(id, { source: "user", text: "hello" });
         yield* (yield* AgentRunner).wake(id);

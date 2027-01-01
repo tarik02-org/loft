@@ -26,11 +26,12 @@ import {
   stackOn,
 } from "@loft/plugin-coding/testing/fakeForge";
 import { hastenedTo } from "./support/hastened.ts";
-import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts";
+import { environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf, texts } from "./support/plain.ts";
 import { codingApp, checkedOut, shell, working, wakes, lookingAnew, untilSome } from "./support/kits/forgeKit.ts";
 import { useAnd, YES } from "./support/kits/memoryKit.ts";
+import { itemsOf, linkTo, startedBy } from "./support/threads.ts";
 import { ask } from "./support/tools.ts";
 import { ofTool, ofTools, zoneSays } from "./support/policies.ts";
 
@@ -76,8 +77,10 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const before = yield* (yield* Waiting).of(id);
       yield* ask(id, "pulls__watch", { note: "Fix what fails" });
       const waits = yield* (yield* Waiting).of(id);
-      expect([before, waits]).toMatchObject([[], [{ _tag: "OfPlugin", kind: "listens", name: "acme/app#100" }]]);
+      expect([before, waits]).toMatchObject([[], [{ _tag: "OfPlugin", kind: "watch", name: "acme/app#100" }]]);
       expect(Date.now() - (waits[0]?.since ?? 0)).toBeLessThan(60_000);
+      yield* ask(id, "pulls__watch", { note: "Fix what fails", passive: true });
+      expect(yield* (yield* Waiting).of(id)).toMatchObject([{ kind: "notify" }]);
       const number = 100;
       yield* ask(id, "pulls__comment", { pull: `#${number}`, text: "I am on it" });
       const now = pulls.get(number) ?? aPull(number);
@@ -89,9 +92,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const told = yield* untilSome("wakes", wakes(id).pipe(lookingAnew(id)));
       const woken = yield* untilSome(
         "messages of what woke it",
-        Effect.map((yield* Threads).itemsAfter(id, 0), (items) =>
-          texts(items).filter((text) => text.startsWith("This woke me")),
-        ),
+        Effect.map(itemsOf(id), (items) => texts(items).filter((text) => text.startsWith("This woke me"))),
       );
       yield* quiet(id, 0);
       const seen = { wakes: told, woken, read: texts(yield* say(id, "?")).at(-1) };
@@ -117,6 +118,39 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
         notes: ["Fix what fails"],
         data: { about: "acme/app#100", url: `${FORGE_ADDRESS}/acme/app/pull/100`, ...news },
       });
+    }),
+  );
+
+  it.effect("waits for checks instead of asking the agent to finish when it renews a watch for a new task", () =>
+    Effect.gen(function* () {
+      pulls.set(12, aPull(12));
+      const { id } = yield* working();
+      const watch = call("pulls__watch", { pull: "acme/app#12", note: "Check the tests" });
+      yield* say(id, call("start_thread", { title: "Tests", task: watch, wait: false }));
+      const [started] = yield* startedBy(id);
+      const other = yield* Effect.fromNullishOr(started);
+      const first = yield* settled(other.id, 0);
+      const threads = yield* Threads;
+      expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ kind: "watch", name: "acme/app#12" }]);
+      const resting = yield* threads.get(other.id);
+      expect(resting).toMatchObject({ state: "idle", unread: true });
+      expect(resting.result).toBeUndefined();
+
+      yield* say(id, call("tell_thread", { thread: linkTo(other.id), message: watch }));
+      const next = yield* settled(other.id, first.at(-1)?.position ?? 0);
+      expect(next.findLast(({ content }) => content._tag === "ToolResult")?.content).toMatchObject({
+        name: "finish",
+        isError: true,
+        text: expect.stringContaining("acme/app#12"),
+      });
+      expect(next.filter(({ content }) => content._tag === "User" && content.note !== undefined)).toHaveLength(0);
+
+      const notify = call("pulls__watch", { pull: "acme/app#12", note: "After merge", passive: true });
+      yield* say(other.id, notify);
+      expect((yield* threads.get(other.id)).result).toBe("done");
+      expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ kind: "notify" }]);
+      yield* threads.enqueue(other.id, { source: "user", text: "Continue" });
+      expect((yield* threads.get(other.id)).result).toBeUndefined();
     }),
   );
 

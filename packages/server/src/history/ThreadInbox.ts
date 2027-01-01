@@ -1,8 +1,10 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
-import { MessageItem, ReportItem, ThreadId } from "@loft/domain/Thread";
+import { InstructionsItem, MessageItem, ReportItem, ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { MarkColumn } from "./Mark.ts";
 import type { TokenId } from "@loft/domain/Auth";
@@ -35,6 +37,7 @@ export const WaitingMessage = Schema.Struct({
   isThrottled: Schema.Boolean,
   /** Whether others are told with it: `toldWith`. */
   hasOthers: Schema.Boolean,
+  hasInstructions: Schema.Boolean,
   /** Whose word from outside stands behind it. */
   ceiling: MarkColumn,
 });
@@ -44,6 +47,7 @@ export const beginsTurn = ({ isHeld, isThrottled }: Pick<WaitingMessage, "isHeld
   !isHeld && !isThrottled;
 
 export const TakenMessage = Schema.Struct({
+  instructions: Schema.NullOr(InstructionsItem),
   message: MessageItem,
   /** Whose word from outside stands behind it. */
   ceiling: MarkColumn,
@@ -170,6 +174,8 @@ export class ThreadInbox extends Context.Service<
     readonly part: (messageIds: ReadonlyArray<string>) => Stored<void>;
     /** Lets them begin a turn together, told as one with the first. The time is in milliseconds since the epoch. */
     readonly release: (messageIds: ReadonlyArray<string>, at: number) => Stored<void>;
+    /** Gives the engine these notes with the message instead of a turn for each note. */
+    readonly attachNotes: (messageId: string, notes: ReadonlyArray<string>) => Stored<void>;
     /** Those that are told with a message, and are no messages of their own to an engine. */
     readonly toldWith: (
       messageId: string,
@@ -208,6 +214,8 @@ export class ThreadInbox extends Context.Service<
     /** The same for these. Answers with those that were not held before. */
     readonly setAside: (messageIds: ReadonlyArray<string>) => Stored<ReadonlyArray<string>>;
     readonly letGo: (messageIds: ReadonlyArray<string>) => Stored<void>;
+    /** What went in context with this message, until the engine takes it or gives it back. */
+    readonly setInstructions: (messageId: string, instructions: InstructionsItem | null) => Stored<void>;
     /** Has these wait behind all others, in this order. */
     readonly putLast: (messageIds: ReadonlyArray<string>) => Stored<void>;
 
@@ -223,3 +231,6 @@ export class ThreadInbox extends Context.Service<
     readonly place: (messageId: string, position: number) => Stored<void>;
   }
 >()("@loft/server/history/ThreadInbox") {}
+
+export const pending = (inbox: ThreadInbox["Service"], id: ThreadId) =>
+  Effect.map(ask(inbox.waiting(id)), ({ fitting }) => fitting);

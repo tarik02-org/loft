@@ -1,3 +1,4 @@
+import type { Request } from "@loft/domain/Request";
 import type { Machine } from "@loft/domain/Machine";
 import { templateUpdate } from "@loft/domain/templateUpdate";
 import type { TemplateUpdate } from "@loft/domain/templateUpdate";
@@ -11,7 +12,7 @@ import type { ProjectId } from "@loft/domain/Project";
 
 import { queryClient } from "#/connection/client.ts";
 import { shownPlaces } from "#/projects/places.ts";
-import { branchOf } from "#/projects/threadList.ts";
+import { branchOf, everyBranch, standingOf, treesOf } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 import { attachedIn, environmentIn } from "#/equipment/environments.ts";
 import {
@@ -24,6 +25,7 @@ import {
   useOlder,
   useOutcomes,
   useProjects,
+  usePresets,
   useRequests,
   useSettings,
   useSubscriptions,
@@ -38,9 +40,33 @@ import { makeSteady } from "@loft/utils/steady";
 /** What settings are read from: `settingsFor` says what they come to in one place. */
 export const useConfigured = () => ({
   settings: useSettings(),
+  presets: usePresets(),
   zones: useZones(),
   projects: useProjects(),
 });
+
+/** Search hits and open cards share the same snapshot of these three lists. */
+const standings = new WeakMap<
+  ReturnType<typeof useThreads>,
+  {
+    readonly requests: ReturnType<typeof useRequests>;
+    readonly waits: ReturnType<typeof useWaits>;
+    readonly standing: ReturnType<typeof standingOf<Request>>;
+  }
+>();
+
+export function useStanding(): ReturnType<typeof standingOf<Request>> {
+  const threads = useThreads();
+  const requests = useRequests();
+  const waits = useWaits();
+  const known = standings.get(threads);
+  if (known?.requests === requests && known.waits === waits) {
+    return known.standing;
+  }
+  const standing = standingOf(threads, requests, waits);
+  standings.set(threads, { requests, waits, standing });
+  return standing;
+}
 
 /** What projects are listed by, as in the sidebar. */
 export const useWorkLists = () => ({
@@ -54,6 +80,19 @@ export const useWorkLists = () => ({
   places: useStore(shownPlaces, ({ places }) => places),
 });
 
+const WORK_QUERIES = [
+  queries.settings,
+  queries.presets,
+  queries.zones,
+  queries.projects,
+  queries.threads,
+  queries.older,
+  queries.requests,
+  queries.subscriptions,
+  queries.waits,
+  queries.outcomes,
+] as const;
+
 /**
  * What is made of the same lists. As long as a part of it says the same, it is the same thing, so of many rows only those
  * are drawn anew that have changed. That is seen of plain data alone, and not of maps, sets and classes.
@@ -61,20 +100,11 @@ export const useWorkLists = () => ({
 export const useOfWork = <Made>(make: (lists: ReturnType<typeof useWorkLists>) => Made): Made => {
   const places = useStore(shownPlaces, (shown) => shown.places);
   return useSuspenseQueries({
-    queries: [
-      queries.settings,
-      queries.zones,
-      queries.projects,
-      queries.threads,
-      queries.older,
-      queries.requests,
-      queries.subscriptions,
-      queries.waits,
-      queries.outcomes,
-    ],
-    combine: ([settings, zones, projects, threads, older, requests, subscriptions, waits, outcomes]) =>
+    queries: WORK_QUERIES,
+    combine: ([settings, presets, zones, projects, threads, older, requests, subscriptions, waits, outcomes]) =>
       make({
         settings: settings.data,
+        presets: presets.data,
         zones: zones.data,
         projects: projects.data,
         threads: threads.data,
@@ -124,14 +154,21 @@ export function useSettingsFor(
 ): Settings.Resolved {
   const [steady] = useState(makeSteady<Settings.Resolved>);
   return useSuspenseQueries({
-    queries: [queries.settings, queries.zones, queries.projects],
-    combine: ([settings, zones, projects]) =>
-      steady(settingsFor({ settings: settings.data, zones: zones.data, projects: projects.data }, place, narrower)),
+    queries: [queries.settings, queries.presets, queries.zones, queries.projects],
+    combine: ([settings, presets, zones, projects]) =>
+      steady(
+        settingsFor(
+          { settings: settings.data, presets: presets.data, zones: zones.data, projects: projects.data },
+          place,
+          narrower,
+        ),
+      ),
   });
 }
 
 /** What a message can speak of, as it is now: for who asks in an event, and is not to be drawn anew with each list. */
 export const knownNow = () => ({
+  presets: queryClient.getQueryData(queries.presets.queryKey) ?? [],
   settings: queryClient.getQueryData(queries.settings.queryKey) ?? {},
   zones: queryClient.getQueryData(queries.zones.queryKey) ?? [],
   environments: queryClient.getQueryData(queries.environments.queryKey) ?? [],
@@ -145,6 +182,18 @@ export const knownNow = () => ({
   equipment: queryClient.getQueryData(queries.equipment.queryKey) ?? [],
 });
 
-/** The same of a project, for who asks in an event. */
-export const branchNow = (id: ProjectId): Branch | undefined =>
-  branchOf({ ...knownNow(), places: shownPlaces.getState().places }, id, Date.now());
+const workNow = () => ({ ...knownNow(), places: shownPlaces.getState().places });
+
+/** A project as it is now, for who asks in an event. */
+export const branchNow = (id: ProjectId): Branch | undefined => branchOf(workNow(), id, Date.now());
+
+/** The entire branches behind a selection, including what the list left out. */
+export function branchesNow(shown: ReadonlyArray<Branch>): ReadonlyArray<Branch> {
+  if (shown.length === 0) {
+    return shown;
+  }
+
+  const { open, done } = treesOf(workNow(), Date.now());
+  const all = new Map(everyBranch([...open, ...done]).map((one) => [one.project.id, one]));
+  return shown.map((one) => all.get(one.project.id) ?? one);
+}

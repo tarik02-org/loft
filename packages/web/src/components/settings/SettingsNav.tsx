@@ -1,4 +1,4 @@
-import { WELL, needsPerson } from "@loft/domain/ConnectionStatus";
+import type { ProjectId } from "@loft/domain/Project";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { Button } from "@loft/ui/button";
 import { Keys } from "@loft/ui/kbd";
@@ -12,10 +12,10 @@ import { useShortcuts } from "@loft/client/commands/context";
 import { useCommands } from "@loft/client/commands/offers";
 import { useHasNewer } from "@loft/client/queries/updates";
 import { NAV } from "#/components/settings/frame.ts";
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
-import { RowLink, WaitingIn } from "#/components/frame/RowLink.tsx";
+import { Indicators } from "#/components/frame/PageIndicators.tsx";
+import { RowLink } from "#/components/frame/RowLink.tsx";
 import { useRowMenu } from "#/components/frame/rowMenu.ts";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 import { Bar, SETTINGS } from "#/components/phone/Bar.tsx";
@@ -29,6 +29,7 @@ const ROW =
   "flex h-8 shrink-0 items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-sm font-medium outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:h-12 max-md:gap-3.5 max-md:text-base max-md:font-normal max-md:[&_svg]:size-5";
 
 interface PageRowProps {
+  readonly projectId?: ProjectId | undefined;
   readonly page: Page;
   readonly isCurrent: boolean;
 }
@@ -36,10 +37,12 @@ interface PageRowProps {
 const PageLink = ({
   page: { name, title, icon: Icon },
   isCurrent,
+  projectId,
   needsYou = false,
   count,
 }: PageRowProps & { readonly needsYou?: boolean; readonly count?: number | undefined }) => (
   <SettingsLink
+    projectId={projectId}
     section={name}
     current={isCurrent}
     className={cn(
@@ -58,31 +61,13 @@ const PageLink = ({
   </SettingsLink>
 );
 
-/** One of what is connected says whether something there needs the person, and is not there without a use. */
 const PageRow = ({ page, isCurrent }: PageRowProps) => {
   const hasNewer = useHasNewer();
   const Count = page.parts.find((part) => part.page.Count !== undefined)?.page.Count;
   if (Count !== undefined) {
     return <Count>{(count) => <PageLink page={page} isCurrent={isCurrent} count={count} />}</Count>;
   }
-  return page.services === undefined ? (
-    <PageLink page={page} isCurrent={isCurrent} needsYou={page.name === "updates" && hasNewer} />
-  ) : (
-    <KnownConnections services={page.services} isLookedAt={false}>
-      {(known) => {
-        const connected = known.flatMap((one) => one.connected);
-        // While one has not said, it stands where it most likely stays.
-        const isUseless = known.every((one) => one.isKnown && one.connected.length + one.offered.length === 0);
-        return isUseless && !isCurrent ? null : (
-          <PageLink
-            page={page}
-            isCurrent={isCurrent}
-            needsYou={connected.some(({ state = WELL }) => needsPerson(state))}
-          />
-        );
-      }}
-    </KnownConnections>
-  );
+  return <PageLink page={page} isCurrent={isCurrent} needsYou={page.name === "updates" && hasNewer} />;
 };
 
 /** The pages of the app that have no room in the bar. */
@@ -97,17 +82,7 @@ function PagesOfPhone() {
             <RowLink row={row} className={cn(ROW, "text-sidebar-foreground")}>
               <row.icon className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              <WaitingIn rows={[row]}>
-                {(count) =>
-                  count !== undefined &&
-                  count > 0 && (
-                    <span className="shrink-0 text-sm font-semibold text-warning-foreground tabular-nums">
-                      {count}
-                      <span className="sr-only"> waiting for you</span>
-                    </span>
-                  )
-                }
-              </WaitingIn>
+              <Indicators rows={[row]} />
             </RowLink>
           )}
         </Holding>
@@ -124,6 +99,7 @@ interface FoundPage extends Omit<Hits, "page"> {
 }
 
 interface SettingsNavProps {
+  readonly projectId?: ProjectId | undefined;
   /** Where one searches. */
   readonly field: RefObject<HTMLInputElement | null>;
   readonly groups: ReadonlyArray<Group>;
@@ -144,10 +120,12 @@ interface SettingsNavProps {
   readonly className?: string;
   /** On top, on a phone. */
   readonly header: ReactNode;
+  readonly inPreset: boolean;
 }
 
 /** The pages of the settings under a search over all of them. */
 export function SettingsNav({
+  projectId,
   field,
   groups,
   current,
@@ -161,6 +139,7 @@ export function SettingsNav({
   isUncovered,
   className,
   header,
+  inPreset,
 }: SettingsNavProps) {
   const listId = useId();
   const signOut = useSignOut();
@@ -246,9 +225,9 @@ export function SettingsNav({
         <div
           {...{ [KEEPS_SCROLL]: "settings-list" }}
           data-coming={arePluginsHere ? undefined : ""}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 pt-3 max-md:pb-32"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain p-2 pt-3 max-md:pb-32"
         >
-          {isPhone && <PagesOfPhone />}
+          {isPhone && projectId === undefined && !inPreset && <PagesOfPhone />}
           {groups.map(({ title: heading, pages }) => (
             <div
               key={heading ?? pages[0]?.name}
@@ -264,22 +243,28 @@ export function SettingsNav({
                   {heading}
                 </div>
               )}
-              {pages.map((page) => (
-                <PageRow key={page.name} page={page} isCurrent={page.name === current} />
-              ))}
+              {pages.map((page) =>
+                projectId === undefined ? (
+                  <PageRow key={page.name} page={page} isCurrent={page.name === current} />
+                ) : (
+                  <PageLink key={page.name} page={page} isCurrent={page.name === current} projectId={projectId} />
+                ),
+              )}
             </div>
           ))}
-          <button
-            type="button"
-            disabled={signOut.isPending}
-            className={cn(ROW, "mt-auto cursor-pointer text-faint-foreground")}
-            onClick={() => {
-              signOut.mutate(undefined, { failed: "Couldn't sign out" });
-            }}
-          >
-            <LogOutIcon className="size-4 shrink-0" />
-            Sign out
-          </button>
+          {projectId === undefined && !inPreset && (
+            <button
+              type="button"
+              disabled={signOut.isPending}
+              className={cn(ROW, "mt-auto cursor-pointer text-faint-foreground")}
+              onClick={() => {
+                signOut.mutate(undefined, { failed: "Couldn't sign out" });
+              }}
+            >
+              <LogOutIcon className="size-4 shrink-0" />
+              Sign out
+            </button>
+          )}
         </div>
       ) : (
         <div
@@ -312,7 +297,7 @@ export function SettingsNav({
           ))}
         </div>
       )}
-      {isPhone && found === undefined && <Bar at={SETTINGS} />}
+      {isPhone && projectId === undefined && found === undefined && <Bar at={SETTINGS} />}
     </nav>
   );
 }

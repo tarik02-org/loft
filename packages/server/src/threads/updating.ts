@@ -1,5 +1,6 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
-import type * as Thread from "@loft/domain/Thread";
+import type { Lasting } from "@loft/domain/Settings";
+import * as Thread from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { flow } from "effect/Function";
@@ -11,23 +12,51 @@ import { makeModelChoice } from "./modelChoice.ts";
 import { makeOneThread } from "./oneThread.ts";
 import type { Threads } from "./Threads.ts";
 
+function temporarySettings(
+  before: Pick<Thread.Thread, "settings">,
+  change: Thread.UpdateThread,
+  now: number,
+): Lasting | null {
+  const current = Thread.activeSettings(before, now);
+  if (change.settings === null) {
+    return current?.settings.isQuiet && change.isQuiet !== false
+      ? { settings: { isQuiet: true }, until: current.until }
+      : null;
+  }
+
+  const { isQuiet, ...limits } = current?.settings ?? {};
+  const kept = change.isQuiet === false && isQuiet ? limits : current?.settings;
+  const { settings = {}, lasts = 0 } = change.settings ?? {};
+  const combined = { ...kept, ...settings };
+  if (Object.keys(combined).length === 0) {
+    return null;
+  }
+
+  // A mute must not renew a raised wake limit, or the other way round.
+  const keepsSome = Object.keys(kept ?? {}).some((key) => !Object.hasOwn(settings, key));
+  return { settings: combined, until: current !== undefined && keepsSome ? current.until : now + lasts };
+}
+
 /** What a person says of a thread: how it works, what it is called, and whether they are done with it. */
 export const makeUpdate = Effect.gen(function* () {
   const store = yield* ThreadStore;
   const projects = yield* Projects;
   const profiles = yield* Profiles;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { get, meta, turn } = yield* makeOneThread;
   const { checkModel } = yield* makeModelChoice;
 
-  const setTitle = Effect.fnUntraced(function* ({ id, projectId }: Thread.Thread, title: string) {
+  const setTitle = Effect.fnUntraced(function* (
+    { id, projectId }: Pick<Thread.Thread, "id" | "projectId">,
+    title: string,
+  ) {
     yield* ask(store.setTitle(id, title));
     yield* projects.followTitle(projectId);
   });
 
   const retitle: Threads["Service"]["retitle"] = Effect.fn("Threads.retitle")(function* (id, { was, is }) {
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     if (thread.title === was) {
       yield* setTitle(thread, is);
     }
@@ -40,9 +69,13 @@ export const makeUpdate = Effect.gen(function* () {
   ) {
     // A run may end meanwhile, or somebody else change it: what is read here is still so when it is written.
     yield* turn(id);
-    const before = yield* get(id);
+    const before = yield* meta(id);
     const { title, unread } = change;
-    if ([change.model, change.engine, change.effort, change.context, change.cache].some((said) => said !== undefined)) {
+    if (
+      [change.model, change.engine, change.effort, change.speed, change.context, change.cache].some(
+        (said) => said !== undefined,
+      )
+    ) {
       const { settings } = yield* projects.equipped(before.projectId);
       // Whoever says any of these by hand leaves the profile.
       const effort = change.effort === undefined ? before.effort : change.effort;
@@ -50,7 +83,12 @@ export const makeUpdate = Effect.gen(function* () {
       const engine = change.engine ?? (change.model === undefined ? (before.engine ?? undefined) : undefined);
       const context = change.context === undefined ? before.context : change.context;
       const cache = change.cache === undefined ? before.cache : change.cache;
-      const plain = { settings, engine, preferred: before.engine, effort, context, cache };
+      const sameRoute =
+        (change.model ?? before.model) === before.model && (change.engine ?? before.engine) === before.engine;
+      const speed =
+        change.speed ??
+        (sameRoute && (before.profile === undefined || change.model === undefined) ? before.speed : undefined);
+      const plain = { settings, engine, preferred: before.engine, effort, speed, context, cache };
       const choice = yield* profiles.choose(change.model ?? before.model, plain);
       if (change.model !== undefined || change.engine !== undefined) {
         yield* checkModel(settings, choice, choice.setup?.profile);
@@ -69,15 +107,18 @@ export const makeUpdate = Effect.gen(function* () {
     if (change.settled !== undefined) {
       yield* ask(store.settle(id, change.settled));
       // It would rest on in a project that is settled.
-      yield* change.settled ? Effect.void : projects.comeBack(id);
+      yield* change.settled ? projects.settledThread(before) : projects.comeBack(id);
     }
     if (change.level !== undefined) {
-      yield* ask(store.setLevel(id, change.level, by === "person"));
+      const { level } = yield* projects.settingsIn(before.projectId);
+      // Recording a choice that cannot take effect would lift the limits of earlier messages.
+      if (!level?.source.enforced) {
+        yield* ask(store.setLevel(id, change.level, by === "person"));
+      }
     }
-    if (change.settings !== undefined) {
-      const { settings, lasts = 0 } = change.settings ?? {};
-      const now = yield* Clock.currentTimeMillis;
-      yield* ask(store.setSettings(id, settings === undefined ? null : { settings, until: now + lasts }));
+    if (change.settings !== undefined || (change.isQuiet === false && before.settings?.settings.isQuiet)) {
+      const settings = temporarySettings(before, change, yield* Clock.currentTimeMillis);
+      yield* ask(store.setSettings(id, settings));
     }
     if (title !== undefined && title !== before.title) {
       yield* setTitle(before, title);

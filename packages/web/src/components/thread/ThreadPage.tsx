@@ -1,7 +1,7 @@
 import { useStart } from "@loft/plugin/client/start";
 import { withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { useBringAround } from "@loft/client/queries/broughtThreads";
-import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
+import { useEnvironments, useOfThreads, useProjects, useThreadFamily } from "@loft/client/queries/lists";
 import { useChosen } from "#/appearance/appearance.ts";
 import { NotReadYet } from "#/components/frame/Away.tsx";
 import type { EquipmentWord } from "@loft/domain/Equipment";
@@ -65,7 +65,7 @@ import { useThreadView } from "@loft/client/thread/openThread";
 import { commandsIn, leftIn } from "@loft/client/thread/running";
 import { WaitsLine } from "#/components/waits/WaitsLine.tsx";
 import { useIsAway, useIsUnsure } from "@loft/client/connection/connection";
-import { failureIn } from "@loft/client/timeline/failure";
+import { betweenTurns, failureIn } from "@loft/client/timeline/failure";
 import { useConversation } from "#/dock/panel.ts";
 import { wantedThread } from "#/dock/wanted.ts";
 import { VersionDialog } from "#/components/timeline/VersionDialog.tsx";
@@ -120,11 +120,22 @@ function Page({ thread, project, words }: PageProps) {
   // Whether it still works, only the server knows.
   const state = isKept && isRunning ? "idle" : said;
   const turns = useThreadView(open, (view) => view.turns);
+
+  // Between turns, reserve a banner's error but leave one already in history where it was.
+  const [inHistory, setInHistory] = useState<string>();
+  const failure = failureIn(turns)?.row;
+  const saidBelow =
+    state === "failed" || (betweenTurns(thread, state, turns.at(-1)) && failure !== inHistory) ? failure : undefined;
+  const visible = saidBelow === undefined ? failure : undefined;
+  if (visible !== inHistory) {
+    setInHistory(visible);
+  }
+
   const isRead = useThreadView(open, ({ branchId }) => branchId !== undefined);
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
   const isUnsure = useIsUnsure();
-  const opening = useThreadOpening(thread.id);
+  const opening = useThreadOpening(open);
   const { isInSight } = useConversation();
   const start = useStart();
   const openTerminal = (callId: CallId) => {
@@ -148,13 +159,11 @@ function Page({ thread, project, words }: PageProps) {
   useSeen(thread, project, requests);
   useBringAround(thread.id);
 
-  const { parent, startedBy, forkedFrom, subagents } = useOfThreads((threads) => ({
-    parent: threads.find(({ id }) => id === thread.parent?.threadId),
-    startedBy: threads.find(({ id }) => id === thread.startedBy?.threadId),
-    forkedFrom: threads.find(({ id }) => id === thread.forkedFrom?.threadId),
-    subagents: threads.filter((other) => other.parent?.threadId === thread.id),
-  }));
+  const { parent, startedBy, forkedFrom, subagents } = useThreadFamily(thread);
+  const settings = useSettingsFor(project);
   const viewing = useViewing({
+    project,
+    resolved: settings.view,
     inputNow: () => {
       const { gaps, later, live } = open.view.getState();
       return { turns, gaps, later, live, running: isRunning, children: subagents, requests };
@@ -175,7 +184,6 @@ function Page({ thread, project, words }: PageProps) {
   /** Whose agent it works for. */
   const asker = parent ?? startedBy;
   const cameFrom = parent ?? forkedFrom;
-  const settings = useSettingsFor(project);
   const hasUsage = turns.some(({ ordinal }) => ordinal > 0);
   const usage = useUsage({ thread, settings, turns: isRead ? turns : undefined, subagents });
   const working = state === "running" || (!isUnsure && subagents.some((subagent) => subagent.state === "running"));
@@ -195,7 +203,12 @@ function Page({ thread, project, words }: PageProps) {
   const run = useThreadRun({
     thread,
     isWorking: working,
-    isCutOff: isRead && (state === "failed" || turns.at(-1)?.state === "stopped" || thread.held !== undefined),
+    isCutOff:
+      isRead &&
+      (state === "failed" ||
+        turns.at(-1)?.state === "failed" ||
+        turns.at(-1)?.state === "stopped" ||
+        thread.held !== undefined),
     offered,
   });
   useThreadCommands({
@@ -260,6 +273,7 @@ function Page({ thread, project, words }: PageProps) {
       goToCall(thread.id, open.view.getState().turns, callId);
     },
     openFiles: opening.openFiles,
+    openChanges: opening.openChanges,
     openThread: opening.openThread,
     toEnd: () => timeline.current?.toEnd(),
     cite,
@@ -335,7 +349,7 @@ function Page({ thread, project, words }: PageProps) {
                     expanded={find.open.names}
                     look={look}
                     goal={find.goal}
-                    saidBelow={state === "failed" ? failureIn(turns)?.row : undefined}
+                    saidBelow={saidBelow}
                     bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
                     outline={<Outline thread={open} root={rows} />}
                     root={rows}

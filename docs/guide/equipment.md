@@ -24,7 +24,7 @@ An agent adds what is On demand by itself, and asks you before it adds an enviro
 
 ## MCP servers
 
-Add one in **Settings → MCP**, with a name and an address. Loft finds out whether it needs a sign-in, and offers what fits: its own page, an account you already have, or a token.
+Add one in **Connections → MCP**, with a name and an address. Loft finds out whether it needs a sign-in, and offers what fits: its own page, an account you already have, or a token.
 
 - **In your own network**, say so when you add it. Otherwise Loft only connects to public addresses over HTTPS.
 - **In an environment**, a server can be a command that Loft starts there, or an address on its `localhost`.
@@ -38,11 +38,13 @@ A skill is a folder of instructions for one kind of task, sometimes with scripts
 
 In **Settings → Skills** you can write one, upload one, or import them from a Git repository or an MCP server. You see all files before you import them, because agents do what a skill says.
 
-Once a day, Loft checks for newer versions. Nothing changes until you've looked at the difference and accepted it.
+Choose where agents can use a skill and its files: all zones, selected zones, or one project and those inside it. To change this later, open the skill's menu and choose **Change availability**. Outside those places even **On** won't give an agent the skill.
+
+Once a day, Loft checks for newer versions. By default, nothing changes until you've looked at the difference and accepted it. You can opt into [automatic updates](../server/updates.md#wait-before-automatic-updates) for imported skills.
 
 ## S3 buckets
 
-Agents can work in buckets on Amazon S3, Cloudflare R2, Garage, MinIO or any service like them. Add the service in **Settings → Other** with its address, its region and an access key. Then choose buckets. Nothing is open to agents until you do.
+Agents can work in buckets on Amazon S3, Cloudflare R2, Garage, MinIO or any service like them. Add the service in **Connections → Other** with its address, its region and an access key. Then choose buckets. Nothing is open to agents until you do.
 
 - **Buckets to choose from** appear if the key may list them. Otherwise, enter the name of a bucket.
 - **All buckets** includes those that are made later, so they're open to agents without another question. You can name exceptions. This needs a key that may list buckets.
@@ -65,4 +67,4 @@ A file from an environment can have up to 2 GB.
 
 ## Turn a connection off
 
-**Turn off**, in the menu of its row in Settings, stops all use of an account, server or bot, and keeps everything about it. Turn it on again, and it is as it was.
+**Turn off**, in the menu of its row in Connections, stops all use of an account, server or bot, and keeps everything about it. Turn it on again, and it is as it was.

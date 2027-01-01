@@ -28,7 +28,11 @@ const keysOf = (change: Change): ReadonlyArray<ReadonlyArray<string>> => {
 };
 
 /** What is read with the rows of a list. Of threads, it is kept by the thread, but for what they wait for: that is of others too. */
-const besideRows = ({ topic, ids }: ChangedRows): ReadonlyArray<ReadonlyArray<string>> => {
+const besideRows = (rows: ChangedRows): ReadonlyArray<ReadonlyArray<string>> => {
+  const { topic, ids } = rows;
+  if (rows.topic === "threads" && rows.onlyUnread) {
+    return [];
+  }
   const beside = READ_WITH[topic].filter((key) => key !== KEYS[topic]);
   return topic === "threads"
     ? beside.flatMap((key): ReadonlyArray<ReadonlyArray<string>> =>

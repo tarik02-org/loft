@@ -120,7 +120,7 @@ export const AttachedLabel = ({
           problem !== undefined ? "text-error-foreground" : isComing && "text-muted-foreground",
         )}
       >
-        <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
+        <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden">
           {isComing ? (
             <Spinner size="xs" />
           ) : preview !== undefined && problem === undefined ? (

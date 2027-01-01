@@ -15,7 +15,7 @@ import { ProblemId } from "../src/Problem.ts";
 import { migrations } from "../src/server/migrations.ts";
 import { ProblemStore } from "../src/server/ProblemStore.ts";
 import { ProblemStoreLive } from "../src/server/ProblemStoreLive.ts";
-import { ProblemGround, problemStoreContract, reportBy } from "./problemStoreContract.ts";
+import { commentBy, ProblemGround, problemStoreContract, reportBy } from "./problemStoreContract.ts";
 
 const asZones = rows(Schema.Struct({ id: ZoneId }));
 const asProjects = rows(Schema.Struct({ id: ProjectId }));
@@ -65,11 +65,14 @@ layer(Problems)("the tables of problems", (it) => {
       const id = ProblemId.make(crypto.randomUUID());
       yield* store.open({ id, zoneId, title: "One" });
       yield* store.add(id, reportBy(thread));
+      const comment = commentBy(thread.id);
+      yield* store.comment(id, comment);
       yield* sql`DELETE FROM threads WHERE id = ${thread.id}`;
       yield* sql`DELETE FROM projects WHERE id = ${thread.projectId}`;
       expect((yield* store.get(id))?.reports).toMatchObject([
         { threadId: null, projectId: null, wanted: "More memory" },
       ]);
+      expect((yield* store.get(id))?.comments).toMatchObject([{ ...comment, threadId: null }]);
       yield* sql`DELETE FROM zones WHERE id = ${zoneId}`;
       expect(yield* store.get(id)).toBeUndefined();
     }),

@@ -2,11 +2,13 @@ import type { Trouble } from "@loft/client/message/trouble";
 import type { Act, Notice } from "@loft/client/notices/notice";
 import type { Banner } from "@loft/ui/Banners";
 import { MenuButton } from "@loft/ui/ContextMenu";
+import { CopyButton } from "@loft/ui/parts";
 import { Button } from "@loft/ui/button";
 import {
   CircleAlertIcon,
   CircleQuestionMarkIcon,
   EllipsisIcon,
+  FileTextIcon,
   GaugeIcon,
   HourglassIcon,
   InboxIcon,
@@ -30,6 +32,7 @@ const ICONS: Readonly<Record<Notice["kind"], LucideIcon>> = {
   held: InboxIcon,
   heldBack: HourglassIcon,
   host: ShieldQuestionIcon,
+  instructions: FileTextIcon,
   limit: GaugeIcon,
   machine: ServerIcon,
   off: PowerOffIcon,
@@ -64,9 +67,16 @@ function ActButton({ act: { label, name, look, isOff, problem, run } }: { readon
       </Button>
       {look === "least" && (
         <MenuButton
-          entries={[{ label, onSelect: run }]}
+          entries={[{ label, disabled: isOff, onSelect: run }]}
           render={
-            <Button size="icon-xs" variant="ghost-muted" className={WITHOUT_ROOM} aria-label="More" title="More" />
+            <Button
+              disabled={isOff}
+              size="icon-xs"
+              variant="ghost-muted"
+              className={WITHOUT_ROOM}
+              aria-label="More"
+              title="More"
+            />
           }
         >
           <EllipsisIcon />
@@ -79,6 +89,16 @@ function ActButton({ act: { label, name, look, isOff, problem, run } }: { readon
 /** `own` is what an app has for it besides. */
 export function bannerOf({ kind, acts, ...said }: Notice, own: Pick<Partial<Banner>, "actions" | "icon"> = {}): Banner {
   const Icon = ICONS[kind];
+  if (kind === "failed" && said.whole !== undefined) {
+    return {
+      ...said,
+      whole: said.detail,
+      isQuoted: false,
+      icon: <Icon />,
+      actions: <CopyButton text={said.whole} label="Copy" size="icon-xs" />,
+      ...own,
+    };
+  }
   return { ...said, icon: <Icon />, actions: acts?.map((act) => <ActButton key={act.look} act={act} />), ...own };
 }
 

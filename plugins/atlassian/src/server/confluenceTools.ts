@@ -92,7 +92,7 @@ const writtenAs = (
 const failing = <A, R>(run: Effect.Effect<A, ForgeProblem, R>) =>
   run.pipe(
     Effect.map((value) => ({ value })),
-    Effect.mapError(Tool.toFailure),
+    Effect.catchTag("ForgeProblem", Tool.toFailure),
   );
 
 /** Pages of Confluence for agents: by tools, and where a message speaks of one. */

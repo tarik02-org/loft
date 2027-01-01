@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask as askStore } from "@loft/database/Store";
 import * as Layer from "effect/Layer";
 import type { AttachmentId } from "@loft/domain/Attachment";
 import { ModelId } from "@loft/domain/Model";
@@ -23,6 +24,8 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Contexts } from "../src/context/Contexts.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { Handovers } from "../src/engines/Handovers.ts";
+import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -30,8 +33,9 @@ import { Usages } from "../src/usage/Usages.ts";
 import { attach } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, utf8 } from "./support/plain.ts";
-import { profile, provide } from "./support/kits/modelKit.ts";
+import { profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { configure } from "./support/saidSettings.ts";
+import { childrenOf, itemsOf, lastPosition } from "./support/threads.ts";
 
 const enginePlugin = (engine: Engine) =>
   ServerPlugin.make({
@@ -83,7 +87,7 @@ const answerAfter = Effect.fnUntraced(function* (id: ThreadId, position: number)
   const threads = yield* Threads;
   const looked = Effect.gen(function* () {
     // A subagent gives its answer with a call, whose result comes behind that.
-    const last = (yield* threads.itemsAfter(id, position)).findLast(
+    const last = (yield* itemsOf(id, position)).findLast(
       ({ content }) => content._tag !== "ToolResult" || content.name !== "finish",
     )?.content;
     const { state } = yield* threads.get(id);
@@ -96,7 +100,7 @@ const begin = Effect.fnUntraced(function* (
   text = "hello",
   attachmentIds: ReadonlyArray<AttachmentId> = [],
 ) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     title: "handed over",
@@ -112,7 +116,7 @@ const send = Effect.fnUntraced(function* (id: ThreadId, text: string) {
   yield* (yield* AgentRunner).wake(id);
 });
 const ask = Effect.fnUntraced(function* (id: ThreadId, text: string) {
-  const before = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const before = yield* lastPosition(id);
   yield* send(id, text);
   return yield* answerAfter(id, before);
 });
@@ -120,9 +124,7 @@ const change = Effect.fnUntraced(function* (id: ThreadId, to: Thread.UpdateThrea
   yield* (yield* Threads).update(id, to);
 });
 const handovers = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).flatMap(({ content }) =>
-    content._tag === "Handover" ? [content] : [],
-  );
+  return (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "Handover" ? [content] : []));
 });
 const preview = Effect.fnUntraced(function* (id: ThreadId) {
   const thread = yield* (yield* Threads).get(id);
@@ -160,6 +162,23 @@ layer(
   ),
   { excludeTestServices: true, timeout: "1 minute" },
 )((it) => {
+  it.effect("hands the conversation to another harness on failover only if allowed", () =>
+    onServer(
+      Effect.gen(function* () {
+        const backup = yield* profile({ ...SIMPLE, handover: "handover/summary" });
+        for (const allowHarnessSwitch of [false, true]) {
+          const { projectId } = yield* begin(SIMPLE);
+          yield* configure(projectId, { settings: { failover: { profiles: [backup.id], allowHarnessSwitch } } });
+          const { apis, model } = yield* provide({ "claude-opus-5-6": {} });
+          apis.closing = { after: 0, status: 401, body: '{"error":{"message":"Unauthorized"}}' };
+          const { id } = yield* startWith(model("claude-opus-5-6"), "ship", { projectId });
+          expect((yield* (yield* Threads).get(id)).state).toBe(allowHarnessSwitch ? "idle" : "failed");
+          expect((yield* handovers(id)).map(({ how }) => how)).toEqual(allowHarnessSwitch ? ["Record"] : []);
+        }
+      }),
+    ),
+  );
+
   it.effect("goes back to the old session of an engine, and tells it only what it missed", () =>
     onServer(
       Effect.gen(function* () {
@@ -383,13 +402,11 @@ layer(
         const rested = yield* threads
           .get(id)
           .pipe(waitUntil(`thread ${id} at rest`, ({ state }) => state !== "running"));
-        const { isUnfinished } = yield* threads.workOf(id);
+        const { isUnfinished } = yield* askStore((yield* ThreadStore).workOf(id));
         const notes = yield* handovers(id);
         yield* change(id, { handover: { way: "record" } });
         yield* ask(id, "and me");
-        const said = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
-          content._tag === "User" ? [content.text] : [],
-        );
+        const said = (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "User" ? [content.text] : []));
         const { held } = yield* threads.get(id);
         const seen = { handover, rested, isUnfinished, notes, said: said.slice(-2), held, later: yield* handovers(id) };
         expect(seen.handover).toEqual({
@@ -484,7 +501,7 @@ layer(
             with_conversation: true,
           }),
         );
-        const [child] = yield* (yield* Threads).children(id);
+        const [child] = yield* childrenOf(id);
         if (child === undefined) {
           return yield* Effect.die(new Error("There is no subagent"));
         }
@@ -513,9 +530,7 @@ layer(
         yield* ask(id, `summed up: walnuts ${"w".repeat(2000)}`);
         yield* ask(id, `kept: kumquats ${"k".repeat(2000)}`);
         yield* (yield* AgentRunner).compact(id);
-        const summary = (yield* (yield* Threads).itemsAfter(id, 0)).find(
-          ({ content }) => content._tag === "Compaction",
-        );
+        const summary = (yield* itemsOf(id)).find(({ content }) => content._tag === "Compaction");
         expect(summary?.content).toMatchObject({ keepsFrom: expect.any(Number) });
         const all = yield* textsBy(id, SIMPLE);
         expect(all.map(({ way }) => way)).toEqual(WAYS);
@@ -605,6 +620,62 @@ layer(
           ["Record", "record"],
         ]);
         expect(seen.part).toBe("record");
+      }),
+    ),
+  );
+
+  it.effect("writes a large handover record to workspace and keeps the recent tail and waking message inline", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, projectId } = yield* begin(SIMPLE, "Початок розмови про припливи в гавані");
+        // Multibyte Cyrillic pushes UTF-8 bytes well past the inline cap even when character count looks moderate.
+        const middle = `середина-історії-${"приплив-у-гавані-".repeat(250)}`;
+        for (let step = 1; step <= 4; step += 1) {
+          yield* ask(id, `крок-${step}: ${middle}`);
+        }
+        const tail = "останній-запис-маяка-42";
+        yield* ask(id, tail);
+        const firstUpTo = yield* lastPosition(id);
+        yield* change(id, OTHER);
+        const shown = yield* preview(id);
+        const firstFile = `/workspace/handoff/${id}-${firstUpTo}.md`;
+        // Preview predicts the abridged record without writing any workspace file.
+        expect(shown?.options.find((option) => option.id === "record")).toMatchObject({
+          details: { isWhole: false },
+        });
+        expect(yield* Effect.isFailure((yield* WorkspaceFiles).read(projectId, firstFile))).toBe(true);
+
+        const waking = "перевір-рівень-води-зараз";
+        const answer = yield* ask(id, waking);
+        const inline = yield* beginning(id);
+        const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
+
+        expect(new TextEncoder().encode(inline).length).toBeLessThanOrEqual(24 * 1024);
+        expect(inline).toMatch(/^<record>.*<\/record>$/s);
+        expect(inline).toContain(firstFile);
+        expect(inline).toContain(tail);
+        expect(answer).toContain(waking);
+        expect(saved).toContain("Початок розмови про припливи в гавані");
+        expect(saved).toContain("крок-1:");
+        expect(saved).toContain("крок-4:");
+        expect(saved).toContain(tail);
+
+        // A later handover writes to its own position-scoped path instead of overwriting the earlier file.
+        const secondTail = "другий-хвіст-гавані-99";
+        yield* ask(id, secondTail);
+        const secondUpTo = yield* lastPosition(id);
+        yield* change(id, {
+          model: ModelId.make("demo/echo"),
+          engine: EngineId.make("pi"),
+          handover: { way: "record" },
+        });
+        yield* ask(id, "пішли далі");
+        const secondFile = `/workspace/handoff/${id}-${secondUpTo}.md`;
+        expect(secondFile).not.toBe(firstFile);
+        const savedFirstStill = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
+        const savedSecond = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, secondFile));
+        expect(savedFirstStill).not.toContain(secondTail);
+        expect(savedSecond).toContain(secondTail);
       }),
     ),
   );

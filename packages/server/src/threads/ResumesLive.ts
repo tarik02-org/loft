@@ -47,7 +47,7 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
       return undefined;
     }
     return yield* threads.goOn(id).pipe(
-      Effect.andThen(threads.get(id)),
+      Effect.andThen(threads.meta(id)),
       // Who snoozed it until then wants to see it work.
       Effect.flatMap(({ projectId }) => projects.reopen(projectId)),
       Effect.as(id),
@@ -73,19 +73,22 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
     set: Effect.fn("Resumes.set")(
       function* (id) {
         yield* ask(store.takePositions(id, 0));
-        const { parent, state } = yield* threads.get(id);
+        const { parent, state } = yield* threads.meta(id);
         if (parent !== null) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: "This subagent has already given its answer. Continue with the agent that started it.",
           });
         }
         const limit = state === "failed" ? yield* limitOf(id) : undefined;
         if (limit === undefined) {
-          return yield* new Rejected({ reason: "Invalid", detail: "The last run didn't stop at a limit." });
+          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The last run didn't stop at a limit." });
         }
         if (limit.resetsAt <= (yield* Clock.currentTimeMillis)) {
-          return yield* new Rejected({ reason: "Invalid", detail: "The limit is reset already. Resume it now." });
+          return yield* new Rejected({
+            reason: { _tag: "Invalid" },
+            detail: "The limit is reset already. Resume it now.",
+          });
         }
         yield* ask(store.setResume(id, limit.resetsAt + AFTER_RESET_MS));
         return undefined;

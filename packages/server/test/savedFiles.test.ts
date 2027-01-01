@@ -12,6 +12,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
@@ -21,6 +22,7 @@ import { changeIn } from "../src/blobs/StorageStoreTest.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { Uploads } from "../src/files/Uploads.ts";
 import { Machines } from "../src/machines/Machines.ts";
+import { SentCallsTest } from "../src/mcp/SentCallsTest.ts";
 import { MB } from "./support/kits/bytesHere.ts";
 import { arrived, awake, bringProvider, endMachines, folders, machine, made } from "./support/kits/machinery.ts";
 import { MachinesHere, rowsHere } from "./support/kits/machinesHere.ts";
@@ -250,7 +252,10 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a link 
       yield* machines.update(box.id, { wanted: "cold" });
       yield* arrived(box.id, "cold");
       expect(yield* state).toBe("Asleep");
-      expect(yield* Effect.flip(read(id))).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Asleep" });
+      expect(yield* Effect.flip(read(id))).toMatchObject({
+        _tag: "EnvironmentUnavailable",
+        reason: { _tag: "Asleep" },
+      });
       expect(yield* machine(box.id)).toMatchObject({ state: "cold", wanted: "cold" });
       yield* machines.update(box.id, { wanted: "hot" });
       yield* arrived(box.id, "hot");
@@ -288,7 +293,26 @@ const placeWith = (content: Uint8Array, copies: CopyRule, environment?: Environm
   run: () => unused,
 });
 
-layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a file that an agent shows", (it) => {
+const WithCalls = Layer.merge(MachinesHere, SentCallsTest);
+layer(WithCalls, { excludeTestServices: true, timeout: "1 minute" })("a file that an agent shows", (it) => {
+  it.effect("can resume before opening the file without showing a second attachment on replay", () =>
+    Effect.gen(function* () {
+      const { id: projectId } = yield* projectIn(null);
+      const threadId = ThreadId.make(crypto.randomUUID());
+      const callId = CallId.make("save");
+      const tools = yield* makeFileTools({
+        thread: { id: threadId, projectId },
+        place: () => Effect.succeed(placeWith(utf8("high"), "always")),
+      });
+      const tool = yield* Effect.fromNullishOr(tools.find((one) => one.name === "save_attachment"));
+      const save = Tool.answerOf(tool, { path: "tide" }, { callId, resumes: () => true });
+      yield* save;
+      yield* save;
+      expect(yield* (yield* Attachments).savedBy(threadId, callId)).toHaveLength(1);
+      expect(tool.resumable).toBe(true);
+    }),
+  );
+
   it.effect("is copied or linked to as the settings and its environment say, and always copied from the project", () =>
     Effect.gen(function* () {
       const attachments = yield* Attachments;
@@ -297,7 +321,10 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a file 
       let calls = 0;
       const show = Effect.fnUntraced(function* (place: Place, name = "large.log") {
         const callId = CallId.make(`call-${(calls += 1)}`);
-        const tools = yield* makeFileTools({ thread: { id: threadId, projectId }, place: () => Effect.succeed(place) });
+        const tools = yield* makeFileTools({
+          thread: { id: threadId, projectId },
+          place: () => Effect.succeed(place),
+        });
         const tool = yield* Effect.orDie(Effect.fromNullishOr(tools.find((one) => one.name === "save_attachment")));
         const { output } = yield* Tool.answerOf(tool, { path: `/srv/${name}` }, { callId, resumes: () => false });
         const [saved] = yield* attachments.savedBy(threadId, callId);

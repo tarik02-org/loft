@@ -26,7 +26,7 @@ import { attach, environment, say, start, thread, zone } from "./support/loft/ac
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, untilMade, utf8 } from "./support/plain.ts";
 import { WITH_MEMORY, remembering } from "./support/kits/memoryKit.ts";
-import { itemsOf } from "./support/threads.ts";
+import { childrenOf, itemsOf } from "./support/threads.ts";
 import { everywhereSays, ofTool } from "./support/policies.ts";
 
 /** It counts its calls, and begins again in each session, as some models do. */
@@ -238,7 +238,7 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
   it.effect("asks again for a call that has the ID of one that another version made", () =>
     Effect.gen(function* () {
       const threads = yield* Threads;
-      const { id } = yield* threads.start({
+      const { id } = yield* threads.start("user", {
         place: { parentId: null, environmentIds: [] },
         engine: EngineId.make("counting"),
         model: ModelId.make("simple/echo"),
@@ -284,7 +284,7 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
       yield* start(id, `& $ echo > ${env.cwd}/late; sleep 60`);
       yield* linesIn(`${env.cwd}/late`, 1);
       yield* edit(id, `& $ echo > ${env.cwd}/late; sleep 60`, "something else");
-      const states = (yield* threads.children(id)).map(({ state }) => state);
+      const states = (yield* childrenOf(id)).map(({ state }) => state);
       yield* make(`${env.cwd}/go`);
       const reports = yield* waitForSome("the report of its subagent")(
         Effect.map(itemsOf(id), (items) => (reportsIn(items).length > 0 ? reportsIn(items) : undefined)),
@@ -496,7 +496,6 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
 
   it.effect("starts a subagent that knows the conversation up to the call, if it is told to", () =>
     Effect.gen(function* () {
-      const threads = yield* Threads;
       const { id } = yield* thread();
       yield* say(id, "the word is persimmon");
       yield* start(id, askChild({ with_conversation: true }));
@@ -508,7 +507,7 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
       const reports = yield* waitForSome("the second report")(
         Effect.map(itemsOf(id), (items) => (reportsIn(items).length === 2 ? reportsIn(items) : undefined)),
       );
-      const children = yield* threads.children(id);
+      const children = yield* childrenOf(id);
       const answers = { texts: reports.map(({ text }) => text), from: children.map(({ forkedFrom }) => forkedFrom) };
       expect(answers.texts[0]).toContain("persimmon");
       expect(answers.texts[1]).not.toContain("persimmon");

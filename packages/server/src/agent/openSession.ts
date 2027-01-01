@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import { withLineComments } from "@loft/domain/LineComment";
 import type * as Thread from "@loft/domain/Thread";
@@ -10,7 +11,9 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Digest from "effect/crypto/Digest";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-import type { Contexts } from "../context/Contexts.ts";
+import { Contexts } from "../context/Contexts.ts";
+import { isInstructionPart } from "../context/part.ts";
+import type { Part } from "../context/part.ts";
 import type { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import type { Engines } from "../engines/Engines.ts";
 import { EngineSessions } from "../engines/EngineSessions.ts";
@@ -20,6 +23,7 @@ import type { PlaceFiles } from "../files/PlaceFiles.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
 import { limitingIn } from "../history/Mark.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import type { Plugins } from "../plugins/Plugins.ts";
 import type { Projects } from "../projects/Projects.ts";
 import type { References } from "../references/References.ts";
@@ -32,13 +36,16 @@ import { makeCallNames, ownNames } from "./callNames.ts";
 import type { LastSessions } from "./lastSessions.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import type { OpenBenches } from "./openBenches.ts";
+import { instructionsSince } from "./instructionsSince.ts";
 import { startedSince } from "./startedSince.ts";
 import { makePlacedContexts } from "./placedContexts.ts";
 import type { Planning } from "./planning.ts";
 import type { Recording } from "./recording.ts";
 import { makeRecovery } from "./recovery.ts";
 import type { ThreadBench, makeThreadBenches } from "./threadBench.ts";
+import { makeTurnSnapshots } from "./turnSnapshots.ts";
 import { makeThreadContext } from "./threadContext.ts";
+import type { ThreadContext } from "./threadContext.ts";
 
 interface OpenOptions {
   readonly openBench: Effect.Success<ReturnType<typeof makeThreadBenches>>;
@@ -58,9 +65,11 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
 }: OpenOptions) {
   const liveThreads = yield* LiveThreads;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const history = yield* History;
   const folders = yield* Folders;
   const engineSessions = yield* EngineSessions;
+  const snapshots = yield* makeTurnSnapshots();
   const placed = yield* makePlacedContexts();
   const services = yield* Effect.context<
     | Attachments
@@ -98,16 +107,24 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       const planned = yield* plan(thread);
       const { sessionId, engine } = planned;
       const names = planned.isFirst ? ownNames : makeCallNames(sessionId);
+      // Before the first delivery the engine may resume a turn from an earlier process.
+      let hasEnvironments = true;
+      const setHasEnvironments = (has: boolean) => {
+        hasEnvironments = has;
+      };
+      const around = snapshots(thread);
       const own = sinkOf(
         id,
         recordOf(thread, sessionId, notice, names, { scripts, calls, givenBack }),
         guard,
         names,
         show,
+        (boundary, commit) => (hasEnvironments ? around(boundary, commit) : commit),
       );
       let lastCall: KeptCall | undefined;
       const sink: Sink = {
         ...own,
+        waitToRetry: (delay) => liveThreads.waitToRetry(id, delay),
         measured: (work) => {
           if (work._tag !== "ModelCall" || work.keptUntil === undefined) {
             return own.measured(work);
@@ -117,7 +134,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
         },
       };
       const turn = yield* history.openTurn(id);
-      const waiting = yield* threads.pending(id);
+      const waiting = yield* pending(inbox, id);
       const told = turn?.items ?? [];
       const begun: ReadonlySet<CallId> = new Set(
         told.flatMap(({ content }) =>
@@ -141,7 +158,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
           sink,
         })
         .pipe(Effect.tapErrorTag("SessionLost", () => engineSessions.lost(planned)));
-      return { planned, names, sink, session, hasBegun: begun.size > 0, lastCall: () => lastCall };
+      return { planned, names, sink, session, setHasEnvironments, hasBegun: begun.size > 0, lastCall: () => lastCall };
     },
     Effect.retry({ while: (error) => error._tag === "SessionLost", times: 2 }),
   );
@@ -158,19 +175,43 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     // An engine that hears of it stops, and says nothing to whoever waits for it.
     const guard = Effect.tapError(lease.check, (error) => Deferred.fail(lost, error));
     const givenBack = new Set<string>();
-    const { planned, names, sink, session, hasBegun, lastCall } = yield* openEngine(bench, guard, givenBack);
+    const { planned, names, sink, session, setHasEnvironments, hasBegun, lastCall } = yield* openEngine(
+      bench,
+      guard,
+      givenBack,
+    );
     const { engine, harness, sessionId } = planned;
 
-    const context = yield* makeThreadContext({
+    const contexts = yield* Effect.provideContext(Contexts, services);
+    const frozenFrom = planned.from._tag === "Resume" ? sessionId : planned.forkedFrom;
+    let promptInstructions: ReadonlyArray<Part> | undefined =
+      frozenFrom === undefined ? undefined : yield* contexts.instructions(frozenFrom);
+
+    const rawContext = yield* makeThreadContext({
       thread,
       sessionId,
       own: [{ id: "loft/folders", title: "Folders", text: folders.tell(thread) }],
       ownChanges: [yield* Effect.provideService(startedSince(id), Threads, threads)],
+      ownContextChanges: [
+        yield* Effect.provideContext(
+          instructionsSince(thread.projectId, () => promptInstructions),
+          services,
+        ),
+      ],
       isForOutside: Effect.map(threads.markOfTurn(id), (mark) => limitingIn(mark) !== null),
       placed,
     }).pipe(Effect.provideContext(services));
+    const context: ThreadContext = {
+      ...rawContext,
+      instructed: (parts) =>
+        Effect.tap(rawContext.instructed(parts), () =>
+          Effect.sync(() => {
+            promptInstructions ??= parts.filter(isInstructionPart);
+          }),
+        ),
+    };
     yield* bench.connect({ offer: session.offer, context });
-    for (const waiting of yield* threads.pending(id)) {
+    for (const waiting of yield* pending(inbox, id)) {
       if (session.held.has(waiting.id)) {
         yield* calls.heard(waiting);
       }
@@ -179,7 +220,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       Effect.provideContext(services),
     );
     for (const messageId of session.held) {
-      yield* threads.delivered(messageId);
+      yield* ask(inbox.setDelivered(messageId));
     }
 
     const {
@@ -206,6 +247,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       settled: Effect.raceFirst(session.settled, over),
       branchId: yield* history.branch(id),
       projectId: thread.projectId,
+      setHasEnvironments,
       choose: (choice) => engineSessions.choose(sessionId, choice),
       missed: engineSessions.missed(sessionId),
       untold: engineSessions.untold(sessionId),
@@ -222,7 +264,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       hurry,
       stop: Effect.gen(function* () {
         // The message that it is made for waits then, and goes with the next one.
-        yield* isSummingUp ? threads.hold(id) : Effect.void;
+        yield* isSummingUp ? ask(inbox.hold(id)) : Effect.void;
         yield* stopRecovery;
         yield* Effect.raceFirst(session.stop, over);
         // What was told with a message that was not read was not read either.
@@ -244,6 +286,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
           equipment: yield* equipment.told(offer),
           unlisted: bench.unlisted,
           contributed: yield* context.contributed,
+          ...(promptInstructions === undefined ? {} : { instructions: promptInstructions }),
           news: equipment.news(offer),
         };
       }),

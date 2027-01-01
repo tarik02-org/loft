@@ -45,7 +45,7 @@ export const sendPicture = Effect.fnUntraced(function* ({ http, name, request, p
     413: () =>
       Effect.fail(
         new ForgeProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail: `${name} takes no picture as large as ${picture.name}, which has ${FileSize.say(picture.bytes.length)}. Make it smaller.`,
         }),
       ),

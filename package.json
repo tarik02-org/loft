@@ -23,6 +23,7 @@
     "install-claude": "pnpm --dir plugins/claude/program install --ignore-workspace --frozen-lockfile",
     "reset-password": "node --experimental-import-text --env-file-if-exists=.env packages/server/src/resetPassword.ts",
     "check-rows": "node --experimental-import-text packages/server/src/checkRows.ts",
+    "compat-audit": "node packages/ci/src/runCompatAudit.ts",
     "dev": "node packages/server/build/dev.ts",
     "dev:server": "node --experimental-import-text packages/server/src/main.ts",
     "dev:web": "vp run @loft/web#dev",

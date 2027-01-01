@@ -1,6 +1,7 @@
 import type { EngineId } from "@loft/domain/Engine";
+import type { EnvironmentId } from "@loft/domain/Environment";
 import type { Harness, HarnessKind, SaveHarness } from "@loft/domain/Harness";
-import type { ModelId } from "@loft/domain/Model";
+import type { ModelId, Model } from "@loft/domain/Model";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { MarkedProvider, ProviderName } from "@loft/domain/Provider";
 import type { HarnessProgram, PlacedHarness } from "@loft/plugin/server/Harnesses";
@@ -12,7 +13,7 @@ import type * as Scope from "effect/Scope";
 import type { HarnessUpdate } from "./harnessUpdates.ts";
 
 /** A model with what is known of it, but for how it is spoken to: that is between the engine and its program. */
-export type SignedInModel = Omit<ProvidedModel, "protocol" | "baseUrl">;
+export type SignedInModel = Omit<ProvidedModel, "protocol" | "baseUrl"> & { readonly speeds?: Model["speeds"] };
 
 export interface OfferedHarness {
   readonly provider: ProviderName;
@@ -29,6 +30,9 @@ export class Harnesses extends Context.Service<
   Harnesses,
   {
     readonly list: Effect.Effect<ReadonlyArray<Harness>>;
+    readonly shell: (
+      name: string,
+    ) => Effect.Effect<ReturnType<HarnessProgram["shell"]> & { readonly environmentId: EnvironmentId }, NotFound>;
     readonly kinds: Effect.Effect<ReadonlyArray<HarnessKind>>;
     /** Adds one or changes it, and asks it how it does. */
     readonly save: (harness: SaveHarness) => Effect.Effect<Harness, NotFound | Rejected>;

@@ -1,4 +1,4 @@
-import { rows, uuid } from "@loft/database/Store";
+import { ask, rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
 import type * as Thread from "@loft/domain/Thread";
 import { draftAt } from "@loft/plugin/host/viewValues";
@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { canWake } from "../history/throttled.ts";
 import { Threads } from "../threads/Threads.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 
@@ -16,6 +18,7 @@ export const makeLeftAlone = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const going = yield* GoingCalls;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
 
   const isWrittenIn = (thread: Pick<Thread.Thread, "id" | "projectId">) => {
     const { tab, key } = draftAt(`thread ${thread.id}`);
@@ -37,8 +40,8 @@ export const makeLeftAlone = Effect.gen(function* () {
       thread.closedAt === null &&
       thread.leftCalls === undefined &&
       !going.hasSome(id) &&
-      (yield* threads.questions(id)).length === 0 &&
-      (yield* threads.pending(id)).length === 0
+      (yield* ask(inbox.questions(id))).length === 0 &&
+      !(yield* pending(inbox, id)).some(({ message }) => canWake(message))
     );
   });
 
@@ -46,7 +49,7 @@ export const makeLeftAlone = Effect.gen(function* () {
     isAtRest,
     /** The same, and the person does not write in it. */
     isLeftAlone: Effect.fnUntraced(function* (id: Thread.ThreadId) {
-      return (yield* isAtRest(id)) && !(yield* isWrittenIn(yield* threads.get(id)));
+      return (yield* isAtRest(id)) && !(yield* isWrittenIn(yield* threads.meta(id)));
     }),
   };
 });

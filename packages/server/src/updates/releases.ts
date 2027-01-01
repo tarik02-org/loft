@@ -3,9 +3,10 @@ import { notesOf } from "@loft/domain/Updatable";
 import type { ReleaseNotes } from "@loft/domain/Updatable";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
-import { GitHubRelease, publishedNightlies, type UpdateSource } from "@loft/domain/Update";
+import { GitHubRelease, publishedNightlies, releaseInfo, ReleaseInfo, type UpdateSource } from "@loft/domain/Update";
 import * as SshSignature from "@loft/utils/SshSignature";
 import * as UrlPath from "@loft/utils/UrlPath";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -22,13 +23,16 @@ const SIGNATURE = `${ABOUT}.sig`;
 const PATIENCE = "1 minute";
 
 const Release = Schema.Struct({
+  published_at: Schema.optionalKey(GitHubRelease.fields.published_at),
+  security: GitHubRelease.fields.security,
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
   html_url: Schema.optionalKey(Schema.String),
   assets: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, browser_download_url: Schema.String })),
 });
-const Nightlies = Schema.Array(Schema.Struct({ ...GitHubRelease.fields, ...Release.fields }));
+const Nightlies = Schema.Array(Schema.Struct({ ...Release.fields, ...GitHubRelease.fields }));
 /** As `archive` of `packages/ci` writes it. */
 const Released = Schema.Struct({
+  ...ReleaseInfo.fields,
   version: Schema.String,
   built: Schema.DateTimeUtcFromString,
   file: Schema.String.check(Schema.makeFilter(UrlPath.canHold)),
@@ -37,12 +41,13 @@ const Released = Schema.Struct({
 const decodeReleased = Schema.decodeEffect(Schema.fromJsonString(Released));
 
 /** The newest bundle somewhere, and how it is asked for. */
-export interface Found extends Omit<typeof Released.Type, "file"> {
+export interface Found extends Omit<typeof Released.Type, "file" | keyof ReleaseInfo> {
+  readonly release: ReleaseInfo | undefined;
   readonly notes: ReleaseNotes | undefined;
   readonly request: HttpClientRequest.HttpClientRequest;
 }
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 /** GitHub gives a file of a release by the address of the API, and says else only what it knows of it. */
 const asFile = HttpClientRequest.setHeader("accept", "application/octet-stream");
 
@@ -72,7 +77,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       const ask = (request: HttpClientRequest.HttpClientRequest) =>
         http
           .execute(sign(request))
-          .pipe(Effect.mapError(({ message }) => unavailable(`Couldn't reach ${host}: ${message}`)));
+          .pipe(Effect.catchTag("HttpClientError", ({ message }) => unavailable(`Couldn't reach ${host}: ${message}`)));
       const strange = ({ status }: HttpClientResponse.HttpClientResponse) =>
         Effect.fail(unavailable(`${host} answered ${status}`));
       const isThere = HttpClientResponse.matchStatus({
@@ -106,13 +111,17 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       yield* isThere(answer);
       let release: typeof Release.Type | undefined;
       if (source._tag === "Nightly") {
-        const all = yield* HttpClientResponse.schemaBodyJson(Nightlies)(answer).pipe(Effect.mapError(saidElse));
+        const all = yield* HttpClientResponse.schemaBodyJson(Nightlies)(answer).pipe(
+          Effect.catchTag(["SchemaError", "HttpClientError"], saidElse),
+        );
         [release] = publishedNightlies(all);
         if (release === undefined) {
           return yield* unavailable("GitHub has no nightly release");
         }
       } else if (source._tag === "Stable") {
-        release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(Effect.mapError(saidElse));
+        release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(
+          Effect.catchTag(["SchemaError", "HttpClientError"], saidElse),
+        );
       }
       const requestOf = (name: string) =>
         release === undefined
@@ -120,7 +129,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
           : addressIn(release, name);
       const about = release === undefined ? answer : yield* Effect.flatMap(requestOf(ABOUT), ask);
       yield* isThere(about);
-      const said = new Uint8Array(yield* Effect.mapError(about.arrayBuffer, saidElse));
+      const said = new Uint8Array(yield* Effect.catchTag(about.arrayBuffer, "HttpClientError", saidElse));
       if (keys !== undefined) {
         const isNamed = release === undefined || release.assets.some(({ name }) => name === SIGNATURE);
         const signature = isNamed
@@ -128,7 +137,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
               Effect.flatMap(ask),
               Effect.flatMap(
                 HttpClientResponse.matchStatus({
-                  200: ({ text }) => Effect.mapError(text, saidElse),
+                  200: ({ text }) => Effect.catchTag(text, "HttpClientError", saidElse),
                   404: () => Effect.undefined,
                   orElse: strange,
                 }),
@@ -143,9 +152,21 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
           return yield* unavailable("The newest version isn't signed by Loft, so it wasn't installed");
         }
       }
-      const { file, ...released } = yield* Effect.mapError(decodeReleased(new TextDecoder().decode(said)), saidElse);
+      const { file, publishedAt, security, ...released } = yield* Effect.catchTag(
+        decodeReleased(new TextDecoder().decode(said)),
+        "SchemaError",
+        saidElse,
+      );
       const request = yield* requestOf(file);
-      const found = { ...released, request: sign(request), notes: notesOf(release?.body, release?.html_url) };
+      const found: Found = {
+        ...released,
+        request: sign(request),
+        notes: notesOf(release?.body, release?.html_url),
+        release:
+          release === undefined
+            ? releaseInfo(publishedAt ?? DateTime.formatIso(released.built), security)
+            : releaseInfo(release.published_at ?? publishedAt, release.security ?? security),
+      };
       const { etag } = answer.headers;
       last = etag === undefined ? undefined : { asked, etag, found };
       return found;

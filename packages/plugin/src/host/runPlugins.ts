@@ -25,7 +25,7 @@ interface Started {
   readonly services: Context.Context<never>;
 }
 
-const detailOf = (cause: Cause.Cause<never>): string => {
+const detailOf = (cause: Cause.Cause<unknown>): string => {
   const error = Cause.squash(cause);
   return ErrorText.of(error);
 };
@@ -34,7 +34,7 @@ const detailOf = (cause: Cause.Cause<never>): string => {
  * Runs plugins in a host, each on its own: one that breaks as it starts takes nothing down but those that need it.
  * All stop with the scope.
  */
-export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends Plugin = Plugin>({
+export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends Plugin = Plugin, PrepareError = never>({
   plugins: atFirst,
   hostOf,
   prepare = () => Effect.void,
@@ -44,8 +44,8 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
   readonly plugins: ReadonlyArray<Half>;
   /** What the host has for a plugin. It is asked anew each time that the plugin starts. */
   readonly hostOf: (plugin: Half) => Context.Context<Host>;
-  /** What has to be there before the layer of a plugin is built. The plugin breaks if this does. */
-  readonly prepare?: (plugin: Half) => Effect.Effect<void, never, Scope.Scope>;
+  /** What has to be there before the layer of a plugin is built. Typed failures propagate; defects mark the plugin broken. */
+  readonly prepare?: (plugin: Half) => Effect.Effect<void, PrepareError, Host | Scope.Scope>;
   /** Looks at what a plugin has added once it has started. It breaks if this does. */
   readonly check?: (plugin: Plugin) => Effect.Effect<void>;
   /** Waits until a plugin that is to stop can. */
@@ -53,7 +53,7 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
 }) {
   const parent = yield* Effect.scope;
   const turn = yield* Semaphore.make(1);
-  const installed = new Map(atFirst.map((plugin) => [plugin.id, plugin]));
+  let installed = new Map(atFirst.map((plugin) => [plugin.id, plugin]));
   let wanted: ReadonlySet<PluginId> = new Set();
   /** In the order in which they started, so each is after those that it needs. */
   const started = new Map<PluginId, Started>();
@@ -128,6 +128,10 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
     );
     if (Exit.isFailure(exit)) {
       yield* Scope.close(scope, exit);
+      const failure = Cause.findErrorOption(exit.cause);
+      if (Option.isSome(failure)) {
+        return yield* Effect.fail(failure.value);
+      }
       broken.set(id, detailOf(exit.cause));
       yield* Effect.logError("A plugin did not start", { plugin: id }, exit.cause);
       return;
@@ -172,8 +176,7 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
     for (let plugin = next(); plugin !== undefined; plugin = next()) {
       yield* start(plugin);
     }
-    yield* tell;
-  });
+  }).pipe(Effect.ensuring(tell));
 
   /** One change after another. It goes on to its end, also when whoever wanted it is gone. */
   const change = (apply: () => void) =>
@@ -187,14 +190,17 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
   return {
     infos,
     /** Starts and stops plugins until those run that are `wanted`. One that broke before is tried only if it is `again`. */
-    want: Effect.fn("runPlugins.want")((ids: ReadonlySet<PluginId>, again?: PluginId) =>
+    want: Effect.fn("runPlugins.want")((ids: ReadonlySet<PluginId>, again?: PluginId, plugins?: ReadonlyArray<Half>) =>
       change(() => {
-        wanted = ids;
+        // Replace the whole set before settling: a retry compares against what actually started.
+        const next = plugins === undefined ? installed : new Map(plugins.map((plugin) => [plugin.id, plugin]));
         for (const id of broken.keys()) {
-          if (!ids.has(id) || id === again) {
+          if (!ids.has(id) || id === again || next.get(id) !== installed.get(id)) {
             broken.delete(id);
           }
         }
+        installed = next;
+        wanted = ids;
       }),
     ),
     /** Adds one, or has it take the place of that with its ID. It starts anew then with those that need it, and no other. */

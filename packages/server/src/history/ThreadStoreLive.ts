@@ -2,10 +2,12 @@ import { inserted } from "@loft/database/statements";
 import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
 import { databaseNow, now, timeOf } from "@loft/database/time";
 import { UsageByModel } from "@loft/domain/Engine";
+import { partsOf } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import { ThreadSettings } from "@loft/domain/Settings";
-import { ThreadId, OlderInProject } from "@loft/domain/Thread";
+import { ThreadId, OlderInProject, PendingFailover } from "@loft/domain/Thread";
 import { addUsed } from "@loft/domain/Usage";
+import { namedIn } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -23,9 +25,10 @@ import {
   WorkOfThread,
 } from "./ThreadStore.ts";
 import { setupColumn } from "./setupColumn.ts";
-import { shownOf, ThreadRow } from "./shownThread.ts";
+import { metaOf, shownOf, ThreadMetaRow, ThreadRow } from "./shownThread.ts";
 import { isThere, isThreadThere } from "./thatAreThere.ts";
 
+const asMeta = rows(ThreadMetaRow);
 const asThreads = rows(ThreadRow);
 const asKept = rows(KeptOfThread);
 const asSetups = rows(ThreadSetup);
@@ -48,8 +51,9 @@ const asTimes = rows(Schema.Struct({ at: Schema.NullOr(Schema.Finite) }));
 const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(ThreadSettings));
 const encodeOptions = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 const encodeUsed = Schema.encodeEffect(Schema.fromJsonString(UsageByModel));
+const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingFailover));
 
-const asWork = rows(WorkOfThread);
+const asWork = rows(Schema.Struct({ ...WorkOfThread.fields, pendingFailover: Schema.NullOr(PendingFailover) }));
 const asCounts = rows(Schema.Struct({ atWork: Schema.Int, queued: Schema.Int }));
 const asLeft = rows(Schema.Struct({ id: ThreadId, epoch: Schema.String, isUnfinished: Schema.Boolean }));
 
@@ -61,20 +65,31 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const fitting = makeFits("threads", ThreadRow);
   const fittingQueued = makeFits("threads", QueuedThread);
 
+  const metaColumns = sql`
+    o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
+    CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
+    o.instead_of AS "insteadOf", o.pending_failover AS "pendingFailover", o.state, o.result, o.unread, o.is_quiet AS "isQuiet",
+    CASE WHEN o.parent_id IS NOT NULL
+      THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
+    CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
+      'threadId', o.started_by, 'callId', o.started_call_id, 'isAwaited', o.is_awaited
+    ) END AS "startedBy",
+    ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
+    o.wakes_count AS "wakesCount", ${millisOf(sql, "o.queued_at")} AS "queuedAt", o.settings,
+    ${millisOf(sql, "o.settings_until")} AS "settingsUntil", o.level,
+    ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
+    ${millisOf(sql, "o.closed_at")} AS "closedAt", ${millisOf(sql, "o.reopened_at")} AS "reopenedAt",
+    o.is_kept_open AS "isKeptOpen",
+    ${millisOf(sql, "o.created_at")} AS "createdAt", ${millisOf(sql, "o.updated_at")} AS "updatedAt"
+  `;
+
   const statement = (condition: Statement.Fragment) => sql`
-    SELECT o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.context, o.cache,
-      CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
-      o.instead_of AS "insteadOf", o.state, o.unread, o.is_quiet AS "isQuiet",
-      CASE WHEN o.parent_id IS NOT NULL
-        THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
+    SELECT ${metaColumns},
       (
         SELECT json_build_object('threadId', p.thread_id, 'position', b.forked_at)
         FROM branches b JOIN branches p ON p.id = b.parent_id
         WHERE b.thread_id = o.id AND p.thread_id <> o.id AND o.parent_id IS NULL
       ) AS "forkedFrom",
-      CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
-        'threadId', o.started_by, 'callId', o.started_call_id, 'isAwaited', o.is_awaited
-      ) END AS "startedBy",
       (
         SELECT count(*)::integer FROM thread_inbox i WHERE i.thread_id = o.id AND i.held AND i.delivered_at IS NULL
       ) AS held,
@@ -94,13 +109,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       (
         SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
         FROM thread_equipment a WHERE a.thread_id = o.id
-      ) AS equipment,
-      ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
-      o.wakes_count AS "wakesCount", ${millisOf(sql, "o.queued_at")} AS "queuedAt", o.settings, ${millisOf(sql, "o.settings_until")} AS "settingsUntil", o.level,
-      ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
-      ${millisOf(sql, "o.closed_at")} AS "closedAt", ${millisOf(sql, "o.reopened_at")} AS "reopenedAt",
-      o.is_kept_open AS "isKeptOpen",
-      ${millisOf(sql, "o.created_at")} AS "createdAt", ${millisOf(sql, "o.updated_at")} AS "updatedAt"
+      ) AS equipment
     FROM threads o WHERE (${condition}) AND ${isThere(sql, sql`o.project_id`)} ORDER BY o.created_at, o.id
   `;
   const strict = (condition: Statement.Fragment) =>
@@ -117,7 +126,17 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           OR t.is_kept_open OR t.queued_at IS NOT NULL
           OR EXISTS (SELECT 1 FROM requests r WHERE r.thread_id = t.id AND r.answer IS NULL)
           OR EXISTS (SELECT 1 FROM left_calls c WHERE c.thread_id = t.id AND c.outcome IS NULL)
-          OR (t.parent_id IS NULL AND (${isNew(sql`t.updated_at`)} OR (t.closed_at IS NULL AND EXISTS (
+          OR (t.parent_id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.settled IS TRUE
+              AND p.pin IS NULL AND p.snoozed_until IS NULL
+              AND (p.parent_id IS NULL OR t.started_by IS NOT NULL OR (
+                SELECT count(*) FROM threads pt WHERE pt.project_id = p.parent_id AND pt.parent_id IS NULL
+              ) <> 1)
+              AND NOT EXISTS (
+                SELECT 1 FROM projects c
+                WHERE c.parent_id = p.id AND c.deleted_at IS NULL AND c.settled IS DISTINCT FROM true
+              )
+          ) AND (${isNew(sql`t.updated_at`)} OR (t.closed_at IS NULL AND EXISTS (
             SELECT 1 FROM projects p WHERE p.id = t.project_id AND (
               p.pin IS NOT NULL OR p.snoozed_until IS NOT NULL OR ${isNew(sql`p.touched_at`)} OR EXISTS (
                 SELECT 1 FROM threads b WHERE b.project_id = p.id AND ${isNew(sql`b.updated_at`)}
@@ -132,21 +151,21 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     SELECT 1 FROM thread_inbox i WHERE i.thread_id = o.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
   )))`;
 
-  const columnsOf = ({ model, engine, effort, context, cache, profileId, setup }: ThreadChoice) =>
+  const columnsOf = ({ model, engine, effort, speed = "normal", context, cache, profileId, setup }: ThreadChoice) =>
     Effect.map(
       setupColumn(sql, setup),
       (json) =>
-        sql`${model}, ${engine}, ${effort}, ${context}::integer, ${cache}::integer, ${profileId}::uuid, ${json}`,
+        sql`${model}, ${engine}, ${effort}, ${speed}, ${context}::integer, ${cache}::integer, ${profileId}::uuid, ${json}`,
     );
 
   const choose = Effect.fn("ThreadStore.choose")(function* (
     id: ThreadId,
-    { model, engine, effort, context, cache, profileId, setup }: ThreadChoice,
+    { model, engine, effort, speed = "normal", context, cache, profileId, setup }: ThreadChoice,
     insteadOf: KeptInstead | null,
   ) {
     const json = insteadOf === null ? null : yield* Effect.orDie(encodeInstead(insteadOf));
     yield* sql`
-      UPDATE threads SET model = ${model}, engine = ${engine}, effort = ${effort}, context = ${context}, cache = ${cache},
+      UPDATE threads SET model = ${model}, engine = ${engine}, effort = ${effort}, speed = ${speed}, context = ${context}, cache = ${cache},
         profile_id = ${profileId}, setup = ${yield* setupColumn(sql, setup)}, instead_of = ${json}::text::jsonb,
         handover = NULL, handover_options = NULL,
         -- The limit is of the model that it had.
@@ -171,10 +190,8 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       sql`
         SELECT o.project_id::text AS "projectId", count(*)::integer AS count,
           ${millisOf(sql, sql`max(o.updated_at)`)} AS "lastAt",
-          (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo",
-          (array_agg(o.id::text ORDER BY o.closed_at IS NOT NULL, o.created_at, o.id) FILTER (WHERE o.title = p.name))[1]
-            AS namesake
-        FROM threads o JOIN projects p ON p.id = o.project_id WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
+          (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo"
+        FROM threads o WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
         GROUP BY o.project_id HAVING bool_or(o.id NOT IN (${atHand(since)}))
       `.pipe(asOlder),
     ofProject: (id) =>
@@ -205,6 +222,15 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         idsOf,
       ),
     get: (id) => Effect.map(strict(sql`o.id = ${uuid(id)}`), ([thread]) => thread),
+    meta: (id) =>
+      Effect.map(
+        asMeta(sql`
+          SELECT ${metaColumns}
+          FROM threads o JOIN projects p ON p.id = o.project_id
+          WHERE o.id = ${uuid(id)} AND p.deleted_at IS NULL
+        `),
+        ([thread]) => (thread === undefined ? undefined : metaOf(thread)),
+      ),
     children: (id) => listed(sql`o.parent_id = ${uuid(id)}`),
     childOf: (id, callId) =>
       Effect.map(strict(sql`o.parent_id = ${uuid(id)} AND o.parent_call_id = ${callId}`), ([thread]) => thread),
@@ -230,7 +256,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     `),
     queue: Effect.fn("ThreadStore.queue")(function* (id, by) {
       yield* sql`
-        UPDATE threads SET state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
+        UPDATE threads SET result = NULL, state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
       `;
     }),
     leaveQueue: Effect.fn("ThreadStore.leaveQueue")(function* (id, state) {
@@ -263,13 +289,17 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [found] = yield* sql`
         SELECT ${isUnfinished} AS "isUnfinished",
           o.state = 'running' AND o.resume_at IS NULL AND o.wakes_at IS NULL AS "isShown",
-          o.instead_of IS NOT NULL AS "standsIn",
+          o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
           EXISTS (
             SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
           ) AS "hasAnswered"
         FROM threads o WHERE o.id = ${uuid(id)}
       `.pipe(asWork);
-      return found ?? { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+      if (found === undefined) {
+        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+      }
+      const { pendingFailover, ...work } = found;
+      return pendingFailover === null ? work : { ...work, pendingFailover };
     }),
     leftBehind: (server) =>
       Effect.flatMap(now, (time) =>
@@ -338,7 +368,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const time = yield* now;
       const { id } = yield* sql`
         INSERT INTO threads (
-          id, project_id, title, model, engine, effort, context, cache, profile_id, setup, started_by, started_call_id,
+          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, started_by, started_call_id,
           is_awaited, created_at, updated_at
         ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${projectId}, ${title}, ${yield* columnsOf(choice)}, ${startedBy?.threadId ?? null},
@@ -351,10 +381,10 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const time = yield* now;
       const [created] = yield* sql`
         INSERT INTO threads (
-          id, project_id, title, model, engine, effort, context, cache, profile_id, setup, instead_of, level,
+          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, level,
           level_chosen_at, created_at, updated_at
         )
-        SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, context,
+        SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
           cache, profile_id, setup, instead_of, level, level_chosen_at, ${time}, ${time}
         FROM threads WHERE id = ${uuid(id)}
         RETURNING id::text
@@ -366,11 +396,11 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const what =
         choice === undefined
           ? // How long is chosen for a conversation that waits for a person, which this one does not.
-            sql`model, engine, effort, context, NULL::integer, profile_id, setup, instead_of`
+            sql`model, engine, effort, speed, context, NULL::integer, profile_id, setup, instead_of`
           : sql`${yield* columnsOf(choice)}, NULL::jsonb`;
       const [created] = yield* sql`
         INSERT INTO threads (
-          project_id, title, model, engine, effort, context, cache, profile_id, setup, instead_of, state, parent_id,
+          project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
           parent_call_id, level, created_at, updated_at
         )
         SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
@@ -390,7 +420,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     choiceOf: Effect.fn("ThreadStore.choiceOf")(function* (id) {
       const [found] = yield* sql`
-        SELECT model, engine, effort, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
+        SELECT model, engine, effort, speed, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
         FROM threads WHERE id = ${uuid(id)}
       `.pipe(asChoices);
       if (found === undefined) {
@@ -400,10 +430,47 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       return { choice, insteadOf };
     }),
     choose: (id, choice) => choose(id, choice, null),
-    standIn: choose,
-    followProfile: Effect.fn("ThreadStore.followProfile")(function* (id, { model, engine, effort, setup }) {
+    lockFailovers: (provider) =>
+      Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${`loft: failover ${provider}`}))`),
+    setPendingFailover: Effect.fn("ThreadStore.setPendingFailover")(function* (id, pending) {
+      const json = pending === null ? null : yield* Effect.orDie(encodePending(pending));
+      yield* sql`UPDATE threads SET pending_failover = ${json}::text::jsonb WHERE id = ${uuid(id)}`;
+    }),
+    resetFailovers: Effect.fn("ThreadStore.resetFailovers")(function* ({ provider, model }, at) {
+      if (model !== null && partsOf(model).provider !== provider) {
+        return;
+      }
+
+      const matches =
+        model === null
+          ? sql`pending_failover->>'reason' = 'auth' AND starts_with(pending_failover->>'model', ${`${provider}/`})`
+          : sql`pending_failover->>'reason' <> 'auth' AND pending_failover->>'model' = ${model}`;
       yield* sql`
-        UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, context = NULL, cache = NULL,
+        UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{until}', to_jsonb(${at}::bigint))
+        WHERE pending_failover IS NOT NULL AND ${matches}
+      `;
+    }),
+    standIn: choose,
+    followProfile: Effect.fn("ThreadStore.followProfile")(function* (
+      id,
+      { model, engine, effort, speed = "normal", setup },
+      { projectId, zones },
+    ) {
+      if (projectId !== undefined) {
+        yield* sql`
+          WITH RECURSIVE inside AS (
+            SELECT ${projectId}::uuid AS id UNION ALL SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
+          ) UPDATE threads SET profile_id = NULL WHERE profile_id = ${uuid(id)} AND project_id NOT IN (SELECT id FROM inside)
+        `;
+      } else if (zones !== undefined) {
+        yield* sql`
+          UPDATE threads t SET profile_id = NULL FROM projects p
+          WHERE t.profile_id = ${uuid(id)} AND t.project_id = p.id
+            AND (p.zone_id = ANY(${uuids(namedIn(zones))}::text[]::uuid[])) = ${zones._tag === "All"}
+        `;
+      }
+      yield* sql`
+        UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed}, context = NULL, cache = NULL,
           setup = ${yield* setupColumn(sql, setup)},
           -- As where a person chooses another model for one of them.
           resume_at = CASE WHEN model = ${model} THEN resume_at END
@@ -438,9 +505,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         )
       `;
     }),
-    setState: Effect.fn("ThreadStore.setState")(function* (id, state) {
+    setState: Effect.fn("ThreadStore.setState")(function* (id, state, result) {
       yield* sql`
-        UPDATE threads SET state = ${state}, resume_at = NULL, wakes_at = NULL,
+        UPDATE threads SET state = ${state}, result = ${result ?? null}, resume_at = NULL, wakes_at = NULL,
           woken = woken AND ${state} = 'running',
           updated_at = CASE WHEN woken AND ${state} = 'running' THEN updated_at ELSE ${yield* now} END,
           closed_at = CASE WHEN NOT woken OR ${state} = 'running' THEN closed_at END,
@@ -450,7 +517,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     showState: Effect.fn("ThreadStore.showState")(function* (id, state) {
       // Who follows the thread is told by the write, also if this is no other state.
-      yield* sql`UPDATE threads SET state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE threads SET result = NULL, state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
     }),
     endQuietly: Effect.fn("ThreadStore.endQuietly")(function* (id) {
       yield* sql`UPDATE threads SET state = 'idle', woken = false WHERE id = ${uuid(id)}`;
@@ -467,7 +534,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const isOnlyWoken =
         isPersons || by === "message" ? sql`false` : by === "woke" ? sql`(woken OR state <> 'running')` : sql`woken`;
       yield* sql`
-        UPDATE threads SET state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
+        UPDATE threads SET result = NULL, state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
           queued_at = CASE WHEN NOT ${isPersons}::boolean THEN queued_at END,
           queued_for = CASE WHEN NOT ${isPersons}::boolean THEN queued_for END,
           resume_at = NULL, wakes_at = NULL, woken = ${isOnlyWoken},

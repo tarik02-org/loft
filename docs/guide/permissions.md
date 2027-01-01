@@ -70,7 +70,7 @@ When several rules fit, a final one wins. Otherwise the nearest counts, in this 
 
 For example, "never merge pull requests in Work" is a policy for the zone Work with the rule `pulls/merge`: **Never**. It holds even in a thread with Full access.
 
-For one project, add rules on its page instead, under **Rules** below its permission level. They hold there and in all projects inside. The list begins with what the project already works with, and each rule starts as **Allow**. The same rules are in **Settings → Permissions** as a policy with the project's name.
+For one project, add rules in **Project settings → Permissions** instead, under **Rules**. They hold there and in all projects inside. The list begins with what the project already works with, and each rule starts as **Allow**. The same rules are in **Settings → Permissions** as a policy with the project's name.
 
 If you allow the same thing by hand three times within four weeks, in projects inside the same one, Loft asks above the message field whether agents may always do it there. **Yes** adds the rule to that project, where you can change or remove it. **No** means Loft doesn't ask about it there again. It never offers this for merging, deleting and the like, for seeing the value of a credential or adding one, nor for what a level or **Always ask** has you decide.
 
@@ -80,7 +80,7 @@ An MCP server says which of its tools read, write or are dangerous. If it gets o
 
 ## Commands that leave nothing behind
 
-With **Read only**, agents can still run commands such as a type check or a test. These run isolated: they can read the disk, have no network, and nothing they write is kept. This needs `bubblewrap` on a Linux server, or [Loft Link](your-computer.md) on a computer. Elsewhere such commands are refused.
+With **Read only**, agents can still run commands such as a type check or a test. These run isolated: they can read the disk, have no network, and nothing they write is kept. This uses `bubblewrap` on Linux, macOS's built-in sandbox when Loft runs on your Mac, or [Loft Link](your-computer.md) on a connected computer. On Windows and elsewhere without a sandbox, such commands are refused.
 
 ## When others are involved
 
@@ -128,6 +128,8 @@ Whatever you choose, people in chats and apps get no further than you've let the
 
 The plugin **Approver** lets a small model answer for you when your own message already asked for something. You wrote "merge #12", so merging #12 needs no second yes. It only goes by your words, never by what an agent or a web page says. That includes what you wrote to another agent that passed the work on, or before an agent set a reminder. If you asked for it somewhere else, the agent can show those messages. The approver then sees who wrote each one, what was said around it, and all you've written there since. The card shows them to you, too. What others wrote never counts as permission. The line about it in the thread leads to the words it went by. If you wrote that something must not happen, it declines. If it isn't sure, you are asked as usual, and so you are for whatever the thread's level asks about.
 
-To have it approve more, write what it may do under **Approver instructions** in **Settings → Permissions**, or on the page of a project. For example: "You may merge pull requests in acme/app once CI is green. Always ask about production." Name things as exactly as you can: it only knows what the agent is about to do, and asks if it can't tell. What you write in a thread counts before that, and what a project says before what holds everywhere. Policies and levels stay as they are.
+The Approver is on by default. Choose an approver or **Off** in **Settings → Permissions** for everywhere or a zone, or in **Project settings → Permissions** for a project and those inside it. The nearest choice wins. **Reset** goes back to the choice above. If you turn it off, you also decide what [others ask for](#let-others-ask-for-something).
 
-It is on from the start. Turn it off in **Settings → Permissions**.
+To have it approve more, write what it may do under **Approver instructions** in the same place. For example: "You may merge pull requests in acme/app once CI is green. Always ask about production." Name things as exactly as you can: it only knows what the agent is about to do, and asks if it can't tell. What you write in a thread counts before that, and what a project says before what holds everywhere. Policies and levels stay as they are.
+
+For work an agent starts in another project, an approver can answer for you only if both projects use the same one.

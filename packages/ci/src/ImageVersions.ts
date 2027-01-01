@@ -32,18 +32,6 @@ export const previews = (
     (version) => version.name !== keep && allTags(version, (tag) => previewOf(tag) === String(pullRequest)),
   );
 
-/** The previews of pull requests that are not open (any more). */
-export const closedPreviews = (
-  versions: ReadonlyArray<PackageVersion>,
-  openPullRequests: ReadonlyArray<number>,
-): ReadonlyArray<PackageVersion> =>
-  versions.filter((version) =>
-    allTags(version, (tag) => {
-      const pullRequest = previewOf(tag);
-      return pullRequest !== undefined && !openPullRequests.includes(Number(pullRequest));
-    }),
-  );
-
 const newestFirst = Order.flip(Order.mapInput(DateTime.Order, (version: PackageVersion) => version.created_at));
 
 /** The nightlies (`nightly`, `<version>-nightly.<date>.<commit>`) but the `keep` newest. */

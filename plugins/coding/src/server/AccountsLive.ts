@@ -57,14 +57,17 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       .read(credential, threadId)
       .pipe(
         Effect.catchTag("CredentialMissing", ({ message }) =>
-          Effect.fail(new ForgeProblem({ reason: "SignIn", detail: message })),
+          Effect.fail(new ForgeProblem({ reason: { _tag: "SignIn" }, detail: message })),
         ),
       );
 
   const open = Effect.fnUntraced(function* ({ kind, address, credential }: AddAccount, threadId?: ThreadId) {
     const adapter = (yield* forges.adapters).get(kind);
     if (adapter === undefined) {
-      return yield* new ForgeProblem({ reason: "Unavailable", detail: `The plugin for ${kind} does not run` });
+      return yield* new ForgeProblem({
+        reason: { _tag: "Unavailable" },
+        detail: `The plugin for ${kind} does not run`,
+      });
     }
     const { token, username } = yield* signInOf(credential, threadId);
     return { adapter, host: { address, token, username } };
@@ -77,9 +80,22 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     }
     const isThere = (yield* uses).some((one) => one.id === id);
     return yield* new ForgeProblem({
-      reason: "Missing",
+      reason: { _tag: "Missing" },
       detail: isThere ? `${NOT_READ}. Add it again` : "The account was removed",
     });
+  });
+
+  const available = Effect.fnUntraced(function* (id: AccountId) {
+    const account = yield* find(id);
+    if (yield* turnedOff.has(id)) {
+      return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: offText(account) });
+    }
+    const since = yield* Clock.currentTimeMillis;
+    const rest = cooldowns.at(id, since);
+    if (rest !== undefined) {
+      return yield* new ForgeProblem({ reason: { _tag: "Busy" }, detail: waiting(account, rest) });
+    }
+    return { account, since };
   });
 
   const ask = Effect.fn("Accounts.ask")(function* <A>(
@@ -87,15 +103,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     use: (adapter: ForgeAdapter, host: Host) => Effect.Effect<A, ForgeProblem>,
     threadId?: ThreadId,
   ) {
-    const account = yield* find(id);
-    if (yield* turnedOff.has(id)) {
-      return yield* new ForgeProblem({ reason: "Refused", detail: offText(account) });
-    }
-    const since = yield* Clock.currentTimeMillis;
-    const rest = cooldowns.at(id, since);
-    if (rest !== undefined) {
-      return yield* new ForgeProblem({ reason: "Busy", detail: waiting(account, rest) });
-    }
+    const { account, since } = yield* available(id);
     const request = cooldowns.follow(id, since);
     const { adapter, host } = yield* open(account, threadId);
     return yield* use(adapter, host).pipe(
@@ -105,16 +113,9 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
           counted.set(id, new Map(counted.get(id)).set(one.name, one));
         }),
       ),
-      Effect.catchTag(
-        "ForgeProblem",
-        Effect.fnUntraced(function* (problem) {
-          const { reason, detail, wait = 0 } = problem;
-          if (reason === "SignIn") {
-            yield* note(id, detail);
-          }
-          if (reason !== "Busy") {
-            return yield* problem;
-          }
+      Effect.tapError(({ reason, detail }) => (reason._tag === "SignIn" ? note(id, detail) : Effect.void)),
+      Effect.catchReason("ForgeProblem", "Busy", (reason, { wait = 0 }) =>
+        Effect.gen(function* () {
           const refused = request.refused(yield* Clock.currentTimeMillis, wait);
           return yield* new ForgeProblem({ reason, detail: waiting(account, refused) });
         }),
@@ -126,7 +127,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       // Last, as the app reads then what is remembered above.
       Effect.tap(() => liveness.heard(id)),
       Effect.tapError(({ reason, detail }) =>
-        reason === "Unavailable" ? liveness.down(id, detail) : liveness.heard(id),
+        reason._tag === "Unavailable" ? liveness.down(id, detail) : liveness.heard(id),
       ),
     );
   });
@@ -143,7 +144,11 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
         Effect.fromNullishOr(adapter[name]).pipe(
           Effect.catchTag(
             "NoSuchElementError",
-            () => new ForgeProblem({ reason: "Refused", detail: `${adapter.forge.name} has nothing of the kind` }),
+            () =>
+              new ForgeProblem({
+                reason: { _tag: "Refused" },
+                detail: `${adapter.forge.name} has nothing of the kind`,
+              }),
           ),
           Effect.flatMap((of) => use(of, host)),
         ),
@@ -214,6 +219,10 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       return all.flat();
     }),
     ask,
+    signIn: Effect.fnUntraced(function* (id) {
+      const { account } = yield* available(id);
+      return (yield* open(account)).host;
+    }),
     askIssues: (id, use, threadId) => askFor("issues", id, use, threadId),
     askCode: (id, use, threadId) => askFor("code", id, use, threadId),
     askTracker: (id, use, threadId) => askFor("tracker", id, use, threadId),

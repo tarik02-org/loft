@@ -4,9 +4,12 @@ import { makeNames, makePlaces } from "@loft/client/timeline/names";
 import { usePluginCalls } from "@loft/client/timeline/pluginCalls";
 import type { Row } from "@loft/client/timeline/row";
 import type { ThreadLook, ThreadView, ViewKey } from "@loft/domain/ThreadView";
+import { useFork } from "@loft/plugin/client/effects";
 import { useCalm } from "@loft/ui/appearance";
 import { cn } from "@loft/ui/utils";
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { AsksLookContext } from "#/components/requests/asksLook.ts";
@@ -65,16 +68,14 @@ function useWords(scene: Scene): number {
   const [written, setWritten] = useState({ scene, words: 1 });
   const words = written.scene === scene ? written.words : 1;
   const isWriting = scene.moment === "writing" && !isCalm && words < ALL;
-  useEffect(() => {
+  useFork(() => {
     if (!isWriting) {
       return undefined;
     }
-    const timer = window.setInterval(() => {
+    const write = Effect.sync(() => {
       setWritten((now) => ({ scene, words: now.scene === scene ? now.words + 1 : 1 }));
-    }, A_WORD_MILLISECONDS);
-    return () => {
-      window.clearInterval(timer);
-    };
+    });
+    return Effect.schedule(write, Schedule.spaced(A_WORD_MILLISECONDS));
   }, [isWriting, scene]);
   return isCalm ? SOME : words;
 }
@@ -120,7 +121,7 @@ export function ThreadPicture({ view: wanted, answers, asks, scene, handle, clas
       {/* From the top as long as there is room, and else with its end in sight. */}
       <div
         data-anchored-scroll=""
-        className="[container-type:size] flex h-full flex-col-reverse overflow-y-auto overscroll-contain mask-t-from-[calc(100%-1.25rem)] px-4 max-md:px-3"
+        className="[container-type:size] flex h-full flex-col-reverse overflow-y-auto overscroll-y-contain mask-t-from-[calc(100%-1.25rem)] px-4 max-md:px-3"
       >
         <div aria-hidden inert className="mx-auto mb-auto w-full max-w-140 pt-4">
           <ThreadIdContext value={PICTURED}>

@@ -13,7 +13,9 @@ export const Answered = ProblemRpcs.middleware(Asked);
 const mustBePerson = (standing: Standing) =>
   standing === null
     ? Effect.void
-    : new Rejected({ reason: "Invalid", detail: "Only a person can do this, signed in to Loft." });
+    : new Rejected({ reason: { _tag: "Invalid" }, detail: "Only a person can do this, signed in to Loft." });
+
+const person = Effect.flatMap(Asker, ({ standing }) => mustBePerson(standing));
 
 /** What the app is answered. */
 export const handlers = Answered.toLayer(
@@ -22,8 +24,15 @@ export const handlers = Answered.toLayer(
     return Answered.of({
       list: () => problems.list,
       get: ({ problemId }) => problems.get(problemId),
+      update: ({ problemId, ...change }) => Effect.andThen(person, problems.update(problemId, change)),
+      comment: ({ problemId, text, ...request }) => Effect.andThen(person, problems.comment(problemId, text, request)),
+      editComment: ({ problemId, commentId, text }) =>
+        Effect.andThen(person, problems.editComment(problemId, commentId, text)),
+      deleteComment: ({ problemId, commentId }) => Effect.andThen(person, problems.deleteComment(problemId, commentId)),
+      deleteReport: ({ problemId, reportId }) => Effect.andThen(person, problems.deleteReport(problemId, reportId)),
+      deleteProblem: ({ problemId }) => Effect.andThen(person, problems.deleteProblem(problemId)),
       answer: Effect.fnUntraced(function* ({ problemId, state, answer }) {
-        yield* mustBePerson((yield* Asker).standing);
+        yield* person;
         return yield* problems.answer(problemId, { state, answer });
       }),
       join: ({ problemId, into }) => problems.join(problemId, into),

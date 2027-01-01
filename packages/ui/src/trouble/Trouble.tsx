@@ -61,7 +61,7 @@ export function Trouble({ kind, says = KINDS[kind].says, actions, details, isPag
       role="alert"
       className={cn(
         // What is unfolded takes of the room below, so that the rest stays where it is for as long as there is some.
-        "@container grid w-full flex-1 grid-rows-[1fr_auto_1fr] justify-items-center overflow-y-auto overscroll-contain p-6",
+        "@container grid w-full flex-1 grid-rows-[1fr_auto_1fr] justify-items-center overflow-y-auto overscroll-y-contain p-6",
         isPage ? "h-svh bg-background text-foreground" : "h-full min-h-0",
       )}
     >
@@ -136,8 +136,8 @@ export function TroubleNote({
         "fixed inset-x-0 flex items-center gap-2 bg-popover text-sm text-popover-foreground",
         isStrip
           ? // Also over a dialog, which has all of the screen and begins below it too.
-            "top-(--phone-top,0px) z-[60] box-content h-(--strip-above) justify-center border-b pt-[env(safe-area-inset-top,0px)]"
-          : "z-50 top-[calc(--spacing(2)+var(--safe-top,0px))] mx-auto w-fit max-w-[calc(100%-1rem)] rounded-md border py-1 ps-3 pe-1 shadow-lg",
+            "top-[calc(var(--phone-top,0px)+var(--title-bar-height,0px))] z-[60] box-content h-(--strip-above) justify-center border-b pt-[env(safe-area-inset-top,0px)]"
+          : "z-50 top-[calc(--spacing(2)+var(--safe-top,0px))] mx-auto w-fit max-w-[calc(100%-1rem)] rounded-md border py-1 ps-3 pe-1 shadow-lg md:top-[calc(--spacing(2)+var(--safe-top,0px)+var(--title-bar-height,0px))]",
         onPutAway !== undefined && "closes-left:ps-1",
         onPutAway !== undefined && actions === undefined && "closes-left:pe-3",
       )}

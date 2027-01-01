@@ -92,7 +92,7 @@ const unreadable = () => problem("Slack answered with something that Loft cannot
 /** What Slack says that it does not do, in words for the person and their agent. */
 const REFUSED: Readonly<Record<string, string>> = {
   missing_scope:
-    "The app in Slack may not do this. Its manifest of today is in Settings, under Slack: the person puts it into the app and installs it again",
+    "The app in Slack may not do this. Its manifest of today is in Connections, under Slack: the person puts it into the app and installs it again",
   channel_not_found: "There is no such place in Slack, or the person does not see it",
   user_not_found: "There is no such person in Slack",
   thread_not_found: "There is no such thread in Slack",
@@ -155,7 +155,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
             ? hear({ _tag: "Silent", why: "Slack does not answer" })
             : hear({ _tag: "Took" });
       }),
-      Effect.mapError((error) => problem(wordsFor(error))),
+      Effect.catchTag("ChatError", (error) => problem(wordsFor(error))),
     );
   const nameOf = (id: string) =>
     who(id).pipe(
@@ -218,6 +218,13 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
     KEPT_FOR,
   );
 
+  const channelName = (id: string) =>
+    Cache.get(known, id).pipe(
+      Effect.flatMap((place) =>
+        !place.isDirect && place.name.startsWith("#") ? Effect.succeed(place.name.slice(1)) : Effect.fail(unreadable()),
+      ),
+    );
+
   const saidIn = Effect.fnUntraced(function* (raw: unknown) {
     const fields = fieldsOf(raw);
     const [ts = "", user, bot, text = "", name] = ["ts", "user", "bot_id", "text", "username"].map((one) =>
@@ -230,7 +237,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
       isOwn: user === userId,
       text: yield* readMessage(
         { text, blocks: fields["blocks"], attachments: fields["attachments"], isOfPerson: bot === undefined },
-        { self: "", who },
+        { self: "", who, channel: channelName },
       ),
       replies: Option.getOrElse(asCount(fields["reply_count"]), () => 0),
       files: allIn(fields["files"]).map((file) => textIn(file, "name") ?? "a file"),
@@ -252,7 +259,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
     place: (channel: string) => Cache.get(known, channel),
     channels,
     /** Those with such a name. */
-    people: (words: string) => Effect.mapError(search(words), ({ detail }) => problem(detail)),
+    people: (words: string) => Effect.catchTag(search(words), "PeopleProblem", ({ detail }) => problem(detail)),
     /** The direct chat with somebody, as far as it is known before there is one. */
     directWith: (user: string) =>
       who(user).pipe(
@@ -263,7 +270,7 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
           with: user,
           about: undefined,
         })),
-        Effect.mapError((error) => problem(wordsFor(error))),
+        Effect.catchTag("ChatError", (error) => problem(wordsFor(error))),
       ),
     /** Answers with the ID of the direct chat with somebody, and starts it where there was none. */
     open: (user: string) =>
@@ -288,7 +295,8 @@ export const makeAsPerson = Effect.fn("makeAsPerson")(function* (
       api
         .call("chat.postMessage", { channel, markdown_text: text, thread_ts: threadTs }, { write: true, retry: false })
         .pipe(
-          Effect.mapError(
+          Effect.catchTag(
+            "ChatError",
             (error) => new NotSent({ isUncertain: error.retry === "uncertain", detail: wordsFor(error) }),
           ),
           Effect.flatMap((answer) =>

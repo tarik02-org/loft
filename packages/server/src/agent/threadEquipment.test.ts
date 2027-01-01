@@ -10,6 +10,7 @@ import { ThreadId } from "@loft/domain/Thread";
 import { ALL_ZONES, NO_ZONE } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { expect, it } from "@effect/vitest";
 
 import { Access } from "../access/Access.ts";
@@ -18,11 +19,17 @@ import { Catalog } from "../catalog/Catalog.ts";
 import { Equipment } from "../equipment/Equipment.ts";
 import { Folders } from "../folders/Folders.ts";
 import { Machines } from "../machines/Machines.ts";
+import { Plugins } from "../plugins/Plugins.ts";
 import { Projects } from "../projects/Projects.ts";
 import { FoundServers } from "../mcp/FoundServers.ts";
 import { Skills } from "../skills/Skills.ts";
 import { makeThreadEquipment } from "./threadEquipment.ts";
 
+const noPlugins = Layer.mock(Plugins, {
+  ofHost: () => undefined,
+  hooks: { answer: () => Effect.succeed(HttpServerResponse.empty()), list: Effect.succeed([]) },
+  usedIn: () => Effect.succeed(new Set<never>()),
+});
 const HOME = "/home/mira";
 const NIMBUS: Environment = {
   id: EnvironmentId.make("nimbus-id"),
@@ -85,6 +92,7 @@ const worldOf = ({ there = [], sleeps = false, isHere = false, problem = null, c
           standing = "here";
         }),
     }),
+    noPlugins,
     Layer.mock(Machines, {
       use: () =>
         Effect.sync(() => {
@@ -97,7 +105,7 @@ const worldOf = ({ there = [], sleeps = false, isHere = false, problem = null, c
     Layer.mock(Folders, {
       wanted: (_id, { path }) =>
         isAsleep
-          ? new EnvironmentUnavailable({ environment: "nimbus", reason: "Asleep", detail: "it is asleep" })
+          ? new EnvironmentUnavailable({ environment: "nimbus", reason: { _tag: "Asleep" }, detail: "it is asleep" })
           : Effect.succeed({ path: full(path), home: HOME, isThere: all.has(full(path)) }),
       make: (_id, path) => Effect.sync(() => void all.add(path)),
       add: (_id, { environmentId, path, isMain = false }, by) =>
@@ -236,6 +244,7 @@ it.effect("tells an agent with the next message which skills came in and went si
     Layer.mock(Access, {}),
     Layer.mock(Catalog, {}),
     Layer.mock(Machines, {}),
+    noPlugins,
     Layer.mock(Folders, {}),
     Layer.mock(Projects, { saidIn: () => Effect.succeed([]) }),
     Layer.mock(Equipment, { of: () => Effect.sync(() => here.map(placed)) }),

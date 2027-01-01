@@ -15,6 +15,7 @@ import { Machines } from "../machines/Machines.ts";
 import { MachineTemplates } from "../machines/MachineTemplates.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Terminals } from "../terminals/Terminals.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { asOwn } from "./developing.ts";
 
 const TOOL = "change_environment";
@@ -43,6 +44,7 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
   projectId: Project.ProjectId,
 ) {
   const access = yield* Access;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const machines = yield* Machines;
   const templates = yield* MachineTemplates;
   const projects = yield* Projects;
@@ -140,10 +142,11 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
         );
       }
       const change = (may: "ask" | RenewCost) =>
-        Effect.mapError(
+        Effect.catchTag(
           isTemplate
             ? machines.renew(id, { may })
             : machines.resize(id, { size, may: may === "anew" ? "restart" : may }),
+          ["NotFound", "Rejected"],
           Tool.toFailure,
         );
       const cost: RenewCost = yield* change("ask");
@@ -169,12 +172,15 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
           ...(mayGrow ? { like: { kind: "environment.create", target: template.name } } : {}),
         },
       );
+      yield* beginOnce(callId);
       const paid: RenewCost = yield* change(cost);
       if (paid !== cost) {
         return yield* Tool.failed(`It would cost more by now (${costs(paid, stays)}), so nothing was changed.`);
       }
       yield* Effect.scoped(machines.use(environment)).pipe(
-        Effect.mapError(({ detail }) => Tool.failed(`${name} was changed, but isn't there now: ${detail}`)),
+        Effect.catchTag("EnvironmentUnavailable", ({ detail }) =>
+          Tool.failed(`${name} was changed, but isn't there now: ${detail}`),
+        ),
       );
       return {
         value: { environment: name, programs: cost === "live" ? ("kept" as const) : ("stopped" as const) },

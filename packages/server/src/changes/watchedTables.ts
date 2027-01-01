@@ -34,6 +34,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   zones: { zones: [] },
   environments: { environments: [], environment_zones: [] },
   settings: { global_settings: [] },
+  presets: { settings_presets: ["created_at", "updated_at"], settings_preset_places: [] },
   // With levels, with what is said of tools where they are set up, and with what others may ask for.
   policies: { policies: [], policy_places: [], tool_words: [], may_ask: [], tagged: [] },
   providers: {
@@ -50,7 +51,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   programs: {},
   // Who is in an environment by SSH, in the memory of the process.
   visits: {},
-  profiles: { profiles: [] },
+  profiles: { profiles: [], profile_zones: [] },
   // Each change to a theme counts up the revision there.
   themes: { appearance: [] },
   // Whether a sign-in is still good is in what is sealed.
@@ -60,7 +61,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   connections: { connections: [], oauth_apps: ["sealed"], other_services: [] },
   turnedOff: { turned_off: [] },
   mcpServers: { mcp_servers: ["needed", "seen"], mcp_server_zones: [] },
-  skills: { skills: [] },
+  skills: { skills: [], skill_zones: [] },
   // Each page has an arrangement of its own from when it was opened.
   projects: {
     projects: ["layout"],
@@ -96,12 +97,12 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   // Those of the same table that a person opened: see `SHELLS`.
   shells: {},
   // Whoever works in one writes `last_active_at` every few seconds. It only puts off when that one goes to sleep.
-  machines: { machines: ["worker", "worker_until", "away_since", "last_active_at"] },
+  machines: { machine_creations: [], machines: ["worker", "worker_until", "away_since", "last_active_at"] },
   // Which of them are there is in the memory of the process.
   computers: { computers: ["seen_at"], ticket_uses: [] },
   machineTemplates: { machine_templates: [], machine_template_zones: [] },
-  // In the memory of the process.
-  environmentProviders: {},
+  // Which there are is in the memory of the process.
+  environmentProviders: { making_room: [] },
   storages: { storages: ["holder", "held_until", "move_run"] },
   notifications: { push_devices: [], notification_channels: [], told: [] },
   // Of developer mode. The server that shows another app says so itself.
@@ -206,6 +207,12 @@ const FUNCTIONS: Readonly<Record<Trigger["tells"], string>> = {
   // Of a row that is gone the topic is told: others may have spoken of it, as a fork does of where it is from.
   row: `
     BEGIN
+      IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'threads' AND TG_ARGV[0] = 'threads' THEN
+        IF OLD.unread IS DISTINCT FROM NEW.unread AND to_jsonb(OLD) - 'unread' = to_jsonb(NEW) - 'unread' THEN
+          PERFORM pg_notify('${CHANNEL}', '${ROW}threads:' || NEW.id || ':unread');
+          RETURN NULL;
+        END IF;
+      END IF;
       PERFORM pg_notify('${CHANNEL}', CASE
         WHEN TG_OP = 'DELETE' AND TG_ARGV[1] = 'id' THEN TG_ARGV[0]
         ELSE '${ROW}' || TG_ARGV[0] || ':'

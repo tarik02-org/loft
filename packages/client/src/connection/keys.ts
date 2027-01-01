@@ -10,6 +10,7 @@ const TOLD = {
   machines: ["machines"],
   secrets: ["secrets"],
   settings: ["settings"],
+  presets: ["presets"],
   policies: ["policies"],
   levels: ["levels"],
   toolWords: ["tool-words"],
@@ -38,6 +39,7 @@ const TOLD = {
   folders: ["folders"],
   threads: ["threads"],
   threadContext: ["thread-context"],
+  pendingInstructions: ["pending-instructions"],
   waits: ["waits"],
   outcomes: ["outcomes"],
   handover: ["handover"],
@@ -79,6 +81,7 @@ const UNTOLD = {
   licenses: ["licenses"],
   // What was said, or is of one state: it never changes.
   content: ["content"],
+  turnDiff: ["turn-diff"],
   reference: ["reference"],
   file: ["file"],
   contextPart: ["context-part"],
@@ -91,6 +94,7 @@ const UNTOLD = {
   find: ["find"],
   eventSources: ["event-sources"],
   knownFolders: ["known-folders"],
+  unreachable: ["unreachable"],
   lookedInFolder: ["looked-in-folder"],
   repositoryRefs: ["repository-refs"],
   skillsThere: ["skills-there"],
@@ -100,6 +104,7 @@ const UNTOLD = {
   pluginData: ["plugin-data"],
   serverKey: ["server-key"],
   fileLinks: ["file-links"],
+  providerHealth: ["provider-health"],
   mcpStatus: ["mcp-status"],
   mcpFound: ["mcp-found"],
   projectCommands: ["project-commands"],
@@ -118,8 +123,9 @@ export type Key = (typeof KEYS)[keyof typeof KEYS];
 /** What is read again when the server says that something changed. */
 export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   // When an environment goes to sleep is said by the settings of all places.
-  zones: [TOLD.zones, TOLD.machines, TOLD.secrets],
-  settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables],
+  zones: [TOLD.zones, TOLD.machines, TOLD.secrets, TOLD.pendingInstructions],
+  settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables, TOLD.pendingInstructions],
+  presets: [TOLD.presets, TOLD.machines, TOLD.secrets, TOLD.handover, TOLD.pendingInstructions],
   policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk, TOLD.tagged],
   environments: [TOLD.environments, TOLD.environmentStatus, TOLD.equipment, TOLD.secrets, TOLD.fileStates],
   // What they say of their models is said of those too.
@@ -154,8 +160,8 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   mcpServers: [TOLD.mcpServers, TOLD.skillServers, TOLD.serverSkills, TOLD.equipment, TOLD.secrets],
   skills: [TOLD.skills, TOLD.skillFiles, TOLD.equipment, TOLD.secrets],
   // Only folders in its environments are shown.
-  projects: [TOLD.projects, TOLD.folders, TOLD.machines, TOLD.secrets],
-  threads: [TOLD.threads, TOLD.threadCard, TOLD.threadContext, TOLD.handover, TOLD.waits],
+  projects: [TOLD.projects, TOLD.folders, TOLD.machines, TOLD.secrets, TOLD.pendingInstructions],
+  threads: [TOLD.threads, TOLD.threadCard, TOLD.threadContext, TOLD.pendingInstructions, TOLD.handover, TOLD.waits],
   waits: [TOLD.waits],
   requests: [TOLD.requests, TOLD.byHand, TOLD.waits, TOLD.allowOffer, TOLD.mayAsk],
   subscriptions: [TOLD.subscriptions, TOLD.secrets, TOLD.waits],
@@ -170,7 +176,8 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   programs: [TOLD.waitingPrograms],
   visits: [TOLD.visits],
   machineTemplates: [TOLD.machineTemplates, TOLD.secrets],
-  environmentProviders: [TOLD.environmentProviders, TOLD.machines],
+  // One whose disk is full is told of outside of the app.
+  environmentProviders: [TOLD.environmentProviders, TOLD.machines, TOLD.told],
   storages: [TOLD.storages, TOLD.secrets],
   notifications: [TOLD.devices, TOLD.channels, TOLD.told],
   updates: [TOLD.updateState, TOLD.updatables],

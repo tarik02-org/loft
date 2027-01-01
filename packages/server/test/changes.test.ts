@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { Topic } from "@loft/domain/Change";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { databaseNow, now } from "@loft/database/time";
 
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { makeBoard } from "../src/changes/board.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -26,6 +28,7 @@ const SILENT = [
   // Read with the files that they are about, as somebody looks.
   "answered_mcp_servers",
   "api_tokens",
+  "applied_upgrades",
   "branches",
   "called_skill_files",
   "called_skills",
@@ -105,18 +108,26 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const [one, other] = [yield* thread([], null, zoneId), yield* thread()];
       const [threads, projects] = [yield* Threads, yield* Projects];
       const ofThread = yield* toldBy(threads.update(one.id, { unread: false }));
+      expect(ofThread.changes).toContainEqual({ topic: "threads", ids: [one.id], onlyUnread: true });
+      const sql = yield* SqlClient.SqlClient;
+      const both = yield* toldBy(
+        sql.withTransaction(
+          Effect.andThen(threads.update(one.id, { unread: true }), threads.update(one.id, { title: "Changed" })),
+        ),
+      );
+      expect(both.changes).toContainEqual({ topic: "threads", ids: [one.id] });
       const ofProject = yield* toldBy(projects.equip(one.projectId, { attach: [env.id] }));
       // Its row is in a table of its own, and goes with the environment.
       const ofAttached = yield* toldBy(Effect.flatMap(Catalog, ({ removeEnvironment }) => removeEnvironment(env.id)));
       const begun = yield* toldBy(thread());
-      const list = yield* threads.list;
+      const list = yield* ask((yield* ThreadStore).list);
       const seen = {
         one,
         ofThread: ofThread.heard.filter((news) => !news.endsWith(other.id)),
         ofProject: ofProject.heard,
         ofAttached: ofAttached.heard,
         begun: begun.heard.filter((news) => news === "threads" || news === "projects"),
-        some: yield* threads.some([other.id, one.id]),
+        some: yield* ask((yield* ThreadStore).some([other.id, one.id])),
         inList: list.filter(({ id }) => id === one.id || id === other.id),
         project: yield* projects.some([one.projectId]),
         same: yield* projects.get(one.projectId),
@@ -144,11 +155,11 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const begun = yield* toldBy(
         sql`INSERT INTO left_calls (thread_id, call_id, n, tool, input, left_at) VALUES (${id}, 'c', 1, 'bash', '{}', ${yield* now})`,
       );
-      const [between] = yield* (yield* Threads).some([id]);
+      const [between] = yield* ask((yield* ThreadStore).some([id]));
       const asked = yield* toldBy(sql`UPDATE left_calls SET needs_person = true WHERE thread_id::text = ${id}`);
-      const [asking] = yield* (yield* Threads).some([id]);
+      const [asking] = yield* ask((yield* ThreadStore).some([id]));
       const ended = yield* toldBy(sql`UPDATE left_calls SET outcome = '{}' WHERE thread_id::text = ${id}`);
-      const [after] = yield* (yield* Threads).some([id]);
+      const [after] = yield* ask((yield* ThreadStore).some([id]));
       const seen = { id, begun: begun.heard, between, asked: asked.heard, asking, ended: ended.heard, after };
       expect(seen.begun).toEqual([`threads ${seen.id}`]);
       expect(seen.between?.leftCalls).toEqual([{ callId: "c", tool: "bash" }]);
@@ -166,7 +177,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const fork = yield* threads.fork(from.id);
       const sql = yield* SqlClient.SqlClient;
       const { heard } = yield* toldBy(sql`DELETE FROM threads WHERE id = ${from.id}`);
-      const seen = { from, fork, heard, some: yield* threads.some([from.id, fork.id]) };
+      const seen = { from, fork, heard, some: yield* ask((yield* ThreadStore).some([from.id, fork.id])) };
       expect(seen.fork.forkedFrom).toMatchObject({ threadId: seen.from.id });
       expect(seen.heard).toContain("threads");
       // Who asks for one that is gone by then learns that, and the fork is from nowhere now.
@@ -205,6 +216,26 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  it.effect("tells of presets both for a change to one and when a zone it holds in goes away", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const { id: zoneId } = yield* zone;
+      const preset = yield* catalog.createPreset({
+        name: "Dock",
+        mode: "default",
+        priority: 1,
+        settings: { isQuiet: true },
+        holds: [{ _tag: "Zone", zoneId }],
+      });
+
+      const removed = yield* toldBy(catalog.removeZone(zoneId));
+      expect(removed.heard).toEqual(["presets", "zones"]);
+      expect(yield* catalog.presets).toContainEqual({ ...preset, holds: [] });
+      const changed = yield* toldBy(catalog.updatePreset(preset.id, { ...preset, mode: "enforced", holds: [] }));
+      expect(changed.heard).toEqual(["presets"]);
+    }),
+  );
+
   it.effect("is silent about writes that change nothing people see", () =>
     Effect.gen(function* () {
       const env = yield* environment((yield* zone).id);
@@ -227,8 +258,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const sql = yield* SqlClient.SqlClient;
       const time = yield* now;
       yield* sql`
-        INSERT INTO machines (environment_id, spec, kept, state, since, last_active_at, created_at)
-        VALUES (${id}, '{}', true, 'hot', ${time}, ${time}, ${time})
+        INSERT INTO machines (environment_id, spec, from_template, kept, state, since, last_active_at, created_at)
+        VALUES (${id}, '{}', '{}', true, 'hot', ${time}, ${time}, ${time})
       `;
       const its = sql`environment_id::text = ${id}`;
       const worked = yield* toldBy(

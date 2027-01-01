@@ -1,5 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
-import { layersOf, resolve } from "@loft/domain/Settings";
+import { everywhere } from "@loft/domain/Settings";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
@@ -10,8 +10,6 @@ export const makeSettingsAt = Effect.gen(function* () {
   const catalog = yield* Catalog;
   const projects = yield* Projects;
   return Effect.fnUntraced(function* (id: ProjectId | null) {
-    return id === null
-      ? resolve(layersOf(yield* catalog.settings, undefined, []))
-      : (yield* projects.equipped(id)).settings;
+    return id === null ? everywhere(yield* catalog.defaults) : (yield* projects.equipped(id)).settings;
   });
 });

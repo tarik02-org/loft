@@ -55,6 +55,7 @@ const SHOP: ReadonlyArray<FakeTab> = [
 
 /** The browsers that there are, each with its tools. */
 export const makeSessions = (workshop: Workshop) => {
+  const extra = new WeakMap<FakeSession, Workshop["tools"]>();
   const mcps = new Map<string, ReturnType<typeof legacy>>();
   const all = new Map<string, FakeSession>();
   let opened = 0;
@@ -62,8 +63,6 @@ export const makeSessions = (workshop: Workshop) => {
   const now = {
     /** What new sessions begin with. */
     tabs: SHOP,
-    /** Whether a tab takes its size as it opens, or only afterwards. */
-    sizesAtOnce: false,
     /** What comes before a tab is open. */
     opening: Effect.void,
     /** What code answers that runs in a page; nothing for what is only noted. */
@@ -84,6 +83,7 @@ export const makeSessions = (workshop: Workshop) => {
       ...session,
     };
     all.set(made.id, made);
+    extra.set(made, [...workshop.tools]);
     return made;
   };
 
@@ -97,10 +97,7 @@ export const makeSessions = (workshop: Workshop) => {
   };
 
   /** Its tool for tabs, as far as Loft uses that. */
-  const changeTabs = Effect.fnUntraced(function* (
-    session: FakeSession,
-    { action, tab, url, width }: Record<string, unknown>,
-  ) {
+  const changeTabs = Effect.fnUntraced(function* (session: FakeSession, { action, tab, url }: Record<string, unknown>) {
     listed.set(session, new Set(session.tabs.map((one) => one.tab)));
     if (action === "list") {
       return JsonText.of(session.tabs);
@@ -118,27 +115,25 @@ export const makeSessions = (workshop: Workshop) => {
     session.tabs = [...session.tabs, made];
     listed.set(session, new Set(session.tabs.map((one) => one.tab)));
     const viewport = { width: 1280, height: 720, scale: 1 };
-    return JsonText.of([{ ...made, viewport, own_size: now.sizesAtOnce && width !== undefined }]);
+    return JsonText.of([{ ...made, viewport }]);
   });
   const mcpOf = (session: FakeSession): Pick<ReturnType<typeof legacy>, "serve"> => {
     const mcp =
       mcps.get(session.id) ??
       legacy(() =>
-        makeWorkshopServer({
-          ...workshop,
-          tools: [
-            {
-              name: "execute",
-              answer: ({ code, tab }) =>
-                typeof tab === "number" &&
-                session.tabs.some((one) => one.tab === tab) &&
-                listed.get(session)?.has(tab) !== true
-                  ? Effect.die(new Error(`no tab ${tab}`))
-                  : Effect.sync(() => (typeof code === "string" ? now.runs(code) : undefined) ?? "called execute"),
-            },
-            { name: "tabs", answer: (input) => changeTabs(session, input) },
-          ],
-        }),
+        makeWorkshopServer(workshop, [
+          ...(extra.get(session) ?? []),
+          {
+            name: "execute",
+            answer: ({ code, tab }) =>
+              typeof tab === "number" &&
+              session.tabs.some((one) => one.tab === tab) &&
+              listed.get(session)?.has(tab) !== true
+                ? Effect.die(new Error(`no tab ${tab}`))
+                : Effect.sync(() => (typeof code === "string" ? now.runs(code) : undefined) ?? "called execute"),
+          },
+          { name: "tabs", answer: (input) => changeTabs(session, input) },
+        ]),
       );
     mcps.set(session.id, mcp);
     return mcp;

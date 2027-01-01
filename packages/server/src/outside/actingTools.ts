@@ -1,5 +1,6 @@
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { renderMention } from "@loft/domain/Mention";
+import { defaultChoice } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
@@ -7,8 +8,8 @@ import * as Schema from "effect/Schema";
 
 import { startedText } from "../agent/startThread.ts";
 import { stoppedText } from "../agent/stopThread.ts";
-import { sentTo } from "../agent/tellThread.ts";
-import { APART, makeWhenRead } from "../agent/whenRead.ts";
+import { sentTo, Wake } from "../agent/tellThread.ts";
+import { APART, makeWhenRead, WITHOUT_WAKING } from "../agent/whenRead.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -24,8 +25,8 @@ import { Outside } from "./Outside.ts";
 const TELL = Tool.describe({
   name: "tell_thread",
   description:
-    "Write to the agent of a thread: more to do, a question to one that knows something, or news that it needs. It remembers its own conversation and knows nothing of yours. The person sees the message there, with the name of your access. To get its answer, `wait_for_threads`. To only see how it stands or what was said there, `read_mention` is enough.",
-  input: Schema.Struct({ thread: THREAD_LINK, message: Schema.NonEmptyString }),
+    "Write to the agent of a thread: more to do, a question to one that knows something, or news that it needs. It remembers its own conversation and knows nothing of yours. The person sees the message there, with the name of your access. With `wake: false` you leave a note instead of asking for an answer. Otherwise, `wait_for_threads` gets its answer. To only see how it stands or what was said there, `read_mention` is enough.",
+  input: Schema.Struct({ thread: THREAD_LINK, message: Schema.NonEmptyString, wake: Wake }),
 });
 const START = Tool.describe({
   name: "start_thread",
@@ -80,7 +81,7 @@ export const makeActingTools = Effect.gen(function* () {
   const projects = yield* Projects;
   const finding = yield* makeFinding;
   const starting = yield* makeStarting;
-  const { usableChoice } = yield* makeModelChoice;
+  const { usableDefault } = yield* makeModelChoice;
   const whenRead = yield* makeWhenRead;
   /** With which it begins threads where it says nothing. */
   const usualIn = Effect.fnUntraced(function* (settings: Resolved) {
@@ -104,14 +105,14 @@ export const makeActingTools = Effect.gen(function* () {
       const { work } = yield* starting.pick(asked, {
         settings,
         levels: outside.levelsIn(who, projectId),
-        usual: usableChoice(usual, { settings, effort: null }).pipe(
+        usual: usableDefault(settings, usual).pipe(
           Effect.flatMap(Effect.fromNullishOr),
           Effect.catchTag("NoSuchElementError", () =>
             Tool.failed("Say a `model`: the usual one cannot be used there."),
           ),
         ),
       });
-      return { projectId, choice: { model: usual, effort: null, ...work } };
+      return { projectId, choice: { ...defaultChoice(settings, work.model ?? usual), ...work } };
     });
     return {
       look: LOOK(
@@ -123,7 +124,7 @@ export const makeActingTools = Effect.gen(function* () {
             about: Effect.fnUntraced(function* (_project, offers) {
               const { settings } = offers;
               const usual = yield* usualIn(settings);
-              const choice = usual === undefined ? undefined : yield* usableChoice(usual, { settings, effort: null });
+              const choice = usual === undefined ? undefined : yield* usableDefault(settings, usual);
               return {
                 usual:
                   choice === undefined
@@ -135,23 +136,31 @@ export const makeActingTools = Effect.gen(function* () {
         }),
       ),
       tell: TELL(
-        Effect.fnUntraced(function* ({ thread: name, message: text }) {
+        Effect.fnUntraced(function* ({ thread: name, message: text, wake = true }) {
           const id = idIn(name) ?? (yield* gone);
           const thread = yield* found(id);
           const read =
-            thread === undefined
+            !wake || thread === undefined
               ? undefined
               : yield* whenRead
                   .before(thread, { by: "outside", isToldOf: false })
                   .pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
           yield* outside
-            .tell(who, id, text)
-            .pipe(Effect.mapError((error) => (error._tag === "NotFound" ? gone : Tool.failed(error.message))));
+            .tell(who, id, text, { wake })
+            .pipe(
+              Effect.catchTag(["NotFound", "Rejected"], (error) =>
+                error._tag === "NotFound" ? gone : Tool.failed(error.message),
+              ),
+            );
+          const target = { id, title: thread?.title ?? "the thread" };
+          if (!wake) {
+            return sentTo(target, WITHOUT_WAKING);
+          }
           const isApart = yield* whenRead.isApart(
             id,
             (message) => message._tag === "User" && message.from === "outside" && message.text === text,
           );
-          return sentTo({ id, title: thread?.title ?? "the thread" }, isApart ? APART : read);
+          return sentTo(target, isApart ? APART : read);
         }),
       ),
       start: START(
@@ -159,7 +168,7 @@ export const makeActingTools = Effect.gen(function* () {
           const { projectId, choice } = yield* startingIn(link, asked);
           const started = yield* outside
             .start(who, { ...choice, projectId, title, text: task })
-            .pipe(Effect.mapError(notStarted));
+            .pipe(Effect.catchTag(["NotFound", "Rejected"], notStarted));
           return startedText(started);
         }),
       ),
@@ -168,7 +177,7 @@ export const makeActingTools = Effect.gen(function* () {
           const { projectId: parentId, choice } = yield* startingIn(link, asked);
           const started = yield* outside
             .startProject(who, { ...choice, parentId, name, text: task, environments })
-            .pipe(Effect.mapError(notStarted));
+            .pipe(Effect.catchTag(["NotFound", "Rejected"], notStarted));
           // The thread comes first: that is what the other tools take of an answer.
           return `${startedText(started)} in the new project ${renderMention({ kind: "project", id: started.projectId, label: name })}`;
         }),
@@ -176,7 +185,7 @@ export const makeActingTools = Effect.gen(function* () {
       stop: STOP(
         Effect.fnUntraced(function* ({ thread: name }) {
           const thread = yield* named(name);
-          yield* Effect.mapError(outside.stop(who, thread.id), (error) =>
+          yield* Effect.catchTag(outside.stop(who, thread.id), ["NotFound", "Rejected"], (error) =>
             error._tag === "NotFound" ? gone : Tool.failed(error.message),
           );
           const title = yield* titleFor(thread.id);

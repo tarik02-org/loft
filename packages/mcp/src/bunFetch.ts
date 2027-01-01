@@ -11,7 +11,7 @@ import { toSdk } from "./sdk.ts";
 const redirects = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 20;
 
-const networkError = () => new McpUnreachable({ reason: "Network", detail: "fetch failed" });
+const networkError = () => new McpUnreachable({ reason: { _tag: "Network" }, detail: "fetch failed" });
 
 export const makeBunFetch = Effect.fnUntraced(function* (privateHosts: PrivateHosts, nativeFetch: FetchLike) {
   const check = checkHosts(privateHosts);
@@ -48,7 +48,7 @@ export const makeBunFetch = Effect.fnUntraced(function* (privateHosts: PrivateHo
     for (let hop = 0; ; hop += 1) {
       if (url === null || url.username || url.password || (url.protocol !== "https:" && url.protocol !== "http:")) {
         return yield* new McpUnreachable({
-          reason: "Blocked",
+          reason: { _tag: "Blocked" },
           detail: "expected an HTTP or HTTPS address without credentials",
         });
       }

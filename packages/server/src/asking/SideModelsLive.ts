@@ -1,8 +1,9 @@
+import { priceAt, speedFor } from "@loft/domain/Model";
 import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { UsageByModel } from "@loft/domain/Engine";
 import type { ModelId } from "@loft/domain/Model";
 import type { ModelTask } from "@loft/domain/ModelTask";
-import { layersOf, modelOption, resolve } from "@loft/domain/Settings";
+import { everywhere, modelOption } from "@loft/domain/Settings";
 import { addUsed } from "@loft/domain/Usage";
 import type { EngineEvent, EngineQuestion } from "@loft/engine/Engine";
 import { ModelFailed } from "@loft/plugin/server/Models";
@@ -18,7 +19,7 @@ import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
-import { Spendings } from "../history/Spendings.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Engines } from "../engines/Engines.ts";
@@ -47,7 +48,7 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
   const projects = yield* Projects;
   const profiles = yield* Profiles;
   const catalog = yield* Catalog;
-  const spendings = yield* Spendings;
+  const spendings = (yield* PluginRegistry).spendings;
 
   /** Where it belongs, and for the day, also if nothing comes of it. */
   const countFor = Effect.fnUntraced(
@@ -70,9 +71,9 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
   /** What holds for whoever asks, and the model of the thread if it is one; nothing if that is gone. */
   const placeOf = Effect.fnUntraced(function* (of: Asker) {
     if (of === null) {
-      return { settings: resolve(layersOf(yield* catalog.settings, undefined, [])) };
+      return { settings: everywhere(yield* catalog.defaults) };
     }
-    const thread = "threadId" in of ? yield* orDieAway(asked(store.get(of.threadId))) : undefined;
+    const thread = "threadId" in of ? yield* orDieAway(asked(store.meta(of.threadId))) : undefined;
     const projectId = "projectId" in of ? of.projectId : thread?.projectId;
     if (projectId === undefined) {
       return undefined;
@@ -94,19 +95,24 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
             .pipe(Effect.catchTag("NotFound", () => Effect.undefined));
     const chosen = offered.find(({ id, engine }) => id === choice?.model && engine === choice.engine);
     if (chosen !== undefined) {
-      return { model: chosen, effort: choice?.effort ?? null, options: choice?.setup?.options ?? {} };
+      return {
+        model: chosen,
+        speed: speedFor(chosen, choice?.speed),
+        effort: choice?.effort ?? null,
+        options: choice?.setup?.options ?? {},
+      };
     }
     const cheapest = cheapestOf(offered, uses);
     const engine = cheapest && (yield* engines.offering(settings, cheapest.id));
     const model = offered.find((one) => one.id === cheapest?.id && one.engine === engine);
-    return model && { model, effort: null, options: {} };
+    return model && { model, speed: speedFor(model), effort: null, options: {} };
   });
 
   /** One that is named, with what runs it there. */
   const namedIn = Effect.fnUntraced(function* ({ settings }: Place, id: ModelId) {
     const engine = yield* engines.offering(settings, id);
     const model = (yield* engines.models).find((one) => one.id === id && one.engine === engine);
-    return model && { model, effort: null, options: {} };
+    return model && { model, speed: speedFor(model), effort: null, options: {} };
   });
 
   /** One try. It fails where the model did not get to say anything: the engine has asked it again by then, if that helps. */
@@ -126,10 +132,12 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
       );
     }
     const { engine, gone } = running;
-    const { window, longestInput, longestAnswer, price } = asks.model.facts;
+    const { window, longestInput, longestAnswer } = asks.model.facts;
+    const price = priceAt(asks.model.facts, asks.speed);
     const how = {
       model: { id: asks.model.id, window, longestInput, longestAnswer, price },
       effort: asks.effort,
+      ...(asks.speed === "normal" ? {} : { speed: asks.speed }),
       options: asks.options,
       instructions,
     };

@@ -1,20 +1,20 @@
+import { presetPlace } from "#/components/settings/place.tsx";
+import { unheard } from "@loft/utils/answering";
+import { useOpenProjectSettings, EVERYWHERE, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { ProjectId } from "@loft/domain/Project";
 import type { Source } from "@loft/domain/Settings";
 import type { SettingsPageName } from "@loft/domain/SettingsPlace";
-import { useNavigate } from "@tanstack/react-router";
-
-import { EVERYWHERE, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 
 /** Goes to where a value is said, on the page of the settings that has it, and marks a row there. */
 export function useOpenSource(page: SettingsPageName = "general") {
-  const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const openSettings = useOpenSettings();
   return ({ kind, id }: Source, row?: string) => {
-    if (kind === "project" && id !== null) {
-      void navigate({
-        to: "/projects/$projectId/about",
-        params: { projectId: id },
-        search: { view: "settings", ...(row === undefined ? {} : { row }) },
-      });
+    if (kind === "preset" && id !== null) {
+      openSettings(page, row, presetPlace(id));
+    } else if (kind === "project" && id !== null) {
+      const shared = page === "view" || page === "panels" || page === "appearance" || page === "plugins";
+      unheard(openProject(ProjectId.make(id), shared ? page : page === "notifications" ? "general" : undefined, row));
     } else if (kind !== "thread") {
       openSettings(page, row, id ?? EVERYWHERE);
     }

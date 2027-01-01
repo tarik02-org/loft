@@ -17,8 +17,11 @@ import type { Place } from "../src/agent/Places.ts";
 import { makeStartProject } from "../src/agent/startProject.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { Folders } from "../src/folders/Folders.ts";
+import { History } from "../src/history/History.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import type { Start, LimitedStart } from "../src/threads/Threads.ts";
 import { ThreadWakes } from "../src/threads/ThreadWakes.ts";
 import { makeProjectsHere } from "./support/kits/projectsHere.ts";
 import { ofOwn } from "./support/policies.ts";
@@ -68,10 +71,15 @@ const makeStartsHere = Effect.fnUntraced(function* (settings: Settings = {}, ...
   const outside = yield* Layer.build(
     Layer.mergeAll(
       nothingHandedOn,
+      Layer.mock(History, {}),
+      Layer.mock(ThreadStore, { startedBy: () => Effect.sync(() => started) }),
       Layer.mock(Threads, {
-        startedBy: () => Effect.sync(() => started),
-        startProject: ({ by, name, environmentIds, prepare }) =>
+        start: (...[origin, input]: Start | LimitedStart) =>
           Effect.gen(function* () {
+            if (origin !== "project") {
+              return expect.unreachable();
+            }
+            const { by, title: name, environmentIds, prepare } = input;
             const project = yield* here.projects.create({ parentId: projectId, environmentIds, name });
             yield* prepare(project.id);
             const id = ThreadId.make(crypto.randomUUID());

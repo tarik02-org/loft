@@ -120,6 +120,7 @@ const makeOwnTls = Effect.fn("makeOwnTls")(function* () {
   });
   yield* take.pipe(
     Effect.flatMap((last) => (last.isOld ? follow(last) : Effect.void)),
+    // BOUNDARY: A failed renewal must not stop the next check while the current certificate is in use.
     Effect.ignoreCause({ log: true }),
     Effect.delay(LOOKS),
     Effect.forever,

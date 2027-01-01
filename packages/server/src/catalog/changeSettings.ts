@@ -1,34 +1,43 @@
 import { rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
+import { now } from "@loft/database/time";
+import type { PresetId } from "@loft/domain/Preset";
 import type { ProjectId } from "@loft/domain/Project";
-import { Settings } from "@loft/domain/Settings";
+import { Settings, GlobalSettings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
-import type { SettingsChange } from "@loft/domain/SettingsChange";
+import type { GlobalSettingsChange } from "@loft/domain/SettingsChange";
 import type { ZoneId } from "@loft/domain/Zone";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-const asSettings = rows(Schema.Struct({ settings: Settings }));
-const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Settings));
+const stored = (schema: Schema.Codec<GlobalSettings, typeof GlobalSettings.Encoded>) => ({
+  read: rows(Schema.Struct({ settings: schema })),
+  encode: Schema.encodeEffect(Schema.fromJsonString(schema)),
+});
+const global = stored(GlobalSettings);
+const local = stored(Settings);
 
 /** Whose settings: each has an ID but those that hold everywhere, or a change would be one of all rows. */
-type Whose = readonly ["global_settings"] | readonly ["zones", ZoneId] | readonly ["projects", ProjectId];
+type Whose =
+  | readonly ["global_settings"]
+  | readonly ["zones", ZoneId]
+  | readonly ["projects", ProjectId]
+  | readonly ["settings_presets", PresetId];
 
 /**
  * Changes the settings of one place in the transaction of the caller. Answers whether it is there. Its row is locked before any of it is read, so that of two changes at once each finds what the other has done.
  */
-export const changeSettings = Effect.fn("changeSettings")(function* ([place, id]: Whose, change: SettingsChange) {
+export const changeSettings = Effect.fn("changeSettings")(function* ([place, id]: Whose, change: GlobalSettingsChange) {
   const sql = yield* SqlClient.SqlClient;
+  const { read, encode } = place === "global_settings" ? global : local;
   const condition = id === undefined ? sql`true` : sql`id = ${uuid(id)}`;
-  const [row] = yield* sql`SELECT settings FROM ${sql(place)} WHERE ${condition} FOR NO KEY UPDATE`.pipe(
-    asSettings,
-    query,
-  );
+  const [row] = yield* sql`SELECT settings FROM ${sql(place)} WHERE ${condition} FOR NO KEY UPDATE`.pipe(read, query);
   if (row === undefined) {
     return false;
   }
-  const json = yield* Effect.orDie(encodeSettings(changedBy(row.settings, change)));
-  yield* query(sql`UPDATE ${sql(place)} SET settings = ${json}::text::jsonb WHERE ${condition}`);
+  const json = yield* Effect.orDie(encode(changedBy(row.settings, change)));
+  const updated = place === "settings_presets" ? sql`, updated_at = ${yield* now}` : sql``;
+  yield* query(sql`UPDATE ${sql(place)} SET settings = ${json}::text::jsonb${updated} WHERE ${condition}`);
   return true;
 });

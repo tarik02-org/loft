@@ -39,10 +39,31 @@ const gitlab = (first: unknown) => {
     answers: { "POST git.acme.dev/api/graphql": () => now.answer },
     missing: { message: "404 Not found" },
   });
-  const marks = makeMarks(http);
-  return { now, asked, of: (...items: Parameters<typeof marks>[1]) => marks(HOST, items) };
+  const { marks, checks } = makeMarks(http);
+  return { now, asked, checks, of: (...items: Parameters<typeof marks>[1]) => marks(HOST, items) };
 };
 const five = { repository: APP, number: 5 };
+
+it.effect("keeps pipeline results distinct from absent merge requests and absent pipelines", () =>
+  Effect.gen(function* () {
+    const { checks } = gitlab(
+      projects({
+        [APP]: [
+          merge,
+          { ...merge, iid: "6", headPipeline: { ...merge.headPipeline, status: "SUCCESS" } },
+          { ...merge, iid: "7", headPipeline: { ...merge.headPipeline, status: "FAILED" } },
+          { ...merge, iid: "8", headPipeline: null },
+        ],
+      }),
+    );
+    expect(
+      yield* checks(
+        HOST,
+        [5, 6, 7, 8, 9].map((number) => ({ repository: APP, number })),
+      ),
+    ).toEqual(["pending", "passing", "failing", null, undefined]);
+  }),
+);
 
 it.effect("tells of merge requests in several projects by one query, and nothing of those that it does not find", () =>
   Effect.gen(function* () {
@@ -149,8 +170,8 @@ it.effect("says that it was asked too much, or gave no answer, and is asked agai
     now.answer = reply(502, "Bad gateway");
     const away = yield* Effect.flip(of(five));
     now.answer = projects({ [APP]: [merge] });
-    expect(busy).toMatchObject({ reason: "Busy", wait: 60_000 });
-    expect(away).toMatchObject({ reason: "Unavailable" });
+    expect(busy).toMatchObject({ reason: { _tag: "Busy" }, wait: 60_000 });
+    expect(away).toMatchObject({ reason: { _tag: "Unavailable" } });
     expect(yield* of(five)).toEqual([expect.any(String)]);
   }),
 );

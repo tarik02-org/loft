@@ -45,6 +45,8 @@ const environmentOf = (name: string, last: number): Environment => ({
 export const STUDIO = environmentOf("studio", 1);
 export const ASLEEP = environmentOf("night", 2);
 
+export let inUse: Effect.Effect<ReadonlyArray<EnvironmentId>> = Effect.succeed([]);
+
 const text = new TextEncoder();
 
 const lost = (cause: Socket.SocketError) => new PortLost({ cause });
@@ -87,19 +89,27 @@ export const LoftHere = Layer.mergeAll(
       ),
   }),
   Layer.mock(Environments, {
+    inUseOnSettle: (uses) =>
+      Effect.sync(() => {
+        inUse = uses;
+      }),
     get: (id) => Effect.succeed(id === ASLEEP.id ? ASLEEP : STUDIO),
     ofProject: (id) =>
       Effect.succeed(id === PROJECT ? { main: STUDIO, all: [STUDIO, ASLEEP] } : { main: undefined, all: [] }),
     listening: ({ id, name }) =>
       id === ASLEEP.id
-        ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: "Asleep", detail: "it sleeps" }))
+        ? Effect.fail(
+            new EnvironmentUnavailable({ environment: name, reason: { _tag: "Asleep" }, detail: "it sleeps" }),
+          )
         : Effect.succeed([
             { port: 22, program: "sshd", isOwn: false },
             { port: 5173, program: undefined, isOwn: true },
           ]),
     connect: ({ id, name }, port) =>
       id === ASLEEP.id
-        ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: "Asleep", detail: "it sleeps" }))
+        ? Effect.fail(
+            new EnvironmentUnavailable({ environment: name, reason: { _tag: "Asleep" }, detail: "it sleeps" }),
+          )
         : Effect.mapError(connect(port), () => new PortClosed({ port })),
   }),
   Layer.mock(Projects, {

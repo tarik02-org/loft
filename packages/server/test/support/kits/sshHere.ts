@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import { CredentialRef } from "@loft/domain/Credential";
 import type { NewValue } from "@loft/domain/Keychain";
 import { waitFor } from "@loft/domain/testing/waiting";
@@ -37,11 +38,9 @@ export const newKeyHere = Effect.fnUntraced(function* (name: string) {
 /** Runs a script to its end in a folder of the test, and has what it printed. */
 export const shHere = Effect.fnUntraced(function* (cwd: string, script: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const program = ChildProcess.make("bash", ["-c", `(${script}\n) 2>&1; echo "ended $?"`], { cwd, extendEnv: true });
-  const text = yield* spawner.string(program);
-  return text.trimEnd().endsWith("ended 0")
-    ? text.trimEnd().slice(0, -"ended 0".length)
-    : yield* Effect.die(new Error(`It did not run: ${text}`));
+  const command = ChildProcess.make("bash", ["-c", script], { cwd, extendEnv: true });
+  const { all, exitCode } = yield* spawner.spawn(command).pipe(ChildProcessUtils.collectAll, Effect.scoped);
+  return exitCode === 0 ? all : yield* Effect.die(new Error(`It did not run: ${all}`));
 });
 
 /** A key of GPG that signs and opens, made in a folder of the test: never in the home of whoever runs the tests. */

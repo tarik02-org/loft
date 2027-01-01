@@ -1,37 +1,21 @@
 import { secretIn } from "@loft/domain/OwnTool";
-import * as Schema from "effect/Schema";
+import * as Redacted from "effect/Redacted";
+import * as JsonText from "@loft/utils/JsonText";
 
+import { makeTextMask } from "../secrets/mask.ts";
 import { calledIn } from "./scriptCalls.ts";
-import type { CallAnswer, MadeCall } from "./ScriptVm.ts";
+import type { MadeCall } from "./ScriptVm.ts";
 
-const isList = Schema.is(Schema.Array(Schema.Json));
-const isFields = Schema.is(Schema.Record(Schema.String, Schema.Json));
-
-/** Makes what puts stars in the place of these, however they are written. */
-export type MaskOf = (secrets: ReadonlyArray<string>) => (text: string) => string;
-
-/**
- * Hides what a script has handed over to be kept as a secret, in all that is written down and shown of the script: it
- * came from the answer of another call, and may be in what the script says. The script itself goes on with the real one.
- */
-export const makeHiding = (maskOf: MaskOf) => {
+/** What can leave this script. Learn even a refused save, and learn again from the journal on replay. */
+export const makeHiding = (
+  hide: (text: string) => string,
+  register?: (values: ReadonlyArray<Redacted.Redacted>) => void,
+) => {
   const secrets = new Set<string>();
-  let text = maskOf([]);
-  const json = (value: Schema.Json): Schema.Json => {
-    if (typeof value === "string") {
-      return text(value);
-    }
-    if (isList(value)) {
-      return value.map(json);
-    }
-    return isFields(value)
-      ? Object.fromEntries(Object.entries(value).map(([name, one]) => [text(name), json(one)]))
-      : value;
-  };
-  const all = (value: Schema.Json) => (secrets.size === 0 ? value : json(value));
+  let mask = makeTextMask([]);
+  const text = (said: string) => hide(mask(said));
   return {
-    /** Hides those of these calls too from now on, and answers whether there are any that were not hidden before. */
-    learn: (calls: ReadonlyArray<MadeCall>): boolean => {
+    learn: (calls: ReadonlyArray<MadeCall>): void => {
       const before = secrets.size;
       for (const call of calls) {
         const { name, input } = calledIn(call);
@@ -40,17 +24,15 @@ export const makeHiding = (maskOf: MaskOf) => {
           secrets.add(secret);
         }
       }
-      if (secrets.size === before) {
-        return false;
+      if (secrets.size !== before) {
+        const values = [...secrets];
+        register?.(values.map((value) => Redacted.make(value)));
+        const short = values.flatMap((value) => (value.length < 4 ? [JsonText.of(value).slice(1, -1), value] : []));
+        const long = makeTextMask(values);
+        mask = (said) => short.reduce((left, value) => left.replaceAll(value, "***"), long(said));
       }
-      text = maskOf([...secrets]);
-      return true;
     },
-    isOn: (): boolean => secrets.size > 0,
-    text: (said: string): string => text(said),
-    json: all,
-    call: (call: MadeCall): MadeCall => ({ ...call, input: all(call.input) }),
-    answer: (answer: CallAnswer): CallAnswer => ({ ...answer, value: all(answer.value) }),
+    text,
   };
 };
 export type Hiding = ReturnType<typeof makeHiding>;

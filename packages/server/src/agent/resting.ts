@@ -1,3 +1,4 @@
+import { priceAt, speedFor } from "@loft/domain/Model";
 import { millisOf, rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
 import { EngineId } from "@loft/domain/Engine";
@@ -18,9 +19,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Engines } from "../engines/Engines.ts";
 import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Stopping } from "../site/Stopping.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
@@ -50,7 +51,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
   const sql = yield* SqlClient.SqlClient;
   const engines = yield* Engines;
   const events = yield* ThreadEvents;
-  const hooks = yield* RestHooks;
+  const hooks = (yield* PluginRegistry).restHooks;
   const projects = yield* Projects;
   const sessions = yield* AgentSessions;
   const threads = yield* Threads;
@@ -93,7 +94,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       const size = running.engine.can.compact === true ? yield* sizeOf(id) : null;
       return size === null ? undefined : { keptUntil: left.until, size };
     }
-    // It stays open for as long as this goes on.
+    // A hook may sleep until the cache expires. It needs the figures, not a hold on the session.
     const session = yield* sessions.held(id);
     const call = session?.lastCall();
     if (session?.compact === undefined || call?.keptUntil === undefined || call.used === undefined) {
@@ -101,24 +102,24 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     }
     told.set(id, { until: call.keptUntil, hasPrice: true });
     return { keptUntil: call.keptUntil, size: tokensOf(call.used) };
-  });
+  }, Effect.scoped);
 
   /** Sums a thread up that has rested since it was as given, in time for its provider to read it for less. */
   const sumUp = Effect.fnUntraced(function* (
-    { id, model, engine, effort }: Thread.Thread,
+    { id, model, engine, effort, speed }: Thread.Thread,
     { end, keptUntil, size }: { readonly end: string; readonly keptUntil: number; readonly size: number },
   ) {
     const timeLeft = Effect.map(Clock.currentTimeMillis, (now) => keptUntil - now);
     const isAsItWas = Effect.map(endOf(id), (now) => now === end);
     const doing = Effect.gen(function* () {
-      const now = yield* threads.get(id);
+      const now = yield* threads.meta(id);
       if (isStopping()) {
         return "this server stops";
       }
       if ((yield* timeLeft) < TIME_TO_ASK) {
         return "its provider may have forgotten it by now";
       }
-      if (now.model !== model || now.engine !== engine || now.effort !== effort) {
+      if (now.model !== model || now.engine !== engine || now.effort !== effort || now.speed !== speed) {
         return "it works with something else now, whose provider does not have it";
       }
       if (!(yield* isLeftAlone(id))) {
@@ -130,11 +131,13 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       // One that stops gives it away in a moment, and does nothing more itself.
       yield* sessions.free(id);
       // From here on no other server does anything there: one that did it a moment ago is seen now.
-      yield* sessions.get(id);
+      const session = yield* sessions.get(id);
       if (!(yield* isAsItWas)) {
         return "it went on or was compacted meanwhile";
       }
+      // Compaction borrows the session again. Give ours back if a change is waiting for it.
       const isDone = yield* options.compact(id).pipe(
+        Effect.raceFirst(session.over),
         // Its agent does not stop for that.
         Effect.onInterrupt(() =>
           Effect.logInfo("A thread went on while it was being compacted", { threadId: id, tokens: size }),
@@ -164,7 +167,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
         return;
       }
       // What its model said last is kept from then on, and the agent comes to its end a moment later. The next look has it.
-      if (left !== undefined && (yield* threads.get(id)).state !== "idle") {
+      if (left !== undefined && (yield* threads.meta(id)).state !== "idle") {
         return;
       }
       const last = yield* lastOf(id, left);
@@ -180,7 +183,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       const settings = yield* projects.settingsOf(thread);
       const engine = left?.engine ?? thread.engine;
       const offered = (yield* engines.models).find((one) => one.id === thread.model && one.engine === engine);
-      const price = offered?.facts.price ?? null;
+      const price = offered === undefined ? null : priceAt(offered.facts, speedFor(offered, thread.speed));
       if (left !== undefined && price === null) {
         // As a server starts, prices may still be on their way: it is told again then.
         told.set(id, { until: left.until, hasPrice: false });
@@ -237,7 +240,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       SELECT t.id::text AS id, s.engine, ${millisOf(sql, "s.cached_until")} AS until
       FROM engine_sessions s JOIN branches b ON b.id = s.branch_id AND b.is_current JOIN threads t ON t.id = b.thread_id
       WHERE s.cached_until > to_timestamp(${now}::float8 / 1000) AND s.model = t.model
-        AND s.effort IS NOT DISTINCT FROM t.effort AND (t.engine IS NULL OR t.engine = s.engine)
+        AND s.speed=t.speed AND s.effort IS NOT DISTINCT FROM t.effort AND (t.engine IS NULL OR t.engine = s.engine)
         AND NOT EXISTS (SELECT 1 FROM engine_sessions o WHERE o.branch_id = s.branch_id AND o.seq > s.seq)
     `.pipe(asLeft, query);
     for (const left of all) {
@@ -252,6 +255,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     }
   });
   yield* look.pipe(
+    // BOUNDARY: Keep polling for resting threads even if an entire scan crashes.
     Effect.ignoreCause({ log: "Warn", message: "Threads that rest were not looked for" }),
     Effect.repeat(Schedule.spaced(LOOK)),
     Effect.forkScoped,

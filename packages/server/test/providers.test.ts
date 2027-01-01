@@ -402,7 +402,7 @@ it.live("takes no address that is none, and still lists all where one was kept b
     const refused = yield* Effect.flip(providers.save(NAME, input(astray, { anyway: true })));
     yield* providers.save(NAME, input(apis.url));
     here.rows.providers.set(NAME, { ...(yield* Effect.fromNullishOr(here.rows.providers.get(NAME))), baseUrl: astray });
-    expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
     expect((yield* providers.list).map(({ name }) => name)).toEqual([NAME]);
   }),
 );

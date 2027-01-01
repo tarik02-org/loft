@@ -1,6 +1,7 @@
 // @module-tag database
 import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
+import type { Settings } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { makeSimpleEngine } from "@loft/engine/testing/SimpleEngine";
 import { Engines } from "@loft/plugin/server/Engines";
@@ -12,13 +13,16 @@ import * as Schema from "effect/Schema";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { Catalog } from "../src/catalog/Catalog.ts";
 import { Contexts } from "../src/context/Contexts.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { Handovers } from "../src/engines/Handovers.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import { profile } from "./support/kits/modelKit.ts";
 import { say, settled } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { configure } from "./support/saidSettings.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** Hands over nothing but a few words, as many as somebody has set. */
 const words = makeWay({
@@ -52,11 +56,12 @@ const SIMPLE = { model: ModelId.make("simple/echo"), engine: EngineId.make("simp
 
 /** A thread that goes to another engine now, with what the settings say of ways. */
 const switching = Effect.fnUntraced(function* (
-  settings: { handover?: string; handoverOptions?: Record<string, Schema.Json> },
-  said?: Thread.UpdateThread["handover"],
+  settings: Settings,
+  choice: Thread.UpdateThread = {},
+  enforced?: Settings,
 ) {
   const threads = yield* Threads;
-  const { id, projectId } = yield* threads.start({
+  const { id, projectId } = yield* threads.start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     message: { text: LONG, attachmentIds: [] },
@@ -65,18 +70,22 @@ const switching = Effect.fnUntraced(function* (
   yield* (yield* AgentRunner).wake(id);
   yield* settled(id, 0);
   yield* configure(projectId, { settings });
-  yield* threads.update(id, {
-    model: ModelId.make("demo/echo"),
-    engine: EngineId.make("pi"),
-    ...(said === undefined ? {} : { handover: said }),
-  });
+  yield* threads.update(id, { model: ModelId.make("demo/echo"), engine: EngineId.make("pi"), ...choice });
+  if (enforced !== undefined) {
+    yield* (yield* Catalog).createPreset({
+      name: `Handoff ${projectId}`,
+      mode: "enforced",
+      priority: 1,
+      settings: enforced,
+      holds: [{ _tag: "Project", projectId }],
+    });
+  }
+
   const now = yield* threads.get(id);
   const need = yield* (yield* EngineSessions).need(now);
   const preview = need === undefined ? null : yield* (yield* Handovers).preview(now, need);
   yield* say(id, "go on");
-  const notes = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
-    content._tag === "Handover" ? [content] : [],
-  );
+  const notes = (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "Handover" ? [content] : []));
   const contexts = yield* Contexts;
   return {
     preview,
@@ -113,7 +122,7 @@ layer(
       const seen = {
         usual: yield* switching({ handover }),
         set: yield* switching(set),
-        once: yield* switching(set, { way: handover, options: { count: 4 } }),
+        once: yield* switching(set, { handover: { way: handover, options: { count: 4 } } }),
         unreadable: yield* switching({ handover, handoverOptions: { [handover]: { count: "many" } } }),
       };
       expect(seen.usual.text).toBe("test one!");
@@ -121,6 +130,34 @@ layer(
       expect(seen.once.text).toBe("test one two three!");
       expect(seen.unreadable.text).toBe("test one!");
       expect(seen.once.option).toMatchObject({ options: { count: 4 }, details: { count: 4 }, tokens: 4 });
+    }),
+  );
+
+  it.effect("previews and uses the enforced handoff instead of a profile or a one-time choice", () =>
+    Effect.gen(function* () {
+      const { id } = yield* profile({ model: ModelId.make("demo/echo"), handover: "tiny/words" });
+      const enforced = { handover: "record" };
+      const byProfile = yield* switching({}, { model: { profile: id } }, enforced);
+      const once = yield* switching({}, { handover: { way: "tiny/words" } }, enforced);
+
+      for (const { preview, note } of [byProfile, once]) {
+        expect(preview).toMatchObject({ way: "record", said: null });
+        expect(note).toMatchObject({ way: "record" });
+      }
+    }),
+  );
+
+  it.effect("enforces the chosen way and its options together", () =>
+    Effect.gen(function* () {
+      const way = "tiny/words";
+      const { option, text } = yield* switching(
+        { handover: "record" },
+        { handover: { way, options: { count: 4 } } },
+        { handover: way, handoverOptions: { [way]: { count: 3 } } },
+      );
+
+      expect(option).toMatchObject({ id: way, options: { count: 3 }, tokens: 3 });
+      expect(text).toBe("test one two!");
     }),
   );
 

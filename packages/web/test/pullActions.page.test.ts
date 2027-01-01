@@ -69,7 +69,8 @@ const told: Array<readonly [string, unknown]> = [];
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["draft", "edit", "own", "review", "reader", "issue", "checks"], (server) => {
+  const names = ["draft", "edit", "own", "review", "reader", "issue", "checks"];
+  app = await openApp([...names, "tickets", "changes", "planning", "delivery"], (server) => {
     server.answer("plugins.watch", () => [[coding]]);
     server.answerFor("coding", CodingRpcs, {
       hosts: () => [[forge]],
@@ -100,7 +101,7 @@ beforeAll(async () => {
       update: ({ ref, change, was }) => {
         const now = pulls.get(ref.number) ?? pullOf(ref.number);
         if (was?.body !== undefined && was.body !== now.body) {
-          throw new Refused(new ForgeProblem({ reason: "Changed", detail: "Somebody has changed it" }));
+          throw new Refused(new ForgeProblem({ reason: { _tag: "Changed" }, detail: "Somebody has changed it" }));
         }
         told.push(["update", change]);
         const { isDraft, title = now.title, body = now.body, state = now.state } = change;
@@ -262,3 +263,52 @@ it("shows a check as running at once that is run again, though its host still sa
   await app.until("the check that runs", () => document.body.textContent.includes("1 of 2 checks is running"));
   expect(told).toEqual([["rerun", { check: "1", commit: "c0ffee1" }]]);
 });
+
+for (const [kind, from, label, to] of [
+  ["issue", "tickets", "#8 High", "planning"],
+  ["pull", "changes", "#8 Change 8", "delivery"],
+] as const) {
+  const link = `loft:coding/${kind}/ann/acme/app/8`;
+  const openMenu = async (action: string) => {
+    app.say(from, "idle", [user("What is open?"), agent(`See [@${label}](${link}).`)]);
+    await app.open(from);
+    await app.press(label);
+    await app.until("the item", () => buttons().includes("More"));
+    expect(await menu()).toContain(action);
+    await app.press(action);
+  };
+
+  it(`starts a thread about the ${kind} from its tab in a project`, async () => {
+    await openMenu("New thread");
+    await app.until("the new message", () => allHere("[data-start] [contenteditable=true]").length > 0);
+    expect(app.written()).toContain(label);
+  });
+
+  it(`adds the ${kind} to the chosen thread's draft without sending it`, async () => {
+    app.say(to, "idle", [user("Earlier"), agent("Answer")]);
+    await app.open(to);
+    await app.write("Look at this");
+    await app.press("Edit from here");
+    await app.until("editing", () => app.written() === "Earlier");
+    await app.write("Another thought");
+
+    await openMenu("Send to thread…");
+    await app.fill("Find a thread", to);
+    await app.until("one match", () => allHere('[aria-label="Threads and projects"] [role=option]').length === 1);
+    app.key("Enter");
+    await app.comesTo(to);
+    await app.until("the reply draft", () => app.written().includes(label));
+
+    await app.press("Edit from here");
+    await app.until("the saved edit", () => app.written().includes("Another thought"));
+    await app.press("Cancel editing");
+    await app.until("the mention", () => app.written().includes(label));
+
+    const sent = () => app.server.asked("threads.send").find(({ threadId }) => threadId === to);
+    expect(sent()).toBeUndefined();
+    app.send();
+    await app.until("the message", () => sent() !== undefined);
+    expect(sent()?.message.text).toContain("Look at this");
+    expect(sent()?.message.text).toContain(`[@${label}](${link})`);
+  });
+}

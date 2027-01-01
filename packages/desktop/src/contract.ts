@@ -1,17 +1,20 @@
 import { ComputerRules } from "@loft/domain/Computer";
 import { Noted } from "@loft/domain/Licenses";
-import { ShellComputer, ShellGiven, ShellMenu, ShellMessage, ShellTaken } from "@loft/domain/Shell";
+import { LocalServerState } from "@loft/domain/LocalServer";
+import { ShellComputer, ShellDesktop, ShellGiven, ShellMenu, ShellMessage, ShellTaken } from "@loft/domain/Shell";
 import * as Schema from "effect/Schema";
 
 import { Server } from "./address.ts";
 import {
   COMPUTER,
+  DESKTOP,
   FOLLOWS,
   GIVE,
   GO,
   HEEDS_COMPUTER,
+  HEEDS_DESKTOP,
   HEEDS_MENUS,
-  KEEPS_CLEAR,
+  LOCAL_STEP,
   MENU,
   REFUSED,
   TAKE_BACK,
@@ -33,7 +36,6 @@ export type News<Message> = ReturnType<typeof makeNews<Message, Schema.Json>>;
 
 /** Told by the pages of a server, which may be newer than the shell: it passes over what it does not know. */
 export const Tell = makeNews(TELL, ShellMessage);
-export const KeepsClear = makeNews(KEEPS_CLEAR, Schema.Boolean);
 export const Follows = makeNews(FOLLOWS, Schema.Boolean);
 /** Told by the shell: the path of a place in the app. */
 export const Go = makeNews(GO, Schema.String);
@@ -46,6 +48,14 @@ export const Refused = makeNews(REFUSED, Schema.String);
 export const HeedsMenus = makeNews(HEEDS_MENUS, Schema.Boolean);
 /** Told by the shell: a menu that the page is to draw. */
 export const MenuNews = makeNews(MENU, ShellMenu);
+
+export const HeedsDesktop = makeNews(HEEDS_DESKTOP, Schema.Boolean);
+/** Told by the shell: the saved servers and local server status. */
+export const DesktopNews = makeNews(DESKTOP, ShellDesktop);
+
+/** Progress phases shown while bringing up Loft on this computer. */
+export const LocalProgressStep = Schema.Literals(["copying", "starting", "updating", "signingIn", "ready"]);
+export type LocalProgressStep = typeof LocalProgressStep.Type;
 
 /** A question of a page. */
 const makeAsk = <Input, InputEncoded extends Schema.Json, Answer, AnswerEncoded extends Schema.Json>(
@@ -68,10 +78,37 @@ export const TakeBack = makeAsk(TAKE_BACK, Schema.Struct({ path: Schema.String, 
 export const Shown = Schema.Struct({
   /** Their origins, the last one first. */
   servers: Schema.Array(Server),
+  /** Servers pinned to the top of the picker, in their dragged order. */
+  pinnedServers: Schema.Array(Server),
+  /** Last-opened timestamps (epoch ms) for sorting unpinned servers. */
+  lastUsed: Schema.Array(Schema.Struct({ server: Server, at: Schema.Finite })),
+  /** Whether to show the picker on launch when several servers are saved. */
+  askOnLaunch: Schema.Boolean,
   /** The one that could not be opened. */
-  failed: Schema.NullOr(Schema.Struct({ server: Server, problem: Problem })),
+  failed: Schema.NullOr(
+    Schema.Struct({ server: Server, problem: Problem, isRemoval: Schema.optionalKey(Schema.Boolean) }),
+  ),
   /** The host of a server that a link leads to, and that the person has not connected to. */
   offered: Schema.NullOr(Schema.String),
+  /** The one of the servers that is on this computer, and has no name that says so. */
+  local: Schema.NullOr(Server),
+  /** Whether this desktop app brings a local server along. */
+  hasLocal: Schema.Boolean,
+  /** Current state of the local server service. */
+  localState: LocalServerState.fields.state,
+  /** Whether that one is wanted, and has to be started first. */
+  isBringing: Schema.Boolean,
+  /** What the person is at who starts the app for the first time; nothing for others. */
+  onboarding: Schema.NullOr(
+    Schema.Struct({
+      step: Schema.Literal("where"),
+      /** What was chosen in it already. */
+      chosen: Schema.NullOr(Schema.Literals(["here", "there"])),
+      /** Which one it is, and of how many. */
+      nth: Schema.Int,
+      of: Schema.Int,
+    }),
+  ),
 });
 export type Shown = typeof Shown.Type;
 
@@ -84,6 +121,21 @@ export const Connect = makeAsk(
   Schema.NullOr(Problem),
 );
 export const Forget = makeAsk("forget", Server, Schema.Null);
+/** Persists the pinned servers in their dragged order. */
+export const PinServers = makeAsk("pin-servers", Schema.Array(Server), Schema.Null);
+/** Persists whether to show the server picker on launch when several servers exist. */
+export const SetAskOnLaunch = makeAsk("ask-on-launch", Schema.Boolean, Schema.Null);
+
+/** What the person has chosen in the step on where Loft runs. Nothing is for going back to the question. */
+export const ChooseWhere = makeAsk("onboarding/where", Schema.NullOr(Schema.Literals(["here", "there"])), Schema.Null);
+/** Has Loft run on this computer, and opens it, after which the page is gone; or answers why not. */
+export const OpenLocal = makeAsk("local/open", Schema.Null, Schema.NullOr(Problem));
+/** Marks the active local setup page as left so an in-flight install does not hijack navigation. */
+export const CancelLocal = makeAsk("local/cancel", Schema.Null, Schema.Null);
+/** Told by the shell meanwhile. */
+export const LocalStep = makeNews(LOCAL_STEP, LocalProgressStep);
+/** Opens the file with what the one on this computer says. */
+export const ShowLocalLog = makeAsk("local/log", Schema.Null, Schema.Null);
 
 /** What the window for this computer begins with. */
 export const ComputerShown = Schema.Struct({

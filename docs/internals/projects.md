@@ -10,7 +10,7 @@ Every thread is in a project, and most projects have only that one. To a person,
 
 A row is a project that is stored, and not a group drawn around threads, because tabs, files, terminals and environments go by that project. A click on a row therefore never leads to another set of tabs than the row before it promised.
 
-`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` turns all that is known of a thread into one of four states. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
+`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` chooses the most urgent sign and collects unread titles separately. `threads.result` is cleared when work begins. A successful turn with work outstanding is not completion. An agent given a task must use `finish`; an ordinary answer needs no such call. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
 
 ## What is passed down
 
@@ -22,13 +22,23 @@ Places are asked from wide to narrow: everywhere, the zone, each parent, the pro
 | Equipment                         | see [Equipment](equipment.md)                              |
 | Limits and restrictions of models | those of all places count                                  |
 | Everything else                   | the narrowest one that says something wins, value by value |
-| The view of threads               | the same, and a look such as Calm says all values at once  |
+| The view, panels and Glance       | each is inherited as a whole                               |
 | Memories                          | those of all parents are seen                              |
 | Credentials                       | those of all parents and of the zone can be asked for      |
 
 **Not passed down:** threads, files, tabs, terminals, sandboxes, folders, and what was added by hand. A thread that an agent starts elsewhere is different: it has what the agent's thread has ([one work](access.md#one-work)), but for environments. Two projects in one working tree would get in each other's way, and two in one sandbox would share its memory.
 
 Every value comes with the place it is from, so the app can say it and lead there.
+
+`settings_preset_places` uses the same attachments as policies: one zone, one project, or neither for Everywhere. An empty list applies nowhere. `layersOf` puts defaults just before the place's own settings. An attachment inside another counts only at the nearest place. Enforced presets come last across the whole path, even for values a thread can set. At each step, the higher priority wins, then the greater ID. The server reads presets and global settings in one query (`Catalog.defaults`).
+
+Enforcement is on read. Named choices such as plugin switches are locked individually. Where instructions for agents or for the approver are enforced, only the enforced texts count, in priority order. Repositories, restrictions and limits still add up: a preset cannot lift another restriction. The app leaves hidden local overrides out of both sides of a settings change, so detaching a preset reveals them again.
+
+A picker is one choice: a model with its effort and speed, a handoff method with its options, or when to settle completed work. `SettingsChange` replaces or resets the whole choice, even when only one field changed. Older places may have only part of a choice; `resolve` fills gaps from below, but never carries a paid speed to another model.
+
+On the web, `place=preset:<id>` selects the preset on the same settings pages as a zone. It has no layers above it. `presets.configure` applies a sparse `SettingsChange` under a row lock. `presets.update` changes only the details and attachments, so an open form cannot overwrite a setting changed in the meantime.
+
+`GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones, projects and presets. Old rows are read with `Settings`, which drops them.
 
 **A new setting** is a field of `Settings` and its rule in `resolve`. The compiler then asks for the rest, except for the field in `SettingsFields.tsx` and the place that uses it.
 
@@ -52,7 +62,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 
 ## A thread becomes a project
 
-**Give it its own files** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
+**Make a project** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
 
 | What                                                                                                                | Becomes of it                                            |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -68,7 +78,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 - **Environments** go only to threads of the same project. So before the thread leaves, it gets those that it had from the thread that began it, and those that it began get what they had from it, each as a word of its own.
 - **A sandbox still belongs to the old project**, and goes when that is deleted for good. The dialog says so.
 - **Others who write in the thread** reached all of the old project through it, and reach only the new one from then on. The person reaches as much as before.
-- **It's refused while an agent works**, the thread's own or a subagent's. Sessions have tools that are bound to the project, so they are closed first, also on another server. Calls that go on beside the agent are cut off and taken up again in the new project, the same way as after a restart. Meanwhile, this server holds the threads' leases, so nobody takes them up too early.
+- **Agents at work pause as for a [restart](harnesses.md)**, subagents too. The server holds their leases, closes sessions and benches with tools bound to the old project, then copies the files. New messages wait. Unfinished turns and calls go on in the new project, or in the old one if the change fails. A call that must end here, a thread still at work on another server or a new subagent that wasn't paused prevents the change.
 - **There's no way back**, as two sets of files would have to become one.
 
 `previewMove` has no part in it: nothing that it compares can differ.
@@ -92,7 +102,7 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Where a row stands** is not the same as how the project is. `places.ts` of the client keeps which rows are low or away, and `keepPlaces.ts` of the app brings them there two seconds after the last change, if the pointer isn't over the list and the person isn't in the project. What a person does themselves counts at once. It's kept in memory alone: when the app opens, all are where they belong. The time in a row is drawn by a component of its own, so the list isn't made anew for it each minute.
 
-**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
+**The wait** is `settleDoneAfterHours`, beside `settleWhenDone`, which was there first. The settings show both as one choice. The wait is in whole minutes, stored as hours so that `1` and `24` still mean an hour and a day. With no wait, the times of the merge and of the last word don't count, so a clock that is wrong is in nobody's way.
 
 **What plugins say.** `Outcomes` lets a plugin say of a project, or of one of its threads, "done, because …" or "not yet, because …". Any "not yet" wins, also over other plugins. `plugins/coding` says it for pull requests and checkouts, `plugins/automation` for what is to begin again, with `isPlanned`. While a plugin fails to answer, nothing counts as done. What Loft knows itself isn't asked of plugins: unread answers, questions, work, waits, failures.
 
@@ -138,12 +148,12 @@ The same function says what comes before that: `Leaving` with the time, or `Held
 
 **Pull requests of a project** are the links of its threads (`plugin_coding.links`). One that a thread only watches isn't `is_own`, because it may be the work of a project it has started. `ended_at` is when Loft saw it end. A pull request that was over when it was linked has none, and says nothing. Hosts aren't asked more often for this: if nobody has the app open and no thread watches, the end is seen later, and so the wait begins later.
 
-**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. So Loft asks Git just before a machine goes to sleep or into the archive, and keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Waking it deletes the answer. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
+**Checkouts in sandboxes.** A sandbox is archived and deleted in the end, and nobody wakes one to look into it. Loft asks Git before sleep or archive, and sooner if unchecked sandboxes alone hold up finished work (`uncheckedSandbox`). It keeps the answer with the machine (`machines.checkouts`): whether something isn't committed, and the last commits that no remote has. Activity clears the answer. If somebody works there during a check, the result is discarded. While there's none, nobody knows, and that is "not yet". After a squash with a deleted branch, those commits are on no remote anymore, so `plugins/coding` compares them with the last commit of merged pull requests. Loft only knows checkouts where agents have worked, or that are folders of the project.
 
 Not all of them hold a project:
 
 - **Where it has folders in a sandbox**, only checkouts in those count, and not where its agents have only been (`isFolder` of `CheckoutStore.at`). Without any, nobody has said where it works, and all count.
-- **A repository without a remote, or in a temporary folder,** has nothing to lose. Git is asked for that before the sandbox sleeps, so of one that slept already, it's only known after the next time.
+- **A repository without a remote, or in a temporary folder,** has nothing to lose. Loft knows that only once it has asked Git.
 - **A sandbox with several projects** holds none of them while another one is open (`usedBy` and `countingOf`). Whether that one is settled is worked out without what they share, or each would wait for the other. Once all others are settled, it counts again, and may bring a project back into the list.
 
 Only what a person does moves a project up in the list, such as a message or a fork. If agents did, rows would move under the pointer.

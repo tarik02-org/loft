@@ -1,5 +1,7 @@
 import { asked, makeAtomically } from "@loft/database/Store";
 import * as Skill from "@loft/domain/Skill";
+import { SKILLS, updatableId } from "@loft/domain/Updatable";
+import { UpdateFailed, type UpdatableThing, type KindOfThings } from "@loft/plugin/server/Updatables";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import type * as Digest from "effect/crypto/Digest";
@@ -9,6 +11,8 @@ import type { McpServers } from "../mcp/McpServers.ts";
 import { explain } from "./error.ts";
 import * as Folders from "./folders.ts";
 import { readServer } from "./server.ts";
+import type { Catalog } from "../catalog/Catalog.ts";
+import type { Skills } from "./Skills.ts";
 import { SkillStore } from "./SkillStore.ts";
 
 /** Looks for newer versions of skills where they are from, and puts them beside those in use. */
@@ -113,4 +117,41 @@ export const makeSkillUpdates = Effect.fn("makeSkillUpdates")(function* () {
       { discard: true },
     );
   });
+});
+
+export const skillUpdates = (own: Skills["Service"], catalog: Catalog["Service"]): KindOfThings => ({
+  id: SKILLS,
+  title: "Skills",
+  all: Effect.gen(function* () {
+    const { updates } = yield* catalog.settings;
+    return (yield* own.list).flatMap((skill): ReadonlyArray<UpdatableThing> => {
+      const { name, source, current, newer, problem } = skill;
+      if (Skill.placeOf(source) === undefined) {
+        return [];
+      }
+      const canTake =
+        updates?.kinds?.[SKILLS] === "itself" &&
+        updates.exceptions?.[updatableId(SKILLS, name)] !== "manual" &&
+        newer?.notes.length === 0;
+      return [
+        {
+          id: name,
+          name,
+          version: (current.commit ?? current.digest).slice(0, 8),
+          newer: newer === null ? undefined : (newer.commit ?? newer.digest).slice(0, 8),
+          problem: problem ?? undefined,
+          place: { page: "skills", row: name },
+          update: canTake
+            ? () =>
+                Effect.catchTag(
+                  own.takeNewer(skill),
+                  "Rejected",
+                  ({ message }) => new UpdateFailed({ detail: message }),
+                )
+            : { _tag: "Look" },
+        },
+      ];
+    });
+  }),
+  check: own.checkAll,
 });

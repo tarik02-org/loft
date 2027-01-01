@@ -21,9 +21,10 @@ import type { ComponentProps } from "react";
 import { SETTINGS, useForgeOf, useOverview } from "../client/coding.ts";
 import { MyFilter, NO_FILTER } from "../client/myFilter.ts";
 import { ITEM } from "../client/tabs.ts";
-import { accountName, itemKey, nameOf } from "../contract/Forge.ts";
-import type { Account, ItemRef } from "../contract/Forge.ts";
+import { accountName, isOver, itemKey, nameOf } from "../contract/Forge.ts";
+import type { Account, ItemRef, StackPlace } from "../contract/Forge.ts";
 import { LISTED } from "../contract/listed.ts";
+import { StackMark } from "./StackRows.tsx";
 import { Nothing } from "./listParts.tsx";
 import { StateIcon } from "./presentation.tsx";
 
@@ -120,7 +121,7 @@ export const MissingOf = ({ all }: { readonly all: ReadonlyArray<OfAccount> }) =
       )}
       {isCut && (
         <p className="text-muted-foreground">
-          {accountName(account)}: only the {LISTED} that changed last are in each group.
+          {accountName(account)}: only the {LISTED} that changed last for each reason are shown.
         </p>
       )}
     </div>
@@ -159,22 +160,31 @@ export function useThreadsOn(refs: ReadonlyArray<ItemRef>) {
   );
   useBringThreads([...byKey.values()].flat().map(({ threadId }) => threadId));
   const zones = new Map(projects.map(({ id, zoneId }) => [id, zoneId]));
+  const withPull = new Set(
+    links
+      .filter(({ ref, glance }) => ref.kind === "pull" && glance !== null && !isOver(glance.state))
+      .map(({ threadId }) => threadId),
+  );
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   return (ref: ItemRef) => {
     const its = byKey.get(keyOf(ref)) ?? [];
+    const visible = its
+      .flatMap(({ threadId }) => byId.get(threadId) ?? [])
+      .filter(({ projectId }) => {
+        const zoneId = zones.get(projectId);
+        return zoneId !== undefined && isUsableHere(onlyIn(zoneId));
+      })
+      .toSorted(
+        (one, other) =>
+          Number(one.closedAt !== null) - Number(other.closedAt !== null) || other.updatedAt - one.updatedAt,
+      );
     return {
       /** As a thread knows it, so that it is not opened a second time with another account. */
       knownAs: its[0]?.ref ?? ref,
-      threads: its
-        .flatMap(({ threadId }) => byId.get(threadId) ?? [])
-        .filter(({ projectId }) => {
-          const zoneId = zones.get(projectId);
-          return zoneId !== undefined && isUsableHere(onlyIn(zoneId));
-        })
-        .toSorted(
-          (one, other) =>
-            Number(one.closedAt !== null) - Number(other.closedAt !== null) || other.updatedAt - one.updatedAt,
-        ),
+      threads: visible,
+      stack: its.find(({ glance }) => glance?.stack !== undefined)?.glance?.stack,
+      isRunning: visible.some(({ state }) => state === "running"),
+      hasOpenPull: visible.some(({ id }) => withPull.has(id)),
     };
   };
 }
@@ -186,7 +196,8 @@ const TONES = {
   plain: "",
 } as const;
 
-export interface MyRowProps extends ReturnType<ReturnType<typeof useThreadsOn>> {
+export interface MyRowProps extends Pick<ReturnType<ReturnType<typeof useThreadsOn>>, "knownAs" | "threads"> {
+  readonly stack?: StackPlace | undefined;
   /** As the list has it. */
   readonly of: ItemRef;
   readonly look: ComponentProps<typeof StateIcon>["look"];
@@ -211,6 +222,7 @@ export function MyRow({
   isPressing,
   detail,
   standing,
+  stack,
   updatedAt,
   hasRoom,
   onNewThread,
@@ -253,6 +265,7 @@ export function MyRow({
             <span className="min-w-0 flex-1 truncate">
               {[nameOf(of, forge), detail].filter((part) => part !== undefined).join(" · ")}
             </span>
+            {stack !== undefined && <StackMark {...stack} />}
             {standing !== undefined && <span className={cn("shrink-0", TONES[standing.tone])}>{standing.says}</span>}
           </span>
         </span>

@@ -1,5 +1,5 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
-import type { ModelId, Effort } from "@loft/domain/Model";
+import type { ModelId, Effort, Speed } from "@loft/domain/Model";
 import type { Setup } from "@loft/domain/Profile";
 import type * as Thread from "@loft/domain/Thread";
 import type { OpenOptions } from "@loft/engine/Engine";
@@ -21,6 +21,8 @@ export class EngineMissing extends Schema.TaggedError<EngineMissing>()("EngineMi
 export interface SessionPlan extends RunningEngine {
   readonly sessionId: EngineSessionId;
   readonly from: OpenOptions["from"];
+  /** The session that a native fork took up, so it keeps that session's initial prompt instructions. */
+  readonly forkedFrom?: EngineSessionId;
   /** The program that somebody signed in to which has it, if Loft has it not. */
   readonly harness: string | null;
   /** Whether nobody ran the thread's agent before it, and it began with nothing. */
@@ -53,7 +55,12 @@ export class EngineSessions extends Context.Service<
     /** Says in the thread what was changed since the last message. */
     readonly choose: (
       sessionId: EngineSessionId,
-      choice: { readonly model: ModelId; readonly effort: Effort | null; readonly setup: Setup | null },
+      choice: {
+        readonly model: ModelId;
+        readonly effort: Effort | null;
+        readonly speed?: Speed;
+        readonly setup: Setup | null;
+      },
     ) => Effect.Effect<void>;
     /** What plugins put into the thread that the session was not told of, as its agent reads it; nothing without any. */
     readonly untold: (sessionId: EngineSessionId) => Effect.Effect<Untold | undefined>;

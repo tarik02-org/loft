@@ -1,19 +1,35 @@
 import { ask } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
-import type { Channel, ChannelId } from "@loft/domain/Notification";
+import { everywhere } from "@loft/domain/Settings";
+import { ChannelId } from "@loft/domain/Notification";
+import type { PluginId } from "@loft/domain/Plugin";
+import type { Channel, Pushed } from "@loft/domain/Notification";
+import { usesChannel } from "@loft/domain/NotificationChoice";
 import { NotTold } from "@loft/plugin/server/NotificationChannels";
+import type { NotificationChannel, NotificationChannels, ToNotify } from "@loft/plugin/server/NotificationChannels";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
+import { Catalog } from "../catalog/Catalog.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Site } from "../site/Site.ts";
-import { AddedChannels, channelIdOf } from "./AddedChannels.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import type { ChannelSending } from "./NotificationStore.ts";
 import { pauseAfter } from "./saying.ts";
 import type { makeSaying } from "./saying.ts";
+
+const channelIdOf = (by: PluginId, name: string | undefined): ChannelId =>
+  ChannelId.make(name === undefined ? by : `${by}/${name}`);
+
+export const turnOnChannel = (store: NotificationStore["Service"]): NotificationChannels["Service"]["turnOn"] =>
+  Effect.fn("turnOnChannel")(function* ({ id: by }, name) {
+    const id = channelIdOf(by, name);
+    const isChosen = (yield* ask(store.channels)).some((one) => one.id === id);
+    yield* isChosen ? Effect.void : ask(store.setChannel(id, "all"));
+  });
 
 /** How long a plugin may take for one. */
 const PATIENCE = Duration.seconds(20);
@@ -42,8 +58,9 @@ const within = <A>(id: ChannelId, work: Effect.Effect<A, NotTold>): Effect.Effec
 /** Ways of plugins to a person beside browsers: they are told the same, or a part of it. */
 export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Success<ReturnType<typeof makeSaying>>) {
   const store = yield* NotificationStore;
+  const catalog = yield* Catalog;
   const { home } = yield* Site;
-  const added = yield* AddedChannels;
+  const added = (yield* PluginRegistry).channels;
   const channelsNow = Effect.map(
     added.all,
     (all) =>
@@ -67,7 +84,7 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
     if (channel === undefined) {
       return yield* ask(store.tryChannelLater(sending, pauseAfter(tries)));
     }
-    const said = isOver ? undefined : yield* say(sending, tells);
+    const said = isOver ? undefined : yield* say(sending, { id, tells });
     const work =
       said !== undefined
         ? channel.tell({
@@ -103,6 +120,17 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
     );
   });
 
+  /** Something that is of no thread, and that nobody takes back. */
+  const tellApart = Effect.fnUntraced(function* (
+    id: ChannelId,
+    channel: Pick<NotificationChannel, "tell">,
+    { title, body, url }: Pick<ToNotify, "title" | "body" | "url">,
+  ) {
+    const one = { threadId: undefined, kind: undefined, title, body, url, isQuiet: false, before: undefined };
+    yield* within(id, channel.tell(one));
+    yield* ask(store.reachedByChannel(id));
+  });
+
   const round = Effect.gen(function* () {
     const ids = [...(yield* channelsNow).keys()];
     const claimed = yield* ask(store.claimForChannels(ids, AT_ONCE, BUSY));
@@ -135,19 +163,32 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
       if (channel === undefined) {
         return yield* new NotFound({ entity: "Plugin", id });
       }
-      yield* within(
-        id,
-        channel.tell({
-          threadId: undefined,
-          kind: undefined,
-          title: "Loft",
-          body: "Notifications work here",
-          url: home,
-          isQuiet: false,
-          before: undefined,
-        }),
-      ).pipe(Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })));
-      yield* ask(store.reachedByChannel(id));
+      yield* Effect.catchTag(
+        tellApart(id, channel, { title: "Loft", body: "Notifications work here", url: home }),
+        "NotTold",
+        ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail }),
+      );
+    }),
+    /** News without a thread follows the choice for Everywhere. */
+    tell: Effect.fn("Notifications.tellChannels")(function* ({
+      path,
+      ...said
+    }: Pick<Pushed, "title" | "body" | "path">) {
+      const channels = yield* channelsNow;
+      const active = everywhere(yield* catalog.defaults).notificationChannels?.value ?? "all";
+      yield* Effect.forEach(
+        (yield* ask(store.channels)).filter(({ id }) => usesChannel(active, id)),
+        ({ id }) => {
+          const channel = channels.get(id);
+          return channel === undefined
+            ? Effect.void
+            : Effect.ignore(tellApart(id, channel, { ...said, url: `${home}${path}` }), {
+                log: "Warn",
+                message: "A channel did not take a notification",
+              });
+        },
+        { concurrency: AT_ONCE, discard: true },
+      );
     }),
     work: keepLooking({
       round,

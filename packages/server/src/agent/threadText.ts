@@ -9,10 +9,10 @@ import type * as Thread from "@loft/domain/Thread";
 import { calledOf } from "@loft/domain/Who";
 import * as Excerpt from "@loft/utils/Excerpt";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
 import { quotingSetOff } from "../history/render/citations.ts";
 import { renderNews } from "../history/render/news.ts";
 import { renderWake } from "../history/render/wake.ts";
+import type { ReadingOf } from "../registry/PluginRegistry.ts";
 
 /** Heads what a person answered to a question, which counts as what they say in a message does. */
 export const ASKED = "Person, as they were asked";
@@ -135,6 +135,7 @@ export const linesOf = (
     case "Choice":
     case "Environment":
     case "Handover":
+    case "Instructions":
       return [];
   }
 };

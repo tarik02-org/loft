@@ -1,6 +1,10 @@
+import type { Preset } from "./Preset.ts";
 import type { Project, ProjectId } from "./Project.ts";
 import type { Outcome } from "./ProjectOutcome.ts";
-import type { Resolved } from "./Settings.ts";
+import { byId, lineTo } from "./projectTree.ts";
+import type { Zone } from "./Zone.ts";
+import { layersOf, resolve } from "./Settings.ts";
+import type { Resolved, Settings } from "./Settings.ts";
 import type { ThreadId } from "./Thread.ts";
 
 /** When no settings say. */
@@ -153,57 +157,66 @@ export interface GoingThread {
  */
 export function settlingOfThreads(
   threads: ReadonlyArray<GoingThread>,
-  { days, hoursAfterDone: hours, outcomes }: Pick<Going, "days" | "hoursAfterDone" | "outcomes">,
+  { days, hoursAfterDone: hours }: Pick<Going, "days" | "hoursAfterDone">,
   now: number,
-): ReadonlyMap<ThreadId, Settling> {
+) {
   const below = Map.groupBy(threads, ({ parentId }) => parentId);
-  const withSubagents = (thread: GoingThread): ReadonlyArray<GoingThread> => [
-    thread,
-    ...(below.get(thread.id) ?? []).flatMap(withSubagents),
-  ];
-  const all = (below.get(null) ?? []).map((thread) => {
-    const { id, closedAt, reopenedAt, isKeptOpen, hasFailed } = thread;
-    const family = withSubagents(thread);
-    const lastWord = Math.max(...family.map(({ updatedAt }) => updatedAt));
-    const own = outcomes.filter(({ threadId }) => threadId === id);
-    const settling = settlingOf(
-      {
-        settled: closedAt !== null ? true : isKeptOpen ? false : null,
-        reopenedAt,
-        pin: null,
-        snoozedUntil: null,
-        settlesOnlyByHand: false,
-      },
-      {
-        lastWord,
-        goesOn: family.some(({ goesOn, asks }) => goesOn || asks),
-        needsPerson: false,
-        isLeftOpen: hasFailed,
-        isUnused: false,
-        days,
-        hoursAfterDone: hours,
-        outcomes: own,
-      },
-      now,
-    );
-    // As long as something holds it, nobody knows.
-    const goesAt =
-      settling === undefined || settling._tag === "Held"
-        ? Infinity
-        : settling._tag === "Settled" && settling.by._tag === "Days"
-          ? lastWord + days * DAY
-          : Math.max(lastWord, doneBy({ reopenedAt }, own)?.at ?? 0) + (hours ?? 0) * HOUR;
-    return { id, isOpen: closedAt === null, lastWord, settling, goesAt };
+  const families = (below.get(null) ?? []).map((thread) => {
+    const family = [thread];
+    let lastWord = thread.updatedAt;
+    for (const one of family) {
+      lastWord = Math.max(lastWord, one.updatedAt);
+      family.push(...(below.get(one.id) ?? []));
+    }
+    return { thread, lastWord, busy: family.some(({ goesOn, asks }) => goesOn || asks) };
   });
-  const last = all
-    .filter(({ isOpen }) => isOpen)
-    .toSorted((one, other) => (one.goesAt === other.goesAt ? one.lastWord - other.lastWord : one.goesAt - other.goesAt))
-    .at(-1);
-  return new Map(
-    all.flatMap(({ id, settling, goesAt }) =>
-      settling === undefined || (id === last?.id && goesAt < Infinity) ? [] : [[id, settling]],
-    ),
-  );
+
+  return (outcomes: ReadonlyArray<Outcome>): ReadonlyMap<ThreadId, Settling> => {
+    const byThread = Map.groupBy(outcomes, ({ threadId }) => threadId);
+    const all = families.map(({ thread, lastWord, busy }) => {
+      const { id, closedAt, reopenedAt, isKeptOpen, hasFailed } = thread;
+      const own = byThread.get(id) ?? [];
+      const settling = settlingOf(
+        {
+          settled: closedAt !== null ? true : isKeptOpen ? false : null,
+          reopenedAt,
+          pin: null,
+          snoozedUntil: null,
+          settlesOnlyByHand: false,
+        },
+        {
+          lastWord,
+          goesOn: busy,
+          needsPerson: false,
+          isLeftOpen: hasFailed,
+          isUnused: false,
+          days,
+          hoursAfterDone: hours,
+          outcomes: own,
+        },
+        now,
+      );
+      // As long as something holds it, nobody knows.
+      const goesAt =
+        settling === undefined || settling._tag === "Held"
+          ? Infinity
+          : settling._tag === "Settled" && settling.by._tag === "Days"
+            ? lastWord + days * DAY
+            : Math.max(lastWord, doneBy({ reopenedAt }, own)?.at ?? 0) + (hours ?? 0) * HOUR;
+      return { id, isOpen: closedAt === null, lastWord, settling, goesAt };
+    });
+    const last = all
+      .filter(({ isOpen }) => isOpen)
+      .toSorted((one, other) =>
+        one.goesAt === other.goesAt ? one.lastWord - other.lastWord : one.goesAt - other.goesAt,
+      )
+      .at(-1);
+    return new Map(
+      all.flatMap(({ id, settling, goesAt }) =>
+        settling === undefined || (id === last?.id && goesAt < Infinity) ? [] : [[id, settling]],
+      ),
+    );
+  };
 }
 
 /** What a project has come to once a person has settled each of its threads: it goes after the same wait. */
@@ -211,4 +224,60 @@ export function doneByThreads(projectId: ProjectId, threads: ReadonlyArray<Going
   const times = threads.flatMap(({ parentId, closedAt }) => (parentId === null ? [closedAt ?? Infinity] : []));
   const at = Math.max(...times);
   return times.length === 0 || at === Infinity ? [] : [{ _tag: "Done", projectId, at, because: "all threads settled" }];
+}
+
+interface Activity {
+  readonly threads: ReadonlyArray<GoingThread>;
+  /** The app may know of older threads without having them at hand. */
+  readonly count: number;
+  readonly lastWord: number;
+  readonly hasLead: boolean;
+  readonly needsPerson: boolean;
+  readonly goesOn: boolean;
+}
+
+/** Resolve settings and activity once, even when shared outcomes require a second decision. */
+export function prepareSettlement(
+  {
+    projects,
+    zones,
+    settings,
+    presets,
+  }: {
+    readonly presets?: ReadonlyArray<Preset>;
+    readonly projects: ReadonlyArray<Project>;
+    readonly zones: ReadonlyArray<Zone>;
+    readonly settings: Settings;
+  },
+  now: number,
+) {
+  const known = byId(projects);
+  const children = Map.groupBy(projects, ({ parentId }) => parentId);
+  const zone = new Map(zones.map((one) => [one.id, one]));
+  return (project: Project, activity: Activity) => {
+    const { threads, count, lastWord, hasLead, needsPerson, goesOn } = activity;
+    const said = resolve(layersOf(settings, zone.get(project.zoneId), lineTo(known, project.id), presets));
+    const by = { days: said.settleAfterDays?.value ?? SETTLE_AFTER_DAYS, hoursAfterDone: hoursAfterDone(said) };
+    const done = hasLead ? [] : doneByThreads(project.id, threads);
+    const unused = isUnused(project, { threads: count, inside: children.get(project.id)?.length ?? 0 });
+
+    const decide = settlingOfThreads(threads, by, now);
+    return (all: ReadonlyArray<Outcome>) => {
+      const ofThreads = decide(all);
+      const outcomes = all.filter(({ threadId }) => threadId === undefined);
+      const isLeftOpen = threads.some(
+        (one) => one.asks || (one.hasFailed && ofThreads.get(one.id)?._tag !== "Settled"),
+      );
+      const going = {
+        ...by,
+        lastWord: Math.max(project.touchedAt, lastWord),
+        needsPerson,
+        goesOn,
+        isLeftOpen,
+        isUnused: unused,
+        outcomes: [...outcomes, ...done],
+      };
+      return { ofThreads, outcomes, going, settling: settlingOf(project, going, now) };
+    };
+  };
 }

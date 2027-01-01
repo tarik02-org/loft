@@ -1,5 +1,7 @@
 # Your computer
 
+This page is about a computer that is connected to a Loft elsewhere. To have all of Loft on your computer, see [Loft on your own computer](../server/install.md#on-your-own-computer).
+
 Agents can work on your own computer, in the folders you choose and nowhere else. This also works behind a home router: your computer calls Loft, and Loft never calls it.
 
 The part that does this is **Loft Link**. It runs on macOS, Linux and Windows.
@@ -60,7 +62,11 @@ When the computer is asleep or offline, its commands continue as soon as it wake
 
 ## The desktop app
 
+At the first start, it asks where Loft should run: [on this computer](../server/install.md#on-your-own-computer), or on a server whose address you know. If you quit in the middle, it continues there the next time.
+
 The app shows Loft in a window of its own, with a tray icon, notifications, and `loft://` links. Everything else is as in the browser.
+
+To work side by side, choose **File → New window** (Ctrl+Alt+Shift+N, or ⌘⌥⇧N on a Mac). On Windows and Linux, press Alt to show the menu. Choose the same server to share its sign-in, or another one, including **This computer**. **Open another server…** switches only the current window.
 
 Right-click a word that is underlined as misspelled for suggestions, or to add it to the dictionary. Hold Shift for the system's own menu.
 
@@ -73,7 +79,7 @@ There is a build for Macs with Apple chips and for Windows on x64, with [each ni
 - **macOS** refuses the first start. Open **System Settings → Privacy & Security**, and choose **Open Anyway**.
 - **Windows** says that it protected your PC. Choose **More info**, then **Run anyway**.
 
-The app doesn't update itself. You rarely need a new one, as everything inside the window comes from your server.
+The app doesn't update itself. You rarely need a new one, as everything inside the window comes from your server. That is also so for Loft on this computer, which has [its own updates](../server/updates.md#loft-on-your-own-computer).
 
 ## The program `loft`
 

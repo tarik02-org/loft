@@ -18,24 +18,42 @@ import { explainedBy } from "../src/explanation.ts";
 import type { Sender } from "../src/hearing.ts";
 import type { LinkAnswer } from "../src/linkAnswers.ts";
 import { LinkProgram } from "../src/LinkProgram.ts";
+import { ServerProgram } from "../src/ServerProgram.ts";
+import type { LocalServerAnswer } from "@loft/domain/LocalServer";
 
 const PLACE = { x: 10, y: 20, width: 900, height: 700, isMaximized: false };
 
 /** Electron without a screen: it notes what it is told, and tells what a test has happen. */
-export const makeElectron = ({ folder, args = [] }: { readonly folder: string; readonly args?: Array<string> }) => {
+export const makeElectron = ({
+  folder,
+  args = [],
+  windowsLayer,
+  isMac = false,
+}: {
+  readonly folder: string;
+  readonly args?: Array<string>;
+  readonly isMac?: boolean;
+  readonly windowsLayer?: Layer.Layer<ElectronWindow>;
+}) => {
   const noted: Array<string> = [];
   const note = (what: string) => Effect.sync(() => void noted.push(what));
   const windows: Array<{
+    readonly osWindow: number;
     readonly options: WindowOptions;
     readonly window: OpenWindow;
     readonly loaded: Array<string>;
   }> = [];
+  let osWindowsOpened = 0;
+  let confirmAnswer = true;
+  let mayLeaveAnswer = true;
   const listeners = new Map<string, (said: string, sender: Sender) => Effect.Effect<string>>();
   /** The windows that the person has closed while their pages go on, by their contents. */
   const putAway = new Set<number>();
   let hearApp: ((event: AppEvent) => Effect.Effect<void>) | undefined;
   /** What there is on the web, by whole addresses. */
   const answers = new Map<string, Response>();
+  /** What was sent to addresses, with the partition that has got the cookies. */
+  const sent: Array<{ readonly partition: string; readonly address: string; readonly body: string }> = [];
   /** Partitions that cannot be cleared. */
   const stuck = new Set<string>();
   /** With which key an address answers TLS, by its pin. */
@@ -44,7 +62,7 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const nexts = new Map<string, (pin: string) => Effect.Effect<void>>();
 
   const app = ElectronApp.of({
-    isMac: false,
+    isMac,
     isWindows: false,
     dataFolder: Effect.succeed(folder),
     homeFolder: Effect.succeed("/home/kim"),
@@ -76,6 +94,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const open = (options: WindowOptions) =>
     Effect.gen(function* () {
       const loaded: Array<string> = [];
+      const reusedIndex =
+        options.reuse === undefined
+          ? -1
+          : windows.findIndex((one) => one.window === options.reuse && one.options.isFrameless === options.isFrameless);
+      const reused = reusedIndex === -1 ? undefined : windows[reusedIndex];
+      const osWindow = reused === undefined ? (osWindowsOpened += 1) : reused.osWindow;
       const close = Effect.suspend((): Effect.Effect<void> => {
         const index = windows.findIndex((one) => one.window === window);
         if (index === -1) {
@@ -104,15 +128,29 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
           loaded.push(explainedBy(at) ?? at);
         }),
         tell: ({ name, encode }, message) => note(`${name} ${JSON.stringify(encode(message))}`),
-        maximize: Effect.void,
+        maximize: note("maximize"),
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
-        bringUp: note("up"),
+        bringUp: Effect.andThen(
+          Effect.sync(() => putAway.delete(window.contents)),
+          note("up"),
+        ),
         chooseFolder: Effect.succeed("/home/kim/work"),
+        confirm: (question) =>
+          Effect.andThen(
+            note(`confirm ${question.message}`),
+            Effect.sync(() => confirmAnswer),
+          ),
+        askLeave: Effect.sync(() => mayLeaveAnswer),
         answerMenu: (chosen) => note(`chose ${JSON.stringify(chosen)}`),
         close,
       };
-      windows.push({ options, window, loaded });
-      return yield* Effect.succeed(window);
+      if (reused !== undefined) {
+        windows.splice(reusedIndex, 1, { osWindow, options, window, loaded });
+        yield* reused.options.hear(WindowEvent.Closed(), reused.window);
+      } else {
+        windows.push({ osWindow, options, window, loaded });
+      }
+      return window;
     });
   let made = 0;
 
@@ -173,15 +211,42 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
       }),
   });
 
+  /** What the program of the server is asked, and what it answers by the first word of that. Without any there is none. */
+  const local = {
+    asked: Array<string>(),
+    answers: new Map<string, () => ReadonlyArray<LocalServerAnswer>>(),
+    /** What it does before answering `install`. */
+    beforeInstall: Effect.void,
+  };
+  const serverProgram = ServerProgram.of({
+    isThere: Effect.sync(() => local.answers.size > 0),
+    ask: (words) =>
+      Stream.suspend(() => {
+        const [word = ""] = words;
+        local.asked.push(word);
+        const gate = word === "install" ? local.beforeInstall : Effect.void;
+        return Stream.unwrap(Effect.map(gate, () => Stream.fromIterable(local.answers.get(word)?.() ?? [])));
+      }),
+  });
+
+  let menu: Parameters<(typeof ElectronMenu.Service)["show"]>[0] | undefined;
   const layer = OwnLive.pipe(
-    Layer.provide(Layer.succeed(LinkProgram, program)),
+    Layer.provide([Layer.succeed(LinkProgram, program), Layer.succeed(ServerProgram, serverProgram)]),
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(ElectronApp, app),
         Layer.succeed(ElectronIpc, ipc),
         Layer.succeed(ElectronNotifications, system),
         Layer.succeed(ElectronTray, tray),
-        Layer.succeed(ElectronMenu, ElectronMenu.of({ show: () => Effect.void })),
+        Layer.succeed(
+          ElectronMenu,
+          ElectronMenu.of({
+            show: (entries) =>
+              Effect.sync(() => {
+                menu = entries;
+              }),
+          }),
+        ),
         Layer.succeed(
           ElectronShell,
           ElectronShell.of({
@@ -189,10 +254,11 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
             openFile: (path) => note(`file ${path}`),
           }),
         ),
-        Layer.succeed(
-          ElectronWindow,
-          ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
-        ),
+        windowsLayer ??
+          Layer.succeed(
+            ElectronWindow,
+            ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
+          ),
         Layer.succeed(
           ElectronSession,
           ElectronSession.of({
@@ -210,8 +276,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
                   ? Effect.fail(new NotForgotten({ partition, cause: new Error("The disk is full") }))
                   : note(`forgot ${partition}`),
               ),
-            fetchIn: () => (input) => {
-              const answer = answers.get(new URL(input instanceof Request ? input.url : input).href);
+            fetchIn: (partition) => (input, init) => {
+              const address = new URL(input instanceof Request ? input.url : input).href;
+              if (init?.method === "POST") {
+                sent.push({ partition, address, body: new TextDecoder().decode(init.body as Uint8Array) });
+              }
+              const answer = answers.get(address);
               return answer === undefined
                 ? Promise.reject(new TypeError("net::ERR_CONNECTION_REFUSED"))
                 : Promise.resolve(answer.clone());
@@ -224,14 +294,25 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
 
   return {
     layer,
+    newWindow: Effect.suspend(() => menu?.newWindow ?? Effect.void),
+    otherServer: (contents: number) => Effect.suspend(() => menu?.otherServer(contents) ?? Effect.void),
     link,
+    local,
     noted,
     windows,
+    osWindowsOpened: () => osWindowsOpened,
+    setConfirm: (answer: boolean) => {
+      confirmAnswer = answer;
+    },
+    setMayLeave: (answer: boolean) => {
+      mayLeaveAnswer = answer;
+    },
     notifications,
     putAway,
     /** What pressing the sign without a window does, while it is there. */
     tray: () => onTray,
     answers,
+    sent,
     stuck,
     pins,
     nexts,

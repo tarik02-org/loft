@@ -5,6 +5,7 @@ import { Fold } from "@loft/ui/Fold";
 import { Anchor } from "@loft/ui/anchor";
 import { Button } from "@loft/ui/button";
 import { FOLDING, FOLD_END, FOLD_START, easeHeight, foldAtOnce, growSoftly } from "@loft/ui/foldMotion";
+import { useIsSeen } from "@loft/ui/here";
 import type { Kept } from "@loft/ui/kept";
 import { onResize } from "@loft/ui/onResize";
 import { cn } from "@loft/ui/utils";
@@ -28,6 +29,7 @@ import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 
 import { Answered, RequestInTimeline } from "#/components/requests/RequestInTimeline.tsx";
+import { PanelContext } from "#/dock/panel.ts";
 import { CONVERSATION } from "#/dock/selectingIn.ts";
 import { ChangedFiles } from "#/components/timeline/ChangedFiles.tsx";
 import { CredentialsCard } from "#/components/timeline/CredentialsCard.tsx";
@@ -394,7 +396,9 @@ const Rows = memo(function Rows({
   readonly shownRef: RefObject<ReadonlyMap<string, Row>>;
 }) {
   const { toggle } = useContext(TimelineContext).open;
-  const drawn = useRows(options, toggle, () => !document.hidden);
+  const panel = useContext(PanelContext);
+  const isShown = useIsSeen();
+  const drawn = useRows(options, toggle, () => isShown && panel?.api.isVisible !== false && !document.hidden);
   const { rows } = drawn;
   useLayoutEffect(() => {
     shownRef.current = new Map(rows.map((row) => [row.id, row]));
@@ -422,6 +426,8 @@ interface DrawnRowsProps extends ReturnType<typeof useRows> {
   readonly drawGap?: (row: RowOf<"gap">) => ReactNode;
 }
 
+const TimelineFold = memo(Fold);
+
 /** Rows with all that they do as they come, change and go. */
 export function DrawnRows({ rows, open, nameOf, arriving, gone, near, isAtEnd, drawGap }: DrawnRowsProps) {
   const [foldsOf] = useState(makeFolds);
@@ -445,14 +451,14 @@ export function DrawnRows({ rows, open, nameOf, arriving, gone, near, isAtEnd, d
   );
   const draw = (part: Part): ReactNode =>
     part.kind === "fold" ? (
-      <Fold
+      <TimelineFold
         key={part.id}
         open={part.parts.length > 0}
         leaving={part.leaving?.map(draw)}
         className={part.isWithin === true ? "ps-6 *:last:pb-3" : undefined}
       >
-        {part.parts.map(draw)}
-      </Fold>
+        {part.parts.length === 0 ? null : part.parts.map(draw)}
+      </TimelineFold>
     ) : part.row.kind === "gap" ? (
       drawGap?.(part.row)
     ) : (
@@ -528,7 +534,11 @@ const RowPlace = memo(function RowPlace({
     if (from === undefined ? arrives : isOther) {
       // What goes on now only says something else then, and is there all the time.
       easeHeight(place, from?.height ?? 0, {
-        fades: row.kind !== "user" && (!goesOnNow(row) || from === undefined),
+        fades:
+          row.kind !== "user" &&
+          (!goesOnNow(row) ||
+            from === undefined ||
+            (from.row.kind === "thinking" && from.row.icon === "brain" && row.kind === "work-live")),
         isByItself: true,
       });
     }

@@ -136,15 +136,21 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })((it) =>
         return yield* Fiber.join(connecting);
       });
       expect(yield* refusal("nobody")).toMatchObject({ _tag: "PortClosed", port: 5432 });
-      expect(yield* refusal("forbidden")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Unreachable" });
-      expect(yield* refusal("trouble")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Unreachable" });
-      expect(yield* refusal("paused")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Away" });
+      expect(yield* refusal("forbidden")).toMatchObject({
+        _tag: "EnvironmentUnavailable",
+        reason: { _tag: "Unreachable" },
+      });
+      expect(yield* refusal("trouble")).toMatchObject({
+        _tag: "EnvironmentUnavailable",
+        reason: { _tag: "Unreachable" },
+      });
+      expect(yield* refusal("paused")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: "Away" } });
 
       // One that would pass over the word is not asked.
       const older = yield* linkedComputer("older");
       expect(yield* Effect.flip(Effect.scoped(connect(older, 5432)))).toMatchObject({
         _tag: "EnvironmentUnavailable",
-        reason: "Unreachable",
+        reason: { _tag: "Unreachable" },
       });
       expect(older.heard()).not.toContain("port");
     }),
@@ -183,7 +189,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })((it) =>
         _tag: "HostClosed",
         detail: expect.stringContaining("loft link allow wiki.example.com"),
       });
-      expect(yield* refusal("paused")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Away" });
+      expect(yield* refusal("paused")).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: "Away" } });
 
       // One that would pass over the word is not asked.
       const older = yield* linkedComputer("older-way", { ports: true });

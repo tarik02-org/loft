@@ -19,11 +19,12 @@ export const COMPUTER = "loft/computer";
 export const HEEDS_MENUS = "loft/heeds-menus";
 export const MENU = "loft/menu";
 
-/** Whether a page keeps clear of the buttons of its window, which its preload finds out. */
-export const KEEPS_CLEAR = "loft/keeps-clear";
+/** Whether an app wants to hear of the desktop shell's saved servers and local server status. */
+export const HEEDS_DESKTOP = "loft/heeds-desktop";
+export const DESKTOP = "loft/desktop";
 
-/** By this mark in its head, a page says that it does. The app has it in `packages/web/index.html`. */
-export const TITLE_BAR = "loft-title-bar";
+/** What the shell is at as it installs Loft on this computer. */
+export const LOCAL_STEP = "loft/local-step";
 
 /** What the shell's own pages ask. */
 export const asks = (name: string): string => `loft/pages/${name}`;
@@ -36,3 +37,7 @@ export const TAKE_BACK = "app/take-back";
 export const SERVER_ARGUMENT = "--loft-server=";
 /** And the one with the address by which people know that server. */
 export const ADDRESS_ARGUMENT = "--loft-address=";
+/** Says that this server is on this computer, where the shell signs its person in. */
+export const LOCAL_ARGUMENT = "--loft-local";
+/** Says that the system has turned off two-finger swipe navigation between pages (macOS). */
+export const NO_SWIPE_ARGUMENT = "--loft-no-swipe";

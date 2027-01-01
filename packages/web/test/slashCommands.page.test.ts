@@ -1,4 +1,5 @@
-import { openApp, user } from "./app.ts";
+import { oneHere, openApp, user } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { Rejected } from "@loft/domain/error";
 import { offerOf } from "@loft/client/commands/offers";
@@ -99,7 +100,11 @@ it("does one at once whose word is written out", async () => {
 
 it("has the words in the field again if it was refused", async () => {
   await canSumUp();
-  app.server.refuse("threads.compact", new Rejected({ reason: "Unavailable", detail: "Not now." }), () => true);
+  app.server.refuse(
+    "threads.compact",
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: "Not now." }),
+    () => true,
+  );
   await say("/compact and keep this");
   await app.until("why", () => document.body.textContent.includes("Not now."));
   await app.until("the words", () => app.written() === "/compact and keep this");
@@ -155,4 +160,16 @@ it("forks the thread, and sends the message there", async () => {
   expect(app.server.asked("threads.fork")).toMatchObject([{ threadId: "tides" }]);
   expect(sent().slice(before)).toEqual([[ThreadId.make("fork-of-tides"), "And at the other harbour?"]]);
   await app.comesTo("Fork of tides");
+});
+
+it("shows the enforced level instead of changing it by name", async () => {
+  setPresets(app.server, [preset({ level: "full" })]);
+  await app.button("Model: Echo, permission level Full access");
+
+  const before = app.server.asked("threads.update").length;
+  await say("/level Read only");
+  await app.until("an empty field", () => app.written() === "");
+  await app.until("the level menu", () => oneHere("[role=menu]") !== null);
+  expect(app.server.asked("threads.update")).toHaveLength(before);
+  expect(oneHere("[role=menu]")?.textContent).toContain("Full access is from preset “Office” · Enforced");
 });

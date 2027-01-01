@@ -11,6 +11,7 @@ import { ConnectionId } from "@loft/plugin-chat/contract/Chat";
 import type { Rule } from "@loft/plugin-chat/rules";
 import { TelegramRpcs } from "@loft/plugin-telegram/TelegramRpcs";
 import { ZoneId } from "@loft/domain/Zone";
+import * as Equal from "effect/Equal";
 import { flushSync } from "react-dom";
 import { beforeAll, expect, it } from "vite-plus/test";
 
@@ -23,7 +24,8 @@ const known = [
   { about: place("Testers"), name: "Testers", kind: null },
   { about: { _tag: "Person", userId: "8" } as const, name: "Anna Kovalenko", kind: "stranger" as const },
 ];
-let rules: ReadonlyArray<Rule> = [];
+let rules: ReadonlyArray<Rule> = [{ about: place("Family"), says: { listensTo: "me" } }];
+const testers = () => rules.find(({ about }) => about._tag === "Place" && about.place === place("Testers").place)?.says;
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
@@ -42,10 +44,10 @@ beforeAll(async () => {
           name: "@tide_bot",
           serviceName: "Telegram",
           zoneId: ZoneId.make("zone"),
-          status: NOTHING_KNOWN,
+          status: { ...NOTHING_KNOWN, state: { _tag: "Busy" as const, says: "Reconnecting" } },
           owner: { userId: "1", name: "Mira" },
           hasGroups: true,
-          newGroups: [],
+          newGroups: testers()?.listensTo === undefined ? [{ place: place("Testers").place, name: "Testers" }] : [],
         },
       ],
       asks: () => null,
@@ -54,22 +56,26 @@ beforeAll(async () => {
         known,
         threads: [{ place: place("Testers").place, threadId: ThreadId.make("Lost bugs") }],
       }),
+      listen: ({ place: group, to }) => {
+        rules = [...rules, { about: { _tag: "Place", place: group }, says: { listensTo: to } }];
+      },
       saveRule: ({ about, says }) => {
-        rules = [{ about, says }];
+        rules = [{ about, says }, ...rules.filter((one) => !Equal.equals(about, one.about))];
       },
     });
   });
-  window.history.pushState(null, "", "/?settings=telegram");
-  await app.press("More for @tide_bot");
-  await app.press("Rules…");
-  await app.until("the rules", () => rows().length === 9);
+  window.history.pushState(null, "", "/connections");
+  await app.touch("@tide_bot");
+  await app.sees("Who should it listen to there?");
 });
 
-const rows = () => allHere("[role=listbox][aria-label=Rules] [role=option]");
-const names = () => rows().map((row) => row.firstElementChild?.textContent);
-const chosen = () => rows().find((row) => row.getAttribute("aria-selected") === "true")?.firstElementChild?.textContent;
-const FIND = "Find a chat or a person";
-/** Writes into a field of whatever lies on top: the rules lie over the settings, and a list over them. */
+const card = (name: string) => oneHere(`section[aria-label="${name}"]`);
+const change = async (name: string, label: string) => {
+  const button = () => [...(card(name)?.querySelectorAll("button") ?? [])].find((one) => one.textContent === label);
+  await app.until(label, () => button() !== undefined);
+  button()?.click();
+  await app.until(label, () => button()?.getAttribute("aria-pressed") === "true");
+};
 const find = async (name: string, words: string) => {
   const field = () => allHere("input").find((one) => one.getAttribute("aria-label") === name);
   await app.until(name, () => field() !== undefined);
@@ -81,48 +87,56 @@ const find = async (name: string, words: string) => {
     found.focus();
     typeInto(found, words);
   });
-  return found;
 };
 
-it("finds a chat or a person by name, and goes there with the arrows and Enter", async () => {
-  expect(names()).toEqual([
-    "Everywhere",
-    "Direct chats",
-    "You",
-    "Members",
-    "Guests",
-    "People from outside",
-    "Family",
-    "Testers",
-    "Anna Kovalenko",
-  ]);
-  expect(chosen()).toBe("Everywhere");
-  const field = await find(FIND, "test");
-  await app.until("the one", () => names().join() === "Testers");
-  app.key("Enter", { on: field });
-  await app.until("its rule", () => chosen() === "Testers");
-  expect(oneHere('[aria-label="Hands reports to"]')).not.toBeNull();
-  await find(FIND, "nobody");
-  await app.until("nothing", () => names().length === 0);
-  // What was chosen stays beside it.
-  expect(oneHere('[aria-label="Hands reports to"]')).not.toBeNull();
-  await find(FIND, "a");
-  await app.until("several", () => names().length > 2);
-  app.key("ArrowDown", { on: field });
-  app.key("Enter", { on: field });
-  await app.until("the second one", () => chosen() === names()[1]);
+it("answers a pending group and edits just that chat inline", async () => {
+  expect(app.asksSomething()).toBe(false);
+  expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toContain("Needs your attention");
+  await app.until("the rules", () => card("Family") !== null);
+  expect(card("Testers")).toBeNull();
+  await app.touch("Everyone here");
+  await app.until("the group", () => card("Testers") !== null);
+  expect(testers()?.listensTo).toBe("everybody");
+  expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toBe("Connections");
+  await find("Find a chat", "test");
+  await app.until("the match", () => card("Family") === null);
+  expect(card("Testers")?.querySelector('[aria-label="Hands reports to"]')).not.toBeNull();
+  await change("Testers", "Only me");
+  await change("Testers", "Batched");
+  await app.until("both changes", () => testers()?.listensTo === "me" && typeof testers()?.hears === "object");
+  expect(card("Testers")?.textContent).toContain("Every 10 minutes");
+  await change("Testers", "Default");
+  await app.until("only the group access rule", () => testers()?.hears === undefined);
+  expect(testers()).toEqual({ listensTo: "me" });
+});
+
+const reads = () => allHere("dt").find((one) => one.textContent === "Reads")?.nextElementSibling?.textContent;
+it("distinguishes direct chat defaults from the general rule", async () => {
+  await app.press("Defaults & setup");
+  await change("Everywhere", "Nothing");
+  await app.press("Chats & channels");
+  await find("Find a chat", "direct");
+  await change("Direct chats", "Mentions");
+  await app.until("the override", () => reads() === "Mentions Direct chats");
+  await change("Direct chats", "Default");
+  await app.until("the direct chat default", () => reads() === "Everything, right away Direct chats");
+  expect(rules.find(({ about }) => about._tag === "Everywhere")?.says.hears).toBe("nothing");
 });
 
 /** Where a message goes in the end, and which rule says so. */
 const goesToNow = () => allHere("dt").find((one) => one.textContent === "Sends to")?.nextElementSibling?.textContent;
 it("says that a rule for a person splits no chat that has one thread", async () => {
   rules = [
-    { about: place("Testers"), says: { goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } } },
+    {
+      about: place("Testers"),
+      says: { listensTo: "everybody", goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
+    },
     { about: { _tag: "Person", userId: "8" }, says: { goesTo: "newThread" } },
   ];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
-  app.key("Enter", { on: await find(FIND, "anna") });
-  await app.until("their rule", () => chosen() === "Anna Kovalenko");
+  await app.press("People & access");
+  await find("Find a person", "anna");
+  await app.until("their rule", () => card("Anna Kovalenko") !== null && card("Guests") === null);
   await app.until("what it means", () => document.body.textContent.includes("Doesn’t apply in chats"));
   const choose = async (field: string, name: string) => {
     oneHere(`[aria-label="${field}"]`)?.click();
@@ -131,6 +145,10 @@ it("says that a rule for a person splits no chat that has one thread", async () 
     option()?.click();
   };
   await choose("Who writes", "Anna Kovalenko");
+  await choose("Permission level", "Read only");
+  await app.until("the permission of the person", () =>
+    allHere("dd").some((one) => one.textContent === "Read only Anna Kovalenko"),
+  );
   await choose("Where", "Testers");
   const chosenThread = await app
     .until("the thread of the chat", () => goesToNow()?.startsWith("Thread") === true)
@@ -142,10 +160,15 @@ it("says that a rule for a person splits no chat that has one thread", async () 
 
 const groups = () => allHere('[aria-label="Threads and projects"] [role=group]');
 it("chooses a thread by its name, those of the chat first, with the project beside it", async () => {
-  rules = [{ about: place("Testers"), says: { goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } } }];
+  rules = [
+    {
+      about: place("Testers"),
+      says: { listensTo: "everybody", goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
+    },
+  ];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
-  const field = await find(FIND, "test");
-  app.key("Enter", { on: field });
+  await app.press("Chats & channels");
+  await find("Find a chat", "test");
   await app.until("the thread", () => oneHere('[aria-label="Thread: Weather"]') !== null);
   oneHere('[aria-label="Thread: Weather"]')?.click();
   await app.until("the threads", () => groups().length === 2);

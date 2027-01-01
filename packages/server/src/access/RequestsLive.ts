@@ -219,7 +219,7 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
         const request = yield* get(id);
         const problem = Request.problemWithAnswer(request.ask, answer, request.programs);
         if (problem !== undefined) {
-          return yield* new Rejected({ reason: "Invalid", detail: problem });
+          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
         }
         const came = yield* store.answer(id, answer);
         yield* came === "first" ? projects.comeBack(request.threadId) : Effect.void;
@@ -232,7 +232,7 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
           // Its agent may also have been stopped just now.
           const { answer: first } = yield* get(id);
           return yield* new Rejected({
-            reason: "Answered",
+            reason: { _tag: "Answered" },
             detail:
               first?._tag === "Withdrawn"
                 ? "The agent is no longer waiting for an answer"

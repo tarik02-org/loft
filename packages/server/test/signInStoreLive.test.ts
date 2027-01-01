@@ -7,12 +7,12 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
-import { SignInStore } from "../src/credentials/SignInStore.ts";
-import { SignInStoreLive } from "../src/credentials/SignInStoreLive.ts";
+import { makeSignInQueries } from "../src/credentials/startedSignIns.ts";
 import { SignInGround, signInStoreContract, signInTo } from "./support/contracts/signInStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
 let made = 0;
+
 const Ground = Layer.effect(
   SignInGround,
   Effect.map(SqlClient.SqlClient, (sql) => ({
@@ -28,14 +28,14 @@ const Ground = Layer.effect(
     }),
   })),
 );
-const Stores = Layer.provideMerge(Layer.merge(SignInStoreLive, Ground), MigratedDatabase);
+const Stores = Layer.provideMerge(Ground, MigratedDatabase);
 
-signInStoreContract(Stores);
+signInStoreContract(Stores, makeSignInQueries());
 
 layer(Stores)("the table of started sign-ins", (it) => {
   it.effect("gives one to a single one of those who come with it at once, and keeps none that is over", () =>
     Effect.gen(function* () {
-      const [store, sql] = [yield* SignInStore, yield* SqlClient.SqlClient];
+      const [store, sql] = [yield* makeSignInQueries(), yield* SqlClient.SqlClient];
       const [old, one] = [signInTo(null), signInTo(null)];
       yield* store.add(old);
       yield* TestClock.adjust("61 minutes");
@@ -51,7 +51,7 @@ layer(Stores)("the table of started sign-ins", (it) => {
 
   it.effect("lose what was started for a server that is removed", () =>
     Effect.gen(function* () {
-      const [store, ground, sql] = [yield* SignInStore, yield* SignInGround, yield* SqlClient.SqlClient];
+      const [store, ground, sql] = [yield* makeSignInQueries(), yield* SignInGround, yield* SqlClient.SqlClient];
       const name = yield* ground.server;
       const one = signInTo(name);
       yield* store.add(one);

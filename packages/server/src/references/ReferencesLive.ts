@@ -17,10 +17,10 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { linkingText } from "../history/told.ts";
 import type { Telling } from "../history/told.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { makeSearched, shownAt } from "./finding.ts";
 import { quotesIn } from "./quotes.ts";
 import { References } from "./References.ts";
-import { RepeatingTools } from "./RepeatingTools.ts";
 import { CITED, textsOf } from "./texts.ts";
 import type { ItemText } from "./texts.ts";
 
@@ -55,13 +55,14 @@ const referenceTo = (
   threadId: Thread.ThreadId,
   { createdAt, position }: Thread.Item,
   text: ItemText,
-  range: TextRange,
+  { start, end }: TextRange,
 ): Reference => ({
   threadId,
   position,
   path: text.path,
-  ...range,
-  words: shownAt(text, range)?.words ?? "",
+  start,
+  end,
+  words: shownAt(text, { start, end })?.words ?? "",
   who: text.who,
   at: text.cited?.at ?? createdAt,
 });
@@ -93,9 +94,6 @@ function wayTo(
   ];
 }
 
-/** Spaces and what Markdown writes before the first word. */
-const BEFORE = /^[\s#>*_~`-]*$/;
-
 const lookFor = (
   threadId: Thread.ThreadId,
   quotes: ReadonlyArray<string>,
@@ -105,7 +103,7 @@ const lookFor = (
   for (const quote of quotes) {
     for (const { item, text, search } of candidates) {
       const [range] = search(quote, { wholeWords: true });
-      if (range !== undefined && (!isBeginning || BEFORE.test(text.text.slice(0, range.start)))) {
+      if (range !== undefined && (!isBeginning || range.atStart)) {
         return referenceTo(threadId, item, text, range);
       }
     }
@@ -116,17 +114,16 @@ const lookFor = (
 export const makeReferences = Effect.fn("makeReferences")(function* () {
   const history = yield* History;
   const threads = yield* ThreadStore;
-  const repeating = yield* RepeatingTools;
+  const repeating = (yield* PluginRegistry).repeating;
   /** Notes, for one, tell an agent of reasons from other threads. */
   const isRepeated = ({ content }: Thread.Item) => content._tag === "ToolResult" && repeating.has(content.name);
 
   const lookBefore = Effect.fnUntraced(function* (
     threadId: Thread.ThreadId,
-    reason: string,
+    quotes: ReadonlyArray<string>,
     before: number,
     isBeginning = false,
   ) {
-    const quotes = quotesIn(reason);
     const messages = yield* history.itemsBefore(threadId, before, { kinds: ["User"], most: Number.MAX_SAFE_INTEGER });
     const byPerson = messages.filter(({ content }) => content._tag === "User" && writerOf(content) === "person");
     const inMessages =
@@ -170,7 +167,7 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
     );
     const [text] = texts;
     const shown = text === undefined ? undefined : shownAt(text, { start, end });
-    const thread = yield* ask(threads.get(threadId));
+    const thread = yield* ask(threads.meta(threadId));
     if (text === undefined || shown === undefined || thread === undefined) {
       return yield* new NotFound({ entity: "Content", id: `${threadId}/${position}${path}` });
     }
@@ -229,7 +226,7 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
       if (position === undefined) {
         return undefined;
       }
-      const reference = yield* lookBefore(threadId, reason, position);
+      const reference = yield* lookBefore(threadId, quotesIn(reason), position);
       if (reference !== undefined) {
         return { reference, isQuoted: true };
       }
@@ -246,7 +243,14 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
           };
     }),
     quotedIn: Effect.fn("References.quotedIn")(function* (threadId, reason, { isBeginning } = { isBeginning: false }) {
-      const reference = yield* lookBefore(threadId, reason, Number.MAX_SAFE_INTEGER, isBeginning);
+      // An explicit quotation can be a single word or emoji, too short to infer from a reason.
+      const quotes = quotesIn(reason);
+      const reference = yield* lookBefore(
+        threadId,
+        quotes.length === 0 ? [reason] : quotes,
+        Number.MAX_SAFE_INTEGER,
+        isBeginning,
+      );
       return reference === undefined ? undefined : { reference, isQuoted: true };
     }),
   });

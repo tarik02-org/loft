@@ -142,6 +142,13 @@ layer(LoftTest({ plugins: [...installedPlugins.filter(({ id }) => id !== "pi"), 
       yield* zoneSays(elsewhere.id, ofCredential("loft/*", "never"));
       yield* saveZone(elsewhere.id, { name: "elsewhere", settings: { instructions: `Never use \`${token}\`.` } });
       yield* saveSettings({ instructions: `For the tracker there is \`${token}\`.` });
+      yield* catalog.createPreset({
+        name: "On call",
+        mode: "default",
+        priority: 1,
+        settings: { instructions: `Use ${token}.` },
+        holds: [{ _tag: "Everywhere" }],
+      });
       yield* catalog.createPolicy({
         name: "house",
         lines: [ofCredential(key, "allow"), ofCredential(token, "never"), ofOwn("credentials.use", "ask")],
@@ -187,6 +194,7 @@ layer(LoftTest({ plugins: [...installedPlugins.filter(({ id }) => id !== "pi"), 
         ["Atlassian account", "atlassian/octocat", true],
         ["Automation", "Names it", false],
         ["Instructions", "General", false],
+        ["Instructions", "On call", false],
         ["Policy", `house: Never: ${token.slice("loft/".length)}`, false],
       ]);
       // Each says where it is.
@@ -197,6 +205,7 @@ layer(LoftTest({ plugins: [...installedPlugins.filter(({ id }) => id !== "pi"), 
         "coding",
         "automations",
         "general",
+        "presets",
         "permissions",
       ]);
       expect(seen.token.users.flatMap(({ kind, place: { row } }) => (row === null ? [kind] : []))).toEqual([
@@ -280,7 +289,7 @@ layer(LoftTest({ plugins: [...installedPlugins.filter(({ id }) => id !== "pi"), 
     Effect.gen(function* () {
       const { id, name, secret } = yield* Effect.gen(function* () {
         const { name: gateway, model } = yield* makeGateway;
-        const started = yield* (yield* Threads).start({
+        const started = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           model,
           effort: null,

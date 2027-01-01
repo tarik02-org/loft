@@ -1,6 +1,7 @@
 import type { ExecutionEnv, FileInfo } from "@earendil-works/pi-durable/env";
 import type { FileEntry } from "@loft/domain/FilePlace";
 import * as ByteSource from "@loft/utils/ByteSource";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -40,9 +41,17 @@ const MOST_LINKS = 200;
 /** Folders of what others wrote, which is found only by who names them. */
 const DEFERRED = ["node_modules", ".cache", ".npm", ".cargo", ".rustup", ".local", ".venv", "*.app"];
 
+// SetAccessControl writes only sections marked as changed. Copy the DACL, not the owner or group.
+const COPY_ACCESS = [
+  "$ErrorActionPreference = 'Stop'",
+  "$acl = [IO.File]::GetAccessControl($env:LOFT_TARGET, 'Access')",
+  "$acl.SetSecurityDescriptorBinaryForm($acl.GetSecurityDescriptorBinaryForm(), 'Access')",
+  "[IO.File]::SetAccessControl($env:LOFT_BESIDE, $acl)",
+].join("; ");
+
 export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* () {
-  const { ask, files } = yield* EnvironmentConnections;
-  const { printedBy } = yield* EnvironmentPrograms;
+  const { opened: openedAt, files } = yield* EnvironmentConnections;
+  const { printedBy, print } = yield* EnvironmentPrograms;
   const random = yield* SecureRandom.SecureRandom;
 
   return EnvironmentFiles.of({
@@ -92,28 +101,48 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
       }
       const asked = yield* onFiles((context) => env.absolutePath(path, context));
       // What is written to a link goes to the file that it leads to.
-      const target = yield* onFiles((context) => env.canonicalPath(asked, context)).pipe(
+      const existing = yield* onFiles((context) => env.canonicalPath(asked, context)).pipe(
         Effect.catchTag(
           "FileFailed",
           Effect.fnUntraced(function* (failure) {
             const there = yield* Effect.orDie(fromPi("files", (context) => env.fileInfo(asked, context)));
             // Nothing is there yet. A link that leads nowhere is something, and is not to be replaced.
-            return !there.ok && there.error.code === "not_found" ? asked : yield* failure;
+            return !there.ok && there.error.code === "not_found" ? undefined : yield* failure;
           }),
         ),
       );
+      const target = existing ?? asked;
       const beside = `${target}.loft-${yield* random.uuidV4()}`;
       yield* Effect.gen(function* () {
         yield* onFiles((context) => env.writeFile(beside, new Uint8Array(), context));
-        // While it is empty, as what comes may be private. macOS has the second `stat`, and Windows none of this.
-        yield* printedBy(environment, [
-          "sh",
-          "-c",
-          '[ ! -e "$1" ] || chmod "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" "$2"',
-          "sh",
-          target,
-          beside,
-        ]);
+
+        const { os } = yield* openedAt(environment);
+        if (os !== "windows") {
+          // While it is empty, as what comes may be private. macOS has the second `stat`.
+          yield* printedBy(environment, [
+            "sh",
+            "-c",
+            '[ ! -e "$1" ] || chmod "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" "$2"',
+            "sh",
+            target,
+            beside,
+          ]);
+        } else if (existing !== undefined) {
+          const { exitCode, error } = yield* print(
+            environment,
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", COPY_ACCESS],
+            {
+              cwd: "~",
+              env: { LOFT_TARGET: target, LOFT_BESIDE: beside },
+              timeout: Duration.seconds(30),
+              maxSize: 1000,
+            },
+          );
+          if (exitCode !== 0) {
+            return yield* new FileFailed({ message: `Couldn't copy permissions from ${target}: ${error.trim()}` });
+          }
+        }
+
         yield* Stream.runForEach(ByteSource.inParts(ByteSource.content(file), PIECE), (bytes) =>
           onFiles((context) => env.appendFile(beside, bytes, context)),
         );
@@ -148,7 +177,12 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
           return yield* new FileFailed({ message: `${path} has more than ${most} files` });
         }
       }
-      const programs = yield* printedBy(environment, ["find", top, "-type", "f", "-perm", "-100", "-print0"]);
+
+      const { os } = yield* openedAt(environment);
+      const programs =
+        os === "windows"
+          ? undefined
+          : yield* printedBy(environment, ["find", top, "-type", "f", "-perm", "-100", "-print0"]);
       const executable = new Set(programs?.split("\0"));
       return {
         isFolder,
@@ -206,7 +240,7 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
         );
     }),
     makeExecutable: Effect.fn("EnvironmentFiles.makeExecutable")(function* (environment, paths) {
-      const { os } = yield* ask(environment, (connection) => connection.info());
+      const { os } = yield* openedAt(environment);
       if (os === "windows" || paths.length === 0) {
         return;
       }

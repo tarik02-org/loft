@@ -1,3 +1,4 @@
+import { useShownZone } from "@loft/client/finding/shownZone";
 import { ArrangedRows, DEFAULT_ROWS, rowsAsArranged, rowsBehind } from "@loft/client/finding/sidebarRows";
 import type { PlacedRow } from "@loft/client/finding/sidebarRows";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
@@ -9,8 +10,11 @@ import { Pages } from "@loft/plugin/web/Pages";
 import { TabKinds } from "@loft/plugin/web/Tab";
 import type { Icon, WaitingCount } from "@loft/plugin/web/Tab";
 import * as UrlPath from "@loft/utils/UrlPath";
-import { BoxesIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import { BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import type { ComponentType } from "react";
 
+import { EnvironmentMark, SandboxMark } from "#/components/frame/PageIndicators.tsx";
+import { ConnectionsMark } from "#/components/connections/ConnectionsCount.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { pageOf, pathOf } from "#/components/plugins/tabPages.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
@@ -25,7 +29,10 @@ const pageOfTab = (address: Parameters<typeof pageOf>[0]) => {
   return { ...page, search: { ...toSettings(undefined), ...page.search } };
 };
 type PageLink =
-  | { readonly to: "/projects" | "/environments" | "/sandboxes"; readonly search: ReturnType<typeof toSettings> }
+  | {
+      readonly to: "/projects" | "/environments" | "/connections" | "/sandboxes";
+      readonly search: ReturnType<typeof toSettings>;
+    }
   | ReturnType<typeof pageOfPlugin>
   | ReturnType<typeof pageOfTab>;
 
@@ -35,6 +42,8 @@ interface Known extends PlacedRow {
   /** Whose it is; none of the app itself. */
   readonly plugin?: PluginId;
   readonly Count?: WaitingCount | undefined;
+  readonly Mark?: ComponentType | undefined;
+  readonly approvalsFor?: string | undefined;
 }
 export interface PageRow extends Known {
   readonly _tag: "Page";
@@ -52,7 +61,7 @@ export interface RowToCome extends PlacedRow {
   readonly _tag: "ToCome";
 }
 
-const OWN: ReadonlyArray<AppRow> = [
+const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
   {
     _tag: "Page",
     id: "/projects",
@@ -67,6 +76,7 @@ const OWN: ReadonlyArray<AppRow> = [
     _tag: "Page",
     id: "/environments",
     title: "Environments",
+    Mark: EnvironmentMark,
     icon: ServerIcon,
     order: 400,
     place: "shown",
@@ -75,8 +85,20 @@ const OWN: ReadonlyArray<AppRow> = [
   },
   {
     _tag: "Page",
+    id: "/connections",
+    title: "Connections",
+    icon: CableIcon,
+    order: 425,
+    place: "shown",
+    isTab: false,
+    Mark: ConnectionsMark,
+    link: { to: "/connections", search: toSettings(undefined, undefined, zoneId) },
+  },
+  {
+    _tag: "Page",
     id: "/sandboxes",
     title: "Sandboxes",
+    Mark: SandboxMark,
     icon: BoxesIcon,
     order: 450,
     place: "more",
@@ -111,8 +133,8 @@ const defaultOf = (id: string): Default => DEFAULTS.get(id) ?? OTHERS;
 const pathOfPage = (plugin: PluginId): string => UrlPath.make`/pages/${plugin}`;
 
 /** All that there are, each where it is by default. */
-export const appRows = (contributed: ReadonlyArray<Contributed>): ReadonlyArray<AppRow> => [
-  ...OWN,
+export const appRows = (contributed: ReadonlyArray<Contributed>, zoneId?: string): ReadonlyArray<AppRow> => [
+  ...ownRows(zoneId),
   ...addedTo(contributed, TabKinds).flatMap(({ plugin, thing: { bar } }): ReadonlyArray<AppRow> => {
     if (bar === undefined) {
       return [];
@@ -121,10 +143,23 @@ export const appRows = (contributed: ReadonlyArray<Contributed>): ReadonlyArray<
     const id = pathOf(address);
     return [{ _tag: "Page", id, title, icon, plugin, Count, isTab: true, link: pageOfTab(address), ...defaultOf(id) }];
   }),
-  ...addedAt(contributed, Pages, "app").map(({ plugin, thing: { title, icon, Count } }): AppRow => {
+  ...addedAt(contributed, Pages, "app").map(({ plugin, thing: { title, icon, Count, Mark, approvalsFor } }): AppRow => {
     const id = pathOfPage(plugin);
     const { order, place } = defaultOf(id);
-    return { _tag: "Page", id, title, icon, plugin, Count, isTab: false, link: pageOfPlugin(plugin), order, place };
+    return {
+      _tag: "Page",
+      id,
+      title,
+      icon,
+      plugin,
+      Count,
+      Mark,
+      approvalsFor,
+      isTab: false,
+      link: pageOfPlugin(plugin),
+      order,
+      place,
+    };
   }),
 ];
 
@@ -160,7 +195,7 @@ export function useAppRows() {
   const { contributed, infos } = usePlugins();
   const areHere = useArePluginsHere();
   const [arrangement, arrange] = usePreference("sidebar/rows", ArrangedRows, DEFAULT_ROWS);
-  const rows = appRows(contributed);
+  const rows = appRows(contributed, useShownZone()?.id);
   const all: ReadonlyArray<AppRow | RowToCome> = areHere ? rows : [...rows, ...rowsToCome(rows, arrangement, infos)];
   return {
     rows,

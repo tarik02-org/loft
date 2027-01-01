@@ -2,7 +2,7 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@lo
 import { ChevronsUpDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ModelOption } from "@loft/client/choosing/modelOptions";
+import type { MarkedOption } from "#/components/models/catalog.tsx";
 
 /** One line for each thing that is chosen for something: what it is, and what it is now. */
 export const OPTION =
@@ -15,11 +15,7 @@ export const OptionValue = ({ children }: { readonly children: ReactNode }) => (
   </>
 );
 
-interface OptionRowProps<Id extends string> extends ModelOption<Id> {
-  /** Before what it is now. */
-  readonly mark?: ReactNode;
-  /** Before each that it could be. */
-  readonly markOf?: (id: Id) => ReactNode;
+interface OptionRowProps<Id extends string> extends MarkedOption<Id> {
   readonly isOpenAtFirst?: boolean;
 }
 
@@ -28,6 +24,7 @@ export const OptionRow = <Id extends string>({
   now,
   mark: ofNow,
   markOf,
+  noteTitle,
   value,
   options,
   usual,
@@ -45,6 +42,7 @@ export const OptionRow = <Id extends string>({
         </OptionValue>
       </MenuTrigger>
       <MenuPopup align="end" className="min-w-52">
+        {noteTitle !== undefined && <p className="px-2 pt-1 text-end text-xs text-muted-foreground">{noteTitle}</p>}
         <MenuRadioGroup value={value ?? ""} onValueChange={(id: Id) => onChoose(id)}>
           {options.map(({ id, name, note }) => (
             <MenuRadioItem key={id} value={id} closeOnClick className="min-h-10">

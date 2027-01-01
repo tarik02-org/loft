@@ -1,6 +1,6 @@
 import type { ProjectId } from "@loft/domain/Project";
 
-import type { Branch, Sections } from "#/projects/threadList.ts";
+import type { Outline } from "#/projects/sidebarTree.ts";
 
 // By what the rows of a list of projects are known, wherever in it they go, and what each of them is in.
 
@@ -11,7 +11,7 @@ export const SETTLED = "settled";
 export const SNOOZED = "snoozed";
 
 function homesAmong(
-  branches: ReadonlyArray<Branch>,
+  branches: Outline["active"],
   name: string,
   around: ReadonlyArray<string>,
 ): ReadonlyArray<string> | undefined {
@@ -31,7 +31,7 @@ function homesAmong(
 
 /** What a row is in that may be folded, from the inside out; nothing for one that is not of these. */
 export const homesIn =
-  ({ pinned, active, snoozed, settled }: Sections) =>
+  ({ pinned, active, snoozed, settled }: Outline) =>
   (name: string): ReadonlyArray<string> | undefined =>
     homesAmong([...pinned, ...active], name, []) ??
     homesAmong(snoozed, name, [SNOOZED]) ??

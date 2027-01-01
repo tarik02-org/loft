@@ -85,6 +85,10 @@ export class ThreadRpcs extends RpcGroup.make(
   }),
   /** What that would mean, and why it cannot be. Nothing is done. */
   Rpc.make("previewProject", { payload: one, success: SplitPreview, error: NotFound }),
+  Rpc.make("decideFailover", {
+    payload: { id: ThreadId, pendingId: Schema.String, decision: Schema.Literals(["switch", "wait", "stop"]) },
+    error: Schema.Union([NotFound, Rejected]),
+  }),
   Rpc.make("stop", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   /** What a card shows of one that somebody only looks at. */
   Rpc.make("card", { payload: one, success: ThreadCard, error: NotFound }),
@@ -104,6 +108,7 @@ export class ThreadRpcs extends RpcGroup.make(
   Rpc.make("goOn", { payload: { ...made, ...one }, error: Schema.Union([NotFound, Rejected]) }),
   /** Wakes the agent at once for the events and messages that wait, as they came more often than the settings allow. */
   Rpc.make("wakeNow", { payload: one, error: NotFound }),
+  Rpc.make("retryNow", { payload: { ...one, id: Schema.String }, error: NotFound }),
   /** Has the agent do so by itself, once, when the limit is reset that its last run ended at; or not any more. */
   Rpc.make("resumeAtReset", {
     payload: { ...one, isOn: Schema.Boolean },

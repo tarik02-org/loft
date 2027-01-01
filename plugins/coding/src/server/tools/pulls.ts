@@ -4,8 +4,9 @@ import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
+import { Checked, PullState, MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
 import type { ItemRef, PullItem } from "../../contract/Forge.ts";
+import { PullEvent } from "../news.ts";
 import { refused } from "../usable.ts";
 import { LogPart, diffOf, logOf, wantedOf } from "./answer.ts";
 import { Commented, PullListed, PullOpened, PullRead, PullUpdated, Watched } from "./answers.ts";
@@ -13,6 +14,7 @@ import { BY, Changes, Given, GivenReviewers, Reviewers, makeChanging } from "./c
 import { As, State, Text, Words, makeKit, tool } from "./kit.ts";
 import { LineSaid, placeOf } from "./reviewing.ts";
 import { Files, SHOWING } from "./picturing.ts";
+import { makeLinkTools } from "./links.ts";
 import { makeTelling } from "./telling.ts";
 
 const Pull = {
@@ -61,7 +63,7 @@ export const pullTools = Tools.addMade(
     return {
       set: "pulls",
       areUseful: areUseful("code"),
-      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. After you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
+      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. In a script, \`await tools.wait_for_pull({ pull })\` waits for checks instead of waking you. Otherwise after you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
       tools: [
         tool({
           name: "list",
@@ -283,17 +285,25 @@ export const pullTools = Tools.addMade(
           category: "dangerous",
           description:
             "Merges a pull request, and with one of a stack all open ones below it. Without `method`, in the first way that its repository allows. You are not woken for it.",
-          input: Schema.Struct({ ...Pull, method: Schema.optionalKey(MergeMethod) }),
+          input: Schema.Struct({
+            ...Pull,
+            method: Schema.optionalKey(MergeMethod),
+            commit: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Merge only this commit" })),
+          }),
           output: Schema.String,
           shows: Effect.fnUntraced(function* ({ pull, account }) {
             const { threadId } = yield* Caller;
             const read = yield* using(meant.item(pull, "pull", account), (ref) => reading.pull(ref, threadId));
             return { about: `${read.title} (${read.head} → ${read.base})`, doubt: mergesToo(read, yield* naming) };
           }),
-          run: Effect.fnUntraced(function* ({ pull, account, method }) {
+          run: Effect.fnUntraced(function* ({ pull, account, method, commit }) {
             const { threadId } = yield* Caller;
             const outcome = yield* using(meant.item(pull, "pull", account), (ref) =>
-              links.merge(ref, method === undefined ? {} : { method }, threadId),
+              links.merge(
+                ref,
+                { ...(method === undefined ? {} : { method }), ...(commit === undefined ? {} : { commit }) },
+                threadId,
+              ),
             );
             return outcome === "merged"
               ? "Merged"
@@ -337,19 +347,19 @@ export const pullTools = Tools.addMade(
               return written;
             }
             // Threads hear nothing of it, so nothing has to be noted.
-            return yield* using(meant.item(pull, "pull", account), (ref) =>
+            const resolved = using(meant.item(pull, "pull", account), (ref) =>
               accounts.askCode(
                 ref.accountId,
                 (code, host) => code.resolve({ ...host, ...ref }, { discussion, isResolved }),
                 threadId,
               ),
-            ).pipe(
-              Effect.as(written),
-              // The answer stands there by now, and must not be written again.
-              Effect.catchIf(
-                () => text !== undefined,
-                ({ detail }) => Effect.succeed({ ...written, refused: [`isResolved: ${detail}`] }),
-              ),
+            ).pipe(Effect.as(written));
+            if (text === undefined) {
+              return yield* resolved;
+            }
+            // The answer stands there by now, and must not be written again.
+            return yield* Effect.catchTag(resolved, "ForgeProblem", (error) =>
+              Effect.succeed({ ...written, refused: [`isResolved: ${error.detail}`] }),
             );
           }),
         }),
@@ -411,30 +421,56 @@ export const pullTools = Tools.addMade(
             const names = yield* using(meant.item(pull, "pull", account), (ref) =>
               links.rerun(ref, check, { threadId }),
             ).pipe(
-              Effect.catchIf(
-                ({ reason }) => reason === "Early",
-                ({ detail }) => refused(`${detail} End your turn with \`pulls__watch\`: it wakes you then.`),
+              Effect.catchReason("ForgeProblem", "Early", (_, error) =>
+                refused(`${error.detail} End your turn with \`pulls__watch\`: it wakes you then.`),
               ),
             );
             return `Runs again: ${names.join(", ")}`;
           }),
         }),
         tool({
+          name: "wait_for_pull",
+          knownAs: "wait_for_pull",
+          rareFor: "waiting for checks in a script",
+          category: "read",
+          description:
+            "Only in a script: waits until the checks pass or fail, or the pull request closes or merges. Answers at once if so already. Does not replace or stop a separate watch. Give its commit to `pulls__merge` to merge only that revision.",
+          input: Schema.Struct(Pull),
+          output: Schema.Struct({ state: PullState, checked: Schema.NullOr(Checked), commit: Schema.String }),
+          run: Effect.fnUntraced(function* ({ pull, account }, { inScript }) {
+            if (!inScript) {
+              return yield* refused("Use `wait_for_pull` in a script, or `pulls__watch` and end your turn.");
+            }
+            const { threadId } = yield* Caller;
+            return yield* using(meant.item(pull, "pull", account), (ref) =>
+              Effect.catchTag(links.waitForPull(threadId, ref), "NotFound", Effect.die),
+            );
+          }),
+        }),
+        ...(yield* makeLinkTools("pull")),
+        tool({
           name: "watch",
           category: "read",
           description:
-            "Wakes you when the checks of a pull request end, somebody comments or reviews, it conflicts, or it is merged or closed. Answers how it is now. End your turn then: it goes on until it is merged or closed. Watch it again to change the note.",
+            'Wakes you when the checks of a pull request end, somebody comments or reviews, it conflicts, or it is merged or closed. Answers how it is now. End your turn then: it goes on until it is merged or closed. Use `on: ["merged", "closed"]` to wake only then. Other updates come as news on your next turn. Watch again to replace the note and filter; omit `on` for all events.',
           input: Schema.Struct({
             ...Pull,
+            on: Schema.optionalKey(Schema.NonEmptyArray(PullEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
+            passive: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description:
+                  "Set true only for notifications after your work is done. Otherwise this watch holds up finish. Watch again to change it without stopping wakeups.",
+              }),
+            ),
           }),
           output: Watched,
-          run: ({ pull, account, note }) => watch("pull", { name: pull, account, note }),
+          run: ({ pull, account, note, on, passive }) => watch("pull", { name: pull, account, note, on, passive }),
         }),
         tool({
           name: "stop_watching",
           category: "read",
-          description: "Ends what `pulls__watch` began.",
+          description: "Stops the watch but keeps the pull request linked to this thread.",
           input: Schema.Struct({ pull: Pull.pull }),
           output: Schema.String,
           run: ({ pull }) => stopWatching("pull", pull),

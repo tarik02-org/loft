@@ -1,4 +1,5 @@
 import { ask } from "@loft/database/Store";
+import { Rejected } from "@loft/domain/error";
 import { mentionHref, mentionsIn, parseMentionHref } from "@loft/domain/Mention";
 import type { MentionKind } from "@loft/domain/Mention";
 import { ProjectId } from "@loft/domain/Project";
@@ -7,7 +8,7 @@ import type { Ask } from "@loft/domain/Request";
 import { LOFT } from "@loft/domain/Subscription";
 import type { EventSource, NewSubscription } from "@loft/domain/Subscription";
 import { ThreadId } from "@loft/domain/Thread";
-import type { Thread } from "@loft/domain/Thread";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import type { McpEvent } from "@loft/mcp/McpEvents";
 import * as Iso from "@loft/utils/Iso";
 import * as Clock from "effect/Clock";
@@ -17,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
+import { History } from "../history/History.ts";
 import type { Mark } from "../history/Mark.ts";
 import { limitingIn, restored } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
@@ -31,6 +33,8 @@ import type { Kept } from "./SubscriptionStore.ts";
 export const ENDED = "thread.ended";
 export const FAILED = "thread.failed";
 export const ASKS = "thread.asks";
+
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 const About = Schema.Struct({
   thread: Schema.optionalKey(Schema.String),
@@ -104,7 +108,7 @@ interface Happened {
   readonly name: string;
   /** The same if it is told twice. */
   readonly id: string;
-  readonly thread: Thread;
+  readonly thread: ThreadMeta;
   /** Asked only if somebody is to hear of it. */
   readonly data: Effect.Effect<Record<string, string>>;
   /** The same where a program outside had it subscribe, if that is not to know all of it. */
@@ -127,7 +131,7 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
     { projectId, ceiling: mark }: Pick<Kept, "projectId" | "ceiling">,
     input: NewSubscription["arguments"],
   ) {
-    const about = yield* decodeAbout(input).pipe(Effect.mapError(({ message }) => message));
+    const about = yield* decodeAbout(input).pipe(Effect.catchTag("SchemaError", ({ message }) => invalid(message)));
     const ceiling = yield* ceilings.under(mark);
     const reached = ceiling === undefined ? undefined : new Set((yield* ceiling.projects).map(({ id }) => id));
     const readableHere = readableFrom(projects, projectId);
@@ -137,15 +141,15 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
     if (link !== undefined) {
       const id = linkedIn("thread", link);
       const thread =
-        id === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(threads.get(ThreadId.make(id))));
+        id === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(ThreadId.make(id))));
       return thread === undefined || (yield* readable(thread.projectId)) === undefined
-        ? yield* Effect.fail("There is no such thread, or it is in a zone that this one cannot reach")
+        ? yield* invalid("There is no such thread, or it is in a zone that this one cannot reach")
         : { threadId: thread.id };
     }
     const id = place === undefined ? projectId : linkedIn("project", place);
     const project = id === undefined ? undefined : yield* readable(ProjectId.make(id));
     return project === undefined
-      ? yield* Effect.fail("There is no such project, or it is in a zone that this thread cannot reach")
+      ? yield* invalid("There is no such project, or it is in a zone that this thread cannot reach")
       : { projectId: project.id, inside };
   });
 
@@ -170,6 +174,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
   const requests = yield* Requests;
   const store = yield* SubscriptionStore;
   const threads = yield* Threads;
+  const history = yield* History;
 
   const wanted = (name: string) =>
     Effect.map(ask(store.kept({ server: LOFT, state: "active" })), (all) => all.filter(({ event }) => event === name));
@@ -233,12 +238,12 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
   });
 
   return {
-    ended: Effect.fn("OwnEvents.ended")(function* (thread: Thread, hasFailed: boolean) {
+    ended: Effect.fn("OwnEvents.ended")(function* (thread: ThreadMeta, hasFailed: boolean) {
       const names = hasFailed ? [ENDED, FAILED] : [ENDED];
       if ((yield* Effect.forEach(names, wanted)).every((all) => all.length === 0)) {
         return;
       }
-      const items = yield* threads.itemsAfter(thread.id, 0);
+      const items = yield* history.itemsAfter(thread.id, 0);
       const { state, text } = lastWordOf(items, hasFailed);
       const data = Effect.succeed({ state, text });
       const id = `${thread.id}:${items.at(-1)?.position ?? 0}`;
@@ -251,7 +256,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
       }
       // One that its agent does not wait for holds up nobody.
       for (const { id, threadId, ask: asked, createdAt } of (yield* requests.open).filter(isAwaited)) {
-        const thread = Option.getOrUndefined(yield* Effect.option(threads.get(threadId)));
+        const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(threadId)));
         if (thread !== undefined) {
           const data = Effect.succeed({ asks: wordsOf(asked) });
           const dataForOutside = { asks: wordsForOutside(asked) };

@@ -26,6 +26,17 @@ export class TerminalRpcs extends RpcGroup.make(
     success: Terminal,
     error: Schema.Union([NotFound, FolderProblem, NoShell, EnvironmentUnavailable]),
   }),
+  /** Opens or resumes a shell in an environment with no project, waking it if asleep. */
+  Rpc.make("openAlone", {
+    payload: { environmentId: EnvironmentId },
+    success: TerminalId,
+    error: Schema.Union([NotFound, NoShell, EnvironmentUnavailable]),
+  }),
+  /** Ends the shell opened alone in an environment, and forgets what was printed there. */
+  Rpc.make("closeAlone", {
+    payload: { environmentId: EnvironmentId },
+    error: EnvironmentUnavailable,
+  }),
   /** Kills its program; one a person opened is forgotten too. */
   Rpc.make("close", {
     payload: { terminalId: TerminalId },

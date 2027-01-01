@@ -67,7 +67,7 @@ let said: OwnModel = {};
 const app = await openApp(["Tidewatch"], (server) => {
   server.answer("zones.list", () => [WORK]);
   server.answer("zones.update", ({ name = WORK.name }) => ({ ...WORK, name }));
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("providers.list", () => [gateway(said)]);
   server.answer("providers.saveModels", ({ models }) => {
     said = models[0]?.own ?? said;

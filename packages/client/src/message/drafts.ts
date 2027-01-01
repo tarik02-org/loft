@@ -89,6 +89,8 @@ const linesIn = ({ document }: MessageDraft): ReadonlyArray<Schema.Json> => {
   return Array.isArray(content) ? content : [];
 };
 
+export const EDITING = "editing";
+
 /** By what a thread has the message that is being written to it. */
 export const draftIn = (threadId: ThreadId): string => `thread ${threadId}`;
 

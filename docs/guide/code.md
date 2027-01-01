@@ -2,9 +2,13 @@
 
 Loft shows changes, pull requests and issues beside the thread that works on them. Agents can handle them from the first commit to the merge.
 
+In an issue or pull request, choose **… → New thread** to start with it in the message. **Send to thread…** lets you find an open thread in a zone that has the account. Loft adds the mention after what you've written and waits for you to send it.
+
 ## Connect an account
 
-Add GitHub, GitLab or Atlassian in **Settings → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
+Add GitHub, GitLab or Atlassian in **Connections → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
+
+Open a GitHub.com account to see **PR updates**. Loft polls watched pull requests even when GitHub Event Streams are connected. If GitHub hasn't enabled the preview for your account, **Retry now** lets you try again as soon as you get access.
 
 The account belongs to [zones](projects.md#zones), so your work account isn't used for private projects. Agents work with it, but don't see its token.
 
@@ -39,6 +43,7 @@ What you'd open the host for, you can do right there:
 - **Close**, reopen, and edit the title and description, from the menu or the list of commands. If somebody else has changed the text meanwhile, you see both and choose.
 - **Reviewers, assignees, labels** and the branch it goes into change where they are shown.
 - **Failed checks** run again, one by one or all at once. Workflows of a fork that wait for you can be let run.
+- **Log** shows a check’s output. Press a step to fold it, **Time** to show or hide local times, or **Expand log** for a larger view.
 - **Update the branch** from the one it goes into, by a merge or a rebase, in the menu. A rebase replaces the commits that are there.
 - **Merge when ready**, in the menu while something is in the way, has the host merge it as soon as nothing is. The repository has to allow it.
 - **Delete branch** after the merge, and **Restore branch** brings it back. **Open a pull request to revert it** is in the menu.
@@ -46,6 +51,8 @@ What you'd open the host for, you can do right there:
 - **Paste a picture** into a description or a comment, and it goes to the host. Paste a link over words, and they lead there.
 
 What can be taken back has **Undo** in the note. Loft merges, closes and reviews only the commit you've seen. If there is a newer one, you're told. You see only what the host has and your account may do.
+
+In **Code**, open **All changes** to see one push, or **Compare two pushes** to see what changed between them. **Since I last looked** starts at the last version you opened. Go back to **All changes** to review lines or mark files as seen.
 
 ### Review
 
@@ -57,17 +64,19 @@ Write a comment at a line of the code, and choose:
 
 **Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent.
 
-Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, Loft tells you above the code, and shows them when you want to.
+Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 
 GitHub doesn't let you approve your own pull request, and GitLab has no request for changes from outside, and updates a branch only by a rebase. Reactions and files marked as seen are for GitHub.
 
-**Wake the thread on updates**, in the menu of the pull request in Glance, lets the agent continue by itself: when checks fail or pass, on comments and reviews, and on conflicts. Agents can also turn this on themselves. While the thread or its project is settled, Loft doesn't ask. Once it's back, the agent hears how things are now.
+**Wake the thread on updates**, in the menu of the pull request in Glance, lets the agent continue by itself: when checks fail or pass, on comments and reviews, and on conflicts. Agents can also choose which updates wake them. For example, ask an agent to wait until the pull request is merged or closed. It sees the other updates the next time it runs. While the thread or its project is settled, Loft doesn't ask. Once it's back, the agent hears how things are now.
 
-**Pull requests** in the sidebar, and in the bar on your phone, has all open ones you're involved in, on all accounts: those waiting for your review first, then your own, then others. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
+**Pull requests** in the sidebar, and in the bar on your phone, has all open ones you're involved in, on all accounts. **Needs you** shows requests for your review, pull requests with passing checks that can merge, and your own with failed checks or conflicts. **In progress** has drafts, running checks and work in a running thread. The rest are under **Others**. A stack stays together in the first group that matches one of its visible pull requests.
 
-The number in the sidebar is how many wait for your review. While you look at the list, Loft asks your code hosts once a minute, and otherwise every 15 minutes, once for all your windows. If a host doesn't answer, you still see what it said last, and no number.
+Press a heading to fold the group. Its count follows your search and filters. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
 
-**Search** at the top finds by words at once: in titles, numbers, repositories, branches, authors and labels. `/` goes to it, and the arrows go through the rows. **Filter** has all else that is known of them, such as checks, reviews, conflicts, author and label. What you choose is kept. A host may not say all of it in a list: GitHub tells how checks and reviews are only for your own. Loft then says how many it left out.
+The number in the sidebar is how many wait for your review or are yours to merge: not drafts, with checks passed and no obstacle to merging. While you look at the list, Loft asks your code hosts once a minute, and otherwise every 15 minutes, once for all your windows. If a host doesn't answer, you still see what it said last, and no number.
+
+**Search** at the top finds by words at once: in titles, numbers, repositories, branches, authors and labels. `/` goes to it, and the arrows go through the rows. **Filter** has all else that is known of them, such as checks, reviews, conflicts, author and label. What you choose is kept. A host may not say all of it in a list: GitHub lists review decisions only for your own. Loft then says how many it left out.
 
 **Enter** goes on with the same words and filters on the hosts themselves, also for what is closed or merged and what doesn't concern you. You see the 50 that were updated last for each account. Loft asks only when you press it, because GitHub takes 30 searches a minute. What a host can't search by, Loft says beside its results:
 
@@ -86,11 +95,17 @@ Pull requests on GitHub that build on each other are shown as a stack, in their 
 
 Issues of GitHub, GitLab and Jira open in tabs like pull requests. You can edit them, change labels and assignees, and close or reopen them. In Jira you do the last with the status. For Jira, sign in to Atlassian. A thread finds the issue by its key in the name of the branch, such as `ABC-12`.
 
-**Issues** in the sidebar, and in the bar on your phone, has all open ones on all accounts: those assigned to you first, then the others you created. As with pull requests, you can search them, filter them by status, label, priority or assignee, and go on with **Enter** on the hosts. You see only those of the zone that is shown. **New thread** starts one with the issue in the message, in a zone that has the account.
+**Issues** in the sidebar, and in the bar on your phone, has all open ones on all accounts: those assigned to you and those you created. Issues assigned to you or marked for triage come first. **In progress** shows those with a running thread, an open pull request or a tracker status that means work has started. The rest are in **Backlog**. As with pull requests, you can search them, filter them by status, label, priority or assignee, and go on with **Enter** on the hosts. You see only those of the zone that is shown. **New thread** starts one with the issue in the message, in a zone that has the account.
 
 GitHub sometimes doesn't finish a search, and no host lists more than 50 of a kind. The list then says which account may have more. Loft asks for issues only while you look at the list, once a minute.
 
 To have an agent work on one, mention it with `@` in a message or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+
+## Thread links and watches
+
+Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent. A watch usually means the agent needs the news to finish its work. Ask it to keep a passive watch instead if you only want it woken later, for example after a merge.
+
+**Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, ask the agent in that thread to watch it.
 
 ## Pictures from agents
 

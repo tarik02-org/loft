@@ -14,7 +14,7 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 Agents can search your threads, read them and write to them. They can start new threads, and a project of its own for a larger piece of work, for which you are asked first. A new project has environments of its own: those that are On there, and those that the agent hands over. Its agent can create a sandbox or ask you for more. An agent never reaches into another [zone](projects.md#zones).
 
-If a provider runs out of credit, you can ask an agent to switch the affected threads to another [model or profile](models.md) and continue where they failed. You don’t have to open each thread yourself.
+If a provider runs out of credit, you can ask an agent to switch the affected threads to another [model or profile](models.md) and continue where they failed. If a thread is still running, switching models leaves the current turn running by default. Ask to switch immediately to stop the current turn, including its calls and subagents, and resume on the new model.
 
 Up to five threads and projects that one agent started work at the same time. What it starts beyond that is there at once, and waits for its turn: a gray hourglass in the sidebar, and a line above the message field. The oldest begins when one of the others is done.
 
@@ -28,6 +28,8 @@ Up to five threads and projects that one agent started work at the same time. Wh
 
 With your next message, an agent hears what you did meanwhile with what it started: a pull request you merged or closed, a project you settled or deleted. That doesn't wake it. The same goes for pull requests and issues that were mentioned in its thread.
 
+An agent can leave a message without waking another thread or waiting for an answer. The other agent reads it as it works, or the next time it goes to work.
+
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
 ## Time
@@ -35,6 +37,8 @@ A message from another agent says so, with a link to its thread. It doesn't coun
 After more than an hour of quiet, an agent hears with the next message how long it was, and what day and time it is. That also goes for a message of an automation or of another agent. The time is by the clock of Loft's server, with its zone. To leave it out, turn off the plugin **Clock** in **Settings → Plugins**.
 
 ## Waiting
+
+A stronger title means there’s something you haven’t read. An hourglass means the agent still has work to do, even if it just sent you an update. A check means it finished. It may still listen for news.
 
 An agent doesn't have to keep working in order to wait. It can end its turn and be woken by
 

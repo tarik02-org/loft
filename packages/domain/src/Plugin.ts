@@ -4,6 +4,7 @@ import { PluginAction } from "./Access.ts";
 import { Category } from "./Category.ts";
 import { PLUGIN_ID } from "./limits.ts";
 import { PluginSigner } from "./PluginSigner.ts";
+import { ReleaseInfo } from "./Update.ts";
 
 export const PluginId = Schema.String.check(Schema.isPattern(new RegExp(`^${PLUGIN_ID}$`))).pipe(
   Schema.brand("PluginId"),
@@ -71,6 +72,7 @@ export const PluginInfo = Schema.Struct({
       build: Schema.String,
       version: Schema.String,
       changes: Schema.NullOr(Schema.String),
+      release: Schema.optionalKey(ReleaseInfo),
       page: Schema.NullOr(Schema.String),
       signer: Schema.NullOr(PluginSigner),
     }),
@@ -81,8 +83,7 @@ export const PluginInfo = Schema.Struct({
   /** While it is being turned off: what it is still asked to do, which it waits for. */
   stopsAfter: Schema.optionalKey(Schema.Array(Schema.String)),
   /**
-   * Whether settings of a place have a switch for it, as agents have something of it. What it has as equipment has levels
-   * there instead. Only while it runs.
+   * Whether agents can get tools or instructions from it. Equipment still needs to be available separately.
    */
   isByPlace: Schema.Boolean,
   /** The tools that agents have by it. Only while it runs, as all below. */

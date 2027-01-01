@@ -166,6 +166,9 @@
       /* A length, as each line is a block of its own and its letters are smaller: as a number it would be lower. */
       line-height: 1.375em;
     }
+    &:not([data-wrap="true"]) pre {
+      overscroll-behavior-x: contain;
+    }
     /* As wide as its longest line, so that there is room after that one too. */
     &:not([data-wrap="true"]) pre > code {
       display: block;
@@ -199,8 +202,28 @@
   :is(summary, dt) {
     font-weight: 600;
   }
-  summary {
-    cursor: pointer;
+  details {
+    > summary {
+      border-radius: var(--radius);
+      color: var(--muted-foreground);
+      cursor: pointer;
+      outline: none;
+      user-select: none;
+
+      &:hover {
+        color: var(--foreground);
+      }
+      &:focus-visible {
+        box-shadow: 0 0 0 2px var(--ring);
+      }
+    }
+    &[open] > summary {
+      margin-bottom: 0.4rem;
+      color: var(--foreground);
+    }
+    > :last-child {
+      margin-bottom: 0;
+    }
   }
   dd {
     margin-inline-start: 1.25rem;
@@ -296,17 +319,6 @@
 }
 
 @keyframes comes-whole {
-  from {
-    opacity: 0;
-  }
-}
-
-/* What the agent does after a message is mostly known within a moment, and "Thinking" is for when it is not. */
-.thinking-comes {
-  animation: thinking-comes var(--arrive-duration) 1s ease-out backwards;
-}
-
-@keyframes thinking-comes {
   from {
     opacity: 0;
   }

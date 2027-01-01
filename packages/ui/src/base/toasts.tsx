@@ -52,7 +52,7 @@ export const Toasts = () => (
           "stays-over-pages fixed inset-x-0 z-[150] mx-auto grid max-w-[min(40rem,calc(100%-1rem))] justify-items-center",
           // On a phone they are above the bar, or the message field, and above a keyboard.
           "max-md:pointer-events-none max-md:top-(--phone-top,0px) max-md:h-(--phone-height,100%) max-md:w-full max-md:grid-cols-[minmax(0,1fr)] max-md:items-end max-md:px-2 max-md:pb-[calc(var(--safe-bottom,0px)+--spacing(20))]",
-          "md:top-[calc(--spacing(2)+var(--safe-top,0px))] md:w-fit",
+          "md:top-[calc(--spacing(2)+var(--safe-top,0px)+var(--title-bar-height,0px))] md:w-fit",
         )}
       >
         <All />

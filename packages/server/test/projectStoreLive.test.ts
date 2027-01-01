@@ -62,7 +62,7 @@ const Ground = Layer.effect(
         const time = yield* now;
         const made = yield* environment(zoneIds);
         yield* query(sql`
-          INSERT INTO machines (environment_id, spec, project_id, kept, since, last_active_at, created_at) VALUES (${made.id}, '{}', ${projectId}, false, ${time}, ${time}, ${time})
+          INSERT INTO machines (environment_id, spec, from_template, project_id, kept, since, last_active_at, created_at) VALUES (${made.id}, '{}', '{}', ${projectId}, false, ${time}, ${time}, ${time})
         `);
         return made;
       }),

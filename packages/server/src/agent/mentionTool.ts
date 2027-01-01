@@ -1,7 +1,8 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { AttachmentId } from "@loft/domain/Attachment";
 import { ENV, isInstanceRef, kindOf, nameOf, refOf } from "@loft/domain/Equipment";
-import { mentionsIn, parseMentionHref } from "@loft/domain/Mention";
+import { parseMentionLink } from "@loft/domain/Mention";
 import type { MentionKind, PluginTarget } from "@loft/domain/Mention";
 import type { NotFound } from "@loft/domain/error";
 import { TerminalId } from "@loft/domain/Terminal";
@@ -16,13 +17,14 @@ import * as Schema from "effect/Schema";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Equipment } from "../equipment/Equipment.ts";
+import { Plugins } from "../plugins/Plugins.ts";
 import { keepingIn } from "../files/keeping.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Terminals } from "../terminals/Terminals.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { makeReadable } from "../threads/readable.ts";
 import type { Asker } from "../threads/readable.ts";
-import { Threads } from "../threads/Threads.ts";
 import { Projects } from "../projects/Projects.ts";
 import { EnvironmentVitals } from "../vitals/EnvironmentVitals.ts";
 import { endKept } from "./endKept.ts";
@@ -50,12 +52,13 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
 ) {
   const ceilings = yield* Ceilings;
   const readable = yield* makeReadable(projectId);
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const terminals = yield* Terminals;
   const projects = yield* Projects;
   const catalog = yield* Catalog;
   const skills = yield* Skills;
   const equipment = yield* Equipment;
+  const plugins = yield* Plugins;
   const vitals = yield* EnvironmentVitals;
   const keep = yield* keepingIn(projectId);
 
@@ -122,7 +125,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
         const isNamed = (one: { readonly id: ProjectId }) =>
           reached === undefined || one.id === projectId || reached.has(one.id);
         const isTold = ceiling === undefined || isNamed(own);
-        const talks = (isTold ? yield* threads.list : []).filter(
+        const talks = (isTold ? yield* ask(threadStore.list) : []).filter(
           ({ projectId: at, parent }) => at === of && parent === null,
         );
         const inside = (yield* projects.list).filter((one) => one.parentId === of && isNamed(one));
@@ -147,7 +150,8 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
       case "equipment": {
         const found = (yield* equipment.of(projectId, threadId)).find(({ instance }) => instance.ref === id);
         // The person's own words brought it in. What they sent away since is as if it were not there.
-        return found?.standing === "here"
+        return found?.standing === "here" &&
+          (found.plugin === undefined || (yield* plugins.isUsedIn(found.plugin, projectId)))
           ? `# ${id}\n\n${found.instance.kindName}. It is here. \`equip\` it again to read how it is used.`
           : yield* gone;
       }
@@ -175,7 +179,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
     resumable: true,
     readOnly: true,
     run: ({ link }, call) => {
-      const target = parseMentionHref(link.trim()) ?? mentionsIn(link)[0];
+      const target = parseMentionLink(link);
       if (target === undefined) {
         return Effect.fail(Tool.failed(`${link} is no link of Loft`));
       }

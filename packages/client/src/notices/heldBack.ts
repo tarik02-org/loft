@@ -11,13 +11,18 @@ const SHORT_MS = 10_000;
 const TIMES = 10;
 
 /** What lets a thread be woken much more often than now; nothing where it is as often as can be. */
-export const raised = ({ perMinute, perHour }: WakeLimits): ThreadSettings | undefined =>
-  perMinute >= MOST_WAKES && perHour >= MOST_WAKES
-    ? undefined
-    : {
-        eventWakesPerMinute: Math.min(perMinute * TIMES, MOST_WAKES),
-        eventWakesPerHour: Math.min(perHour * TIMES, MOST_WAKES),
-      };
+export function raised(
+  { perMinute, perHour }: WakeLimits,
+  locked: { readonly minute: boolean; readonly hour: boolean } = { minute: false, hour: false },
+): ThreadSettings | undefined {
+  if ((locked.minute || perMinute >= MOST_WAKES) && (locked.hour || perHour >= MOST_WAKES)) {
+    return undefined;
+  }
+  return {
+    ...(locked.minute ? {} : { eventWakesPerMinute: Math.min(perMinute * TIMES, MOST_WAKES) }),
+    ...(locked.hour ? {} : { eventWakesPerHour: Math.min(perHour * TIMES, MOST_WAKES) }),
+  };
+}
 
 /** Tells of times whether to say that something waits for them: from when they are known, if they are not near then. */
 export function makeWorthSaying() {

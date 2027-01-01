@@ -21,6 +21,7 @@ import type * as Schema from "effect/Schema";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
+import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { composers } from "@loft/client/message/composers";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { Bar } from "#/components/phone/Bar.tsx";
@@ -109,7 +110,7 @@ export function TabPage(address: TabPageProps) {
     } else if (target.kind === "thread") {
       void navigate({ to: "/threads/$threadId", params: { threadId: ThreadId.make(target.id) } });
     } else if (target.kind === "project") {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: ProjectId.make(target.id) }, search: {} });
+      void navigate(projectWork(ProjectId.make(target.id)));
     }
   };
   const { page, bar, Label } = tab;
@@ -136,7 +137,7 @@ export function TabPage(address: TabPageProps) {
                     <div className="flex min-w-0 flex-1 flex-col">
                       <header
                         ref={besideButtons}
-                        className="flex h-(--strip-height) shrink-0 items-center border-b md:h-12 ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(2)+var(--room-end,0px))]"
+                        className="flex min-h-(--strip-height) shrink-0 items-center border-b pt-(--room-above) ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(2)+var(--room-end,0px))] md:min-h-12"
                       >
                         <Label params={params} projectId={undefined}>
                           {({ title, head }) =>

@@ -1,3 +1,4 @@
+import type { ChangedFile } from "@loft/client/timeline/row";
 import type { CallId } from "@loft/domain/CallId";
 import type * as Thread from "@loft/domain/Thread";
 import type { PluginId } from "@loft/domain/Plugin";
@@ -21,6 +22,8 @@ export interface TimelineActions {
   readonly goToCall: (callId: CallId) => void;
   /** Shows the files of the project, where a command without a terminal has worked. */
   readonly openFiles: () => void;
+  /** Shows what changed in a turn, at a file if one was chosen. */
+  readonly openChanges: ((first: number, file?: ChangedFile) => void) | undefined;
   readonly openThread: (id: Thread.ThreadId) => void;
   /** Goes to the end, and follows it from then on. */
   readonly toEnd: () => void;
@@ -48,6 +51,7 @@ export const TimelineContext = createContext<TimelineActions>({
   openTerminal: () => undefined,
   goToCall: () => undefined,
   openFiles: () => undefined,
+  openChanges: undefined,
   openThread: () => undefined,
   toEnd: () => undefined,
   cite: () => undefined,

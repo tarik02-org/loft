@@ -83,7 +83,7 @@ export const makeSshPorts = Effect.fn("makeSshPorts")(function* () {
   ) {
     const child = yield* spawner
       .spawn(ChildProcess.make("ssh", ["-v", ...args], { env: { SHELL: "/bin/sh" }, extendEnv: true }))
-      .pipe(Effect.mapError(unreachable(environment)));
+      .pipe(Effect.catchTag("PlatformError", unreachable(environment)));
     const hasSaid = yield* Deferred.make<void>();
     const ended = yield* child.stderr.pipe(
       Stream.decodeText,
@@ -189,7 +189,7 @@ export const makeSshPorts = Effect.fn("makeSshPorts")(function* () {
       words.includes(IS_REFUSED) ? refusal(port) : Effect.succeed(unavailable(environment, "Unreachable", words)),
     );
     const connection: PortConnection = {
-      output: Stream.mapError(child.stdout, lost),
+      output: Stream.catchTag(child.stdout, "PlatformError", (error) => Stream.fail(lost(error))),
       input: Sink.mapError(child.stdin, lost),
     };
     return connection;

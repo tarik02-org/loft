@@ -66,9 +66,9 @@ export const scriptJournalContract = <E>(where: Layer.Layer<ScriptJournal | Scri
         const { journal, id } = yield* script;
         yield* journal.open(id, START);
         yield* journal.made(id, [madeCall(2), madeCall(1)]);
-        yield* journal.made(id, [madeCall(3)]);
+        expect(yield* journal.made(id, [madeCall(3)])).toEqual(new Set([3]));
         // Written again, as nobody heard that it was.
-        yield* journal.made(id, [madeCall(3, { command: "another" })]);
+        expect(yield* journal.made(id, [madeCall(3, { command: "another" })])).toEqual(new Set());
         yield* journal.answered(id, [answerOf(3), answerOf(1, null)], 0);
         yield* journal.answered(id, [answerOf(2, { why: "It broke" }, true)], 2);
         expect(yield* journal.find(id)).toEqual({
@@ -88,24 +88,6 @@ export const scriptJournalContract = <E>(where: Layer.Layer<ScriptJournal | Scri
         yield* journal.answered(id, [answerOf(1, odd)], 0);
         const found = yield* journal.find(id);
         expect([found?.made[0]?.input, found?.answers[0]?.value]).toEqual([[odd], odd]);
-      }),
-    );
-
-    it.effect("hides something in all that there is of one script, and in no other", () =>
-      Effect.gen(function* () {
-        const { journal, id } = yield* script;
-        const beside = { ...id, callId: CallId.make("beside") };
-        for (const one of [id, beside]) {
-          yield* journal.open(one, START);
-          yield* journal.made(one, [madeCall(1, "pearl"), madeCall(2, "pearl")]);
-          yield* journal.answered(one, [answerOf(1, "pearl")], 0);
-        }
-        yield* journal.hide(id, (value) => (value === "pearl" ? "***" : value));
-        const [hidden, other] = [yield* journal.find(id), yield* journal.find(beside)];
-        expect(hidden).toMatchObject({ made: [{ input: "***" }, { input: "***" }], answers: [answerOf(1, "***")] });
-        // One that had no answer has none now either.
-        expect(hidden?.answers).toHaveLength(1);
-        expect(other).toMatchObject({ made: [{ input: "pearl" }, { input: "pearl" }], answers: [{ value: "pearl" }] });
       }),
     );
 

@@ -1,4 +1,7 @@
-import { GLANCE } from "@loft/domain/Glance";
+import { builtIn } from "@loft/client/appearance/builtInThemes";
+import { themeOf } from "@loft/client/appearance/themes";
+import type { NamedTheme } from "@loft/client/appearance/themes";
+import { GLANCE, isUsual as isUsualGlance } from "@loft/domain/Glance";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PALETTE_RANGES, ROLES, SHAPE_RANGES } from "@loft/domain/Theme";
@@ -13,34 +16,42 @@ import { Button } from "@loft/ui/button";
 import { Note, Problem } from "@loft/ui/notes";
 import { saidOnPage } from "@loft/ui/saidOnPage";
 import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { Switch } from "@loft/ui/switch";
+import { accentFor, readingsOf, wordsOf } from "@loft/ui/themeProperties";
+import type { Readings } from "@loft/ui/themeProperties";
 import { onTitleBar } from "@loft/ui/titleBar";
+import { FontControl, Hard, NumberControl, Value } from "@loft/ui/values";
 import { capitalize } from "effect/String";
 import { PaletteIcon } from "lucide-react";
 import { useContext, useId, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { appearance, useAppearance } from "#/appearance/appearance.ts";
+import { useCommandColors } from "#/appearance/commandColors.ts";
 import { closesLeft } from "#/appearance/worn.ts";
-import { builtIn } from "@loft/client/appearance/builtInThemes";
-import { accentFor, readingsOf, wordsOf } from "@loft/ui/themeProperties";
-import type { Readings } from "@loft/ui/themeProperties";
-import { themeOf } from "@loft/client/appearance/themes";
-import type { NamedTheme } from "@loft/client/appearance/themes";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
+import { OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
+import { BlockChoices } from "#/components/glance/ArrangeList.tsx";
+import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
-import { FontControl, Hard, NumberControl, Value } from "@loft/ui/values";
 
 const PARTS = settingsParts({
   mode: { title: "Mode", words: "dark light night day system" },
   theme: { title: "Theme", words: "colors skin style" },
+  commands: { title: "Colored command output", words: "terminal ansi bash thread" },
   motion: { title: "Motion", words: "animation reduce smooth transitions" },
   closeButtons: {
     title: "Close buttons",
     words: "left right side x tabs dialogs windows mac in place of the tab's icon",
+  },
+  rows: {
+    title: "Rows & cards",
+    description: "Drag a field to move it, or press it for options.",
+    words:
+      "desktop sidebar mobile home phone project thread layout compact balanced rich card status title truncate wrap time outcome pull request environment threads subagents model zone spacer hidden keep empty lines",
   },
   values: { title: "Colors, fonts and sizes", words: "customize change theme" },
   accent: { title: "Accent", words: "color primary highlight" },
@@ -65,8 +76,11 @@ const { closeOnIcon: ON_ICON } = settingsParts({
 });
 
 const MODES = { system: "System", light: "Light", dark: "Dark" } as const;
+
 const BY_DAY_AND_NIGHT = (["light", "dark"] as const).map((id) => ({ id, name: MODES[id] }));
+
 const MODE_OPTIONS = [{ id: "system", name: MODES.system }, ...BY_DAY_AND_NIGHT] as const;
+
 const MOTIONS = [
   { id: "system", name: "System" },
   { id: "on", name: "On" },
@@ -87,24 +101,37 @@ function Appearance() {
   const isBehind = useSyncExternalStore(appearance.subscribe, appearance.isBehind);
   const mode = useMode();
   const isSearched = useIsSearched();
+
   if (now === undefined) {
     return null;
   }
+
   return (
     <>
-      <Problem
-        error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
-      />
-      <Worn now={now} />
-      <Values now={now} mode={mode} />
-      {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
-      <ThemeList part={PARTS.themes} now={now} />
+      <OnlyEverywhere>
+        <Problem
+          error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
+        />
+        <Worn now={now} />
+      </OnlyEverywhere>
+      <GlanceSettings />
+      <SameInAllZones what="Themes and rows" />
+      <OnlyEverywhere>
+        <SettingsSection {...PARTS.rows}>
+          <RowSettings />
+        </SettingsSection>
+
+        <Values now={now} mode={mode} />
+        {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
+        <ThemeList part={PARTS.themes} now={now} />
+      </OnlyEverywhere>
     </>
   );
 }
 
 /** Which theme is on, and when. */
 function Worn({ now }: { readonly now: State }) {
+  const [colored, setColored] = useCommandColors();
   const { mode, motion, closeButtons, closeOnIcon, light, dark } = now.chosen;
   // The window of an installed app tells where its own buttons are, and that can change.
   const isClosedLeft = useSyncExternalStore(onTitleBar, () => closesLeft(closeButtons));
@@ -112,9 +139,11 @@ function Worn({ now }: { readonly now: State }) {
   /** Whether somebody wants to choose another one for the dark, and has not yet. */
   const [isParting, setIsParting] = useState(false);
   const isApart = isParting || light !== dark;
+
   const shown = useMode();
   const options = themesOf(now).map(({ id, name }) => [id, name] as const);
   const one = shown === "dark" ? dark : light;
+
   return (
     <SettingsSection id={null} title="Appearance">
       <SettingsRow
@@ -227,11 +256,10 @@ function Worn({ now }: { readonly now: State }) {
           }
         />
       )}
-      <Group part={PARTS.glance}>
-        <div className="max-w-80">
-          <ArrangeList />
-        </div>
-      </Group>
+      <SettingsRow
+        {...PARTS.commands}
+        control={<Switch aria-label={PARTS.commands.title} checked={colored} onCheckedChange={setColored} />}
+      />
     </SettingsSection>
   );
 }
@@ -258,9 +286,11 @@ function Values({ now, mode }: { readonly now: State; readonly mode: Mode }) {
   const theme = themeOf(now, now.chosen[mode]);
   const { look } = theme;
   const usual = builtIn(theme.base).look;
+
   const change = (part: Partial<Look>) => {
     appearance.change(theme, { ...look, ...part });
   };
+
   const shape = (key: keyof typeof SHAPE_RANGES, label: string, unit = "px", digits = 1) => ({
     onReset:
       look[key] === usual[key]
@@ -281,9 +311,11 @@ function Values({ now, mode }: { readonly now: State; readonly mode: Mode }) {
       />
     ),
   });
+
   const accentIsUsual = (["light", "dark"] as const).every((one) => look[one].accent === usual[one].accent);
   const readings = readingsOf(look, mode);
   const colors = { now, mode, edited: edited ?? mode, onEdit: setEdited };
+
   return (
     <SettingsSection {...PARTS.values}>
       <SettingsRow
@@ -454,13 +486,16 @@ function Group({ part, children }: { readonly part: SettingsPart; readonly child
   const [isKeptOpen, setIsKeptOpen] = useState(true);
   const open = isSearched ? isKeptOpen : isUnfolded;
   const [visit, setVisit] = useState(shown.visit);
+
   if (shown.visit !== visit) {
     setVisit(shown.visit);
     setIsUnfolded(isUnfolded || shown.id === part.id);
   }
+
   const toggle = () => {
     (isSearched ? setIsKeptOpen : setIsUnfolded)(!open);
   };
+
   return (
     <SettingsRow
       {...part}
@@ -507,6 +542,7 @@ interface PaletteGroupProps {
 const PaletteGroup = ({ part, now, mode, edited, onEdit, children }: PaletteGroupProps) => {
   const theme: NamedTheme = themeOf(now, now.chosen[edited]);
   const { look } = theme;
+
   return (
     <Group part={part}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
@@ -552,6 +588,7 @@ const GROUNDS = [
   ["lines", "Lines", "%", 1, undefined],
 ] as const;
 const HUES = "linear-gradient(to right in oklch longer hue, oklch(70% 0.12 0), oklch(70% 0.12 360))";
+
 const ROLE_NAMES = { good: "Good", warning: "Warning", danger: "Danger", info: "Info" } as const;
 
 function Grounds({ palette, usual, mode, look, readings, onChange }: PaletteProps) {
@@ -561,6 +598,7 @@ function Grounds({ palette, usual, mode, look, readings, onChange }: PaletteProp
       : () => {
           onChange(part);
         };
+
   return (
     <>
       {GROUNDS.map(([key, label, unit, digits, reading]) => (
@@ -681,8 +719,38 @@ const Many = ({ of, now, usual, readings, says, onChange, onReset }: ManyProps) 
   </>
 );
 
+function GlanceSettings() {
+  const { value, from, say, canOmitDefault, isChanged, action, problem } = useWholeSetting("glance", GLANCE);
+
+  return (
+    <>
+      <Problem error={problem} />
+      <SettingsSection {...PARTS.glance} isChanged={isChanged} action={action}>
+        <Override from={from}>
+          <div className="max-w-80 p-2">
+            <BlockChoices
+              arrangement={value}
+              change={(glance) => say(canOmitDefault && isUsualGlance(glance) ? undefined : glance)}
+            />
+          </div>
+        </Override>
+      </SettingsSection>
+    </>
+  );
+}
+
+export const glancePage: OwnPage = {
+  name: "appearance",
+  title: GLANCE,
+  isByPlace: true,
+  icon: PaletteIcon,
+  parts: [PARTS.glance],
+  body: GlanceSettings,
+};
+
 export const appearancePage: OwnPage = {
   name: "appearance",
+  isByPlace: true,
   title: "Appearance",
   icon: PaletteIcon,
   words: "theme colors dark mode font look design style customize",

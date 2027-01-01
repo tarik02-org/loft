@@ -176,6 +176,7 @@ export function Composer({
   const pasted = pastedSecret(kept?.document);
   /** The citation that has come last. */
   const [fresh, setFresh] = useState<string>();
+  const lastComment = useRef<string>(undefined);
   const cited = useRef<CitationFieldsHandle>(null);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -186,7 +187,10 @@ export function Composer({
     // A click into a comment shows the tab too, and the person writes on there.
     const isToRead = threadId !== undefined && bringsKeyboard();
     if (!isToRead && body.current?.contains(document.activeElement) !== true) {
-      editor.current?.focus();
+      const key = lastComment.current;
+      if (key === undefined || !cited.current?.resume(key)) {
+        editor.current?.focus();
+      }
     }
   });
   const reveal = useCallback(() => {
@@ -265,7 +269,7 @@ export function Composer({
       const lifted = lift(body.current);
       const height = body.current?.offsetHeight ?? 0;
       // The comment goes with the message. The next key may come before the next frame.
-      if (!isTypedOnScreen() && cited.current?.hasFocus()) {
+      if (!isTypedOnScreen() && cited.current?.focusedKey() !== undefined) {
         editor.current?.focusNow();
       }
       empty();
@@ -342,7 +346,10 @@ export function Composer({
         "@container/composer relative isolate mx-auto w-full max-w-(--chat-content-max-width) has-data-suggestions:z-40",
         isPage && "flex min-h-0 flex-1 flex-col",
       )}
-      onFocus={() => {
+      onFocus={({ target }) => {
+        if (target.isContentEditable) {
+          lastComment.current = cited.current?.focusedKey();
+        }
         composers.note(handle);
         rememberLook();
         setIsWithin(true);
@@ -467,7 +474,7 @@ export function Composer({
             isLine
               ? "order-1 min-w-0 py-2 ps-1 [&_.message-editor]:min-h-0 cramped:[&_.message-editor]:max-h-24"
               : isPage
-                ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-3 text-lg [&_.message-editor]:max-h-none"
+                ? "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-1 pb-3 text-lg [&_.message-editor]:max-h-none"
                 : isFloating
                   ? "px-3.5 pt-3 pb-1 [&_.message-editor]:min-h-7"
                   : "px-4 pt-4 pb-2",

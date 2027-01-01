@@ -21,7 +21,7 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 
 import type { Link } from "../Link.ts";
-import { useForgeOf, useOpened, useOverview, useUnlink, useWatch } from "../client/coding.ts";
+import { useForgeOf, useLinksOfThread, useOpened, useOverview, useUnlink, useWatch } from "../client/coding.ts";
 import { inStacks, isOver, shortNameOf } from "../contract/Forge.ts";
 import type { ItemRef } from "../contract/Forge.ts";
 import { SpokenItems } from "./SpokenItems.tsx";
@@ -39,10 +39,9 @@ const hasEnded = ({ glance }: Link): boolean => glance !== null && isOver(glance
 
 /** Those of a subagent are those of the thread that it works for. What has ended comes last. */
 const useLinks = ({ id, parent }: Thread) =>
-  inStacks(
-    useOverview().links.filter(({ threadId }) => threadId === (parent?.threadId ?? id)),
-    ({ ref, glance }) => ({ ref, stack: glance?.stack }),
-  ).toSorted((one, other) => Number(hasEnded(one)) - Number(hasEnded(other)));
+  inStacks(useLinksOfThread(parent?.threadId ?? id), ({ ref, glance }) => ({ ref, stack: glance?.stack })).toSorted(
+    (one, other) => Number(hasEnded(one)) - Number(hasEnded(other)),
+  );
 
 /** While a thread is open: what it is about is looked at more often. */
 export function ThreadOpened({ thread }: Pick<ThreadLinksProps, "thread">) {

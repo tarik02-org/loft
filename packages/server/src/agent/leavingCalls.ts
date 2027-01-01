@@ -23,7 +23,7 @@ export type Leaving =
   /** A message waits for it. */
   | { readonly _tag: "Message" }
   /** It said so as it made the call, or a script did. */
-  | { readonly _tag: "Asked" }
+  | { readonly _tag: "Asked"; readonly write?: Effect.Effect<void> }
   /** It has waited for long enough. */
   | { readonly _tag: "Long" }
   | { readonly _tag: "Silent"; readonly silence: Tool.Silence };
@@ -37,28 +37,30 @@ export const makeLeavingCalls = ({ scope, calls, told, writes, changed }: Leavin
     beginLeaving(one);
     calls.goesOn(one);
     const now = yield* Clock.currentTimeMillis;
-    yield* writes.left(one, why._tag === "Silent" ? why.silence : undefined, now).pipe(
-      Effect.matchEffect({
-        onSuccess: Effect.fnUntraced(function* (n) {
-          keepAs(one, n);
-          told.goesOn(one.callId, n);
-          yield* Deferred.succeed(one.kept, n);
-          yield* Deferred.succeed(
-            one.answer,
-            why._tag === "Silent"
-              ? leftSilentText(one, n, why.silence, now)
-              : why._tag === "Long"
-                ? leftLongText(one, n, now)
-                : leftText(n, { waits: one.waits, isInBackground: why._tag === "Asked" }),
-          );
-          changed();
+    yield* writes
+      .left(one, why._tag === "Silent" ? why.silence : undefined, now, why._tag === "Asked" ? why.write : undefined)
+      .pipe(
+        Effect.matchEffect({
+          onSuccess: Effect.fnUntraced(function* (n) {
+            keepAs(one, n);
+            told.goesOn(one.callId, n);
+            yield* Deferred.succeed(one.kept, n);
+            yield* Deferred.succeed(
+              one.answer,
+              why._tag === "Silent"
+                ? leftSilentText(one, n, why.silence, now)
+                : why._tag === "Long"
+                  ? leftLongText(one, n, now)
+                  : leftText(n, { waits: one.waits, isInBackground: why._tag === "Asked" }),
+            );
+            changed();
+          }),
+          onFailure: Effect.fnUntraced(function* () {
+            yield* Deferred.succeed(one.kept, undefined);
+            yield* Deferred.fail(one.answer, Tool.failed(Tool.TAKEN_OVER));
+          }),
         }),
-        onFailure: Effect.fnUntraced(function* () {
-          yield* Deferred.succeed(one.kept, undefined);
-          yield* Deferred.fail(one.answer, Tool.failed(Tool.TAKEN_OVER));
-        }),
-      }),
-    );
+      );
   });
   return {
     leave,

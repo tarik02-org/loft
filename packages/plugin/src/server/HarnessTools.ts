@@ -83,7 +83,7 @@ export const makeToolServer = Effect.fnUntraced(function* ({
   const run = Effect.runPromiseWith(yield* Effect.context());
   const server = new Server({ name: "loft", version: "1" }, { capabilities: { tools: { listChanged: true } } });
   const isListed = Deferred.makeUnsafe<void>();
-  // If it is gone, nobody asks: who waits does so only for a while.
+  // BOUNDARY: A missed notice leaves the waiter to time out; the next tools/list still reads the current tools.
   const news = makeNews(program, Effect.ignore(Effect.tryPromise(() => server.sendToolListChanged())));
   /** The lists that it has asked for, and what to say once it has them. */
   const listing = new Map<RequestId, () => void>();

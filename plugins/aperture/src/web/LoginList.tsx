@@ -54,7 +54,10 @@ export function LoginList({ logins, filling, problem, onFill }: LoginListProps) 
               : "sr-only"
           }
         />
-        <SearchRows aria-label="Logins for this page" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+        <SearchRows
+          aria-label="Logins for this page"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-1"
+        >
           {found.map((login) => (
             <LoginRow
               key={login.ref}

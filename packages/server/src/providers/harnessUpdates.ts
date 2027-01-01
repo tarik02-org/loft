@@ -2,6 +2,8 @@ import { asked, orDieAway } from "@loft/database/Store";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Environment } from "@loft/domain/Environment";
 import type { HarnessKindId, HarnessRepository } from "@loft/domain/Harness";
+import type { ReleaseInfo, UpdateSettings } from "@loft/domain/Update";
+import { HARNESSES, updatableId } from "@loft/domain/Updatable";
 import { isOlder } from "@loft/plugin/server/HarnessHome";
 import type { HarnessPlace, HarnessProgram } from "@loft/plugin/server/Harnesses";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
@@ -23,6 +25,7 @@ export interface HarnessUpdate {
   readonly version: string;
   readonly newer: string | undefined;
   readonly notes: ProgramRelease["notes"];
+  readonly release?: ReleaseInfo | undefined;
   readonly engine: EngineId;
   readonly update: (tell: TellStep) => Effect.Effect<void, UpdateFailed>;
 }
@@ -33,13 +36,29 @@ interface Known {
   readonly engine: EngineId;
 }
 
-type Bringable = Pick<StoredHarness, "chosen" | "program" | "repository">;
+export const pinnedVersion = ({ name, state, chosen, program, repository }: StoredHarness, updates?: UpdateSettings) =>
+  program === null && repository === null && updates?.exceptions?.[updatableId(HARNESSES, name)] === "manual"
+    ? state !== null && "version" in state
+      ? state.version
+      : (chosen ?? undefined)
+    : undefined;
 
-/** That of a person, for as long as the plugin has not come to a newer one itself. */
+/** A manual pin also keeps the installed program when a newer one comes with the plugin. */
 export const chosenOver = (
   { version }: Pick<HarnessProgram, "version">,
-  { chosen, program }: Pick<Bringable, "chosen" | "program">,
-): string | undefined => (program === null && chosen !== null && isOlder(version, chosen) ? chosen : undefined);
+  one: StoredHarness,
+  updates?: UpdateSettings,
+): string | undefined => {
+  const { chosen, program } = one;
+  if (program !== null) {
+    return undefined;
+  }
+  const pinned = pinnedVersion(one, updates);
+  if (pinned !== undefined) {
+    return pinned === version ? undefined : pinned;
+  }
+  return chosen !== null && isOlder(version, chosen) ? chosen : undefined;
+};
 
 /** The folder of a release: also that of another file, or of another repository, is another program. */
 const folderOf = ({ address, file }: HarnessRepository, tag: string) =>
@@ -49,11 +68,12 @@ const folderOf = ({ address, file }: HarnessRepository, tag: string) =>
 export const programOf = (
   repositories: RepositoryPrograms["Service"],
   kind: Pick<HarnessProgram, "version">,
-  one: Bringable,
+  one: StoredHarness,
+  updates?: UpdateSettings,
 ): Pick<HarnessPlace, "program" | "version" | "given"> => {
   const { repository, chosen, program } = one;
   return repository === null || chosen === null
-    ? { program, version: chosenOver(kind, one) }
+    ? { program, version: chosenOver(kind, one, updates) }
     : {
         program: null,
         version: folderOf(repository, chosen),
@@ -82,7 +102,7 @@ export const makeHarnessUpdates = ({
   readonly environments: Effect.Effect<ReadonlyArray<Environment>>;
   readonly changed: Effect.Effect<void>;
 }) => {
-  const newest = new Map<HarnessKindId, Pick<ProgramRelease, "tag" | "notes">>();
+  const newest = new Map<HarnessKindId, Pick<ProgramRelease, "tag" | "notes" | "release">>();
   /** By the name of the harness: what the newest release of its repository calls itself. */
   const released = new Map<string, ProgramRelease>();
   /** Those whose newer one is only tried: nobody asks the one before meanwhile, which would tidy that away. */
@@ -98,7 +118,10 @@ export const makeHarnessUpdates = ({
         trying.add(one.name);
         const failed = (why: string) =>
           new UpdateFailed({ detail: `${newer} doesn't work there, so ${version} stays. ${why}` });
-        const own = programOf(repositories, program, { ...one, chosen });
+        const own =
+          one.repository === null && chosen !== program.version
+            ? { program: null, version: chosen }
+            : programOf(repositories, program, { ...one, chosen });
         const place = { environment, folder: one.folder, ...own, isTried: true } as const;
         yield* tell("Downloading");
         const { state, models } = yield* program.look(place).pipe(
@@ -137,8 +160,8 @@ export const makeHarnessUpdates = ({
         }
         const isReleased = one.repository !== null && one.chosen !== null;
         const version = isReleased ? versionOf(one.chosen) : one.state.version;
-        const release = isReleased ? released.get(one.name) : newest.get(program.id);
-        const chosen = release?.tag;
+        const candidate = isReleased ? released.get(one.name) : newest.get(program.id);
+        const chosen = candidate?.tag;
         const last = chosen === undefined || !isReleased ? chosen : versionOf(chosen);
         const isNewer =
           last !== undefined &&
@@ -151,7 +174,8 @@ export const makeHarnessUpdates = ({
             at: environment.name,
             version,
             newer,
-            notes: isNewer ? release?.notes : undefined,
+            notes: isNewer ? candidate?.notes : undefined,
+            release: isNewer ? candidate?.release : undefined,
             engine,
             update:
               newer === undefined || chosen === undefined

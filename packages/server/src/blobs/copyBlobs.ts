@@ -38,7 +38,8 @@ export const makeCopying = Effect.fn("makeCopying")(function* () {
           }
           yield* Effect.timeoutOrElse(to.put(name, bytes), {
             duration: WRITTEN_IN,
-            orElse: () => Effect.fail(new BlobProblem({ reason: "Unavailable", detail: "It takes too long to write" })),
+            orElse: () =>
+              Effect.fail(new BlobProblem({ reason: { _tag: "Unavailable" }, detail: "It takes too long to write" })),
           });
           return true;
         }),
@@ -52,7 +53,7 @@ export const makeCopying = Effect.fn("makeCopying")(function* () {
         Effect.fnUntraced(function* (name) {
           const [here, there] = yield* Effect.all([from.get(name), to.get(name)], { concurrency: 2 });
           if (!Bytes.Equivalence(here, there)) {
-            return yield* new BlobProblem({ reason: "Damaged", detail: "It came back as something else" });
+            return yield* new BlobProblem({ reason: { _tag: "Damaged" }, detail: "It came back as something else" });
           }
           return undefined;
         }),

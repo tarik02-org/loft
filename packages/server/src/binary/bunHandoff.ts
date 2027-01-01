@@ -5,6 +5,7 @@ import * as Console from "effect/Console";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -12,6 +13,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { BESIDE } from "../site/launching.ts";
+
+class StartupFailed extends Schema.TaggedError<StartupFailed>()("StartupFailed", { message: Schema.String }) {}
 
 const handoff = Command.make(
   "bun-handoff",
@@ -43,14 +46,16 @@ const handoff = Command.make(
           detached: false,
         }),
       );
-      const ready = yield* Deferred.make<void, string>();
+      const ready = yield* Deferred.make<void, StartupFailed>();
       const marker = `LOFT_BUN_READY=${child.pid}`;
       // Keep reading after the marker so the server never blocks on a full pipe.
       yield* child.stdout.pipe(
         Stream.decodeText,
         Stream.splitLines,
         Stream.runForEach((line) => (line === marker ? Deferred.succeed(ready, undefined) : Effect.void)),
-        Effect.ensuring(Deferred.fail(ready, "The server stopped before it was ready.")),
+        Effect.ensuring(
+          Deferred.fail(ready, new StartupFailed({ message: "The server stopped before it was ready." })),
+        ),
         Effect.forkScoped,
       );
       yield* Deferred.await(ready).pipe(
@@ -58,7 +63,7 @@ const handoff = Command.make(
         Effect.tapError(() => Effect.ignore(child.kill({ killSignal: "SIGKILL" }))),
       );
       if (!(yield* child.isRunning)) {
-        return yield* Effect.fail("The server stopped during startup.");
+        return yield* new StartupFailed({ message: "The server stopped during startup." });
       }
       yield* Console.log(marker);
       return child;
@@ -69,8 +74,9 @@ const handoff = Command.make(
     if (!swap) {
       return yield* Effect.fail("The first server stopped before the update.");
     }
+    const keep = () => Effect.as(Console.error("The new server didn't start. The first one stays."), before);
     const after = yield* start(next, true).pipe(
-      Effect.catch(() => Effect.as(Console.error("The new server didn't start. The first one stays."), before)),
+      Effect.catchTags({ PlatformError: keep, StartupFailed: keep, TimeoutError: keep }),
     );
     if (after !== before) {
       if (yield* before.isRunning) {

@@ -86,6 +86,7 @@ const makePlace = Effect.gen(function* () {
     }));
     return Changes.of({
       server,
+      ownListeners: Effect.succeed(0),
       signal: (signal) => Effect.asVoid(PubSub.publish(said, { by: server, signal })),
       signals: others,
       tell: () => Effect.void,

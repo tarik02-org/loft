@@ -13,6 +13,7 @@ import { draftStore } from "../testing/draftStore.ts";
 
 const [HOME, WORK] = [ZoneId.make("home"), ZoneId.make("work")];
 const lists: Parameters<typeof beginAbout>[2] = {
+  presets: [],
   settings: {},
   zones: [HOME, WORK].map((id) => ({ id, name: id, isUsual: id === HOME, settings: {} })),
   environments: [],

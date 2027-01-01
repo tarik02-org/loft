@@ -242,8 +242,8 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       return { _tag, summary: textWithin(summary, reach), ...(keepsFrom === undefined ? {} : { keepsFrom }) };
     }
     case "Choice": {
-      const { _tag, engine, model, effort } = content;
-      return { _tag, engine, model, effort };
+      const { _tag, engine, model, effort, speed } = content;
+      return { _tag, engine, model, effort, ...(speed === undefined ? {} : { speed }) };
     }
     case "Environment": {
       const { _tag, name, attached } = content;
@@ -254,8 +254,12 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       return { _tag, engine, because, how, way };
     }
     case "Failure": {
-      const { _tag, text, limit } = content;
-      return { _tag, text, ...(limit === undefined ? {} : { limit }) };
+      const { _tag, text, limit, isFailover } = content;
+      return { _tag, text, ...(limit === undefined ? {} : { limit }), ...(isFailover ? { isFailover } : {}) };
+    }
+    case "Instructions": {
+      const { _tag, cleared } = content;
+      return { _tag, text: "", ...(cleared ? { cleared } : {}) };
     }
     case "Plugin": {
       const { _tag, kind, version } = content;

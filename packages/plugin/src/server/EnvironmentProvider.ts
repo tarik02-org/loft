@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@loft/domain/Environment";
 import type { CopyRule } from "@loft/domain/FileSettings";
 import type * as Machine from "@loft/domain/Machine";
+import type { SaidRoom } from "@loft/domain/Room";
 import type { MachineSize, MachineSpec, MostSize, ProviderId } from "@loft/domain/Template";
 import type { Vitals } from "@loft/domain/Vitals";
 import * as Duration from "effect/Duration";
@@ -150,6 +151,8 @@ export interface EnvironmentProvider {
    * `destroy`, and for its machines time stands still.
    */
   readonly away?: string;
+  /** An initial away registration that expects its program to call back after Loft starts. */
+  readonly connecting?: boolean;
   /** What a person lets one machine have there, if they can say so. Loft makes none that is larger. */
   readonly most?: MostSize;
   /** That commands can work with keys is Loft's own doing, whoever made the machine. */
@@ -187,6 +190,11 @@ export interface EnvironmentProvider {
   ) => Effect.Effect<Program, ProviderError, Scope.Scope>;
   /** How what it makes them on does. Nothing where that is nobody's to look after. */
   readonly measure?: Effect.Effect<Vitals, ProviderError>;
+  /**
+   * How much of its disk is to stay free: Loft archives machines that sleep for that, the last disk of `measure` being the one
+   * that they are on. Without it nobody makes room, and neither where it says no `bytes`.
+   */
+  readonly keepsFree?: Pick<SaidRoom, "belowGb" | "untilGb">;
   /**
    * Connects to a port of one that is awake, from inside of it, until the scope closes. Without it nobody reaches them, so
    * browsers do not either.

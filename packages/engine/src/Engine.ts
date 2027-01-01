@@ -1,7 +1,9 @@
 import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId, EngineId, Usage, UsageByModel } from "@loft/domain/Engine";
-import type { Effort, Model, ModelFacts, ModelId, Price } from "@loft/domain/Model";
+import type { Effort, Speed, Model, ModelFacts, ModelId, Price } from "@loft/domain/Model";
 import type { Protocol } from "@loft/domain/Provider";
+import { isProviderFailure } from "@loft/domain/ProviderHealth";
+import { hasNothingLeft } from "@loft/domain/providerWords";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -33,6 +35,89 @@ export interface Used {
   /** How many tokens the conversation takes in the model's context now, if that is known. */
   readonly context?: number;
 }
+
+/** Read only a leading status. A number further on can be in a rejected prompt, or how many tokens it took. */
+const STATUS = /^(?:(?:HTTP(?:\/\d(?:\.\d)?)?|(?:API )?Error|Status)[: ]+)?(\d{3})\b/i;
+
+const BY_STATUS: Readonly<Partial<Record<number, Thread.FailureKind>>> = {
+  400: "prompt",
+  401: "auth",
+  402: "quota",
+  403: "auth",
+  408: "transient",
+  422: "prompt",
+  429: "rate_limit",
+  529: "overloaded",
+};
+
+const kindOf = (
+  error: string,
+  status: number | undefined,
+  hint: Thread.FailureKind | undefined,
+): Thread.FailureKind | undefined => {
+  if (hint === "cancelled" || /^(?:stop_thread|aborted|cancelled|canceled)\b/i.test(error)) {
+    return "cancelled";
+  }
+  if (hint === "tool" || /^tool[_ ](?:call[_ ])?(?:error|failed)\b/i.test(error)) {
+    return "tool";
+  }
+  if (
+    hint === "context_length" ||
+    /context_length|context window exceeded|maximum context length|prompt(?: is)? too long|prompt_too_long/i.test(error)
+  ) {
+    return "context_length";
+  }
+  // Some services call exhausted credit a bad request, and gateways report unavailable credentials as 503.
+  if (hasNothingLeft(error)) {
+    return "quota";
+  }
+  const code = status ?? Number(STATUS.exec(error)?.[1]);
+  const kind = BY_STATUS[code];
+  if (kind !== "prompt" && /\bauth_unavailable\b/i.test(error)) {
+    // A gateway can run out of routes because none connected, not because it refused the key.
+    return code === 503 &&
+      /upstream connect error or disconnect\/reset before headers\. reset reason: connection timeout/i.test(error)
+      ? "transient"
+      : "auth";
+  }
+  if (kind !== undefined) {
+    return kind;
+  }
+  if (code >= 500 && code < 600) {
+    return "transient";
+  }
+  if (hint !== undefined) {
+    return hint;
+  }
+  if (/\binvalid_request(?:_error)?\b/i.test(error)) {
+    return "prompt";
+  }
+  if (/\b(?:rate_limit_error|usage_limit_reached)\b/i.test(error)) {
+    return "rate_limit";
+  }
+  if (/\boverloaded_error\b/i.test(error)) {
+    return "overloaded";
+  }
+  if (
+    /\b(?:api_error|server_error|stream disconnected|ECONNRESET|ETIMEDOUT|connection error|fetch failed)\b/i.test(error)
+  ) {
+    return "transient";
+  }
+  return undefined;
+};
+
+/** A provider may fail before answering or while streaming a successful HTTP response. */
+export const providerFailure = (
+  error: string,
+  status?: number,
+  hint?: Thread.FailureKind,
+): Pick<Thread.AssistantItem, "failureKind" | "isUnable"> => {
+  const failureKind = kindOf(error, status, hint);
+  if (failureKind === undefined) {
+    return {};
+  }
+  return isProviderFailure(failureKind) ? { failureKind, isUnable: true } : { failureKind };
+};
 
 /** What an engine tells of a conversation, in the order it happened. Native IDs are its own names in this session. */
 export type EngineEvent =
@@ -66,6 +151,9 @@ export type EngineEvent =
       readonly state: Exclude<Thread.TurnState, "running">;
       /** Why it failed, for a person, if no item says it. */
       readonly reason?: string;
+      readonly failureKind?: Thread.FailureKind;
+      /** How long the provider asks to wait, in milliseconds. */
+      readonly retryAfter?: number;
       /** Set where the reason is that the provider's limit is reached, and it said until when. */
       readonly limit?: Thread.Limit;
       /** Set where the provider cannot now, whatever it is asked: also with a limit. */
@@ -111,12 +199,19 @@ export interface Sink {
   readonly record: (events: ReadonlyArray<EngineEvent>) => Effect.Effect<void, LeaseLost>;
   /** For an engine whose own records are in Loft's database: both are parts of its transactions. */
   readonly inTransaction: {
+    /** Work at a possible turn boundary, outside the transaction that confirms it. */
+    readonly aroundTurn?: <A, E, R>(
+      boundary: { readonly starts: boolean; readonly ends: boolean },
+      commit: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>;
     /** First in each: it refuses who does not run the thread any more. */
     readonly guard: Effect.Effect<void, LeaseLost>;
     readonly record: (events: ReadonlyArray<EngineEvent>) => Effect.Effect<void>;
   };
   /** All that is not told as an item yet. The next one takes its place, so an answer may also begin again. */
   readonly live: (live: EngineLive) => Effect.Effect<void>;
+  /** Shows a pending retry and waits up to this many milliseconds, unless the person asks to try now. */
+  readonly waitToRetry?: (delay: number) => Effect.Effect<void>;
   readonly measured: (work: Work) => Effect.Effect<void>;
 }
 
@@ -179,6 +274,7 @@ export interface SessionSettings {
   readonly model: ChosenModel;
   /** The model's default without one. */
   readonly effort: Effort | null;
+  readonly speed?: Speed;
   /** From how many tokens on the conversation is summed up. Without it, only once the model takes no more. */
   readonly compactAt: number | null;
   /** After how many rounds of tool calls a turn ends as failed; never without it. */
@@ -186,8 +282,8 @@ export interface SessionSettings {
   readonly options: EngineOptions;
   /** For how long the provider is to keep what the model has read, in minutes; left out where there is no choice. */
   readonly cache?: number;
-  /** Something else goes on where the provider cannot: a limit that says until when is no reason to try again. */
-  readonly hasNext?: boolean;
+  /** When set, Loft handles retries, whether there is another provider after this one or not. */
+  readonly managesRetries?: true;
   readonly instructions: string;
 }
 
@@ -219,7 +315,10 @@ export interface Aside {
 }
 
 /** One question to a model, which no session hears of. */
-export interface EngineQuestion extends Pick<SessionSettings, "model" | "effort" | "options" | "instructions"> {
+export interface EngineQuestion extends Pick<
+  SessionSettings,
+  "model" | "effort" | "speed" | "options" | "instructions"
+> {
   readonly text: string;
   /**
    * The JSON Schema of the answer, for a provider that can hold a model to one. The instructions have it too, so nothing
@@ -301,15 +400,11 @@ export interface Engine {
   /** What can be set of this engine alone, for a form that asks for it. */
   readonly options: Schema.Codec<EngineOptions>;
   /**
-   * The names of options that it still reads, and that nobody is offered any more: a profile from before may have them,
-   * and keeps its meaning.
-   */
-  readonly formerOptions?: ReadonlyArray<string>;
-  /**
    * Which of the levels of a model it can have it work at, where that is not all of them: by the provider's name for the
    * model. People are offered no other on this engine.
    */
   readonly effortsOf?: (model: string, efforts: ReadonlyArray<Effort>) => ReadonlyArray<Effort>;
+  readonly speedsOf?: (model: ModelFacts & { readonly protocol: Protocol }) => ReadonlyArray<Speed>;
   /**
    * For how long it can ask the provider to keep what the model has read, in minutes, the shortest first. People choose
    * where there are several.

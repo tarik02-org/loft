@@ -16,7 +16,9 @@ These signs work wherever you write one:
 
 You can also drag tabs, files, [threads of a project](workspace.md#the-threads-of-a-project), rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. After you drop or paste something, you can keep typing right after it. The agent can read whatever you mention.
 
-**Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
+**Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Press a picture in the text or above it to see it in full before sending. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
+
+**Videos** play right in the thread. Use the player to go full screen, or the arrow below it to download the file if your browser can't play it.
 
 **Commands** such as `/model`, `/level`, `/compact`, `/fork` and `/add` are carried out by Loft, and the agent never sees them. Files in `.claude/commands` and `.opencode/commands` of your project's folders are listed too: their text is sent as your message.
 
@@ -64,12 +66,16 @@ Press the button with the sliders above a thread, and change the view while you 
 
 - **Calm**, **Normal** and **Full** are where to begin. Calm shows only messages, answers and the files that were edited. Full shows every step.
 - **Each kind of work has a switch**: thinking, commands, what the agent reads, file changes, messages and others. The arrow beside a name shows what is in it, such as Git, or tests and checks. Each of these can always be in sight, or always be folded, whatever you choose for the rest.
-- **Expand content** unfolds what is in the steps for you: never, during the turn, or always. With always, the step stays in sight once the turn is folded, too. Pictures that the agent looks at are open during the turn at first.
+- **Expand content** unfolds what is in the steps for you: never, while active, during the turn, or always. With **While active**, only the latest step opens. It folds when the agent starts the next step or the turn ends. With always, the step stays in sight once the turn is folded, too. Pictures that the agent looks at are open during the turn at first.
 - **Turn** has the rest: whether steps in a row are one line, whether the work folds once it's done, a list of the edited files, the price, and whether the time worked has a line of its own, above or below the turn.
 
 You also find it in the menu of a step: **Always show Git commands**, for example.
 
-**It holds for all threads.** **Settings → Thread view** has the same, with a picture of a thread. There you also choose how answers and questions look, and the picture shows it:
+Commands can print in color. To see plain text instead, turn off **Settings → Appearance → Colored command output**. The agent always reads plain text.
+
+In **Settings → Thread view**, choose a view for **Everywhere** or a zone. In **Project settings → Thread view**, choose one for just that project and the projects inside it. Changes beside a thread apply everywhere unless the view comes from a zone or a project. Then they stay in the project.
+
+In **Everywhere** you also choose how answers and questions look. The picture shows it:
 
 - **Answers** come **by word**, **by paragraph** or **whole**. By paragraph, points of a list and rows of a table come one at a time, and long code in parts.
 - **Questions** of an agent are there **one at a time** or **all at once**, unless the agent says how.
@@ -77,9 +83,13 @@ You also find it in the menu of a step: **Always show Git commands**, for exampl
 
 Your messages, answers, errors and whatever waits for you are always in sight. At first, so are pull requests, comments and messages to chats that the agent wrote.
 
-Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took.
+Open a search in a repository to see matches by file and line. File lists, commits and changes each have their own view. Open a step that runs code in a browser to see the script the agent ran, what it returned and any pictures it took. Pull requests, issues, diffs, memories, thread searches and other tool calls also show formatted details when opened.
 
-**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
+An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
+
+**The list of edited files** under an answer shows what changed during that turn. Press **Diff** to see it all, or a file to go to its changes. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six.
+
+In a Git checkout this includes what commands changed, even if the agent committed it. It can include someone else's work in the same folder, too. You can still read the changes when the sandbox is gone. Where Loft couldn't compare the checkout before and after, it shows what the agent wrote with **edit** and **write**.
 
 ## Long threads
 
@@ -99,7 +109,7 @@ Choose another model at any time. If it runs on another [harness](models.md#harn
 
 **Closing its tab only hides a thread.** Its agent continues and hears of all that it waits for. The [list of threads](workspace.md#the-threads-of-a-project) in its project brings the tab back.
 
-When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): whatever its agent is doing continues, but a planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back.
+When you're done with a thread, choose **Settle** in its menu, or beside its name in the list of threads. It then moves out of that list and is left in peace, like a [settled project](projects.md#snooze-and-settle): its agent can finish the current turn, but **Settle** stops background commands in this thread and its subagents. A planned **Resume at reset** is canceled, and events, watched pull requests and automations wait until it's back. **Undo** takes it back without restarting those commands.
 
 **A thread also settles by itself,** by the same rules and settings as its project:
 
@@ -110,4 +120,4 @@ It never does while its agent works, waits or asks something, while there's an a
 
 **The last open thread stays,** and goes with its project. If a project has only one thread, **Settle** settles the project. Once you've settled each of several, the project's work counts as done.
 
-Settled threads are behind a line such as "3 settled" in the list of threads, on the project's page, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.
+Settled threads are behind a line such as "3 settled" in the list of threads, in **Project settings → Work**, and behind **+**. You can read one and it stays settled: nobody is woken. It comes back with **Reopen**, above the message field or in its menu, with a message, an answer, or the end of a command that its agent started. If its project was settled, that's back too.

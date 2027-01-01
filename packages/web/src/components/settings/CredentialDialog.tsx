@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useHomeField } from "#/components/settings/keychain/useHomeField.tsx";
 import { useLoginFields } from "#/components/settings/keychain/LoginFields.tsx";
 import { useCreateCredential, usePublicKey, useUpdateCredential } from "@loft/client/queries/credentials";
-import { useProjects, useStores } from "@loft/client/queries/lists";
+import { useProjectById, useStores } from "@loft/client/queries/lists";
 import { useZonesField } from "@loft/plugin/kit/ZonesField";
 import { FORM_WIDTH, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
 import { Field, OneOf, text } from "@loft/ui/fields";
@@ -70,7 +70,7 @@ export function CredentialDialog({ credential, secret, first, isConnection = fal
         : first?.zones && { _tag: "Zones", zones: first.zones },
   });
   const zones = useZonesField({ of: "ask", first: credential?.zones });
-  const project = useProjects().find(({ id }) => id === credential?.projectId);
+  const project = useProjectById(credential?.projectId);
   const [made, setMade] = useState<Pick<PublicKeyProps, "credential" | "kind">>();
   const login = useLoginFields({ secret });
   // A key of GPG has names and signatures of others, so it is made where a person has the rest of it.

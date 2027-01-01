@@ -20,7 +20,7 @@ it("says the same of a lost connection, whoever asked and whichever way", async 
 });
 
 it("leaves what the server itself said", async () => {
-  await expect(ask(Effect.fail(new Rejected({ reason: "Invalid", detail: "It is taken" })))).rejects.toThrow(
+  await expect(ask(Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: "It is taken" })))).rejects.toThrow(
     "It is taken",
   );
   const response = HttpClientResponse.fromWeb(request, new Response("", { status: 500 }));

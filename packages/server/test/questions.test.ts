@@ -14,10 +14,10 @@ import { RequestsLive } from "../src/access/RequestsLive.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { nobodyOutside } from "./support/fakes/nobodyOutside.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { attach, leftCall, outcomeIn, quiet, say, start, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer, startAnother } from "./support/loft/loftTest.ts";
 import { call, PIXEL, resultOf, texts } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const DATABASE = {
   name: "Database",
@@ -151,7 +151,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const late = yield* Effect.flip(answer(open, chose("SQLite")));
         const result = resultOf(items);
         expect(end).toEqual({ _tag: "Withdrawn", by: "agent" });
-        expect(late).toMatchObject({ _tag: "Rejected", reason: "Answered" });
+        expect(late).toMatchObject({ _tag: "Rejected", reason: { _tag: "Answered" } });
         expect(result?.text).toContain("is stopped");
       }),
     ),
@@ -168,7 +168,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           const end = yield* endOf(created);
           yield* quiet(created.id, 0);
           const items = yield* say(created.id, "and now?");
-          const all = yield* (yield* Threads).itemsAfter(created.id, 0);
+          const all = yield* itemsOf(created.id);
           const isHeard = texts([...all, ...items]).some((text) => text.includes('chose "SQLite"'));
           return { isAnswered: end?._tag === "Said", isHeard };
         });

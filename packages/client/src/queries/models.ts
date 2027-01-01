@@ -5,9 +5,20 @@ import { toldBy } from "#/queries/followChanges.ts";
 import type { EngineInfo } from "@loft/domain/Engine";
 import type { ImageModel } from "@loft/domain/imageModels";
 import type * as Profile from "@loft/domain/Profile";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type * as Provider from "@loft/domain/Provider";
 import { ask } from "@loft/plugin/host/ask";
 import { useQuery } from "@tanstack/react-query";
+
+export const useProviderHealth = () =>
+  useQuery({
+    queryKey: KEYS.providerHealth,
+    queryFn: () => ask(loft["providers.health"]()),
+    refetchInterval: 3000,
+  });
+
+export const useResetHealth = () =>
+  useChange((key: HealthKey) => loft["providers.resetHealth"](key), { reads: [KEYS.providerHealth] });
 
 export const useSaveProvider = () =>
   useChange(

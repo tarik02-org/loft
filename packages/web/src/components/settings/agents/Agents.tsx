@@ -12,11 +12,12 @@ import { Button } from "@loft/ui/button";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { OneOf } from "@loft/ui/fields";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
+import { fromOrReset, SectionSource, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
 import { PlusIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
+import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { HowDialog } from "#/components/settings/agents/HowDialog.tsx";
 import { hasChoice } from "#/components/settings/agents/Restrictions.tsx";
 import { WhichMark } from "#/components/settings/agents/WhichMark.tsx";
@@ -36,36 +37,28 @@ interface AgentsProps {
   readonly part: SettingsPart;
   readonly models: ReadonlyArray<Model>;
   readonly providers: ReadonlyArray<string>;
-  readonly own: Engines;
-  readonly inherited: Settings.Resolved["engines"];
-  /** How they work, by the same words. */
-  readonly ownWork: Work;
-  readonly inheritedWork: Settings.Resolved["modelSettings"];
-  /** What holds in this place, with what it says itself. */
-  readonly settings: Settings.Resolved;
-  readonly onChange: (own: Engines) => void;
-  readonly onWork: (own: Work) => void;
 }
 
 /** Which agent runs which models where nobody chooses. */
-export function Agents({
-  part,
-  models,
-  providers,
-  own,
-  inherited,
-  ownWork,
-  inheritedWork,
-  settings,
-  onChange,
-  onWork,
-}: AgentsProps) {
+export function Agents({ part, models, providers }: AgentsProps) {
+  const {
+    local,
+    modelSources: aboveWork,
+    lockedModels,
+    settings: value,
+    there: settings,
+    inherited,
+    change,
+  } = usePlaceSettings();
+  const { engines: own = {}, modelSettings: ownWork = {} } = value;
+  const onChange = (engines: Engines) => change(withSaid(value, { engines }));
+  const onWork = (modelSettings: Work) => change(withSaid(value, { modelSettings }));
   const engines = useEngines();
   const nameOf = useEngineNames();
   const [isAdding, setIsAdding] = useState(false);
   const [changing, setChanging] = useState<Which>();
-  const above = byName(inherited);
-  const aboveWork = byName(inheritedWork);
+
+  const above = byName(inherited.engines);
   const listed = [...above.keys(), ...Object.keys(own), ...aboveWork.keys(), ...Object.keys(ownWork)];
   if (models.length === 0 && listed.length === 0) {
     return null;
@@ -134,6 +127,7 @@ export function Agents({
             title={title}
             mark={<WhichMark which={which} models={models} />}
             description={runner && noteOn(which, runner)}
+            isChanged={local.engines?.[which] !== undefined || local.modelSettings?.[which] !== undefined}
             {...fromOrReset(said, from?.source, () => {
               onChange(withSaid(own, { [which]: undefined }));
             })}
@@ -184,12 +178,16 @@ export function Agents({
             }
           >
             <div className={cn("flex flex-wrap items-center gap-1.5 pt-1.5", which !== ANY_MODEL && "ps-8")}>
-              {fromAbove !== undefined &&
-                settingsInWords(fromAbove.value).map((words) => (
-                  <span key={words} className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                    {words} from {sourceName(fromAbove.source)}
-                  </span>
-                ))}
+              {fromAbove?.map(({ source, value: work }) => (
+                <Fragment key={`${source.kind}:${source.id}`}>
+                  {source.kind === "preset" && <SectionSource title={title} from={source} />}
+                  {settingsInWords(work).map((words) => (
+                    <span key={words} className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      {words} from {sourceName(source)}
+                    </span>
+                  ))}
+                </Fragment>
+              ))}
               <Button
                 size="xs"
                 variant={Object.keys(saidWork).length === 0 ? "ghost-muted" : "outline"}
@@ -209,6 +207,7 @@ export function Agents({
         {isAdding ? (
           <DefaultDialog
             models={models}
+            inherited={above}
             onSave={(which, runner) => {
               onChange({ ...own, [which]: runner });
             }}
@@ -230,6 +229,7 @@ export function Agents({
             models={models}
             engine={engineOf(changing)}
             value={ownWork[changing] ?? {}}
+            enforced={lockedModels.get(changing)}
             onSave={(next) => {
               onWork(withSaid(ownWork, { [changing]: next }));
             }}
@@ -295,12 +295,13 @@ function Through({ title, engine, providers, all, onChange }: ThroughProps) {
 }
 
 interface DefaultDialogProps {
+  readonly inherited: ReadonlyMap<Which, Settings.Said<Runner>>;
   readonly models: ReadonlyArray<Model>;
   readonly onSave: (which: Which, runner: Runner) => void;
   readonly onClose: () => void;
 }
 
-function DefaultDialog({ models, onSave, onClose }: DefaultDialogProps) {
+function DefaultDialog({ inherited, models, onSave, onClose }: DefaultDialogProps) {
   const engines = useEngines();
   const [which, setWhich] = useState<Which | undefined>(familiesIn(models)[0]);
   const [chosen, setChosen] = useState<EngineId>();
@@ -318,6 +319,10 @@ function DefaultDialog({ models, onSave, onClose }: DefaultDialogProps) {
         readBy(() => {
           if (which === undefined) {
             throw new Error("Choose models");
+          }
+          const from = inherited.get(which)?.source;
+          if (from?.enforced) {
+            throw new Error(`Enforced by ${sourceName(from)}. Choose other models.`);
           }
           if (engine === undefined) {
             throw new Error("Choose a harness");

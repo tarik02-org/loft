@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId } from "./Thread.ts";
-import { BuildSource } from "./Update.ts";
+import { BuildSource, ReleaseInfo } from "./Update.ts";
 
 /** What there is of newer versions, and of a build that an agent has made. */
 export const UpdateState = Schema.Struct({
@@ -9,8 +9,12 @@ export const UpdateState = Schema.Struct({
   version: Schema.String,
   /** Not where it was started without the launcher, as from its sources. */
   canUpdate: Schema.Boolean,
+  /** This process, only if its launcher can restart it. */
+  restartableServer: Schema.optional(Schema.String),
+  canHardRestart: Schema.Boolean,
   /** The one that is there to be taken, if it is newer. */
   newer: Schema.NullOr(Schema.String),
+  release: Schema.optional(ReleaseInfo),
   /** Whether that is on its way. */
   isUpdating: Schema.Boolean,
   /** When somebody has last seen what there is, in milliseconds since the epoch; not yet where this one comes from. */

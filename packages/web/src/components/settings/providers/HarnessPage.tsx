@@ -12,7 +12,6 @@ import { useClosedByBack } from "@loft/ui/closing";
 import { DialogPresence, FormDialog, dialogLater } from "@loft/ui/dialogs";
 import { State } from "@loft/ui/notes";
 import type { Tone } from "@loft/ui/notes";
-import { CopyButton } from "@loft/ui/parts";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { modelIdOf, vendorOf } from "@loft/domain/Model";
@@ -43,8 +42,8 @@ const SAID: Readonly<Record<HarnessState["_tag"], readonly [Tone, string]>> = {
 export const TurnedOff = () => <State tone="quiet">Turned off</State>;
 
 /** How it does, in a list of providers. */
-export function HarnessStanding({ harness: { state, signIn, models } }: { readonly harness: Harness }) {
-  if (signIn === null) {
+export function HarnessStanding({ harness: { state, hasPlugin, models } }: { readonly harness: Harness }) {
+  if (!hasPlugin) {
     return <State tone="quiet">Its plugin is off</State>;
   }
   if (state === null) {
@@ -111,7 +110,7 @@ interface HarnessPageProps {
 
 /** One program that somebody signs in to: how it does, how one signs in, and its models. */
 export function HarnessPage({ harness, onBack }: HarnessPageProps) {
-  const { name, kind: kindId, environmentId, state, signIn, models } = harness;
+  const { name, kind: kindId, environmentId, state, hasPlugin, models } = harness;
   const isOff = useTurnedOff(PROVIDERS).isOff(name);
   const look = useHarnessLook(name, !isOff);
   const kind = useHarnessKinds().find(({ id }) => id === kindId);
@@ -185,11 +184,10 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
           }
         />
         {/* It stays once somebody has signed in, so that nothing below moves: by it they change the account too. */}
-        {signIn !== null && host !== undefined && isThere(state) && (
+        {hasPlugin && host !== undefined && isThere(state) && (
           <SettingsRow
             id={null}
-            title="Sign in"
-            description={`In a terminal on ${host}`}
+            title={`Shell on ${host}`}
             control={
               <Button
                 size="xs"
@@ -199,15 +197,10 @@ export function HarnessPage({ harness, onBack }: HarnessPageProps) {
                   setSigningIn(true);
                 }}
               >
-                {state?._tag === "Ready" ? "Sign in again…" : "Sign in…"}
+                Open shell
               </Button>
             }
-          >
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <code className="min-w-0 truncate font-mono text-xs">{signIn}</code>
-              <CopyButton text={signIn} label="Copy the command" size="icon-xs" />
-            </div>
-          </SettingsRow>
+          />
         )}
       </SettingsSection>
       {models.length > 0 && (

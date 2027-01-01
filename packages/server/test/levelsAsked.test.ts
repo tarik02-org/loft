@@ -11,6 +11,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
+import { ownLook } from "../src/access/Access.ts";
 import type { Intended } from "../src/access/Access.ts";
 import { asking, comesTo, makeAccessHere, outcome } from "./support/kits/accessHere.ts";
 import { forTurn } from "./support/longer.ts";
@@ -71,7 +72,7 @@ it.effect("looks around on Read, runs what leaves nothing behind, and is refused
     expect(yield* comesTo(here, id, READ)).toBe("may");
     const call = { threadId: id, callId: yield* here.call };
     expect(yield* here.access.check(call, RUN)).toEqual({ inSandbox: true });
-    expect(yield* here.access.checkLook(call, { name: "list_events", detail: "" })).toEqual({});
+    expect(yield* here.access.check(call, ownLook({ name: "list_events", detail: "" }))).toEqual({});
     for (const action of [WRITE, START]) {
       const refused = yield* Effect.flip(here.access.check(call, action));
       expect(refused).toMatchObject({ isRefused: true });
@@ -123,6 +124,28 @@ it.effect("asks once for what an agent types into one command, and again for ano
   }),
 );
 
+it.effect("asks again for an evicted command but keeps permission for one still in use", () =>
+  Effect.gen(function* () {
+    const { here, id } = yield* working("ask");
+    const active = into("1", yield* here.call);
+    const oldest = into("2", yield* here.call);
+    const others = yield* Effect.forEach(Array.from({ length: 1024 - 2 }), () =>
+      Effect.map(here.call, (call) => into("3", call)),
+    );
+    const call = { threadId: id, callId: yield* here.call };
+    const waiting = yield* Effect.forkChild(here.access.checkAll(call, [active, oldest, ...others]), {
+      startImmediately: true,
+    });
+    yield* here.answer((yield* here.asked(id))[0], { _tag: "Approved" });
+    yield* Fiber.join(waiting);
+
+    expect(yield* comesTo(here, id, active)).toBe("may");
+    yield* asking(here, id, into("4", yield* here.call), yes);
+    expect(yield* comesTo(here, id, active)).toBe("may");
+    expect((yield* asking(here, id, oldest)).came).toContain("declined");
+  }),
+);
+
 it.effect("asks on Ask for a credential that the person gave too", () =>
   Effect.gen(function* () {
     const { here, id } = yield* working("ask");
@@ -148,7 +171,7 @@ it.effect("looks around by itself on Colleague, where it asks for what others ha
   Effect.gen(function* () {
     const { here, id } = yield* working("colleague");
     const call = { threadId: id, callId: yield* here.call };
-    expect(yield* here.access.checkLook(call, { name: "list_events", detail: "" })).toEqual({});
+    expect(yield* here.access.check(call, ownLook({ name: "list_events", detail: "" }))).toEqual({});
     const theirs: Intended = {
       kind: "tool.call",
       target: "tracker/list",

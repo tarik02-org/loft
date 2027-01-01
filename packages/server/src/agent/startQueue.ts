@@ -20,7 +20,7 @@ import { Subagents } from "./Subagents.ts";
 const LOOK_AGAIN = Duration.minutes(1);
 
 /** What may let one begin, or never: how many may be at work, what is allowed, and whether who asked is still there. */
-const DECIDES: ReadonlySet<Change> = new Set(["settings", "zones", "policies", "projects"]);
+const DECIDES: ReadonlySet<Change> = new Set(["settings", "presets", "zones", "policies", "projects"]);
 
 /** Why one does not begin, for the agent that started it, and for the person who looks at it. */
 interface Refusal {
@@ -50,19 +50,9 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   const threads = yield* Threads;
   const { topics } = yield* Changes;
 
-  /** Whoever asked hears of it first: a server that stops in between finds the thread still waiting. */
-  const drop = Effect.fnUntraced(function* (
-    thread: Thread.Thread,
-    report: Pick<Thread.ReportItem, "state" | "text">,
-    why?: string,
-  ) {
-    yield* subagents.neverBegan(thread, report);
-    return yield* threads.dropQueued(thread.id, why);
-  });
-
   /** Why one may not begin any more, by what is said now. */
   const refusalOf = Effect.fnUntraced(function* ({ projectId, askedBy, callId, by }: QueuedThread) {
-    const asker = askedBy === null ? undefined : Option.getOrUndefined(yield* Effect.option(threads.get(askedBy)));
+    const asker = askedBy === null ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(askedBy)));
     if (asker === undefined) {
       return DELETED;
     }
@@ -72,8 +62,11 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (place === undefined) {
       return OUT_OF_REACH;
     }
-    const refused = yield* access.refusalOf(call, { kind: by, target: place.name, detail: "" });
-    return refused === undefined ? undefined : forbidden(refused);
+    const { refusal } = yield* access.evaluate(call, {
+      _tag: "Action",
+      action: { kind: by, target: place.name, detail: "" },
+    });
+    return refusal === undefined ? undefined : forbidden(refusal);
   });
 
   /** Whether there was a place for it. */
@@ -97,10 +90,14 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (begun === true) {
       yield* wake(id);
     } else if (begun !== false) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       yield* thread === undefined
         ? Effect.void
-        : drop(thread, { state: "failed", text: `It did not begin. ${begun.toAgent}` }, begun.toPerson);
+        : subagents.cancelStart(
+            thread,
+            { state: "failed", text: `It did not begin. ${begun.toAgent}` },
+            begun.toPerson,
+          );
     }
     return true;
   });
@@ -155,10 +152,10 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   return {
     /** Answers whether it waited for its turn: then it never begins by itself, and there is no more to stop. */
     stop: Effect.fnUntraced(function* (id: Thread.ThreadId) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       return (
         thread?.queuedAt !== undefined &&
-        (yield* drop(thread, { state: "stopped", text: "It was stopped before it began." }))
+        (yield* subagents.cancelStart(thread, { state: "stopped", text: "It was stopped before it began." }))
       );
     }),
   };

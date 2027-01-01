@@ -1,4 +1,5 @@
 import { USUAL_LOOK } from "@loft/domain/ThreadView";
+import type { ThreadView } from "@loft/domain/ThreadView";
 import { CallId } from "@loft/domain/CallId";
 import { withoutNothing } from "@loft/domain/quietEnd";
 import { SILENT_TURNS } from "@loft/domain/testing/silentTurns";
@@ -16,6 +17,7 @@ import { makeTimeline, timelineRows } from "#/timeline/makeTimeline.ts";
 import { makeNames } from "#/timeline/names.ts";
 import { newsOf, showNewsOf } from "#/timeline/pluginNews.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
+import { lookWith } from "#/testing/looks.ts";
 import { bash, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
 
 const PULL = makeItemKind({
@@ -80,10 +82,21 @@ const brief = (row: Row): string => {
 const rowsOf = (turns: ReadonlyArray<Thread.Turn>, ...open: ReadonlyArray<string>) =>
   timelineRows(inputOf(turns, ...open)).map(brief);
 
+const rowsWith = (view: Partial<ThreadView>, turns: ReadonlyArray<Thread.Turn>, ...open: ReadonlyArray<string>) =>
+  timelineRows({ ...inputOf(turns, ...open), look: lookWith(view) }).map(brief);
+
 it("has what woke the agent as the row of a turn that nobody is told of, and what it did behind that", () => {
   const turns = [asked(told(3, "a")), looked(4)];
   expect(rowsOf(turns)).toEqual(["watch them", "I do", "news of a: 1"]);
-  expect(rowsOf(turns, "3")).toEqual(["watch them", "I do", "news of a: 1", "told a: 1", "Worked for 3s", "work"]);
+  expect(rowsOf(turns, "3")).toEqual(["watch them", "I do", "news of a: 1", "told a: 1", "work"]);
+  expect(rowsWith({ line: "above" }, turns, "3")).toEqual([
+    "watch them",
+    "I do",
+    "news of a: 1",
+    "told a: 1",
+    "Worked for 3s",
+    "work",
+  ]);
 });
 
 it("has nothing to open where the agent did nothing", () => {
@@ -100,15 +113,9 @@ it("counts the news of one thing together over turns that follow each other, eac
   ];
   expect(rowsOf(turns).slice(2)).toEqual(["news of a: 3", "news of b: 3"]);
   // Turn by turn: what came, and what was done about it. Of what came together that is with the last one.
-  expect(rowsOf(turns, "3").slice(2)).toEqual([
-    "news of a: 3",
-    "told a: 1",
-    "told a: 2",
-    "Worked for 3s",
-    "work",
-    "news of b: 3",
-  ]);
-  expect(rowsOf(turns, "4").slice(3)).toEqual([
+  expect(rowsOf(turns, "3").slice(2)).toEqual(["news of a: 3", "told a: 1", "told a: 2", "work", "news of b: 3"]);
+  expect(rowsOf(turns, "4").slice(3)).toEqual(["news of b: 3", "told b: 1", "work", "told b: 2", "work"]);
+  expect(rowsWith({ line: "above" }, turns, "4").slice(3)).toEqual([
     "news of b: 3",
     "told b: 1",
     "Worked for 3s",
@@ -135,11 +142,26 @@ it("leaves what wakes the agent now below, until it has ended with nothing", () 
 
 it("keeps its line for a turn that nothing in sight has woken, or that failed, and never says that there was nothing", () => {
   const byPerson = turnOf([userAt(1, "any news?"), itemAt(2, says("", [bash("c")])), resultAt(3, "c"), nothing(4)]);
-  expect(rowsOf([byPerson])).toEqual(["any news?", "Worked for 3s"]);
-  expect(rowsOf([turnOf([userAt(1, "any news?"), nothing(2)])])).toEqual(["any news?", "Worked for 1s"]);
-  expect(rowsOf([looked(1)])).toEqual(["Worked for 3s"]);
+  expect(rowsOf([byPerson])).toEqual(["any news?", "1 step"]);
+  expect(rowsWith({ line: "above" }, [byPerson])).toEqual(["any news?", "Worked for 3s"]);
+  const empty = turnOf([userAt(1, "any news?"), nothing(2)]);
+  expect(timelineRows(inputOf([empty])).find((row) => row.kind === "turn-fold")?.place).toBe("hidden");
+  expect(rowsWith({ line: "above" }, [empty])).toEqual(["any news?", "Worked for 1s"]);
+  expect(rowsOf([looked(1)])).toEqual(["1 step"]);
+  expect(rowsWith({ line: "above" }, [looked(1)])).toEqual(["Worked for 3s"]);
   const failed = turnOf([woken(4), itemAt(5, { ...says(""), error: "No room" })], { state: "failed" });
   expect(rowsOf([asked(told(3, "a")), failed])).toEqual(["watch them", "I do", "plugin a: 1", "error"]);
+});
+
+it("opens a cached quiet turn with the current folds when its wake-up leaves the loaded history", () => {
+  const turn = looked(4);
+  const draw = makeTimeline();
+  const news = draw(inputOf([asked(told(3, "a")), turn])).at(-1);
+  expect(news).toMatchObject({ kind: "news", holds: ["3", "c4"] });
+
+  const open = inputOf([turn], "fold:4:end");
+  expect(draw(open)).toEqual(timelineRows(open));
+  expect(draw(inputOf([turn])).map(({ id }) => id)).toEqual(["fold:4:end"]);
 });
 
 it("stands apart where nobody knows what an item is about", () => {
@@ -236,7 +258,7 @@ const BEFORE = ["serve it", "Worked for 3s", "work", "It runs"];
 const quietAfter = (call: Thread.ToolCall) => rowsOf(wokenBySilence(call, nothing(8)));
 it("leaves nothing where it muted the call or looked at it, and a line where it did more", () => {
   expect([quietAfter(leftCall("mute")), quietAfter(leftCall("look"))]).toEqual([BEFORE, BEFORE]);
-  const withLine = [...BEFORE, "Worked for 3s"];
+  const withLine = [...BEFORE, "1 step"];
   expect([quietAfter(leftCall("stop")), quietAfter(bash("own"))]).toEqual([withLine, withLine]);
 });
 

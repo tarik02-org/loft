@@ -30,6 +30,8 @@ Agents call it `launches__read`. [Policies](../guide/permissions.md#policies) kn
 
 **Keep descriptions short.** They are part of every request to a model. Say once in `instructions` what several tools have in common, and put rare cases into the error that occurs then. A tool that few threads need gets `rareFor: "work for later"`. Agents then see only its name, and look it up when they need it.
 
+**Tools discovered at work.** `moreTools` in `Tools.add` gives extra tools for the calling thread, in the same set. Keep their names distinct from the fixed tools and reuse the tool objects until something changes. Loft asks before each message. If a call makes new tools available, `yield* (yield* Caller).refreshTools ?? Effect.void` offers them for the next step too.
+
 **After a restart**, Loft runs a call again only if the tool reads, or says `mayRepeat`. Use `mayRepeat` if you recognize a call by its `callId` and don't do it twice. For all others, the agent is told that nobody knows how far the call got.
 
 | Option                              | For                                                                                                     |
@@ -157,7 +159,9 @@ Within a transaction of your plugin, `begin` and `send` are part of it.
 
 **At a time:** `makeDueRows` of `@loft/database/dueRows` handles each row of a table when its time comes, once, even with two servers or after a restart.
 
-**`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows that the thread isn't done yet.
+**`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows whether to wait for it. `watch` is work (such as CI) that stops holding up an answer on Stop. `notify` wakes the thread without holding up an answer.
+
+**`Threads.some`** reads a batch of threads by ID, including finished subagents that are no longer in the app. It skips those that are gone.
 
 **`Threads.putAway`** says which threads a person has settled, themselves or with their project. Don't ask anybody outside for those, and begin nothing there. `putAways` tells when one may be back. What you add with `wakes` waits by itself until then. For what begins new threads, ask `Projects.settled`.
 
@@ -189,7 +193,7 @@ Outcomes.addMade(
 - With `usedBy`, "not yet" only counts once those other projects are settled. Say it of something that several keep together, such as a sandbox.
 - With `isPlanned`, "not yet" also keeps the project from settling after some days. Say it where something of yours begins there by itself.
 - The person reads `because` in the row, so keep it to a few words.
-- If your mark in `thread.row` shows what the work came to, give it the attribute `data-tells-outcome`. On a phone, the row then leaves out the `because` of "done".
+- If your mark in `thread.row` shows what the work came to, give it the attribute `data-tells-outcome`. Where this mark is shown, the row then leaves out the `because` of "done".
 - Say nothing of a project you know nothing about.
 - Answer from your own tables. Loft asks often, and again when one of your `topics` changes, except `statuses`.
 - Don't say whether an agent works, waits or asks. Loft knows that.

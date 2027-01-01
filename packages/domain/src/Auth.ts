@@ -25,11 +25,19 @@ export const AuthStatus = Schema.Struct({
   passkeys: Schema.Boolean,
   /** When the session ends that somebody is signed in by, in milliseconds since the epoch: nothing is shown of it then. */
   until: Schema.optionalKey(Schema.Finite),
+  /** It is on the person's own computer, where the desktop app signs them in by itself. */
+  isOwnComputer: Schema.optionalKey(Schema.Literal(true)),
+  /** For who is signed in: nobody has set a password yet. */
+  hasNoPassword: Schema.optionalKey(Schema.Literal(true)),
 });
 export type AuthStatus = typeof AuthStatus.Type;
 
 export const SetUp = Schema.Struct({ secret: Schema.String, password: NewPassword });
 export type SetUp = typeof SetUp.Type;
+
+/** What only somebody has who can write the files of this Loft: `ownSignIn.ts` of the server. */
+export const SignInHere = Schema.Struct({ secret: Schema.String.check(Schema.isMaxLength(100)) });
+export type SignInHere = typeof SignInHere.Type;
 
 export const SignIn = Schema.Struct({ password: Password });
 export type SignIn = typeof SignIn.Type;
@@ -46,6 +54,10 @@ export const APP_SCHEME = "LoftApp";
 
 export const ChangePassword = Schema.Struct({ current: Password, next: NewPassword });
 export type ChangePassword = typeof ChangePassword.Type;
+
+/** The first one, where the person got in without any. */
+export const SetPassword = Schema.Struct({ next: NewPassword });
+export type SetPassword = typeof SetPassword.Type;
 
 /** A browser or an app that is signed in. Times are in milliseconds since the epoch. */
 export const Session = Schema.Struct({
@@ -221,6 +233,9 @@ export type Pass = typeof Pass.Type;
 
 const REFUSALS = {
   Password: "This is not the password",
+  NoPassword: "There's no password yet. Set one in Settings → Sign-in",
+  HasPassword: "There's a password already",
+  Here: "Loft couldn't sign you in on this computer. Try again",
   Passkey: "This passkey was not accepted",
   Pass: "Confirm again that it's you",
   SetupLink: "This link was used, has expired, or a newer one has replaced it",
@@ -229,7 +244,7 @@ const REFUSALS = {
 /** Not 401, which says that a session is over. */
 export class SignInRefused extends Schema.TaggedError<SignInRefused>()(
   "SignInRefused",
-  { reason: Schema.Literals(["Password", "Passkey", "Pass", "SetupLink"]) },
+  { reason: Schema.Literals(["Password", "NoPassword", "HasPassword", "Here", "Passkey", "Pass", "SetupLink"]) },
   { httpApiStatus: 403 },
 ) {
   override get message(): string {

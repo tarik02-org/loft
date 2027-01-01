@@ -11,22 +11,22 @@ import { engineNamed, makeModelsHere, providing } from "./support/kits/modelsHer
 const [ROWING, SAILING] = [EngineId.make("rowing"), EngineId.make("sailing")];
 const Options = Schema.Struct({ pace: Schema.optionalKey(Schema.Int) });
 
-it.effect("takes only options that the engine has, and keeps what that reads and offers no more", () =>
+it.effect("takes only options that the engine has", () =>
   Effect.gen(function* () {
     const { engines, profiles } = yield* makeModelsHere;
-    yield* engines.register(engineNamed("rowing", [], { name: "Rowing", options: Options, formerOptions: ["crew"] }));
+    yield* engines.register(engineNamed("rowing", [], { name: "Rowing", options: Options }));
     const wrong = yield* Effect.flip(profiles.create(profileOf({ options: { pace: "fast" } })));
     const unknown = yield* Effect.flip(profiles.create(profileOf({ options: { nonsense: 1 } })));
-    const { id, ...made } = yield* profiles.create(profileOf({ options: { crew: 8 } }));
-    const { options } = yield* profiles.update(id, { ...made, options: { ...made.options, pace: 30 } });
+    const { id, ...made } = yield* profiles.create(profileOf({ options: {} }));
+    const { options } = yield* profiles.update(id, { ...made, options: { pace: 30 } });
     const later = yield* Effect.flip(profiles.update(id, { ...made, options: { nonsense: 1 } }));
     expect([wrong, unknown, later]).toMatchObject([
-      { reason: "Invalid" },
-      { reason: "Invalid" },
-      { reason: "Invalid" },
+      { reason: { _tag: "Invalid" } },
+      { reason: { _tag: "Invalid" } },
+      { reason: { _tag: "Invalid" } },
     ]);
     expect(unknown.message).toContain("Rowing doesn't accept these options");
-    expect(options).toEqual({ crew: 8, pace: 30 });
+    expect(options).toEqual({ pace: 30 });
     // One of an engine that is turned off is kept as it is.
     const off = yield* profiles.create(profileOf({ engine: SAILING, options: { nonsense: 1 } }));
     expect(off.options).toEqual({ nonsense: 1 });
@@ -37,17 +37,25 @@ it.effect("gives all that a profile says, whatever else was wanted, and nothing 
   Effect.gen(function* () {
     const { profiles, settings } = yield* makeModelsHere;
     const plain = { settings: yield* settings, effort: "high", context: 1000, cache: 5 } as const;
-    const input = profileOf({ effort: "low", maxSteps: 3, handover: "record", options: { pace: 1 } });
+    const input = profileOf({
+      effort: "low",
+      speed: "ultrafast",
+      maxSteps: 3,
+      handover: "record",
+      options: { pace: 1 },
+    });
     const { id } = yield* profiles.create(input);
     expect(yield* profiles.choose({ profile: id }, plain)).toEqual({
       model: input.model,
       engine: ROWING,
       effort: "low",
+      speed: "ultrafast",
       context: null,
       cache: null,
       profileId: id,
       setup: { profile: input.name, compactAt: null, maxSteps: 3, handover: "record", options: { pace: 1 } },
     });
+    expect((yield* profiles.choose(input.model, { ...plain, speed: "fast" })).speed).toBe("fast");
     yield* profiles.remove(id);
     expect(yield* Effect.flip(profiles.choose({ profile: id }, plain))).toMatchObject({ _tag: "NotFound" });
     const gone = ProfileId.make("00000000-0000-4000-8000-000000000009");

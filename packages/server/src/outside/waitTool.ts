@@ -1,4 +1,3 @@
-import type { News } from "@loft/domain/Change";
 import { mentionHref } from "@loft/domain/Mention";
 import * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
@@ -6,20 +5,20 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 
+import { History } from "../history/History.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { canWake } from "../history/throttled.ts";
 import { makeIsAtWork } from "../agent/atWork.ts";
-import { Answer } from "../agent/waitForThreads.ts";
+import { Answer, MOST_AWAITED, waitForAnswers } from "../agent/waitForThreads.ts";
 import type { Outsider } from "../auth/Auth.ts";
-import { asTold, lastWordOf } from "../threads/lastWord.ts";
-import { Threads } from "../threads/Threads.ts";
+import { lastAnswer } from "../threads/lastWord.ts";
 import { makeFinding } from "./naming.ts";
 import { Outside } from "./Outside.ts";
 
 /** Clients give up on a call after a minute, more or less. */
 const USUAL_WAIT = 45;
 const LONGEST_WAIT = 300;
-const MOST_AWAITED = 50;
 
 const Awaited = Schema.Struct({
   ...Answer.fields,
@@ -27,9 +26,6 @@ const Awaited = Schema.Struct({
   state: Schema.Literals([...Thread.ReportState.literals, "working"]),
 });
 const encodeAwaited = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Awaited)));
-
-const isAbout = (ids: ReadonlySet<string>) => (news: ReadonlyArray<News>) =>
-  news.some((one) => (typeof one === "string" ? one === "threads" : one.ids.some((id) => ids.has(id))));
 
 const WAIT = Tool.describe({
   name: "wait_for_threads",
@@ -51,7 +47,8 @@ const WAIT = Tool.describe({
 /** With which a program outside waits for what agents have to say. */
 export const makeWaitTool = Effect.gen(function* () {
   const outside = yield* Outside;
-  const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const history = yield* History;
   const isAtWork = yield* makeIsAtWork;
   const finding = yield* makeFinding;
   return (who: Outsider): Tool.Tool => {
@@ -67,25 +64,18 @@ export const makeWaitTool = Effect.gen(function* () {
           }
           const about = { thread: link, title: thread.title };
           // What was just written may wait there, as a thread is woken only so often.
-          const isWaiting = (yield* threads.pending(id)).some(({ isHeld }) => !isHeld);
+          const isWaiting = (yield* pending(inbox, id)).some(({ isHeld, message }) => !isHeld && canWake(message));
           if (isWaiting || (yield* isAtWork(thread))) {
             return { ...about, state: "working" as const, text: "" };
           }
-          const items = yield* threads.itemsAfter(id, 0);
-          const { state, text } = lastWordOf(
-            asTold(items, yield* outside.items(who, items)),
-            thread.state === "failed",
-          );
+          const { state, text } = yield* lastAnswer(history, thread, (items) => outside.items(who, items));
           return { ...about, state, text };
         });
         const look = Effect.forEach(targets, lookAt);
-        const done = yield* outside.changes(who).pipe(
-          Stream.filter(isAbout(new Set(targets.map(({ id }) => id)))),
-          Stream.mapEffect(() => look),
-          Stream.filter((all) => all.every(({ state }) => state !== "working")),
-          Stream.runHead,
-          Effect.timeoutOption(Duration.seconds(seconds)),
-        );
+        const ids = new Set(targets.map(({ id }) => id));
+        const done = yield* waitForAnswers(outside.changes(who), ids, look, (all) =>
+          all.every(({ state }) => state !== "working"),
+        ).pipe(Effect.timeoutOption(Duration.seconds(seconds)));
         return encodeAwaited(Option.getOrUndefined(Option.flatten(done)) ?? (yield* look));
       }),
     );

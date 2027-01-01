@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import type { OAuthAppId } from "./Connection.ts";
-import { CredentialKind, CredentialRef, StoreName } from "./Credential.ts";
+import { CredentialKind, CredentialRef } from "./Credential.ts";
 import { SettingsPlace } from "./SettingsPlace.ts";
 import { ProjectId } from "./ProjectId.ts";
 import { Site } from "./Site.ts";
@@ -182,7 +182,6 @@ export const Secret = Schema.Struct({
 export type Secret = typeof Secret.Type;
 
 export const SecretList = Schema.Struct({
-  stores: Schema.Array(StoreName),
   secrets: Schema.Array(Secret),
 });
 export type SecretList = typeof SecretList.Type;

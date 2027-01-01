@@ -46,7 +46,7 @@ export function Items({ items, error, projectId, open, onRefused }: ItemsListPro
   return items.length === 0 ? (
     <Said>No results</Said>
   ) : (
-    <AnchoredScroll kept={kept} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+    <AnchoredScroll kept={kept} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-1">
       <ul>
         {inStacks(items, (item) => (isPull(item) ? item : { ref: item.ref })).map((item) => {
           const id = `${item.ref.repository} ${item.ref.number}`;

@@ -11,7 +11,7 @@ import { ApertureRpcs } from "@loft/plugin-aperture/ApertureRpcs";
 import { ApertureProblem, BrowserId, ServerId } from "@loft/plugin-aperture/Browser";
 import type { Browser } from "@loft/plugin-aperture/Browser";
 import { flushSync } from "react-dom";
-import { beforeAll, expect, it } from "vite-plus/test";
+import { beforeAll, expect, it, vi } from "vite-plus/test";
 
 // A link to a session of Aperture opens here, whoever has made that.
 
@@ -42,12 +42,14 @@ beforeAll(async () => {
     loft.answer("plugins.watch", () => [[{ ...coding, id: PluginId.make("aperture"), name: "Aperture" }]]);
     loft.answerFor("aperture", ApertureRpcs, {
       shoot: ({ id, tab, width }) => {
-        if (id !== "browser-known" || tab !== 4 || width !== 320) {
-          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "no tab" }));
+        if (id !== "browser-known" || (tab !== 4 && tab !== 3) || width !== 320) {
+          throw new Refused(new ApertureProblem({ reason: { _tag: "Missing" }, detail: "no tab" }));
         }
         return { image: PIXEL, title: "Low water", url: "https://tides.example/low" };
       },
       servers: () => [server],
+      statuses: () => [],
+      unable: () => [],
       browsers: () => browsers,
       tabs: () =>
         browsers.flatMap(({ id }) => [
@@ -57,7 +59,7 @@ beforeAll(async () => {
       attach: (wanted) => {
         attached = [...attached, wanted];
         if (wanted.sessionId === "gone") {
-          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "session not found" }));
+          throw new Refused(new ApertureProblem({ reason: { _tag: "Missing" }, detail: "session not found" }));
         }
         const made = browser(wanted.sessionId);
         browsers = [...browsers, made];
@@ -133,11 +135,21 @@ it("leaves other pages of Aperture, and Apertures that are not connected, to the
 
 const row = () => document.querySelector('[aria-label="Worked in a browser"]');
 
-const preview = async (line: Element | null | undefined) => {
+const preview = async (line: Element | null | undefined, broken = false) => {
+  const image = Promise.withResolvers<void>();
+  using decode = vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(image.promise);
   line?.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }));
+  await app.until("the thumbnail to start loading on entry", () => decode.mock.calls.length > 0);
   for (const type of ["mouseover", "mouseenter", "mousemove"]) {
     line?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
   }
+  await app.until("the hover delay", () => line?.closest("[data-popup-open]") !== null);
+  expect(document.querySelector("[data-slot=tooltip-viewport]")).toBeNull();
+  if (broken) {
+    image.reject(new Error("Broken image"));
+    return;
+  }
+  image.resolve();
   await app.until("the preview", () => document.querySelector("[data-slot=tooltip-viewport] img") !== null);
 };
 
@@ -148,7 +160,7 @@ it("previews and opens the page without unfolding the browser call", async () =>
   app.say("shore", "running", [user("Check the tides"), calls(callId, name, { code: "return page.title()" })]);
   await app.open("shore");
   await app.sees("Working in a browser");
-  const tool = { name, callId, callLink, output: "", calls: [] };
+  const tool = { name, callId, callLink: { ...callLink, id: "browser-known/3" }, output: "", calls: [] };
   app.server.tell(
     "threads.events",
     [{ _tag: "Live", live: { partial: null, tools: [tool] } }],
@@ -158,6 +170,7 @@ it("previews and opens the page without unfolding the browser call", async () =>
   await app.until("the action on the folded live row", () => document.querySelector(selector) !== null);
   const live = app.buttonsSaying("Working in a browser").at(-1);
   await preview(live);
+  expect(document.querySelector("[data-slot=tooltip-viewport]")?.textContent).toBe("");
   expect(live?.getAttribute("aria-expanded")).toBe("false");
   app.server.tell(
     "threads.events",
@@ -169,14 +182,13 @@ it("previews and opens the page without unfolding the browser call", async () =>
     () => document.querySelector("[data-slot=tooltip-viewport]") === null,
   );
   app.say("shore", "idle", [{ _tag: "ToolResult", callId, name, text: "Tide tables", isError: false, callLink }]);
-  await app.sees("Worked for");
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  await app.sees("1 step");
+  flushSync(() => app.buttonsSaying("1 step").at(-1)?.click());
   await app.until("the browser row", () => row() !== null);
   const button = document.querySelector<HTMLButtonElement>(selector);
   expect(button).not.toBeNull();
   expect(row()?.getAttribute("aria-expanded")).toBe("false");
-  await preview(row());
-  document.querySelector("[data-slot=tooltip-viewport] img")?.dispatchEvent(new Event("error"));
+  await preview(row(), true);
   await app.until(
     "only the hint",
     () => document.querySelector("[data-slot=tooltip-viewport]")?.textContent === "Open browser tab",
@@ -205,7 +217,7 @@ it("shows browser scripts with the tab, destination and separate output", async 
     },
   ]);
   await app.open("script");
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  flushSync(() => app.buttonsSaying("1 step").at(-1)?.click());
   await app.press("Worked in a browser: Check high water");
   await app.sees("return page.screenshot()");
   expect(document.querySelector('[aria-label="Output"]')?.textContent).toBe("tab: 4\nThe pictures are in high.png");

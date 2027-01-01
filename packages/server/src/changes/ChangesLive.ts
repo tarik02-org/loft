@@ -1,7 +1,9 @@
+import * as PgClient from "@effect/sql-pg/PgClient";
 import { Change, ChangedRows, PluginTopic, Topic } from "@loft/domain/Change";
 import type { News as Told } from "@loft/domain/Change";
 import { ThreadId } from "@loft/domain/Thread";
 import { schemaOf } from "@loft/plugin/server/Tables";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -53,30 +55,43 @@ type News =
 /** What a watcher was not told yet. Of a topic there is all, or some rows. */
 interface Untold {
   readonly topics: ReadonlySet<Change>;
+  readonly onlyUnread: boolean;
   readonly rows: ReadonlyMap<ChangedRows["topic"], ReadonlySet<string>>;
 }
-const NOTHING: Untold = { topics: new Set(), rows: new Map() };
+const NOTHING: Untold = { topics: new Set(), rows: new Map(), onlyUnread: true };
 
-const withTopic = ({ topics, rows }: Untold, topic: Change): Untold => ({
+const withTopic = ({ topics, rows, onlyUnread }: Untold, topic: Change): Untold => ({
+  onlyUnread,
   topics: new Set(topics).add(topic),
   rows: new Map([...rows].filter(([of]) => of !== topic)),
 });
-const withRow = (untold: Untold, { topic, ids }: ChangedRows): Untold => {
+const withRow = (untold: Untold, row: ChangedRows): Untold => {
+  const { topic, ids } = row;
   if (untold.topics.has(topic)) {
     return untold;
   }
   const all = new Set([...(untold.rows.get(topic) ?? []), ...ids]);
-  return all.size > MOST_ROWS ? withTopic(untold, topic) : { ...untold, rows: new Map(untold.rows).set(topic, all) };
+  return all.size > MOST_ROWS
+    ? withTopic(untold, topic)
+    : {
+        ...untold,
+        onlyUnread: untold.onlyUnread && (row.topic !== "threads" || row.onlyUnread === true),
+        rows: new Map(untold.rows).set(topic, all),
+      };
 };
-const asTold = ({ topics, rows }: Untold): ReadonlyArray<Told> => [
+const asTold = ({ topics, rows, onlyUnread }: Untold): ReadonlyArray<Told> => [
   ...topics,
-  ...[...rows].map(([topic, ids]) => ({ topic, ids: [...ids] })).filter(isRows),
+  ...[...rows]
+    .map(([topic, ids]) =>
+      topic === "threads" && onlyUnread ? { topic, ids: [...ids], onlyUnread: true } : { topic, ids: [...ids] },
+    )
+    .filter(isRows),
 ];
 
 /** As the database says it: the topic, and the ID behind it. */
 const rowIn = (told: string): unknown => {
-  const [topic, id] = told.slice(ROW.length).split(":");
-  return { topic, ids: [id] };
+  const [topic, id, change] = told.slice(ROW.length).split(":");
+  return { topic, ids: [id], ...(change === "unread" ? { onlyUnread: true } : {}) };
 };
 
 const SignalText = Schema.fromJsonString(OwnSignal.mapMembers(Tuple.map(Schema.fieldsAssign({ from: Schema.String }))));
@@ -85,6 +100,12 @@ const decodeSignal = Schema.decodeUnknownOption(SignalText);
 
 export const makeChanges = Effect.fn("makeChanges")(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const postgres = yield* Effect.serviceOption(PgClient.PgClient);
+  const listenReady = yield* Deferred.make<void>();
+  let isOwnListening = false;
+  if (Option.isNone(postgres)) {
+    yield* Deferred.succeed(listenReady, undefined);
+  }
   const server = yield* (yield* SecureRandom.SecureRandom).uuidV4();
   const signals = yield* PubSub.unbounded<Signal>();
   const board = makeBoard<News>();
@@ -119,7 +140,19 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
 
   yield* watchTables;
   yield* Effect.gen(function* () {
-    const { next } = yield* listenTo(CHANNEL);
+    const { next } = yield* listenTo(CHANNEL).pipe(Effect.tapError(() => Deferred.succeed(listenReady, undefined)));
+    if (Option.isSome(postgres)) {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          isOwnListening = true;
+        }),
+        () =>
+          Effect.sync(() => {
+            isOwnListening = false;
+          }),
+      );
+      yield* Deferred.succeed(listenReady, undefined);
+    }
     yield* board.tell({ _tag: "Anything" });
     const askForOne = Effect.andThen(sql`SELECT pg_notify(${CHANNEL}, '')`, Effect.timeout(next, ANSWER));
     return yield* next.pipe(
@@ -136,6 +169,10 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
 
   return Changes.of({
     server,
+    ownListeners: Effect.andThen(
+      Effect.timeoutOption(Deferred.await(listenReady), Duration.seconds(5)),
+      Effect.sync(() => (isOwnListening ? 1 : 0)),
+    ),
     signal: Effect.fn("Changes.signal")(function* (signal) {
       const text = yield* Effect.orDie(encodeSignal({ ...signal, from: server }));
       // Whoever waits for it looks again after a while anyway.

@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { withLineComments } from "@loft/domain/LineComment";
 import type { BranchId } from "@loft/domain/Thread";
 import type { NotFound, Rejected } from "@loft/domain/error";
@@ -6,12 +7,13 @@ import * as Effect from "effect/Effect";
 
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import type { Party } from "../history/Mark.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Threads } from "../threads/Threads.ts";
 import { keyOfSent } from "./sendMessage.ts";
 import { withServerSkills } from "./serverSkills.ts";
 import { readBefore } from "./readBefore.ts";
 
-const isAtWork = (error: NotFound | Rejected) => error._tag === "Rejected" && error.reason === "InUse";
+const isAtWork = (error: NotFound | Rejected) => error._tag === "Rejected" && error.reason._tag === "InUse";
 
 /** Has a thread show another branch, once its agent rests, and stops the subagents that work on what is not shown. */
 const turn = Effect.fnUntraced(function* (
@@ -35,7 +37,7 @@ export const editMessage = Effect.fn("editMessage")(function* (
   { newId, through }: { readonly newId?: string | undefined; readonly through?: Party | undefined } = {},
 ) {
   const key = newId === undefined ? undefined : keyOfSent(newId);
-  if (key !== undefined && (yield* (yield* Threads).wasSent(id, key))) {
+  if (key !== undefined && (yield* ask((yield* ThreadInbox).has(id, key)))) {
     return yield* (yield* AgentRunner).wake(id);
   }
   const message = { ...(yield* readBefore(edited.message)), through };

@@ -185,6 +185,16 @@ it.effect("finds a run that its host doesn't know yet as it is started, and says
 
     // Another server of the host may still not know it.
     whileStarting.hides = 2;
+    const reading = yield* Effect.forkChild(coding.use(thread, "repos__read_run", { run: 1 }));
+    yield* Effect.sync(() => reading.pollUnsafe()).pipe(
+      passing("5 seconds"),
+      waitUntil("the pending run", (exit) => exit !== undefined),
+    );
+    const now = yield* Fiber.join(reading);
+    expect(now.isError).toBe(false);
+    expect(JSON.parse(now.text)).toMatchObject({ run: 1, state: "pending" });
+
+    whileStarting.hides = 2;
     runs.set(1, aRun(1, { state: "success" }));
     const waiting = yield* Effect.forkChild(coding.use(thread, "repos__read_run", { run: 1, untilOver: true }));
     yield* Effect.sync(() => waiting.pollUnsafe()).pipe(

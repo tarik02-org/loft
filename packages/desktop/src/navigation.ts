@@ -45,3 +45,14 @@ const PERMISSIONS: ReadonlySet<string> = new Set(["clipboard-read", "clipboard-s
  */
 export const isPermitted = (permission: string, asking: string, isWholePage: boolean, origin: string): boolean =>
   PERMISSIONS.has(permission) && isWholePage && URL.parse(asking)?.origin === origin;
+
+/** Which way a window gesture or command steps through a page's history. */
+export type HistoryStep = "back" | "forward";
+
+/** A Mac calls a three-finger swipe by where the page comes from. */
+export const swipeStep = (direction: string): HistoryStep | undefined =>
+  direction === "left" ? "back" : direction === "right" ? "forward" : undefined;
+
+/** Windows and Linux report mouse navigation buttons, browser keys, and system gestures here. */
+export const appCommandStep = (command: string): HistoryStep | undefined =>
+  command === "browser-backward" ? "back" : command === "browser-forward" ? "forward" : undefined;

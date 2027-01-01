@@ -50,9 +50,13 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 - **They are dragged among themselves only.** Pages and projects have a `DndContext` each, so neither gets into the other. **Show more** is one of the rows in order (`SHOW_MORE`): what is put after it is behind it. Over **New** and **Search** a page goes to the top, and more than a row away from all of these nothing moves.
 - **Whatever dragging does, `rowMenu.ts` does too**, for the keyboard and for a phone, where no page is dragged. It tells a screen reader where the row is then.
 - **A row whose plugin hasn't started yet** has an outline in its place, so nothing shifts as it comes.
-- **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest.
+- **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest. The folded row sums the counts and shows the marks of the pages out of sight. It doesn't inspect connections, start MCP servers or ask providers for quotas. Contacts watches proposals separately from appearances in messages. Environments remembers SSH failures and recoveries from status and folder operations, without probing. Problems resolves reporting subagents to their top-level threads in batches. It starts with the existing backlog marked seen. It compares the first report with the latest one seen in each zone (`problems/seen`) and checks blocked reports against the threads already in the app.
 - **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
-- A page that was in the settings before is found by `movedTo.ts`, so old links work, and the search of the settings still has it.
+- The settings search includes pages of the app. Results link directly to those pages.
+
+## Rows of projects and threads
+
+`components/rows/RowContent.tsx` draws the contents of a row in the sidebar, on a phone and in the preview in Appearance. The link, folding, menus and gestures stay with each list. `rows/desktop` and `rows/mobile` are separate preferences. `model.ts` keeps the first occurrence of a field, puts missing fields in Hidden and allows up to six spacers. Plugin marks from `thread.row` get their width before the text around them.
 
 ## What is kept
 
@@ -71,6 +75,8 @@ const [draft, setDraft] = useDraft(`comment ${id}`, Schema.String); // until it 
 ## Settings
 
 A setting says how Loft behaves. What one works with or looks at, such as projects, environments, memory and usage, has a page of the app instead. What is set once stays here, so the keychain, zones and permissions do.
+
+**Project settings** use the same `SettingsWindow`, with the pages of `ProjectModal.tsx`. `projectSettings` names the project over the current page; `projectPage` and `row` choose what to show. An empty project opens at **Work** over its own tabs.
 
 Every page is made of `SettingsSection`, `SettingsRow` and `Things`, those of plugins too. **The search draws all pages and hides what doesn't match**, so what can be found is what can be read:
 
@@ -97,8 +103,8 @@ What grows with what a person has, such as repositories, projects, people, label
 - **`Select`** is for one, **`SelectSeveral`** for any number. Both get the search by themselves once they have more than ten choices, which is what is in sight without scrolling. On a phone that list comes from below, and its keyboard only once the search is touched.
 - **`PickerField`** is for a list that is more than its choices: folders to go into, or names that are asked for as one types.
 - **`OneOf`**, **`Chips`** and `Segments` show all there is, so they are only for what never grows.
-- **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues and Sandboxes are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
-- **`useSeveral`** of `@loft/client/finding/several` is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
+- **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues, Sandboxes, Projects and Contacts are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
+- **`useSeveral`** of `@loft/plugin/client/several` (and **`ListSelection`** of `@loft/plugin/kit`) is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
 
 ## Themes
 
@@ -121,7 +127,7 @@ A popup, a dialog or anything else that covers a part of the page has `isolate`,
 ## Threads
 
 - **Rows keep their name** when live text becomes a stored item, so nothing blinks. Names are made in `timeline/rowId.ts` alone and never change, because the server stores them.
-- **What is in sight is the view** (`domain/src/ThreadView.ts`), a setting for everywhere. Its values are flat, such as `shows.commands`, so that each is said by itself, and only what differs from the look, such as Calm, is said. A tool says what its calls are for: Loft's own in `toolLooks.ts`, those of plugins with `kind`. A new kind needs a line in `KINDS` and one in `view/words.ts`.
+- **What is in sight is the view** (`domain/src/ThreadView.ts`), a setting for each place. The nearest view wins as a whole. Its values are flat, such as `shows.commands`, so that each is said by itself, and only what differs from the look, such as Calm, is said. A tool says what its calls are for: Loft's own in `toolLooks.ts`, those of plugins with `kind`. A new kind needs a line in `KINDS` and one in `view/words.ts`.
 - **The view decides about rows in `timeline/rows.ts` alone**, by the rules in `inSight.ts`. Some are never hidden: messages, answers, errors, and what waits. What is hidden is in what the line of the turn holds, or in its `rest` where the turn is open, so the search finds and opens it.
 - **A change of the view glides** (`view/glide.ts`). Rows are measured, the change is drawn at once, and then each goes from where it was to where it is. Meanwhile, nothing else moves (`holdStill`), or a row would be in two motions. Who measures a row on its way takes off `leftToGlide`, as the scroll does.
 - **Each change of the view is seen** (`client/src/timeline/wayToSee.ts`). A person sees how a turn is without what they have chosen, and then with it. `timeline/scenes.ts` says how the turn is meanwhile, value by value: a step is there before what is in it unfolds, what is always in sight is shown in a folded turn, and lines of steps are shut. The turn in sight is taken first. The page opens it like that, brings what is about to change to the middle, or the place where something is to come, and then changes it (`view/useFollowedView.ts`, `view/aim.ts`). All above the first change stays where it is. Steps go into their line and come out of it, and what unfolds does so as fast as what is below makes room (`view/glide.ts`). A test goes through each value of each look, and names those that can make no difference.

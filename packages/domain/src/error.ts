@@ -1,3 +1,4 @@
+import { taggedReason } from "@loft/utils/Reason";
 import * as Schema from "effect/Schema";
 
 export class NotFound extends Schema.TaggedError<NotFound>()(
@@ -12,6 +13,7 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
       "Thread",
       "Terminal",
       "Policy",
+      "Preset",
       "Level",
       "Attachment",
       "Computer",
@@ -45,6 +47,10 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
   },
   { httpApiStatus: 404 },
 ) {
+  get reason() {
+    return { _tag: this.entity };
+  }
+
   override get message(): string {
     return `${this.entity} ${this.id} does not exist`;
   }
@@ -57,7 +63,15 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
 export class Rejected extends Schema.TaggedError<Rejected>()(
   "Rejected",
   {
-    reason: Schema.Literals(["NameTaken", "OutsideZone", "InUse", "TurnedOff", "Answered", "Invalid", "Unavailable"]),
+    reason: Schema.Union([
+      taggedReason("NameTaken"),
+      taggedReason("OutsideZone"),
+      taggedReason("InUse"),
+      taggedReason("TurnedOff"),
+      taggedReason("Answered"),
+      taggedReason("Invalid"),
+      taggedReason("Unavailable"),
+    ]),
     detail: Schema.String,
   },
   { httpApiStatus: 409 },

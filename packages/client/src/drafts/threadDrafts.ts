@@ -13,6 +13,7 @@ import { startingHere } from "#/drafts/starting.ts";
 import type { Starting } from "#/drafts/starting.ts";
 import { StartDraft, startOf } from "#/message/drafts.ts";
 import { firstWords } from "#/message/firstWords.ts";
+import { nameFrom } from "#/projects/branchFacts.ts";
 
 // A thread that somebody has begun and not sent: its message, and what it is to start with. It is one draft on the
 // server, and to the message field it looks like any other store.
@@ -29,6 +30,7 @@ const Content = Schema.Struct({
   start: Schema.optionalKey(Schema.Json),
   /** Whether it is one more thread in its project, and not to have one of its own inside of that. */
   isBeside: Schema.optionalKey(Schema.Boolean),
+  isNewProject: Schema.optionalKey(Schema.Boolean),
 });
 type Content = typeof Content.Type;
 
@@ -41,6 +43,7 @@ interface Body {
 export interface Begins {
   readonly at: ProjectId | null;
   readonly isBeside: boolean;
+  readonly isNewProject?: boolean | undefined;
 }
 
 /** As it is, without a look at what the parts are: they stay the same objects while they are the same. */
@@ -54,7 +57,8 @@ const bodyIn = (json: Schema.Json | undefined): Body | undefined => {
     : undefined;
 };
 const startIn = Schema.decodeUnknownOption(StartDraft);
-const nameOf = ({ start }: Content): string | undefined => Option.getOrUndefined(startIn(start))?.name;
+const nameOf = ({ start }: Content): string | undefined =>
+  nameFrom(Option.getOrUndefined(startIn(start))?.name ?? "") ?? undefined;
 /** Whether there is something that would be missed. What was only chosen is kept for as long as somebody is there. */
 const hasWords = ({ content }: Body): boolean => (content.message ?? null) !== null || nameOf(content) !== undefined;
 
@@ -63,9 +67,13 @@ const PARTS = new Map([
   [draftAt(startOf(MESSAGE)).key, "start"],
 ] as const);
 
-function makeParts(store: ListedStore, id: string, { at: begins, isBeside }: Begins): ViewStore {
+function makeParts(store: ListedStore, id: string, { at: begins, isBeside, isNewProject }: Begins): ViewStore {
   const at = placeOf(THREAD, id);
-  const nothing: Body = { at: begins, since: 0, content: isBeside ? { isBeside } : {} };
+  const nothing: Body = {
+    at: begins,
+    since: 0,
+    content: isBeside ? { isBeside } : isNewProject ? { isNewProject } : {},
+  };
   const partOf = ({ key }: ViewAddress, body = nothing): Schema.Json | undefined => {
     const part = PARTS.get(key);
     return part === undefined ? undefined : (body.content[part] ?? undefined);
@@ -134,6 +142,7 @@ export interface BegunThread {
   /** The project that it is for. It may be gone, and the draft is at the top then. */
   readonly at: string | null;
   readonly isBeside: boolean;
+  readonly isNewProject?: boolean | undefined;
   /** What it is known by; empty if nothing is left in it. */
   readonly title: string;
   /** How its message begins. */
@@ -160,6 +169,7 @@ const listed = (all: ReadonlyMap<string, Schema.Json>, starting: ReadonlyMap<str
         id,
         at,
         isBeside: content.isBeside === true,
+        isNewProject: content.isNewProject,
         title: name ?? words,
         words,
         name,
@@ -180,9 +190,11 @@ export function threadDraftsOf(store: ListedStore): StoreApi<ReadonlyArray<Begun
   const list = createStore<ReadonlyArray<BegunThread>>(() => listed(store.all(), startingHere.getState()));
   const read = () => {
     const before = list.getState();
-    const now = listed(store.all(), startingHere.getState()).map(
-      (one) => before.find((other) => Equal.equals(other, one)) ?? one,
-    );
+    const byId = new Map(before.map((one) => [one.id, one]));
+    const now = listed(store.all(), startingHere.getState()).map((one) => {
+      const old = byId.get(one.id);
+      return old !== undefined && Equal.equals(old, one) ? old : one;
+    });
     if (now.length !== before.length || now.some((one, index) => one !== before[index])) {
       list.setState(now, true);
     }

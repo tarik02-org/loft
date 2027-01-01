@@ -1,5 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 // What the launcher and a server that it has started say to each other, as messages between processes.
@@ -14,11 +16,16 @@ export const Stop = Schema.TaggedStruct("Stop", { signal: Schema.Literals(["SIGI
 export const FromServer = Schema.Union([
   /** It has started, and answers. */
   Schema.TaggedStruct("Well", {}),
+  Schema.TaggedStruct("HardRestart", {}),
   /** This version is whole in the folder of versions, and is to take the place of the one that says it. */
   Schema.TaggedStruct("Start", { version: Schema.String }),
 ]);
 export type FromServer = typeof FromServer.Type;
 
+/** Older launchers ignore a request to start the same version. */
+export const RESTARTABLE = "LOFT_RESTARTABLE";
+/** Set by a launcher that knows HardRestart and was told to allow it. */
+export const HARD_RESTARTABLE = "LOFT_HARD_RESTARTABLE";
 /** `true` for a server that is started while the one before still works. */
 export const BESIDE = "LOFT_BESIDE";
 export const isBeside = Config.Boolean(BESIDE).pipe(Config.withDefault(false));
@@ -38,6 +45,20 @@ export const FAILED = "failed.json";
 export const Failed = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String, why: Schema.String, log: Schema.String }),
 );
+
+const decodeFailed = Schema.decodeEffect(Failed);
+
+export const failuresAt = (fs: FileSystem.FileSystem, file: string) => {
+  const failed = Effect.option(Effect.flatMap(fs.readFileString(file), decodeFailed)).pipe(
+    Effect.map(Option.getOrUndefined),
+  );
+  const clearFor = Effect.fnUntraced(function* (version: string) {
+    if ((yield* failed)?.version === version) {
+      yield* fs.remove(file, { force: true });
+    }
+  });
+  return { failed, clearFor };
+};
 
 /** Says something to the launcher, if there is one. */
 export const tellLauncher = (message: FromServer) => Effect.sync(() => void process.send?.(message));

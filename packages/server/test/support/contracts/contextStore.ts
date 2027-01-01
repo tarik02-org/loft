@@ -1,13 +1,14 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { INSTRUCTIONS_CONTEXT_ID } from "@loft/domain/ThreadContext";
 import { expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { ContextStore } from "../../../src/context/ContextStore.ts";
+import type { ContextQueries } from "../../../src/context/ContextsLive.ts";
 import type { SaidAt } from "../../../src/context/ContextStoreTest.ts";
-import { LOFT } from "../../../src/context/part.ts";
+import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT } from "../../../src/context/part.ts";
 import type { Part } from "../../../src/context/part.ts";
 
 export interface Conversation {
@@ -30,7 +31,7 @@ export class ContextGround extends Context.Service<
 const partOf = (id: string, text = `Text of ${id}`): Part => ({ id, source: LOFT, title: `Title ${id}`, text });
 const knows = (id: string, known: number) => ({ ...partOf(id, ""), known });
 const broken = (id: string) => ({ id, source: LOFT, title: `Title ${id}`, problem: "failed" }) as const;
-const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => ({
+const news = (more: Partial<Parameters<ContextQueries["tell"]>[1]>) => ({
   told: [],
   leftOut: [],
   gone: [],
@@ -39,11 +40,14 @@ const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => 
 const textOf = (bytes: Uint8Array | null | undefined) => bytes && new TextDecoder().decode(bytes);
 
 /** What a store of contexts promises, wherever it keeps them. */
-export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | ContextGround, E>) => {
+export const contextStoreContract = <E, R>(
+  where: Layer.Layer<ContextGround | R, E>,
+  contexts: Effect.Effect<ContextQueries, never, R>,
+) => {
   layer(where)("a store of what sessions were told", (it) => {
     /** A thread with a session, and what that is told as a list of `id: text`. */
     const begin = Effect.gen(function* () {
-      const [store, ground] = [yield* ContextStore, yield* ContextGround];
+      const [store, ground] = [yield* contexts, yield* ContextGround];
       const thread = yield* ground.thread;
       const sessionId = yield* ground.session(thread.id);
       const known = Effect.map(store.toldFrom(sessionId, 0), (all) =>
@@ -78,6 +82,23 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
         expect(yield* store.text(sessionId, "instructions", "a/notes")).toBeUndefined();
         expect(yield* store.text(sessionId, "message", "m/more")).toBeUndefined();
         expect((yield* store.all).filter((one) => one.sessionId === sessionId)).toHaveLength(4);
+      }),
+    );
+
+    it.effect("reads back custom instruction parts from a session prompt, or undefined before instructed", () =>
+      Effect.gen(function* () {
+        const { store, sessionId } = yield* begin;
+        expect(yield* store.instructions(sessionId)).toBeUndefined();
+
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics")]);
+        expect(yield* store.instructions(sessionId)).toEqual([]);
+
+        const order = partOf(INSTRUCTIONS_ORDER, "Widest first.");
+        const global = partOf(`${INSTRUCTIONS_PREFIX}global`, "# Instructions: for everything\n\nBe kind.");
+        const project = partOf(`${INSTRUCTIONS_PREFIX}project/p1`, "# Instructions: project App\n\nBe brief.");
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics"), order, global, project]);
+
+        expect(yield* store.instructions(sessionId)).toEqual([order, global, project]);
       }),
     );
 
@@ -260,15 +281,15 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
     it.effect("knows where in a conversation what an agent has begins anew", () =>
       Effect.gen(function* () {
         const { store, ground, thread, sessionId } = yield* begin;
-        const nothing = [yield* store.lastPosition(thread.id), yield* store.lastSaid(thread.id)];
+        const nothing = [yield* store.revision(thread.id), yield* store.lastSaid(thread.id)];
         const messageId = crypto.randomUUID();
         const first = yield* ground.says(thread, { kind: "User" });
         const answer = yield* ground.says(thread, { kind: "Assistant", sessionId });
         const summary = yield* ground.says(thread, { kind: "Compaction", keepsFrom: answer });
         const last = yield* ground.says(thread, { kind: "User", messageId });
         const note = yield* ground.says(thread, { kind: "ToolResult", sessionId });
-        expect(nothing).toEqual([0, undefined]);
-        expect(yield* store.lastPosition(thread.id)).toBe(note);
+        expect(nothing).toEqual([{ branchId: thread.branchId, position: 0 }, undefined]);
+        expect(yield* store.revision(thread.id)).toEqual({ branchId: thread.branchId, position: note });
         expect(yield* store.lastSaid(thread.id)).toEqual(expect.any(Number));
         expect(yield* store.marks(thread.branchId, 0)).toEqual([
           { kind: "User", position: last, keepsFrom: null },
@@ -282,6 +303,37 @@ export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | Contex
           id: messageId,
         });
         expect(yield* store.messageAt(thread.id, thread.branchId, answer)).toMatchObject({ before: first, id: null });
+      }),
+    );
+
+    it.effect("reads just the knowledge of one part across compaction", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const pos1 = yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(
+          sessionId,
+          news({
+            told: [
+              {
+                id: INSTRUCTIONS_CONTEXT_ID,
+                source: LOFT,
+                title: "Instructions",
+                text: "# Instructions\n\nRule 1.",
+                known: [{ kind: "project", id: "p", value: "Rule 1." }],
+              },
+              { id: "other/part", source: LOFT, title: "Other", text: "Unrelated text", known: { v: 1 } },
+            ],
+          }),
+        );
+
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, 0)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: false,
+        });
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, pos1 + 1)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: true,
+        });
       }),
     );
   });

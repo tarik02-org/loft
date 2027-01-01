@@ -73,11 +73,11 @@ layer(Here)("what people say of credentials", (it) => {
         yield* Effect.flip(made("refused", secret("x"), { sites: [] })),
         yield* Effect.flip(made("refused", mira("x"), { code: "not a key!" })),
       ]).toMatchObject([
-        { reason: "NameTaken" },
+        { reason: { _tag: "NameTaken" } },
         { _tag: "NotFound", entity: "Store" },
-        { reason: "Invalid" },
-        { reason: "Invalid" },
-        { reason: "Invalid" },
+        { reason: { _tag: "Invalid" } },
+        { reason: { _tag: "Invalid" } },
+        { reason: { _tag: "Invalid" } },
       ]);
       const { credentials } = yield* keychain.list;
       expect(credentials.filter(({ ref }) => ref === credentialRefOf("refused"))).toEqual([]);
@@ -102,10 +102,10 @@ layer(Here)("what people say of credentials", (it) => {
         yield* Effect.flip(keychain.update(credentialRefOf("none"), REST)),
         yield* Effect.flip(keychain.publicKey(plain)),
       ]).toMatchObject([
-        { reason: "Invalid" },
-        { reason: "Invalid" },
-        { reason: "Invalid" },
-        { reason: "Invalid" },
+        { reason: { _tag: "Invalid" } },
+        { reason: { _tag: "Invalid" } },
+        { reason: { _tag: "Invalid" } },
+        { reason: { _tag: "Invalid" } },
         { _tag: "NotFound" },
         { _tag: "NotFound" },
       ]);

@@ -1,9 +1,10 @@
-import type { EnvironmentUnavailable } from "@loft/domain/Environment";
 import { partsOf } from "@loft/domain/Model";
 import type { SessionSettings } from "@loft/engine/Engine";
 import type { Answered, Tool } from "@loft/engine/Tool";
 import { Environments } from "@loft/plugin/server/Environments";
+import { workDirectoryOf } from "@loft/plugin/server/HarnessHome";
 import type { HarnessHome } from "@loft/plugin/server/HarnessHome";
+import { away, Unreached } from "@loft/plugin/server/HarnessSessions";
 import { makeHarnessTools, toolsThere } from "@loft/plugin/server/HarnessTools";
 import type { HarnessTools, RequestId } from "@loft/plugin/server/HarnessTools";
 import type { HarnessPlace } from "@loft/plugin/server/Harnesses";
@@ -14,7 +15,6 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
-import { Unreached } from "./HostServers.ts";
 import type { HostServer, HostServers } from "./HostServers.ts";
 import type { ApiFailed, Event, ModelRef } from "./api.ts";
 import { SERVER } from "./messages.ts";
@@ -99,9 +99,7 @@ interface RunOptions {
 }
 export type OpenRun = (options: RunOptions) => Effect.Effect<Run, Unreached, Scope.Scope>;
 
-const away = ({ message }: EnvironmentUnavailable) => new Unreached({ reason: message });
-
-export const directoryOf = (folder: string, session: string): string => `${folder}/work/${session}`;
+export const directoryOf = workDirectoryOf;
 
 export const makeOpenRun = Effect.fnUntraced(function* ({
   servers,
@@ -118,14 +116,14 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
     const server = yield* servers.of(place);
     const directory = directoryOf(server.folder, session);
 
-    yield* printed(place, ["mkdir", "-p", directory]).pipe(Effect.mapError(away));
+    yield* printed(place, ["mkdir", "-p", directory]).pipe(Effect.catchTag("EnvironmentUnavailable", away));
     const { hasListed, change, current, answerLate } = yield* makeHarnessTools({
       program: NAME,
       environment: place.environment,
       directory,
       tools: listed,
       call,
-    }).pipe(Effect.provideService(Environments, environments), Effect.mapError(away));
+    }).pipe(Effect.provideService(Environments, environments), Effect.catchTag("EnvironmentUnavailable", away));
 
     const textOf = (settings: SessionSettings) =>
       `${configOf(directory, settings, { description: "", times })}\n${told(settings)}`;
@@ -137,8 +135,9 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
     const equipped = Effect.fnUntraced(function* (settings: SessionSettings) {
       const description = `Loft ${Hash.string(textOf(settings))}`;
       const config = configOf(directory, settings, { description, times });
-      const { exitCode, troubles } = yield* Effect.mapError(
+      const { exitCode, troubles } = yield* Effect.catchTag(
         printed(place, configure(directory, config), {}, told(settings)),
+        "EnvironmentUnavailable",
         away,
       );
       if (exitCode !== 0) {

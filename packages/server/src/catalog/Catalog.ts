@@ -4,8 +4,9 @@ import type { NotFound, Rejected } from "@loft/domain/error";
 import type * as Level from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
 import type * as Policy from "@loft/domain/Policy";
+import type * as Preset from "@loft/domain/Preset";
 import type * as Settings from "@loft/domain/Settings";
-import type { SettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
+import type { GlobalSettingsChange, SettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
 import type { SayOfTools, ToolWords } from "@loft/domain/ToolWords";
 import type * as Zone from "@loft/domain/Zone";
 import * as Context from "effect/Context";
@@ -24,9 +25,14 @@ export class Catalog extends Context.Service<
     readonly updateZone: (id: Zone.ZoneId, change: ZoneChange) => Effect.Effect<Zone.Zone, NotFound | Rejected>;
     /** Refused while something is in it. */
     readonly removeZone: (id: Zone.ZoneId) => Effect.Effect<void, Rejected>;
-    readonly settings: Effect.Effect<Settings.Settings>;
+    readonly settings: Effect.Effect<Settings.GlobalSettings>;
+    /** Read together when working out what holds in a place. */
+    readonly defaults: Effect.Effect<{
+      readonly settings: Settings.GlobalSettings;
+      readonly presets: ReadonlyArray<Preset.Preset>;
+    }>;
     /** Only what the change speaks of. */
-    readonly changeSettings: (change: SettingsChange) => Effect.Effect<void>;
+    readonly changeSettings: (change: GlobalSettingsChange) => Effect.Effect<void>;
     /** Without levels. Every call of an agent reads them, and the levels too. */
     readonly policies: Effect.Effect<ReadonlyArray<Policy.Policy>>;
     readonly createPolicy: (
@@ -38,6 +44,17 @@ export class Catalog extends Context.Service<
       input: Policy.SavePolicy,
     ) => Effect.Effect<Policy.Policy, NotFound | Rejected>;
     readonly removePolicy: (id: Policy.PolicyId) => Effect.Effect<void>;
+    readonly presets: Effect.Effect<ReadonlyArray<Preset.Preset>>;
+    readonly createPreset: (
+      input: Preset.SavePreset,
+      newId?: string,
+    ) => Effect.Effect<Preset.Preset, NotFound | Rejected>;
+    readonly updatePreset: (
+      id: Preset.PresetId,
+      input: Preset.UpdatePreset,
+    ) => Effect.Effect<Preset.Preset, NotFound | Rejected>;
+    readonly configurePreset: (id: Preset.PresetId, change: SettingsChange) => Effect.Effect<Preset.Preset, NotFound>;
+    readonly removePreset: (id: Preset.PresetId) => Effect.Effect<void>;
     /** What is said of tools where they are set up. */
     readonly toolWords: Effect.Effect<ReadonlyArray<ToolWords>>;
     readonly sayOfTools: (change: SayOfTools) => Effect.Effect<void>;

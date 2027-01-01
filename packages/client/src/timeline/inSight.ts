@@ -1,6 +1,6 @@
 import type { ToolCall } from "@loft/domain/Thread";
-import { APART, GROUPS, isApart, KINDS, WITH_CONTENT } from "@loft/domain/ThreadView";
-import type { CallKind, Content, Group, ThreadView } from "@loft/domain/ThreadView";
+import { isApart, KINDS, WITH_CONTENT } from "@loft/domain/ThreadView";
+import type { CallKind, Content, Group, ThreadLook, ThreadView } from "@loft/domain/ThreadView";
 
 import type { Work } from "#/timeline/row.ts";
 import { callKindOf } from "#/timeline/toolLabels.ts";
@@ -15,7 +15,7 @@ export const deedOf = ({ content }: Work): Deed => (content._tag === "Thought" ?
 export const deedOfCall = (call: ToolCall): Deed => callKindOf(call);
 
 /** What becomes of one. */
-interface Sight {
+export interface Sight {
   /** It is behind the line of its turn, also while the rest is not. */
   readonly isOff: boolean;
   /** It is in sight also once its turn is folded. */
@@ -45,25 +45,13 @@ export function sightOf(view: ThreadView, deed: Deed): Sight {
   return sight;
 }
 
-const whole = new WeakMap<ThreadView, boolean>();
-/** Whether there is nothing that a person does not want to see. */
-export function showsAll(view: ThreadView): boolean {
-  const known =
-    whole.get(view) ??
-    (GROUPS.every((group) => view[`shows.${group}`]) && APART.every((kind) => view[`only.${kind}`] !== "folded"));
-  whole.set(view, known);
-  return known;
-}
-
-/** Whether what it has in it is there without a press. `isNow` is for a turn that goes on. */
-export function opensByItself(view: ThreadView, work: Work, isNow: boolean): boolean {
+/** Whether what it has in it is there without a press. `now` is the turn that goes on, with its latest step. */
+export function opensByItself({ isOff, content }: Sight, work: Work, now: ThreadLook["now"]): boolean {
+  if (isOff || content === "active") {
+    return !isOff && work.id === now?.step;
+  }
   if (work.status === "running" && work.content._tag === "Call") {
     return false;
   }
-  const { isOff, content } = sightOf(view, deedOf(work));
-  return !isOff && (content === "always" || (content === "turn" && isNow));
+  return content === "always" || (content === "turn" && now !== undefined);
 }
-
-/** Whether it has a line of its own among others that are one. */
-export const standsAlone = (view: ThreadView, work: Work, isNow: boolean): boolean =>
-  sightOf(view, deedOf(work)).isKept || opensByItself(view, work, isNow);

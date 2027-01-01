@@ -165,3 +165,11 @@ it("has a very long turn in parts, until what is between them is here", () => {
   expect(shown(whole)).toEqual([[10, [39, 40, 41, 42, 60, 61, 90, 91, 92]]]);
   expect(whole.turns[0]?.goesOn).toBeUndefined();
 });
+
+it("does not carry a pending retry into another answer or run", () => {
+  const retry = { id: "wait", until: 7000 };
+  const view: ThreadView = { ...EMPTY, live: { partial: null, tools: [], retry }, state: "running" };
+
+  expect(advance(view, told(0, [turn(1, [1])])).live.retry).toBeUndefined();
+  expect(advance(view, { _tag: "State", state: "idle" }).live.retry).toBeUndefined();
+});

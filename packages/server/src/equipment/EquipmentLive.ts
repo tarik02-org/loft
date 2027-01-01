@@ -13,7 +13,7 @@ import type { Whose } from "../projects/Projects.ts";
 import { ProjectStore } from "../projects/ProjectStore.ts";
 import { ProjectStoreLive } from "../projects/ProjectStoreLive.ts";
 import { Equipment } from "./Equipment.ts";
-import type { Placed } from "@loft/domain/Instance";
+import type { PlacedEquipment } from "./Equipment.ts";
 import { isIn } from "@loft/domain/Zones";
 import { Instances } from "./Instances.ts";
 import { InstanceNames } from "../catalog/InstanceNames.ts";
@@ -36,17 +36,18 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
   });
 
   const broughtBy = Effect.fnUntraced(function* (ref: InstanceRef) {
-    const { zones, place } = yield* find(ref);
+    const instance = yield* find(ref);
+    const { place } = instance;
     return kindOf(ref) === ENV
       ? { environmentIds: place.row === null ? [] : [EnvironmentId.make(place.row)] }
-      : { instances: [{ ref, zones }] };
+      : { instances: [instance] };
   });
 
   const of = Effect.fn("Equipment.of")(function* (id: ProjectId, whose?: Whose) {
     const { view } = yield* projects.equipped(id, whose);
-    return (yield* instances.list).flatMap((instance): ReadonlyArray<Placed> => {
+    return (yield* instances.provided).flatMap(({ instance, plugin }): ReadonlyArray<PlacedEquipment> => {
       const { standing, level } = standingIn(view, instance);
-      return standing === "outside" ? [] : [{ instance, standing, level }];
+      return standing === "outside" ? [] : [{ instance, plugin, standing, level }];
     });
   });
 
@@ -85,14 +86,14 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
       }
       if (!instance.canRename || !isInstanceRef(wanted)) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: instance.canRename
             ? "A name has letters, digits, dots, dashes and underscores, and begins with a letter or a digit"
             : `${ref} gets no other name here`,
         });
       }
       if (all.some((one) => one.ref === wanted)) {
-        return yield* new Rejected({ reason: "NameTaken", detail: `${wanted} already exists` });
+        return yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: `${wanted} already exists` });
       }
       yield* Effect.andThen(instances.rename(instance, name.trim()), names.rename(ref, wanted)).pipe(
         atomically,

@@ -1,16 +1,7 @@
+import type { Preset } from "@loft/domain/Preset";
 import type { Project, ProjectId } from "@loft/domain/Project";
-import { byId, lineTo } from "@loft/domain/projectTree";
-import { layersOf, resolve } from "@loft/domain/Settings";
 import type { Settings } from "@loft/domain/Settings";
-import {
-  SETTLE_AFTER_DAYS,
-  countingOf,
-  doneByThreads,
-  hoursAfterDone,
-  isUnused,
-  settlingOf,
-  settlingOfThreads,
-} from "@loft/domain/settling";
+import { countingOf, prepareSettlement } from "@loft/domain/settling";
 import type { GoingThread } from "@loft/domain/settling";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
 import type { Zone } from "@loft/domain/Zone";
@@ -18,6 +9,7 @@ import type { Zone } from "@loft/domain/Zone";
 interface Known {
   readonly projects: ReadonlyArray<Project>;
   readonly zones: ReadonlyArray<Zone>;
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings;
   readonly threads: ReadonlyArray<
     GoingThread & {
@@ -31,51 +23,66 @@ interface Known {
 
 /** Those that a person is done with, with all inside of them, as `sectionsOf` in the app has them. */
 export const settledProjects = (known: Known, now: number): ReadonlySet<ProjectId> =>
-  settledBy(
-    { ...known, outcomes: countingOf(known.outcomes, (outcomes) => settledBy({ ...known, outcomes }, now)) },
-    now,
-  );
+  settlingProjects(known, now).settled;
 
-function settledBy({ projects, zones, settings, threads, outcomes }: Known, now: number): ReadonlySet<ProjectId> {
-  const known = byId(projects);
-  const inside = Map.groupBy(projects, ({ parentId }) => parentId);
+export function settlingProjects(known: Known, now: number) {
+  const { projects, threads, outcomes } = known;
   const ofProjects = Map.groupBy(threads, ({ projectId }) => projectId);
-  const outcomesOf = Map.groupBy(outcomes, ({ projectId }) => projectId);
-  /** They have a place of their own in the list. */
+  const prepare = prepareSettlement(known, now);
+  const plans = projects.map((project) => {
+    const own = ofProjects.get(project.id) ?? [];
+    const decide = prepare(project, {
+      threads: own,
+      count: own.length,
+      lastWord: Math.max(...own.map(({ updatedAt }) => updatedAt)),
+      hasLead: own.some(({ parentId, closedAt }) => parentId === null && closedAt === null),
+      goesOn: project.snoozedUntil !== null || own.some(({ goesOn, isKeptOpen }) => goesOn || isKeptOpen),
+      needsPerson: own.some(({ needsPerson }) => needsPerson),
+    });
+    return { project, decide };
+  });
+  const inside = Map.groupBy(plans, ({ project }) => project.parentId);
   const isApart = ({ pin, snoozedUntil }: Project) => pin !== null || (snoozedUntil ?? 0) > now;
-  const isSettled = (project: Project): boolean => {
-    const { id, zoneId, snoozedUntil, touchedAt } = project;
-    const own = ofProjects.get(id) ?? [];
-    const within = inside.get(id) ?? [];
-    const zone = zones.find((one) => one.id === zoneId);
-    const said = resolve(layersOf(settings, zone, lineTo(known, id)));
-    const by = {
-      days: said.settleAfterDays?.value ?? SETTLE_AFTER_DAYS,
-      hoursAfterDone: hoursAfterDone(said),
-      outcomes: outcomesOf.get(id) ?? [],
+
+  function settledBy(all: Known["outcomes"]) {
+    const check = new Set<string>();
+    const byOutcome = new Map<ProjectId, number>();
+    let next = Infinity;
+    const outcomesOf = Map.groupBy(all, ({ projectId }) => projectId);
+    const seen = new Map<Project, boolean>();
+
+    const isSettled = ({ project, decide }: (typeof plans)[number]): boolean => {
+      const before = seen.get(project);
+      if (before !== undefined) {
+        return before;
+      }
+      const { id, snoozedUntil } = project;
+      const within = inside.get(id) ?? [];
+      const { settling, going } = decide(outcomesOf.get(id) ?? []);
+      if (settling?._tag === "Held" && !going.goesOn && !going.isLeftOpen) {
+        const holds = going.outcomes.filter((one) => one._tag === "NotYet");
+        const names = holds.map((one) => one.uncheckedSandbox);
+        if (names.every((name) => name !== undefined)) {
+          for (const name of names) {
+            check.add(name);
+          }
+        }
+      }
+      if (settling?._tag === "Leaving") {
+        next = Math.min(next, settling.at);
+      }
+      const settled =
+        (snoozedUntil ?? 0) <= now &&
+        settling?._tag === "Settled" &&
+        within.every((one) => isApart(one.project) || isSettled(one));
+      if (settled && settling.by._tag === "Outcome") {
+        byOutcome.set(id, Math.max(...going.outcomes.flatMap((one) => (one._tag === "Done" ? [one.at] : []))));
+      }
+      seen.set(project, settled);
+      return settled;
     };
-    const ofThreads = settlingOfThreads(own, by, now);
-    const isOpen = (thread: GoingThread) => ofThreads.get(thread.id)?._tag !== "Settled";
-    const settling = settlingOf(
-      project,
-      {
-        lastWord: Math.max(touchedAt, ...own.map(({ updatedAt }) => updatedAt)),
-        // One that was snoozed is back, and nobody has looked at it since.
-        goesOn: snoozedUntil !== null || own.some(({ goesOn, isKeptOpen }) => goesOn || isKeptOpen),
-        needsPerson: own.some(({ needsPerson }) => needsPerson),
-        isLeftOpen: own.some((thread) => thread.asks || (thread.hasFailed && isOpen(thread))),
-        isUnused: isUnused(project, { threads: own.length, inside: within.length }),
-        days: by.days,
-        hoursAfterDone: by.hoursAfterDone,
-        outcomes: [...by.outcomes.filter(({ threadId }) => threadId === undefined), ...doneByThreads(id, own)],
-      },
-      now,
-    );
-    return (
-      (snoozedUntil ?? 0) <= now &&
-      settling?._tag === "Settled" &&
-      within.every((one) => isApart(one) || isSettled(one))
-    );
-  };
-  return new Set(projects.filter(isSettled).map(({ id }) => id));
+    const settled = new Set(plans.filter(isSettled).map(({ project }) => project.id));
+    return { settled, check, byOutcome, next };
+  }
+  return settledBy(countingOf(outcomes, (alone) => settledBy(alone).settled));
 }

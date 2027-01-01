@@ -27,7 +27,7 @@ import { describe } from "../mcp/offer.ts";
 import { problemOf } from "../mcp/problem.ts";
 import { seenOf } from "../mcp/seen.ts";
 import type { ThreadServer } from "../mcp/ThreadServerStore.ts";
-import { ToolSets } from "../mcp/ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { environmentMeant } from "../projects/environmentMeant.ts";
 import { Projects } from "../projects/Projects.ts";
 import { asServer } from "./ownServers.ts";
@@ -109,7 +109,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
   const keeper = yield* makeMcpKeeper();
   const { named } = yield* Places;
   const projects = yield* Projects;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
   const digest = yield* Digest.Digest;
 
   const checkName = Effect.fnUntraced(function* (name: string, isForProject: boolean) {
@@ -271,7 +271,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
         kind: "server.add",
         target: project.name,
         detail,
-        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Settings, under MCP.`,
+        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Connections, under MCP.`,
         isAlwaysAsked: true,
       };
       const connecting: Intended =
@@ -306,6 +306,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
       }
       if (whose === "project") {
         const { zoneId } = yield* Effect.orDie(projects.get(projectId));
+        yield* yield* Tool.CallNeedsEnd;
         yield* keeper
           .create({
             name,
@@ -317,7 +318,9 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
           .pipe(
             // The person has agreed to just that. What an agent takes by itself is not here where it is Off.
             Effect.andThen(equipment.bring(projectId, refOf(MCP, name), "person")),
-            Effect.mapError(({ message }) => Tool.failed(`${name} was not added: ${message}`)),
+            Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+              Tool.failed(`${name} was not added: ${message}`),
+            ),
           );
         if (before !== undefined) {
           yield* servers.remove(before.name);
@@ -333,12 +336,12 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
       return yield* servers.connect(own).pipe(
         Effect.flatMap((connection) => Effect.provideService(report(name, connection), Digest.Digest, digest)),
         Effect.scoped,
-        Effect.mapError((error) =>
-          error._tag === "ToolFailure"
-            ? error
-            : Tool.failed(
-                `\`${name}\` is not connected. ${problemOf(asServer(own), error).text} Once that is mended, connect it again with its name alone.`,
-              ),
+        Effect.catchTag(
+          ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+          (error) =>
+            Tool.failed(
+              `\`${name}\` is not connected. ${problemOf(asServer(own), error).text} Once that is mended, connect it again with its name alone.`,
+            ),
         ),
         Effect.ensuring(servers.refresh),
       );

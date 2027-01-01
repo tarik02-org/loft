@@ -16,10 +16,8 @@ export const messageOf = (
   { place, channel }: Pick<Tie, "place" | "channel">,
   id: string,
 ) =>
-  Effect.catchIf(
-    adapter.fetchMessage(threadAt(place), id),
-    ({ retry }) => retry === "denied" && place !== channel,
-    () => adapter.fetchMessage(threadAt(channel), id),
+  Effect.catchTag(adapter.fetchMessage(threadAt(place), id), "ChatError", (error) =>
+    error.retry === "denied" && place !== channel ? adapter.fetchMessage(threadAt(channel), id) : Effect.fail(error),
   );
 
 /** A name that somebody gave themselves, without signs that would be more than that in Markdown. */
@@ -48,10 +46,7 @@ export const quotationOf = Effect.fnUntraced(function* (
       capabilities.has("files") && files.length < limits.filesPerMessage
         ? yield* Stream.mkUint8Array(adapter.download(message.thread, file, { maxBytes: limits.uploadBytes })).pipe(
             Effect.tapError((error) => Effect.logWarning("A file was not forwarded", { error })),
-            Effect.catchIf(
-              ({ retry }) => retry === "denied",
-              () => Effect.undefined,
-            ),
+            Effect.catchTag("ChatError", (error) => (error.retry === "denied" ? Effect.undefined : Effect.fail(error))),
           )
         : undefined;
     if (content === undefined) {

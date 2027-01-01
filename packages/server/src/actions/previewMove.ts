@@ -1,3 +1,4 @@
+import { availableIn } from "@loft/domain/EntityScope";
 import type { MovePreview } from "@loft/domain/ProjectMove";
 import { changedBy, factsOf } from "@loft/domain/ProjectMove";
 import { policiesAt } from "@loft/domain/Policy";
@@ -10,7 +11,7 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { Equipment } from "../equipment/Equipment.ts";
-import { Belongings } from "../projects/Belongings.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 
 /** What a project would have elsewhere, beside what it has now. Whether it can be there is found by trying. */
@@ -25,22 +26,29 @@ export const previewMove = Effect.fn("previewMove")(function* (
   const next = target === undefined ? [] : [...target.parents, target.own];
   const [zones, instances] = [yield* catalog.zones, yield* (yield* Equipment).list];
   const to = target?.own.zoneId ?? own.zoneId;
+  const { settings: global, presets } = yield* catalog.defaults;
   const after = Settings.resolve(
     Settings.layersOf(
-      yield* catalog.settings,
+      global,
       zones.find((zone) => zone.id === to),
       [...next, own],
+      presets,
     ),
   );
   const policies = yield* catalog.policies;
-  const holding = (zoneId: typeof to, line: ReadonlyArray<Project.Project>) =>
-    policiesAt(policies, { zoneId, projectIds: line.map((project) => project.id) }).flat();
-  const [had, has] = [
-    factsOf(settings, instances, holding(own.zoneId, [...parents, own])),
-    factsOf(after, instances, holding(to, [...next, own])),
-  ];
+  const facts = (zoneId: typeof to, resolved: Settings.Resolved) =>
+    factsOf(
+      resolved,
+      instances.filter((instance) => availableIn(instance, zoneId, resolved.projectIds)),
+      policiesAt(policies, { zoneId, projectIds: resolved.projectIds }).flat(),
+    );
+  const [had, has] = [facts(own.zoneId, settings), facts(to, after)];
   const inside = insideOf(yield* projects.list, id).map((project) => project.id);
-  const all = yield* (yield* Belongings).of([...[...parents, ...next].map((project) => project.id), id, ...inside]);
+  const all = yield* (yield* PluginRegistry).belongings.of([
+    ...[...parents, ...next].map((project) => project.id),
+    id,
+    ...inside,
+  ]);
   const kept = all.filter(({ zoneId }) => zoneId !== null);
   /** For those of the first that are not among the others, or are in another zone there. */
   const keptFor = (from: ReadonlyArray<Project.Project>, others: ReadonlyArray<Project.Project>, zoneId: typeof to) =>

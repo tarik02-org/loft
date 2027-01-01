@@ -1,11 +1,11 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import type { AccountInfo, ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
+import type { Query, SDKControlInitializeResponse, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { HarnessKindId } from "@loft/domain/Harness";
 import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
 import { EngineFailed } from "@loft/engine/Engine";
 import { Environments } from "@loft/plugin/server/Environments";
-import { isOlder, makeHarnessHome, typed } from "@loft/plugin/server/HarnessHome";
+import { checkVersion, makeHarnessHome } from "@loft/plugin/server/HarnessHome";
 import type { FoundHarness, HarnessRelease } from "@loft/plugin/server/HarnessHome";
 import type { HarnessPlace, HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as DateTime from "effect/DateTime";
@@ -77,22 +77,20 @@ const untilIn = ({ loginExpiresAt }: typeof Status.Type): number | null =>
   });
 
 /** One of them is only what it takes if nobody says which. */
-const modelsIn = (all: ReadonlyArray<ModelInfo>): ReadonlyArray<HarnessModel> =>
-  all
+const modelsIn = ({ models, fast_mode_disabled_reason }: SDKControlInitializeResponse): ReadonlyArray<HarnessModel> =>
+  models
     .filter(({ value }) => value !== "default")
-    .map(({ value, displayName, resolvedModel, supportedEffortLevels }) => {
-      const model = { id: value, name: displayName, efforts: supportedEffortLevels?.filter(isEffort) ?? null };
-      return resolvedModel === undefined
-        ? model
-        : Object.assign(model, { made: `anthropic/${resolvedModel.replace(/\[.*\]$/, "")}` });
-    });
-
-/** What it can do by the account, and which one that is. */
-const abilitiesOf = (running: Query) =>
-  Promise.all([running.supportedModels(), running.accountInfo()] satisfies [
-    Promise<Array<ModelInfo>>,
-    Promise<AccountInfo>,
-  ]);
+    .map(({ value, displayName, resolvedModel, supportedEffortLevels, supportsFastMode }) =>
+      Object.assign(
+        {
+          id: value,
+          name: displayName,
+          efforts: supportedEffortLevels?.filter(isEffort) ?? null,
+        },
+        supportsFastMode && fast_mode_disabled_reason === undefined ? { fast: true } : {},
+        resolvedModel === undefined ? {} : { made: `anthropic/${resolvedModel.replace(/\[.*\]$/, "")}` },
+      ),
+    );
 
 const variablesOf = ({ folder }: Pick<FoundHarness, "folder">): Readonly<Record<string, string>> => ({
   ...QUIET,
@@ -136,11 +134,19 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     place: Pick<HarnessPlace, "environment">,
     found: FoundHarness,
     question: (running: Query) => Promise<A>,
+    settings?: Settings,
   ) {
     const { options, end } = yield* seat(place, found, {}, () => {});
     const running = query({
       prompt: Stream.toAsyncIterable(Stream.never),
-      options: { ...options, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false },
+      options: {
+        ...options,
+        tools: [],
+        settingSources: [],
+        strictMcpConfig: true,
+        persistSession: false,
+        ...(settings === undefined ? {} : { settings, settingsDelivery: "initialize" }),
+      },
     });
     yield* Effect.addFinalizer(() =>
       Effect.andThen(
@@ -160,9 +166,7 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
     home: "https://code.claude.com/docs/en/setup",
     mark: "Claude",
     newest,
-    // The home last: a shell finds `~` by it.
-    signIn: ({ folder, ...place }) =>
-      `CLAUDE_CONFIG_DIR=${typed(`${folder}/claude`)} HOME=${typed(`${folder}/home`)} ${typed(programOf({ folder, ...place }))} auth login`,
+    shell: (place) => ({ program: programOf(place), env: variablesOf(place) }),
     look: Effect.fn("ClaudeCode.look")(function* (place) {
       const where = yield* whereabouts(place);
       if (where._tag === "Elsewhere") {
@@ -177,19 +181,16 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
         ],
         { concurrency: "unbounded" },
       );
-      const version = /\d+(?:\.\d+)+/.exec(said.text)?.[0];
-      if (version === undefined) {
-        const { troubles, exitCode } = said;
-        return { state: { _tag: "Failed", detail: troubles === "" ? `It ended with ${exitCode}.` : troubles } };
-      }
-      if (isOlder(version, CLAUDE_CODE)) {
-        return { state: { _tag: "TooOld", version, least: CLAUDE_CODE } };
+      const version = checkVersion(said, CLAUDE_CODE);
+      if (typeof version !== "string") {
+        return { state: version };
       }
       const signedIn = Option.filter(decodeStatus(status.text), ({ loggedIn }) => loggedIn);
       if (Option.isNone(signedIn)) {
         return { state: { _tag: "SignedOut", version } };
       }
-      const asked = yield* askedOf(place, found, abilitiesOf).pipe(
+      // Without opting in, the SDK says only that it needs an opt-in, not whether the account allows fast mode.
+      const asked = yield* askedOf(place, found, (running) => running.initializationResult(), { fastMode: true }).pipe(
         Effect.tapError((error) => Effect.logWarning("Claude Code did not say which models it has", { error })),
         Effect.option,
       );
@@ -197,11 +198,11 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
       // It also has the person's address, which nobody here needs.
       const plan = Option.match(asked, {
         onNone: () => null,
-        onSome: ([, account]) => account.subscriptionType ?? null,
+        onSome: ({ account }) => account.subscriptionType ?? null,
       });
       return {
         state: { _tag: "Ready", version, plan, until },
-        ...(Option.isNone(asked) ? {} : { models: modelsIn(asked.value[0]) }),
+        ...(Option.isNone(asked) ? {} : { models: modelsIn(asked.value) }),
       };
     }),
   };
@@ -220,7 +221,10 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
               running.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
             );
       },
-      Effect.mapError((cause) => new EngineFailed({ operation: "count", cause })),
+      Effect.catchTag(
+        ["EnvironmentUnavailable", "UnknownError", "TimeoutError"],
+        (cause) => new EngineFailed({ operation: "count", cause }),
+      ),
     ),
     /** Deletes a session there, by the names that it gives its files. */
     forget: Effect.fnUntraced(function* (place: HarnessPlace, native: string) {

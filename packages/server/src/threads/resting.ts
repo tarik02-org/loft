@@ -25,7 +25,7 @@ export const makeResting = Effect.gen(function* () {
   const marks = yield* MarkStore;
   const history = yield* History;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
   const { post } = yield* makePosting;
   const projects = yield* Projects;
@@ -47,10 +47,10 @@ export const makeResting = Effect.gen(function* () {
       ),
     );
 
-  const goOn = Effect.fnUntraced(function* (id: Thread.ThreadId, newId?: string) {
+  const goOn: Threads["Service"]["goOn"] = Effect.fn("Threads.goOn")(function* (id, newId, parent) {
     // First, so that of two who ask at once the second one finds it at work.
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     const key = newId === undefined ? undefined : `goOn:${newId}`;
     // It was done, and only its answer was lost: what came since is not meant.
     if (key !== undefined && (yield* ask(inbox.has(id, key)))) {
@@ -68,11 +68,13 @@ export const makeResting = Effect.gen(function* () {
     const { fitting: waiting } = yield* ask(inbox.waiting(id));
     // What may not begin a turn by itself does not by this either: it is the person's work that is to go on.
     const own = waiting.filter(({ isThrottled: isLater }) => !isLater);
-    if (own.length > 0) {
+    const [first] = own;
+    if (first !== undefined) {
       yield* ask(inbox.letGo(own.map((one) => one.id)));
-      // As with a message that comes now: its agent has a session only some time later.
-      yield* ask(store.stir(id, "goingOn"));
-      return yield* done;
+      if (parent === undefined || thread.state !== "failed") {
+        yield* ask(store.stir(id, "goingOn"));
+        return yield* done;
+      }
     }
     const last = yield* history.lastTurn(id);
     const after =
@@ -84,26 +86,39 @@ export const makeResting = Effect.gen(function* () {
       return yield* done;
     }
     if (after === undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: "The agent has nothing to continue with." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The agent has nothing to continue with." });
     }
     yield* post(thread, {
       source: "restart",
-      restart: { calls: [], said: [], after },
+      restart: {
+        calls: [],
+        said: [],
+        after,
+        ...(parent === undefined ? {} : { by: { threadId: parent.threadId, isAwaited: true } }),
+      },
+      script: parent?.script,
       ...(key === undefined ? {} : { key }),
     });
+    // If opening the session failed, let the agent see the original task and the restart in one submission.
+    if (first !== undefined && parent !== undefined) {
+      const requests = yield* ask(inbox.questions(id));
+      const given = requests.flatMap((one) => (one.askedBy === parent.threadId ? [one.id] : []));
+      yield* ask(inbox.attachNotes(first.id, given));
+    }
     return undefined;
-  });
+  }, transaction);
 
   /** `woken` is its project, if its agent was only woken. */
   const comeToRest = Effect.fnUntraced(function* (
     id: Thread.ThreadId,
     state: "idle" | "failed",
     woken: ProjectId | undefined,
+    result?: Thread.Thread["result"],
   ) {
     if (woken !== undefined && state === "idle" && (yield* hasNothingToTell(id))) {
       return yield* ask(store.endQuietly(id));
     }
-    yield* ask(store.setState(id, state));
+    yield* ask(store.setState(id, state, result));
     if (woken !== undefined) {
       yield* projects.reopen(woken);
     }
@@ -145,16 +160,16 @@ export const makeResting = Effect.gen(function* () {
         return yield* new NotFound({ entity: "Message", id: messageId });
       }
       if (became === "had") {
-        return yield* new Rejected({ reason: "Invalid", detail: "The agent has it by now." });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The agent has it by now." });
       }
       // Pages hear only of the thread itself.
       yield* ask(store.touch(id));
       return undefined;
     }, transaction),
     lift: Effect.fn("Threads.lift")(function* (id, asker, isLifted) {
-      yield* get(id);
+      yield* meta(id);
       if (!(yield* lift(id, asker, isLifted))) {
-        return yield* new Rejected({ reason: "Invalid", detail: "They have no hand in what it does now." });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "They have no hand in what it does now." });
       }
       return yield* liftBelow(id, asker, isLifted);
     }),
@@ -163,8 +178,8 @@ export const makeResting = Effect.gen(function* () {
       yield* isChanged ? ask(store.touch(id)) : Effect.void;
       return isChanged;
     }, transaction),
-    goOn: Effect.fn("Threads.goOn")((id, newId) => transaction(goOn(id, newId))),
-    rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false) {
+    goOn,
+    rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false, result) {
       // Whoever stores a message writes the thread's row too, and so comes before this or after it.
       const woken = yield* ask(store.holdWoken(id));
       if (isAtWork()) {
@@ -185,7 +200,7 @@ export const makeResting = Effect.gen(function* () {
           }),
         { discard: true },
       );
-      yield* comeToRest(id, state, woken);
+      yield* comeToRest(id, state, woken, result);
       return true;
     }, transaction),
   } satisfies Pick<Threads["Service"], "change" | "goOn" | "lift" | "rest" | "setState" | "takeOut" | "waiting">;

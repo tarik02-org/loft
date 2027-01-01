@@ -90,6 +90,8 @@ export function MoveDialog({ projects: moved, target: wanted, onClose, onDone }:
   );
 }
 
+const enforcesLevel = (fact: Fact) => fact.setting === "level" && fact.source.enforced === true;
+
 function Changes({ preview }: { readonly preview: MovePreview }) {
   const zones = useZones();
   const { comes, goes, kept, credentials, zone } = preview;
@@ -103,6 +105,9 @@ function Changes({ preview }: { readonly preview: MovePreview }) {
         <Note tone="warning">
           This moves the project from the zone {nameOf(zone.from)} to {nameOf(zone.to)}.{staysBehind(kept.stays)}
         </Note>
+      )}
+      {goes.some(enforcesLevel) && !comes.some(enforcesLevel) && (
+        <Note tone="warning">Threads can use their own permission levels again.</Note>
       )}
       <Facts title="Gains" facts={comes} kept={kept.comes} credentials={credentials.comes} />
       <Facts title="Loses" facts={goes} kept={kept.goes} credentials={credentials.goes} />
@@ -160,7 +165,10 @@ function Facts({ title, facts, kept, credentials }: FactsProps) {
                   {sourceName(fact.source)}
                 </span>
               </span>
-              <span className="line-clamp-3 text-xs wrap-anywhere text-muted-foreground">{value}</span>
+              <span className="line-clamp-3 text-xs wrap-anywhere text-muted-foreground">
+                {value}
+                {fact.source.enforced && " (enforced)"}
+              </span>
             </li>
           );
         })}

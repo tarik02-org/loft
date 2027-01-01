@@ -89,7 +89,7 @@ export const makeOwnBuilds = Effect.fn("makeOwnBuilds")(function* () {
         const about = yield* read(path.join(whole, NAME), (text) => decodeAbout(text));
         if (about === undefined || !(yield* unwritten(fs.exists(path.join(whole, SERVER_FILE))))) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: `This is no build of Loft: \`pnpm bundle\` makes one, with ${NAME} and ${SERVER_FILE} in it, and \`pnpm build\` one of the app alone, with index.html`,
           });
         }
@@ -122,7 +122,7 @@ export const makeOwnBuilds = Effect.fn("makeOwnBuilds")(function* () {
       const other = yield* going;
       if (other !== undefined && other !== name) {
         return yield* new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: `Loft is about to go over to ${other}. Try again once that runs`,
         });
       }

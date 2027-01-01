@@ -27,11 +27,11 @@ export const makeQueueing = Effect.gen(function* () {
   const history = yield* History;
   const projects = yield* Projects;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
 
   const placesOf = Effect.fnUntraced(function* (asker: Thread.ThreadId, except?: Thread.ThreadId) {
-    const most = startedAtOnceIn(yield* projects.settingsOf(yield* get(asker)));
+    const most = startedAtOnceIn(yield* projects.settingsOf(yield* meta(asker)));
     return { ...(yield* ask(store.countStarted(asker, except))), most };
   });
   /** The same, and nobody else takes a place from then on until the transaction ends. */
@@ -47,7 +47,7 @@ export const makeQueueing = Effect.gen(function* () {
       }
       if (queued >= MOST_QUEUED) {
         return yield* new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: `${atWork} threads and projects that you started are at work, and ${queued} more wait for their turn. No more can wait: start this one once some of them are done.`,
         });
       }
@@ -60,10 +60,14 @@ export const makeQueueing = Effect.gen(function* () {
       if (atWork >= most) {
         return false;
       }
-      yield* checkThread(yield* get(id));
+      yield* checkThread(yield* meta(id));
       return yield* ask(store.leaveQueue(id, "running"));
     }, transaction),
-    dropQueued: Effect.fn("Threads.dropQueued")(function* (id, why) {
+    dropQueued: Effect.fn("Threads.dropQueued")(function* ({ id, startedBy }, why) {
+      // Take the locks in the same order as beginQueued.
+      if (startedBy !== null) {
+        yield* turn(startedBy.threadId);
+      }
       if (!(yield* ask(store.leaveQueue(id, "idle")))) {
         return false;
       }
@@ -72,6 +76,8 @@ export const makeQueueing = Effect.gen(function* () {
         yield* history.note(id, { _tag: "Failure", text: why });
         yield* ask(store.setState(id, "failed"));
         yield* ask(store.setUnread(id, true));
+      } else {
+        yield* ask(store.setState(id, "idle", "stopped"));
       }
       return true;
     }, transaction),

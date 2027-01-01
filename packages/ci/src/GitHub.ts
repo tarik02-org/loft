@@ -2,11 +2,10 @@ import { HTTP_STATUS_MAP } from "@distilled.cloud/core/errors";
 import { credentials } from "@distilled.cloud/github/Credentials";
 import type { Credentials } from "@distilled.cloud/github/Credentials";
 import * as Retry from "@distilled.cloud/github/Retry";
-import * as Actions from "@distilled.cloud/github/actions";
+import * as Checks from "@distilled.cloud/github/checks";
 import * as Git from "@distilled.cloud/github/git";
 import * as Issues from "@distilled.cloud/github/issues";
 import * as Packages from "@distilled.cloud/github/packages";
-import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
 import { publishedNightlies } from "@loft/domain/Update";
 import * as Config from "effect/Config";
@@ -81,8 +80,11 @@ export class GitHub extends Context.Service<
     /** Every version of the repository's image, all pages. */
     readonly packageVersions: Effect.Effect<ReadonlyArray<PackageVersion>, GitHubError | PackageNotFound>;
     readonly deletePackageVersion: (id: number) => Effect.Effect<void, GitHubError>;
-    /** The numbers of the repository's open pull requests. */
-    readonly openPullRequests: Effect.Effect<ReadonlyArray<number>, GitHubError>;
+    readonly releaseDigests: (
+      owner: string,
+      repo: string,
+      tag: string,
+    ) => Effect.Effect<ReadonlyMap<string, string>, GitHubError>;
     readonly hasTag: (tag: string) => Effect.Effect<boolean, GitHubError>;
     readonly createTag: (tag: string, commit: string) => Effect.Effect<void, GitHubError>;
     readonly nightlies: Effect.Effect<ReadonlyArray<string>, GitHubError>;
@@ -112,12 +114,8 @@ export class GitHub extends Context.Service<
     /** Writes the one comment of a pull request that begins with this mark, anew if it is there. */
     readonly renewComment: (pull: number, mark: string, text: string) => Effect.Effect<void, GitHubError>;
     readonly deleteComment: (pull: number, mark: string) => Effect.Effect<void, GitHubError>;
-    /** Whether a run of this repository has left an artifact with this name. */
-    readonly hasArtifact: (name: string) => Effect.Effect<boolean, GitHubError>;
-    /** Whether a push to this branch that came after the run with this number has a run that is not over. */
-    readonly hasNewerRun: (workflow: string, branch: string, number: number) => Effect.Effect<boolean, GitHubError>;
-    /** Adds to the open issue with this title, or opens one. */
-    readonly tellInIssue: (title: string, body: string) => Effect.Effect<void, GitHubError>;
+    /** Whether a check run with this name has succeeded on this commit. */
+    readonly hasPassedCheck: (commit: string, name: string) => Effect.Effect<boolean, GitHubError>;
   }
 >()("@loft/ci/GitHub") {}
 
@@ -150,7 +148,13 @@ export const make = Effect.fn("GitHub.make")(function* () {
   const ask = <A, E extends Error & { readonly _tag: string }>(
     request: string,
     asked: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
-  ) => asked.pipe(Retry.none, Effect.provideContext(services), Effect.mapError(failing(request)));
+  ) =>
+    asked.pipe(
+      Retry.none,
+      Effect.provideContext(services),
+      // BOUNDARY: Each generated GitHub endpoint has its own error union; keep its status and cause for retry decisions.
+      Effect.mapError(failing(request)),
+    );
 
   const image = { org: repository.owner, package_type: "container", package_name: repository.name };
 
@@ -171,21 +175,15 @@ export const make = Effect.fn("GitHub.make")(function* () {
     if (found === undefined) {
       return yield* new PackageNotFound({ package: `ghcr.io/${Repository.imageName(repository)}` });
     }
-    return yield* Effect.mapError(decodeVersions(found.flat()), failing(request));
+    return yield* Effect.catchTag(decodeVersions(found.flat()), "SchemaError", (cause) =>
+      Effect.fail(failing(request)(cause)),
+    );
   });
 
   const deletePackageVersion = (id: number) =>
     Effect.asVoid(
       ask(`delete version ${id}`, Packages.deletePackageVersionForOrg({ ...image, package_version_id: id })),
     );
-
-  const openPullRequests = ask(
-    "list the pull requests",
-    Pulls.list.items({ ...here, state: "open", per_page: 100 }).pipe(
-      Stream.map((pull) => pull.number),
-      Stream.runCollect,
-    ),
-  );
 
   const hasTag = (tag: string) =>
     ask(
@@ -206,14 +204,15 @@ export const make = Effect.fn("GitHub.make")(function* () {
       HttpClientRequest.setHeader("user-agent", "loft-ci"),
       HttpClientRequest.bodyUint8Array(bytes, "application/octet-stream"),
       HttpClient.filterStatusOk(http).execute,
-      Effect.mapError(
-        (cause) =>
+      Effect.catchTag("HttpClientError", (cause) =>
+        Effect.fail(
           new GitHubError({
             request: `take the file ${name}`,
             status: cause.response?.status,
             description: cause.message,
             cause,
           }),
+        ),
       ),
     );
   /** Tries again where the line broke. GitHub may have kept a part of the file, and then takes no other by that name. */
@@ -238,9 +237,10 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
     return upload(address, file).pipe(
       Effect.asVoid,
-      Effect.catchIf(
-        (error) => isBrokenOff(error) && tries > 1,
-        () => Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1)),
+      Effect.catchTag("GitHubError", (error) =>
+        isBrokenOff(error) && tries > 1
+          ? Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1))
+          : Effect.fail(error),
       ),
     );
   };
@@ -297,6 +297,19 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
   });
   const publishNightly = (id: number) => publishDraft(id, false);
+
+  const releaseDigests = (owner: string, repo: string, tag: string) =>
+    ask(`read ${owner}/${repo} ${tag}`, Repos.getReleaseByTag({ owner, repo, tag })).pipe(
+      Effect.map(({ assets }) => {
+        const digests = new Map<string, string>();
+        for (const { name, digest } of assets) {
+          if (digest) {
+            digests.set(name, digest);
+          }
+        }
+        return digests;
+      }),
+    );
 
   const shownRelease = (tag: string) =>
     ask(
@@ -413,46 +426,24 @@ export const make = Effect.fn("GitHub.make")(function* () {
     });
   });
 
-  const hasArtifact = (name: string) =>
-    ask(`look for the artifact ${name}`, Actions.listArtifactsForRepo({ ...here, name, per_page: 100 })).pipe(
-      Effect.map(({ artifacts }) =>
-        // A fork may have runs here too.
-        artifacts.some(
-          ({ expired, workflow_run: run }) => !expired && run?.id && run.head_repository_id === run.repository_id,
-        ),
-      ),
-    );
-  const hasNewerRun = (workflow: string, branch: string, number: number) =>
+  const hasPassedCheck = (commit: string, name: string) =>
     ask(
-      `list the runs of ${workflow}`,
-      Actions.listWorkflowRuns({ ...here, workflow_id: workflow, branch, event: "push", per_page: 20 }),
-    ).pipe(
-      Effect.map(({ workflow_runs: runs }) =>
-        runs.some(({ run_number, status }) => run_number > number && status !== "completed"),
+      `list the check runs for ${commit}`,
+      Checks.listForRef.items({ ...here, ref: commit, check_name: name, per_page: 100 }).pipe(
+        Stream.filter(
+          ({ name: checkName, status, conclusion }) =>
+            checkName === name && status === "completed" && conclusion === "success",
+        ),
+        Stream.runHead,
       ),
-    );
-
-  const tellInIssue = Effect.fnUntraced(function* (title: string, body: string) {
-    const open = yield* ask(
-      "list the issues",
-      Issues.listForRepo.items({ ...here, state: "open", per_page: 100 }).pipe(
-        Stream.filter((issue) => issue.title === title),
-        Stream.take(1),
-        Stream.runCollect,
-      ),
-    );
-    const [issue] = open;
-    yield* issue === undefined
-      ? ask("open an issue", Issues.create({ ...here, title, body }))
-      : ask("add to the issue", Issues.createComment({ ...here, issue_number: issue.number, body }));
-  });
+    ).pipe(Effect.map(Option.isSome));
 
   return GitHub.of({
     packageVersions,
     deletePackageVersion,
-    openPullRequests,
     hasTag,
     createTag,
+    releaseDigests,
     createRelease,
     nightlies,
     draftNightly,
@@ -461,9 +452,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     deleteRelease,
     renewComment,
     deleteComment,
-    hasArtifact,
-    hasNewerRun,
-    tellInIssue,
+    hasPassedCheck,
   });
 });
 

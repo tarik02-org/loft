@@ -1,5 +1,6 @@
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import type { Plugin } from "@loft/plugin/Plugin";
+import type { Runner } from "@loft/plugin/host/shown";
 import { isPlugin } from "@loft/plugin/host/isPlugin";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
@@ -85,20 +86,17 @@ const halvesOf = (page: Document) => {
 };
 
 /** Has those installed that run in the server, each as it is there now. One that cannot be loaded keeps no other out. */
-export const makeBuiltApart = (runner: {
-  readonly install: (plugin: Plugin) => Effect.Effect<void>;
-  readonly remove: (id: PluginId) => Effect.Effect<void>;
-}) => {
+export const makeBuiltApart = (runner: Runner) => {
   const halfOf = halvesOf(document);
   let kept = [...linked(document, "data-in-place").values()].toSorted().join(",");
-  /** Where each is from. */
-  const installed = new Map<PluginId, string>();
+  /** The last address tried, even if the module failed to load. */
+  const tried = new Map<PluginId, string>();
   return Effect.fnUntraced(function* (infos: ReadonlyArray<PluginInfo>, isSaid: boolean) {
     const halves = infos.flatMap((info) => {
       const half = halfOf(info, isSaid);
       return half === undefined ? [] : [{ ...half, info }];
     });
-    const others = halves.filter(({ info, at }) => info.state._tag === "Running" && installed.get(info.id) !== at);
+    const others = halves.filter(({ info, at }) => info.state._tag === "Running" && tried.get(info.id) !== at);
     const apart = halves.flatMap(({ info, at, isOwn }) => (isOwn || info.state._tag !== "Running" ? [] : [at]));
     // Both are fetched at once, but nothing is shown before its styles are there.
     const dressing = yield* Effect.forkChild(
@@ -109,7 +107,7 @@ export const makeBuiltApart = (runner: {
       others,
       ({ info: { id }, load }) =>
         Effect.tryPromise({ try: () => load().then(pluginOf), catch: (cause) => new NotLoaded({ cause }) }).pipe(
-          Effect.catch(({ cause }) =>
+          Effect.catchTag("NotLoaded", ({ cause }) =>
             Effect.as(
               Effect.logError("The half of a plugin in the app was not loaded", { plugin: id }, cause),
               undefined,
@@ -122,13 +120,15 @@ export const makeBuiltApart = (runner: {
     // In the order that the server has them in, whichever came first.
     for (const [nth, { info, at }] of others.entries()) {
       const plugin = loaded[nth];
-      yield* plugin === undefined ? Effect.void : runner.install(plugin);
+      yield* plugin === undefined
+        ? runner.remove(info.id, "Couldn't load the plugin. Reload the page to try again.")
+        : runner.install(plugin);
       // Another try would come to the same: the page is loaded again for that.
-      installed.set(info.id, at);
+      tried.set(info.id, at);
     }
-    for (const id of installed.keys()) {
+    for (const id of tried.keys()) {
       if (!halves.some(({ info }) => info.id === id)) {
-        installed.delete(id);
+        tried.delete(id);
         yield* runner.remove(id);
       }
     }

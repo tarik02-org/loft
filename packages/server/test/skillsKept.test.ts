@@ -182,7 +182,7 @@ it.effect("has one skill for a name", () =>
     yield* bring(at(), ["one/twin", "twin"]);
     const refused = [yield* Effect.flip(bring(at(), ["two/twin", "twin"])), yield* Effect.flip(write("twin"))];
     yield* bring(at(), ["two/twin", "twin-two"]);
-    expect(refused).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }]);
+    expect(refused).toMatchObject([{ reason: { _tag: "NameTaken" } }, { reason: { _tag: "NameTaken" } }]);
     expect(yield* texts("twin")).toEqual({ "SKILL.md": manifest("twin", "one") });
     expect(yield* texts("twin-two")).toEqual({ "SKILL.md": manifest("twin", "two") });
   }),
@@ -202,8 +202,8 @@ it.effect("goes by the name of one that is new, from another branch or uploaded"
     });
     yield* upload("uploaded");
     yield* upload("uploaded-again");
-    expect(fromBranch).toMatchObject({ reason: "NameTaken" });
-    expect(yield* Effect.flip(upload("uploaded"))).toMatchObject({ reason: "NameTaken" });
+    expect(fromBranch).toMatchObject({ reason: { _tag: "NameTaken" } });
+    expect(yield* Effect.flip(upload("uploaded"))).toMatchObject({ reason: { _tag: "NameTaken" } });
     expect((yield* find("uploaded-again"))?.source).toEqual({ _tag: "Own" });
     expect((yield* Effect.flip(skills.unpack(new TextEncoder().encode("not a zip")))).message).toContain(
       "can't be read",
@@ -247,6 +247,27 @@ it.effect("changes what was written here, by the same rules, and nothing that is
     expect(yield* texts("mine")).toEqual({ "SKILL.md": manifest("mine", "Mine."), "run.sh": "#!/bin/sh\necho" });
     expect(current.filter(({ isExecutable }) => isExecutable).map(({ path }) => path)).toEqual(["run.sh"]);
     expect(foreign.message).toContain("Only skills written here");
+  }),
+);
+
+it.effect("keeps skills outside the project or zone out of the agent's list, index and files even when On", () =>
+  Effect.gen(function* () {
+    const { skills, say } = yield* makeSkillsHere();
+    const mine = ProjectId.make("harbour");
+    const other = ProjectId.make("station");
+    yield* skills.write(theirs("public"));
+    yield* skills.write({ ...theirs("moor"), projectId: mine });
+    yield* skills.write({ ...theirs("internal"), zones: NO_ZONE });
+
+    for (const id of [mine, other]) {
+      yield* say(id, ["public", "on"], ["moor", "on"], ["internal", "on"]);
+    }
+    expect((yield* skills.offered(mine)).map(({ name }) => name).toSorted()).toEqual(["moor", "public"]);
+    expect((yield* skills.offered(other)).map(({ name }) => name)).toEqual(["public"]);
+
+    const files = yield* skills.offeredFiles(other, "any");
+    expect(files.map(({ path }) => path)).toEqual(["/skills/index.txt", "/skills/public/SKILL.md"]);
+    expect(new TextDecoder().decode(yield* files[0]?.read ?? Effect.undefined)).toBe("public: Of the harbour.\n");
   }),
 );
 
@@ -341,5 +362,28 @@ it.effect("says which are looked for with a credential", () =>
     commit({ "tides/SKILL.md": manifest("tides") });
     yield* bring(at({ credential: credentialRefOf("forge") }), ["tides", "tides"]);
     expect(yield* skills.credentialUsers).toEqual([{ name: "tides", ref: credentialRefOf("forge") }]);
+  }),
+);
+
+it.effect("takes only the staged skill version that was checked for an automatic update", () =>
+  Effect.gen(function* () {
+    const { skills, repository, bring, find } = yield* makeSkillsHere();
+    const { at, commit } = repository();
+    commit({ "map/SKILL.md": manifest("map") });
+    yield* bring(at(), ["map", "map"]);
+    const stage = Effect.fnUntraced(function* (text: string) {
+      commit({ "map/SKILL.md": manifest("map", text) });
+      yield* skills.check(named("map"));
+      const skill = yield* find("map");
+      if (skill === undefined) {
+        return yield* Effect.die("Missing skill");
+      }
+      return skill;
+    });
+    const first = yield* stage("First");
+    const second = yield* stage("Second");
+    expect(yield* Effect.flip(skills.takeNewer(first))).toMatchObject({ _tag: "Rejected" });
+    yield* skills.takeNewer(second);
+    expect(yield* find("map")).toMatchObject({ current: second.newer, newer: null });
   }),
 );

@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
 import { Credentials } from "../credentials/Credentials.ts";
-import { makeStartedSignIns } from "../credentials/startedSignIns.ts";
+import { makeSignInQueries, makeStartedSignInsWith } from "../credentials/startedSignIns.ts";
+import type { SignInQueries } from "../credentials/startedSignIns.ts";
 import type { OAuthValue } from "../credentials/value.ts";
 import { Site } from "../site/Site.ts";
 import { keychainGrant, valueOf } from "./grants.ts";
@@ -25,11 +26,11 @@ const Pending = Schema.fromJsonString(Schema.Struct({ url: Schema.String, signIn
 const encodePending = Schema.encodeEffect(Pending);
 const decodePending = Schema.decodeEffect(Pending);
 
-export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
+export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: SignInQueries) {
   const credentials = yield* Credentials;
   const registry = yield* McpRegistry;
   const requests = yield* Requests;
-  const started = yield* makeStartedSignIns();
+  const started = yield* makeStartedSignInsWith(signIns);
   const { home, isReached } = yield* Site;
 
   const documentUrl = Effect.map(isReached, (isPublic) => (isPublic ? `${home}${DOCUMENT}` : null));
@@ -67,7 +68,7 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
       const { at, signIn: chosen } = server;
       if (at._tag !== "Address") {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: "This server runs in an environment, so its sign-in page can't be opened",
         });
       }
@@ -101,13 +102,14 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
       }).pipe(
         Effect.catchTag(
           ["McpProtocolBroken", "McpRefused", "McpSignInNeeded", "McpStoreFailed", "McpUnreachable", "McpUnsupported"],
-          (error) => Effect.fail(new Rejected({ reason: "Unavailable", detail: problemOf(server, error).text })),
+          (error) =>
+            Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: problemOf(server, error).text })),
         ),
         Effect.catchTag("McpSignInFailed", ({ reason, message }) =>
           Effect.fail(
             reason === "ClientNeeded"
               ? new McpClientNeeded({ redirectUrl })
-              : new Rejected({ reason: "Unavailable", detail: message }),
+              : new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
           ),
         ),
       );
@@ -143,11 +145,24 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
         return "done" as const;
       }).pipe(
         // The browser is in the middle of a redirect, so whatever went wrong, it has to be led back to the app.
-        Effect.catch((error) =>
-          Effect.as(
-            Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
-            error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
-          ),
+        Effect.catchTag(
+          [
+            "NotFound",
+            "SchemaError",
+            "McpUnreachable",
+            "McpSignInNeeded",
+            "McpProtocolBroken",
+            "McpRefused",
+            "McpUnsupported",
+            "McpStoreFailed",
+            "McpSignInFailed",
+            "SealBroken",
+          ],
+          (error) =>
+            Effect.as(
+              Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
+              error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
+            ),
         ),
       );
       return { end, name };
@@ -156,4 +171,4 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
   });
 });
 
-export const McpSignInsLive = Layer.effect(McpSignIns, makeMcpSignIns());
+export const McpSignInsLive = Layer.effect(McpSignIns, Effect.flatMap(makeSignInQueries(), makeMcpSignIns));

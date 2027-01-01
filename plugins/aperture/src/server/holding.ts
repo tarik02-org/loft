@@ -53,7 +53,9 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
 
   /** Whether this server holds the tunnel of a browser now, and goes on to. */
   const isMine = (id: BrowserId) => ask(store.holdTunnel(id, me, LEASE));
-  const letGo = (id: BrowserId) => ask(store.letTunnelGo(id, me));
+
+  // Even if the lease has to expire by itself, the local waiters must be released.
+  const letGo = (id: BrowserId) => Effect.catchTag(store.letTunnelGo(id, me), "SqlError", () => Effect.void);
 
   /** One that a person attached may have a tunnel of theirs, which ours would end: only once it is to reach something. */
   const hasUse = Effect.fnUntraced(function* ({ id, isMade, projectId }: Browser) {
@@ -93,7 +95,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
       const holdOn = attach.pipe(
         Effect.tapError((error) => Effect.logDebug("A tunnel to a browser ended", { browser: id, error })),
         // Its sessions take none, or the token is not good: neither gets better by itself.
-        Effect.retry({ while: ({ reason }) => reason === "Unavailable", schedule: Schedule.spaced(AGAIN) }),
+        Effect.retry({ while: ({ reason }) => reason._tag === "Unavailable", schedule: Schedule.spaced(AGAIN) }),
       );
       const untilUnused = Effect.sleep(LOOKS).pipe(
         Effect.andThen(Effect.all([isUsed(id), throughOutages(isMine(id))])),
@@ -106,7 +108,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
       effect.pipe(
         Effect.catchTag("ApertureProblem", (problem) =>
           Effect.suspend(() => {
-            if (problem.reason === "Forbidden") {
+            if (problem.reason._tag === "Forbidden") {
               unable.add(serverId);
             }
             return Deferred.fail(held.ready, problem);
@@ -115,7 +117,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
         Effect.catchDefect((defect) => Effect.logError("A tunnel to a browser was not held", { browser: id, defect })),
         Effect.ensuring(
           Effect.andThen(
-            letGo(id).pipe(Effect.ignoreCause),
+            letGo(id),
             Effect.sync(() => {
               // Whoever still waits need not: the browser sleeps, or another server has it.
               Deferred.doneUnsafe(held.ready, Effect.void);

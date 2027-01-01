@@ -19,7 +19,8 @@ export const PiOptions = Schema.Struct({
   retries: Schema.optionalKey(
     Schema.Int.check(between(0, 20)).annotate({
       title: "Retries",
-      description: "How often a model is asked again when it fails for a reason that may pass. Usually 3 times.",
+      description:
+        "Retries for questions outside a turn. In a thread, Loft retries up to twice before an answer starts.",
     }),
   ),
   timeoutSeconds: Schema.optionalKey(
@@ -52,6 +53,8 @@ export const harnessSettings = (
 ): HarnessSettings => ({
   // One at a time, each would wait for an answer to the one before it.
   steeringMode: "all",
+  // Loft marks a submitted message delivered, so leaving it queued in Pi after a failed turn would strand it.
+  afterFailedRun: "continue",
   stream: {
     ...(timeoutSeconds === undefined ? {} : { timeoutMs: timeoutSeconds * 1000 }),
     ...(cacheRetention === undefined ? {} : { cacheRetention }),

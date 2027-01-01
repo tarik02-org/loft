@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { mentionHref, parseMentionHref } from "@loft/domain/Mention";
 import { inLine } from "@loft/domain/setOff";
@@ -9,10 +10,11 @@ import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Access } from "../access/Access.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
+import { Access, ownLook } from "../access/Access.ts";
+import { History } from "../history/History.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Search } from "../search/Search.ts";
-import { Threads } from "../threads/Threads.ts";
 import { Projects } from "../projects/Projects.ts";
 import { aroundText, itemsRead, SPEAKERS } from "./readAround.ts";
 import { makeReadable } from "../threads/readable.ts";
@@ -80,7 +82,7 @@ export const makeSearchTools = Effect.fn("makeSearchTools")(function* ({
 }: Pick<Thread.Thread, "id" | "projectId">) {
   const access = yield* Access;
   const search = yield* Search;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const lookingTools = yield* makeLookingTools;
@@ -93,8 +95,8 @@ export const makeSearchTools = Effect.fn("makeSearchTools")(function* ({
       return yield* search.find(wanted, { threadId, projectId, zoneId, limits });
     }),
     thread: (id, { callId }) => readable.thread(id, { threadId, callId }),
-    threads: threads.list,
-    leave: ({ callId }, tool) => access.checkLook({ threadId, callId }, tool),
+    threads: ask(threadStore.list),
+    leave: ({ callId }, tool) => access.check({ threadId, callId }, ownLook(tool)),
     items: (items, of, { callId }) => readable.items(items, of, { threadId, callId }),
     gone,
   });
@@ -146,8 +148,8 @@ const FOR_OUTSIDE = described(true);
 
 /** The tools behind that, for whoever looks. */
 export const makeLookingTools = Effect.gen(function* () {
-  const { readingOf } = yield* ItemKinds;
-  const threads = yield* Threads;
+  const history = yield* History;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   return (looker: Looker): ReadonlyArray<Tool.Tool> => {
     const { own } = looker;
     const { search, read: reading } = own === null ? FOR_OUTSIDE : FOR_AGENTS;
@@ -199,7 +201,7 @@ export const makeLookingTools = Effect.gen(function* () {
             return yield* looker.gone;
           }
           const reach = Math.max(0, Math.min(around, MOST_AROUND));
-          const found = yield* threads.itemsAround(thread.id, position, reach);
+          const found = yield* history.itemsAround(thread.id, position, reach, { anyVersion: true });
           const items = yield* looker.items(found, thread.id, call);
           const read = itemsRead(items, position, readingOf, reach === 0);
           return {

@@ -61,7 +61,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           isStopped,
           left: (yield* projects.list).filter(({ id }) => [top.id, child.projectId].includes(id)).length,
         };
-        expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+        expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
         expect(seen.working).toBe("running");
         expect(seen.lifted).toEqual({ parentId: seen.top, said: ["Top."] });
         expect(seen.isStopped).toBe(true);
@@ -138,7 +138,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { id: zoneId } = yield* zone;
       const env = yield* environment(zoneId);
       const begin = Effect.fnUntraced(function* (parentId: ProjectId | null) {
-        const started = yield* threads.start({
+        const started = yield* threads.start("user", {
           place: { parentId, environmentIds: [env.id], zoneId, name: "Boats" },
           model: ModelId.make("demo/echo"),
           effort: null,
@@ -151,7 +151,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const inside = yield* begin(first.id);
       const before = (yield* projects.list).length;
       const refused = yield* Effect.flip(
-        threads.start({
+        threads.start("user", {
           place: {
             parentId: null,
             environmentIds: [env.id, (yield* environment((yield* zone).id)).id],

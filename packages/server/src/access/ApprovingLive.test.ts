@@ -1,5 +1,6 @@
 import { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
+import { resolve } from "@loft/domain/Settings";
 import { threadOf } from "@loft/domain/testing/threads";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Approval } from "@loft/plugin/server/Approvers";
@@ -7,7 +8,6 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { Catalog } from "../catalog/Catalog.ts";
 import { History } from "../history/History.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
@@ -27,7 +27,6 @@ it.effect("asks an approver again about what is left open only once the agent na
     let asked = 0;
     const said = { position: 0, createdAt: 1, content: { _tag: "User", text: "Merge #12" } } as const;
     const around = Layer.mergeAll(
-      Layer.mock(Catalog, { settings: Effect.succeed({}) }),
       Layer.mock(Ceilings, {}),
       Layer.mock(History, {
         openTurn: () => Effect.sync(() => ({ key: turn, items: [] })),
@@ -36,7 +35,7 @@ it.effect("asks an approver again about what is left open only once the agent na
         itemsAround: () => Effect.succeed([said]),
       }),
       Layer.mock(MayAsks, {}),
-      Layer.mock(Projects, { equipped: () => Effect.succeed({ settings: { approverInstructions: [] } } as never) }),
+      Layer.mock(Projects, { settingsIn: () => Effect.succeed(resolve([])) }),
       Layer.mock(Requests, {
         ofThread: () => Effect.succeed([]),
         declined: () => Effect.succeed([]),
@@ -45,6 +44,7 @@ it.effect("asks an approver again about what is left open only once the agent na
       }),
       Layer.mock(Threads, {
         get: () => Effect.succeed(threadOf(ID)),
+        meta: () => Effect.succeed(threadOf(ID)),
         workFrom: () => Effect.succeed([threadOf(ID)]),
       }),
     );
@@ -68,6 +68,15 @@ it.effect("asks an approver again about what is left open only once the agent na
       yield* approving.goBy(ID, [quoted(0)]);
       expect(yield* decide).toBeUndefined();
       expect(asked).toBe(1);
+
+      for (let position = 1; position <= 1024; position++) {
+        yield* approving.goBy(ID, [quoted(position)]);
+        yield* decide;
+      }
+      expect(yield* decide).toBeUndefined();
+      yield* approving.goBy(ID, [quoted(0)]);
+      expect(yield* decide).toMatchObject({ approval: { _tag: "Ask" } });
+
       turn = "two";
       expect(yield* approving.goesBy(ID)).toEqual([]);
     }).pipe(Effect.provide(around), Effect.scoped);

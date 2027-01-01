@@ -1,7 +1,8 @@
 import { CallId } from "@loft/domain/CallId";
-import { modelIdOf } from "@loft/domain/Model";
-import type { ModelId } from "@loft/domain/Model";
+import { modelIdOf, callCost } from "@loft/domain/Model";
+import type { ModelId, Price, Speed } from "@loft/domain/Model";
 import type { AssistantMessage, Message, ToolResultMessage } from "@earendil-works/pi-ai";
+import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
 import { CompactionEntry } from "@earendil-works/pi-durable";
 import type { EntryRecord, LiveState, StorageWrite } from "@earendil-works/pi-durable";
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
@@ -38,7 +39,7 @@ const assistantItem = (
     part.type === "toolCall" ? [{ callId: CallId.make(part.id), name: part.name, arguments: part.arguments }] : [],
   ),
   ...(message.stopReason === "aborted"
-    ? { error: null, stopped: true }
+    ? { error: null, stopped: true, failureKind: "cancelled" }
     : message.errorMessage === undefined
       ? { error: null }
       : {
@@ -63,17 +64,27 @@ const resultItem = (message: ToolResultMessage): Thread.ToolResultItem => {
   };
 };
 
-type IsPriced = (id: ModelId) => boolean;
+/** Pi estimates priority by multiplying its normal price again, even if Loft already gave it the faster rate. */
+export type Rate = "pi" | Price;
+export const rateFor = (price: Price | null, speed: Speed = "normal"): Rate | undefined =>
+  price === null ? undefined : speed === "normal" ? "pi" : price;
+type Pricing = (id: ModelId) => Rate | undefined;
 
 export const usedBy = (
   { provider, model, usage }: Pick<AssistantMessage, "provider" | "model" | "usage">,
-  isPriced: IsPriced,
+  pricing: Pricing,
 ): Used => {
   const { input, output, cacheRead, cacheWrite } = usage;
   const context = input + output + cacheRead + cacheWrite;
   const id = modelIdOf(provider, model);
   // Some say themselves what an answer cost.
-  const cost = usage.cost.totalFromProvider === true || isPriced(id) ? usage.cost.total : null;
+  const price = pricing(id);
+  const cost =
+    usage.cost.totalFromProvider === true || price === "pi"
+      ? usage.cost.total
+      : price === undefined
+        ? null
+        : callCost(usage, price);
   return {
     models: { [id]: { input, output, cacheRead, cacheWrite, cost } },
     // An answer that failed says nothing of what there was.
@@ -81,12 +92,17 @@ export const usedBy = (
   };
 };
 
+export const canRetry = (message: AssistantMessage, kind: Thread.FailureKind | undefined) =>
+  kind === undefined ? isRetryableAssistantError(message) : kind === "transient";
+
 export interface Counting {
-  readonly isPriced: IsPriced;
+  readonly pricing: Pricing;
   /** What summaries took since this was asked last. */
   readonly summed: () => Used | undefined;
   /** What an error tells of the provider. */
-  readonly failing?: (error: string) => Pick<Thread.AssistantItem, "isUnable" | "limit">;
+  readonly failing?: (
+    error: string,
+  ) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter" | "retriesHandled">;
 }
 
 /** One of Pi's entries as Loft is told of it; nothing for those only Pi needs, such as changes of the prompt. */
@@ -94,15 +110,23 @@ function eventOf(
   { id, head, model: [message] = [] }: Pick<EntryRecord, "id" | "head"> & { readonly model?: ReadonlyArray<Message> },
   isCompaction: boolean,
   messageId: string | undefined,
-  { isPriced, summed, failing }: Counting,
+  { pricing, summed, failing }: Counting,
 ): EngineEvent | undefined {
   const nativeId = String(id);
   if (messageId !== undefined) {
     return { _tag: "Taken", messageId, nativeId };
   }
   switch (message?.role) {
-    case "assistant":
-      return { _tag: "Item", nativeId, content: assistantItem(message, failing), used: usedBy(message, isPriced) };
+    case "assistant": {
+      const content = assistantItem(message, failing);
+      const retry = canRetry(message, content.failureKind);
+      return {
+        _tag: "Item",
+        nativeId,
+        content: retry ? { ...content, failureKind: "transient", isUnable: true } : content,
+        used: usedBy(message, pricing),
+      };
+    }
     case "toolResult":
       return { _tag: "Item", nativeId, content: resultItem(message) };
     case "user": {
@@ -143,12 +167,23 @@ const endOf = (settled: ReadonlyArray<Input>): EngineEvent | undefined => {
   if (unanswered === undefined) {
     return settled.some(({ status }) => status === "done") ? { _tag: "Ended", state: "done" } : undefined;
   }
+  if (unanswered.reason === "aborted") {
+    return { _tag: "Ended", state: "stopped", failureKind: "cancelled" };
+  }
   const reason = REASONS[unanswered.reason ?? ""];
   return {
     _tag: "Ended",
-    state: unanswered.reason === "aborted" ? "stopped" : "failed",
+    state: "failed",
     ...(reason === undefined ? {} : { reason }),
   };
+};
+
+const inputsOf = (writes: ReadonlyArray<StorageWrite>) =>
+  writes.flatMap((write) => (write.type === "submission" && write.value.type === "input" ? [write.value] : []));
+
+export const boundaryOf = (batches: ReadonlyArray<ReadonlyArray<StorageWrite>>) => {
+  const inputs = batches.flatMap(inputsOf);
+  return { starts: inputs.some(({ status }) => status === "placed"), ends: endOf(inputs) !== undefined };
 };
 
 /**
@@ -156,9 +191,7 @@ const endOf = (settled: ReadonlyArray<Input>): EngineEvent | undefined => {
  * its ID and not by its text.
  */
 function eventsOf(writes: ReadonlyArray<StorageWrite>, counting: Counting): ReadonlyArray<EngineEvent> {
-  const inputs = writes.flatMap((write) =>
-    write.type === "submission" && write.value.type === "input" ? [write.value] : [],
-  );
+  const inputs = inputsOf(writes);
   const messageIds = new Map(
     inputs.map(({ entry, requestId }) => [entry, requestId === undefined ? undefined : messageOf(requestId)]),
   );

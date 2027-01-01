@@ -20,8 +20,8 @@ gh workflow run deployed.yml -f version=<version>
 
 ### How a nightly comes about
 
-1. `nightly.yml` runs every three hours and by hand (`gh workflow run nightly.yml --ref master`). If there are no commits since the newest published nightly, it stops. Otherwise it runs `ci.yml` beside the builds.
-2. `server.yml` makes and starts the bundle. `programs.yml` builds and signs the programs for computers and sandbox servers if they aren't in the cache. `image.yml` makes the image from the bundle for each kind of machine, and `files.yml` makes the single files, documentation and desktop packages.
+1. `nightly.yml` runs every three hours and by hand (`gh workflow run nightly.yml --ref master`). If there are no commits since the newest published nightly, it stops. Otherwise it starts the builds, and runs `ci.yml` beside them unless **passed** already succeeded on that commit.
+2. `server.yml` makes and starts the bundle. `programs.yml` builds and signs the programs for computers and sandbox servers if they aren't in the cache. `image.yml` makes the image from the bundle for each kind of machine, and `files.yml` makes the single files, documentation and desktop packages. Each desktop package takes its server from the archive for that system.
 3. Once all pass, `publish.yml` signs the files and uploads them to a draft with the changes since the previous nightly. It tags the image and publishes the draft. The Nightly channel chooses by publication time, not by the order of commit hashes on the same day. It checks the signature and the build time in `bundle.json` before updating a signed Loft.
 
 ### Try a pull request
@@ -35,6 +35,12 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 **Until the first release**, no pull request touches `.changeset`. It has a draft for each part, which also says that a release waits. Whoever makes that release writes them anew from the documentation.
 
 **After that**, each pull request that people notice brings a file of its own: `pnpm changeset` asks what they will notice, and writes it.
+
+## Client compatibility
+
+For the web app, desktop shell, sandbox server program and launcher, nightlies support only the current contract. Once there are stable releases, support the current and previous minor only. Keep any translation at the boundary, out of business logic.
+
+This does not change [database upgrades](../server/updates.md#while-there-are-only-nightlies). Keep saved work readable, including history and local drafts.
 
 ## Make a release
 
@@ -57,13 +63,27 @@ There is none yet, and no workflow for it: only nightlies are published. What it
 
 `pnpm binaries` makes the single files from it, all on Linux: Node.js for the other system comes from nodejs.org. They unpack themselves at the first start, since threads and WebAssembly have to be files. The one for Macs is signed without a certificate, as Macs with Apple silicon start nothing without a signature.
 
-**Settings → Licenses** shows the terms of everything in the bundle, and of plugins that were added. The bundle and the single files also have them as Markdown. Node.js, the programs in Rust and the desktop app are included, each with a list of its own. How a new one gets there: [Add a dependency](development.md#add-a-dependency).
+**Settings → Licenses** shows the terms of everything in the bundle, and of plugins that were added. The bundle and the single files also have them as Markdown. Node.js, the programs in Rust and the desktop app are included, each with a list of its own. If the local Node.js installation omits its license file, the build links to the license for that version instead. How a new one gets there: [Add a dependency](development.md#add-a-dependency).
 
 ## The launcher
 
 `server/launcher.mjs` starts the server as a process of its own and holds the port. So one version can hand it to the next.
 
 Another version is a bundle in `versions/<version>` of the data folder. The launcher starts it beside the old one, or after it with PGlite. Once it's well, the old one finishes its work and ends. If the new one isn't well within two minutes, or ends within ten, the last good version continues, and `failed.json` says why. `chosen.json` remembers the choice, until the image or file itself is another one. The folder of a version stays until its server has ended, which may be half an hour later: it still reads from there, such as QuickJS for each script.
+
+After `GiveOver`, the old server has half an hour for agents and thirty seconds to close. If it still runs, the launcher sends `SIGTERM` and, ten seconds later, `SIGKILL`. Thread leases that the server couldn't give back expire within thirty seconds of the last renewal.
+
+### On somebody's own computer
+
+`loft service` of the single file installs it for its user: LaunchAgent, `systemd --user`, or a scheduled task. What they start is the copy in `bin`, never the one in the app. Three things are different there, all by `LOFT_SERVICE_DIR`, which only that service sets:
+
+- **The launcher answers questions** on a socket in the folder (on Windows a pipe): which version runs, take this version, stop. `service/control.ts` has them. Windows has no other way to stop it without cutting off agents.
+- **The newest version stays.** Elsewhere, whoever changes the image or file has chosen that, even if it is older. Here an app may bring any file, so the launcher compares when both were built. A version on trial that was well when the computer was turned off is kept too.
+- **The program in `bin` follows.** An app with a newer server unpacks it into `coming` and asks the launcher to take it, so it has the same trial and way back as an update by Loft itself. Only when it has lasted does its file replace the one in `bin`.
+
+So the launcher alone decides which version runs, whoever has brought it.
+
+### Plugins and versions
 
 A plugin's code is unpacked beside a link `node_modules` that leads to `server/shared`. So Node finds the shared modules by its own rules. In the app, an import map does the same.
 

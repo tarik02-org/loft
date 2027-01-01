@@ -17,6 +17,8 @@ export const OPEN_ROUTES: ReadonlyMap<string, "ownPages" | "apps" | "anywhere" |
   ["POST /api/auth/setup", "ownPages"],
   ["POST /api/auth/sign-in", "ownPages"],
   ["POST /api/auth/sign-in/app", "apps"],
+  // By a secret that is good for once, and that only who can write in the data folder has: `ownSignIn.ts`.
+  ["POST /api/auth/sign-in/here", "ownPages"],
   ["POST /api/auth/challenge", "ownPages"],
   ["POST /api/auth/sign-in/passkey", "ownPages"],
   // By a `state` it gave out, and a cookie of the browser it gave it to: `McpSignIns.finish`.

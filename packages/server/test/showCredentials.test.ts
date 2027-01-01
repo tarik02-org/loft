@@ -20,6 +20,7 @@ import { Credentials } from "../src/credentials/Credentials.ts";
 import { GivenCredentials } from "../src/credentials/GivenCredentials.ts";
 import type { CredentialValue } from "../src/credentials/value.ts";
 import { makeCardNow } from "../src/keychain/cardNow.ts";
+import { makeKeychain } from "../src/keychain/keychain.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { reaching, tellAs } from "./support/kits/outsideAccess.ts";
@@ -27,6 +28,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { ofCredential, projectSays } from "./support/policies.ts";
 import { tablesWith } from "./support/tablesWith.ts";
+import { lastPosition } from "./support/threads.ts";
 import { use } from "./support/tools.ts";
 
 const VALUE = "shown-9f/Zx+81kQwErTy";
@@ -164,7 +166,7 @@ layer(
       const ref = yield* kept([zoneId]);
       const threads = yield* Threads;
       const place = { plugin: PluginId.make("chat"), key: "launches", name: "#launches in Slack" };
-      const before = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const before = yield* lastPosition(id);
       const text = call("show_credentials", { credentials: [{ name: ref }] });
       yield* threads.enqueue(id, { source: "user", text, place, via: { name: "Slack" } });
       yield* (yield* AgentRunner).wake(id);
@@ -201,7 +203,8 @@ layer(
       expect((yield* use(id, "list_credentials")).text).toContain("- loft/forge-admin (login)");
       expect([...(yield* (yield* GivenCredentials).here(id))]).toEqual([]);
 
-      yield* (yield* GivenCredentials).keep(refs[0], { description: "Of the forge", zones: onlyIn(zoneId) });
+      const keychain = yield* makeKeychain();
+      yield* keychain.move(refs[0], { _tag: "Zones", zones: onlyIn(zoneId) }, "Of the forge");
       expect((yield* show(beside, refs[0])).isError).toBe(false);
     }),
   );
@@ -210,7 +213,7 @@ layer(
     Effect.gen(function* () {
       const { id, projectId } = yield* inZone;
       const threads = yield* Threads;
-      const { id: other } = yield* threads.start({
+      const { id: other } = yield* threads.start("user", {
         place: { projectId },
         model: ModelId.make("demo/echo"),
         effort: null,

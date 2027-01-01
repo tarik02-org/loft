@@ -1,11 +1,12 @@
-import { parseFragmentId } from "@loft/domain/Reference";
+import { parseFragmentId, parseMessagePlace } from "@loft/domain/Reference";
 import type { Fragment, Reference } from "@loft/domain/Reference";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
-import { ItemKinds } from "../history/ItemKinds.ts";
+import { History } from "../history/History.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { References } from "../references/References.ts";
-import { Threads } from "../threads/Threads.ts";
+import { textsOf } from "../references/texts.ts";
 import { AROUND, saidText, wholeText } from "./mentionTexts.ts";
 import { makeThreadStanding } from "./threadStanding.ts";
 
@@ -25,34 +26,70 @@ export interface View<E> {
 
 /** Reads what a link to a conversation points to, as far as somebody may see it. */
 export const makeConversationReader = Effect.gen(function* () {
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const references = yield* References;
-  const threads = yield* Threads;
+  const history = yield* History;
   const standingOf = yield* makeThreadStanding;
   return <E>(view: View<E>) => ({
     thread: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const thread = yield* view.thread(id);
-      const items = yield* view.items(yield* threads.itemsAfter(thread.id, 0), thread.id);
+      const items = yield* view.items(yield* history.itemsAfter(thread.id, 0), thread.id);
       return wholeText(thread, yield* standingOf(thread, items, yield* view.isToldAll), items, readingOf);
     }),
     /** A message or words in one, with what was said around them. */
     message: Effect.fnUntraced(function* (id: string) {
+      const readFragment = Effect.fnUntraced(function* (fragment: Fragment) {
+        const thread = yield* view.thread(fragment.threadId);
+        if (!(yield* view.isTold(fragment))) {
+          return yield* Effect.fail(view.gone);
+        }
+        const { reference } = yield* Effect.catchTag(
+          references.read(fragment, (items) => view.items(items, thread.id)),
+          "NotFound",
+          () => Effect.fail(view.gone),
+        );
+        const around = yield* history.itemsAround(thread.id, reference.position, AROUND, { anyVersion: true });
+        const way = yield* view.way(reference.way ?? []);
+        return saidText(thread, { ...reference, way }, yield* view.items(around, thread.id), readingOf);
+      });
+
       const fragment = parseFragmentId(id);
-      if (fragment === undefined) {
+      if (fragment !== undefined) {
+        return yield* readFragment(fragment);
+      }
+
+      const place = parseMessagePlace(id);
+      if (place === undefined) {
         return yield* Effect.fail(view.gone);
       }
-      const thread = yield* view.thread(fragment.threadId);
-      if (!(yield* view.isTold(fragment))) {
+
+      const thread = yield* view.thread(place.threadId);
+      const found = yield* history.itemAt(thread.id, place.position);
+      const [item] = found === undefined ? [] : yield* view.items([found.item], thread.id);
+      if (item === undefined) {
         return yield* Effect.fail(view.gone);
       }
-      const { reference } = yield* Effect.catchTag(
-        references.read(fragment, (items) => view.items(items, thread.id)),
-        "NotFound",
-        () => Effect.fail(view.gone),
-      );
-      const around = yield* threads.itemsAround(thread.id, reference.position, AROUND);
-      const way = yield* view.way(reference.way ?? []);
-      return saidText(thread, { ...reference, way }, yield* view.items(around, thread.id), readingOf);
+
+      const hasFiles =
+        item.content._tag === "User" || item.content._tag === "ToolResult" || item.content._tag === "Outcome";
+      const texts = textsOf(item);
+      const chosen =
+        place.path !== undefined
+          ? texts.find(({ path }) => path === place.path)
+          : (texts.find(({ path, text }) => path === "/text" && (text !== "" || hasFiles)) ??
+            texts.find(({ path, text }) => text !== "" && /^\/(?:summary$|happenings\/)/.test(path)) ??
+            texts.find(({ text }) => text !== ""));
+      if (chosen === undefined) {
+        return yield* Effect.fail(view.gone);
+      }
+
+      return yield* readFragment({
+        threadId: thread.id,
+        position: place.position,
+        path: chosen.path,
+        start: 0,
+        end: chosen.text.length,
+      });
     }),
   });
 });

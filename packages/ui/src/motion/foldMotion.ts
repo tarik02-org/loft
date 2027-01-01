@@ -198,7 +198,7 @@ export function moveFold(
   stopFold(element);
   // What is out of sight does not move: of something long only the part down to the edge of the window does.
   const room = window.innerHeight - top;
-  if (isStill || room <= 0 || !element.checkVisibility() || isAtOnce()) {
+  if (isStill || room <= 0 || !element.checkVisibility({ visibilityProperty: true }) || isAtOnce()) {
     return false;
   }
   const usual = motionOf(element);
@@ -321,7 +321,7 @@ export function easeHeight(
   const isMoving = last?.animation.playState === "running";
   const [from, speed] = isMoving ? [last.drawn(), last.speed()] : [before, 0];
   cancel(last?.animation);
-  if (isAtOnce() || document.hidden || !element.checkVisibility()) {
+  if (isAtOnce() || document.hidden || !element.checkVisibility({ visibilityProperty: true })) {
     return;
   }
   const usual = motionOf(element);

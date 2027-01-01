@@ -7,8 +7,8 @@ import * as Effect from "effect/Effect";
 
 import { Requests } from "../access/Requests.ts";
 import { History } from "../history/History.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { PutAway } from "../threads/PutAway.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { LAST_TURN, openCallsIn } from "./openCalls.ts";
 import { doingLine, placeLine, saidLine } from "./standingWords.ts";
@@ -19,7 +19,7 @@ const PATIENCE = Duration.seconds(3);
 
 /** How a thread stands, in a few lines above what was said in it. */
 export const makeThreadStanding = Effect.gen(function* () {
-  const { about } = yield* RestHooks;
+  const { about } = (yield* PluginRegistry).restHooks;
   const history = yield* History;
   const requests = yield* Requests;
   const waiting = yield* Waiting;
@@ -32,6 +32,7 @@ export const makeThreadStanding = Effect.gen(function* () {
       ({ plugin, run }) =>
         Effect.suspend(() => run(thread)).pipe(
           Effect.timeout(PATIENCE),
+          // BOUNDARY: A plugin timeout or crash loses only its own optional lines, not the thread summary.
           Effect.catchCause((cause) =>
             Effect.as(Effect.logWarning("What a plugin knows of a thread is not told", { plugin, cause }), []),
           ),

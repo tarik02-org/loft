@@ -2,6 +2,7 @@ import { allHere, calls, openApp, user } from "./app.ts";
 import { haveDrags, pickUp, roomInDock } from "./dragEvents.ts";
 import { coding } from "./runningPlugin.ts";
 import { letGo, moveTo, placeRows, say } from "./sidebarRows.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { CallId } from "@loft/domain/CallId";
 import { CredentialRef } from "@loft/domain/Credential";
@@ -63,6 +64,7 @@ const spec: MachineSpec = {
 const machine: Machine = {
   environmentId: builder,
   spec,
+  fromTemplate: spec,
   projectId: null,
   kept: true,
   state: "hot",
@@ -244,6 +246,20 @@ const drop = async (name: string, target = field()) => {
 };
 const sent = () => app.server.asked("threads.send").map(({ message }) => message.text);
 
+it("shows the wake limit only when raised, not for a temporary mute", async () => {
+  const until = Date.now() + 3_600_000;
+  app.know("tides", { settings: { settings: { isQuiet: true, eventWakesPerHour: 90 }, until } });
+  await openCard();
+  await press("2 more things");
+  await app.until("the temporary limit", () => card()?.textContent.includes("Higher wake-up limit") === true);
+  app.know("tides", { settings: { settings: { isQuiet: true }, until } });
+  await app.until(
+    "a mute without a raised limit",
+    () => card()?.textContent.includes("Higher wake-up limit") === false,
+  );
+  expect(find("acme/tides#38")).toBeDefined();
+});
+
 it("puts whatever a message can speak of into it, as it is spoken of from elsewhere", async () => {
   await openCard();
   await press("2 more running");
@@ -380,4 +396,12 @@ it("orders the blocks by their handles, and puts none into a message by that", a
   expect(names()).toEqual(["Browsers", ...before.filter((name) => name !== "Browsers")]);
   await app.until("the server to be told", () => app.server.asked("settings.change").length === 1);
   expect(app.written()).toBe(written);
+});
+
+it("does not offer to move or hide a block locked by a preset", async () => {
+  await openCard();
+  setPresets(app.server, [preset({ glance: { order: [], hidden: ["context"] } })]);
+  await app.until("the preset's order", () => !names().includes("Context"));
+  expect(find("Browsers: move or hide")).toBeUndefined();
+  expect(find("Browsers: menu")).toBeDefined();
 });

@@ -75,7 +75,7 @@ const PLUGINS = [tellerPlugin, simplePlugin, kettlePlugin];
 
 const SIMPLE = { model: ModelId.make("simple/echo"), engine: EngineId.make("simple") };
 const begin = Effect.fnUntraced(function* (model: { model: ModelId; engine?: EngineId }, text = "hello") {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     title: "made here",
@@ -125,7 +125,7 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
         const seen = {
           before: before.map(({ title }) => title),
           own,
-          text: yield* textOf(id, "instructions", own?.id ?? ""),
+          text: yield* textOf(id, "message", own?.id ?? ""),
           whole: yield* Effect.forEach(
             after.filter(({ place, problem }) => place === "instructions" && problem === null),
             (part) => textOf(id, "instructions", part.id),
@@ -135,7 +135,7 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
           places: [...new Set(after.map(({ place }) => place))],
         };
         expect(seen.before).not.toContain("Instructions");
-        expect(seen.own).toMatchObject({ source: { kind: "project" }, state: "here", problem: null });
+        expect(seen.own).toMatchObject({ place: "message", source: { kind: "loft" }, state: "here", problem: null });
         expect(seen.own?.size).toBe(seen.text.length);
         expect(seen.text).toContain("Be brief.");
         // Every word that the engine got is in one of the parts.
@@ -215,14 +215,14 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
         const heard: Array<number> = [];
         const first = yield* Deferred.make<void>();
         const looking = yield* follow(id).pipe(
-          Stream.tap((position) =>
+          Stream.tap(({ position }) =>
             Effect.andThen(
               Effect.sync(() => heard.push(position)),
               Deferred.succeed(first, undefined),
             ),
           ),
           // The answer to the message that is sent below.
-          Stream.takeUntil((position) => position >= 4),
+          Stream.takeUntil(({ position }) => position >= 4),
           Stream.runDrain,
           Effect.forkChild,
         );
@@ -237,6 +237,32 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
         // Each position once, though the thread is written more often.
         expect(new Set(seen.heard).size).toBe(seen.heard.length);
         expect(seen.missing).toBe("NotFound");
+      }),
+    ),
+  );
+
+  it.effect("follows a switch between two finished versions without a new message", () =>
+    onServer(
+      Effect.gen(function* () {
+        const history = yield* History;
+        const threads = yield* Threads;
+        const { id } = yield* begin(SIMPLE);
+        const original = yield* history.branch(id);
+        yield* threads.edit(id, { position: 1, message: { text: "instead", attachmentIds: [] } });
+        yield* (yield* AgentRunner).wake(id);
+        yield* settled(id, 2);
+        const edited = yield* history.branch(id);
+
+        const heard = yield* (yield* Contexts).follow(id).pipe(
+          Stream.take(2),
+          Stream.tap(() => threads.choose(id, original)),
+          Stream.runCollect,
+          waitFor("the context of the original version"),
+        );
+        expect(heard).toEqual([
+          { branchId: edited, position: 4 },
+          { branchId: original, position: 4 },
+        ]);
       }),
     ),
   );

@@ -1,6 +1,9 @@
+import type { Arrangement } from "@loft/domain/Glance";
+import type { ReactNode } from "react";
 import { arranged, isUsual, moved, stepped, USUAL_ARRANGEMENT, withShown } from "@loft/domain/Glance";
 import type { Project } from "@loft/domain/Project";
 import { Button } from "@loft/ui/button";
+import { Override, SectionSource } from "@loft/ui/settingsLayout";
 import { slide } from "@loft/ui/slide";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
@@ -14,22 +17,19 @@ import { useBlocks } from "#/components/glance/useBlocks.tsx";
 import type { Block } from "#/components/glance/useBlocks.tsx";
 import { useArrangement } from "@loft/client/glance/useArrangement";
 
-interface ArrangeListProps {
-  /** For which it holds; everywhere without it. */
-  readonly project?: Project | undefined;
-  /** Whether it is chosen here where that is. */
-  readonly isPlaceShown?: boolean;
+interface BlockChoicesProps {
+  readonly arrangement: Arrangement;
+  readonly change: (next: Arrangement) => void;
+  readonly children?: ReactNode;
 }
 
-/** All blocks, also those that are hidden or have nothing to say now: to be put in order, and shown or not. */
-export function ArrangeList({ project, isPlaceShown = true }: ArrangeListProps) {
+/** All blocks, even those that are hidden or have nothing to say now. */
+export function BlockChoices({ arrangement, change, children }: BlockChoicesProps) {
   const blocks = useBlocks();
   const list = useRef<HTMLUListElement>(null);
   const { drawn, setDrawn } = useDrawn();
-  const { arrangement, home, isOwn, from, change, giveUp } = useArrangement(project);
   const all = arranged(blocks, arrangement);
   const ids = all.map(({ block: { id } }) => id);
-  const ownId = useId();
   const move = (next: typeof arrangement) => {
     if (list.current !== null) {
       slide(list.current, () => drawn.current);
@@ -65,24 +65,7 @@ export function ArrangeList({ project, isPlaceShown = true }: ArrangeListProps) 
         )}
       </SortableList>
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground">
-        {isPlaceShown && home !== undefined && (
-          <label htmlFor={ownId} className="flex cursor-pointer items-center gap-2">
-            <Switch
-              id={ownId}
-              size="sm"
-              checked={isOwn}
-              onCheckedChange={(own) => {
-                if (own) {
-                  change(arrangement, true);
-                } else {
-                  giveUp();
-                }
-              }}
-            />
-            <span className="max-w-40 truncate">Only in {home.name}</span>
-          </label>
-        )}
-        {isPlaceShown && from !== undefined && <span className="truncate">From {from.name}</span>}
+        {children}
         {!isUsual(arrangement) && (
           <Button
             size="xs"
@@ -92,11 +75,44 @@ export function ArrangeList({ project, isPlaceShown = true }: ArrangeListProps) 
               move(USUAL_ARRANGEMENT);
             }}
           >
-            Reset
+            Use default layout
           </Button>
         )}
       </div>
     </div>
+  );
+}
+
+/** Inline changes can be kept for just this project. */
+export function ArrangeList({ project }: { readonly project: Project }) {
+  const { arrangement, home, isOwn, from, change, giveUp } = useArrangement(project);
+  const ownId = useId();
+  return (
+    <>
+      {from?.kind === "preset" && <SectionSource title="Glance" from={from} />}
+      <Override from={from}>
+        <BlockChoices arrangement={arrangement} change={change}>
+          {home !== undefined && (
+            <label htmlFor={ownId} className="flex cursor-pointer items-center gap-2">
+              <Switch
+                id={ownId}
+                size="sm"
+                checked={isOwn}
+                onCheckedChange={(own) => {
+                  if (own) {
+                    change(arrangement, true);
+                  } else {
+                    giveUp();
+                  }
+                }}
+              />
+              <span className="max-w-40 truncate">Only in {home.name}</span>
+            </label>
+          )}
+          {from?.kind === "project" && <span className="truncate">From {from.name}</span>}
+        </BlockChoices>
+      </Override>
+    </>
   );
 }
 

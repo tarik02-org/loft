@@ -6,9 +6,10 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { ProfileStore } from "../../../src/profiles/ProfileStore.ts";
+import type { ProfileQueries } from "../../../src/profiles/ProfilesLive.ts";
 
 let made = 0;
+
 export const profileOf = (more: Partial<SaveProfile> = {}): SaveProfile => ({
   name: `Harbour ${(made += 1)}`,
   engine: EngineId.make("rowing"),
@@ -19,18 +20,23 @@ export const profileOf = (more: Partial<SaveProfile> = {}): SaveProfile => ({
   options: {},
   ...more,
 });
+
 const ID = "00000000-0000-4000-8000-000000000001";
 
 /** What a store of profiles promises, wherever it keeps them. */
-export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => {
+export const profileStoreContract = <E, R>(
+  where: Layer.Layer<R, E>,
+  profiles: Effect.Effect<ProfileQueries, never, R>,
+) => {
   layer(where)("a store of profiles", (it) => {
     it.effect("has each as it was saved last, with all or nothing that can be left out", () =>
       Effect.gen(function* () {
-        const { add, change, get } = yield* ProfileStore;
+        const { add, change, get } = yield* profiles;
         const plain = profileOf();
         const full = profileOf({
           purpose: "For small things",
           effort: "low",
+          speed: "ultrafast",
           compactAt: { _tag: "Tokens", tokens: 100_000 },
           maxSteps: 7,
           handover: "record",
@@ -41,16 +47,31 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
         const before = yield* get(id);
         yield* change(id, full);
         const between = yield* get(id);
-        yield* change(id, { ...plain, next: ModelId.make("quay/two") });
+        yield* change(id, { ...plain, speed: "normal", next: ModelId.make("quay/two") });
         expect(before).toEqual({ ...plain, id });
         expect(between).toEqual({ ...full, id });
         expect(yield* get(id)).toEqual({ ...plain, id, next: "quay/two" });
       }),
     );
 
+    it.effect("saves the order and strategy and can return to one model", () =>
+      Effect.gen(function* () {
+        const { add, get, change } = yield* profiles;
+        const pool = profileOf({
+          targets: [ModelId.make("quay/two"), { profile: ProfileId.make(ID) }],
+          strategy: "balance",
+        });
+        const id = yield* add(pool);
+        expect(yield* get(id)).toEqual({ ...pool, id });
+        const plain = profileOf();
+        yield* change(id, plain);
+        expect(yield* get(id)).toEqual({ ...plain, id });
+      }),
+    );
+
     it.effect("takes the ID that somebody chose, and knows none that is not there", () =>
       Effect.gen(function* () {
-        const { add, change, get, remove } = yield* ProfileStore;
+        const { add, change, get, remove } = yield* profiles;
         const newId = crypto.randomUUID();
         expect(yield* add(profileOf(), newId)).toBe(newId);
         yield* remove(newId);
@@ -61,7 +82,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
 
     it.effect("has no two of one name, however it is written, and lists them by it", () =>
       Effect.gen(function* () {
-        const { add, change, list } = yield* ProfileStore;
+        const { add, change, list } = yield* profiles;
         const [last, first] = [yield* add(profileOf({ name: "Zulu" })), yield* add(profileOf({ name: "alpha" }))];
         const taken = [
           yield* Effect.flip(add(profileOf({ name: "zulu" }))),
@@ -70,7 +91,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
         // It may be written in another way, or be saved again as it is.
         yield* change(last, profileOf({ name: "zULU" }));
         const names = (yield* list).map(({ name }) => name).filter((name) => /^(?:zulu|alpha)$/i.test(name));
-        expect(taken).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }]);
+        expect(taken).toMatchObject([{ reason: { _tag: "NameTaken" } }, { reason: { _tag: "NameTaken" } }]);
         expect(names).toEqual(["alpha", "zULU"]);
       }),
     );

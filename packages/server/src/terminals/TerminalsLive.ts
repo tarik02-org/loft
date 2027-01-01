@@ -6,6 +6,7 @@ import { FolderProblem } from "@loft/domain/ProjectFolder";
 import * as Terminal from "@loft/domain/Terminal";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Deferred from "effect/Deferred";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,9 +15,10 @@ import { EnvironmentFiles } from "../environments/EnvironmentFiles.ts";
 import { EnvironmentShells } from "../environments/EnvironmentShells.ts";
 import { Folders } from "../folders/Folders.ts";
 import type { Begin } from "../folders/Folders.ts";
+import { idFrom } from "../idFrom.ts";
 import { Machines } from "../machines/Machines.ts";
 import { makeCommandRun } from "./commandRun.ts";
-import { isAtRest, makeTerminalFollowing } from "./terminalFollowing.ts";
+import { makeTerminalFollowing } from "./terminalFollowing.ts";
 import { makeTerminalGiven } from "./terminalGiven.ts";
 import { makeTerminalLog } from "./terminalLog.ts";
 import { makeTerminalHolds } from "./terminalHolds.ts";
@@ -47,6 +49,7 @@ const shown = ({
 export const makeTerminals = Effect.fn("makeTerminals")(function* () {
   const store = yield* TerminalStore;
   const random = yield* SecureRandom.SecureRandom;
+  const digest = yield* Digest.Digest;
   const files = yield* EnvironmentFiles;
   const machines = yield* Machines;
   const folders = yield* Folders;
@@ -72,6 +75,20 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
     Effect.flatMap(following.start(id), Deferred.await).pipe(Effect.tapError(() => forget(id)));
   const ownRow = (id: Terminal.TerminalId) =>
     Effect.map(orDieAway(asked(store.get(id))), (row) => (row?.projectId === null ? row : undefined));
+  const aloneOf = (environmentId: Environment.EnvironmentId) =>
+    Effect.map(Effect.provideService(idFrom(`alone ${environmentId}`), Digest.Digest, digest), (id) =>
+      Terminal.TerminalId.make(id),
+    );
+  const closeOwn = Effect.fn("Terminals.closeOwn")(function* (id: Terminal.TerminalId) {
+    const row = yield* ownRow(id);
+    if (row === undefined) {
+      return;
+    }
+    yield* row.state === "running"
+      ? Effect.ignore(following.kill(id), { log: "Warn", message: "A program in no project was not ended" })
+      : Effect.void;
+    yield* forget(id);
+  });
 
   /** Has a shell begin in a folder. One that is not there is said, and not silently taken for the home folder. */
   const beginIn = Effect.fnUntraced(function* (
@@ -155,6 +172,50 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       );
       return yield* Effect.orDie(get(id));
     }, orDieAway),
+    openAlone: Effect.fn("Terminals.openAlone")(function* (environment) {
+      const id = yield* aloneOf(environment.id);
+      yield* machines.use(environment).pipe(
+        Effect.andThen(
+          Effect.gen(function* () {
+            if ((yield* ownRow(id))?.state === "running") {
+              return;
+            }
+            yield* closeOwn(id);
+            yield* holds.add({
+              id,
+              environmentId: environment.id,
+              projectId: null,
+              threadId: null,
+              callId: null,
+              title: environment.name,
+              command: null,
+              shell: null,
+              readsInput: true,
+              cwd: null,
+              sealed: null,
+              isLog: false,
+            });
+            yield* (environment.shell === undefined ? Effect.void : beginWith(id, environment, environment.shell)).pipe(
+              Effect.tapError(() => forget(id)),
+              Effect.andThen(startFor(id)),
+            );
+          }),
+        ),
+        Effect.scoped,
+      );
+      return id;
+    }, orDieAway),
+    closeAlone: Effect.fn("Terminals.closeAlone")(function* (environmentId) {
+      const id = yield* aloneOf(environmentId);
+      const row = yield* ownRow(id);
+      if (row === undefined) {
+        return;
+      }
+      if (row.state === "running") {
+        yield* following.kill(id);
+      }
+      yield* forget(id);
+    }, orDieAway),
     openOwn: Effect.fn("Terminals.openOwn")(function* ({ id, title, command, environment }) {
       const plain = { shell: null, readsInput: true, cwd: null, sealed: null, isLog: false };
       const ofNobody = { projectId: null, threadId: null, callId: null };
@@ -165,16 +226,7 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       const row = yield* ownRow(id);
       return row && { state: row.state, exitCode: row.exitCode };
     }),
-    closeOwn: Effect.fn("Terminals.closeOwn")(function* (id) {
-      const row = yield* ownRow(id);
-      if (row === undefined) {
-        return;
-      }
-      yield* row.state === "running"
-        ? Effect.ignore(following.kill(id), { log: "Warn", message: "A program in no project was not ended" })
-        : Effect.void;
-      yield* forget(id);
-    }),
+    closeOwn,
     run,
     log: yield* makeTerminalLog(output, holds),
     write: following.write,
@@ -189,13 +241,18 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
     close: Effect.fn("Terminals.close")(function* (id) {
       const terminal = yield* get(id);
       if (terminal.state === "running") {
-        yield* following.kill(id).pipe(
-          // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
-          Effect.catchIf(
-            ({ reason }) => terminal.callId === null && isAtRest(reason),
-            () => Effect.void,
-          ),
-        );
+        const kill = following.kill(id);
+        // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
+        yield* terminal.callId === null
+          ? kill.pipe(
+              Effect.catchReasons("EnvironmentUnavailable", {
+                Asleep: () => Effect.void,
+                Waking: () => Effect.void,
+                Gone: () => Effect.void,
+                TurnedOff: () => Effect.void,
+              }),
+            )
+          : kill;
       }
       if (terminal.callId === null) {
         yield* forget(id);

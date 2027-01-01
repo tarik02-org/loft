@@ -1,7 +1,16 @@
-import { estimatedTokens } from "@loft/domain/ThreadContext";
-import type { ContextPart, ConversationKind, PartSource, ThreadContext } from "@loft/domain/ThreadContext";
+import { estimatedTokens, tokensIn } from "@loft/domain/ThreadContext";
+import type {
+  ContextPart,
+  ConversationKind,
+  PartSource,
+  PendingInstructions,
+  ThreadContext,
+} from "@loft/domain/ThreadContext";
 
 import { shortTokens } from "@loft/domain/usageWords";
+
+/** Key of the pending custom-instructions row in the context inspector. */
+export const PENDING_INSTRUCTIONS = "pending:instructions";
 
 /** Something in the context, as a row of the inspector. */
 export interface ContextRow {
@@ -16,6 +25,8 @@ export interface ContextRow {
   readonly part: ContextPart | undefined;
   /** All of what is said of this kind. */
   readonly kind?: ConversationKind;
+  /** Pending instruction update waiting to be delivered on the next turn. */
+  readonly pending?: PendingInstructions;
 }
 
 export interface ContextGroup {
@@ -46,6 +57,7 @@ const sourceLabel = ({ kind, name }: PartSource): string | undefined => {
       return "General";
     case "zone":
     case "policy":
+    case "preset":
     case "project":
     case "thread":
       return `${kind} ${name}`;
@@ -62,18 +74,32 @@ const rowOf = (part: ContextPart, detail = sourceLabel(part.source), title = par
 });
 
 /** What an agent has in its context, by where it stands there. */
-export function groupsOf({ parts, conversation, summedUp }: ThreadContext): ReadonlyArray<ContextGroup> {
+export function groupsOf(
+  { parts, conversation, summedUp }: ThreadContext,
+  pendingInstructions: PendingInstructions | null = null,
+): ReadonlyArray<ContextGroup> {
   const at = (...places: ReadonlyArray<ContextPart["place"]>) => parts.filter(({ place }) => places.includes(place));
   const group = (name: ContextGroup["name"], rows: ReadonlyArray<ContextRow>): ContextGroup => ({
     name,
     rows,
     tokens: rows.reduce((sum, { tokens = 0, isCounted }) => sum + (isCounted ? tokens : 0), 0),
   });
+  const pendingRow: ReadonlyArray<ContextRow> =
+    pendingInstructions === null
+      ? []
+      : [
+          {
+            key: PENDING_INSTRUCTIONS,
+            title: pendingInstructions.cleared ? "Instructions cleared" : "Instructions updated",
+            detail: "Will apply on the next turn",
+            tokens: tokensIn(pendingInstructions.text),
+            isCounted: false,
+            part: undefined,
+            pending: pendingInstructions,
+          },
+        ];
   return [
-    group(
-      "Instructions",
-      at("instructions").map((part) => rowOf(part)),
-    ),
+    group("Instructions", [...at("instructions").map((part) => rowOf(part)), ...pendingRow]),
     group(
       "Tools",
       at("tools").map((part) => rowOf(part, part.title, sourceLabel(part.source) ?? "Loft")),

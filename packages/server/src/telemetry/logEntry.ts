@@ -44,6 +44,7 @@ const valueOf = (value: unknown): FieldValue =>
     : plain(typeof value === "string" ? value : JsonText.of(value));
 
 const isThrown = (part: unknown): boolean =>
+  // BOUNDARY: Logger messages can carry tagged failures from any library, not a closed set of Loft errors.
   part instanceof Error || (Predicate.hasProperty(part, "_tag") && typeof part["_tag"] === "string");
 
 const faultOf = (broke: unknown): string => {

@@ -12,7 +12,7 @@ import { McpUnreachable } from "./McpError.ts";
 export type PrivateHosts = ReadonlyArray<string> | "all";
 
 export const blocked = (host: string) =>
-  new McpUnreachable({ reason: "Blocked", detail: `${host} is not a public address` });
+  new McpUnreachable({ reason: { _tag: "Blocked" }, detail: `${host} is not a public address` });
 
 export const bare = (host: string): string => host.replace(/^\[|\]$/g, "").toLowerCase();
 
@@ -23,7 +23,7 @@ export const checkHosts = (privateHosts: PrivateHosts) => {
       return "Direct";
     }
     if (protocol !== "https:") {
-      return new McpUnreachable({ reason: "Blocked", detail: `${host} is not reached with https` });
+      return new McpUnreachable({ reason: { _tag: "Blocked" }, detail: `${host} is not reached with https` });
     }
     if (!isAddress(host)) {
       return "Resolve";

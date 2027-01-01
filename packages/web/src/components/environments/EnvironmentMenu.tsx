@@ -1,32 +1,67 @@
-import { canUpdate, describeMachine, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
+import { canUpdate, describeMachine, isAwake, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
+import { useSaveEnvironment } from "@loft/client/queries/environments";
 import { useLinksTo } from "@loft/client/queries/files";
 import { useRemoveMachine, useSleepTimes, useUpdateMachine } from "@loft/client/queries/machines";
-import { useEnvironmentProviders, useEnvironments } from "@loft/client/queries/lists";
+import { useEnvironmentProviders, useEnvironments, useProjects } from "@loft/client/queries/lists";
 import { useEnvironment, useTemplateUpdate } from "@loft/client/queries/together";
 import { snoozeOptions } from "@loft/client/waking/snooze";
+import { ENVIRONMENT_NAME } from "@loft/domain/Environment";
+import type { Environment } from "@loft/domain/Environment";
 import type { Machine, UpdateMachine } from "@loft/domain/Machine";
 import { usePlaceEntries } from "@loft/plugin/web/Entries";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import type { MenuEntry, Opening } from "@loft/ui/ContextMenu";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
+import { ConfirmDialog, DialogPresence, FormDialog } from "@loft/ui/dialogs";
+import { Field, text } from "@loft/ui/fields";
 import { useNow } from "@loft/ui/useNow";
 import { wakeTime } from "@loft/utils/wallClock";
+import { useNavigate } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
 import {
   AlarmClockIcon,
   ArchiveIcon,
   LayoutTemplateIcon,
   MoonIcon,
+  PencilIcon,
   PinIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
+  SquareTerminalIcon,
   SunIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
+import { ProjectContext } from "#/components/dock/DockContext.tsx";
 import { RenewDialog } from "#/components/environments/RenewDialog.tsx";
 import { SizeDialog } from "#/components/environments/SizeDialog.tsx";
+
+/** Opens a terminal tab for a sandbox: inside its project's dock when it has one, or as a page of its own. */
+export function useOpenSandboxTerminal() {
+  const project = useContext(ProjectContext);
+  const projects = useProjects();
+  const navigate = useNavigate();
+  return (machine: Machine) => {
+    const { environmentId, projectId } = machine;
+    // Always route through the persistent project dock so unmounting a transient menu (like EnvironmentNotices) cannot drop the opened tab.
+    const targetProjectId =
+      project !== undefined && (projectId === project.id || project.environmentIds.includes(environmentId))
+        ? project.id
+        : projectId !== null && projects.some(({ id }) => id === projectId)
+          ? projectId
+          : undefined;
+    if (targetProjectId !== undefined) {
+      void navigate({
+        to: "/projects/$projectId",
+        params: { projectId: targetProjectId },
+        search: { terminal: environmentId },
+      });
+      return;
+    }
+    void navigate({ to: "/sandboxes/$environmentId/terminal", params: { environmentId } });
+  };
+}
 
 type EnvironmentMenuProps = Opening & {
   readonly machine: Machine;
@@ -47,6 +82,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   const { name } = useEnvironment(environmentId);
   const environment = useEnvironments().find(({ id }) => id === environmentId);
   const placeEntries = usePlaceEntries();
+  const openTerminal = useOpenSandboxTerminal();
   const now = useNow();
   const update = useUpdateMachine();
   const change = (wanted: UpdateMachine) => {
@@ -55,6 +91,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   };
   const remove = useRemoveMachine();
   const [removing, setRemoving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const newer = useTemplateUpdate(machine);
@@ -123,11 +160,27 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
           setRenewing(true);
         },
       },
+    environment !== undefined &&
+      wanted !== "deleted" && {
+        label: "Rename…",
+        icon: PencilIcon,
+        onSelect: () => {
+          setRenaming(true);
+        },
+      },
     canResize && {
       label: "Size…",
       icon: SlidersHorizontalIcon,
       onSelect: () => {
         setResizing(true);
+      },
+    },
+    ways.canTerminal && {
+      label: "Terminal",
+      icon: SquareTerminalIcon,
+      ...(!isAwake(machine) && wanted !== "hot" ? { detail: "Wakes it up" } : {}),
+      onSelect: () => {
+        openTerminal(machine);
       },
     },
     ...(environment === undefined ? [] : placeEntries({ environment })),
@@ -188,6 +241,13 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
               setRenewing(false);
             }}
           />
+        ) : renaming && environment !== undefined ? (
+          <RenameDialog
+            environment={environment}
+            onClose={() => {
+              setRenaming(false);
+            }}
+          />
         ) : resizing ? (
           <SizeDialog
             name={name}
@@ -199,5 +259,34 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
         ) : undefined}
       </DialogPresence>
     </>
+  );
+}
+
+function RenameDialog({ environment, onClose }: { readonly environment: Environment; readonly onClose: () => void }) {
+  const save = useSaveEnvironment();
+  const { id, name, target, zones, copies, folder, shell } = environment;
+  return (
+    <FormDialog
+      title={`Rename ${name}`}
+      action="Rename"
+      onClose={onClose}
+      onSubmit={(form) => {
+        const next = text(form, "name").trim();
+        if (next === name) {
+          return Effect.void;
+        }
+        return save.run({
+          id,
+          name: next,
+          target: target._tag === "Made" ? { ...target, isNamed: true } : target,
+          zones,
+          ...(copies === undefined ? {} : { copies }),
+          ...(folder === undefined ? {} : { folder }),
+          ...(shell === undefined ? {} : { shell }),
+        });
+      }}
+    >
+      <Field label="Name" name="name" hint="Agents use this name." required {...ENVIRONMENT_NAME} defaultValue={name} />
+    </FormDialog>
   );
 }

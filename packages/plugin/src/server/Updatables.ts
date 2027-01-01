@@ -1,6 +1,6 @@
 import type { ReleaseNotes, UpdateDoing, UpdateWay } from "@loft/domain/Updatable";
 import type { SettingsPlace } from "@loft/domain/SettingsPlace";
-import type { UpdateMode } from "@loft/domain/Update";
+import type { ReleaseInfo, UpdateMode } from "@loft/domain/Update";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -26,6 +26,8 @@ export interface UpdatableThing {
   readonly version: string;
   /** Left out if it is up to date. */
   readonly newer?: string | undefined;
+  readonly release?: ReleaseInfo | undefined;
+  readonly updatesItself?: boolean | undefined;
   /** Markdown of the newer version, if its source says what changed. */
   readonly notes?: ReleaseNotes | undefined;
   /** Set if the newer one was not tried with this version of Loft. */

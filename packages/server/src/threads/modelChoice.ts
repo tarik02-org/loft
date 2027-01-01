@@ -1,14 +1,17 @@
 import { Rejected } from "@loft/domain/error";
 import type { Chosen } from "@loft/domain/Profile";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
+import { defaultChoice } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { hindranceOf } from "@loft/domain/whoRuns";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import { Engines } from "../engines/Engines.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import type { PlainChoice } from "../profiles/Profiles.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import type { AskedWork } from "./Threads.ts";
 
@@ -33,7 +36,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Off") {
       const { provider } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -44,7 +47,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Zone") {
       const { provider, source: zone } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -57,7 +60,7 @@ export const makeModelChoice = Effect.gen(function* () {
       const { provider, source: by } = hindrance;
       const where = by === undefined || by.kind === "global" ? "everywhere" : `by the ${by.kind} ${by.name}`;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -73,7 +76,7 @@ export const makeModelChoice = Effect.gen(function* () {
     });
     const where = source.kind === "global" ? "the general settings" : `the ${source.kind} ${source.name}`;
     return yield* new Rejected({
-      reason: "TurnedOff",
+      reason: { _tag: "TurnedOff" },
       detail: isForOutside
         ? `${choice.model} may not be used like this there.`
         : profile === undefined
@@ -81,7 +84,7 @@ export const makeModelChoice = Effect.gen(function* () {
           : `The profile “${profile}” may not be used: “${rule}” is a rule of ${where}. Choose another profile or model.`,
     });
   });
-  const checkThread = Effect.fnUntraced(function* (thread: Thread.Thread, isForOutside = false) {
+  const checkThread = Effect.fnUntraced(function* (thread: ThreadMeta, isForOutside = false) {
     yield* checkModel(yield* projects.settingsOf(thread), thread, thread.profile?.name, isForOutside);
   });
 
@@ -92,22 +95,28 @@ export const makeModelChoice = Effect.gen(function* () {
       ? undefined
       : choice;
   });
+  const usableDefault = (settings: Resolved, model: Chosen) =>
+    usableChoice(model, { settings, ...defaultChoice(settings, model) });
+
   /** What a thread works with that another one's agent begins. */
-  const choiceBy = Effect.fnUntraced(function* (
-    from: Thread.Thread,
-    settings: Resolved,
-    { model, engine, effort, level }: AskedWork = {},
-  ) {
-    const usual = settings.model?.value;
-    const isUsable = usual !== undefined && (yield* usableChoice(usual, { settings, effort: null })) !== undefined;
-    const own = from.profile === undefined || from.profile.id === null ? from.model : { profile: from.profile.id };
-    const chosen = model ?? (isUsable ? usual : own);
+  const choiceBy = Effect.fnUntraced(function* (from: ThreadMeta, settings: Resolved, work: AskedWork = {}) {
+    const said = settings.model?.value;
+    const usual = said !== undefined && (yield* usableDefault(settings, said)) !== undefined ? said : undefined;
+    const id = from.profile?.id;
+    const chosen =
+      work.model ??
+      usual ??
+      (id !== undefined && id !== null && (yield* usableDefault(settings, { profile: id })) !== undefined
+        ? { profile: id }
+        : from.model);
+    const choice: Pick<Thread.StartThread, "model" | "effort" | "speed"> =
+      chosen === from.model && chosen !== usual
+        ? Struct.pick(from, ["model", "effort", "speed"])
+        : defaultChoice(settings, chosen);
     return {
-      model: chosen,
-      ...(engine === undefined ? {} : { engine }),
-      effort: effort ?? (chosen === from.model ? from.effort : null),
+      ...choice,
+      ...work,
       context: chosen === from.model ? (from.context ?? null) : null,
-      ...(level === undefined ? {} : { level }),
     };
   });
   /** The same of a subagent; nothing if it works as its parent does. */
@@ -115,13 +124,14 @@ export const makeModelChoice = Effect.gen(function* () {
     parent: Pick<Thread.Thread, "engine">,
     settings: Resolved,
     { model, engine, effort }: AskedWork = {},
+    starting = false,
   ) {
     const asked = model ?? settings.subagentModel?.value;
     // What the settings say may be gone or turned off since.
     return asked === undefined
       ? undefined
-      : yield* usableChoice(asked, { settings, engine, preferred: parent.engine, effort: effort ?? null });
+      : yield* usableChoice(asked, { starting, settings, engine, preferred: parent.engine, effort: effort ?? null });
   });
 
-  return { checkModel, checkThread, usableChoice, choiceBy, choiceForChild };
+  return { checkModel, checkThread, usableChoice, usableDefault, choiceBy, choiceForChild };
 });

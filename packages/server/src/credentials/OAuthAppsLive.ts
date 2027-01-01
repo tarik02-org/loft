@@ -71,7 +71,7 @@ export const makeOAuthApps = Effect.fn("makeOAuthApps")(function* () {
         `.pipe(asIds, query);
         if (made === undefined) {
           return yield* new Rejected({
-            reason: "NameTaken",
+            reason: { _tag: "NameTaken" },
             detail: `An OAuth app with this client ID at ${new URL(known.address).host} already exists`,
           });
         }

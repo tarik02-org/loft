@@ -62,7 +62,17 @@ const running = (
     const folder = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(
       `${folder}/shell.json`,
-      writeKept({ servers: [server], mode: "system", frameless: [], pins, place: null }),
+      writeKept({
+        servers: [server],
+        pinnedServers: [],
+        lastUsed: [],
+        askOnLaunch: true,
+        mode: "system",
+        pins,
+        place: null,
+        local: null,
+        onboarding: null,
+      }),
     );
     const electron = makeElectron({ folder });
     electron.link.answers.set("status", [status]);

@@ -193,7 +193,7 @@ export const makeBrowsersHere = Effect.gen(function* () {
         const { sites, whyNot } = outside.get(id) ?? { sites: new Map<string, string>(), whyNot: undefined };
         const words = sites.get(wanted);
         return whyNot !== undefined
-          ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: "Away", detail: whyNot }))
+          ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: { _tag: "Away" }, detail: whyNot }))
           : words === undefined
             ? Effect.fail(new HostClosed({ detail: `${wanted}:${port} does not answer` }))
             : paged(words);

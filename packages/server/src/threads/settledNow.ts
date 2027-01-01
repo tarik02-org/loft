@@ -4,10 +4,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
-import { ProjectOutcomes } from "../projects/ProjectOutcomes.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { OldThreadStore } from "./OldThreadStore.ts";
-import { settledProjects } from "./settledProjects.ts";
+import { settlingProjects } from "./settledProjects.ts";
 import { Waiting } from "./Waiting.ts";
 
 /** The projects that are settled now, by all that is known of every thread: so it is nothing to ask often. */
@@ -26,9 +26,9 @@ export const settledNow = Effect.gen(function* () {
   const known = {
     projects: yield* (yield* Projects).list,
     zones: yield* catalog.zones,
-    settings: yield* catalog.settings,
+    ...(yield* catalog.defaults),
     threads,
-    outcomes: yield* (yield* ProjectOutcomes).all,
+    outcomes: yield* (yield* PluginRegistry).outcomes.all,
   };
-  return { projects: known.projects, threads, settled: settledProjects(known, yield* Clock.currentTimeMillis) };
+  return { projects: known.projects, threads, ...settlingProjects(known, yield* Clock.currentTimeMillis) };
 }).pipe(Effect.withSpan("settledNow"));

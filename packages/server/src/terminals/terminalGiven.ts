@@ -33,6 +33,9 @@ import { makeSopsSearch } from "./sopsSearch.ts";
 import { TerminalStore } from "./TerminalStore.ts";
 import type { StoredTerminal } from "./TerminalStore.ts";
 
+const encodeSandboxKeys = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Struct({ read: Schema.Array(Schema.String), gpg: Schema.optionalKey(Schema.String) })),
+);
 const GivenJson = Schema.fromJsonString(Given);
 const encodeGiven = Schema.encodeEffect(GivenJson);
 const decodeGiven = Schema.decodeEffect(GivenJson);
@@ -137,6 +140,7 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
     const all = configEnv({ ...config, ...(folder === undefined ? {} : signingConfig(folder, signer ?? {})) });
     return {
       kept,
+      signingFolder: folder,
       env: Object.fromEntries(Object.entries(all).map(([key, value]) => [key, Redacted.make(value)])),
       // One for the command alone goes with it.
       sockets: folder !== undefined && signer?.isAsked === true ? [socketIn(folder)] : [],
@@ -173,8 +177,9 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
         kept: withCommits,
         env: ofGit,
         sockets: ofCommits,
+        signingFolder,
       } = first.commits === undefined
-        ? { kept: first, env: {}, sockets: [] }
+        ? { kept: first, env: {}, sockets: [], signingFolder: undefined }
         : yield* commitsEnv(row, environment, first, asks);
       let given = withCommits;
       const keep = Effect.fnUntraced(function* (more: Partial<Given>) {
@@ -237,7 +242,7 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
       }
       const folder = gpgFolder(given);
 
-      const { keys: before, signers } = given;
+      const { signers } = given;
       /** Takes away what was made for it, once it has ended. */
       const clearing = (sockets: ReadonlyArray<string>) =>
         Effect.andThen(
@@ -261,24 +266,39 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
         ...(sopsSocket === null ? [] : [sopsSocket]),
         ...(folder === undefined ? [] : [socketIn(folder)]),
       ];
-      if (before.length === 0 && signers.length === 0) {
-        return { env, clear: clearing(sockets) };
+      const prepared = (ssh?: string) => {
+        if (environment.target._tag !== "Local" || row.callId === null) {
+          return env;
+        }
+        const read = [
+          ...(signingFolder === undefined ? [] : [signingFolder]),
+          ...(sopsSocket === null ? [] : [PosixPath.parent(sopsSocket)]),
+          ...(ssh === undefined ? [] : [PosixPath.parent(ssh)]),
+        ];
+        return {
+          ...env,
+          LOFT_SANDBOX_KEYS: Redacted.make(
+            encodeSandboxKeys({ read, ...(folder === undefined ? {} : { gpg: folder }) }),
+          ),
+        };
+      };
+      if (signers.length === 0) {
+        return { env: prepared(), clear: clearing(sockets) };
       }
-      const keys: ReadonlyArray<OfferedKey> = [
-        ...before.map((key) => ({ name: "", key })),
-        ...signers.map(({ ref, key }) => ({ name: ref, key })),
-      ];
+      const keys: ReadonlyArray<OfferedKey> = signers.map(({ ref, key }) => ({ name: ref, key }));
       const maySign: MaySign = Effect.fnUntraced(function* (name, signing) {
         const signer = signers.find(({ ref }) => ref === name);
-        // It was let sign anything as it began.
-        return signer === undefined || (yield* asks(signer.ref, signing));
+        return signer !== undefined && (yield* asks(signer.ref, signing));
       });
       const socket = given.socket ?? (yield* forwarding.makeSocket(environment));
       if (given.socket === null) {
         yield* keep({ socket });
       }
       yield* offer(socket, (path) => serveAgent(path, Effect.succeed(keys), maySign));
-      return { env: { ...env, SSH_AUTH_SOCK: Redacted.make(socket) }, clear: clearing([...sockets, socket]) };
+      return {
+        env: { ...prepared(socket), SSH_AUTH_SOCK: Redacted.make(socket) },
+        clear: clearing([...sockets, socket]),
+      };
     }),
   };
 });

@@ -3,10 +3,12 @@ import { runMigrations } from "@loft/database/migrating";
 import { oneAtATime } from "@loft/database/oneAtATime";
 import { query } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
+import { runUpgrades } from "@loft/database/upgrades";
 import type { PluginAction } from "@loft/domain/Access";
 import { EngineId } from "@loft/domain/Engine";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import { everywhere } from "@loft/domain/Settings";
 import type { Added } from "@loft/plugin/Opening";
 import { Self } from "@loft/plugin/Self";
 import { makeUnderway } from "@loft/plugin/host/underway";
@@ -38,6 +40,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";
 import * as HttpClient from "effect/http/HttpClient";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
@@ -59,6 +62,7 @@ import { makeOpenings } from "./openings.ts";
 import { makePluginReach } from "./reach.ts";
 import { makePluginReferences } from "./references.ts";
 import { copyBefore } from "../database/copyBefore.ts";
+import { isAloneBeside } from "../database/Database.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { Terminals as TerminalsHere } from "../terminals/Terminals.ts";
 import { makePluginPasswords } from "./passwords.ts";
@@ -77,12 +81,15 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   versionOf,
   usedIn,
   openHooks,
+  isAlone,
 }: {
   /** All that can run now. */
   readonly installed: () => ReadonlyArray<ServerPlugin>;
   readonly versionOf: Parameters<typeof makeOpenings>[0]["versionOf"];
   readonly usedIn: (id: ProjectId | null) => Effect.Effect<ReadonlySet<PluginId>>;
   readonly openHooks: typeof OPEN_HOOKS;
+  /** Override for whether no other server uses the database; defaults to checking live PostgreSQL listeners. */
+  readonly isAlone?: Effect.Effect<boolean, SqlError.SqlError, SqlClient.SqlClient>;
 }) {
   const sql = yield* SqlClient.SqlClient;
   const projects = yield* Projects;
@@ -104,8 +111,8 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(Signature.Signature, yield* Signature.Signature),
     Context.add(Addresses, {
       get: (name) =>
-        Effect.map(catalog.settings, ({ pluginOptions }) => {
-          const said = pluginOptions?.[name];
+        Effect.map(catalog.defaults, (defaults) => {
+          const said = everywhere(defaults).pluginOptions.get(name)?.value;
           return typeof said === "string" ? said : undefined;
         }),
     }),
@@ -120,7 +127,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
         return (yield* repositories.at([...sandboxes.keys()])).flatMap(
           ({ projectId, environmentId, path, isFolder }) => {
             const sandbox = sandboxes.get(environmentId);
-            const left = sandbox?.wanted === "hot" ? undefined : sandbox?.checkouts?.find((one) => one.path === path);
+            const left = sandbox?.checkouts?.find((one) => one.path === path);
             return sandbox === undefined || !isFolder ? [] : [{ projectId, path, environment: sandbox.name, left }];
           },
         );
@@ -131,7 +138,11 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(ProjectFiles, yield* makePluginFiles()),
     Context.add(Terminals, {
       open: (terminal) =>
-        Effect.mapError(terminals.openOwn(terminal), ({ detail }) => new TerminalNotOpened({ detail })),
+        Effect.catchTag(
+          terminals.openOwn(terminal),
+          "EnvironmentUnavailable",
+          ({ detail }) => new TerminalNotOpened({ detail }),
+        ),
       get: terminals.own,
       close: terminals.closeOwn,
     }),
@@ -168,6 +179,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const hooks = yield* makeHooks(openHooks);
   const setups = yield* makeSetups;
   const changes = yield* Changes;
+  const alone = isAlone ?? isAloneBeside(changes.ownListeners);
   const underway = yield* makeUnderway;
   const engines = yield* Engines;
   const { openings, offers, contexts, mentioned, answering, programs, hosts, requested } = yield* makeOpenings({
@@ -179,13 +191,12 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   /** What the keychain has to know of those that run. */
   const secrets = new Set<Added<KeychainUses>>();
 
-  const isByPlace = (id: PluginId) =>
-    !equipment.hasInstances(id) && [...offers, ...contexts.values()].some(({ plugin }) => plugin === id);
+  const isByPlace = (id: PluginId) => [...offers(), ...contexts.values()].some(({ plugin }) => plugin === id);
   /** A set may be offered in parts. */
   const toolsOf = (id: PluginId): PluginInfo["tools"] =>
     [
       ...Map.groupBy(
-        [...offers].filter(({ plugin }) => plugin === id),
+        offers().filter(({ plugin }) => plugin === id),
         ({ set }) => set,
       ),
     ].map(([set, all]) => ({
@@ -200,7 +211,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     }));
   const actionsOf = (id: PluginId): ReadonlyArray<PluginAction> => [
     ...new Map(
-      [...offers]
+      offers()
         .filter(({ plugin }) => plugin === id)
         .flatMap(({ tools }) => tools.flatMap(({ asks }) => (asks === undefined ? [] : [asks.action])))
         .map((action) => [action.kind, action]),
@@ -216,7 +227,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     /** For the runner of plugins. */
     host: {
       rest: underway.rest,
-      prepare: Effect.fnUntraced(function* ({ id, tables }: ServerPlugin) {
+      prepare: Effect.fnUntraced(function* ({ id, tables, upgrades }: ServerPlugin) {
         if (tables !== undefined) {
           const schema = schemaOf(id);
           yield* sql`CREATE SCHEMA IF NOT EXISTS ${sql(schema)}`.pipe(
@@ -239,17 +250,23 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
               Effect.orDie,
             );
           }
-          yield* runMigrations(table, unwatched(schema, tables.migrations)).pipe(
-            Effect.orDie,
+          yield* runMigrations(table, unwatched(schema, tables.migrations), {
+            takingAway: tables.takingAway ?? [],
+            isAlone: alone,
+          }).pipe(
+            Effect.catchTag(["SqlError", "MigrationError"], (error) => Effect.die(error)),
             Effect.provideService(SqlClient.SqlClient, sql),
           );
           yield* changes.watch(id, tables.topics ?? {});
+        }
+        if (upgrades !== undefined && upgrades.length > 0) {
+          yield* runUpgrades({ _tag: "Plugin", id }, upgrades, { isAlone: alone }).pipe(Effect.orDie);
         }
       }),
       // Rules would else be asked about a tool that nobody has said anything of.
       check: ({ id }: Pick<ServerPlugin, "id">) => {
         const tools = new Set(
-          [...offers].flatMap((offer) =>
+          offers().flatMap((offer) =>
             offer.plugin === id ? offer.tools.map(({ name }) => `${offer.set}/${name}`) : [],
           ),
         );

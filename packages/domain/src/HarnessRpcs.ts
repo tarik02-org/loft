@@ -30,7 +30,7 @@ export class HarnessRpcs extends RpcGroup.make(
     success: HarnessFiles,
     error: Schema.Union([NotFound, Rejected]),
   }),
-  /** Runs its `signIn` in a terminal that no agent has, or answers with the one where that runs already. */
+  /** Opens or resumes a private shell for the person to sign in. */
   Rpc.make("signIn", {
     payload: one,
     success: TerminalId,

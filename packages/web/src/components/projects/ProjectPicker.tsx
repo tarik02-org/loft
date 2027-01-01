@@ -8,11 +8,8 @@ import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useProjects } from "@loft/client/queries/lists";
-import { ComposerControl } from "@loft/ui/ComposerControl";
-import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
+import { ComposerPicker } from "@loft/ui/ComposerControl";
 import { SearchField, SearchList, SearchRow, SearchRows } from "@loft/ui/SearchList";
-import { Sheet } from "@loft/ui/Sheet";
-import { Tip } from "@loft/ui/Tip";
 import { bringsKeyboard, useIsPhone } from "@loft/ui/useIsPhone";
 import { newChoiceOf, projectsFound } from "@loft/client/projects/projectChoices";
 import { fullName, pathOf } from "@loft/client/projects/threadList";
@@ -176,7 +173,6 @@ export function ProjectPicker({ side = "top", value, naming, onPick, ...list }: 
   const how = naming !== undefined && name === undefined && place !== undefined ? "New inside" : "In";
   const isPhone = useIsPhone();
   const control = {
-    size: "xs" as const,
     "aria-label": `${how}: ${shown}${name === undefined ? "" : ", a new project"}`,
     className: cn("min-w-0", name === undefined && "max-w-64"),
   };
@@ -225,42 +221,25 @@ export function ProjectPicker({ side = "top", value, naming, onPick, ...list }: 
   );
   return (
     <span className="inline-flex items-center">
-      {isPhone ? (
-        <>
-          <ComposerControl
-            {...control}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => {
-              setOpen(true);
-            }}
-          >
-            {said}
-          </ComposerControl>
-          <Sheet isWhole open={open} label="Project" onOpenChange={setOpen}>
-            <h2 className="shrink-0 px-5 pb-1 text-lg font-semibold">Project</h2>
-            {projectList}
-          </Sheet>
-        </>
-      ) : (
-        <Popover open={open} onOpenChange={setOpen}>
-          <Tip
-            whenCut={name === undefined}
-            says={name === undefined ? shown : `${shown}\nCreated with the first message`}
-          >
-            <PopoverTrigger render={<ComposerControl {...control} />}>{said}</PopoverTrigger>
-          </Tip>
-          <PopoverPopup
-            padding="none"
-            width={naming === undefined ? "sm" : "md"}
-            align="start"
-            side={side}
-            finalFocus={() => (goesOn.current ? (naming?.next() ?? true) : true)}
-          >
-            {projectList}
-          </PopoverPopup>
-        </Popover>
-      )}
+      <ComposerPicker
+        open={open}
+        onOpenChange={setOpen}
+        control={control}
+        trigger={said}
+        tip={{
+          whenCut: name === undefined,
+          says: name === undefined ? shown : `${shown}\nCreated with the first message`,
+        }}
+        sheet={isPhone && { isWhole: true, label: "Project" }}
+        popup={{
+          width: naming === undefined ? "sm" : "md",
+          side,
+          finalFocus: () => (goesOn.current ? (naming?.next() ?? true) : true),
+        }}
+      >
+        {isPhone && <h2 className="shrink-0 px-5 pb-1 text-lg font-semibold">Project</h2>}
+        {projectList}
+      </ComposerPicker>
       {name !== undefined && (
         <Button
           size="icon-micro"

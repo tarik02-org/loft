@@ -1,8 +1,8 @@
 import { mentionHref, parseMentionHref } from "./Mention.ts";
-import type { Project, ProjectId } from "./Project.ts";
+import type { ProjectId } from "./Project.ts";
 import { LOFT } from "./Subscription.ts";
 import type { NewSubscription } from "./Subscription.ts";
-import type { Thread, ThreadId } from "./Thread.ts";
+import type { ThreadId } from "./Thread.ts";
 
 // What Loft tells of its own threads, in words for people. Agents have it as they have the events of MCP servers.
 
@@ -39,25 +39,50 @@ const idIn = (link: unknown): string | undefined => {
   return target?.plugin === undefined ? target?.id : undefined;
 };
 
-interface Known {
-  readonly threads: ReadonlyArray<Pick<Thread, "id" | "title">>;
-  readonly projects: ReadonlyArray<Pick<Project, "id" | "name">>;
+export type SubscriptionTarget =
+  | { readonly kind: "thread"; readonly id: string }
+  | { readonly kind: "project"; readonly id: string };
+
+/** The thread or project named by a Loft subscription's arguments, if any. */
+export function subscriptionTarget({
+  server,
+  arguments: about,
+}: Pick<NewSubscription, "server" | "arguments">): SubscriptionTarget | undefined {
+  if (server !== LOFT) {
+    return undefined;
+  }
+  const { thread, project } = about;
+  if (thread !== undefined) {
+    const id = idIn(thread);
+    return id === undefined ? undefined : { kind: "thread", id };
+  }
+  if (project !== undefined) {
+    const id = idIn(project);
+    return id === undefined ? undefined : { kind: "project", id };
+  }
+  return undefined;
+}
+
+export interface KnownNames {
+  readonly threads: ReadonlyMap<string, string>;
+  readonly projects: ReadonlyMap<string, string>;
 }
 
 /** What wakes a thread: `Export API ends`, `A thread in Harbour fails`, or `tracker/issue.opened` of an MCP server. */
 export function subscribedTo(
   { server, event, arguments: about }: Pick<NewSubscription, "server" | "event" | "arguments">,
-  { threads, projects }: Known,
+  { threads, projects }: KnownNames,
 ): string {
   if (server !== LOFT) {
     return `${server}/${event}`;
   }
   const does = DOES[event] ?? event;
-  const { thread, project, inside } = about;
+  const { thread, inside } = about;
+  const target = subscriptionTarget({ server, arguments: about });
   if (thread !== undefined) {
-    return `${threads.find(({ id }) => id === idIn(thread))?.title ?? "A thread"} ${does}`;
+    return `${(target?.kind === "thread" ? threads.get(target.id) : undefined) ?? "A thread"} ${does}`;
   }
-  const name = project === undefined ? undefined : projects.find(({ id }) => id === idIn(project))?.name;
+  const name = target?.kind === "project" ? projects.get(target.id) : undefined;
   return `A thread in ${name ?? "this project"}${inside === true ? ", or inside it," : ""} ${does}`;
 }
 

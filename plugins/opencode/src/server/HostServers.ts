@@ -1,12 +1,12 @@
 import { Environments } from "@loft/plugin/server/Environments";
 import type { HarnessHome } from "@loft/plugin/server/HarnessHome";
+import { Unreached } from "@loft/plugin/server/HarnessSessions";
 import type { HarnessPlace } from "@loft/plugin/server/Harnesses";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Hex from "effect/encoding/Hex";
 import * as RcMap from "effect/RcMap";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -17,12 +17,7 @@ import type { Api, Event } from "./api.ts";
 import { passwordOf } from "./SessionRows.ts";
 import { beAbout, endServer, startServer } from "./scripts.ts";
 
-/** Why nobody can work with an account now, for a person. */
-export class Unreached extends Schema.TaggedError<Unreached>()("Unreached", { reason: Schema.String }) {
-  override get message(): string {
-    return this.reason;
-  }
-}
+export { Unreached };
 
 /** The server of an account, for as long as somebody has it. */
 export interface HostServer {
@@ -129,7 +124,7 @@ export const makeHostServers = Effect.fn("makeHostServers")(function* ({ ready, 
       }
       const { api, folder } = yield* start(place).pipe(
         alone(place),
-        Effect.mapError((error) => (error._tag === "Unreached" ? error : new Unreached({ reason: error.message }))),
+        Effect.catchTag(["EnvironmentUnavailable", "SetupFailed"], ({ message }) => new Unreached({ reason: message })),
       );
       let isLost = false;
       // First here, and so last of all: nothing says any more that Loft is about.

@@ -1,9 +1,11 @@
 import { PHONE, sizePage } from "./page.ts";
-import { agent, openApp, user } from "./app.ts";
+import { agent, allHere, openApp, user } from "./app.ts";
 import { finishDrawing } from "./draw.ts";
 
+import { CallId } from "@loft/domain/CallId";
 import { Rejected } from "@loft/domain/error";
 import { ProjectId } from "@loft/domain/Project";
+import { ThreadId } from "@loft/domain/Thread";
 import { flushSync } from "react-dom";
 import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
 
@@ -23,7 +25,8 @@ const title = () => document.querySelector("h1")?.textContent;
 const row = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("section a")].find(({ textContent }) => textContent.startsWith(name));
 const isOpen = (name: string) => row(name) !== undefined;
-const sheet = () => document.querySelector("[role=dialog]");
+const sheet = () =>
+  allHere("[role=dialog], [role=alertdialog]").findLast((one) => one.closest("[role=region]") === null) ?? null;
 /** One app is there for all tests, and each has rows of its own. What one that failed has left open is closed. */
 beforeEach(async () => {
   if (sheet() !== null) {
@@ -198,7 +201,7 @@ it("has one row for a project with several threads, which leads into it, and is 
 it("keeps one that has failed where a finger settles it", async () => {
   app.say("lights", "failed", [user("Go on.")]);
   app.know("lights", { unread: true });
-  await app.until("that it failed", () => row("lights")?.textContent.includes("the last turn failed") === true);
+  await app.until("that it failed", () => row("lights")?.textContent.includes("The last turn failed") === true);
   const before = updates().length;
   draw("lights", 260);
   await undo("Settled: lights");
@@ -207,11 +210,42 @@ it("keeps one that has failed where a finger settles it", async () => {
   app.know("lights", { unread: false, state: "idle" });
 });
 
-it("deletes several projects at once, and restores all of them with one press", async () => {
+it("shows a destructive spinner and status on a failed row whose subagent still runs", async () => {
+  app.know("lights", { state: "failed", unread: false });
+  app.know("lights-helper", {
+    projectId: ProjectId.make("project of lights"),
+    parent: { threadId: ThreadId.make("lights"), callId: CallId.make("c") },
+    state: "running",
+  });
+  await app.until(
+    "red spinner and failure status on phone row",
+    () =>
+      Boolean(row("lights")?.querySelector(".text-destructive")) &&
+      row("lights")?.querySelector(".text-destructive-foreground")?.textContent ===
+        "The last turn failed, subagent still working",
+  );
+  expect(row("lights")?.querySelector(".text-destructive")).not.toBeNull();
+  app.know("lights-helper", { state: "idle" });
+  app.know("lights", { unread: false, state: "idle" });
+});
+
+it("asks before deleting several projects at once, and restores all of them with one press", async () => {
   const removed = () => app.server.asked("projects.remove").map(({ projectId }) => projectId);
   await app.touch("Select");
   await app.touch("harbors");
   await app.touch("piers");
+  await app.touch("Delete");
+  await app.until("the question", app.asksSomething);
+  expect(sheet()?.textContent).toContain("Delete 2 projects?");
+  expect(sheet()?.textContent).toContain("You can restore them from Recently deleted for 30 days.");
+  expect(sheet()?.querySelector("[role=radiogroup]")).toBeNull();
+  expect(removed()).toEqual([]);
+  await app.touch("Cancel");
+  await app.until("no sheet", () => !app.asksSomething());
+  expect(title()).toBe("2 selected");
+  expect(removed()).toEqual([]);
+  await app.touch("Delete");
+  await app.until("the question", app.asksSomething);
   await app.touch("Delete");
   await app.until("the threads without them", () => title() === "Threads" && !isOpen("harbors") && !isOpen("piers"));
   expect(removed()).toEqual(["project of harbors", "project of piers"]);
@@ -220,14 +254,19 @@ it("deletes several projects at once, and restores all of them with one press", 
 });
 
 it("has the way back for those that were deleted where one of several was refused", async () => {
-  const refusal = new Rejected({ reason: "InUse", detail: "Its agents are still at work" });
+  const refusal = new Rejected({ reason: { _tag: "InUse" }, detail: "Its agents are still at work" });
   app.server.refuse("projects.remove", refusal, ({ projectId }) => projectId === "project of lights");
   const before = app.server.asked("projects.restore").length;
   await app.touch("Select");
   await app.touch("harbors");
   await app.touch("lights");
   await app.touch("Delete");
-  await app.until("what was refused", () => document.body.textContent.includes("Couldn't delete all projects"));
+  await app.until("the question", app.asksSomething);
+  await app.touch("Delete");
+  await app.until("what was refused", () => sheet()?.textContent.includes("Its agents are still at work") === true);
+  await app.touch("Cancel");
+  await app.until("no sheet", () => !app.asksSomething());
+  await app.touch("Cancel");
   await app.until("the threads without the other", () => title() === "Threads" && !isOpen("harbors"));
   expect(isOpen("lights")).toBe(true);
   await undo("Deleted: harbors");

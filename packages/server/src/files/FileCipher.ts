@@ -6,12 +6,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { ask } from "@loft/database/Store";
 import { makeKeys } from "../secrets/keys.ts";
+import { workspaceKeyPlace } from "../secrets/places.ts";
 import { makeSealing } from "../secrets/sealing.ts";
 import { WorkspaceFileStore } from "./WorkspaceFileStore.ts";
 
 const KEYS_HELD = 200;
-/** These keys are bound to no row: they were sealed so, and what one encrypts is bound to its file. */
-const NO_PLACE = "";
 
 /** Encrypts what projects keep, each with a key of its own: without it a removed one cannot be read from a backup. */
 export const makeFileCipher = Effect.fn("makeFileCipher")(function* () {
@@ -22,12 +21,13 @@ export const makeFileCipher = Effect.fn("makeFileCipher")(function* () {
 
   /** That of a project, made if it has none yet: a part of the transaction that this is asked in. */
   const load = Effect.fnUntraced(function* (id: Project.ProjectId) {
+    const place = workspaceKeyPlace(id);
     if ((yield* ask(files.key(id))) === undefined) {
       // Another process may have been first, and then its key is the one.
-      yield* ask(files.addKey(id, yield* projectKeys.fresh(NO_PLACE)));
+      yield* ask(files.addKey(id, yield* projectKeys.fresh(place)));
     }
     const sealed = yield* Effect.orDie(Effect.fromNullishOr(yield* ask(files.key(id))));
-    return yield* projectKeys.open(sealed, NO_PLACE);
+    return yield* projectKeys.open(sealed, place);
   });
   const held = yield* Cache.make({ capacity: KEYS_HELD, lookup: load });
   const keyOf = Effect.fnUntraced(function* (id: Project.ProjectId) {

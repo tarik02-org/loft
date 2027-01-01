@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { parseMentionHref, renderMention } from "@loft/domain/Mention";
 import { ProjectId } from "@loft/domain/Project";
@@ -6,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { alongOf } from "../threads/Forwards.ts";
@@ -30,6 +32,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
   const readable = yield* makeReadable(projectId);
   const handing = yield* makeHandingOn({ id: threadId, projectId });
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const begin = yield* makeBegin;
 
   const startedAs = (thread: Thread.Thread, handed?: HandedOn) =>
@@ -66,7 +69,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
     ) {
       const { callId } = call;
       const asker = { threadId, callId };
-      const begun = Effect.map(threads.startedBy(threadId), (all) =>
+      const begun = Effect.map(ask(threadStore.startedBy(threadId)), (all) =>
         all.find((one) => one.startedBy?.callId === callId),
       );
       const before = yield* begun;
@@ -95,7 +98,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
       yield* reached;
       const handed = yield* handing.take({ forward, files }, asker);
       return yield* threads
-        .startBeside({
+        .start("beside", {
           by: { threadId, callId, isAwaited },
           projectId: project.id,
           title,
@@ -105,7 +108,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
           script: scriptOf(call),
         })
         .pipe(
-          Effect.mapError(Tool.toFailure),
+          Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure),
           Effect.flatMap((thread) => startedAs(thread, handed)),
         );
     }),

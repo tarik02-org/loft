@@ -43,13 +43,12 @@ beforeAll(async () => {
     });
     loft.answer("environments.hostKey", () => {
       throw new Refused(
-        new EnvironmentUnavailable({ environment: "harbour", reason: "Unreachable", detail: UNREACHABLE }),
+        new EnvironmentUnavailable({ environment: "harbour", reason: { _tag: "Unreachable" }, detail: UNREACHABLE }),
       );
     });
   });
 });
 
-/** The one in front: the settings are a dialog too. */
 const dialog = () => [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1);
 const titleNow = () => dialog()?.querySelector("[data-slot=dialog-title]")?.textContent;
 const saysNoAnswer = () => app.until("that it does not answer", () => titleNow()?.includes("responding") === true);
@@ -73,7 +72,7 @@ const fill = async (field: string, text: string) => {
 };
 
 it("says that a new SSH host is added, though it does not answer, and lets a person trust it later", async () => {
-  window.history.pushState(null, "", "/?settings=hosts");
+  window.history.pushState(null, "", "/connections?section=hosts");
   await app.press("Connect Host");
   await fill("[placeholder='web-1']", "harbour");
   await fill("[name=address]", "10.0.0.11");
@@ -83,7 +82,10 @@ it("says that a new SSH host is added, though it does not answer, and lets a per
   expect(titleNow()).toBe("harbour is added, but isn't responding");
   expect(dialog()?.textContent).toContain(UNREACHABLE);
   await press("Trust later");
-  await app.until("the host among the others", () => dialog()?.textContent.includes("Not trusted") === true);
+  await app.until(
+    "the host among the others",
+    () => document.querySelector("[data-anchor=connections]")?.textContent.includes("Not trusted") === true,
+  );
   expect(hosts.map(({ name }) => name)).toEqual(["harbour"]);
 
   await app.press("More for harbour");

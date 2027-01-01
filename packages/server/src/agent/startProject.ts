@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { Rejected } from "@loft/domain/error";
 import { mentionHref } from "@loft/domain/Mention";
@@ -13,6 +14,7 @@ import { Access } from "../access/Access.ts";
 import { Folders } from "../folders/Folders.ts";
 import { describeKept } from "../folders/folderTool.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { makeHandingOver, NEW_PROJECT } from "../starting/newProject.ts";
@@ -67,6 +69,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const begin = yield* makeBegin;
 
   const startedAs = Effect.fnUntraced(function* (
@@ -109,22 +112,25 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
   const machinesOf = (names: ReadonlyArray<string>) =>
     handingOver
       .named(projectId, names, { threadId, seesSetup: true })
-      .pipe(Effect.catchTag("NotFound", Effect.die), Effect.mapError(Tool.toFailure));
+      .pipe(Effect.catchTags({ NotFound: Effect.die, Rejected: Tool.toFailure }));
 
   /** Where its commands begin, looked at as for a project that is there. */
   const foldersIn = Effect.fnUntraced(function* (wanted: ReadonlyArray<typeof BeginsIn.Type>) {
     return yield* Effect.forEach(
       wanted,
-      Effect.fnUntraced(function* ({ at, path }) {
-        const [environmentId] = yield* machinesOf([at]);
-        if (environmentId === undefined) {
-          return yield* Tool.failed(`"${at}" cannot be handed over.`);
-        }
-        const { path: top, isThere } = yield* folders.wanted(projectId, { environmentId, path });
-        return isThere
-          ? yield* folders.look({ environmentId, path: top })
-          : yield* Tool.failed(`There is no folder ${top} at ${at}.`);
-      }, Effect.mapError(Tool.toFailure)),
+      Effect.fnUntraced(
+        function* ({ at, path }) {
+          const [environmentId] = yield* machinesOf([at]);
+          if (environmentId === undefined) {
+            return yield* Tool.failed(`"${at}" cannot be handed over.`);
+          }
+          const { path: top, isThere } = yield* folders.wanted(projectId, { environmentId, path });
+          return isThere
+            ? yield* folders.look({ environmentId, path: top })
+            : yield* Tool.failed(`There is no folder ${top} at ${at}.`);
+        },
+        Effect.catchTag(["NotFound", "FolderProblem", "EnvironmentUnavailable", "ToolFailure"], Tool.toFailure),
+      ),
     );
   });
 
@@ -174,7 +180,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
     ) {
       const { callId } = call;
       const names = [...new Set([...environments, ...begins.map(({ at }) => at)])];
-      const begun = (yield* threads.startedBy(threadId)).find((one) => one.startedBy?.callId === callId);
+      const begun = (yield* ask(threadStore.startedBy(threadId))).find((one) => one.startedBy?.callId === callId);
       if (begun !== undefined) {
         // It may have been cut off before it was woken.
         return yield* startedAs(begun);
@@ -207,9 +213,9 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
       const seen = yield* foldersIn(begins);
       const along = yield* handing.take({ forward }, asker);
       const started = yield* threads
-        .startProject({
+        .start("project", {
           by: { threadId, callId, isAwaited },
-          name,
+          title: name,
           task,
           handed: along,
           work,
@@ -226,10 +232,13 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
               { discard: true },
             ).pipe(
               Effect.andThen(folders.beginIn(id, seen, "agent")),
-              Effect.mapError(({ message }) => new Rejected({ reason: "Invalid", detail: message })),
+              Effect.catchTag(
+                "FileProblem",
+                ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
+              ),
             ),
         })
-        .pipe(Effect.mapError(Tool.toFailure));
+        .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
       const notes = begins.flatMap(({ at, path }, index) => {
         const instead = seen[index]?.keptInstead;
         return instead === undefined ? [] : [describeKept(`\`${path}\``, instead, at)];

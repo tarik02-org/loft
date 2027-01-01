@@ -80,6 +80,7 @@ export const makeLiveQuestions = Effect.fn("makeLiveQuestions")(function* (threa
           Effect.suspend(() => {
             running.delete(callId);
             return Effect.andThen(
+              // BOUNDARY: Even if handing on a question crashes, release waiters so another call can ask it again.
               Effect.ignoreCause(handOn(callId), { log: "Warn", message: "A question is asked anew" }),
               Deferred.succeed(end, undefined),
             );

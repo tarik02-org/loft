@@ -35,7 +35,7 @@ const PAGE = "index.html";
 /** As `packages/web/build/fingerprint.ts` leaves it: what all requests of the page look like. */
 const apiIn = (page: string): string | undefined => /<meta name="loft-api" content="([^"]+)"/.exec(page)?.[1];
 
-const refused = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const refused = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 export const makeOwnApp = Effect.fn("makeOwnApp")(function* () {
   const fs = yield* FileSystem.FileSystem;

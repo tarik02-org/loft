@@ -1,6 +1,8 @@
 import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
 import type { Chosen } from "@loft/domain/Profile";
+import { onlyIn } from "@loft/domain/Zones";
+import { ZoneId } from "@loft/domain/Zone";
 import type * as Thread from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -44,24 +46,43 @@ const begun = Effect.gen(function* () {
     here.thread.insteadOf = null;
   });
   yield* give(FIRST);
-  const { fallBack, goBack, hasNext } = here.fallingBack;
+  const { fallBack, goBack } = here.fallingBack;
   return {
     ...here,
     give,
     /** Its last run failed so, and whether something else goes on. */
     failed: (last: Thread.ItemContent, isAtWork = false) => {
       here.thread.last = last;
-      return fallBack(THREAD, () => isAtWork);
+      return Effect.gen(function* () {
+        const { model } = here.thread.choice;
+        const reservation = yield* here.health.reserve(model, THREAD);
+        const result = yield* fallBack(THREAD, () => (isAtWork ? "working" : "ready"), {
+          model,
+          reservation,
+          trace: [],
+          retried: false,
+        });
+        return result === "gone" ? result : typeof result !== "string";
+      });
     },
     goBack: goBack(THREAD),
-    hasNext: Effect.gen(function* () {
-      return yield* hasNext(yield* here.threadNow, {
-        settings: yield* here.settings,
-        models: yield* here.engines.models,
-      });
-    }),
   };
 });
+
+it.effect("skips a private profile both in a pool and among the backups", () =>
+  Effect.gen(function* () {
+    const { failed, give, profiles, says, threadNow } = yield* begun;
+    const privateOne = yield* profiles.create(profileOf({ model: SECOND, zones: onlyIn(ZoneId.make("work")) }));
+    const pool = yield* profiles.create(profileOf({ model: FIRST, targets: [{ profile: privateOne.id }] }));
+    const backup = yield* profiles.create(profileOf({ model: THIRD }));
+    says.settings = { failover: { profiles: [privateOne.id, backup.id] } };
+    yield* give({ profile: pool.id });
+    expect(yield* failed(unable())).toBe(true);
+    expect((yield* threadNow).model).toBe(THIRD);
+    yield* give({ profile: pool.id });
+    expect((yield* threadNow).model).toBe(FIRST);
+  }),
+);
 
 it.effect("goes on with the next provider that is named, and back once the limit is over", () =>
   Effect.gen(function* () {
@@ -93,7 +114,7 @@ it.effect("tries again after a while where nobody says for how long it cannot", 
   Effect.gen(function* () {
     const { failed, threadNow } = yield* begun;
     yield* failed({ _tag: "Failure", text: "It is away", isUnable: true });
-    expect((yield* threadNow).insteadOf).toMatchObject({ why: "It is away", until: 15 * MINUTE });
+    expect((yield* threadNow).insteadOf).toMatchObject({ why: "It is away", until: 5 * MINUTE });
   }),
 );
 
@@ -116,7 +137,7 @@ it.effect("stays where it is if the request was wrong, if it works again, or if 
     const { isUnable: _, ...wrong } = unable();
     expect(yield* failed(wrong)).toBe(false);
     expect(yield* failed({ _tag: "User", text: "hello" })).toBe(false);
-    expect(yield* failed(unable(), true)).toBe(false);
+    expect(yield* failed(unable(), true)).toBe("gone");
     yield* give(OTHER);
     expect(yield* failed(unable())).toBe(false);
     expect(yield* threadNow).toMatchObject({ model: OTHER });
@@ -126,7 +147,7 @@ it.effect("stays where it is if the request was wrong, if it works again, or if 
 
 it.effect("takes what a profile names, one after the other, and leaves out what may not be used there", () =>
   Effect.gen(function* () {
-    const { failed, give, goBack, hasNext, profiles, says, threadNow } = yield* begun;
+    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
     says.settings = { providers: { two: false } };
     const last = yield* profiles.create(profileOf({ name: "Last", model: OTHER }));
     const forbidden = yield* profiles.create(
@@ -139,17 +160,30 @@ it.effect("takes what a profile names, one after the other, and leaves out what 
     const { id: _, ...said } = last;
     yield* profiles.update(last.id, { ...said, next: { profile: id } });
     yield* give({ profile: id });
-    expect(yield* hasNext).toBe(true);
     expect(yield* failed(unable())).toBe(true);
-    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { name: "Last" }, insteadOf: { model: FIRST } });
-    expect(yield* hasNext).toBe(false);
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { name: "Last" } });
     expect(yield* failed(unable())).toBe(false);
 
-    // It goes back to what the profile says by then.
     yield* profiles.update(id, { ...first, model: THIRD });
     yield* TestClock.adjust("15 minutes");
     yield* goBack;
-    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id, name: "First" } });
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: last.id, name: "Last" } });
+  }),
+);
+
+it.effect("ends a chain at an ordered pool even when an older writer left a next model there", () =>
+  Effect.gen(function* () {
+    const { failed, give, profiles, says, threadNow } = yield* begun;
+    const pool = yield* profiles.create(profileOf({ model: SECOND, targets: [THIRD], next: OTHER }));
+    const first = yield* profiles.create(profileOf({ model: FIRST, next: { profile: pool.id } }));
+    says.settings = { providers: { two: false, three: false } };
+    yield* give({ profile: first.id });
+    expect(yield* failed(unable())).toBe(false);
+    expect(yield* threadNow).toMatchObject({ model: FIRST, profile: { id: first.id } });
+
+    says.settings = { providers: { two: false } };
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id: pool.id } });
   }),
 );
 
@@ -170,18 +204,153 @@ it.effect("goes back to what it had of a profile that was deleted meanwhile, and
   }),
 );
 
-it.effect("knows whether there is another one before it is needed", () =>
+it.effect("skips a cooling backup and a forbidden profile without spending switches on them", () =>
   Effect.gen(function* () {
-    const { failed, give, hasNext, offers, profiles } = yield* begun;
-    expect(yield* hasNext).toBe(true);
-    yield* failed(unable());
-    expect(yield* hasNext).toBe(false);
-    yield* give(OTHER);
-    expect(yield* hasNext).toBe(false);
-    yield* give({ profile: (yield* profiles.create(profileOf({ model: FIRST }))).id });
-    expect(yield* hasNext).toBe(false);
-    yield* give(FIRST);
-    offers.providers = offers.providers.slice(0, 1);
-    expect(yield* hasNext).toBe(false);
+    const { failed, profiles, health, says, threadNow } = yield* begun;
+    const cooling = yield* profiles.create(profileOf({ model: SECOND }));
+    const forbidden = yield* profiles.create(profileOf({ model: THIRD }));
+    const backup = yield* profiles.create(profileOf({ model: OTHER }));
+    says.settings = {
+      providers: { three: false },
+      failover: { profiles: [cooling.id, forbidden.id, backup.id], maxFailoversPerTurn: 1 },
+    };
+    const reservation = yield* health.reserve(SECOND, THREAD);
+    if (reservation._tag === "Reserved") {
+      yield* reservation.failed("quota");
+    }
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: backup.id } });
+  }),
+);
+
+it.effect("does not retry a transient failure before the provider allows it", () =>
+  Effect.gen(function* () {
+    const { failed, health, threadNow } = yield* begun;
+    expect(yield* failed({ ...unable(), failureKind: "transient", retryAfter: MINUTE })).toBe(true);
+    expect(yield* health.blocked(FIRST)).toMatchObject({ until: MINUTE });
+    expect((yield* threadNow).model).toBe(SECOND);
+  }),
+);
+
+it.effect("requires handoff permission even when another signed-in program uses the same engine", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, offers, says } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const backup = yield* profiles.create(profileOf({ model: ModelId.make("signed/opus") }));
+    says.settings = { failover: { profiles: [backup.id] } };
+    expect(yield* failed(unable())).toBe(false);
+  }),
+);
+
+it.effect.each(["Heavy", "Cheap"])("keeps %s on its own three models before the place list", (name) =>
+  Effect.gen(function* () {
+    const { failed, give, profiles, says, threadNow } = yield* begun;
+    const last = yield* profiles.create(profileOf({ model: OTHER }));
+    const [first, second, third] =
+      name === "Heavy" ? ([FIRST, SECOND, THIRD] as const) : ([THIRD, FIRST, SECOND] as const);
+    const middle = yield* profiles.create(profileOf({ model: second, maxSteps: 5 }));
+    const pool = yield* profiles.create(profileOf({ name, model: first, targets: [{ profile: middle.id }, third] }));
+    says.settings = { failover: { profiles: [last.id] } };
+    yield* give({ profile: pool.id });
+
+    for (const model of [second, third]) {
+      expect(yield* failed(unable())).toBe(true);
+      expect(yield* threadNow).toMatchObject({ model, profile: { id: pool.id } });
+    }
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: last.id } });
+  }),
+);
+
+it.effect("rotates only on starts, skips blocked targets and wraps within a balanced profile", () =>
+  Effect.gen(function* () {
+    const { profiles, settings, health, failed, thread } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [SECOND, THIRD], strategy: "balance" }));
+    const plain = { settings: yield* settings, effort: null };
+    const start = profiles.choose({ profile: id }, { ...plain, starting: true });
+    const reservation = yield* health.reserve(SECOND, THREAD);
+    if (reservation._tag === "Reserved") {
+      yield* reservation.failed("quota");
+    }
+    expect((yield* start).model).toBe(FIRST);
+    yield* profiles.choose({ profile: id }, plain);
+    thread.choice = yield* start;
+    expect(thread.choice.model).toBe(THIRD);
+    expect(yield* failed(unable())).toBe(true);
+    expect(thread.choice).toMatchObject({ model: FIRST, profileId: id });
+  }),
+);
+
+it.effect("uses the first eligible provider even with model defaults and respects a zero switch cap", () =>
+  Effect.gen(function* () {
+    const { profiles, settings, health, failed, thread, says } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [THIRD, SECOND] }));
+    const reservation = yield* health.reserve(FIRST, THREAD);
+    if (reservation._tag === "Reserved") {
+      yield* reservation.failed("rate_limit");
+    }
+    const plain = { settings: yield* settings, effort: null };
+    expect((yield* profiles.choose({ profile: id }, plain)).model).toBe(THIRD);
+    thread.choice = yield* profiles.choose({ profile: id }, { ...plain, starting: true });
+    expect(thread.choice.model).toBe(THIRD);
+
+    says.settings = { failover: { maxFailoversPerTurn: 0 } };
+    expect(yield* failed(unable())).toBe(false);
+  }),
+);
+
+it.effect("needs permission to move within a pool to a signed-in program", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, offers, says, give, thread } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const target = ModelId.make("signed/opus");
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [target] }));
+    yield* give({ profile: id });
+    expect(yield* failed(unable())).toBe(false);
+
+    says.settings = { failover: { allowHarnessSwitch: true } };
+    expect(yield* failed(unable())).toBe(true);
+    expect(thread.choice).toMatchObject({ model: target, profileId: id });
+    expect(thread.handed).toBe(true);
+  }),
+);
+
+it.effect("starts across harnesses without handing an existing thread to another account", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, settings, offers, thread } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const target = ModelId.make("signed/opus");
+    const pool = profileOf({ model: FIRST, targets: [target] });
+    const balanced = yield* profiles.create({ ...pool, strategy: "balance" });
+    const fallback = yield* profiles.create({ ...pool, name: "Fallback" });
+    const plain = { settings: yield* settings, effort: null, starting: true };
+    const start = profiles.choose({ profile: balanced.id }, plain);
+
+    thread.choice = yield* start;
+    expect(thread.choice.model).toBe(FIRST);
+    expect((yield* start).model).toBe(target);
+    expect(yield* failed(unable())).toBe(false);
+    expect((yield* profiles.choose({ profile: fallback.id }, plain)).model).toBe(target);
+    expect(thread.handed).toBe(false);
+  }),
+);
+
+it.effect("retries the original if a blocked attempt reached failover after its reset", () =>
+  Effect.gen(function* () {
+    const { health, fallingBack } = yield* begun;
+    const first = yield* health.reserve(FIRST, THREAD);
+    if (first._tag === "Reserved") {
+      yield* first.failed("auth");
+    }
+    const reservation = yield* health.reserve(FIRST, THREAD);
+    expect(reservation._tag).toBe("Blocked");
+    yield* health.reset({ provider: "one", model: null });
+    const next = yield* fallingBack.fallBack(THREAD, () => "ready", {
+      model: FIRST,
+      reservation,
+      trace: [],
+      retried: false,
+    });
+    expect(next).toEqual({ _tag: "Next", model: FIRST, trace: [] });
   }),
 );

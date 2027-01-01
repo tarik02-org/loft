@@ -1,6 +1,7 @@
 import type { Stored } from "@loft/database/Store";
 import { ChannelId, ChannelTells, DeviceId } from "@loft/domain/Notification";
 import type { Device, PushAddress } from "@loft/domain/Notification";
+import type { ActiveChannels } from "@loft/domain/NotificationChoice";
 import { NotificationKind } from "@loft/domain/NotificationChoice";
 import { ThreadId } from "@loft/domain/Thread";
 import type { SessionId } from "@loft/domain/Auth";
@@ -149,14 +150,18 @@ export class NotificationStore extends Context.Service<
     readonly end: (id: ThreadId) => Stored<void>;
     /** Of how many other threads something was told lately, and whether that was of many together. */
     readonly lately: (id: ThreadId, within: number) => Stored<{ readonly count: number; readonly many: number }>;
+    readonly recent: (within: number) => Stored<ReadonlyArray<StoredTold>>;
     /** What holds of what was told, the newest first. */
     readonly standing: Stored<ReadonlyArray<StoredTold>>;
 
-    /**
-     * Has all devices get it, in place of what they have not got yet with this tag, and all channels that tell of its
-     * kind.
-     */
-    readonly queue: (sending: Pick<Sending, "tag" | "toldId" | "isQuiet"> & Pick<StoredTold, "kind">) => Stored<void>;
+    /** Replaces any pending news with this tag on all devices and selected channels that tell of this kind. */
+    readonly queue: (
+      sending: Pick<Sending, "tag" | "toldId" | "isQuiet"> &
+        Pick<StoredTold, "kind"> & {
+          readonly channels?: ActiveChannels;
+          readonly individual?: { readonly threadId: ThreadId; readonly channels: ReadonlyArray<ChannelId> };
+        },
+    ) => Stored<void>;
     /** Takes on what is due, for so long. */
     readonly claim: (most: number, busy: number) => Stored<ReadonlyArray<Sending>>;
     readonly untilSending: Stored<number | undefined>;

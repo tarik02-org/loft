@@ -4,14 +4,18 @@ import type { FoundPlugin, PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { SessionNeeded } from "@loft/domain/Secret";
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import { isNightly } from "@loft/domain/Update";
+import { PLUGINS, updatableId } from "@loft/domain/Updatable";
+import { autoUpdateAt, isNightly } from "@loft/domain/Update";
+import type { ReleaseInfo } from "@loft/domain/Update";
 import { NotFound } from "@loft/domain/error";
 import { CONTRACT_VERSION } from "@loft/plugin/contract";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { Catalog } from "../catalog/Catalog.ts";
 import { REPOSITORY } from "../updates/releases.ts";
 import type { makePluginBuilds } from "./builds.ts";
 import { invalid } from "./filesIn.ts";
@@ -39,6 +43,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const store = yield* PluginStore;
+  const catalog = yield* Catalog;
   const fetch = yield* makePluginPlaces();
   const { signers } = builds;
   const inOne = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -50,12 +55,23 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
     {
       changes: said = null,
       page = null,
+      release,
       isAlong = false,
-    }: Partial<Pick<FoundPlugin, "changes" | "page">> & { readonly isAlong?: boolean } = {},
+    }: Partial<Pick<FoundPlugin, "changes" | "page">> & {
+      readonly isAlong?: boolean;
+      readonly release?: ReleaseInfo | undefined;
+    } = {},
   ) {
     const { hash, manifest, changes, signedBy: key } = yield* builds.read(file);
     const signedBy = isAlong || (key === null && isOfUnsignedLoft(source)) ? OF_LOFT : key;
-    const one: FoundBuild = { hash, manifest, source, changes: said ?? changes, page, signedBy };
+    const one: FoundBuild = {
+      hash,
+      manifest: release === undefined ? manifest : { ...manifest, release: { ...manifest.release, ...release } },
+      source,
+      changes: said ?? changes,
+      page,
+      signedBy,
+    };
     yield* query(store.keepFound(one, file));
     return one;
   });
@@ -87,9 +103,23 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
     return id;
   });
 
+  const isDue = Effect.fnUntraced(function* ({ id, release }: FoundBuild["manifest"]) {
+    const at = autoUpdateAt((yield* catalog.settings).updates, updatableId(PLUGINS, id), release);
+    return at !== null && at <= (yield* Clock.currentTimeMillis);
+  });
+
+  const replaceFromLoft = Effect.fnUntraced(function* (file: Uint8Array, source: PluginSource) {
+    const { hash, manifest } = yield* keep(file, source, { isAlong: true });
+    if (yield* isDue(manifest)) {
+      yield* take(hash);
+    }
+    return true;
+  });
+
   /** Whether the next one is from whom the one that is there is from. Of one that is not signed nobody knows that. */
   const mayComeByItself = Effect.fnUntraced(function* (now: KnownBuild, { manifest, signedBy }: FoundNow) {
     return (
+      (yield* isDue(manifest)) &&
       (yield* signers.isTrusted(signedBy)) &&
       (now.signedBy === null || now.signedBy === signedBy) &&
       majorOf(now.version) === majorOf(manifest.version) &&
@@ -182,19 +212,30 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
         if (Equal.equals(yield* builds.codeOf(now.file), yield* builds.codeOf(file))) {
           return false;
         }
-        yield* take((yield* keep(file, followed.source, { isAlong: true })).hash);
-        return true;
+        return yield* replaceFromLoft(file, followed.source);
       }
       const isThere = (yield* query(store.buildsOf(manifest.id))).some((one) => one.hash === hash);
       const isStuck = (yield* builds.all).some(
         (one) => one.manifest.id === manifest.id && typeof one.plugin === "string",
       );
       if (followed !== undefined && isStuck && !isThere) {
-        yield* take((yield* keep(file, followed.source, { isAlong: true })).hash);
-        return true;
+        return yield* replaceFromLoft(file, followed.source);
       }
-      if (followed === undefined || !versions.every((version) => isNewer(manifest.version, version))) {
+      if (followed === undefined || isThere) {
         return false;
+      }
+      if (!versions.every((version) => isNewer(manifest.version, version))) {
+        const waiting = (yield* query(store.found)).findLast((one) => one.manifest.id === manifest.id);
+        if (
+          waiting?.hash !== hash ||
+          waiting.signedBy !== OF_LOFT ||
+          !Equal.equals(waiting.source, followed.source) ||
+          !followed.updatesItself ||
+          versions.some((version) => isNewer(version, manifest.version))
+        ) {
+          return false;
+        }
+        return yield* offer(followed, { ...waiting, file });
       }
       return yield* offer(followed, { ...(yield* keep(file, followed.source, { isAlong: true })), file });
     }),
@@ -205,7 +246,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
       yield* query(store.forgetOld);
       const found = yield* Effect.forEach(due, (one) =>
         look(one).pipe(
-          Effect.catch((error) =>
+          Effect.catchTag(["NotFound", "Rejected"], (error) =>
             Effect.as(Effect.logWarning("Nothing newer of a plugin was found", { plugin: one.id, error }), false),
           ),
         ),
@@ -252,6 +293,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
                       version: newer.manifest.version,
                       changes: newer.changes,
                       page: newer.page,
+                      ...(newer.manifest.release === undefined ? {} : { release: newer.manifest.release }),
                       signer: yield* signers.shown(newer.signedBy),
                     },
                   }),

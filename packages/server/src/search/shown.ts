@@ -1,4 +1,5 @@
 import type { ReadArguments } from "@loft/domain/OwnTool";
+import { inWords } from "@loft/domain/providerWords";
 import * as JsonText from "@loft/utils/JsonText";
 import { citedBelow, replaceMentions } from "@loft/domain/Mention";
 import type { ItemPlace, Match } from "@loft/domain/Search";
@@ -46,6 +47,8 @@ const IN_ROW: { readonly [Name in keyof ReadArguments]?: ReadonlyArray<keyof Rea
   bash: ["description", "command"],
   codemode: ["code"],
   look: ["text", "path", "commit"],
+  search_threads: ["words", "who"],
+  read_thread: [],
   read: ["path"],
   write: ["path", "content"],
   edit: ["path", "edits"],
@@ -127,7 +130,7 @@ export const makeShownThread = Effect.fnUntraced(function* (
         for (const call of content.toolCalls) {
           calls.set(call.callId, add({ _tag: "Call", position, callId: call.callId }, callTexts(call)));
         }
-        add({ _tag: "Error", position }, texts(content.error));
+        add({ _tag: "Error", position }, texts(content.error === null ? null : inWords(content.error)));
         break;
       case "ToolResult":
         calls.get(content.callId)?.texts.push(...texts(content.text));
@@ -143,11 +146,14 @@ export const makeShownThread = Effect.fnUntraced(function* (
       case "Compaction":
         add({ _tag: "Text", position }, [markdown(content.summary, { lineBreaks: false })]);
         break;
+      case "Instructions":
+        add({ _tag: "Text", position }, [markdown(content.text, { lineBreaks: false })]);
+        break;
       case "Plugin":
         add({ _tag: "Text", position }, texts(content.text));
         break;
       case "Failure":
-        add({ _tag: "Error", position }, texts(content.text));
+        add({ _tag: "Error", position }, texts(inWords(content.text)));
         break;
       // Their rows say only that it happened.
       case "Restart":

@@ -179,6 +179,34 @@ it.live("finds and reads what is in reach, and says of all else that it is not t
   }),
 );
 
+it.live("leaves a note for the next turn under the same access without waking the thread", () =>
+  Effect.gen(function* () {
+    const { bearer, name } = yield* within(harbour.id);
+    const other = yield* thread(harbour, "On the water");
+    const link = threadLink(other.id);
+    yield* run(
+      Effect.gen(function* () {
+        const loft = yield* connect(bearer);
+        const note = yield* call(loft, "tell_thread", { thread: link, message: "High tide", wake: false });
+        expect(note).toMatchObject({ isError: false, text: expect.stringContaining("without waking") });
+        const now = yield* call(loft, "wait_for_threads", { threads: [link], seconds: 0 });
+        expect(JSON.parse(now.text)).toMatchObject([{ state: "done", text: expect.stringContaining("On the water") }]);
+        yield* sayIn(other.id, "A turn for me");
+        yield* call(loft, "wait_for_threads", { threads: [link] });
+        yield* call(loft, "tell_thread", { thread: link, message: "Plan the crossing" });
+        yield* call(loft, "wait_for_threads", { threads: [link] });
+      }),
+    );
+    const { turns } = yield* owner["threads.turns"]({ threadId: other.id, before: 1000 });
+    expect(
+      turns
+        .at(-1)
+        ?.items.map(({ content }) => content)
+        .filter(({ _tag }) => _tag === "User"),
+    ).toMatchObject([{ text: "High tide", from: "outside", access: name }, { text: "Plan the crossing" }]);
+  }),
+);
+
 it.live("writes to a thread under its name, and waits for the answer", () =>
   Effect.gen(function* () {
     const { bearer, name } = yield* within(harbour.id);

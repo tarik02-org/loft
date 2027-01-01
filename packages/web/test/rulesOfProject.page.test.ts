@@ -24,7 +24,7 @@ const byHand: Policy = {
 
 let policies: ReadonlyArray<Policy> = [];
 const app = await openApp(["Tides"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("requests.byHand", () => []);
   server.answer("policies.list", () => policies);
   server.answer("policies.create", ({ newId: _newId, ...wanted }) => {
@@ -59,7 +59,11 @@ const own = () => policies.filter(({ id }) => id !== everywhere.id);
 
 beforeEach(() => {
   policies = [everywhere];
-  window.history.pushState(null, "", `/projects/${encodeURIComponent(PROJECT)}/about?view=settings`);
+  window.history.pushState(
+    null,
+    "",
+    `/projects/${encodeURIComponent(PROJECT)}?projectSettings=${encodeURIComponent(PROJECT)}&row=part:rules`,
+  );
   app.server.tell("changes.watch", [["policies"]]);
 });
 

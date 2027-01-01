@@ -1,9 +1,11 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { oncePerMoment } from "@loft/database/Moment";
 import { rejectable } from "@loft/database/statements";
 import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { PluginId } from "@loft/domain/Plugin";
 import * as Skill from "@loft/domain/Skill";
+import { SKILLS } from "@loft/domain/Updatable";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,6 +13,8 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import type * as Digest from "effect/crypto/Digest";
 
+import { Catalog } from "../catalog/Catalog.ts";
+import { AllUpdates } from "../updates/AllUpdates.ts";
 import { Instances } from "../equipment/Instances.ts";
 import { InstanceNamesLive } from "../catalog/InstanceNamesLive.ts";
 import { GitRemotesLive } from "../git/GitRemotesLive.ts";
@@ -30,7 +34,7 @@ import { fileOf, makeSkillOffers } from "./skillOffers.ts";
 import { Skills } from "./Skills.ts";
 import { SkillStore } from "./SkillStore.ts";
 import { SkillStoreLive } from "./SkillStoreLive.ts";
-import { makeSkillUpdates } from "./skillUpdates.ts";
+import { makeSkillUpdates, skillUpdates } from "./skillUpdates.ts";
 
 const MAX_FOUND = 200;
 const CHECKED_EVERY = Duration.days(1);
@@ -38,9 +42,9 @@ const CHECKED_EVERY = Duration.days(1);
 const encoder = new TextEncoder();
 
 const missing = (name: string) => new NotFound({ entity: "Skill", id: name });
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 const unavailable = (error: SkillSourceError) =>
-  Effect.fail(new Rejected({ reason: "Unavailable", detail: explain(error) }));
+  Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: explain(error) }));
 
 /** One that is only instructions. */
 const written = (input: Skill.WriteSkill) =>
@@ -86,15 +90,19 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
     name: Skill.SkillName,
     source: Skill.SkillSource,
     found: Folders.Found,
+    scope: EntityScope,
     newId?: string,
   ) {
     if ((yield* store.get(name)) !== undefined) {
       return yield* new Rejected({
-        reason: "NameTaken",
+        reason: { _tag: "NameTaken" },
         detail: `A skill called ${name} already exists. Choose another name.`,
       });
     }
-    return yield* store.add(name, source, found, newId);
+    yield* store.add(name, source, found, newId);
+    if (scope.projectId !== undefined || scope.zones !== undefined) {
+      yield* Effect.catchTag(store.setScope(name, scope), "NotFound", (error) => Effect.fail(invalid(error.message)));
+    }
   });
 
   /** Has the version that a person looked at in use, under the name that the skill was given. */
@@ -116,6 +124,8 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
   return Skills.of({
     list,
     credentialUsers: orDieAway(asked(store.credentialUsers)),
+
+    setScope: Effect.fn("Skills.setScope")(store.setScope, rejectable, atomically, orDieAway),
 
     files: Effect.fn("Skills.files")(function* (name) {
       yield* there(name);
@@ -180,7 +190,7 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
         const found = yield* written(input);
         return found.problems.length > 0
           ? yield* invalid(found.problems.join(". "))
-          : yield* add(input.name, { _tag: "Own" }, found, newId);
+          : yield* add(input.name, { _tag: "Own" }, found, input, newId);
       },
       rejectable,
       atomically,
@@ -226,6 +236,28 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
       );
     }, orDieAway),
 
+    checkAll: orDieAway(checkPlacesOf(() => true)),
+
+    takeNewer: Effect.fn("Skills.takeNewer")(
+      function* (before) {
+        const skill = yield* store.locked(before.name);
+        if (
+          skill === undefined ||
+          !Skill.isSameSource(skill.source, before.source) ||
+          skill.current.digest !== before.current.digest ||
+          skill.newer === null ||
+          skill.newer.digest !== before.newer?.digest ||
+          skill.newer.notes.length > 0 ||
+          skill.problem !== null
+        ) {
+          return yield* invalid("The skill changed. Check again.");
+        }
+        yield* store.take(skill.name);
+      },
+      atomically,
+      orDieAway,
+    ),
+
     checkDue: Effect.gen(function* () {
       const due = (yield* Clock.currentTimeMillis) - Duration.toMillis(CHECKED_EVERY);
       yield* checkPlacesOf(({ checkedAt }) => checkedAt === null || checkedAt < due);
@@ -241,11 +273,20 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
 /** With a look for newer versions of what is due, at the start and then every hour. */
 export const SkillsLive = Layer.effect(
   Skills,
-  Effect.tap(orDieAway(makeSkills()), ({ checkDue }) =>
-    checkDue.pipe(
+  Effect.gen(function* () {
+    const own = yield* orDieAway(makeSkills());
+    const catalog = yield* Catalog;
+    yield* (yield* AllUpdates).add(skillUpdates(own, catalog));
+    yield* Effect.gen(function* () {
+      if ((yield* catalog.settings).updates?.kinds?.[SKILLS] !== "off") {
+        yield* own.checkDue;
+      }
+    }).pipe(
+      // BOUNDARY: A failed background check is logged and must not stop later checks for skill updates.
       Effect.catchCause((cause) => Effect.logError("Newer versions of skills were not looked for", cause)),
       Effect.repeat(Schedule.spaced(Duration.hours(1))),
       Effect.forkScoped,
-    ),
-  ),
+    );
+    return own;
+  }),
 ).pipe(Layer.provide(Layer.mergeAll(SkillStoreLive, CalledSkillStoreLive, GitRemotesLive, InstanceNamesLive)));

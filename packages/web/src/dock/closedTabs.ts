@@ -3,7 +3,7 @@ import { FileAddress } from "@loft/domain/FilePlace";
 import { TabAddress } from "@loft/plugin/client/Tab";
 import type { ViewStore } from "@loft/plugin/client/view";
 import { coderOf, decodeView } from "@loft/plugin/host/viewValues";
-import { ContextTab, DraftTab, TerminalTab, ThreadTab } from "@loft/client/tabs/tabParams";
+import { ContextTab, DraftTab, TerminalTab, ThreadTab, TurnDiffTab } from "@loft/client/tabs/tabParams";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -23,6 +23,7 @@ export const ClosedTab = Schema.Union([
   Schema.Struct({ ...WHERE, component: Schema.Literal("terminal"), params: TerminalTab }),
   Schema.Struct({ ...WHERE, component: Schema.Literal("file"), params: FileAddress }),
   Schema.Struct({ ...WHERE, component: Schema.Literal("files"), params: Schema.Struct({}) }),
+  Schema.Struct({ ...WHERE, component: Schema.Literal("turnDiff"), params: TurnDiffTab }),
   Schema.Struct({ ...WHERE, component: Schema.Literal("context"), params: ContextTab }),
   Schema.Struct({ ...WHERE, component: Schema.Literal("plugin"), params: TabAddress }),
 ]);

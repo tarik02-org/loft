@@ -1,6 +1,6 @@
 // @module-tag database
 import * as Layer from "effect/Layer";
-import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import { DatabaseTest, oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -121,11 +121,25 @@ it.live("starts again after a conflict whose words are left out, and says none o
 
 it.live("tells an outage from what would fail again", () =>
   Effect.gen(function* () {
+    const parse = yield* oversizedRowError;
     for (const how of ["alone", "together", "nested"] as const) {
       expect([how, yield* refusedStore(1, outage, how)]).toEqual([how, ["away", 1]]);
       expect([how, yield* refusedStore(1, syntax, how)]).toEqual([how, ["defect", 1]]);
+      expect([how, yield* refusedStore(1, parse, how)]).toEqual([how, ["defect", 1]]);
     }
   }),
+);
+
+it.live("reads a row larger than 16 MiB from PostgreSQL", () =>
+  Effect.provideContext(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const size = 27_042_680;
+      const [row] = yield* sql`SELECT repeat('x', ${size}) AS body`.pipe(rows(Schema.Struct({ body: Schema.String })));
+      expect(row?.body.length).toBe(size);
+    }),
+    database,
+  ),
 );
 
 /** What works in the background with a service whose store is away the first time. */

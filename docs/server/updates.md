@@ -1,22 +1,34 @@
 # Updates
 
-**Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
+**Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, imported skills, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
 
 - **What's new** opens the release notes where the update comes with them. Use **View release** to open the release page when there is one.
 - **An update waits** until no agent would lose something by it, and the row says so. **Update now** doesn't wait.
-- **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. Loft comes last.
-- **A harness** such as Claude Code comes in the version that Loft was tested with. A newer one of its maker is offered with that remark, never installs by itself, and isn't part of **Update all**. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.
+- **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. It also skips manual-only items, skills and untested harnesses. Loft comes last.
+- **A harness** such as Claude Code comes in the version that Loft was tested with. Only choose **Install automatically** if you want to take versions that haven't been tested with Loft. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.
 - **For each kind** you choose what happens: **Off**, **Notify me** (the default) or **Install automatically**. A dot at Settings tells you about the kinds on **Notify me**. A plugin can also have a setting of its own, in its menu.
 
 If Loft can't update a program from there, the row has the command to run.
+
+## Wait before automatic updates
+
+Loft waits **3 days** from publication by default. Change **Minimum release age** in **Settings → Updates**, or enter **0** for no wait. **Update now** skips this wait for one version. If agents are still working, you can let them finish.
+
+- **Add exception** for one harness, plugin, imported skill or Loft. Choose **Manual only** to keep its version, **No wait** or **Custom wait**. Changing the wait doesn't turn automatic updates on. Open an exception and choose **Use default** to remove it.
+- Loft checks the age of the **newest** release. If a channel such as Nightly publishes more often than the wait, it may never catch up. Choose **No wait** for Loft to follow it closely.
+- Updates marked as security fixes skip the wait but not **Manual only**. Releases without a date also skip the wait. Git and MCP skills have no publication date: only turn on automatic updates for skills if you trust their sources. A skill with warnings still needs your review.
 
 ## While there are only nightlies
 
 The **Nightly** channel follows the newest published nightly in [Releases](https://github.com/tarik02-org/loft/releases). It needs no GitHub token. If your installation still looks for the single tag `nightly`, [update by hand](#update-by-hand) once with a new image or [single file](install.md#run-the-single-file).
 
-A nightly converts the database when it starts, as a release will. If that fails, the database stays as it was, and Loft goes back to the version before.
+You can go straight to the newest nightly, even after missing several. [Back up](backup.md) first, including the key that opens your files and credentials. If the startup transaction fails, its changes roll back. Restarting an older version does **not** undo a conversion that already committed.
 
 Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.
+
+## When there are stable releases
+
+Within a minor version, you can skip patches. To change minor versions, install the **last patch of the previous minor** first. For example, if 0.2.7 is the last 0.2 release, go from 0.2.0 to 0.2.7 before installing 0.3. Don't skip a minor. The same applies when restoring a stable backup: start from the version that made the backup. This policy doesn't restrict nightly updates.
 
 ## Let Loft update itself
 
@@ -28,6 +40,21 @@ Loft looks for a newer version every five minutes, and at once when you press **
 - **It needs** about 200 MB in the data folder, and twice the memory until the old server has finished, half an hour at most.
 
 The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it.
+
+## Restart the server
+
+In **Settings → Updates**, choose **Restart server** and confirm. Loft starts the same version again without a download. Agents can finish their current step and threads reconnect as they do after an update. With the built-in database, Loft is away for a few seconds.
+
+If Kubernetes, Docker (`--restart always`) or systemd (`Restart=always`) starts Loft again when it exits, you can set `LOFT_HARD_RESTART=true` on the launcher. Then you have two choices:
+
+- **Restart** (soft restart) does the same as **Restart server**.
+- **Hard restart** stops all of Loft's server processes, even one still finishing work after an update. The launcher gives them ten seconds, forces any that remain to stop and exits with code 1. This can interrupt an agent mid-step. Loft stays offline until your service manager starts it again.
+
+If a button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
+
+## Loft on your own computer
+
+[Loft on your own computer](install.md#on-your-own-computer) updates itself in the same way. If the desktop app brings a newer version than the one that runs, it hands that over as it starts, and the version before comes back if the new one fails. An older app never replaces a newer Loft.
 
 ## Update by hand
 

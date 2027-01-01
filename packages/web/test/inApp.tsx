@@ -15,7 +15,15 @@ const runtime = makeRuntime(Layer.empty);
 const nothing = () => Effect.void;
 /** They lead nowhere, and tell nobody. */
 export const NOWHERE = {
-  goTo: { thread: nothing, newThread: nothing, reference: nothing, project: nothing, settings: nothing, page: nothing },
+  goTo: {
+    thread: nothing,
+    newThread: nothing,
+    sendToThread: nothing,
+    reference: nothing,
+    project: nothing,
+    settings: nothing,
+    page: nothing,
+  },
   message: { quote: nothing, mention: nothing, attach: nothing },
   tabs: {
     open: nothing,

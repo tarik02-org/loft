@@ -15,7 +15,7 @@ const SILENT: ShellTaken = { _tag: "NotTaken", why: "The app isn't responding" }
 class NotTaken extends Schema.TaggedError<NotTaken>()("NotTaken", { message: Schema.String }) {}
 
 const takeBack = (path: string, mayEnd: boolean) =>
-  Effect.promise(() => host.computer?.takeBack?.(path, mayEnd).catch(() => SILENT) ?? Promise.resolve(SILENT)).pipe(
+  Effect.promise(() => host.computer?.takeBack(path, mayEnd).catch(() => SILENT) ?? Promise.resolve(SILENT)).pipe(
     Effect.tap((taken) => (taken._tag === "NotTaken" ? new NotTaken({ message: taken.why }) : Effect.void)),
   );
 

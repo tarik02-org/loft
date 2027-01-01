@@ -1,22 +1,25 @@
+import type { CallId } from "@loft/domain/CallId";
 import { showHidden } from "@loft/domain/hiddenText";
+import { inWords } from "@loft/domain/providerWords";
 import { ownCall } from "@loft/domain/OwnTool";
 import { isSentOut } from "@loft/domain/replies";
 import { looseFiles } from "@loft/domain/Citation";
-import { byUrgency, isLeave } from "@loft/domain/Request";
+import { byUrgency, isByApprover, isLeave } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { endedOf } from "@loft/utils/unfinishedMarkdown";
 
-import { inWords } from "@loft/domain/providerWords";
 import type { Entry, Message, Shown, Woken } from "#/timeline/entry.ts";
 import { changedFiles } from "#/timeline/changedFiles.ts";
-import { deedOf, opensByItself, showsAll, sightOf, standsAlone } from "#/timeline/inSight.ts";
-import type { Deed } from "#/timeline/inSight.ts";
+import { endsTurn } from "#/timeline/folds.ts";
+import { deedOf, opensByItself, sightOf } from "#/timeline/inSight.ts";
+import type { Sight } from "#/timeline/inSight.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Expanded, Row, RowOf, TimelineInput, Work, WorkUnder } from "#/timeline/row.ts";
+import { tookOf } from "#/timeline/rowWords.ts";
 import { groupSummary, sameKind } from "#/timeline/toolLabels.ts";
 import * as RowId from "#/timeline/rowId.ts";
 
@@ -45,6 +48,75 @@ export function eachReasonOnce(
   return rows.some(isLeftOut) ? rows.filter((row, index) => !isLeftOut(row, index)) : rows;
 }
 
+const endedOutcomeOf = (
+  row: Row,
+): { readonly callId: CallId; readonly state: "done" | "failed" | "stopped" } | undefined => {
+  if (row.kind !== "note" || row.item.content._tag !== "Outcome") {
+    return undefined;
+  }
+  const { callId, state, byPerson, byAccess } = row.item.content;
+  if (byPerson !== undefined || byAccess !== undefined) {
+    return undefined;
+  }
+  return state === "done" || state === "failed" || state === "stopped" ? { callId, state } : undefined;
+};
+
+const trailingCallOf = (row: Row): Work | undefined => {
+  const work = row.kind === "work" ? row.work : row.kind === "work-group" ? row.works.at(-1) : undefined;
+  if (work?.content._tag !== "Call") {
+    return undefined;
+  }
+  return work.answered?.some(({ answer }) => isByApprover(answer)) === true ? undefined : work;
+};
+
+/**
+ * Without outcome notes that stand right after the row of their own call with nothing shown in between: that row
+ * already displays the title and final status.
+ */
+export function withoutAdjacentOutcomes(rows: ReadonlyArray<Row>): ReadonlyArray<Row> {
+  const dropped = new Set<number>();
+  let lastCall: Work | undefined;
+  let hasBelow = false;
+
+  for (const [index, row] of rows.entries()) {
+    if (row.kind === "turn-fold" || row.kind === "working") {
+      if (hasBelow) {
+        hasBelow = false;
+        lastCall = undefined;
+      }
+      if (row.place === "below") {
+        hasBelow = true;
+      } else if (row.place === "above") {
+        lastCall = undefined;
+      }
+      continue;
+    }
+
+    if (hasBelow && endsTurn(row)) {
+      hasBelow = false;
+      lastCall = undefined;
+    }
+
+    const ended = endedOutcomeOf(row);
+    if (
+      ended !== undefined &&
+      lastCall !== undefined &&
+      lastCall.content._tag === "Call" &&
+      lastCall.content.call.callId === ended.callId &&
+      lastCall.status === ended.state
+    ) {
+      dropped.add(index);
+      lastCall = undefined;
+      continue;
+    }
+
+    lastCall = trailingCallOf(row);
+  }
+
+  return dropped.size === 0 ? rows : rows.filter((_, index) => !dropped.has(index));
+}
+
+const THINKING = { kind: "thinking", label: "Thinking", icon: "brain" } as const;
 const SUMMING_UP = { kind: "thinking", label: "Compacting the thread", icon: "bot" } as const;
 const STARTING = { kind: "thinking", label: "Starting the agent", icon: "bot" } as const;
 
@@ -98,6 +170,17 @@ export function withPending(rows: ReadonlyArray<Row>, pending: Pending): Readonl
   const { turns, sent, handover, live } = pending;
   const isLater = handover?.since === undefined && turns.at(-1)?.state === "running";
   const [above, below] = handover === undefined ? [[], []] : isLater ? [[], [handover]] : [[handover], []];
+
+  if (pending.running && live.retry !== undefined) {
+    const now = rows.findLast(goesOnNow);
+    const retry: Row =
+      now === undefined
+        ? { ...THINKING, id: RowId.ACTIVITY, retry: live.retry, expanded: false, holds: [] }
+        : { ...now, retry: live.retry };
+    const waiting = now === undefined ? [...rows, retry] : rows.map((row) => (row === now ? retry : row));
+    return [...waiting, ...above, ...sent, ...below];
+  }
+
   const comes = [...above, ...sent];
   return comes.length === 0 &&
     below.length === 0 &&
@@ -148,42 +231,6 @@ const requestText = ({ cause, headers, body, isCut }: Thread.OutsideRequest) =>
 /** The request that an automation sent a message for, as a row shows it. */
 export const requestIn = (content: Thread.ItemContent): string | undefined =>
   content._tag === "User" && content.request !== undefined ? requestText(content.request) : undefined;
-
-const waits = (entry: Entry) => entry._tag === "Request" && entry.request.answer === null;
-const isActive = (entry: Entry) =>
-  entry._tag === "Subagent" && (entry.subagent.state === "running" || entry.subagent.state === "waiting");
-/** Whether the agent still has to hear what it comes to: a call that it went on without, or a subagent. */
-const isBeside = (entry: Entry) =>
-  isActive(entry) ||
-  (entry._tag === "Work" &&
-    entry.work.content._tag === "Call" &&
-    (entry.work.content.goesOn === true || entry.work.content.isUnheard === true));
-/** What stays in sight when the turn is folded, besides its answer. */
-function neverFolds(entry: Entry): boolean {
-  switch (entry._tag) {
-    case "Message":
-      // Somebody in a service has it, so it is more than a word on the way to the answer.
-      return isSentOut(entry.text);
-    case "Work":
-      return isBeside(entry);
-    case "Subagent":
-      return isActive(entry) || entry.subagent.state === "failed" || entry.subagent.state === "blocked";
-    case "Report":
-      return entry.report.state !== "done";
-    case "Note":
-      return entry.folds !== true;
-    case "Error":
-    case "Steer":
-    case "Woken":
-    case "Plugin":
-    case "Files":
-    case "Cards":
-      return true;
-    // Leave is of the call, and folds with that.
-    case "Request":
-      return entry.request.answer === null || !isLeave(entry.request.ask);
-  }
-}
 
 const userRow = (
   { id, at, name, item, steer }: Pick<RowOf<"user">, "id" | "at" | "item" | "steer"> & { readonly name: string },
@@ -265,59 +312,175 @@ const wokenRow = ({ id, at, happening, item, index }: Woken, expanded: Expanded)
 });
 
 type View = Pick<TimelineInput, "expanded" | "look"> & {
-  /** Whether it is of a turn that goes on. */
-  readonly isNow?: boolean;
+  readonly now?: ThreadLook["now"];
 };
-/** What a person can choose of; nothing for what is always in sight. */
-function deedIn(entry: Entry): Deed | undefined {
+
+type Step = { readonly work: Work; readonly sight: Sight; readonly off: boolean };
+
+type WorkEntry = Extract<Entry, { readonly _tag: "Work" }>;
+
+type Part = {
+  readonly id: string;
+  readonly pinned: boolean;
+  readonly beside?: boolean;
+  readonly isWork?: boolean;
+  readonly sight?: Sight;
+} & (
+  | { readonly entry: WorkEntry; readonly step: Step }
+  | { readonly entry: Exclude<Entry, WorkEntry>; readonly step?: never }
+);
+
+function classify(entry: Entry, { view }: ThreadLook): Part {
   switch (entry._tag) {
-    case "Work":
-      return deedOf(entry.work);
-    case "Subagent":
-      return "subagent";
+    case "Work": {
+      const { work } = entry;
+      const { content } = work;
+      const isWork = content._tag === "Call";
+      const beside = isWork && (content.goesOn === true || content.isUnheard === true);
+      const sight = sightOf(view, deedOf(work));
+      const step = { work, sight, off: sight.isOff && !beside };
+      return { entry, id: work.id, pinned: beside, beside, isWork, sight, step };
+    }
+    case "Subagent": {
+      const { id, state } = entry.subagent;
+      const beside = state === "running" || state === "waiting";
+      const pinned = beside || state === "failed" || state === "blocked";
+      return { entry, id, pinned, beside, isWork: true, sight: sightOf(view, "subagent") };
+    }
     case "Message":
-      return "words";
-    case "Steer":
+      return { entry, id: entry.id, pinned: isSentOut(entry.text), sight: sightOf(view, "words") };
+    case "Request":
+      return { entry, id: entry.request.id, pinned: entry.request.answer === null || !isLeave(entry.request.ask) };
     case "Woken":
+      return { entry, id: entry.woken.id, pinned: true };
+    case "Report":
+      return { entry, id: entry.id, pinned: entry.report.state !== "done" };
+    case "Note":
+      return { entry, id: entry.id, pinned: entry.folds !== true };
+    case "Error":
+    case "Steer":
+    case "Plugin":
     case "Files":
     case "Cards":
-    case "Request":
-    case "Report":
-    case "Note":
-    case "Plugin":
-    case "Error":
-      return undefined;
+      return { entry, id: entry.id, pinned: true };
   }
 }
-/** What is behind the line of its turn also while the rest is not, as the person does not want to see any. */
-function offIn(entries: ReadonlyArray<Entry>, { view }: ThreadLook, answers: ReadonlyArray<ReadonlyArray<Message>>) {
-  if (showsAll(view)) {
-    return new Set<Entry>();
-  }
-  const said = new Set<Entry>([...answers.flat(), ...(isWork(entries.at(-1)) ? [] : lastSaid(entries))]);
-  return new Set(
-    entries.filter((entry) => {
-      const deed = deedIn(entry);
-      return deed !== undefined && sightOf(view, deed).isOff && !said.has(entry) && !neverFolds(entry);
-    }),
-  );
-}
-const isKeptIn = (entry: Entry, { view }: ThreadLook): boolean => {
-  const deed = deedIn(entry);
-  return deed !== undefined && sightOf(view, deed).isKept;
-};
-const holdsOf = (hidden: ReadonlySet<Entry>) => [...hidden].map(idOf);
 
-interface Hiding {
-  /** What a folded turn does not show. */
-  readonly folded: ReadonlySet<Entry>;
-  /** What an open one does not show either. */
-  readonly off: ReadonlySet<Entry>;
-  /** Whether it is open until somebody folds it. */
-  readonly isOpenAtFirst: boolean;
+const asksAnew = (entry: Entry) =>
+  entry._tag === "Steer" ||
+  entry._tag === "Report" ||
+  entry._tag === "Woken" ||
+  (entry._tag === "Note" && entry.item.content._tag === "Outcome");
+
+type Answer = Pick<RowOf<"assistant">, "final" | "isWithin" | "spent" | "answer">;
+const NO_ANSWER: Answer = { final: false, isWithin: false, spent: undefined, answer: [] };
+
+/** Before a new question, or a call after a person's question, the latest words are an answer. */
+function answersWithin(parts: ReadonlyArray<Part>) {
+  const answers = new Map<Message, Answer>();
+  const said = new Set<Entry>();
+  let last: Message[] = [];
+  let lastWord = -1;
+  let rested = 0;
+  let asked = false;
+  let pending = 0;
+
+  const take = (messages: ReadonlyArray<Message>, isWithin = true, spent?: Shown["spent"]) => {
+    const tail = messages.at(-1);
+    if (tail !== undefined) {
+      const answer = messages.map(({ text, item }) => ({ text, item }));
+      answers.set(tail, { answer, final: true, isWithin, spent });
+      for (const message of messages) {
+        said.add(message);
+      }
+    }
+  };
+
+  for (const [index, { entry, isWork }] of parts.entries()) {
+    if (entry._tag === "Message") {
+      if (!entry.goesOn || lastWord !== index - 1) {
+        last = [];
+        pending = 0;
+      }
+      last.push(entry);
+      lastWord = index;
+    }
+
+    const rests = entry._tag === "Message" && entry.isRest === true;
+    if (!isWork && !rests && !asksAnew(entry)) {
+      continue;
+    }
+
+    if (pending < last.length && (!isWork || asked)) {
+      take(last.slice(pending));
+      if (!isWork) {
+        rested = rests ? index + 1 : index;
+      }
+      asked = false;
+    }
+    if (!isWork) {
+      asked =
+        entry._tag === "Steer" && entry.message.content._tag === "User" && entry.message.content.from === undefined;
+    }
+    pending = last.length;
+  }
+
+  return { answers, said, last, lastWord, rested, take };
 }
-/** How far a turn is open, and what of it is not there then. */
-function foldFor(turn: number, { expanded }: View, { folded, off, isOpenAtFirst }: Hiding) {
+
+/** A turn in progress keeps folded only what was folded when the agent rested. */
+function foldedIn(parts: ReadonlyArray<Part>, end: number, endedAfter: number, said: ReadonlySet<Entry>) {
+  const ended = new Set<string>();
+  for (const { entry } of parts.slice(endedAfter)) {
+    if (entry._tag === "Note" && entry.item.content._tag === "Outcome" && entry.item.content.state !== "silent") {
+      ended.add(entry.item.content.callId);
+    }
+  }
+
+  const hidden = new Set<Part>();
+  const thoughts: Part[] = [];
+  let steered = false;
+  let kept = false;
+  let run = 0;
+
+  for (const [index, part] of parts.entries()) {
+    if (index >= end) {
+      break;
+    }
+    const { entry, pinned, sight, isWork, step } = part;
+    steered ||= entry._tag === "Steer";
+    const stays = (step !== undefined && ended.has(part.id)) || (steered && (step !== undefined || isWork));
+    if (!pinned && !sight?.isKept && !said.has(entry) && !stays) {
+      hidden.add(part);
+    } else if (!step) {
+      run = thoughts.length;
+      kept = false;
+    } else if (isWork || sight?.isKept) {
+      thoughts.length = run;
+      kept = true;
+    } else if (!kept) {
+      thoughts.push(part);
+    }
+  }
+
+  // Orphaned thoughts come after the rest in the list of held IDs.
+  for (const thought of thoughts) {
+    hidden.add(thought);
+  }
+  return hidden;
+}
+
+const idOf = (part: Part) => part.id;
+const holdsOf = (hidden: ReadonlySet<Part>) => [...hidden].map(idOf);
+
+/** There can be three views: folded, open but for what was turned off, and whole. */
+function foldFor(
+  turn: number,
+  expanded: Expanded,
+  folded: ReadonlySet<Part>,
+  off: ReadonlySet<Part>,
+  isOpenAtFirst: boolean,
+) {
   const [opens, byHand, whole] = [RowId.fold(turn), RowId.foldedByHand(turn), RowId.whole(turn)];
   const all = new Set([...folded, ...off]);
   const isWhole = expanded.has(whole);
@@ -340,459 +503,267 @@ function foldFor(turn: number, { expanded }: View, { folded, off, isOpenAtFirst 
     hidden: !isOpen ? all : isWhole ? NOTHING_HIDDEN : off,
   };
 }
-const NOTHING_HIDDEN: ReadonlySet<Entry> = new Set();
 
-/**
- * With the work of a turn in the row under its last answer in place of the line, if that is to be hidden. What has no
- * answer keeps the line, or nobody could unfold it.
- */
-function withWorkUnder(rows: ReadonlyArray<Row>, work: WorkUnder): ReadonlyArray<Row> {
-  const at = rows.findLastIndex((row) => row.kind === "assistant" && row.final);
-  return at === -1
-    ? rows.map((row) => (row.kind === "turn-fold" ? Object.assign({}, row, { place: "above" as const }) : row))
-    : rows.map((row, index) => (index === at ? Object.assign({}, row, { work }) : row));
+const NOTHING_HIDDEN: ReadonlySet<Part> = new Set();
+
+/** The activity line has the trailing work, plus a call the agent still waits for across a message from somebody else. */
+function activity(parts: ReadonlyArray<Part>, lastWord: number) {
+  const start = parts.findLastIndex(({ step }) => !step) + 1;
+  const tail = parts.slice(start).flatMap(({ step }) => step ?? []);
+  const waits = parts.some(({ entry }) => entry._tag === "Request" && entry.request.answer === null);
+  const running = tail.findLast(({ work }) => work.status === "running");
+  const before =
+    waits || running
+      ? undefined
+      : parts.findLast(({ step, beside }, index) => index > lastWord && step?.work.status === "running" && !beside);
+  const all = before?.step ? [before.step, ...tail] : tail;
+  return { start, before, all, running: running ?? before?.step, waits };
 }
-const stepsIn = (entries: ReadonlyArray<Entry>, holds: ReadonlyArray<string>): number => {
-  const held = new Set(holds);
-  return entries.filter((entry) => isWork(entry) && held.has(idOf(entry))).length;
-};
 
 /** `goesOn` is for a part of a turn that has not its end. */
-export function turnRows(turn: Shown, isLatest: boolean, view: View, goesOn = false): ReadonlyArray<Row | QuietTurn> {
-  const { expanded } = view;
+export function turnRows(turn: Shown, isLatest: boolean, given: View, goesOn = false): ReadonlyArray<Row | QuietTurn> {
+  const { expanded, look } = given;
   const rows = [...promptRows(turn.prompt, false, expanded), ...turn.woken.map((woken) => wokenRow(woken, expanded))];
+  const parts = turn.entries.map((entry) => classify(entry, look));
+
   if (isLatest && turn.isWorking) {
-    return [...rows, ...workingRows(turn, view)];
+    const step = parts.findLast((part) => part.sight)?.id;
+    return [...rows, ...bodyRows(turn, parts, { expanded, look, now: { turn: turn.first, step } }, "working")];
   }
   if (goesOn) {
-    // The line over all of it, which folds it, is where its end is.
-    const { answers } = answersWithin(turn.entries);
-    const off = expanded.has(RowId.whole(turn.first)) ? NOTHING_HIDDEN : offIn(turn.entries, view.look, answers);
+    return [...rows, ...bodyRows(turn, parts, given, "partial")];
+  }
+
+  const stopped = isLatest && turn.isStopped;
+  const quiet = quietRows(turn, parts, given);
+  return [...rows, ...(quiet ?? bodyRows(turn, parts, given, stopped ? "stopped" : "finished"))];
+}
+
+function changedRow(turn: Shown, hasFiles: boolean): RowOf<"changed"> | undefined {
+  if (!hasFiles) {
+    return undefined;
+  }
+  const changes = changedFiles(turn.entries, turn.files, turn.compared);
+  const files = [...changes.saved, ...changes.edited.map(({ file }) => file)];
+  return files.length === 0 ? undefined : { kind: "changed", id: RowId.changed(turn.first), first: turn.first, files };
+}
+
+function bodyRows(
+  turn: Shown,
+  parts: ReadonlyArray<Part>,
+  given: View,
+  mode: "working" | "partial" | "stopped" | "finished",
+): ReadonlyArray<Row> {
+  const { expanded, look } = given;
+  const { line: place, hasPrice, hasFiles, folds } = look.view;
+  const { answers, said, last, lastWord, rested, take } = answersWithin(parts);
+  const recent = new Set<Entry>(parts.at(-1)?.isWork ? [] : last);
+
+  // A stopped turn stays open until the next one, unless the person turned something off.
+  const canHide = ({ entry, pinned, sight }: Part) => !pinned && sight?.isOff && !recent.has(entry);
+  if (mode === "stopped" && !parts.some(canHide)) {
+    const changed = changedRow(turn, hasFiles);
     return [
-      ...rows,
-      ...rowsOf(
-        turn.entries.filter((entry) => !off.has(entry)),
-        view,
-        { within: answers },
-      ),
+      ...rowsOf(parts, given, answers),
+      ...(changed === undefined ? [] : [changed]),
+      { kind: "interrupted", id: RowId.stopped(turn.first) },
     ];
   }
-  const isOpen = isLatest && turn.isStopped;
-  // A stopped turn stays open until the next one, but for what nobody wants to see.
-  return isOpen && offIn(turn.entries, view.look, []).size === 0
-    ? [
-        ...rows,
-        ...rowsOf(turn.entries, view, { within: answersWithin(turn.entries).answers }),
-        { kind: "interrupted", id: RowId.stopped(turn.first) },
-      ]
-    : [...rows, ...(quietRows(turn, view) ?? finishedRows(turn, view, isOpen))];
-}
 
-function workingRows(turn: Shown, given: View): ReadonlyArray<Row> {
-  const view = { ...given, isNow: true };
-  const { expanded, look } = view;
-  const last = turn.entries.at(-1);
-  // The work at the end shows as one line that says what goes on now.
-  const tail = turn.entries.length - turn.entries.findLastIndex((entry) => entry._tag !== "Work") - 1;
-  const tailed = turn.entries
-    .slice(turn.entries.length - tail)
-    .flatMap((entry) => (entry._tag === "Work" ? [entry.work] : []));
-  // What the agent waits for is at the end also where something came after it, such as a message of a person. An agent
-  // that has said something since does not wait any more.
-  const before =
-    tailed.some((work) => work.status === "running") || turn.entries.some(waits)
-      ? undefined
-      : turn.entries
-          .slice(turn.entries.findLastIndex((entry) => entry._tag === "Message") + 1)
-          .findLast((entry) => entry._tag === "Work" && entry.work.status === "running" && !isBeside(entry));
-  const all = before?._tag === "Work" ? [before.work, ...tailed] : tailed;
-  const running = all.findLast((work) => work.status === "running");
-  // What was folded as it rested stays so. What it did since is in sight until the end.
-  const { answers, rested } = answersWithin(turn.entries);
-  const off = offIn(turn.entries, look, answers);
-  const offWorks = new Set([...off].flatMap((entry) => (entry._tag === "Work" ? [entry.work] : [])));
-  const fold = foldFor(turn.first, view, {
-    folded: hiddenIn(turn.entries.slice(0, rested), answers, endedIn(turn.entries.slice(rested)), look),
-    off: new Set([...off].filter((entry) => entry._tag !== "Work" || entry.work !== running)),
-    isOpenAtFirst: !look.view.folds,
-  });
-  const { hidden } = fold;
-  const isBehind = (work: Work) => !fold.isWhole && offWorks.has(work);
-  // Of a thought that nobody wants to see only that there is one is said. All else that goes on now is seen.
-  const isSecret = running?.content._tag === "Thought" && isBehind(running);
-  const shown = all.filter((work) => !isBehind(work) || (work === running && !isSecret));
-  // Where each has a line of its own, only what goes on now is in the one that says so.
-  const isEach = !look.view.isTogether;
-  // One that stands alone is a line by itself, and what is before it is over.
-  const cut = isEach ? 0 : shown.findLastIndex((work) => work !== running && standsAlone(look.view, work, true)) + 1;
-  const works = isEach ? shown.filter((work) => work === running) : shown.slice(cut);
-  // One that goes on beside others has its line already, and keeps it as they end: else that would go, and come again
-  // with the next one.
-  const hasLine = running !== undefined && running !== tailed.at(-1) && tailed.includes(running);
-  const done = shown.filter((work) => work !== running || hasLine);
-  const said = turn.entries.slice(0, turn.entries.length - tail).filter((entry) => entry !== before);
-  const begun: ReadonlyArray<Row> = [
-    {
-      kind: "working",
-      id: RowId.working(turn.first),
-      since: turn.at,
-      groupId: RowId.fold(turn.first),
-      ...fold.header,
-      place: look.view.line,
-    },
-    ...rowsOf(
-      said.filter((entry) => !hidden.has(entry)),
-      view,
-      { within: answers },
-    ),
-  ];
-  const rows: Row[] = [
-    ...(look.view.line === "hidden" && fold.header.holds.length > 0
-      ? withWorkUnder(begun, {
-          id: RowId.fold(turn.first),
-          toggles: fold.header.toggles,
-          expanded: fold.header.expanded,
-          rest: fold.header.rest,
-          took: undefined,
-          steps: stepsIn(turn.entries, fold.header.holds),
-          activeAgents: 0,
-          askedBy: undefined,
-        })
-      : begun),
-  ];
-  rows.push(...workRows(isEach ? done : shown.slice(0, cut), view));
-  const groupId = RowId.group(works[0]?.id ?? "");
-  const open = expanded.has(groupId);
-  const together = works.map(({ id }) => id);
-  const now =
-    isSecret && works.length > 0
-      ? { ...running, content: { _tag: "Thought", text: "" } as const }
-      : (works.findLast((work) => work.status === "running") ?? works.at(-1));
-  // Where each has a line of its own, one that is over would be there twice.
-  const thought = tailed.findLast(
-    (work) =>
-      work.content._tag === "Thought" && (!isEach || work === running) && !isBehind(work) && shown.indexOf(work) >= cut,
-  );
-  const group: ReadonlyArray<Row> = open ? [{ kind: "work-group", id: RowId.groupContent(groupId), works }] : [];
-  if (now !== undefined && now.status !== "failed" && now.status !== "stopped") {
-    rows.push(
-      {
-        kind: "work-live",
-        id: RowId.ACTIVITY,
-        groupId,
-        work: now,
-        thought,
-        steps: works.length,
-        expanded: open,
-        holds: together,
-      },
-      ...group,
+  const live = mode === "working" ? activity(parts, lastWord) : undefined;
+  const finished = !live && mode !== "partial";
+  const view = finished && look.now?.turn === turn.first ? { ...given, now: look.now } : given;
+  const { now } = view;
+  if (finished && !turn.saidNothing) {
+    take(
+      last,
+      parts.some((part) => part.beside),
+      hasPrice ? turn.spent : undefined,
     );
-    return rows;
   }
-  if (last?._tag === "Message" && last.streaming) {
-    return rows;
-  }
-  if (turn.entries.some(waits)) {
-    // What goes on is that a person is asked, which its card says.
-    return rows;
-  }
-  rows.push(
-    now === undefined
-      ? {
-          kind: "thinking",
-          id: RowId.ACTIVITY,
-          label: "Thinking",
-          icon: "brain",
-          expanded: false,
-          holds: together,
-          isJustAsked: last !== undefined && asksAnew(last),
-        }
-      : {
-          kind: "thinking",
-          id: RowId.ACTIVITY,
-          label: "Thinking",
-          icon: "brain",
-          groupId,
-          thought,
-          expanded: open,
-          holds: together,
-        },
-    ...group,
-  );
-  return rows;
-}
 
-/** The last that the agent said, with what it said right before that. */
-function lastSaid(entries: ReadonlyArray<Entry>): ReadonlyArray<Message> {
-  const end = entries.findLastIndex((entry) => entry._tag === "Message") + 1;
-  const start = entries.findLastIndex(
-    (entry, index) =>
-      index < end && !(entry._tag === "Message" && entry.goesOn && entries[index - 1]?._tag === "Message"),
-  );
-  return entries.slice(Math.max(0, start), end).flatMap((entry) => (entry._tag === "Message" ? [entry] : []));
-}
-
-/** Where the agent has something new to answer: a message, or what came of something that it had begun or waits for. */
-const asksAnew = (entry: Entry) =>
-  entry._tag === "Steer" ||
-  entry._tag === "Report" ||
-  entry._tag === "Woken" ||
-  (entry._tag === "Note" && entry.item.content._tag === "Outcome");
-const isWork = (entry: Entry | undefined) =>
-  entry?._tag === "Subagent" || (entry?._tag === "Work" && entry.work.content._tag === "Call");
-
-const isOfPerson = (entry: Entry) =>
-  entry._tag === "Steer" && entry.message.content._tag === "User" && entry.message.content.from === undefined;
-
-/**
- * What the agent had answered in the middle of a turn, each as what it said in one go: before it was asked anew, and to a
- * person also before it went on with a call. Anything else that it said before a call only says what it does next. It has
- * rested after the last answer that no call followed, up to `rested`.
- */
-function answersWithin(entries: ReadonlyArray<Entry>) {
-  const answers: Array<ReadonlyArray<Message>> = [];
-  let start = 0;
-  let rested = 0;
-  /** Whether a person has asked, and was not answered yet. */
-  let isAsked = false;
-  /** Answers whether there was something. */
-  const take = (end: number) => {
-    const said = lastSaid(entries.slice(start, end));
-    if (said.length > 0) {
-      answers.push(said);
+  const foldsWords = now !== undefined && look.view["content.words"] === "active";
+  const off = new Set<Part>();
+  for (const part of parts) {
+    const { entry, pinned, sight, step } = part;
+    if (pinned || said.has(entry) || (step && step === live?.running)) {
+      continue;
     }
-    return said.length > 0;
-  };
-  for (const [index, entry] of entries.entries()) {
-    if (isWork(entry)) {
-      if (isAsked && take(index)) {
-        isAsked = false;
-      }
-      start = index + 1;
-    } else if (asksAnew(entry)) {
-      if (take(index)) {
-        rested = index;
-      }
-      start = index + 1;
-      isAsked = isOfPerson(entry);
-    } else if (entry._tag === "Message" && entry.isRest === true) {
-      take(index + 1);
-      rested = index + 1;
-      start = index + 1;
-      isAsked = false;
+    const past = foldsWords && entry._tag === "Message" && entry.id !== now.step;
+    if ((past || sight?.isOff) && (!recent.has(entry) || (foldsWords && entry._tag === "Message" && entry.isSaid))) {
+      off.add(part);
     }
   }
-  return { answers, rested };
-}
 
-/** The calls that have ended beside the agent, of which these entries tell it. */
-const endedIn = (entries: ReadonlyArray<Entry>): ReadonlySet<string> =>
-  new Set(
-    entries.flatMap((entry) =>
-      entry._tag === "Note" && entry.item.content._tag === "Outcome" && entry.item.content.state !== "silent"
-        ? [entry.item.content.callId]
-        : [],
-    ),
-  );
-
-/** What is not shown while the turn is folded. `ended` are calls that stay in sight, as nothing was said of them yet. */
-function hiddenIn(
-  entries: ReadonlyArray<Entry>,
-  answers: ReadonlyArray<ReadonlyArray<Message>>,
-  ended: ReadonlySet<string>,
-  look: ThreadLook,
-): ReadonlySet<Entry> {
-  const said = new Set<Entry>(answers.flat());
-  const steered = entries.findIndex(({ _tag }) => _tag === "Steer");
-  const hidden = new Set(
-    entries.filter(
-      (entry, index) =>
-        !said.has(entry) &&
-        !neverFolds(entry) &&
-        !isKeptIn(entry, look) &&
-        !(entry._tag === "Work" && ended.has(entry.work.id)) &&
-        // What it did after a message is in the flow, as what came of that.
-        (steered === -1 || index < steered || (entry._tag !== "Work" && entry._tag !== "Subagent")),
-    ),
-  );
-  // Thoughts alone are nothing that it did.
-  const shown = entries.filter((entry) => !hidden.has(entry));
-  for (const [index, entry] of shown.entries()) {
-    if (entry._tag === "Work" && shown[index - 1]?._tag !== "Work") {
-      const end = shown.findIndex((one, at) => at > index && one._tag !== "Work");
-      const together = shown.slice(index, end === -1 ? undefined : end);
-      if (!together.some(isWork) && !together.some((one) => isKeptIn(one, look))) {
-        for (const thought of together) {
-          hidden.add(thought);
-        }
-      }
-    }
-  }
-  return hidden;
-}
-
-/** With the files that it has changed right under its answer: what came later is not about them. */
-function withFiles(rows: ReadonlyArray<Row>, files: RowOf<"changed"> | undefined): ReadonlyArray<Row> {
-  const answer = rows.findLastIndex(({ kind }) => kind === "assistant");
-  return files === undefined ? rows : rows.toSpliced(answer === -1 ? rows.length : answer + 1, 0, files);
-}
-
-/** One line for all of the turn, however often somebody wrote meanwhile, and under it what is in sight without it. */
-function finishedRows(turn: Shown, given: View, staysOpen = false): ReadonlyArray<Row> {
-  const { entries } = turn;
-  // What is only there while the agent works can be looked at also later.
-  const view = given.look.now === turn.first ? { ...given, isNow: true } : given;
-  const spent = view.look.view.hasPrice ? turn.spent : undefined;
-  // What it said on the way is no answer where it ended with nothing.
-  const last = turn.saidNothing ? [] : lastSaid(entries);
-  const answers = {
-    within: answersWithin(entries).answers.filter((said) => said.at(-1) !== last.at(-1)),
-    last,
-    goesOn: entries.some(isBeside),
-  };
-  const lastWord = entries.findLastIndex(({ _tag }) => _tag === "Message");
-  const off = offIn(entries, view.look, [...answers.within, last]);
-  const { header, isWhole, hidden } = foldFor(turn.first, view, {
-    folded: hiddenIn(entries, [...answers.within, last], endedIn(entries.slice(lastWord + 1)), view.look),
-    off,
-    isOpenAtFirst: staysOpen || !view.look.view.folds,
-  });
-  const { holds } = header;
-  // It is there also with nothing behind it, or it would come and go each time that the agent rests and goes on.
-  // And over an answer that was cut off, which would look whole otherwise. Nobody is told of thoughts that they do not
-  // want to see.
-  const isNothing = !isWhole && holds.length === off.size;
-  if ((holds.length === 0 || isNothing) && !entries.some(isWork) && !turn.isStopped && !turn.saidNothing) {
+  if (mode === "partial") {
     return rowsOf(
-      entries.filter((entry) => !hidden.has(entry)),
+      expanded.has(RowId.whole(turn.first)) ? parts : parts.filter((part) => !off.has(part)),
       view,
       answers,
-      spent,
     );
   }
-  const files = view.look.view.hasFiles ? changedFiles(entries) : [];
-  const duration = Elapsed.exactly(turn.endedAt - turn.at);
-  const place = view.look.view.line;
-  const askedBy = turn.askedBy === undefined ? undefined : `asked by ${showHidden(turn.askedBy.join(", "))}`;
-  const activeAgents = entries.filter(isActive).length;
-  const rows: ReadonlyArray<Row> = [
-    {
-      kind: "turn-fold",
-      id: RowId.fold(turn.first),
-      at: turn.at,
-      label: [
-        turn.isStopped ? `You stopped after ${duration}` : `Worked for ${duration}`,
-        ...(askedBy === undefined ? [] : [askedBy]),
-      ].join(", "),
-      ...header,
-      activeAgents,
-      place,
-    },
-    ...withFiles(
-      rowsOf(
-        entries.filter((entry) => !hidden.has(entry)),
-        view,
-        answers,
-        spent,
-      ),
-      files.length === 0 ? undefined : { kind: "changed", id: RowId.changed(turn.first), files },
-    ),
-  ];
-  return place === "hidden"
-    ? withWorkUnder(rows, {
-        id: RowId.fold(turn.first),
-        toggles: holds.length === 0 ? [] : header.toggles,
-        expanded: header.expanded,
-        rest: header.rest,
-        took: turn.isStopped ? `Stopped after ${duration}` : duration,
-        steps: stepsIn(entries, holds),
-        activeAgents,
+
+  const folded = foldedIn(parts, live ? rested : parts.length, live ? rested : lastWord + 1, said);
+  const { header, hidden, isWhole } = foldFor(turn.first, expanded, folded, off, mode === "stopped" || !folds);
+  const { holds, rest } = header;
+  const visible = parts.filter(
+    (part, index) => !hidden.has(part) && (!live || (index < live.start && part !== live.before)),
+  );
+  const rows = rowsOf(visible, view, answers);
+
+  const id = RowId.fold(turn.first);
+  let took: string | undefined;
+  let askedBy: string | undefined;
+  let activeAgents = 0;
+
+  if (live) {
+    rows.unshift({ kind: "working", id: RowId.working(turn.first), since: turn.at, groupId: id, ...header, place });
+  } else {
+    const changed = changedRow(turn, hasFiles);
+    const nothing = changed === undefined && (holds.length === 0 || (!isWhole && holds.length === off.size));
+    if (nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {
+      return rows;
+    }
+
+    if (changed !== undefined) {
+      const answer = rows.findLastIndex(({ kind }) => kind === "assistant");
+      rows.splice(answer === -1 ? rows.length : answer + 1, 0, changed);
+    }
+
+    const duration = Elapsed.exactly(turn.endedAt - turn.at);
+    took = turn.isStopped ? `Stopped after ${duration}` : duration;
+    askedBy = turn.askedBy === undefined ? undefined : `asked by ${showHidden(turn.askedBy.join(", "))}`;
+    activeAgents = parts.filter(({ entry, beside }) => beside && entry._tag === "Subagent").length;
+    const time = turn.isStopped ? `You stopped after ${duration}` : `Worked for ${duration}`;
+    const label = askedBy === undefined ? time : `${time}, ${askedBy}`;
+    rows.unshift({ kind: "turn-fold", id, at: turn.at, label, ...header, activeAgents, place });
+  }
+
+  if (place === "hidden" && (!live || holds.length > 0)) {
+    const index = rows.findLastIndex((row) => row.kind === "assistant" && row.final);
+    const answer = rows[index];
+    const head = rows[0];
+    const held = new Set(holds);
+    const steps = parts.filter((part) => part.isWork && held.has(part.id)).length;
+    if (answer?.kind === "assistant") {
+      const toggles = holds.length === 0 ? [] : header.toggles;
+      const work: WorkUnder = { id, toggles, expanded: header.expanded, rest, took, askedBy, activeAgents, steps };
+      rows[index] = { ...answer, work };
+    } else if (head?.kind === "turn-fold" && (holds.length > 0 || activeAgents > 0 || turn.isStopped)) {
+      const compact = tookOf({
+        took: turn.isStopped ? "Stopped" : undefined,
+        steps,
+        activeAgents: header.expanded ? 0 : activeAgents,
         askedBy,
-      })
-    : rows;
+      });
+      const label = compact.length > 0 ? compact.join(" · ") : "Work";
+      rows[0] = { ...head, label, activeAgents: 0, place: "above" };
+    }
+  }
+
+  return live ? [...rows, ...activityRows(live, turn.entries.at(-1), view, isWhole)] : rows;
+}
+
+function activityRows(
+  { all, running, before, waits }: ReturnType<typeof activity>,
+  last: Entry | undefined,
+  view: View,
+  isWhole: boolean,
+): ReadonlyArray<Row> {
+  const { expanded, look } = view;
+
+  // A hidden live thought can say that the agent thinks, but not what it thinks.
+  const secret = !isWhole && running?.off && running.work.content._tag === "Thought";
+  const shown = all.filter((step) => isWhole || !step.off || (step === running && !secret));
+  if (running?.sight.content === "active" && opensByItself(running.sight, running.work, view.now)) {
+    return workRows(shown, view);
+  }
+
+  const each = !look.view.isTogether;
+  const cut = each ? 0 : shown.findLastIndex((step) => step !== running && standsAlone(step, view)) + 1;
+  const group = each ? shown.filter((step) => step === running) : shown.slice(cut);
+  const hasLine = running !== before?.step && running !== all.at(-1);
+  const done = each ? shown.filter((step) => step !== running || hasLine) : shown.slice(0, cut);
+  const rows = workRows(done, view);
+
+  const works = group.map(({ work }) => work);
+  const groupId = RowId.group(works[0]?.id ?? "");
+  const open = expanded.has(groupId);
+  const holds = works.map(({ id }) => id);
+  const now =
+    secret && works.length > 0
+      ? { ...running.work, content: { _tag: "Thought", text: "" } as const }
+      : (works.findLast((work) => work.status === "running") ?? works.at(-1));
+  const thought =
+    look.view["content.thinking"] === "active"
+      ? undefined
+      : group.findLast((step) => step !== before?.step && step.work.content._tag === "Thought")?.work;
+
+  const active = { id: RowId.ACTIVITY, holds };
+  const together = { groupId, thought, expanded: open };
+  if (now && now.status !== "failed" && now.status !== "stopped") {
+    rows.push({ kind: "work-live", ...active, ...together, work: now, steps: works.length });
+  } else if (waits || (last?._tag === "Message" && last.streaming)) {
+    return rows;
+  } else {
+    rows.push({
+      ...THINKING,
+      ...active,
+      ...(now ? together : { expanded: false, isJustAsked: last !== undefined && asksAnew(last) }),
+    });
+  }
+  if (open) {
+    rows.push({ kind: "work-group", id: RowId.groupContent(groupId), works });
+  }
+  return rows;
 }
 
 /** That a call was silent, in a turn that nobody need know of. */
 const isSilent = (entry: Entry) => entry._tag === "Note" && entry.folds === true;
 /** Whether it only looks at a call that goes on, or mutes it: that is no work of its own. */
-const isAboutSilence = ({ work: { content } }: Extract<Entry, { readonly _tag: "Work" }>): boolean => {
+const isAboutSilence = ({ work: { content } }: WorkEntry): boolean => {
   const own = content._tag === "Call" ? ownCall(content.call.name, content.call.arguments) : undefined;
   return own?.tool === "left_call" && own.given.do !== "stop";
 };
 
 /** What wakes an agent, among what is in a turn. */
 const isNews = ({ _tag }: Entry) => _tag === "Plugin" || _tag === "Woken" || _tag === "Report";
-const positionOf = (entry: Entry): number => (entry._tag === "Plugin" ? entry.item.position : 0);
 
-/**
- * A turn that nobody need know of, but for what woke the agent; nothing for any other. It is one as any other too where
- * something else of it stays in sight, such as a file or a call that goes on.
- */
-function quietRows(turn: Shown, view: View): ReadonlyArray<Row | QuietTurn> | undefined {
-  const { entries, quietAt } = turn;
-  if (quietAt === undefined || entries.some((entry) => neverFolds(entry) && !isNews(entry))) {
+function deferred(draw: () => ReadonlyArray<Row>) {
+  let rows: ReadonlyArray<Row> | undefined;
+  return () => (rows ??= draw());
+}
+
+function quietRows(turn: Shown, parts: ReadonlyArray<Part>, view: View): ReadonlyArray<Row | QuietTurn> | undefined {
+  const { quietAt } = turn;
+  if (quietAt === undefined || parts.some(({ entry, pinned }) => pinned && !isNews(entry))) {
     return undefined;
   }
-  // What came after its end wakes the agent for the next one.
-  const isLater = (entry: Entry) => isNews(entry) && positionOf(entry) > quietAt;
-  const came = entries.filter((entry) => isNews(entry) && !isLater(entry));
-  const comes = entries.filter(isLater);
-  const all = entries.filter((entry) => !isNews(entry));
-  // Of a silence nothing is left, unless the agent did more about it than to look.
-  const isNothing =
-    all.some(isSilent) && !all.some((entry) => isWork(entry) && !(entry._tag === "Work" && isAboutSilence(entry)));
-  const did = isNothing ? [] : all;
-  const holds = holdsOf(new Set(did));
-  const took: Row = {
-    kind: "took",
-    id: RowId.fold(turn.first),
-    at: turn.at,
-    label: `Worked for ${Elapsed.exactly(turn.endedAt - turn.at)}`,
-  };
-  const answers: Answers = { within: [] };
+
+  const later = ({ entry }: Part) => entry._tag === "Plugin" && entry.item.position > quietAt;
+  const came = parts.filter((part) => isNews(part.entry) && !later(part));
+  const all = parts.filter(({ entry }) => !isNews(entry));
+  const silent =
+    all.some(({ entry }) => isSilent(entry)) &&
+    !all.some(({ entry, isWork }) => isWork && !(entry._tag === "Work" && isAboutSilence(entry)));
+  const did = silent ? [] : all;
+  const hasLine = view.look.view.line !== "hidden";
+  const id = RowId.fold(turn.first);
+  const took: Row = { kind: "took", id, at: turn.at, label: `Worked for ${Elapsed.exactly(turn.endedAt - turn.at)}` };
+
+  const usual = deferred(() => {
+    if (silent) {
+      return [];
+    }
+    const own = parts.filter((part) => !later(part));
+    return bodyRows(turn, own, view, "finished");
+  });
+  const rows = deferred(() => (did.length === 0 ? [] : [...(hasLine ? [took] : []), ...rowsOf(did, view)]));
   return [
-    ...rowsOf(came, view, answers),
-    {
-      kind: "quiet",
-      rows: holds.length === 0 ? [] : [took, ...rowsOf(did, view, answers)],
-      holds: [took.id, ...holds],
-      usual: isNothing ? [] : finishedRows({ ...turn, entries: entries.filter((entry) => !isLater(entry)) }, view),
-    },
-    ...rowsOf(comes, view, answers),
+    ...rowsOf(came, view),
+    { kind: "quiet", holds: did.length === 0 ? [] : [...(hasLine ? [id] : []), ...did.map(idOf)], rows, usual },
+    ...rowsOf(parts.filter(later), view),
   ];
-}
-
-/** What an entry goes by on the page. */
-function idOf(entry: Entry): string {
-  switch (entry._tag) {
-    case "Work":
-      return entry.work.id;
-    case "Subagent":
-      return entry.subagent.id;
-    case "Woken":
-      return entry.woken.id;
-    case "Request":
-      return entry.request.id;
-    case "Message":
-    case "Steer":
-    case "Report":
-    case "Files":
-    case "Cards":
-    case "Note":
-    case "Plugin":
-    case "Error":
-      return entry.id;
-  }
-}
-
-interface Answers {
-  /** Those in the middle of the turn. */
-  readonly within: ReadonlyArray<ReadonlyArray<Message>>;
-  /** The one that it ends with; none while it goes on. */
-  readonly last?: ReadonlyArray<Message>;
-  /** Whether the turn goes on once something ends that is beside it. */
-  readonly goesOn?: boolean;
 }
 
 /** What there is to see of a message by now, where more of it may come. */
@@ -800,23 +771,29 @@ const saidOf = ({ text, streaming, isSaid = false }: Message, { answers }: Threa
   !streaming || isSaid || answers === "written" ? text : answers === "paragraphs" ? endedOf(text) : "";
 
 /** Entries as rows, with neighboring work in one group and neighboring subagents in one list. */
-function rowsOf(
-  entries: ReadonlyArray<Entry>,
-  view: View,
-  { within, last = [], goesOn = false }: Answers,
-  spent?: Shown["spent"],
-): ReadonlyArray<Row> {
+function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<Message, Answer>): Row[] {
   const { expanded, look } = view;
   const rows: Row[] = [];
+
   for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) {
+    const part = entries[index];
+    if (!part) {
       continue;
     }
+    if (part.step !== undefined) {
+      const steps = [part.step];
+      for (let next = entries[index + 1]?.step; next; next = entries[index + 1]?.step) {
+        steps.push(next);
+        index += 1;
+      }
+      rows.push(...workRows(steps, view));
+      continue;
+    }
+
+    const { entry } = part;
     switch (entry._tag) {
       case "Message": {
         const said = saidOf(entry, look);
-        const answer = [...within, last].find((all) => all.at(-1) === entry) ?? [];
         const streaming = entry.streaming && (look.answers === "written" ? "written" : "paragraphs");
         const row: Row = {
           kind: "assistant",
@@ -824,10 +801,7 @@ function rowsOf(
           at: entry.at,
           text: said,
           streaming,
-          final: answer.length > 0,
-          isWithin: within.includes(answer) || (goesOn && answer === last),
-          spent: entry === last.at(-1) ? spent : undefined,
-          answer: answer.map(({ text, item }) => ({ text, item })),
+          ...(answers?.get(entry) ?? NO_ANSWER),
           item: entry.item,
         };
         rows.push(...(said === "" ? [] : [row]), ...(streaming === "paragraphs" ? [WRITING] : []));
@@ -868,32 +842,18 @@ function rowsOf(
         rows.push({ kind: "plugin", id, at, item, content, expanded: expanded.has(id) });
         break;
       }
-      case "Error":
-        rows.push({
-          kind: "error",
-          id: entry.id,
-          at: entry.at,
-          title: entry.title,
-          text: entry.text,
-          item: entry.item,
-        });
+      case "Error": {
+        const { id, at, title, text, item } = entry;
+        rows.push({ kind: "error", id, at, title, text, item });
         break;
+      }
       case "Subagent": {
         const subagents = [entry.subagent];
-        for (let next = entries[index + 1]; next?._tag === "Subagent"; next = entries[index + 1]) {
+        for (let next = entries[index + 1]?.entry; next?._tag === "Subagent"; next = entries[index + 1]?.entry) {
           subagents.push(next.subagent);
           index += 1;
         }
         rows.push({ kind: "subagents", id: RowId.subagents(entry.subagent.id), subagents });
-        break;
-      }
-      case "Work": {
-        const works = [entry.work];
-        for (let next = entries[index + 1]; next?._tag === "Work"; next = entries[index + 1]) {
-          works.push(next.work);
-          index += 1;
-        }
-        rows.push(...workRows(works, view));
         break;
       }
     }
@@ -901,46 +861,48 @@ function rowsOf(
   return rows;
 }
 
-function workRows(all: ReadonlyArray<Work>, view: View): ReadonlyArray<Row> {
-  const { look, isNow = false } = view;
-  const isAlone = (work: Work) => !look.view.isTogether || standsAlone(look.view, work, isNow);
-  const groups: Array<Array<Work>> = [];
-  for (const [index, work] of all.entries()) {
-    const before = all[index - 1];
-    const last = groups.at(-1);
-    if (last === undefined || before === undefined || isAlone(work) || isAlone(before)) {
-      groups.push([work]);
-    } else {
-      last.push(work);
-    }
-  }
-  return groups.flatMap((works) => rowsOfGroup(works, view));
-}
+const standsAlone = ({ sight, work }: Step, { look, now }: View) =>
+  !look.view.isTogether || sight.isKept || opensByItself(sight, work, now);
 
-function rowsOfGroup(works: ReadonlyArray<Work>, { expanded, look, isNow = false }: View): ReadonlyArray<Row> {
-  const [first] = works;
-  if (first === undefined || works.length === 1) {
-    return works.map((work) => ({
-      kind: "work",
-      id: work.id,
-      work,
-      ...(opensByItself(look.view, work, isNow) ? { isOpen: true as const } : {}),
-    }));
-  }
-  const groupId = RowId.group(first.id);
-  const open = expanded.has(groupId);
-  return [
-    {
+function workRows(steps: ReadonlyArray<Step>, view: View): Row[] {
+  const { expanded, now } = view;
+  const rows: Row[] = [];
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
+    if (!step) {
+      continue;
+    }
+
+    const { work, sight } = step;
+    const works = [work];
+    if (!standsAlone(step, view)) {
+      for (let next = steps[index + 1]; next && !standsAlone(next, view); next = steps[index + 1]) {
+        works.push(next.work);
+        index += 1;
+      }
+    }
+    if (works.length === 1) {
+      const open = opensByItself(sight, work, now);
+      rows.push({ kind: "work", id: work.id, work, ...(open ? { isOpen: true as const } : {}) });
+      continue;
+    }
+
+    const groupId = RowId.group(work.id);
+    const isOpen = expanded.has(groupId);
+    rows.push({
       kind: "work-toggle",
       id: RowId.groupToggle(groupId),
       groupId,
-      at: first.at,
+      at: work.at,
       summary: groupSummary(works),
       icon: sameKind(works),
       failed: works.findLast(({ content }) => content._tag === "Call")?.status === "failed",
-      expanded: open,
+      expanded: isOpen,
       holds: works.map(({ id }) => id),
-    },
-    ...(open ? [{ kind: "work-group", id: RowId.groupContent(groupId), works } as const] : []),
-  ];
+    });
+    if (isOpen) {
+      rows.push({ kind: "work-group", id: RowId.groupContent(groupId), works });
+    }
+  }
+  return rows;
 }

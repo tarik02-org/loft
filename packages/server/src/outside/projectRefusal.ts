@@ -6,9 +6,12 @@ import type { Saying } from "@loft/domain/Permission";
 import { heardIn } from "@loft/domain/Policy";
 import type { Sayings } from "@loft/domain/Policy";
 
-const NEVER = new Rejected({ reason: "Invalid", detail: "The person does not allow projects to be started there." });
+const NEVER = new Rejected({
+  reason: { _tag: "Invalid" },
+  detail: "The person does not allow projects to be started there.",
+});
 const ASKS = new Rejected({
-  reason: "Invalid",
+  reason: { _tag: "Invalid" },
   detail:
     "The person wants to be asked before a project is started there, which a program outside cannot do. Have the agent of a thread there start it, with `tell_thread`: it asks them.",
 });

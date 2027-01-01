@@ -27,7 +27,7 @@ const shownOf = ({ version: _version, isHeard: _isHeard, needsPerson, ...bot }: 
 const checked = Effect.fnUntraced(
   function* (ref: CredentialRef) {
     const { read } = yield* Keychain;
-    const { token } = yield* Effect.mapError(read(ref), ({ message }) => problem(message));
+    const { token } = yield* Effect.catchTag(read(ref), "CredentialMissing", ({ message }) => problem(message));
     const telegram = yield* telegramWith(token);
     const account = yield* whoIsBot(telegram);
     const host = yield* webhookOf(telegram);

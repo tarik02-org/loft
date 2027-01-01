@@ -1,8 +1,8 @@
-import type { CallId } from "@loft/domain/CallId";
+import { CallId } from "@loft/domain/CallId";
 import type { RowBroken } from "@loft/database/Store";
 import { EnvironmentId } from "@loft/domain/Environment";
 import * as Machine from "@loft/domain/Machine";
-import { MachineSpec, ProviderId } from "@loft/domain/Template";
+import { MachineSpec, ProviderId, TemplateId } from "@loft/domain/Template";
 import { ProjectId } from "@loft/domain/Project";
 import type { StorageId } from "@loft/domain/Storage";
 import { ThreadId } from "@loft/domain/Thread";
@@ -15,6 +15,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { MarkColumn } from "../history/Mark.ts";
 import { LeftCheckout } from "./LeftCheckout.ts";
 import { Archive } from "./MachineArchive.ts";
+import type { MakingRoom } from "./MakingRoom.ts";
 
 /** What a machine becomes as soon as it is archived. */
 export const Renewing = Schema.Struct({
@@ -43,8 +44,8 @@ export const MachineRecord = Schema.Struct({
   name: Schema.String,
   zones: Zones,
   spec: MachineSpec,
-  /** What its template said when it was made. Nothing for one from before that was kept, while its `spec` still is that. */
-  fromTemplate: Schema.NullOr(MachineSpec),
+  /** What its template said when it was made, or updated last. */
+  fromTemplate: MachineSpec,
   /** It is on its way to be made anew. */
   renewing: Schema.NullOr(Renewing),
   ref: Schema.NullOr(Schema.String),
@@ -71,7 +72,9 @@ export const MachineRecord = Schema.Struct({
   tryAt: Schema.NullOr(Schema.Finite),
   /** Also of one that came back from it: it is kept until there is a newer one. */
   archive: Schema.NullOr(Archive),
-  /** What was only there in its checkouts as it was put to sleep. Nothing while it is awake, or if nobody could look. */
+  /** It went into the archive before its time, as its server had too little room. */
+  archivedEarly: Schema.Boolean,
+  /** The last look at its checkouts, cleared on activity. A missing path is unknown, not clean. */
   checkouts: Schema.NullOr(Schema.Array(LeftCheckout)),
   queued: Schema.NullOr(Queued),
   /** The last request for many that reached it, so that it is done once however often it is sent. */
@@ -89,6 +92,7 @@ export interface MachineChange extends Partial<
     | "ref"
     | "keepsPrograms"
     | "archive"
+    | "archivedEarly"
     | "checkouts"
     | "problem"
     | "attempts"
@@ -123,9 +127,12 @@ export interface MachineCall {
   readonly callId: CallId;
 }
 
+export const machineCallKey = ({ threadId, callId }: MachineCall) => `${threadId}:${callId}`;
+
 /** An agent that was refused a machine, and is told once it can have it. */
 export const MachineWait = Schema.Struct({
   threadId: ThreadId,
+  callId: Schema.optionalKey(CallId),
   /** None for a new one. */
   environmentId: Schema.NullOr(EnvironmentId),
   /** That of a new one, whose settings say how many may be awake. */
@@ -139,7 +146,10 @@ export const MachineWait = Schema.Struct({
 });
 export type MachineWait = typeof MachineWait.Type;
 
-/** The table `machines`, and `machine_waits`. One that was deleted keeps its row, and is only in `all`. */
+export const Creation = Schema.Struct({ templateId: TemplateId, provider: ProviderId });
+export type Creation = typeof Creation.Type;
+
+/** The tables `machines`, `machine_creations`, `machine_waits` and `making_room`. One that was deleted keeps its row, and is only in `all`. */
 export class MachineStore extends Context.Service<
   MachineStore,
   {
@@ -163,12 +173,28 @@ export class MachineStore extends Context.Service<
     /** Notes which providers are there. Of what the others made, the times move on by as long as they were away. */
     readonly notePresent: (providers: ReadonlyArray<ProviderId>) => Effect.Effect<void, SqlError.SqlError>;
 
+    readonly creation: (by: MachineCall) => Effect.Effect<Creation | undefined, SqlError.SqlError>;
+    readonly queueCreation: (
+      by: MachineCall,
+      request: Creation,
+      projectId: ProjectId | null,
+    ) => Effect.Effect<void, SqlError.SqlError>;
+    readonly endCreation: (by: MachineCall) => Effect.Effect<void, SqlError.SqlError>;
+
     /** Who waits, the one that was refused first before the others. */
     readonly waits: Effect.Effect<ReadonlyArray<MachineWait>, SqlError.SqlError>;
     /** Has a thread wait for this. One that waits already keeps its place before others, and is told again. */
     readonly wait: (wait: Omit<MachineWait, "since" | "toldAt">) => Effect.Effect<void, SqlError.SqlError>;
     readonly noteTold: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
     readonly endWait: (id: ThreadId) => Effect.Effect<void, SqlError.SqlError>;
+
+    /** One for each provider that ever had too little room. */
+    readonly rooms: Effect.Effect<ReadonlyArray<MakingRoom>, SqlError.SqlError>;
+    /** As `change`, for what is known of the room of a provider. */
+    readonly changeRoom: (
+      provider: ProviderId,
+      decide: (now: MakingRoom | undefined) => MakingRoom | undefined,
+    ) => Effect.Effect<void, SqlError.SqlError>;
 
     readonly archivedIn: (storage: StorageId) => Effect.Effect<ReadonlyArray<EnvironmentId>, SqlError.SqlError>;
     /** Those with parts of their archive in another storage too, that is not on its way there. */

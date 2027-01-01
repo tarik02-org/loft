@@ -5,6 +5,7 @@ import { now } from "@loft/database/time";
 import { OAuthApp } from "@loft/domain/Connection";
 import { CredentialKind, credentialRefOf } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
+import { ProjectId } from "@loft/domain/Project";
 import { TerminalId } from "@loft/domain/Terminal";
 import { ThreadId } from "@loft/domain/Thread";
 import { oauthAppSecretId } from "@loft/domain/Secret";
@@ -19,10 +20,12 @@ import { signInPlace } from "../credentials/startedSignIns.ts";
 import { subscriptionPlace } from "../events/webhookStore.ts";
 import { StoredFileId } from "../files/StoredFiles.ts";
 import { archivePlace } from "../machines/archive.ts";
-import { callPlace } from "../mcp/SentCallsLive.ts";
 import { headersPlace, readHeaders } from "../providers/providerKeys.ts";
 import { Plugins } from "../plugins/Plugins.ts";
 import {
+  callPlace,
+  outputPlace,
+  scriptPlace,
   codePlace,
   passkeyPlace,
   previousPlace,
@@ -31,6 +34,7 @@ import {
   pluginPlace,
   PUSH_KEY_PLACE,
   storedFilePlace,
+  workspaceKeyPlace,
 } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { terminalPlace } from "../terminals/terminalGiven.ts";
@@ -46,7 +50,6 @@ interface Sealed {
 const asNamed = rows(Schema.Struct({ name: Schema.String, sealed: Schema.Uint8Array }));
 const { name: _name, hasSecret: _hasSecret, callback: _callback, ...ofApp } = OAuthApp.fields;
 const asApps = rows(Schema.Struct({ ...ofApp, sealed: Schema.Uint8Array }));
-const asNumbered = rows(Schema.Struct({ id: Schema.String, sealed: Schema.Uint8Array }));
 
 /**
  * Everything that is sealed with the server's key, by the column it is in. A new one belongs here: a test compares this
@@ -56,6 +59,23 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const plugins = yield* Plugins;
   const secrets = yield* Secrets;
+
+  const scriptPayloads = (part: "input" | "answer") => {
+    const column = sql(`sealed_${part}`);
+    return sql`
+      SELECT thread_id::text AS "threadId", call_id AS "callId", n, ${column} AS sealed
+      FROM script_calls WHERE ${column} IS NOT NULL
+    `.pipe(
+      rows(Schema.Struct({ threadId: ThreadId, callId: CallId, n: Schema.Int, sealed: Schema.Uint8Array })),
+      Effect.map((all) =>
+        all.map(({ threadId, callId, n, sealed }): Sealed => ({
+          of: `${callId}/${n}`,
+          place: scriptPlace({ threadId, callId }, n, part),
+          sealed,
+        })),
+      ),
+    );
+  };
 
   const columns = {
     "credentials.sealed": {
@@ -144,8 +164,8 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
       rows: sql`
         SELECT project_id::text AS id, sealed FROM workspace_keys
       `.pipe(
-        asNumbered,
-        Effect.map((all) => all.map(({ id, sealed }): Sealed => ({ of: id, place: "", sealed }))),
+        rows(Schema.Struct({ id: ProjectId, sealed: Schema.Uint8Array })),
+        Effect.map((all) => all.map(({ id, sealed }): Sealed => ({ of: id, place: workspaceKeyPlace(id), sealed }))),
       ),
     },
     "stored_files.key": {
@@ -191,6 +211,23 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
         ),
       ),
     },
+    "mcp_calls.sealed_output": {
+      what: "Tool output for running scripts",
+      rows: sql`
+        SELECT thread_id::text AS "threadId", call_id AS "callId", sealed_output AS sealed FROM mcp_calls WHERE sealed_output IS NOT NULL
+      `.pipe(
+        rows(Schema.Struct({ threadId: ThreadId, callId: CallId, sealed: Schema.Uint8Array })),
+        Effect.map((all) =>
+          all.map(({ threadId, callId, sealed }): Sealed => ({
+            of: callId,
+            place: outputPlace({ threadId, callId }),
+            sealed,
+          })),
+        ),
+      ),
+    },
+    "script_calls.sealed_input": { what: "Arguments of running scripts", rows: scriptPayloads("input") },
+    "script_calls.sealed_answer": { what: "Answers to running scripts", rows: scriptPayloads("answer") },
     "push_keys.sealed": {
       what: "Notification key",
       rows: sql`

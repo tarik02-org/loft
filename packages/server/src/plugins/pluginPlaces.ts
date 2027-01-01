@@ -1,6 +1,7 @@
 import type { PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId } from "@loft/domain/Plugin";
 import { isNightly, isNightlyTag } from "@loft/domain/Update";
+import type { ReleaseInfo } from "@loft/domain/Update";
 import { Rejected } from "@loft/domain/error";
 import type { NotFound } from "@loft/domain/error";
 import type { CredentialRef } from "@loft/domain/Credential";
@@ -23,18 +24,19 @@ const isNamedFor = (name: string, id: PluginId) => name.startsWith(`${id}-`) && 
 
 interface Fetched {
   readonly file: Uint8Array;
+  readonly release?: ReleaseInfo | undefined;
   /** What is new, and where it stands; what the file brings along counts without them. */
   readonly changes: string | null;
   readonly page: string | null;
 }
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 
 const bytesOf = (response: HttpClientResponse.HttpClientResponse, whose: string) =>
   HttpClientResponse.matchStatus(response, {
     200: ({ stream }) =>
       stream.pipe(
-        Stream.mapError(({ message }) => unavailable(message)),
+        Stream.catchTag("HttpClientError", ({ message }) => Stream.fail(unavailable(message))),
         Stream.limitBytes(LARGEST, () => Stream.fail(unavailable("The file is too large"))),
         Stream.mkUint8Array,
       ),
@@ -64,17 +66,18 @@ export const makePluginPlaces = Effect.fn("makePluginPlaces")(function* () {
     const nightly = out.filter(({ tag, isPrerelease }) => isPrerelease && isNightlyTag(tag));
     const proper = out.filter(({ isPrerelease }) => !isPrerelease);
     // A nightly of Loft may have another contract than the last release. Others take one only where there is nothing else.
-    const files = (takesNightlies ? [...nightly, ...proper] : [...proper, ...nightly]).flatMap(
-      ({ files: those, body, page }) =>
-        those.filter((one) => one.name.endsWith(ENDING)).map((asset) => ({ asset, body, page })),
+    const files = (takesNightlies ? [...nightly, ...proper] : [...proper, ...nightly]).flatMap((one) =>
+      one.files.filter((file) => file.name.endsWith(ENDING)).map((asset) => ({ asset, one })),
     );
     const [newest] = files;
     if (newest === undefined) {
       return yield* unavailable(`${repository} has no release with a file that ends with ${ENDING}`);
     }
-    const { asset, body, page } = files.find((one) => id !== undefined && isNamedFor(one.asset.name, id)) ?? newest;
+    const { asset, one } =
+      files.find((candidate) => id !== undefined && isNamedFor(candidate.asset.name, id)) ?? newest;
+    const { body, page, release } = one;
     const file = yield* Effect.flatMap(ask(asset.request, "GitHub"), (response) => bytesOf(response, "GitHub"));
-    const fetched: Fetched = { file, changes: body === null || body.trim() === "" ? null : body, page };
+    const fetched: Fetched = { file, changes: body === null || body.trim() === "" ? null : body, page, release };
     return fetched;
   });
 

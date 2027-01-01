@@ -7,7 +7,8 @@ import type { ReactNode, Ref } from "react";
 export interface CitationFieldsHandle {
   /** Goes from the text into the first comment; answers whether there is one. */
   readonly enter: () => boolean;
-  readonly hasFocus: () => boolean;
+  readonly focusedKey: () => string | undefined;
+  readonly resume: (key: string) => boolean;
 }
 
 /** Something that the message quotes, with what the person says of it. */
@@ -52,17 +53,27 @@ export function CitationFields({ ref, citations, fresh, onComment, onRemove, onL
   };
   useImperativeHandle(ref, () => ({
     enter: () => goTo(0, "start"),
-    hasFocus: () => [...fields.current.values()].some((field) => field.element() === document.activeElement),
+    focusedKey: () => [...fields.current].find(([, field]) => field.element() === document.activeElement)?.[0],
+    resume: (key) => {
+      const field = fields.current.get(key);
+      field?.focus();
+      return field !== undefined;
+    },
   }));
+  const lastFresh = useRef<string>(undefined);
   const freshThere = citations.some(({ key }) => key === fresh) ? fresh : undefined;
   useEffect(() => {
-    if (freshThere !== undefined) {
+    if (freshThere !== undefined && freshThere !== lastFresh.current) {
       fields.current.get(freshThere)?.focus("end");
     }
+    lastFresh.current = freshThere;
   }, [freshThere]);
 
   return citations.length === 0 ? null : (
-    <ul aria-label="Citations" className="mt-2 grid max-h-[min(14rem,30cqh)] gap-3 overflow-y-auto overscroll-contain">
+    <ul
+      aria-label="Citations"
+      className="mt-2 grid max-h-[min(14rem,30cqh)] gap-3 overflow-y-auto overscroll-y-contain"
+    >
       {citations.map(({ key, label, comment, draw }, index) => (
         <li key={key} className="relative min-w-0 pe-9">
           {draw(

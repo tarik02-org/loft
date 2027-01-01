@@ -1,12 +1,14 @@
+import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
 import { Requests } from "../access/Requests.ts";
-import { beginsTurn } from "../history/ThreadInbox.ts";
-import { Terminals } from "../terminals/Terminals.ts";
+import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { Threads } from "../threads/Threads.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
+import { Terminals } from "../terminals/Terminals.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftStops } from "./leftStops.ts";
@@ -25,7 +27,9 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
   const sessions = yield* AgentSessions;
   const leftCalls = yield* LeftCalls;
   const leftStops = yield* makeLeftStops;
+  const inbox = yield* ThreadInbox;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const requests = yield* Requests;
   const scope = yield* Effect.scope;
 
@@ -51,7 +55,7 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
     // Again each time: with an engine that takes one message after another, each that waits begins a turn.
     yield* untilOver(
       Effect.andThen(
-        sessions.stop(id),
+        Effect.andThen(threads.cancelFailover(id), sessions.stop(id)),
         Effect.sync(() => isRunning(id)),
       ),
     );
@@ -59,12 +63,13 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
 
   const stopAgent = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     // Before anybody is told: a session may be open that is only just to get them, and would have nothing to stop yet.
-    const waiting = (yield* threads.pending(id)).filter(beginsTurn);
-    yield* Effect.forEach(waiting, (message) => threads.giveBack(id, message.id), { discard: true });
+    const waiting = (yield* pending(inbox, id)).filter(beginsTurn);
+    yield* Effect.forEach(waiting, (message) => ask(inbox.giveBack(id, message.id)), { discard: true });
     // Written down first too, for a session that is opened just now.
-    yield* (yield* threads.workOf(id)).isUnfinished ? leftStops.leave(id) : Effect.void;
-    if (yield* sessions.stop(id)) {
-      yield* leftStops.take(id);
+    const unfinished = !(yield* threads.cancelFailover(id)) && (yield* ask(threadStore.workOf(id))).isUnfinished;
+    const order = unfinished ? yield* leftStops.leave(id) : undefined;
+    if ((yield* sessions.stop(id)) && order !== undefined) {
+      yield* leftStops.acknowledge(id, [order]);
     }
   });
 

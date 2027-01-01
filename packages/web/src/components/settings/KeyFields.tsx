@@ -6,7 +6,6 @@ import type { Credential } from "@loft/domain/Credential";
 import { COMMIT } from "@loft/domain/KeyUse";
 import { keyChain } from "@loft/domain/Permission";
 import { heardIn, sayingsIn } from "@loft/domain/Policy";
-import type * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { ProjectId } from "@loft/domain/Project";
@@ -17,8 +16,9 @@ import { useCredentials, usePolicies } from "@loft/client/queries/lists";
 import { KeptInput } from "@loft/ui/KeptInput";
 import { CopyButton } from "@loft/ui/parts";
 import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { fromOrReset, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 
+import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { PublicKeyText } from "#/components/settings/CredentialDialog.tsx";
 
 const PARTS = settingsParts({
@@ -41,35 +41,25 @@ const signersIn = (all: ReadonlyArray<Credential>, zoneId: ZoneId | undefined, l
   );
 
 interface PlaceProps {
-  readonly value: Settings.Settings;
-  /** What the places above say. */
-  readonly inherited: Settings.Resolved;
-  readonly zoneId: ZoneId | undefined;
   /** A project and those above it, whose own keys can sign there too. */
   readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
-  /** What it answers with ends once that is kept. */
-  readonly onChange: (value: Settings.Settings) => Promise<unknown> | void;
 }
 
 const NO_PROJECTS: ReadonlyArray<ProjectId> = [];
 const AS_THERE = "As set in the environment";
 
 /** Whose the commits of agents are, and what signs them. */
-export function CommitFields({ value, inherited, zoneId, projectIds = NO_PROJECTS, onChange }: PlaceProps) {
+export function CommitFields({ projectIds = NO_PROJECTS }: PlaceProps) {
+  const { settings: value, inherited, zoneId, local, changed: onChange } = usePlaceSettings();
   const own = value.commits ?? {};
   const sayings = sayingsIn(usePolicies(), { zoneId: zoneId ?? null, projectIds: [] });
   const keys = signersIn(useCredentials(), zoneId, projectIds);
   const change = (next: { readonly [Name in keyof CommitSettings]?: string | undefined }) =>
     onChange(withSaid(value, { commits: withSaid(own, next) }));
-  const shared = (name: keyof CommitSettings) => ({
-    from: own[name] === undefined ? inherited.commits.get(name)?.source : undefined,
-    onReset:
-      own[name] === undefined
-        ? undefined
-        : () => {
-            unheard(change({ [name]: undefined }));
-          },
-  });
+  const shared = (name: keyof CommitSettings) =>
+    fromOrReset(local.commits?.[name], inherited.commits.get(name)?.source, () =>
+      unheard(change({ [name]: undefined })),
+    );
   const said = (name: keyof CommitSettings) => own[name] ?? inherited.commits.get(name)?.value;
   const key = said("key") ?? NOT_SIGNED;
   const here = keys.find(({ ref }) => ref === key);

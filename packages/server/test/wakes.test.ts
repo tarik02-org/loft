@@ -100,7 +100,7 @@ it.effect("gives a turn that goes on what comes meanwhile, which counts as no wa
     const key = { key: "one", same: "one", subscriptionId: null, isTold: false, ceiling: null };
     yield* here.happenings.add({ ...key, threadId: two, happening });
     yield* server.lookAgain;
-    yield* server.threads.pending(two).pipe(waitUntil("both to be told", (all) => all.length === 2));
+    yield* server.pending(two).pipe(waitUntil("both to be told", (all) => all.length === 2));
     expect(yield* server.takes(two)).toEqual(["during", "Wake"]);
     yield* server.rests(two);
     yield* server.tell(one, two, "after");
@@ -221,6 +221,31 @@ it.effect("lets more wake a thread for as long as it says so itself, and no long
   }),
 );
 
+it.effect("keeps a temporary mute and a raised wake limit until the same time, whichever came first", () =>
+  Effect.gen(function* () {
+    const { server, one, two } = yield* neighbours(often(1));
+    const { update } = server.threads;
+    const mute = { settings: { settings: { isQuiet: true }, lasts: HOUR } };
+    const raise = { settings: { settings: often(10), lasts: HOUR } };
+
+    yield* update(one, mute);
+    yield* update(two, raise);
+    yield* TestClock.adjust("10 minutes");
+    const both = { settings: { ...often(10), isQuiet: true }, until: HOUR };
+    expect((yield* update(one, raise)).settings).toEqual(both);
+    expect((yield* update(two, mute)).settings).toEqual(both);
+
+    const unmuted = yield* update(one, { isQuiet: false });
+    expect(unmuted.settings).toEqual({ settings: often(10), until: HOUR });
+    const restored = yield* update(two, { settings: null });
+    expect(restored.settings).toEqual({ settings: { isQuiet: true }, until: HOUR });
+    yield* TestClock.adjust("50 minutes");
+    expect((yield* update(two, raise)).settings).toEqual({ settings: often(10), until: 2 * HOUR });
+    expect((yield* update(one, mute)).settings).toEqual({ settings: { isQuiet: true }, until: 2 * HOUR });
+    expect((yield* update(one, { isQuiet: false })).settings).toBeUndefined();
+  }),
+);
+
 it.effect("tells what a program outside has a hand in apart from the rest, in a turn after it", () =>
   Effect.gen(function* () {
     const { here, projectId, server, one, two } = yield* neighbours(often(1));
@@ -237,13 +262,13 @@ it.effect("tells what a program outside has a hand in apart from the rest, in a 
     }
     yield* heldBack(server, two, 3);
     yield* startedAfter(server, two, "61 seconds");
-    const waiting = yield* server.threads.pending(two);
+    const waiting = yield* server.pending(two);
     expect(waiting.map(({ message, isThrottled }) => [message, isThrottled])).toMatchObject([
       [{ text: "own" }, false],
       [{ text: "theirs" }, true],
     ]);
     const [first] = waiting;
-    const along = yield* server.threads.toldWith(first?.id ?? "");
+    const along = yield* server.inbox.toldWith(first?.id ?? "");
     expect(along.map(({ message }) => message)).toMatchObject([{ text: "own too" }]);
   }),
 );

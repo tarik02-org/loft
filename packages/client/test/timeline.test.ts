@@ -175,10 +175,15 @@ it("has the work under the answer also where the turn failed after it", () => {
   expect(workIn(rowsFor([...finished, failed], { look: NO_LINE }))).toMatchObject(["hidden", { took: "7s", steps: 3 }]);
 });
 
-it("keeps the line of a turn without an answer, however it is to stand", () => {
+it("keeps a compact fold without Worked-for on a turn without an answer when hidden", () => {
   const silent = [userAt(1, "go"), itemAt(2, says("", [bash("a")])), resultAt(3, "a")];
-  expect(workIn(rowsFor(silent, { look: NO_LINE }))).toEqual(["above"]);
-  expect(workIn(rowsFor(silent, { look: lookWith({ line: "below" }) }))).toEqual(["below"]);
+  const hiddenRows = rowsFor(silent, { look: NO_LINE });
+  expect(workIn(hiddenRows)).toEqual(["above"]);
+  expect(hiddenRows.find((row) => row.kind === "turn-fold")?.label).toBe("1 step");
+
+  const belowRows = rowsFor(silent, { look: lookWith({ line: "below" }) });
+  expect(workIn(belowRows)).toEqual(["below"]);
+  expect(belowRows.find((row) => row.kind === "turn-fold")?.label).toBe("Worked for 2s");
 });
 
 it("says nothing of a turn that goes on where the line is hidden, but of what it had folded before", () => {
@@ -291,7 +296,7 @@ it("reads as one turn that goes on, with every answer that it gave in sight", ()
     "fold: Worked for 1m 4s",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "answer: It has finished.",
   ]);
   // Each can be copied, and only the end says what the turn took.
@@ -310,7 +315,7 @@ it("reads as one turn that goes on, with every answer that it gave in sight", ()
     "steer: still waiting?",
     "work",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "answer: It has finished.",
   ]);
 });
@@ -326,7 +331,7 @@ it("keeps folded what was folded while it rested, as it goes on, and its line ov
     "work",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "text: It has",
   ]);
   expect(rowsFor(ended.slice(0, -1)).map(brief)).toEqual([
@@ -335,7 +340,7 @@ it("keeps folded what was folded while it rested, as it goes on, and its line ov
     "work",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
   ]);
   const [rested, resumed] = [rowsFor(asked), goesOn()];
   const fold = rested.find(({ kind }) => kind === "turn-fold")?.id;
@@ -533,7 +538,14 @@ it("leaves a stopped turn open until the next one", () => {
     resultAt(3, "a", { isError: true, stopped: true }),
   ];
   expect(rowsFor(stopped).map(brief)).toEqual(["user: go", "work", "interrupted"]);
-  expect(rowsOfTurns([turnOf(stopped), turnOf([userAt(9, "again"), itemAt(10, says("Yes."))])]).map(brief)).toEqual([
+  const nextTurn = [turnOf(stopped), turnOf([userAt(9, "again"), itemAt(10, says("Yes."))])];
+  expect(rowsOfTurns(nextTurn).map(brief)).toEqual([
+    "user: go",
+    "fold: Stopped · 1 step",
+    "user: again",
+    "answer: Yes.",
+  ]);
+  expect(rowsOfTurns(nextTurn, { look: lookWith({ line: "above" }) }).map(brief)).toEqual([
     "user: go",
     "fold: You stopped after 2s",
     "user: again",
@@ -544,7 +556,12 @@ it("leaves a stopped turn open until the next one", () => {
 it("shows an error of the model outside the fold", () => {
   const items = [userAt(1, "go"), itemAt(2, { ...says("", [bash("a")]), error: null }), resultAt(3, "a")];
   const failed = itemAt(4, { ...says(""), error: "overloaded" });
-  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "fold: Worked for 3s", "error"]);
+  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "fold: 1 step", "error"]);
+  expect(rowsFor([...items, failed], { look: lookWith({ line: "above" }) }).map(brief)).toEqual([
+    "user: go",
+    "fold: Worked for 3s",
+    "error",
+  ]);
 });
 
 const file = (name: string) => ({ id: AttachmentId.make(name), name, mimeType: "text/plain", size: 1 });
@@ -833,6 +850,32 @@ it("shows all of an answer that an engine told in several items, and copies it w
   const rows = rowsFor(items);
   expect(rows.map(brief)).toEqual(["user: go", "fold: Worked for 4s", "text: First.", "answer: Then."]);
   expect(rows.at(-1)).toMatchObject({ answer: [{ text: "First." }, { text: "Then." }] });
+});
+
+it("ties identical answers to their own items across separate runs of work", () => {
+  const rows = rowsFor([
+    userAt(1),
+    itemAt(2, says("Yes.")),
+    userAt(3),
+    itemAt(4, says("", [bash("a")])),
+    resultAt(5, "a"),
+    itemAt(6, says("Yes.")),
+    userAt(7),
+    itemAt(8, says("", [bash("b")])),
+    resultAt(9, "b"),
+    itemAt(10, says("Yes.")),
+    itemAt(11, says("Yes.")),
+  ]);
+
+  expect(worked(rows)).toEqual(["a", "b"]);
+  const answers = rows.filter((row) => row.kind === "assistant");
+  expect(answers.map(({ answer }) => answer.map(({ item }) => item?.position))).toEqual([[2], [6], [], [10, 11]]);
+  expect(answers.map(({ id, isWithin, spent }) => [id, isWithin, spent?.first])).toEqual([
+    ["2:text", true, undefined],
+    ["6:text", true, undefined],
+    ["10:text", false, undefined],
+    ["11:text", false, 1],
+  ]);
 });
 
 it("shows the end of a turn whose beginning is not loaded, and keeps open what was opened there", () => {
@@ -1149,7 +1192,7 @@ it("shows what such a call came to where it is, and that it has ended where the 
       status: "done",
       content: { result: { text: "12 passed" }, goesOn: false },
     });
-    expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["pnpm test · done"]);
+    expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · pnpm test"]);
   }
   const failed = leftRows([turnOf([...leftItems, outcome("failed")])], [], open);
   expect(worksIn(failed)[0]?.status).toBe("failed");
@@ -1168,8 +1211,8 @@ it("calls what has ended by what was asked, once the turn with that is loaded", 
       look: USUAL_LOOK,
       expanded: new Set(["fold:1:end", "group:one"]),
     }).flatMap((row) => (row.kind === "note" ? [row.label] : []));
-  expect(notes([later])).not.toEqual(["pnpm test · done"]);
-  expect(notes([turnOf(leftItems), later])).toEqual(["pnpm test · done"]);
+  expect(notes([later])).not.toEqual(["Done · pnpm test"]);
+  expect(notes([turnOf(leftItems), later])).toEqual(["Done · pnpm test"]);
 });
 
 it("says of such a call that it is silent, which is not its end", () => {

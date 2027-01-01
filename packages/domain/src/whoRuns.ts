@@ -1,3 +1,5 @@
+import { availableIn } from "./EntityScope.ts";
+import type { EntityScope } from "./EntityScope.ts";
 import type { EngineId } from "./Engine.ts";
 import { partsOf } from "./Model.ts";
 import type { Model, ModelId } from "./Model.ts";
@@ -136,22 +138,63 @@ export const routesFor = <One extends Route>(
   return [...new Set([...named, ...able.filter(({ engine }) => engine === preferred), ...able])];
 };
 
+/** The first offer by ID decides which other providers count, even if another harness disagrees. */
+export const modelCatalog = <One extends Route>(settings: AllRules, models: ReadonlyArray<One>) => {
+  const offers = models.map((model, index) => ({ model, index }));
+  const byId = Map.groupBy(offers, ({ model }) => model.id);
+  const groups = Map.groupBy(offers, ({ model }) => model.made ?? model.id);
+  const same = (id: ModelId): ReadonlyArray<One> => {
+    const own = byId.get(id) ?? [];
+    const made = own[0]?.model.made;
+    if (made === undefined) {
+      return own.map(({ model }) => model);
+    }
+    const others = (groups.get(made) ?? []).filter(({ model }) => model.made === made && model.id !== id);
+    return [...own, ...others].toSorted((a, b) => a.index - b.index).map(({ model }) => model);
+  };
+  const routes = [...groups.values()].flatMap(([one]) => {
+    const [first, ...others] = one === undefined ? [] : routesFor(settings, same(one.model.id), one.model.id);
+    return first === undefined ? [] : [[first, ...others] as const];
+  });
+  return { routes, same };
+};
+
 /** Each model once, by all ways that it may be run there: that first which is taken where nobody chooses. */
 export const eachModel = <One extends Route>(
   settings: AllRules,
   models: ReadonlyArray<One>,
-): ReadonlyArray<readonly [One, ...ReadonlyArray<One>]> =>
-  [...Map.groupBy(models, ({ id, made = id }) => made).values()].flatMap(([one]) => {
-    const [first, ...others] = one === undefined ? [] : routesFor(settings, models, one.id);
-    return first === undefined ? [] : [[first, ...others] as const];
-  });
+): ReadonlyArray<readonly [One, ...ReadonlyArray<One>]> => modelCatalog(settings, models).routes;
 
-/** The profiles that may be used where these models may: each says its engine. */
-export const profilesWith = <One extends Pick<Profile, "model" | "engine">>(
+export const profileIn = ({ zone, projectIds }: Resolved, profile: EntityScope): boolean =>
+  zone === undefined || zone.id === null
+    ? profile.projectId === undefined &&
+      (profile.zones === undefined || (profile.zones._tag === "All" && profile.zones.except.length === 0))
+    : availableIn(profile, ZoneId.make(zone.id), projectIds);
+
+export const profilesWith = (
+  settings: Resolved,
   models: ReadonlyArray<Route>,
-  profiles: ReadonlyArray<One>,
-): ReadonlyArray<One> =>
-  profiles.filter(({ model, engine }) => models.some((one) => one.id === model && one.engine === engine));
+  profiles: ReadonlyArray<Profile>,
+): ReadonlyArray<Profile> => {
+  return profiles.filter(
+    (profile) =>
+      profileIn(settings, profile) && models.some((one) => one.id === profile.model && one.engine === profile.engine),
+  );
+};
+
+/** Only lookups by name prefer the nearest profile after a move. Saved IDs still work. */
+export const byProfileName = (settings: Resolved, profiles: ReadonlyArray<Profile>) => {
+  const named = new Map<string, Profile>();
+  const rank = ({ projectId }: Profile) => (projectId === undefined ? -1 : settings.projectIds.indexOf(projectId));
+  for (const profile of profiles) {
+    const name = profile.name.toLowerCase();
+    const other = named.get(name);
+    if (other === undefined || rank(profile) > rank(other)) {
+      named.set(name, profile);
+    }
+  }
+  return [...named.values()];
+};
 
 /** The engines that may run a model there through its own provider, that first which does where nobody chooses. */
 export const enginesFor = (

@@ -66,6 +66,9 @@ export const startAperture = Effect.fnUntraced(function* () {
     if (/^targets\/\d+\/favicon$/.test(route)) {
       return new Response(now.icon.body, { headers: { "content-type": now.icon.type } });
     }
+    if (/^targets\/\d+\/auto-close$/.test(route) && request.method === "PUT") {
+      return new Response(null, { status: 204 });
+    }
     switch (route) {
       case "targets":
         return Response.json(session.tabs.map((tab) => ({ id: `T${tab.tab}`, watched: false, ...tab })));
@@ -73,6 +76,10 @@ export const startAperture = Effect.fnUntraced(function* () {
       case "targets/2/screenshot.png":
         pictures.push(new URL(request.url).search);
         return new Response(PIXEL, { headers: { "content-type": "image/png" } });
+      case "files/recordings/take.edited.mp4":
+        return new Response(new Uint8Array([0, 255, 17]));
+      case "files/recordings/take.mkv":
+        return new Response(new Uint8Array([0, 255, 19]));
       case "mcp":
         return yield* mcpOf(session).serve(request);
       default:

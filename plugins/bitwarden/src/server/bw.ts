@@ -1,3 +1,4 @@
+import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Duration from "effect/Duration";
@@ -11,7 +12,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 
 import { problem } from "./problem.ts";
 
@@ -48,10 +48,8 @@ export const command = Effect.fnUntraced(
     env: Readonly<Record<string, string | Redacted.Redacted>> = {},
   ) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const process = yield* spawner.spawn(ChildProcess.make(place.program, args, optionsFor(place, env)));
-    const [said, code] = yield* Effect.all([Stream.mkString(Stream.decodeText(process.all)), process.exitCode], {
-      concurrency: 2,
-    });
+    const bw = ChildProcess.make(place.program, args, optionsFor(place, env));
+    const { all: said, exitCode: code } = yield* spawner.spawn(bw).pipe(ChildProcessUtils.collectAll);
     if (code !== 0) {
       const last = said.trim().split("\n").at(-1) ?? "";
       return yield* problem(last === "" ? `Bitwarden's program ended with ${code}` : last);

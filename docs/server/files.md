@@ -20,11 +20,11 @@ Remove a storage once it is empty.
 
 ## Limits
 
-|                                     |       |
-| ----------------------------------- | ----- |
-| Largest file in a thread            | 2 GB  |
-| Largest file under **Shared files** | 20 MB |
-| Largest image that a model sees     | 50 MB |
+|                                     |        |
+| ----------------------------------- | ------ |
+| Largest file in a thread            | 2 GB   |
+| Largest file under **Shared files** | 100 MB |
+| Largest image that a model sees     | 50 MB  |
 
 ## What is copied
 

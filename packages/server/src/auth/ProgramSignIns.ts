@@ -11,6 +11,9 @@ export const OWN_PATH = "/api/cli";
 /** The page of the app on which a person agrees. */
 export const AGREE_PATH = "/authorize";
 
+/** By its name in the protocol. */
+export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
 /** What the protocol calls what went wrong. Whoever reads it is a program. */
 export interface TokenRefused {
   readonly _tag: "TokenRefused";
@@ -25,6 +28,7 @@ export interface TokenRefused {
 }
 
 export interface IssuedTokens {
+  readonly _tag: "IssuedTokens";
   readonly access: Redacted.Redacted;
   readonly refresh: Redacted.Redacted;
   /** In seconds. */

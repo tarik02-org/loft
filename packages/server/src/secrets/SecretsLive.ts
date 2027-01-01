@@ -7,23 +7,18 @@ import * as Redacted from "effect/Redacted";
 import * as Aead from "effect/crypto/Aead";
 import * as Kdf from "effect/crypto/Kdf";
 import * as Mac from "effect/crypto/Mac";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Hex from "effect/encoding/Hex";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
+import { masterKey } from "./masterKey.ts";
 import { makeSealing } from "./sealing.ts";
 import { SealBroken, Secrets } from "./Secrets.ts";
 
 export const makeSecrets = Effect.fn("makeSecrets")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const random = yield* SecureRandom.SecureRandom;
   const sealing = yield* makeSealing();
   const file = `${(yield* DataDirectory).path}/secrets.key`;
-  if (!(yield* fs.exists(file))) {
-    const fresh = yield* random.randomBytes(Aead.aes256Gcm.keyLength);
-    yield* fs.writeFile(file, fresh, { mode: 0o600, flag: "wx" });
-  }
-  const raw = yield* fs.readFile(file);
+  const { raw, stored } = yield* masterKey(file);
   const key = yield* Aead.key(Aead.aes256Gcm, raw);
   const path = yield* fs.realPath(file);
   const mac = yield* Mac.Mac;
@@ -39,7 +34,7 @@ export const makeSecrets = Effect.fn("makeSecrets")(function* () {
     file: Effect.gen(function* () {
       const now = yield* fs.readFile(file);
       const { mtime } = yield* fs.stat(file);
-      const isSame = Bytes.Equivalence(now, raw);
+      const isSame = Bytes.Equivalence(now, stored);
       return {
         path,
         file: isSame ? ("same" as const) : ("another" as const),

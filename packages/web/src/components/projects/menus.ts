@@ -1,3 +1,5 @@
+import { unheard } from "@loft/utils/answering";
+import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
 import { threadNow } from "@loft/client/queries/broughtThreads";
 import { knownNow } from "@loft/client/queries/together";
 import { useProjectEntries, useThreadEntries } from "@loft/client/finding/menus";
@@ -42,6 +44,7 @@ import { press, useRunOf } from "#/components/plugins/pressed.ts";
 import { usePressOnThread } from "#/components/plugins/usePressOnThread.ts";
 import { projectLink, threadLink } from "#/components/links/appLinks.ts";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { useDelete } from "#/components/projects/useDelete.ts";
 import { composers } from "@loft/client/message/composers";
 import { addedAt } from "@loft/plugin/host/contributed";
@@ -151,7 +154,9 @@ function useEntriesOfProject() {
 
 function useMenuWays(): MenuWays<Icon> {
   const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const ask = useAsk();
+  const newProject = useNewProject();
   const entriesOfThread = useEntriesOfThread();
   const setUpOfThread = useSetUpOfThread();
   const entriesOfProject = useEntriesOfProject();
@@ -176,14 +181,9 @@ function useMenuWays(): MenuWays<Icon> {
         search: { settings: undefined, draft: true },
       });
     },
-    newInside: (id) => {
-      ask({ kind: "new", parentId: id });
-    },
-    openProject: (id) => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { settings: undefined } });
-    },
+    newInside: newProject,
     openSettings: (id) => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: id }, search: { view: "settings" } });
+      unheard(openProject(id));
     },
     entriesOfThread,
     setUpOfThread,

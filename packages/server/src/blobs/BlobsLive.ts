@@ -10,26 +10,25 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { isTellable, secretOf } from "../credentials/value.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import { Blobs } from "./Blobs.ts";
 import type { BlobStore } from "@loft/plugin/server/StorageKinds";
 import { folderStore } from "./folder.ts";
-import { StorageKinds } from "./StorageKinds.ts";
-import { StorageKindsLive } from "./StorageKindsLive.ts";
 import { StorageStore } from "./StorageStore.ts";
 import type { StorageRow } from "./StorageStore.ts";
 import { StorageStoreLive } from "./StorageStoreLive.ts";
 
 const unavailable = (detail: string, cause?: unknown) =>
-  new BlobProblem({ reason: "Unavailable", detail, ...(cause === undefined ? {} : { cause }) });
+  new BlobProblem({ reason: { _tag: "Unavailable" }, detail, ...(cause === undefined ? {} : { cause }) });
 
 export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   const storages = yield* StorageStore;
   const fs = yield* FileSystem.FileSystem;
   const { path: dataDir } = yield* DataDirectory;
   const random = yield* SecureRandom.SecureRandom;
-  const kinds = yield* StorageKinds;
+  const kinds = (yield* PluginRegistry).storageKinds;
   const credentials = yield* Credentials;
   const uses = yield* CredentialUses;
 
@@ -37,7 +36,9 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
     if (credential === null) {
       return yield* unavailable(`${name} has no credential`);
     }
-    const value = yield* Effect.mapError(credentials.read(credential), (error) => unavailable(error.message, error));
+    const value = yield* Effect.catchTag(credentials.read(credential), ["NotFound", "StoreUnavailable"], (error) =>
+      unavailable(error.message, error),
+    );
     if (!isTellable(value)) {
       return yield* unavailable(`${credential} can't be used to sign in`);
     }
@@ -83,15 +84,18 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
         const store = yield* storeOf(storage);
         yield* check(store);
         if (known !== undefined) {
-          yield* store.get(known).pipe(
-            Effect.catchIf(
-              ({ reason }) => reason === "Missing",
-              () => new BlobProblem({ reason: "Missing", detail: "What is in this storage is not there" }),
-            ),
-          );
+          yield* store
+            .get(known)
+            .pipe(
+              Effect.catchReason(
+                "BlobProblem",
+                "Missing",
+                (reason) => new BlobProblem({ reason, detail: "What is in this storage is not there" }),
+              ),
+            );
         }
       },
-      Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })),
+      Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail })),
     ),
     areThere: Effect.fnUntraced(function* (ids) {
       const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));
@@ -107,17 +111,11 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
         .get(name)
         .pipe(
           Effect.as(true),
-          Effect.catchIf(
-            ({ reason }) => reason === "Missing",
-            () => Effect.succeed(false),
-          ),
+          Effect.catchReason("BlobProblem", "Missing", () => Effect.succeed(false)),
           Effect.ensuring(Effect.ignore(at(one).remove(name))),
         );
     }),
   });
 });
 
-export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(
-  Layer.provideMerge(StorageKindsLive),
-  Layer.provideMerge(StorageStoreLive),
-);
+export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(Layer.provideMerge(StorageStoreLive));

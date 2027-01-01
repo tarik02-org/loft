@@ -1,6 +1,7 @@
 // @module-tag database
 import { query } from "@loft/database/statements";
 import { now } from "@loft/database/time";
+import { CallId } from "@loft/domain/CallId";
 import type { ProjectId } from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
 import { ModelId } from "@loft/domain/Model";
@@ -24,6 +25,8 @@ import * as Stream from "effect/Stream";
 import { deleteProject, removeForGood } from "../src/actions/deleteProject.ts";
 import { makeProject, previewProject } from "../src/actions/makeProject.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { GoingCalls } from "../src/agent/GoingCalls.ts";
+import { makeHeldCall } from "../src/agent/heldCall.ts";
 import { pathsOf } from "../src/files/attachmentPaths.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
@@ -35,7 +38,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, outcomeIn, say, settled, start, thread, unasked, zone } from "./support/loft/acting.ts";
 import { LoftTest, LoftThatStops, onServer, startAnother } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, texts, untilMade, utf8 } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { childrenOf, itemsOf, lastPosition } from "./support/threads.ts";
 
 /** Another thread there, which has answered its first message. */
 const beside = Effect.fnUntraced(function* (
@@ -43,7 +46,7 @@ const beside = Effect.fnUntraced(function* (
   text = "beside",
   attachmentIds: Thread.SendMessage["attachmentIds"] = [],
 ) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { projectId },
     model: ModelId.make("demo/echo"),
     effort: null,
@@ -88,7 +91,7 @@ const why = (id: Thread.ThreadId) =>
 /** Once it rests with all its subagents, and has heard of them. */
 const atRest = (id: Thread.ThreadId) =>
   waitForSome("the thread at rest with its subagents")(
-    Effect.map(previewProject(id), ({ problem }) => (problem === null ? true : undefined)),
+    Effect.map(previewProject(id), ({ pausesRunning }) => (pausesRunning ? undefined : true)),
   );
 
 /** Knows where agents are, and lets no thread go from a project that is called so. */
@@ -142,17 +145,17 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
         yield* files.link(from, "notes/tides.md", "/workspace/today.md");
         const its = yield* picture("list.txt", "of the group");
         const { id } = yield* beside(from, "look at it", [its.id]);
-        const before = yield* (yield* Threads).itemsAfter(id, 0);
+        const before = yield* itemsOf(id);
         const paths = yield* attached(from);
         const preview = yield* previewProject(id);
 
         const made = yield* makeProject(id);
 
-        expect(preview).toEqual({ problem: null, files: 2, sandboxes: [], hasGuests: false });
+        expect(preview).toEqual({ problem: null, pausesRunning: false, files: 2, sandboxes: [], hasGuests: false });
         expect(made).toMatchObject({ parentId: from, zoneId, environmentIds: [env.id], settlesOnlyByHand: true });
         expect(made.name).toBe((yield* (yield* Threads).get(id)).title);
         expect([yield* projectOf(first), yield* projectOf(id)]).toEqual([from, made.id]);
-        expect(yield* (yield* Threads).itemsAfter(id, 0)).toEqual(before);
+        expect(yield* itemsOf(id)).toEqual(before);
         const { settings } = yield* projects.equipped(made.id);
         expect(settings.instructions.map(({ value }) => value)).toContain("Speak of tides.");
         expect((yield* folders.list(made.id)).map(({ path }) => path)).toEqual([env.cwd]);
@@ -187,7 +190,7 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
         const { id: first, projectId: from } = yield* thread();
         const { id } = yield* beside(from);
         yield* say(id, call("delegate", { title: "Tides", task: "Look at the tides" }));
-        const [child] = yield* (yield* Threads).children(id);
+        const [child] = yield* childrenOf(id);
         yield* atRest(id);
         const time = yield* now;
         for (const { tab, key } of [draftOf(first), draftOf(id)]) {
@@ -239,41 +242,111 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
       }),
     );
 
-    it.effect("is refused while it is alone, works for another one, or is at work, and nothing is changed", () =>
+    it.effect("is refused while it is alone or works for another one, and nothing is changed", () =>
       Effect.gen(function* () {
-        const [projects, threads] = [yield* Projects, yield* Threads];
+        const projects = yield* Projects;
         const env = yield* environment((yield* zone).id);
         const alone = yield* unasked();
         const { projectId: from } = yield* thread([env]);
         const { id } = yield* beside(from);
         yield* say(id, call("delegate", { title: "Tides", task: "Look at the tides" }));
-        const [child] = yield* threads.children(id);
+        const [child] = yield* childrenOf(id);
         yield* atRest(id);
         const count = (yield* projects.list).length;
         expect(yield* why(alone.id)).toContain("alone in its project");
         expect(yield* why((yield* Effect.fromNullishOr(child)).id)).toContain("A subagent stays");
-        yield* start(id, `$ echo on >> ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}`);
-        yield* linesIn(`${env.cwd}/log`, 1);
-        expect(yield* why(id)).toContain("The agent is still working");
-        yield* make(`${env.cwd}/go`);
         expect([(yield* projects.list).length, yield* projectOf(id)]).toEqual([count, from]);
       }),
     );
 
-    it.effect("is moved with all of it or not at all", () =>
-      Effect.gen(function* () {
-        const [projects, files] = [yield* Projects, yield* WorkspaceFiles];
-        const { id: from } = yield* projectIn(null, { name: REFUSED });
-        yield* beside(from);
-        const { id } = yield* beside(from);
-        yield* files.write(from, "/workspace/a.txt", utf8("one"));
-        const count = (yield* projects.list).length;
-        const exit = yield* Effect.exit(makeProject(id));
-        expect(Exit.hasDies(exit)).toBe(true);
-        expect([(yield* projects.list).length, yield* projectOf(id)]).toEqual([count, from]);
-        expect(texts(yield* say(id, "and now?")).length).toBeGreaterThan(0);
-      }),
-    );
+    for (const withChild of [false, true]) {
+      it.effect(`continues the same turn in the new project${withChild ? " with its working subagent" : ""}`, () =>
+        Effect.gen(function* () {
+          const env = yield* environment((yield* zone).id);
+          const { projectId: from } = yield* thread([env]);
+          const { id } = yield* beside(from);
+          const position = yield* lastPosition(id);
+          yield* Effect.addFinalizer(() =>
+            Effect.orDie(Effect.all([make(`${env.cwd}/parent-go`), make(`${env.cwd}/child-go`)])),
+          );
+
+          const work = (name: string) =>
+            [
+              call("write", { at: "workspace", path: `/workspace/${name}`, content: name }),
+              `$ echo on >> ${env.cwd}/${name}; ${untilMade(`${env.cwd}/${name}-go`)}`,
+              call("where", {}),
+            ].join("\nthen ");
+
+          const task = withChild
+            ? `${call("delegate", { title: "Tides", task: work("child") })}\nthen ${work("parent")}`
+            : work("parent");
+          yield* start(id, task);
+          yield* linesIn(`${env.cwd}/parent`, 1);
+          if (withChild) {
+            yield* linesIn(`${env.cwd}/child`, 1);
+          }
+
+          expect(yield* previewProject(id)).toMatchObject({ problem: null, pausesRunning: true });
+          const { id: to } = yield* makeProject(id);
+
+          const agents = [
+            { name: "parent", id, position },
+            ...(yield* childrenOf(id)).map((child) => ({ name: "child", id: child.id, position: 0 })),
+          ];
+          expect(agents).toHaveLength(withChild ? 2 : 1);
+          for (const agent of agents) {
+            expect(yield* fileIn(to, `/workspace/${agent.name}`)).toBe(agent.name);
+            yield* make(`${env.cwd}/${agent.name}-go`);
+            const items = yield* settled(agent.id, agent.position);
+            expect(texts(items).filter((text) => text.startsWith("Here is"))).toEqual([`Here is ${to}`]);
+            expect(yield* linesIn(`${env.cwd}/${agent.name}`, 1)).toBe(1);
+          }
+        }),
+      );
+    }
+
+    for (const reason of ["a background call cannot be interrupted", "the split rolls back"]) {
+      it.effect(`continues in the original project when ${reason}`, () =>
+        Effect.gen(function* () {
+          const projects = yield* Projects;
+          const env = yield* environment((yield* zone).id);
+          const { projectId: from } = yield* thread([env]);
+          const { id } = yield* beside(from);
+          const count = (yield* projects.list).length;
+          const position = yield* lastPosition(id);
+          yield* Effect.addFinalizer(() => Effect.orDie(make(`${env.cwd}/go`)));
+          yield* start(id, `$ echo on >> ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}\nthen ${call("where", {})}`);
+          yield* linesIn(`${env.cwd}/log`, 1);
+
+          if (reason === "the split rolls back") {
+            yield* projects.update(from, { name: REFUSED });
+            expect(Exit.hasDies(yield* Effect.exit(makeProject(id)))).toBe(true);
+          } else {
+            const going = yield* GoingCalls;
+            const held = makeHeldCall({
+              callId: CallId.make("held"),
+              name: "edit",
+              input: {},
+              isLeavable: true,
+              since: 0,
+              calls: () => [],
+            });
+            held.holds.add(() => {});
+            going.add(id, held);
+            const refusal = yield* Effect.flip(makeProject(id));
+            going.remove(id, held.callId);
+            expect(refusal).toMatchObject({
+              reason: { _tag: "InUse" },
+              detail: expect.stringContaining("can't be interrupted"),
+            });
+          }
+
+          yield* make(`${env.cwd}/go`);
+          expect([(yield* projects.list).length, yield* projectOf(id)]).toEqual([count, from]);
+          expect(texts(yield* settled(id, position))).toContain(`Here is ${from}`);
+        }),
+      );
+    }
 
     it.effect("says of each table with rows of a project what becomes of them", () =>
       Effect.gen(function* () {

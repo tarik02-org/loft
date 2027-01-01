@@ -13,7 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Instances } from "../equipment/Instances.ts";
-import { ToolSets } from "./ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { instanceOf } from "./instance.ts";
 import { moreAccess, nameTaken, ownName, problemOf, TURNED_OFF } from "./problem.ts";
 import { McpRegistry, McpSeen } from "./McpRegistry.ts";
@@ -44,7 +44,7 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
   const registry = yield* McpRegistry;
   const servers = yield* McpServers;
   const catalog = yield* Catalog;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
 
   const all = new Map<string, Known>();
   const learn = (server: McpServer, more: Known) => {
@@ -91,12 +91,21 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
           times: 1,
           while: (error) =>
             error._tag === "McpUnreachable" &&
-            (error.reason === "Closed" || error.reason === "Ended" || error.reason === "Network"),
+            (error.reason._tag === "Closed" || error.reason._tag === "Ended" || error.reason._tag === "Network"),
         }),
-        Effect.catch(
+        Effect.catchTag(
+          [
+            "NotFound",
+            "McpUnreachable",
+            "McpSignInNeeded",
+            "McpProtocolBroken",
+            "McpRefused",
+            "McpUnsupported",
+            "McpStoreFailed",
+          ],
           Effect.fnUntraced(function* (error) {
             // A call wakes where it is, so nothing is wrong with one whose tools are known.
-            const isAsleep = error._tag === "McpUnreachable" && error.reason === "Asleep";
+            const isAsleep = error._tag === "McpUnreachable" && error.reason._tag === "Asleep";
             return isAsleep && (yield* seen(server)) !== null ? null : problemOf(server, error);
           }),
         ),

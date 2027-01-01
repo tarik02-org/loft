@@ -38,6 +38,7 @@ export function readLater<Part>(load: () => Promise<Part>): () => Part {
     ),
   );
   const ask = () => (coming ??= Effect.runPromise(loaded));
+  // BOUNDARY: Only a preload. React reads the same rejection or retries once the promise is cleared.
   const ahead = Effect.ignore(Effect.tryPromise(ask));
   parts.add(ahead);
   return function usePart() {

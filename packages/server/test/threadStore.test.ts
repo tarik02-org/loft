@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import { rows } from "@loft/database/Store";
 import { now } from "@loft/database/time";
 import { expect, it } from "@effect/vitest";
@@ -199,5 +200,47 @@ it.live("begins another one beside a thread, and a subagent, without what the th
       database,
     );
     expect(seen).toEqual({ Tides: { eventWakesPerMinute: 10 }, Winds: undefined, helper: undefined });
+  }),
+);
+
+it.live("reads lightweight thread metadata with zero subqueries and respects soft-deleted projects", () =>
+  Effect.gen(function* () {
+    const statements: Array<string> = [];
+    const seen = yield* Effect.provideContext(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const store = yield* ThreadStore;
+        const projectId = yield* project;
+        const id = yield* add({ projectId, title: "Meta check", effort: "high" });
+        const full = yield* store.get(id);
+        const meta = yield* store.meta(id).pipe(
+          Effect.provideService(Statement.CurrentTransformer, (statement) =>
+            Effect.sync(() => {
+              statements.push(statement.compile()[0]);
+              return statement;
+            }),
+          ),
+        );
+        const missing = yield* store.meta(NOBODY);
+        yield* sql`UPDATE projects SET deleted_at = ${yield* now} WHERE id = ${projectId}`;
+        const deleted = yield* store.meta(id);
+        return { full, meta, missing, deleted };
+      }),
+      database,
+    );
+    const full = yield* Effect.fromNullishOr(seen.full);
+    const {
+      forkedFrom: _forkedFrom,
+      held: _held,
+      leftCalls: _leftCalls,
+      endedCalls: _endedCalls,
+      equipment: _equipment,
+      ...expectedMeta
+    } = full;
+    expect(seen.meta).toEqual(expectedMeta);
+    expect(seen.missing).toBeUndefined();
+    expect(seen.deleted).toBeUndefined();
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).not.toMatch(/left_calls|thread_inbox|thread_equipment|branches/);
   }),
 );

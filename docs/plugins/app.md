@@ -8,10 +8,10 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `TabKinds`                                                          | a kind of tab                                                            |
 | `Entries`                                                           | something to do in the menu of a project, thread, message, file or place |
 | `Commands`                                                          | a command with keys, and a `/word`                                       |
-| `Blocks`                                                            | something drawn beside a thread, on a project's page or over the app     |
+| `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
-| `Connections`                                                       | an account or server, under **Connections** in Settings                  |
+| `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
 
@@ -45,6 +45,8 @@ Three services work both in an effect, `yield* Tabs`, and in a component, `useTa
 | `GoTo`    | leads to a thread, a new one about something, a project, a page of the settings, or a tab as a page                  |
 | `Message` | puts a quote, a mention or a picture into the message being written                                                  |
 
+`GoTo.newThread(mention, needs)` starts a draft. `GoTo.sendToThread(mention, needs)` lets the person choose an open thread and adds the mention to its draft. Neither sends a message. `needs` can be a credential or the zones that can use what is mentioned.
+
 What the app knows is asked for piece by piece, from `@loft/plugin/client/known`: `useThreads`, `useProjects`, `useZones`, `useEnvironments` and others. The list of threads has only recent ones. If you hold an ID, use `useThread(id)`.
 
 `packages/plugin/src/kit` has larger parts, each in a file of its own, such as `@loft/plugin/kit/SignIn`: `useCredentialField`, `SignInDialog`, `WorkFields` for a model and environments, `ThreadField` for a thread that is found by its title, `TerminalScreen`, `ListSearch` for a page that is a long list, `PageApart` for HTML that somebody else wrote.
@@ -76,9 +78,10 @@ function LaunchesWaiting({ children }: ComponentProps<WaitingCount>) {
 }
 ```
 
+- An app page can use `approvalsFor` instead of `Count` to count open requests for one action, such as `memory.change`. A `Mark` draws a sign other than a number, such as the ring on Usage. It can appear on **Show more**, too, so use only what is known already.
 - **`Count`** of a page draws a number beside it in the list of the settings, too, for what waits for the person there.
 - **A setting for each zone and project** is one of `PlaceOptions`. Loft resolves it like all others, and your server half reads it with `option` of `Projects`.
-- **A section on a project's page** is a block `at: "project"`.
+- **A section in Project settings → Work** is a block `at: "project"` after Events, or `at: "project.byItself"` before it.
 - **A row beside a thread** is a `GlanceRow` in a block `at: "glance"`. With `onCarry={carrying(mention)}` from `@loft/plugin/kit/carried` it can be dragged into a message, for a kind that you have in `Mentions`.
 
 ## Tabs
@@ -185,7 +188,7 @@ Without them, an item shows its plain text and a call the name of its tool.
 | `push`, `pull`, `service`                  | changes something in another service                     |
 | `loft`, `wait`, `server`                   | is about Loft itself, waits, or calls an MCP server      |
 
-For a tool whose `code` is JavaScript, `scripts` maps its name to a function of the call. The strings it returns appear as badges above the code, as the tab and browser do for Aperture.
+For a tool whose `code` is JavaScript, `scripts` maps its name to a function of the call. The strings it returns appear as badges above the code, as the tab and browser do for Aperture. For other tools that need a view of their own when opened, add a `Looks` entry with `of: "call"` mapping tool names to React components.
 
 If plugins add several `Calls`, each has its own icon and its own words for several calls in one line.
 

@@ -28,7 +28,7 @@ import { Connections } from "../credentials/Connections.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { Machines } from "../machines/Machines.ts";
-import { ToolSets } from "./ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { McpInside } from "./McpInside.ts";
 import { McpRegistry } from "./McpRegistry.ts";
 import type { McpSeen } from "./McpRegistry.ts";
@@ -64,7 +64,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
   const signIns = yield* McpSignIns;
   const servers = yield* McpServers;
   const tools = yield* McpTools;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
   const catalog = yield* Catalog;
   const machines = yield* Machines;
   // These alone: with all that there is came the scope of the server, and what is tried would run until that ends.
@@ -86,7 +86,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
     }
     return isKey(found.kind)
       ? yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: "A key for signing or opening files can't be used to sign in to an MCP server",
         })
       : undefined;
@@ -101,7 +101,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
     const environment = yield* catalog.environment(id);
     if (!isInNone(zones) && !areBothSomewhere(zones, environment.zones)) {
       return yield* new Rejected({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail: `${environment.name} is in none of these zones, so no thread could use the server`,
       });
     }
@@ -109,7 +109,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
     yield* Effect.forEach(given, checkCredential, { discard: true });
     return given.length > 0 && !(yield* machines.gives(environment)).includes("environment")
       ? yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: `Programs on ${environment.name} can't be given credentials`,
         })
       : environment;
@@ -122,7 +122,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
     }
     if ((at._tag === "Command" && choice._tag !== "None") || (at._tag === "AddressThere" && choice._tag === "OAuth")) {
       return yield* new Rejected({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail:
           at._tag === "Command"
             ? "A command is given its credentials in variables"
@@ -144,13 +144,16 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
 
   const checkName = Effect.fnUntraced(function* (name: McpServerName) {
     if (isOwnName(name)) {
-      return yield* new Rejected({ reason: "NameTaken", detail: "Loft calls itself so. Give the server another name" });
+      return yield* new Rejected({
+        reason: { _tag: "NameTaken" },
+        detail: "Loft calls itself so. Give the server another name",
+      });
     }
     const plugin = yield* toolSets.ownerOf(name);
     return plugin === undefined
       ? undefined
       : yield* new Rejected({
-          reason: "NameTaken",
+          reason: { _tag: "NameTaken" },
           detail: `The plugin “${plugin}” has tools called ${name}. Give the server another name`,
         });
   });
@@ -189,7 +192,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
         return yield* seenOf(yield* dialling(dialMcp(server)));
       }).pipe(
         Effect.catchTag("EnvironmentUnavailable", ({ message }) =>
-          Effect.fail(new McpUnreachable({ reason: "Network", detail: message })),
+          Effect.fail(new McpUnreachable({ reason: { _tag: "Network" }, detail: message })),
         ),
         Effect.scoped,
         Effect.result,

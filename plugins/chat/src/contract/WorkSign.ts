@@ -55,7 +55,7 @@ export const keepSaying = Effect.fnUntraced(function* <A>({
       // It would land behind the answer otherwise.
       const error = yield* landing(say(what)).pipe(
         Effect.as(undefined),
-        Effect.catch((failure: ChatError) => Effect.succeed(failure)),
+        Effect.catchTag("ChatError", (failure: ChatError) => Effect.succeed(failure)),
       );
       if (error === undefined) {
         said = { what, at };

@@ -3,6 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as ChildProcessUtils from "./ChildProcessUtils.ts";
+
 /**
  * Makes a link to a folder, by its full path. On Windows it is a junction: only administrators make the other kind there,
  * and nothing but its shell makes this one.
@@ -12,10 +14,13 @@ export const linkFolder = Effect.fn("linkFolder")(function* (folder: string, lin
     return yield* (yield* FileSystem.FileSystem).symlink(folder, link);
   }
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const code = yield* spawner.exitCode(
-    ChildProcess.make("cmd", ["/d", "/c", "mklink", "/J", link, folder], { stdout: "ignore", stderr: "ignore" }),
+  const junction = ChildProcess.make("cmd", ["/d", "/c", "mklink", "/J", link, folder], {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  yield* spawner.spawn(junction).pipe(
+    ChildProcessUtils.checked(junction.command),
+    Effect.scoped,
+    Effect.catchTag("ProgramFailed", () => Effect.die(new Error(`Windows did not link ${link} to ${folder}`))),
   );
-  if (code !== 0) {
-    return yield* Effect.die(new Error(`Windows did not link ${link} to ${folder}`));
-  }
 });

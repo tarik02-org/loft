@@ -1,7 +1,7 @@
 import { allHere, oneHere, openApp } from "./app.ts";
 import { Refused } from "./standInServer.ts";
 
-import { EnvironmentId } from "@loft/domain/Environment";
+import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { FolderId, FolderProblem } from "@loft/domain/ProjectFolder";
 import { ProjectId } from "@loft/domain/Project";
 import { ProviderId } from "@loft/domain/Template";
@@ -16,13 +16,22 @@ let folders = new Set<string>();
 const files = new Set([`${HOME}/letters`]);
 /** What making one ends with, if not with a folder. */
 let refusal: string | undefined;
-const NAMES = ["deep", "one", "near", "search", "file", "refused", "sandbox"];
+const NAMES = ["deep", "one", "near", "search", "file", "refused", "sandbox", "offline"];
 const app = await openApp(NAMES, (server) => {
   server.answer("folders.known", () => []);
   server.answer("machines.list", () => [
     {
       environmentId: EnvironmentId.make("host-sandbox"),
       spec: {
+        provider: ProviderId.make("p"),
+        image: "debian",
+        cpus: 1,
+        memoryMb: 512,
+        setup: "",
+        folders: ["~/work"],
+        retention: {},
+      },
+      fromTemplate: {
         provider: ProviderId.make("p"),
         image: "debian",
         cpus: 1,
@@ -44,6 +53,15 @@ const app = await openApp(NAMES, (server) => {
     },
   ]);
   server.answer("folders.lookIn", ({ path: named }) => {
+    if (named.includes("offline")) {
+      throw new Refused(
+        new EnvironmentUnavailable({
+          environment: "host-offline",
+          reason: { _tag: "Unreachable" },
+          detail: "Connection refused",
+        }),
+      );
+    }
     const path = named.replace(/^~/, HOME).replace(/(?<=.)\/$/, "");
     const isThere = folders.has(path);
     const way = [...folders].filter((one) => PosixPath.isWithin(path, one));
@@ -177,4 +195,15 @@ it("says of a sandbox that its archive doesn't have a folder, and nothing of one
   await app.fill("Folder", "~/");
   await app.until("the word again", isSaid);
   expect(chosen("sandbox")).toEqual([]);
+});
+
+const mark = () => document.querySelector("nav[aria-label=Pages] a[href*=environments]")?.textContent;
+
+it("shows a failed SSH connection in use until the next folder answers, without probing", async () => {
+  const before = app.server.asked("environments.status").length;
+  await looksFor("offline", "~/offline/child");
+  await app.until("the outage", () => mark() === "Environments. Not working");
+  await app.fill("Folder", "~/work/containers");
+  await app.until("reached again", () => mark() === "Environments");
+  expect(app.server.asked("environments.status")).toHaveLength(before);
 });

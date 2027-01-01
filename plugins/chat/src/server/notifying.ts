@@ -60,7 +60,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
     const takeBack = Effect.fnUntraced(function* (mark: string) {
       const { messageId, thread } = placeIn(mark);
       yield* adapter.delete(thread, messageId).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag("ChatError", (error) =>
           // Some services delete nothing that is old, but let it say something else.
           error.retry === "denied"
             ? Effect.ignore(adapter.edit(thread, messageId, { markdown: "This no longer needs you." }))
@@ -77,7 +77,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
         const { title, body, url, before } = one;
         const known = yield* owner;
         if (known === undefined) {
-          return yield* new NotTold({ detail: "Link your account in Settings → Chats first", isFinal: true });
+          return yield* new NotTold({ detail: "Link your account in Connections first", isFinal: true });
         }
         // A message that is only changed makes no sound, so the next one is a new one.
         yield* before === undefined ? Effect.void : takeBack(before);
@@ -90,7 +90,7 @@ export const makeNotifying = Effect.fn("makeNotifying")(function* ({ isAskedIn, 
             markdown,
             actions: [linkButton({ label: "Open in Loft", url })],
           })
-          .pipe(Effect.mapError(notTold));
+          .pipe(Effect.catchTag("ChatError", notTold));
         // Whoever answers it writes to that thread.
         yield* one.threadId !== undefined && (yield* isWithin(id, one.threadId))
           ? openBelow(store, connection, threadAt(known.direct), posted.id, one.threadId)

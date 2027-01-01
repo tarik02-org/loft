@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { SessionId } from "@loft/domain/Auth";
 import type { News } from "@loft/domain/Change";
-import { resolve } from "@loft/domain/Settings";
+import { layerOfThread, layersOf, resolve } from "@loft/domain/Settings";
 import type { Settings } from "@loft/domain/Settings";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { threadOf } from "@loft/domain/testing/threads";
@@ -21,17 +21,18 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Requests } from "../../../src/access/Requests.ts";
+import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { History } from "../../../src/history/History.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
-import { AddedChannels, makeAddedChannels } from "../../../src/notifications/AddedChannels.ts";
-import { AddedWants } from "../../../src/notifications/AddedWants.ts";
+import { turnOnChannel } from "../../../src/notifications/channels.ts";
 import { Notifications } from "../../../src/notifications/Notifications.ts";
 import { makeNotifications } from "../../../src/notifications/NotificationsLive.ts";
 import { NotificationStore } from "../../../src/notifications/NotificationStore.ts";
 import { noteIn, notificationStoreTest } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { NotificationTables } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { Standing } from "../../../src/notifications/telling.ts";
+import { PluginRegistry, makePluginRegistry } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Secrets } from "../../../src/secrets/Secrets.ts";
 import { Site } from "../../../src/site/Site.ts";
@@ -40,7 +41,10 @@ import { Waiting } from "../../../src/threads/Waiting.ts";
 import { startPushService } from "../fakes/pushService.ts";
 import { SecretsHere } from "./credentialsHere.ts";
 
-type Known = Omit<Standing, "parent" | "settings"> & { readonly isBroken?: boolean };
+type Known = Omit<Standing, "now" | "parent" | "settings"> & {
+  readonly isBroken?: boolean;
+  readonly projectSettings?: Settings;
+};
 
 const saidAt = (position: number): Item => ({ position, createdAt: 0, content: { _tag: "User", text: "Go on" } });
 /** One that a person wrote to, with the message at this position. */
@@ -61,15 +65,28 @@ export const makeNotificationsHere = Effect.gen(function* () {
   const tables: NotificationTables = { threads, sessions, notices: new Map(), sends: new Map() };
   const store = Context.get(yield* Layer.build(notificationStoreTest(tables)), NotificationStore);
   const topics = yield* PubSub.unbounded<ReadonlyArray<News>>();
-  const channels = yield* Effect.provideService(makeAddedChannels, NotificationStore, store);
+  const registry = yield* makePluginRegistry;
+  const { channels } = registry;
   let settings: Settings = {};
+  const reads = { lists: 0, settings: 0 };
 
   const of = <A>(id: ThreadId, what: (known: Known) => A) =>
     Effect.orDie(Effect.map(Effect.fromNullishOr(known.get(id)), what));
   const Around = Layer.mergeAll(
     Layer.succeed(NotificationStore, store),
     Layer.mock(ThreadStore, {
+      some: (ids) =>
+        Effect.sync(() => {
+          reads.lists++;
+          return ids.flatMap((id) => known.get(id)?.thread ?? []);
+        }),
       get: (id) =>
+        Effect.suspend(() =>
+          known.get(id)?.isBroken === true
+            ? Effect.die(new Error("It cannot be read"))
+            : Effect.succeed(known.get(id)?.thread),
+        ),
+      meta: (id) =>
         Effect.suspend(() =>
           known.get(id)?.isBroken === true
             ? Effect.die(new Error("It cannot be read"))
@@ -85,14 +102,25 @@ export const makeNotificationsHere = Effect.gen(function* () {
       heardInLastTurn: (id) => of(id, ({ heard }) => heard),
       isForPerson: (id) => of(id, ({ isForPerson }) => isForPerson),
     }),
+    Layer.mock(Catalog, { defaults: Effect.sync(() => ({ settings, presets: [] })) }),
     Layer.mock(Projects, {
-      settingsOf: () =>
-        Effect.sync(() => resolve([{ source: { kind: "global", id: null, name: "Everywhere" }, settings }])),
+      settingsOf: (thread) =>
+        Effect.map(Clock.currentTimeMillis, (now) => {
+          reads.settings++;
+          return resolve([
+            ...layersOf(settings, undefined, [
+              { id: thread.projectId, name: thread.title, settings: known.get(thread.id)?.projectSettings ?? {} },
+            ]),
+            ...layerOfThread(thread, now),
+          ]);
+        }),
     }),
     Layer.mock(Requests, { ofThread: (id) => of(id, ({ requests }) => requests) }),
     Layer.mock(Waiting, { of: (id) => of(id, ({ waits }) => waits) }),
-    Layer.succeed(AddedChannels, channels),
-    Layer.mock(AddedWants, { of: (id) => of(id, ({ wants }) => wants) }),
+    Layer.succeed(PluginRegistry, {
+      ...registry,
+      wants: { ...registry.wants, of: (id) => of(id, ({ wants }) => [...wants]) },
+    }),
     Layer.succeed(Site, makeSite({ origin: "https://loft.example", port: 0 })),
     Layer.mock(Changes, { server: "here", topics: Stream.fromPubSub(topics) }),
     WithoutDatabase,
@@ -137,12 +165,14 @@ export const makeNotificationsHere = Effect.gen(function* () {
 
   return {
     ...service,
+    reads,
     store,
     /** Has a plugin with this ID tell people too. */
     addChannel: (id: PluginId, channel: NotificationChannel) =>
       channels.add(channel, { id, name: id, tell: () => Effect.void }),
     /** The plugin says that a person has just set it up. */
-    turnOnChannel: (id: PluginId, name: string) => channels.turnOn({ id, name: id, tell: () => Effect.void }, name),
+    turnOnChannel: (id: PluginId, name: string) =>
+      turnOnChannel(store)({ id, name: id, tell: () => Effect.void }, name),
     makeSecrets,
     start,
     becomes,

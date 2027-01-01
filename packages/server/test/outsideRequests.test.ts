@@ -194,7 +194,7 @@ it.live("closes every route to it but those for programs, also those that make a
     // Those answer without credentials, or find out themselves whom they are asked by.
     const open = [
       /^GET \/api\/(?:auth|health|mcp\/callback|mcp\/client|connections\/callback)$/,
-      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|passkey)|challenge)$/,
+      /^POST \/api\/auth\/(?:setup|sign-in|sign-in\/(?:app|here|passkey)|challenge)$/,
       /^POST \/api\/hooks\//,
       /^GET \/api\/(?:link|program\/:program)$/,
       /^GET \/link\//,
@@ -412,6 +412,20 @@ it.live("lets only a person turn an access off or on, and forgets that with the 
   }),
 );
 
+it.live("refuses a restart by token, and tells the owner when there is no launcher", () =>
+  Effect.gen(function* () {
+    const scripted = yield* client((yield* token(null)).bearer);
+    for (const mode of ["soft", "hard"] as const) {
+      const asked = { server: "this one", mode };
+      expect(yield* Effect.flip(scripted["updates.restart"](asked))).toMatchObject({ _tag: "SessionNeeded" });
+      expect(yield* Effect.flip(owner["updates.restart"](asked))).toMatchObject({
+        _tag: "Rejected",
+        reason: { _tag: "Unavailable" },
+      });
+    }
+  }),
+);
+
 it.live("lets only a person take the limit of an access off a turn", () =>
   Effect.gen(function* () {
     const [all, other] = [yield* token(null), yield* token(null)];
@@ -419,7 +433,10 @@ it.live("lets only a person take the limit of an access off a turn", () =>
     const scripted = yield* client(all.bearer);
     expect(yield* Effect.flip(scripted["threads.lift"](asked))).toMatchObject({ _tag: "SessionNeeded" });
     // It has no hand in it.
-    expect(yield* Effect.flip(owner["threads.lift"](asked))).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(yield* Effect.flip(owner["threads.lift"](asked))).toMatchObject({
+      _tag: "Rejected",
+      reason: { _tag: "Invalid" },
+    });
   }),
 );
 
@@ -505,7 +522,7 @@ it.live("sends text and nothing beside it, and starts threads only in projects t
         }),
       ),
     ]);
-    expect(refused).toMatchObject([{ reason: "Invalid" }, { reason: "Invalid" }]);
+    expect(refused).toMatchObject([{ reason: { _tag: "Invalid" } }, { reason: { _tag: "Invalid" } }]);
     const { bearer } = yield* within(harbour.id);
     const send = (more: object) =>
       ask(bearer, "threads.send", { threadId: mine.id, message: { ...message("use it"), ...more } });

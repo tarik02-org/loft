@@ -3,9 +3,20 @@ import type { Capture } from "@loft/domain/Capture";
 import { showHidden } from "@loft/domain/hiddenText";
 import { renderMention, replaceMentions, withCitations } from "@loft/domain/Mention";
 import type * as Thread from "@loft/domain/Thread";
+import { compat } from "@loft/utils/Compat";
 
 import type { HandedOn } from "./Forwards.ts";
 import type { NewMessage, Reported, SentMessage } from "./Threads.ts";
+
+const noteFrom = compat(
+  {
+    since: "2026-12-31",
+    kind: "store",
+    description: "Readers that do not know note must not mistake it for a person's message",
+    removeWhen: "All readers, including SQL permission checks, recognize notes without from",
+  },
+  "automation",
+);
 
 /** What a message says, with what it hands on below that. */
 export const saidIn = ({ text, handed }: Pick<SentMessage, "text" | "handed">): string =>
@@ -77,6 +88,7 @@ export const messageOf = (message: NewMessage, files: ReadonlyArray<Attachment.A
         _tag: "User",
         text: saidIn({ ...message, text: withoutCitations(message.text) }),
         from: "agent",
+        ...(message.wake === false ? { wake: false } : {}),
         ...(message.by === undefined ? {} : { by: message.by }),
         ...attachments,
         ...capturesOf(message.handed?.captures ?? []),
@@ -117,7 +129,13 @@ export const messageOf = (message: NewMessage, files: ReadonlyArray<Attachment.A
       };
     }
     case "outside":
-      return { _tag: "User", text: message.text, from: "outside", access: message.access.name };
+      return {
+        _tag: "User",
+        text: message.text,
+        from: "outside",
+        access: message.access.name,
+        ...(message.wake === false ? { wake: false } : {}),
+      };
     case "report": {
       const { text, before, via, at } = message;
       return { _tag: "User", text, from: "outside", via, ...asBefore(before), report: { at }, ...attachments };
@@ -132,6 +150,6 @@ export const messageOf = (message: NewMessage, files: ReadonlyArray<Attachment.A
       return { _tag: "Restart", ...message.restart };
     case "answer":
     case "loft":
-      return { _tag: "User", text: message.text, from: "automation", note: message.note };
+      return { _tag: "User", text: message.text, from: noteFrom, note: message.note };
   }
 };

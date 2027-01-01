@@ -9,21 +9,20 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 
-import { ContextStore } from "../src/context/ContextStore.ts";
-import { ContextStoreLive } from "../src/context/ContextStoreLive.ts";
+import { makeContextQueries } from "../src/context/ContextsLive.ts";
 import { LOFT } from "../src/context/part.ts";
+import { makeBranchStore } from "../src/history/BranchStoreLive.ts";
 import { SessionStore } from "../src/history/SessionStore.ts";
 import { SessionStoreLive } from "../src/history/SessionStoreLive.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
+import { threadRow } from "./support/loft/threadRow.ts";
+import { PLAIN } from "./support/plainThread.ts";
 import { forFile } from "./support/forFile.ts";
 
 // Without a server, which would forget these sessions.
 const database = await forFile(
   Layer.build(
-    Layer.provideMerge(
-      Layer.merge(SessionStoreLive, ContextStoreLive),
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, MigratedDatabase),
-    ),
+    Layer.provideMerge(SessionStoreLive, Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, MigratedDatabase)),
   ),
 );
 
@@ -63,7 +62,7 @@ it.live(
       const seen = yield* Effect.provideContext(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
-          const store = yield* ContextStore;
+          const store = yield* makeContextQueries();
           const id = yield* (yield* SessionStore).addAside(ENGINE);
           yield* store.tell(id, { told: [part("loft/a"), part("loft/b")], leftOut: [], gone: [] });
           const whole = (yield* store.shown(id, 0)).map((one) => one.id);
@@ -88,4 +87,29 @@ it.live(
         after: ["loft/a", "loft/b"],
       });
     }),
+);
+
+it.live("remembers a change of speed across sessions and clears it at normal speed", () =>
+  Effect.gen(function* () {
+    const seen = yield* Effect.provideContext(
+      Effect.gen(function* () {
+        const store = yield* SessionStore;
+        const branches = yield* makeBranchStore();
+        const threadId = yield* threadRow(yield* SqlClient.SqlClient);
+        yield* branches.add(threadId, undefined);
+        const branchId = yield* Effect.fromNullishOr(yield* branches.current(threadId));
+        const session = { threadId, branchId, engine: ENGINE, harness: null, told: 0, began: 0 };
+        const first = yield* Effect.fromNullishOr(yield* store.add(session));
+        yield* store.setChoice(first, { ...PLAIN, speed: "ultrafast" });
+        const next = yield* Effect.fromNullishOr(yield* store.add(session));
+        const before = yield* store.choice(next, null);
+        yield* store.setChoice(next, { ...PLAIN, speed: "normal" });
+        return { before, after: yield* store.choice(next, null) };
+      }),
+      database,
+    );
+    expect(seen.before?.speed).toBe("ultrafast");
+    expect(seen.after?.model).toBe(PLAIN.model);
+    expect(seen.after?.speed).toBeUndefined();
+  }),
 );

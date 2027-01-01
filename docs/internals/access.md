@@ -28,12 +28,16 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+**An approver** is asked before the person, but not about what a hard rule or the level asks. Where the work is the person's alone, it goes by their words. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+
+**Which approver** (`access/ApprovingLive.ts`) goes by the nearest choice: the project, its parents, the zone, then everywhere. Without a choice Loft asks the first one registered. `nobody` and a missing plugin both leave it to the person. All projects in `Threads.workFrom` must agree on one approver, also for [what others may ask for](#what-others-may-ask-for).
+
+For the person's own work, every project that `stepsBack` follows must agree too. That includes work passed to an existing thread with `tell_thread`, reminders and the places that [quoted words](#what-a-request-goes-by) come from. Otherwise an agent could choose another approver by passing the work on.
 
 **What the person has set for it** (`approverInstructions`, everywhere, for a zone or a project) comes before all that was said, as steps of their own. It is their own word, so a yes can go by it each time anew. It changes nothing of what an approver is asked about.
 
 - What they say in the work counts before it, and the nearer place before the wider one. That is for the approver to weigh.
-- The server checks one thing: if the work was begun from another project, a yes goes only by what holds in all of these. What the others say can only hold it back. Otherwise an agent could look for a project where more is allowed.
+- The server checks one thing: a yes goes only by instructions that hold in all the projects that must agree on the approver. What the others say can only hold it back. Otherwise an agent could look for a project where more is allowed.
 - Agents have no way to change settings, and must not get one for this.
 - The answer keeps the place, so the row in the thread leads to the field.
 
@@ -182,6 +186,8 @@ What an agent writes to another thread has the level of its own thread on it, as
 
 An agent can also ask `tell_thread` to switch an existing thread's `model`, `agent` (harness) and `effort`, or use a `profile`. It uses the choices of `start_thread` in the target project and `Threads.update`, as in the app. Give a `message` or, instead, `continue: true` for `Threads.goOn`. The latter resumes the original work without a message or a new request for an answer. If the other thread can go further, this needs the same approval as `keep_level`.
 
+By default (`when: "next_turn"`), the switch does not interrupt the current turn. A harness that can reconfigure between steps may use the new model before that turn ends. With `when: "now"` the agent asks to stop a running turn as with `stop_thread`, including its calls and subagents. Loft checks permission and the levels first, waits for the run to end, then saves the switch and the message or continuation together. As with a separate stop, the caller no longer waits for the old answer. Give a message to ask for a new one. An immediate switch needs a model choice and a wake. Subagents cannot stop a turn.
+
 Apps outside and agents acting for them can send messages but cannot switch models or resume work. A model change outlasts their turn, and continuing could release work that isn't theirs.
 
 **None of it is for others.** If somebody outside has a hand in the mark, also one whose limit was taken off, the levels in it count whatever the person chose, and `keep_level` does nothing. What others have reported has a sign for that in its mark (`isReport`), which limits nothing by itself. Else a report could get from the project's agent to a thread on Full access.
@@ -210,4 +216,6 @@ Apps and the program `loft` use OAuth with PKCE. `loft login --code` uses the de
 
 ## Isolated commands
 
-On **Read only**, commands run with [bubblewrap](https://github.com/containers/bubblewrap), or in a second sandbox of Loft Link: the disk can be read, and there's no network. With bubblewrap 0.11 or newer, writes go into a layer that is thrown away. With an older one, and on macOS, the folders can't be written at all. `/run` is empty, because programs such as Docker listen there and would do anything for whoever asks. Where none of this exists, the command is refused.
+On **Read only**, commands run with [bubblewrap](https://github.com/containers/bubblewrap), in a second sandbox of Loft Link, or — on a **Local** environment on macOS and Linux when the bundled `loft` runner is present — through `loft sandbox run --read-only` (`crates/sandbox`: Seatbelt on macOS, bubblewrap on Linux): the disk can be read, and there's no network. With bubblewrap 0.11 or newer, writes go into a layer that is thrown away. With an older one and on macOS, the folders can't be written at all. `/run` is empty, because programs such as Docker listen there and would do anything for whoever asks. On Windows, per-command isolation isn't supported yet (the `srt-win` sandbox shares a single machine-wide user), and Read-only commands are refused. Where none of this exists, the command is refused.
+
+When Loft runs on the person's own computer (`LOFT_SERVICE_DIR`, local-mode), normal commands on the built-in `local` environment also run through `loft sandbox run` (`LocalSandbox`) on macOS and Linux: only the project's current folders and a temporary folder are writable, the home folder is read-only with keys (`KEYS` in `crates/cli/src/link/config.rs`), `~/.loft`, and Loft's own data and service folders denied, Loft-prepared signing/key resources stay reachable, and the network stays open. File tools (`read`, `write`, `edit`) stay governed by Loft's permission rules rather than the command sandbox. If a platform sandbox prerequisite is missing (such as `bubblewrap`, Ubuntu's AppArmor profile, or on Windows), normal local-mode commands fall back to running directly with a warning and a note explaining what is missing.

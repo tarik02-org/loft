@@ -45,7 +45,7 @@ const PATIENCE = { schedule: LOOKS, times: 30 };
 const FRESH = {
   schedule: Schedule.spaced("3 seconds"),
   times: 5,
-  while: ({ reason }: ForgeProblem) => reason === "Missing",
+  while: ({ reason }: ForgeProblem) => reason._tag === "Missing",
 };
 const runAs = ({ id, url, ref, commit }: Pick<Run, "id" | "url" | "ref" | "commit">) => ({
   run: id,
@@ -224,17 +224,20 @@ export const repoTools = Tools.addMade(
             ...Repository,
             address: Schema.NonEmptyString.annotate({ description: "As the text has it" }),
           }),
-          run: Effect.fnUntraced(function* ({ repository, account, address }) {
-            const { name, type, bytes } = yield* using(
-              meant.picture(address, { repository, account }),
-              ({ accountId, repository: found }) =>
-                pictures({ accountId, repository: found, address }, { most: LARGEST_READ }),
-            );
-            const image = { mimeType: type, bytes: yield* Stream.mkUint8Array(bytes) };
-            return isImage(image)
-              ? { text: name, images: [image] }
-              : yield* refused(`${name} is ${type}, which you cannot be shown.`);
-          }, Effect.mapError(Tool.toFailure)),
+          run: Effect.fnUntraced(
+            function* ({ repository, account, address }) {
+              const { name, type, bytes } = yield* using(
+                meant.picture(address, { repository, account }),
+                ({ accountId, repository: found }) =>
+                  pictures({ accountId, repository: found, address }, { most: LARGEST_READ }),
+              );
+              const image = { mimeType: type, bytes: yield* Stream.mkUint8Array(bytes) };
+              return isImage(image)
+                ? { text: name, images: [image] }
+                : yield* refused(`${name} is ${type}, which you cannot be shown.`);
+            },
+            Effect.catchTag("ForgeProblem", Tool.toFailure),
+          ),
         }),
         tool({
           name: "list_releases",
@@ -392,13 +395,12 @@ export const repoTools = Tools.addMade(
           output: RunRead,
           run: Effect.fnUntraced(function* ({ repository, account, run: id, untilOver: waits = false }) {
             // Which account it is each time anew: it may be gone from here by then.
-            const look = asking({ repository, account }, (repos, at) => repos.run(at, id));
+            const look = asking({ repository, account }, (repos, at) => repos.run(at, id)).pipe(Effect.retry(FRESH));
             const run = yield* waits
               ? look.pipe(
-                  Effect.retry(FRESH),
                   Effect.retry({
                     ...PATIENCE,
-                    while: ({ reason }) => reason === "Unavailable" || reason === "Busy",
+                    while: ({ reason }) => reason._tag === "Unavailable" || reason._tag === "Busy",
                   }),
                   Effect.repeat({ schedule: LOOKS, until: (now) => checkedOf([now]) !== "pending" }),
                 )

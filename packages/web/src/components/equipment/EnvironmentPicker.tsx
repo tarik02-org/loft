@@ -7,11 +7,8 @@ import type { Thread } from "@loft/domain/Thread";
 import type * as Zone from "@loft/domain/Zone";
 import { Button } from "@loft/ui/button";
 import { useClosedByBack } from "@loft/ui/closing";
-import { ComposerControl } from "@loft/ui/ComposerControl";
+import { ComposerPicker } from "@loft/ui/ComposerControl";
 import { DialogPresence } from "@loft/ui/dialogs";
-import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
-import { Sheet } from "@loft/ui/Sheet";
-import { Tip } from "@loft/ui/Tip";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import * as PosixPath from "@loft/utils/PosixPath";
@@ -237,7 +234,6 @@ export function EnvironmentPicker({ value, zoneId, projectId, folders, ofThread,
     setMade(new Map());
   };
   const control = {
-    size: "xs" as const,
     "aria-label": `Environments: ${one === undefined ? words : attached.map((each) => called(each, folderName)).join(", ")}`,
     className: "max-w-72",
     rowName: "Environment",
@@ -256,74 +252,52 @@ export function EnvironmentPicker({ value, zoneId, projectId, folders, ofThread,
   );
   return (
     <>
-      {isPhone ? (
-        <>
-          <ComposerControl
-            {...control}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => {
-              begin();
-              setOpen(true);
-            }}
-          >
-            {said}
-          </ComposerControl>
-          <Sheet isWhole={isInFolders} open={open} label="Environments" onOpenChange={setOpen}>
-            {!isInFolders && <h2 className="shrink-0 px-5 pb-1 text-lg font-semibold">Environments</h2>}
-            {drawn()}
-            {!isInFolders && (
-              <div className="px-3 pt-1">
-                <Button
-                  className="h-12 w-full text-base"
-                  onClick={() => {
-                    setOpen(false);
-                  }}
-                >
-                  Done
-                </Button>
-              </div>
-            )}
-          </Sheet>
-        </>
-      ) : (
-        <Popover
-          open={open}
-          onOpenChange={(next, details) => {
-            if (!next && details.reason === "escape-key" && shown._tag !== "Environments") {
-              details.cancel();
+      <ComposerPicker
+        open={open}
+        onOpenChange={(next, details) => {
+          if (!next && details?.reason === "escape-key" && isInFolders) {
+            details.cancel();
+            back();
+            return;
+          }
+          setOpen(next);
+          if (next) {
+            begin();
+          }
+        }}
+        control={control}
+        trigger={said}
+        tip={{
+          whenCut: others.length === 0 && (one === undefined || beginsIn(one) === undefined),
+          says: one === undefined ? words : attached.map((each) => called(each, (path) => path)).join("\n"),
+        }}
+        sheet={isPhone && { isWhole: isInFolders, label: "Environments" }}
+        popup={{
+          className: cn("max-w-[calc(100vw-2rem)]", folders === undefined ? "w-64" : "w-120"),
+          onKeyDown: (event) => {
+            if (shown._tag === "Environments") {
+              stepAlong(event);
+            } else if (event.key === "ArrowLeft" && event.target instanceof HTMLButtonElement) {
               back();
-              return;
             }
-            setOpen(next);
-            if (next) {
-              begin();
-            }
-          }}
-        >
-          <Tip
-            whenCut={others.length === 0 && (one === undefined || beginsIn(one) === undefined)}
-            says={one === undefined ? words : attached.map((each) => called(each, (path) => path)).join("\n")}
-          >
-            <PopoverTrigger render={<ComposerControl {...control} />}>{said}</PopoverTrigger>
-          </Tip>
-          <PopoverPopup
-            padding="none"
-            align="start"
-            side="top"
-            className={cn("max-w-[calc(100vw-2rem)]", folders === undefined ? "w-64" : "w-120")}
-            onKeyDown={(event) => {
-              if (shown._tag === "Environments") {
-                stepAlong(event);
-              } else if (event.key === "ArrowLeft" && event.target instanceof HTMLButtonElement) {
-                back();
-              }
-            }}
-          >
-            {drawn()}
-          </PopoverPopup>
-        </Popover>
-      )}
+          },
+        }}
+      >
+        {isPhone && !isInFolders && <h2 className="shrink-0 px-5 pb-1 text-lg font-semibold">Environments</h2>}
+        {drawn()}
+        {isPhone && !isInFolders && (
+          <div className="px-3 pt-1">
+            <Button
+              className="h-12 w-full text-base"
+              onClick={() => {
+                setOpen(false);
+              }}
+            >
+              Done
+            </Button>
+          </div>
+        )}
+      </ComposerPicker>
       <DialogPresence>
         {creating === undefined ? undefined : (
           <NewEnvironmentDialog

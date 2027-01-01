@@ -1,5 +1,5 @@
 import type * as Thread from "@loft/domain/Thread";
-import type { ThreadView, ViewKey } from "@loft/domain/ThreadView";
+import type { ThreadLook, ThreadView, ViewKey } from "@loft/domain/ThreadView";
 
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import { timelineRows, turnsApart } from "#/timeline/makeTimeline.ts";
@@ -15,8 +15,8 @@ import type { Open, Tried } from "#/timeline/scenes.ts";
 export interface Way extends Open, Moves {
   /** The turn, by its first position. */
   readonly turn: number;
-  /** Whether it is seen only as if the agent still worked. */
-  readonly isNow: boolean;
+  /** The turn and step to show as active, only for the preview. */
+  readonly now: ThreadLook["now"];
   /** What of the thread the change is about, as far as it is seen. */
   readonly ids: ReadonlySet<string>;
   /** What becomes of that once the turn is not shown any more as if it went on; nothing where it stays as it is. */
@@ -35,6 +35,7 @@ function partsOf(row: Row | QuietTurn): ReadonlyArray<readonly [id: string, how:
     case "quiet":
       return [];
     case "turn-fold":
+      return row.place === "hidden" ? [] : [[row.id, `${row.place} ${row.label}`]];
     case "working":
       return row.place === "hidden" ? [] : [[row.id, row.place]];
     case "work":
@@ -162,6 +163,7 @@ function seenFirst({ turns, running }: TimelineInput, inSight: ReadonlyArray<num
 
 /** The rows of a turn before a change, after it, and once it is not shown any more as if it went on. */
 interface Seen {
+  readonly now: ThreadLook["now"];
   readonly before: Rows;
   readonly after: Rows;
   readonly rest: Rows | undefined;
@@ -195,8 +197,21 @@ export function wayToSee(
   const looks = { before: { ...input.look, view: before }, after: { ...input.look, view: after } };
   const seenIn = ({ turn, open, isNow }: Tried): Seen => {
     const rowsOf = apart(turn);
-    const now = isNow ? turn.first : undefined;
+    const active = isNow && (before[key] === "active" || after[key] === "active");
+    const about = active ? idsAbout([turn], keys, before) : undefined;
+    const steps =
+      about === undefined
+        ? []
+        : rowsOf({ expanded: open.before, look: looks.before })
+            .flatMap((row) =>
+              row.kind === "work-toggle" ? row.holds : row.kind === "work" || row.kind === "assistant" ? [row.id] : [],
+            )
+            .filter((id) => about.has(id));
+    // With just one step, the difference from “during the turn” is seen once the agent has gone on.
+    const step = steps.length === 1 && (before[key] === "turn" || after[key] === "turn") ? undefined : steps.at(-1);
+    const now = isNow ? { turn: turn.first, step } : undefined;
     return {
+      now,
       before: rowsOf({ expanded: open.before, look: { ...looks.before, now } }),
       after: rowsOf({ expanded: open.after, look: { ...looks.after, now } }),
       rest: isNow ? rowsOf({ expanded: open.after, look: looks.after }) : undefined,
@@ -215,7 +230,7 @@ export function wayToSee(
     if (areAlike(first.before, first.after)) {
       return undefined;
     }
-    const { turn, isNow } = tried;
+    const { turn } = tried;
     const about = idsAbout([turn], keys, before);
     const opened = isOfLines ? tried.open : withSteps(tried, first, about);
     const seen = seenIn({ ...tried, open: opened });
@@ -232,7 +247,7 @@ export function wayToSee(
         ? { rest: movesIn(seen.after, seen.rest, ids) }
         : {}),
       turn: turn.first,
-      isNow,
+      now: seen.now,
       ids: new Set([
         ...ids,
         ...(isOfLines
@@ -280,7 +295,7 @@ function wayForAll(
         const line = new Set([RowId.fold(turn.first)]);
         const held = isFolding ? { goes: line, comes: line } : {};
         const moves = movesIn(seen.before, seen.after, ids);
-        return { before: open, after: plain, ...moves, ...held, turn: turn.first, isNow: false, ids };
+        return { before: open, after: plain, ...moves, ...held, turn: turn.first, now: undefined, ids };
       }
     }
   }
@@ -303,5 +318,5 @@ function wayToEvents(
     const own = idsAbout([one], ["hasEvents"], after);
     return moved.some((row) => isAmong(row, own));
   });
-  return turn && { ...moves, before: names, after: names, turn: turn.first, isNow: false, ids };
+  return turn && { ...moves, before: names, after: names, turn: turn.first, now: undefined, ids };
 }

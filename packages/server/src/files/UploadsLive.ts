@@ -65,6 +65,7 @@ export const makeUploads = Effect.fn("makeUploads")(function* () {
           yield* Effect.ignore(file.forget);
         }
       });
+      // BOUNDARY: An interrupted byte source of any error type leaves a resumable prefix, not a complete file.
       const untilItBreaks = Stream.catch(content, () => {
         isBroken = true;
         return Stream.empty;

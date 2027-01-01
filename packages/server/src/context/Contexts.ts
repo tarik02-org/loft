@@ -1,7 +1,14 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { NotFound } from "@loft/domain/error";
 import type { ThreadId } from "@loft/domain/Thread";
-import type { MorePieces, PartName, PieceName, PieceText, ThreadContext } from "@loft/domain/ThreadContext";
+import type {
+  ContextRevision,
+  MorePieces,
+  PartName,
+  PieceName,
+  PieceText,
+  ThreadContext,
+} from "@loft/domain/ThreadContext";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -36,6 +43,13 @@ export interface Inherited {
   readonly position: number;
 }
 
+/** What a thread's active session knows about its custom instructions. */
+export interface KnownSessionInstructions {
+  readonly prompt: ReadonlyArray<Part>;
+  readonly known: Schema.Json | undefined;
+  readonly isForgotten: boolean;
+}
+
 /**
  * What sessions of engines were told beside the conversation: `docs/internals/context.md`. It is written as it is told,
  * so that a person sees what an agent was given, and not what it would be given now.
@@ -45,6 +59,10 @@ export class Contexts extends Context.Service<
   {
     /** These are all that its instructions are made of from now on. */
     readonly instructed: (sessionId: EngineSessionId, parts: ReadonlyArray<Part | LeftOut>) => Effect.Effect<void>;
+    /** Custom instruction parts already standing in this session's prompt; nothing if never instructed yet. */
+    readonly instructions: (sessionId: EngineSessionId) => Effect.Effect<ReadonlyArray<Part> | undefined>;
+    /** What the thread's active session knows of its custom instructions; nothing if no session was instructed yet. */
+    readonly knownInstructions: (id: ThreadId) => Effect.Effect<KnownSessionInstructions | undefined, NotFound>;
     /** These are all its tools from now on. */
     readonly equipped: (sessionId: EngineSessionId, tools: ReadonlyArray<Tools>) => Effect.Effect<void>;
     /** It begins with this in place of the conversation. */
@@ -60,8 +78,8 @@ export class Contexts extends Context.Service<
     /** A session took up another one at a position, with all that it was told until then. */
     readonly inherited: (inherited: Inherited) => Effect.Effect<void>;
     readonly thread: (id: ThreadId) => Effect.Effect<ThreadContext, NotFound>;
-    /** The last position of a thread, now and whenever it is another one, for who looks at its context. */
-    readonly follow: (id: ThreadId) => Stream.Stream<number, NotFound>;
+    /** The branch and last position, now and whenever either changes. */
+    readonly follow: (id: ThreadId) => Stream.Stream<ContextRevision, NotFound>;
     readonly text: (name: PartName) => Effect.Effect<string, NotFound>;
     /** What the conversation is made of, one by one: all of it first, and then what comes, for as long as somebody looks. */
     readonly pieces: (id: ThreadId, options: { readonly withSummedUp: boolean }) => Stream.Stream<MorePieces, NotFound>;

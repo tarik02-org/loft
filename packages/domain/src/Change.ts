@@ -12,6 +12,7 @@ export const Topic = Schema.Literals([
   "zones",
   "environments",
   "settings",
+  "presets",
   "policies",
   "providers",
   "models",
@@ -59,7 +60,11 @@ export type Change = typeof Change.Type;
  */
 export const ChangedRows = Schema.Union([
   Schema.Struct({ topic: Schema.Literal("projects"), ids: Schema.Array(ProjectId) }),
-  Schema.Struct({ topic: Schema.Literal("threads"), ids: Schema.Array(ThreadId) }),
+  Schema.Struct({
+    topic: Schema.Literal("threads"),
+    ids: Schema.Array(ThreadId),
+    onlyUnread: Schema.optionalKey(Schema.Literal(true)),
+  }),
 ]);
 export type ChangedRows = typeof ChangedRows.Type;
 

@@ -12,6 +12,7 @@ import { environmentsAtFirst, saidFor } from "#/equipment/equipment.ts";
 import type { Written } from "#/equipment/equipment.ts";
 import { newFolders } from "#/folders/mainFolders.ts";
 import { StartDraft, startOf } from "#/message/drafts.ts";
+import { nameFrom } from "#/projects/branchFacts.ts";
 import { useEquipmentLists } from "#/queries/together.ts";
 import { settingsFor } from "#/settings/settingsFor.ts";
 import type { Instance } from "@loft/domain/Instance";
@@ -50,7 +51,7 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
   const missing = kept.length - environmentIds.length;
   const equipment: Project.NewPlace = { parentId: chosen, environmentIds, zoneId };
   const name = start?.name;
-  const words = saidFor(lists, zoneId, start?.words ?? []);
+  const words = saidFor(lists, zoneId, start?.words ?? [], settingsFor(lists, equipment).projectIds);
   const folders = (start?.folders ?? []).filter(({ environmentId }) => environmentIds.includes(environmentId));
   const now: StartDraft = {
     choice: start?.choice ?? null,
@@ -60,9 +61,10 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
     ...(name === undefined ? {} : { name }),
     ...(start?.level === undefined ? {} : { level: start.level }),
   };
+  const trimmed = nameFrom(name ?? "");
   const place: Thread.StartThread["place"] = {
     ...equipment,
-    ...(name === undefined ? {} : { name }),
+    ...(trimmed === null ? {} : { name: trimmed }),
     equipment: words,
     ...(folders.length === 0 ? {} : { folders }),
   };
@@ -81,6 +83,11 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
     place,
     at,
     name,
+    isNewProject: begun?.isNewProject,
+    setName: (next: string) => {
+      const { name: _before, ...rest } = now;
+      keep(next === "" ? rest : { ...rest, name: next });
+    },
     folders: newFolders(folders, (next) => {
       keep({ ...now, folders: next });
     }),
@@ -89,7 +96,7 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
       const inside = lists.projects.find((one) => one.id === next.parentId);
       const stayingIn = inside?.zoneId === to ? inside.id : null;
       const stays = next.environmentIds.filter(isThere(to));
-      const wordsThere = saidFor(lists, to, words);
+      const wordsThere = saidFor(lists, to, words, settingsFor(lists, { parentId: stayingIn, zoneId: to }).projectIds);
       setLeft([
         ...(inside === undefined || inside.id === stayingIn ? [] : [inside.name]),
         ...lists.environments

@@ -47,14 +47,41 @@ it("shows the highlights separately from all commits since the last nightly", ()
     "bbbbbbb docs: explain it",
   ]);
   const [highlights, full] = body.split("<details><summary>Full changelog</summary>");
-  expect(highlights).toContain("Features");
+  expect(highlights).toContain("### Changes");
   expect(highlights).toContain("show the map");
-  expect(highlights).toContain("Fixes");
+  expect(highlights).toContain("### Fixes");
   expect(highlights).toContain("keep the draft (#7)");
   expect(highlights).not.toContain("explain it");
   expect(full).toContain("bbbbbbb docs: explain it");
   expect(full).toContain("c0ffee1 fix(web): keep the draft (#7)");
   expect(body).toContain("</details>");
+});
+
+it("formats lowercase imperative titles into changes and fixes instead of hiding them in full changelog", () => {
+  const body = Nightly.notes([
+    "3fba5a1 allow renaming sandboxes and show custom names in row cards (#228)",
+    "dafc360 fix windows file tools and keep sandbox programs out of caches (#185)",
+    "08fb118 feat(web): make ChangedFiles subtle and clickable (#211)",
+    "50c701e chore: remove unused ci commands (#192)",
+  ]);
+  const [highlights, full] = body.split("<details><summary>Full changelog</summary>");
+  expect(highlights).toContain("### Changes");
+  expect(highlights).toContain("- allow renaming sandboxes and show custom names in row cards (#228)");
+  expect(highlights).toContain("- make ChangedFiles subtle and clickable (#211)");
+  expect(highlights).toContain("### Fixes");
+  expect(highlights).toContain("- fix windows file tools and keep sandbox programs out of caches (#185)");
+  expect(highlights).not.toContain("### Other");
+  expect(highlights).not.toContain("remove unused ci commands");
+  expect(full).toContain("- 3fba5a1 allow renaming sandboxes and show custom names in row cards (#228)");
+  expect(full).toContain("- 50c701e chore: remove unused ci commands (#192)");
+});
+
+it("falls back to other highlights when a nightly has only maintenance commits", () => {
+  const body = Nightly.notes(["aaaaaaa docs: clarify release notes", "bbbbbbb chore: update lockfile"]);
+  const [highlights] = body.split("<details><summary>Full changelog</summary>");
+  expect(highlights).toContain("### Other");
+  expect(highlights).toContain("- clarify release notes");
+  expect(highlights).toContain("- update lockfile");
 });
 
 it.effect("prunes the same nights as the images, without touching deployed or deleting in a dry run", () =>
@@ -110,5 +137,66 @@ it.effect("only builds for commits after the last published nightly, even on an 
     yield* git("tag", "newer");
     yield* git("checkout", tag);
     expect(yield* changes("newer", tag)).toEqual([]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("plans checks only when master has new commits without a passed check on the commit", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const git = (...args: Array<string>) =>
+      spawner.string(
+        ChildProcess.make("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd }),
+      );
+    yield* git("init", "-b", "master");
+    yield* git("commit", "--allow-empty", "-m", "feat: first");
+    const tag = "v0.1.0-nightly.20261226.aaaaaaa";
+    yield* git("tag", tag);
+
+    const planWith = Effect.fnUntraced(function* (
+      tags: ReadonlyArray<string>,
+      hasPassedCheck: (commit: string, name: string) => Effect.Effect<boolean, GitHub.GitHubError>,
+    ) {
+      const output = `${yield* fs.makeTempDirectoryScoped()}/output`;
+      yield* Nightly.planIn(cwd).pipe(
+        Effect.provide([
+          Layer.mock(GitHub.GitHub, { nightlies: Effect.succeed(tags), hasPassedCheck }),
+          ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_SHA: "c0ffee1", GITHUB_OUTPUT: output })),
+        ]),
+      );
+      return (yield* fs.readFileString(output)).trim().split("\n");
+    });
+
+    const checked: Array<readonly [string, string]> = [];
+    expect(
+      yield* planWith([tag], (commit, name) =>
+        Effect.sync(() => {
+          checked.push([commit, name]);
+          return true;
+        }),
+      ),
+    ).toEqual(["build=false", "needs_checks=false"]);
+    expect(checked).toEqual([]);
+
+    yield* git("commit", "--allow-empty", "-m", "fix: second");
+
+    expect(
+      yield* planWith([tag], (commit, name) =>
+        Effect.sync(() => {
+          checked.push([commit, name]);
+          return true;
+        }),
+      ),
+    ).toEqual(["build=true", "needs_checks=false"]);
+    expect(checked).toEqual([["c0ffee1", "passed"]]);
+
+    expect(yield* planWith([tag], () => Effect.succeed(false))).toEqual(["build=true", "needs_checks=true"]);
+
+    expect(
+      yield* planWith([tag], () =>
+        Effect.fail(new GitHub.GitHubError({ request: "list check runs", description: "down", cause: "down" })),
+      ),
+    ).toEqual(["build=true", "needs_checks=true"]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );

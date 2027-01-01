@@ -74,6 +74,16 @@ layer(LoftThatStops(OPTIONS), { excludeTestServices: true, timeout: "1 minute" }
     }),
   );
 
+  it.effect("wakes for an explicit emit even when the script finishes quietly", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* place();
+        yield* say(id, script('emit("need help"); done({ wake: false });', true));
+        expect(yield* told(id, 1)).toEqual(["call-1: need help"]);
+      }),
+    ),
+  );
+
   it.effect("keeps what a script had handed out when a person stops it, and tells it with their next message", () =>
     onServer(
       Effect.gen(function* () {

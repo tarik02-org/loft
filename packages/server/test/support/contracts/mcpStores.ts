@@ -78,7 +78,7 @@ export const mcpStoresContract = <E>(where: Layer.Layer<McpRegistry | SentCalls 
         expect(yield* registry.get(one.name)).toEqual(kept);
         expect((yield* registry.madeAs(newId))?.name).toBe(one.name);
         expect(yield* registry.madeAs("00000000-0000-4000-8000-000000000008")).toBeUndefined();
-        expect(again).toMatchObject({ reason: "NameTaken" });
+        expect(again).toMatchObject({ reason: { _tag: "NameTaken" } });
         yield* registry.remove(one.name);
         expect(yield* Effect.flip(registry.get(one.name))).toMatchObject({ _tag: "NotFound", id: one.name });
         expect(yield* Effect.flip(registry.save(one))).toMatchObject({ _tag: "NotFound", id: one.name });
@@ -175,7 +175,7 @@ export const mcpStoresContract = <E>(where: Layer.Layer<McpRegistry | SentCalls 
       }),
     );
 
-    it.effect("keeps what the calls of a script answered, and hides in them what is to be hidden", () =>
+    it.effect("keeps what the calls of one script answered apart from all others", () =>
       Effect.gen(function* () {
         const calls = yield* SentCalls;
         const ground = yield* McpGround;
@@ -187,14 +187,13 @@ export const mcpStoresContract = <E>(where: Layer.Layer<McpRegistry | SentCalls 
         for (const call of [at("s/1"), at("s/2"), at("st/1"), at("s/1", elsewhere)]) {
           yield* calls.answered(call, `secret of ${call.callId}`);
         }
-        yield* calls.hide(at("s"), (output) => output.replace("secret", "***"));
         const outputs = yield* calls.outputs(at("s"));
         const others = [yield* calls.outputs(at("st")), yield* calls.outputs(at("s", elsewhere))];
         yield* calls.ended(at("s"));
         expect(outputs).toEqual(
           new Map([
-            ["s/1", "*** of s/1"],
-            ["s/2", "*** of s/2"],
+            ["s/1", "secret of s/1"],
+            ["s/2", "secret of s/2"],
           ]),
         );
         expect(others).toEqual([new Map([["st/1", "secret of st/1"]]), new Map([["s/1", "secret of s/1"]])]);

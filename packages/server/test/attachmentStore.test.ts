@@ -16,7 +16,6 @@ const rows = makeStoredRows();
 attachmentStoreContract(
   Layer.mergeAll(
     storageStoreTest(rows),
-    storedFileStoreTest(rows),
     attachmentStoreTest(rows),
     Layer.succeed(AttachmentGround, {
       project: Effect.sync(() => ProjectId.make(crypto.randomUUID())),
@@ -42,4 +41,5 @@ attachmentStoreContract(
       passes: (time) => TestClock.adjust(time),
     }),
   ),
+  Effect.succeed(storedFileStoreTest(rows)),
 );

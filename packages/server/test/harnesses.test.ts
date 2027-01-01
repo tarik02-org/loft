@@ -31,11 +31,15 @@ const begun = Effect.fnUntraced(function* (variables: Readonly<Record<string, st
     version: "2.1.0",
     home: "https://oars.invalid/install",
     mark: "Claude",
-    signIn: ({ folder, program: own }) => `HOME=${folder} ${own ?? "oars"} login`,
+    shell: ({ folder, program: own }) => ({ program: own ?? `${folder}/oars`, env: { HOME: folder } }),
     look: Effect.fnUntraced(function* ({ environment: { name }, folder }: HarnessPlace) {
       const state = says.get(folder);
       return state === undefined
-        ? yield* new EnvironmentUnavailable({ environment: name, reason: "Unreachable", detail: "nobody answers" })
+        ? yield* new EnvironmentUnavailable({
+            environment: name,
+            reason: { _tag: "Unreachable" },
+            detail: "nobody answers",
+          })
         : {
             state,
             models: [
@@ -75,7 +79,7 @@ it.effect("offers the models of a program on its engine, with what is known of t
     yield* harnesses.know(program, ENGINE);
     const saved = yield* add(NAME);
     const [offered] = yield* harnesses.offered;
-    expect(saved).toMatchObject({ state: READY, signIn: "HOME=~/rowing oars login" });
+    expect(saved).toMatchObject({ state: READY, hasPlugin: true });
     expect(offered).toMatchObject({
       provider: NAME,
       engine: ENGINE,
@@ -104,9 +108,9 @@ it.effect("offers nothing of a program whose plugin is off, and keeps it", () =>
     yield* Effect.scoped(Effect.andThen(harnesses.know(program, ENGINE), add(NAME)));
     const [kept] = yield* harnesses.list;
     const refused = yield* Effect.flip(add(OTHER));
-    expect(kept).toMatchObject({ name: NAME, state: READY, signIn: null });
+    expect(kept).toMatchObject({ name: NAME, state: READY, hasPlugin: false });
     expect([yield* harnesses.offered, yield* harnesses.there, yield* harnesses.kinds]).toEqual([[], [], []]);
-    expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
   }),
 );
 
@@ -206,7 +210,7 @@ it.effect("runs only on a host that is up by itself, and on none that is turned 
     const refused = yield* Effect.flip(
       harnesses.save({ name: NAME, kind: OARS, environmentId, folder: null, program: null, repository: null }),
     );
-    expect(refused).toMatchObject({ reason: "Invalid", detail: `Nothing may run on ${kept.name}` });
+    expect(refused).toMatchObject({ reason: { _tag: "Invalid" }, detail: `Nothing may run on ${kept.name}` });
     expect(yield* harnesses.list).toEqual([]);
   }),
 );
@@ -223,18 +227,23 @@ it.live("shares its names with providers, also with those of variables", () =>
       yield* Effect.flip(add(ProviderName.make("openai"))),
       yield* Effect.flip(providers.save(NAME, provider)),
     ];
-    expect(refused).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }, { reason: "NameTaken" }]);
+    expect(refused).toMatchObject([
+      { reason: { _tag: "NameTaken" } },
+      { reason: { _tag: "NameTaken" } },
+      { reason: { _tag: "NameTaken" } },
+    ]);
   }),
 );
 
 it.effect("takes a newer version of the maker once that answers, until the plugin has come to a newer one", () =>
   Effect.gen(function* () {
-    const { add, harnesses, program: tested, says } = yield* begun();
+    const { add, harnesses, program: tested, says, here } = yield* begun();
     const asked: Array<string | undefined> = [];
     const notes = { changes: "New oars" };
+    const release = { publishedAt: "2026-12-01T12:00:00Z" };
     const program: HarnessProgram = {
       ...tested,
-      newest: Effect.succeed({ tag: "3.0.0", notes }),
+      newest: Effect.succeed({ tag: "3.0.0", notes, release }),
       look: (place) => {
         asked.push(place.version);
         return tested.look({ ...place, folder: `${place.folder}${place.version ?? ""}` });
@@ -255,7 +264,9 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
         yield* add(OTHER, READY, "/usr/bin/oars");
         expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: undefined }]);
         yield* harnesses.check;
-        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "2.1.0", newer: "3.0.0", notes }]);
+        expect(yield* harnesses.updates).toMatchObject([
+          { name: NAME, version: "2.1.0", newer: "3.0.0", notes, release },
+        ]);
 
         // None of these is any use for agents.
         const others: ReadonlyArray<Said> = [
@@ -274,7 +285,9 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
         says.set(newer, { ...READY, version: "3.0.0" });
         expect(yield* update).toEqual([["Downloading"]]);
         expect(yield* versionNow).toBe("3.0.0");
-        expect(yield* harnesses.updates).toMatchObject([{ name: NAME, version: "3.0.0", newer: undefined }]);
+        expect(yield* harnesses.updates).toMatchObject([
+          { name: NAME, version: "3.0.0", newer: undefined, release: undefined },
+        ]);
       }),
     );
     const isAsked = (version: string) =>
@@ -285,6 +298,9 @@ it.effect("takes a newer version of the maker once that answers, until the plugi
         return { asked: new Set(asked), there: yield* versionNow };
       }).pipe(Effect.scoped);
     expect(yield* isAsked("2.5.0")).toEqual({ asked: new Set(["3.0.0"]), there: "3.0.0" });
+    here.exceptions[`harnesses/${NAME}`] = "manual";
+    expect(yield* isAsked("3.1.0")).toEqual({ asked: new Set(["3.0.0"]), there: "3.0.0" });
+    delete here.exceptions[`harnesses/${NAME}`];
     expect(yield* isAsked("3.1.0")).toEqual({ asked: new Set([undefined]), there: undefined });
   }),
 );
@@ -336,13 +352,14 @@ it.effect("has the program of a repository in the release that was the newest, a
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.0.0", newer: undefined }]);
 
     const notes = { changes: "New oars", page: "https://gitlab.example.com/boats/rower/-/releases/v1.1.0" };
-    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0"), notes });
+    const release = { publishedAt: "2026-12-01T12:00:00Z", security: true };
+    here.releases.set(repository.address, { tag: "v1.1.0", names: names("1.1.0"), notes, release });
     // That it is saved again as it was changes nothing of its version.
     yield* save();
     expect(placed.at(-1)?.version).toBe(first?.version);
     yield* harnesses.check;
     const [update] = yield* harnesses.updates;
-    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0", notes });
+    expect(update).toMatchObject({ version: "1.0.0", newer: "1.1.0", notes, release });
     yield* (yield* Effect.fromNullishOr(update)).update(() => Effect.void);
     expect(yield* harnesses.updates).toMatchObject([{ version: "1.1.0", newer: undefined }]);
     expect((yield* harnesses.there)[0]?.version).toMatch(/^v1\.1\.0-/);
@@ -352,5 +369,22 @@ it.effect("has the program of a repository in the release that was the newest, a
     yield* save({ file: "rower-{version}-darwin-arm64.tar.gz" });
     expect(placed.at(-1)?.version).toMatch(/^v1\.1\.0-/);
     expect(placed.at(-1)?.version).not.toBe(before);
+  }),
+);
+
+it.effect("keeps a pinned bundled version when its host goes away and the plugin gets newer", () =>
+  Effect.gen(function* () {
+    const { add, harnesses, program, says, here } = yield* begun();
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        yield* harnesses.know(program, ENGINE);
+        yield* add(NAME);
+        here.exceptions[`harnesses/${NAME}`] = "manual";
+        says.clear();
+        yield* harnesses.look(NAME);
+      }),
+    );
+    yield* harnesses.know({ ...program, version: "3.0.0" }, ENGINE);
+    expect((yield* harnesses.there)[0]?.version).toBe(READY.version);
   }),
 );

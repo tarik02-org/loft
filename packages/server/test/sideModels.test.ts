@@ -30,8 +30,8 @@ import { Catalog } from "../src/catalog/Catalog.ts";
 import { Engines } from "../src/engines/Engines.ts";
 import { SessionStore } from "../src/history/SessionStore.ts";
 import type { Session } from "../src/history/SessionStore.ts";
-import { Spendings } from "../src/history/Spendings.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
+import { PluginRegistry, makePluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
 import { Projects } from "../src/projects/Projects.ts";
 
@@ -129,6 +129,11 @@ const begun = Effect.gen(function* () {
           const one = threads.get(id);
           return one === undefined ? undefined : threadOf(id, { projectId: one.projectId, model: one.model });
         }),
+      meta: (id) =>
+        Effect.sync(() => {
+          const one = threads.get(id);
+          return one === undefined ? undefined : threadOf(id, { projectId: one.projectId, model: one.model });
+        }),
       addSideUse: (id, used) =>
         Effect.sync(() => {
           const one = threads.get(id);
@@ -178,8 +183,14 @@ const begun = Effect.gen(function* () {
           : Effect.fail(new NotFound({ entity: "Profile", id: chosen.profile }));
       },
     }),
-    Layer.mock(Catalog, { settings: Effect.succeed({}) }),
-    Layer.mock(Spendings, { used: (used) => Effect.sync(() => void spent.push(used)) }),
+    Layer.mock(Catalog, { defaults: Effect.succeed({ settings: {}, presets: [] }) }),
+    Layer.effect(
+      PluginRegistry,
+      Effect.map(makePluginRegistry, (registry) => ({
+        ...registry,
+        spendings: { ...registry.spendings, used: (used) => Effect.sync(() => void spent.push(used)) },
+      })),
+    ),
   );
   const context = yield* Layer.build(Layer.provide(Layer.effect(SideModels, makeSideModels()), around));
   return {

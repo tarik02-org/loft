@@ -42,7 +42,6 @@ export const scriptJournalTest = (threads: ReadonlySet<ThreadId>) =>
       });
 
     return ScriptJournal.of({
-      all: Effect.sync(() => [...scripts.values()]),
       find,
       open: (id, start) =>
         Effect.suspend(() => {
@@ -57,13 +56,15 @@ export const scriptJournalTest = (threads: ReadonlySet<ThreadId>) =>
       made: (id, calls) =>
         Effect.suspend(() => {
           const script = scripts.get(keyOf(id));
+          const added = new Set<number>();
           if (script === undefined) {
-            return calls.length === 0 ? Effect.void : noSuch;
+            return calls.length === 0 ? Effect.succeed(added) : noSuch;
           }
           for (const { n, name, input } of calls.filter((call) => !script.calls.has(call.n))) {
+            added.add(n);
             script.calls.set(n, { n, name, input: stored(input) });
           }
-          return Effect.void;
+          return Effect.succeed(added);
         }),
       answered: (id, answers, after) =>
         Effect.sync(() => {
@@ -74,18 +75,6 @@ export const scriptJournalTest = (threads: ReadonlySet<ThreadId>) =>
               const place = after + index + 1;
               calls?.set(answer.n, { ...call, answer: { ...answer, value: stored(answer.value), place } });
             }
-          }
-        }),
-      hide: (id, hidden) =>
-        Effect.sync(() => {
-          const calls = scripts.get(keyOf(id))?.calls;
-          for (const { answer, ...call } of calls?.values() ?? []) {
-            const input = hidden(call.input);
-            calls?.set(call.n, {
-              ...call,
-              input,
-              ...(answer === undefined ? {} : { answer: { ...answer, value: hidden(answer.value) } }),
-            });
           }
         }),
       forget: (id) => Effect.sync(() => void scripts.delete(keyOf(id))),

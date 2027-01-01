@@ -112,12 +112,12 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
           let told: Thread.Turn | undefined;
           const written = Effect.gen(function* () {
             // Before the items: a run stores its last ones before it says that it is over.
-            const { state } = yield* threads.get(id);
+            const { state } = yield* threads.meta(id);
             // Before them too: one that is taken meanwhile is in both then, and never in neither.
             const waiting = yield* threads.waiting(id);
             // A thread that was deleted since has none, and then its follower is told that it is gone.
             const branchId = yield* Effect.catchDefect(history.branch(id), (defect) =>
-              Effect.andThen(threads.get(id), Effect.die(defect)),
+              Effect.andThen(threads.meta(id), Effect.die(defect)),
             );
             const page = yield* cursor === null
               ? history.turns(branchId, { from, size: LAST })

@@ -1,10 +1,15 @@
 import { tagged } from "@loft/domain/messageTags";
 import * as Tool from "@loft/engine/Tool";
 import type { Action } from "@loft/domain/Access";
+import type { CallId } from "@loft/domain/CallId";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import { ENV, kindOf, MCP, nameOf, refOf, SKILL } from "@loft/domain/Equipment";
 import type { InstanceRef } from "@loft/domain/Equipment";
+import { saidToPeople } from "@loft/domain/Instance";
+import type { Instance } from "@loft/domain/Instance";
+import { isOpen } from "@loft/domain/McpFile";
+import type { FoundMcpServer } from "@loft/domain/McpFile";
 import { environmentOf } from "@loft/domain/McpServer";
 import { chainOf } from "@loft/domain/Permission";
 import type { Saying } from "@loft/domain/Permission";
@@ -23,11 +28,8 @@ import { Access } from "../access/Access.ts";
 import { Catalog } from "../catalog/Catalog.ts";
 import { isWholeComputer } from "../environments/isWholeComputer.ts";
 import { Equipment } from "../equipment/Equipment.ts";
-import type { CallId } from "@loft/domain/CallId";
-import { isOpen } from "@loft/domain/McpFile";
-import type { FoundMcpServer } from "@loft/domain/McpFile";
-import { saidToPeople } from "@loft/domain/Instance";
-import type { Instance, Placed } from "@loft/domain/Instance";
+import type { PlacedEquipment } from "../equipment/Equipment.ts";
+import { Plugins } from "../plugins/Plugins.ts";
 import { FoundServers } from "../mcp/FoundServers.ts";
 import { calledSo, describeServers, promptOf, RULES } from "../mcp/offer.ts";
 import type { OfferedServer } from "../mcp/offer.ts";
@@ -54,7 +56,7 @@ const actionOf = ({ ref, title }: Pick<Instance, "ref" | "title">): Pick<Action,
       };
 
 interface Takeable {
-  readonly placed: Placed;
+  readonly placed: PlacedEquipment;
   /** Set where agents take it by themselves unless a policy says otherwise. An environment is asked for. */
   readonly usual: "allow" | undefined;
   /** With the policies. The level of the thread is told by itself. */
@@ -68,7 +70,7 @@ const fileLine = ({ name, file, text, state }: FoundMcpServer) =>
   `- \`${refOf(MCP, name)}\` (always asks): MCP server, ${state === "changed" ? "changed in" : "named by"} \`${file}\` of the project: ${Excerpt.start(Excerpt.line(text), LONGEST_ABOUT)}`;
 
 /** Whether an agent that does not have it could take it, and whether the person is asked then. */
-const takeable = (placed: Placed, sayings: Sayings): Takeable | undefined => {
+const takeable = (placed: PlacedEquipment, sayings: Sayings): Takeable | undefined => {
   const { instance, standing } = placed;
   const isEnvironment = kindOf(instance.ref) === ENV;
   if (standing === "off" || standing === "away") {
@@ -140,6 +142,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
 }: ThreadEquipmentOptions) {
   const access = yield* Access;
   const equipment = yield* Equipment;
+  const { usedIn } = yield* Plugins;
   const skills = yield* Skills;
   const projects = yield* Projects;
   const catalog = yield* Catalog;
@@ -153,7 +156,12 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
     Effect.map(Effect.timeoutOption(inFiles, LOOKS_FOR), (all) => Option.getOrElse(all, () => NONE_FOUND)),
   );
 
-  const placed = Effect.orDie(equipment.of(projectId, threadId));
+  const placed = Effect.gen(function* () {
+    const used = yield* usedIn(projectId);
+    return (yield* Effect.orDie(equipment.of(projectId, threadId))).filter(
+      ({ plugin }) => plugin === undefined || used.has(plugin),
+    );
+  });
   const hereNow = Effect.map(placed, (all) => all.filter(({ standing }) => standing === "here"));
   const atFirst = new Set((yield* hereNow).map(({ instance }) => instance.ref));
   /** Those of servers are no equipment by themselves, and are listed with the others. */
@@ -172,14 +180,14 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
     return wanted;
   };
 
-  const takeables = Effect.gen(function* () {
+  const takeables = Effect.fnUntraced(function* (all: ReadonlyArray<PlacedEquipment>) {
     const sayings = yield* Effect.orDie(projects.saidIn(projectId));
-    return (yield* placed).flatMap((one) => takeable(one, sayings) ?? []);
+    return all.flatMap((one) => takeable(one, sayings) ?? []);
   });
 
   /** How the agent uses something that is here. */
   const usageOf = Effect.fnUntraced(function* (
-    { instance: { ref, kindName, about, problem, place, needs } }: Placed,
+    { plugin: owner, instance: { ref, kindName, about, problem, place, needs } }: PlacedEquipment,
     { servers, plugins }: Offer,
     isWhole: boolean,
   ) {
@@ -216,7 +224,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
             ].join("\n\n");
       }
       default: {
-        const own = plugins.filter(({ plugin }) => plugin === place.page);
+        const own = plugins.filter(({ plugin }) => plugin === owner);
         return [
           `${ref} is here: ${kindName}, ${about}.`,
           ...trouble,
@@ -254,7 +262,11 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
     );
     yield* files
       .answer({ projectId, added: [{ folderId, file, entry, digest, values: {} }], declined: [] })
-      .pipe(Effect.mapError(({ message }) => Tool.failed(`${name} was not brought in: ${message}`)));
+      .pipe(
+        Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+          Tool.failed(`${name} was not brought in: ${message}`),
+        ),
+      );
     const ref = refOf(MCP, name);
     known.add(ref);
     const one = (yield* hereNow).find(({ instance }) => instance.ref === ref);
@@ -286,10 +298,11 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
     // It asks the person, and does nothing twice.
     resumable: true,
     run: Effect.fnUntraced(function* ({ what, why, folder = [], make = false }, { callId }) {
-      const isMeant = ({ instance: { ref, title } }: Placed) =>
+      const isMeant = ({ instance: { ref, title } }: PlacedEquipment) =>
         ref === what || title === what || (!what.includes("/") && nameOf(ref) === what);
-      const present = (yield* hereNow).filter(isMeant);
-      const able = yield* takeables;
+      const all = yield* placed;
+      const present = all.filter((one) => one.standing === "here" && isMeant(one));
+      const able = yield* takeables(all);
       const wanted = able.filter((one) => isMeant(one.placed));
       const [found, ...others] = present.length > 0 ? present : wanted.map((one) => one.placed);
       const [inFile] =
@@ -300,7 +313,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       // One of another zone, or that a person sent away, is not told apart from one that does not exist.
       if (found === undefined || others.length > 0) {
         // The person can do something about it, and the agent may have heard of it from them.
-        const broken = (yield* placed).find(
+        const broken = all.find(
           (one) =>
             isMeant(one) &&
             kindOf(one.instance.ref) === ENV &&
@@ -333,7 +346,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       const environment =
         paths.length === 0 || row === null
           ? undefined
-          : yield* Effect.mapError(catalog.environment(EnvironmentId.make(row)), Tool.toFailure);
+          : yield* Effect.catchTag(catalog.environment(EnvironmentId.make(row)), "NotFound", Tool.toFailure);
       const folders = environment && (yield* taking.before(environment, paths, make));
       const leave =
         asked === undefined
@@ -363,7 +376,9 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       if (asked !== undefined) {
         yield* equipment.bring(projectId, ref, "agent", threadId).pipe(
           // It may have been removed, or the project tied to another zone, while the person was thinking.
-          Effect.mapError(({ message }) => Tool.failed(`${ref} was not brought in: ${message}`)),
+          Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+            Tool.failed(`${ref} was not brought in: ${message}`),
+          ),
         );
       }
       known.add(ref);
@@ -384,7 +399,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       for (const text of [...said, ...(ofServers === "" ? [] : [RULES])]) {
         told.add(text);
       }
-      const all = yield* takeables;
+      const all = yield* takeables(yield* placed);
       return {
         atFirst: new Set([...atFirst, ...skillsAtFirst]),
         servers: ofServers,

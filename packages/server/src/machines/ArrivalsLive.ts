@@ -50,6 +50,7 @@ export const ArrivalsLive = Layer.effectDiscard(
     yield* links.arrival.pipe(
       Effect.flatMap((arrival) =>
         take(arrival).pipe(
+          // BOUNDARY: A failed arrival must release its invitation and leave the listener ready for the next.
           Effect.catchCause((cause) =>
             Effect.andThen(
               Effect.logError("A computer could not be added", cause),

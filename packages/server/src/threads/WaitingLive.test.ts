@@ -3,7 +3,6 @@ import type { KnownWaits } from "@loft/domain/WaitsFor";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { WaitingStore } from "./WaitingStore.ts";
 import { makeWaiting } from "./WaitingLive.ts";
 
 const [asker, other] = [ThreadId.make("asker"), ThreadId.make("other")];
@@ -26,9 +25,7 @@ it.effect("finds the answer that comes from another thread just as it looks", ()
         ];
         return found;
       });
-    const waiting = yield* makeWaiting().pipe(
-      Effect.provideService(WaitingStore, WaitingStore.of({ known, goingOn: known })),
-    );
+    const waiting = makeWaiting({ known, goingOn: known });
     expect(yield* waiting.of(asker)).toEqual([COME]);
   }),
 );

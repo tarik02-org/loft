@@ -47,7 +47,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
   const random = yield* SecureRandom.SecureRandom;
 
   return Effect.fn("Terminals.run")(function* (options: RunCommand) {
-    const { thread, callId, environment, command, shell, within } = options;
+    const { thread, callId, environment, command, shell, within, isStand = false } = options;
     const run = within === undefined ? command : [...within, ...wordsFor(shell ?? BASH, command)].map(quoted).join(" ");
     // Known before the row is, which what it was given is bound to.
     const fresh = TerminalId.make(yield* random.uuidV4());
@@ -73,23 +73,26 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       .ofCall(thread.id, callId)
       .pipe(asked, orDieAway, Effect.flatMap(Effect.fromNullishOr), Effect.orDie);
     const { id } = terminal;
-    const plain = TerminalText.make();
+    const plain = TerminalText.make(withoutLogins);
     let text = "";
     const unfinished = () => withoutLogins(plain.unfinished());
-    const add = (lines: string) => {
-      const more = withoutLogins(lines);
+    const add = (more: string) => {
       text += more;
-      options.output(more, unfinished);
+      options.output(more, unfinished, plain.colors);
     };
-    const failure = (reason: string, facts: ToolFacts = {}) =>
-      new ToolFailure({ message: `${text.trimEnd()}\n\n${reason}`.trim(), ...facts });
+    const failure = (reason: string, facts: ToolFacts = {}, reader = plain, printed = text) =>
+      new ToolFailure({
+        message: `${printed.trimEnd()}\n\n${reason}`.trim(),
+        ...facts,
+        ...reader.colors(printed.length - printed.trimStart().length),
+      });
     /** Where nobody waits for its end: what it printed last may be stored and not have come here yet. */
     const cutOff = Effect.fnUntraced(function* (reason: string, facts?: ToolFacts) {
-      text = yield* output.text(id);
-      return yield* failure(reason, facts);
+      const snapshot = TerminalText.make(withoutLogins);
+      return yield* failure(reason, facts, snapshot, yield* output.text(id, snapshot));
     });
     const wentToSleep = Effect.andThen(
-      machines.slept(environment),
+      isStand ? Effect.never : machines.slept(environment),
       cutOff(`${environment.name} was put to sleep while this ran`),
     );
     const news = yield* Latch.make();
@@ -142,6 +145,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       let end: Terminal.TerminalEnded | undefined;
       let isCaughtUp = false;
       const seen = output.watch(id).pipe(
+        Stream.tap((event) =>
+          isStand && isCaughtUp && event._tag === "Output" ? machines.touch(environment) : Effect.void,
+        ),
         Stream.runForEach((event) =>
           Effect.map(Clock.currentTimeMillis, (now) => {
             if (event._tag === "Output") {
@@ -181,10 +187,19 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       }),
     );
     // How long the environment takes to wake is not the command's time.
-    const end = yield* Effect.andThen(
-      terminal.state === "running" ? machines.use(environment) : Effect.void,
-      inTime,
-    ).pipe(
+    const begin = Effect.gen(function* () {
+      if (terminal.state !== "running") {
+        return;
+      }
+      if (!isStand) {
+        return yield* machines.use(environment);
+      }
+      if (isNew) {
+        yield* Effect.scoped(machines.use(environment));
+      }
+      yield* machines.watch(environment, thread.projectId);
+    });
+    const end = yield* Effect.andThen(begin, inTime).pipe(
       Effect.scoped,
       Effect.onInterrupt(() => (options.resumes() ? Effect.void : stop)),
       Effect.catchTags({
@@ -200,6 +215,6 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
           : `${environment.name} lost the command, as after a reboot; it may have partially run`,
       );
     }
-    return { output: text, exitCode: end.exitCode };
+    return { output: text, exitCode: end.exitCode, ...plain.colors() };
   });
 });

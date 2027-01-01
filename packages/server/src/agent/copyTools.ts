@@ -12,6 +12,7 @@ import { Catalog } from "../catalog/Catalog.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { isCopied } from "../files/isCopied.ts";
 import { mimeTypeOf } from "@loft/domain/mimeType";
+import { makeBeginOnce } from "./sending.ts";
 import type { Place } from "./Places.ts";
 
 /** Of a file, on whatever system it is. */
@@ -20,6 +21,9 @@ export const baseName = (path: string) =>
     .replace(/[/\\]+$/, "")
     .split(/[/\\]/)
     .at(-1) ?? path;
+
+const linked = (name: string, environment: string) =>
+  `Linked ${name}. It is read from ${environment} when the person opens it, so leave it there`;
 
 const AT_ONCE = 8;
 
@@ -33,6 +37,7 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
   readonly thread: Pick<Thread.Thread, "id" | "projectId">;
   readonly place: (at: string | undefined) => Effect.Effect<Place, Tool.ToolFailure>;
 }) {
+  const beginOnce = yield* makeBeginOnce(options.thread.id);
   const store = yield* Attachments;
   const catalog = yield* Catalog;
   return [
@@ -48,7 +53,7 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
       }),
       resumable: true,
       leavable: true,
-      run: Effect.fnUntraced(function* ({ from, to }) {
+      run: Effect.fnUntraced(function* ({ from, to }, { callId }) {
         const [source, destination] = yield* Effect.all([options.place(from.at), options.place(to.at)]);
         const path = to.path.endsWith("/") ? `${to.path}${baseName(from.path)}` : to.path;
         const { isFolder, files, links } = yield* source.filesAt(from.path);
@@ -60,12 +65,13 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
             `${from.path} is larger than ${MAX_SIZE / 1024 ** 3} GB. Pack it with \`tar\` first.`,
           );
         }
+        const beforeWrite = yield* Effect.cached(beginOnce(callId));
         yield* Effect.forEach(
           files,
           (file) =>
             Effect.scoped(
               Effect.flatMap(source.openFile(PosixPath.join(from.path, file.path), MAX_SIZE), (opened) =>
-                destination.writeFile(PosixPath.join(path, file.path), opened),
+                destination.writeFile(PosixPath.join(path, file.path), opened, beforeWrite),
               ),
             ),
           { concurrency: AT_ONCE, discard: true },
@@ -80,6 +86,7 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
     }),
     Tool.own({
       name: "save_attachment",
+      resumable: true,
       description:
         "Show the person a file in the conversation, to look at or download: an image, or a result they asked for. Do not link to it.",
       input: Schema.Struct({
@@ -88,14 +95,19 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
         name: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "The file's own without it" })),
       }),
       run: Effect.fnUntraced(function* ({ at, path, name = baseName(path) }, { callId }) {
+        const { id: threadId, projectId } = options.thread;
+        const [saved] = yield* store.savedBy(threadId, callId);
+        if (saved !== undefined) {
+          const { link } = yield* Effect.catchTag(store.get(saved.id), "NotFound", Tool.toFailure);
+          return link === null ? `Saved ${saved.name}` : linked(saved.name, link.environment);
+        }
         const place = yield* options.place(at);
         const file = yield* place.openFile(path, Number.MAX_SAFE_INTEGER);
-        const { id: threadId, projectId } = options.thread;
         const shown = { name, mimeType: mimeTypeOf(name) };
         const upTo = ((yield* catalog.settings).files?.copyUpToMb ?? COPY_UP_TO_MB) * 1024 * 1024;
         if (file.at !== undefined && !isCopied({ ...shown, size: file.size }, place.copies, upTo)) {
           yield* store.link({ ...shown, size: file.size, ...file.at }, projectId, { threadId, callId });
-          return `Linked ${name}. It is read from ${place.name} when the person opens it, so leave it there`;
+          return linked(name, place.name);
         }
         yield* store
           .add({ ...shown, content: ByteSource.content(file) }, projectId, { threadId, callId })

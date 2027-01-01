@@ -17,7 +17,7 @@ import { LoftThatStops, onServer, restart, startAnother } from "./support/loft/l
 import { forFile } from "./support/forFile.ts";
 import { CLAUDE, turnOnClaude } from "./support/kits/claude.ts";
 import { call, reportsIn } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 const api = await forFile(makeStandIn());
 
@@ -30,7 +30,7 @@ const tagsOf = (items: ReadonlyArray<Thread.Item>) => items.map(({ content }) =>
 
 /** The only subagent of a thread, with what was said there. */
 const childOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  const [child] = yield* (yield* Threads).children(id);
+  const [child] = yield* childrenOf(id);
   const { id: childId } = yield* Effect.fromNullishOr(child);
   return { id: childId, items: yield* itemsOf(childId) };
 });
@@ -42,7 +42,7 @@ const listening = Effect.gen(function* () {
   const listen = { server: "loft", event: "thread.failed", arguments: JSON.stringify({ thread: linkTo(heard.id) }) };
   const task = call("subscribe_to_event", { ...listen, note: "Look why" });
   yield* say(asker.id, call("start_thread", { title: "Watch", task }));
-  const [started] = yield* threads.startedBy(asker.id);
+  const [started] = yield* startedBy(asker.id);
   const { id } = yield* Effect.fromNullishOr(started);
   yield* threads.get(id).pipe(waitUntil("the started thread to rest", ({ state }) => state !== "running"));
   return { asker: asker.id, id };
@@ -66,7 +66,10 @@ layer(
         const { id } = yield* thread();
         yield* start(id, "& The tide");
         const reports = reportsIn(yield* quiet(id, 1));
-        const { items } = yield* childOf(id);
+        const { id: child, items } = yield* childOf(id);
+        expect(
+          (yield* (yield* Threads).get(child).pipe(waitUntil("at rest", (one) => one.state === "idle"))).result,
+        ).toBe("done");
         expect(tagsOf(items)).toEqual(["User", "Assistant", "ToolResult"]);
         // It is what the agent says there, and not hidden in a call.
         expect(items[1]?.content).toMatchObject({
@@ -101,7 +104,7 @@ layer(
         Effect.gen(function* () {
           const threads = yield* Threads;
           const started = Effect.fnUntraced(function* (text: string) {
-            const { id } = yield* threads.start({
+            const { id } = yield* threads.start("user", {
               place: { parentId: null, environmentIds: [] },
               ...CLAUDE,
               effort: null,

@@ -172,7 +172,9 @@ it.live("keeps the zones apart, also for what was chosen before", () =>
     expect(yield* names).toEqual([ours.name]);
     const browser = yield* browsers.create(projectId);
     for (const way of [wayOfEnvironment(theirs.id), wayOfProxy(id)]) {
-      expect(yield* Effect.flip(tunnels.go(browser, { site: "*", way }))).toMatchObject({ reason: "Refused" });
+      expect(yield* Effect.flip(tunnels.go(browser, { site: "*", way }))).toMatchObject({
+        reason: { _tag: "Refused" },
+      });
     }
     expect(yield* ways.ofBrowser(browser.id)).toEqual([]);
     yield* tunnels.go(browser, { site: "*", way: wayOfEnvironment(ours.id) });

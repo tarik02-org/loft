@@ -76,7 +76,7 @@ it("is not on a project of several threads, which has a name of its own", async 
   app.fork("tides");
   await app.until("a project", () => row("tides")?.querySelector("[aria-label=Project]") !== null);
   await openMenu("tides");
-  expect(entries()).toContain("Project page");
+  expect(entries()).toContain("Project settings");
   expect(entries()).not.toContain("Regenerate title");
   app.key("Escape", { on: document.querySelector("[role=menu]") });
 });
@@ -90,7 +90,7 @@ it("is a command for the thread that is open", async () => {
 
 it("says why there is no other one", async () => {
   found = () => {
-    throw new Refused(new Rejected({ reason: "Unavailable", detail: "No small model is available" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: "No small model is available" }));
   };
   await openMenu("harbour");
   await app.press("Regenerate title");

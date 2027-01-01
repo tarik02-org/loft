@@ -13,10 +13,21 @@ export const isServerAway = Schema.is(ServerAway);
 
 export const isLost = Schema.is(RpcClientError);
 export const away = (cause: RpcClientError) => new ServerAway({ cause });
+
+// A plugin can use the same tag for an error of its own.
+export const orOriginal = <E>(cause: E | RpcClientError): E | ServerAway => (isLost(cause) ? away(cause) : cause);
+
 /** Without a connection a request waits a while for one, and then fails in words for a person. */
 export const orAway = <A, E, R>(
   request: Effect.Effect<A, E | RpcClientError, R>,
-): Effect.Effect<A, E | ServerAway, R> => Effect.catchIf(request, isLost, (cause) => Effect.fail(away(cause)));
+): Effect.Effect<A, E | ServerAway, R> =>
+  Effect.catchTag(request, "RpcClientError", (cause) => Effect.fail(orOriginal<E>(cause)));
+
+/** A suspense query always runs, so it takes no `skipToken`. */
+export const askingAlways =
+  <A, E>(request: () => Effect.Effect<A, E>) =>
+  () =>
+    Effect.runPromise(request());
 
 /**
  * What a query asks, for the `queryFn` of `useQuery` and `useQueries`, which wait for a promise. Nothing else in a plugin
@@ -28,7 +39,4 @@ export const orAway = <A, E, R>(
  * It never answers `skipToken`. But where a call answers nothing but a function, TypeScript looks into that only after the
  * other options, and `refetchInterval` would not know what the data is.
  */
-export const asking =
-  <A, E>(request: () => Effect.Effect<A, E>): (() => Promise<A>) | SkipToken =>
-  () =>
-    Effect.runPromise(request());
+export const asking: <A, E>(request: () => Effect.Effect<A, E>) => (() => Promise<A>) | SkipToken = askingAlways;

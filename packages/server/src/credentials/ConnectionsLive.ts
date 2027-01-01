@@ -19,6 +19,8 @@ import { invalid, makeServiceDirectory } from "./serviceDirectory.ts";
 import { makeServiceSignIn } from "./serviceSignIn.ts";
 import { problemOf } from "./serviceTokens.ts";
 import { makeSignInApps } from "./signInApps.ts";
+import { makeSignInQueries } from "./startedSignIns.ts";
+import type { SignInQueries } from "./startedSignIns.ts";
 import type { CredentialValue } from "./value.ts";
 import { loginOf, urlAt } from "./whoIs.ts";
 
@@ -34,14 +36,14 @@ const lackingOf = (
     : [];
 };
 
-export const makeConnections = Effect.fn("makeConnections")(function* () {
+export const makeConnections = Effect.fn("makeConnections")(function* (signIns: SignInQueries) {
   const http = yield* HttpClient.HttpClient;
   const credentials = yield* Credentials;
   const stored = yield* OAuthApps;
   const directory = yield* makeServiceDirectory();
   const apps = yield* makeSignInApps(directory);
   const placement = yield* makeConnectionPlacement();
-  const signIn = yield* makeServiceSignIn({ directory, apps, placement });
+  const signIn = yield* makeServiceSignIn({ directory, apps, placement, signIns });
 
   const looked = Effect.fnUntraced(function* (
     row: SignedIn,
@@ -129,7 +131,8 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         Effect.catchTags({
           NotTaken: () =>
             Effect.fail(invalid(`${service.name} doesn't accept it. Check that it's correct and hasn't expired.`)),
-          ServiceAway: ({ message }) => Effect.fail(new Rejected({ reason: "Unavailable", detail: `${message}.` })),
+          ServiceAway: ({ message }) =>
+            Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: `${message}.` })),
         }),
       );
       return yield* Effect.catchTag(
@@ -144,6 +147,6 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
   });
 });
 
-export const ConnectionsLive = Layer.effect(Connections, makeConnections()).pipe(
+export const ConnectionsLive = Layer.effect(Connections, Effect.flatMap(makeSignInQueries(), makeConnections)).pipe(
   Layer.provide([ConnectionStoreLive, NoRedirects]),
 );

@@ -107,9 +107,20 @@ export function stepsOn(from: Place, to: Place): number | undefined {
 
 /** Goes on the way that somebody has come, as what they came to cannot be shown. */
 export function goOn(): void {
+  if (way !== undefined) {
+    stepHistory(way);
+  }
+}
+
+/** A swipe stops where the arrows do. */
+export function canStep(direction: -1 | 1): boolean {
   const { at, first, last } = reach.getState();
-  if (way !== undefined && at + way >= first && at + way <= last) {
-    window.history.go(way);
+  return at + direction >= first && at + direction <= last;
+}
+
+export function stepHistory(direction: -1 | 1): void {
+  if (canStep(direction)) {
+    window.history.go(direction);
   }
 }
 

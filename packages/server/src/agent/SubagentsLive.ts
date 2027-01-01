@@ -1,4 +1,4 @@
-import { ask } from "@loft/database/Store";
+import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Iso from "@loft/utils/Iso";
@@ -10,8 +10,10 @@ import * as Semaphore from "effect/Semaphore";
 
 import { History } from "../history/History.ts";
 import type { Question, Unanswered } from "../history/ThreadInbox.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { finishedIn, lastWordOf } from "../threads/lastWord.ts";
-import { reportKey } from "../history/ThreadInbox.ts";
+import { reportKey, ThreadInbox } from "../history/ThreadInbox.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { alongOf, Forwards } from "../threads/Forwards.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -38,22 +40,29 @@ const UNSAID = "[It did not say whether it is done.]";
 const TOO_LONG = 2 * 3_600_000;
 
 export const makeSubagents = Effect.fn("makeSubagents")(function* () {
+  const atomically = yield* makeAtomically;
   const { wake, stop } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
   const forwards = yield* Forwards;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const threadStore = yield* ThreadStore;
   const projects = yield* Projects;
   const history = yield* History;
   const connected = yield* ThreadServerStore;
   const holdsOf = yield* makeHolds;
 
-  /** Stops it without a word to the parent. */
-  const stopQuietly = Effect.fnUntraced(function* (parent: Thread.ThreadId, id: Thread.ThreadId) {
-    // The answer to the last task the parent gave, which it gets once however often the subagent runs.
-    const task = yield* threads.lastTask(id);
+  /** Stops it without a word to the agent that asked. */
+  const stopQuietly = Effect.fnUntraced(function* (asker: Thread.ThreadId, id: Thread.ThreadId, isMine: boolean) {
+    for (const question of yield* ask(inbox.questions(id))) {
+      if (question.askedBy === asker) {
+        yield* ask(inbox.settle(question.id));
+      }
+    }
+    const task = isMine ? yield* ask(inbox.lastTask(id)) : undefined;
     if (task !== undefined) {
-      yield* threads.withhold(parent, reportKey(task));
+      yield* ask(inbox.withhold(asker, reportKey(task)));
     }
     yield* stop(id);
   });
@@ -109,7 +118,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
             1,
           )(
             Effect.gen(function* () {
-              const siblings = yield* threads.children(parentId);
+              const siblings = yield* ask(threadStore.children(parentId));
               const working = siblings.filter((child) => child.state === "running" && child.parent?.callId !== callId);
               if (working.length >= AT_ONCE) {
                 return yield* Tool.failed(`${AT_ONCE} subagents work already. Wait for one of them.`);
@@ -140,24 +149,28 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     ];
   });
 
-  /** Tells who asked what comes of it, and answers whether that was new. */
+  /** Return the signal separately: a cancellation has to commit before anybody wakes. */
   const answer = Effect.fnUntraced(function* (to: Thread.ThreadId, messageId: string, report: Reported) {
     const told = yield* threads.report(to, messageId, report);
-    if (told !== undefined && !told.isForScript) {
-      // Also if it is not new: the one before may have been stored without the database having said so.
-      yield* wake(to);
-      if (report.isThread === true) {
-        yield* events.publish({ _tag: "Wakes" });
-      }
-    }
-    return told?.isNew === true;
+    // Also if it is not new: the one before may have been stored without the database having said so.
+    const signal =
+      told === undefined || told.isForScript
+        ? Effect.void
+        : Effect.andThen(wake(to), report.isThread === true ? events.publish({ _tag: "Wakes" }) : Effect.void);
+    return { isNew: told?.isNew === true, signal };
   });
   const answerQuestion = Effect.fnUntraced(function* (
     question: Pick<Question, "id" | "askedBy">,
-    report: Pick<Reported, "handed" | "state" | "text" | "threadId" | "title">,
+    report: Reported,
+    parent?: Thread.ThreadId,
   ) {
-    yield* answer(question.askedBy, question.id, { ...report, isThread: true });
-    yield* threads.settle(question);
+    const { signal } = yield* answer(
+      question.askedBy,
+      question.id,
+      parent === question.askedBy ? report : { ...report, isThread: true },
+    );
+    yield* ask(inbox.settle(question.id));
+    return { signal };
   });
 
   /** An answer for one of those who asked: files are a project's own, so each gets its copies. */
@@ -167,7 +180,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     { state, text, handed: given }: Pick<Reported, "handed" | "state" | "text">,
   ) {
     const report = { threadId: id, title, state, text };
-    if (given === undefined || (yield* threads.wasSent(askedBy, reportKey(messageId)))) {
+    if (given === undefined || (yield* ask(inbox.has(askedBy, reportKey(messageId))))) {
       return report;
     }
     const { handed, missing } = yield* forwards.again(given);
@@ -185,37 +198,51 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   /** Tells all of these the same. Answers nobody twice. */
   const answerAll = Effect.fnUntraced(function* (
-    { id, title, parent, projectId }: Thread.Thread,
+    { id, title, parent, projectId }: ThreadMeta,
     due: ReadonlyArray<Unanswered>,
     answered: Pick<Reported, "handed" | "state" | "text">,
+    afterCommit?: Array<Effect.Effect<void>>,
   ) {
+    const deliver = (signal: Effect.Effect<void>) => {
+      if (afterCommit === undefined) {
+        return signal;
+      }
+      afterCommit.push(signal);
+      return Effect.void;
+    };
     const told = new Set<Thread.ThreadId>();
     for (const { id: messageId, askedBy, isTask } of due) {
       const report = yield* answerFor({ id, title }, { id: messageId, askedBy }, answered);
       if (isTask) {
-        const isNew = yield* answer(askedBy, messageId, parent === null ? { ...report, project: projectId } : report);
+        const { isNew, signal } = yield* answer(
+          askedBy,
+          messageId,
+          parent === null ? { ...report, project: projectId } : report,
+        );
+        yield* deliver(signal);
         if (isNew) {
           told.add(askedBy);
         }
-      } else {
+      } else if (told.has(askedBy)) {
         // The same answer twice would only make it wonder.
-        yield* told.has(askedBy)
-          ? threads.settle({ id: messageId })
-          : answerQuestion({ id: messageId, askedBy }, report);
+        yield* ask(inbox.settle(messageId));
+      } else {
+        const { signal } = yield* answerQuestion({ id: messageId, askedBy }, report, parent?.threadId);
+        yield* deliver(signal);
       }
     }
   });
 
   /** Asks the agent of a thread whose answer waits for nothing whether it is done. Answers whether it goes on with that. */
-  const askToFinish = Effect.fnUntraced(function* ({ id, state }: Thread.Thread, messageId: string) {
+  const askToFinish = Effect.fnUntraced(function* ({ id, state }: ThreadMeta, messageId: string) {
     const keys = Array.from({ length: MOST_ASKED }, (_, index) => `finish:${messageId}:${index + 1}`);
-    const sent = yield* Effect.forEach(keys, (key) => threads.wasSent(id, key));
+    const sent = yield* Effect.forEach(keys, (key) => ask(inbox.has(id, key)));
     const key = keys[sent.indexOf(false)];
     if (key === undefined) {
       return false;
     }
     // Another server may have asked it since.
-    if ((yield* Effect.orDie(threads.get(id))).state === state) {
+    if ((yield* Effect.orDie(threads.meta(id))).state === state) {
       yield* Effect.orDie(
         threads.enqueue(id, { source: "loft", text: GO_ON, note: "Asked whether it is done", key, begins: true }),
       );
@@ -228,7 +255,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   /** Tells whoever has waited for long what for, once: it may do something about it. */
   const sayWaiting = Effect.fnUntraced(function* (
-    { id, title, state, parent }: Thread.Thread,
+    { id, title, state, parent }: ThreadMeta,
     items: ReadonlyArray<Thread.Item>,
     unanswered: ReadonlyArray<Unanswered>,
     holds: (one: Unanswered) => ReadonlyArray<Hold>,
@@ -261,25 +288,25 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   });
 
   const stopAll = Effect.fn("subagents.stopAll")(function* (parentId: Thread.ThreadId) {
-    const children = yield* threads.children(parentId);
+    const children = yield* ask(threadStore.children(parentId));
     yield* Effect.forEach(
-      children.filter((child) => child.state === "running" || going.hasSome(child.id)),
-      (child) => stopQuietly(parentId, child.id),
+      children.filter((child) => child.state === "running" || child.leftCalls !== undefined || going.hasSome(child.id)),
+      (child) => stopQuietly(parentId, child.id, true),
       { concurrency: "unbounded", discard: true },
     );
   });
 
   return Subagents.of({
     tools,
-    report: Effect.fn("subagents.report")(function* (thread: Thread.Thread, failed: boolean) {
+    report: Effect.fn("subagents.report")(function* (thread: ThreadMeta, failed: boolean) {
       const { id } = thread;
       // One that it was not given yet is answered later, unless nothing goes on here.
-      const unanswered = (yield* threads.unanswered(id)).filter(({ isDelivered }) => isDelivered || failed);
+      const unanswered = (yield* ask(inbox.unanswered(id))).filter(({ isDelivered }) => isDelivered || failed);
       if (unanswered.length === 0) {
         // While a call goes on, its agent only waits for that.
         return failed || !going.isAwaited(id);
       }
-      const items = yield* threads.itemsAfter(id, 0);
+      const items = yield* history.itemsAfter(id, 0);
       const isDone = !failed && (yield* history.lastTurn(id)) === "done";
       const isFinished = isDone && finishedIn(items) !== undefined;
       const holds = failed || isFinished ? () => [] : yield* holdsOf(thread, { isStopped: !isDone });
@@ -297,25 +324,41 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       yield* answerAll(thread, due, { ...word, text: isUnsaid ? `${text}\n\n${UNSAID}` : text });
       return true;
     }),
-    neverBegan: Effect.fn("subagents.neverBegan")(function* (thread, report) {
-      yield* answerAll(thread, yield* threads.unanswered(thread.id), report);
+    cancelStart: Effect.fn("subagents.cancelStart")(function* (thread, report, why) {
+      const signals = yield* atomically(
+        Effect.gen(function* () {
+          if (!(yield* threads.dropQueued(thread, why))) {
+            return undefined;
+          }
+          const afterCommit: Array<Effect.Effect<void>> = [];
+          yield* answerAll(thread, yield* ask(inbox.unanswered(thread.id)), report, afterCommit);
+          return afterCommit;
+        }),
+      ).pipe(orDieAway);
+      if (signals === undefined) {
+        return false;
+      }
+      yield* Effect.all(signals, { discard: true });
+      return true;
     }),
     giveUp: Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
-      for (const { id, title } of yield* threads.some(ids)) {
-        for (const question of yield* threads.questions(id)) {
+      for (const { id, title, parent } of yield* ask(threadStore.some(ids))) {
+        for (const question of yield* ask(inbox.questions(id))) {
           if (!ids.includes(question.askedBy)) {
             const text = "It was deleted before it answered.";
-            yield* answerQuestion(question, { threadId: id, title, state: "stopped", text });
+            const { signal } = yield* answerQuestion(
+              question,
+              { threadId: id, title, state: "stopped", text },
+              parent?.threadId,
+            );
+            yield* signal;
           }
         }
       }
     }),
     stopFor: Effect.fn("subagents.stopFor")(function* (asker, { id, parent, startedBy }) {
-      for (const question of (yield* threads.questions(id)).filter(({ askedBy }) => askedBy === asker)) {
-        yield* threads.settle(question);
-      }
       const isMine = parent?.threadId === asker || startedBy?.threadId === asker;
-      yield* Effect.all([isMine ? stopQuietly(asker, id) : stop(id), stopAll(id)], { concurrency: 2, discard: true });
+      yield* Effect.all([stopQuietly(asker, id, isMine), stopAll(id)], { concurrency: 2, discard: true });
     }),
     stopAll,
   });

@@ -25,6 +25,7 @@ import { HappeningStore } from "../threads/HappeningStore.ts";
 import { HappeningStoreLive } from "../threads/HappeningStoreLive.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
+import { Machines } from "../machines/Machines.ts";
 import { makeMachineLimits } from "../machines/machineLimits.ts";
 
 /** Each that is told wakes a machine, and all of them at once would bring their server down again. */
@@ -35,10 +36,20 @@ const KEPT = Duration.minutes(5);
 const LOOK_AGAIN = Duration.toMillis("1 minute");
 
 /** What may let one have its turn: a machine that sleeps, a server that is back, or another limit. */
-const DECIDES: ReadonlySet<Change> = new Set(["machines", "environmentProviders", "settings", "zones", "projects"]);
+const DECIDES: ReadonlySet<Change> = new Set([
+  "machines",
+  "environmentProviders",
+  "settings",
+  "presets",
+  "zones",
+  "projects",
+]);
 
 /** Tells agents that were refused a machine once they can have it: each once, one after another, the first one first. */
-export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: Duration.Input = PACE) {
+export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (
+  pace: Duration.Input = PACE,
+  giveTurn?: Machines["Service"]["giveTurn"],
+) {
   const paceMs = Duration.toMillis(pace);
   const store = yield* MachineStore;
   const records = yield* MachineRecords;
@@ -54,7 +65,7 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
 
   /** The name of what it waits for, `null` for a new one; nothing if that does not matter any more. */
   const wanted = Effect.fnUntraced(function* ({ threadId, environmentId }: MachineWait) {
-    const thread = Option.getOrUndefined(yield* Effect.option(threads.get(threadId)));
+    const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(threadId)));
     if (thread === undefined) {
       return undefined;
     }
@@ -88,6 +99,9 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
     const now = yield* Clock.currentTimeMillis;
     const names = new Map<ThreadId, string | null>();
     for (const wait of yield* store.waits) {
+      if (wait.callId !== undefined) {
+        continue;
+      }
       const isOver = wait.toldAt !== null && now - wait.toldAt >= Duration.toMillis(KEPT);
       const environment = isOver ? undefined : yield* wanted(wait);
       if (environment === undefined) {
@@ -96,12 +110,17 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
         names.set(wait.threadId, environment);
       }
     }
-    const next = (yield* turns).find(({ toldAt }) => toldAt === null);
-    if (next === undefined) {
-      return false;
+    for (const next of yield* turns) {
+      if (next.callId !== undefined) {
+        if (giveTurn !== undefined && (yield* giveTurn({ threadId: next.threadId, callId: next.callId }))) {
+          return "call";
+        }
+      } else if (next.toldAt === null) {
+        yield* tell(next, names.get(next.threadId) ?? null);
+        return "message";
+      }
     }
-    yield* tell(next, names.get(next.threadId) ?? null);
-    return true;
+    return undefined;
   }).pipe(atomically, orDieAway);
 
   const awayNow = Effect.map(providers.all, (all) => all.flatMap(({ id, away }) => (away === undefined ? [] : [id])));
@@ -116,11 +135,14 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
     if (now - last < paceMs) {
       return last + paceMs - now;
     }
-    if ((yield* orDieAway(asked(store.waits))).length === 0 || !(yield* advance)) {
+    const sent = (yield* orDieAway(asked(store.waits))).length === 0 ? undefined : yield* advance;
+    if (sent === undefined) {
       return LOOK_AGAIN;
     }
     last = now;
-    yield* events.publish({ _tag: "Wakes" });
+    if (sent === "message") {
+      yield* events.publish({ _tag: "Wakes" });
+    }
     return paceMs;
   }).pipe(throughOutages);
 
@@ -144,6 +166,6 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
 });
 
 export const MachineTurnsLive = (pace?: Duration.Input) =>
-  Layer.effectDiscard(makeMachineTurns(pace)).pipe(
+  Layer.effectDiscard(Effect.flatMap(Machines, ({ giveTurn }) => makeMachineTurns(pace, giveTurn))).pipe(
     Layer.provide(Layer.mergeAll(MachineStoreLive, ThreadStoreLive, HappeningStoreLive)),
   );

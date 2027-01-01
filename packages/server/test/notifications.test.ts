@@ -40,7 +40,7 @@ layer(LoftTest({ notifications: { grace: "50 millis", privateHosts: ["127.0.0.1"
         sessionId,
         isNew: true,
       });
-      const { id } = yield* (yield* Threads).start({
+      const { id } = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,

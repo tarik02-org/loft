@@ -1,6 +1,6 @@
 import { client, ndJsonStream, PROTOCOL_VERSION, RequestError } from "@agentclientprotocol/sdk";
-import type { EnvironmentUnavailable } from "@loft/domain/Environment";
 import { Environments } from "@loft/plugin/server/Environments";
+import { away, Unreached } from "@loft/plugin/server/HarnessSessions";
 import type { HarnessPlace } from "@loft/plugin/server/Harnesses";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -11,14 +11,7 @@ import type * as Scope from "effect/Scope";
 import { isOwn, updateIn } from "./updates.ts";
 import type { Update } from "./updates.ts";
 
-/** Why nobody can work with an account now, for a person. */
-export class Unreached extends Schema.TaggedError<Unreached>()("Unreached", { reason: Schema.String }) {
-  override get message(): string {
-    return this.reason;
-  }
-}
-export const away = ({ message }: Pick<EnvironmentUnavailable, "message">): Unreached =>
-  new Unreached({ reason: message });
+export { away, Unreached };
 
 /** It refused something, or was gone before it had answered. */
 export class AcpFailed extends Schema.TaggedError<AcpFailed>()("AcpFailed", {
@@ -97,7 +90,7 @@ export const startAcp = Effect.fn("startAcp")(function* (
         troubles = `${troubles}${decoder.decode(bytes, { stream: true })}`.slice(-1000);
       },
     },
-  ).pipe(Effect.mapError(away));
+  ).pipe(Effect.catchTag("EnvironmentUnavailable", away));
   const connection = client({ name: "loft" })
     .onRequest("session/request_permission", asIs, ({ params }) => allowed(params))
     .onNotification("session/update", asIs, ({ params }) => {
@@ -145,10 +138,14 @@ export const startAcp = Effect.fn("startAcp")(function* (
       duration: "30 seconds",
       orElse: () => Effect.fail(new AcpFailed({ operation: "initialize", cause: new Error("It gives no answer") })),
     }),
-    Effect.mapError(({ message }) => new Unreached({ reason: `Antigravity does not start there: ${message}` })),
+    Effect.catchTag(
+      "AcpFailed",
+      ({ message }) => new Unreached({ reason: `Antigravity does not start there: ${message}` }),
+    ),
   );
   return {
     ask,
+    // BOUNDARY: Cancellation is a one-way request. The session watches for exit and bounds the wait to stop.
     tell: (method, params) => Effect.ignore(Effect.tryPromise(() => connection.agent.notify(method, params))),
     ended: Deferred.await(gone),
   };

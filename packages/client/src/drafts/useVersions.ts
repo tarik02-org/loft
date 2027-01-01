@@ -24,7 +24,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { useCommands } from "#/commands/offers.ts";
-import { draftIn, withWritten } from "#/message/drafts.ts";
+import { EDITING, draftIn, withWritten } from "#/message/drafts.ts";
 import { changeMessage } from "#/message/messageDraft.ts";
 import { sendFirst } from "#/drafts/sendFirst.ts";
 import { sentHere } from "#/message/sent.ts";
@@ -110,7 +110,7 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
   const start = useStart();
   const store = usePlaceStore();
   const { data: given, error: givenError } = useGivenSecrets();
-  const [editedAt, setEditedAt] = useView("editing", EditedAt, null);
+  const [editedAt, setEditedAt] = useView(EDITING, EditedAt, null);
   const [isTold, setIsTold] = usePreference("versions/told", Schema.Boolean, false);
   const [asked, setAsked] = useState<Asked>();
   const isConfirmed = useRef(false);

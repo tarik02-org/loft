@@ -15,12 +15,14 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import { expect, layer } from "@effect/vitest";
 
+import { makeProject } from "../src/actions/makeProject.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Views } from "../src/views/Views.ts";
 import { say } from "./support/loft/acting.ts";
 import { startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const HOUR = 3_600_000;
 
@@ -57,7 +59,7 @@ const restOf = (id: ThreadId) =>
     Effect.flatMap(Effect.fromNullishOr),
   );
 const kinds = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) => content._tag);
+  return (yield* itemsOf(id)).map(({ content }) => content._tag);
 });
 
 /** Of the engine here, whose provider keeps conversations. */
@@ -74,6 +76,18 @@ layer(LoftTest({ plugins: [watching, simplePlugin] }), { excludeTestServices: tr
       yield* say(id, "hello");
       yield* Effect.sync(() => wentOn.includes(id)).pipe(waitUntil("the plugin to be interrupted", (isOver) => isOver));
       yield* restOf(id).pipe(waitUntil("another rest", ({ keptUntil }) => keptUntil > rest.keptUntil));
+    }),
+  );
+
+  it.effect("makes a project while a plugin waits for the end of the cache", () =>
+    Effect.gen(function* () {
+      const { projectId } = yield* startWith(SIMPLE);
+      const { id } = yield* startWith(SIMPLE, "another", { projectId });
+      const { sumUp } = yield* restOf(id);
+
+      const made = yield* makeProject(id);
+      expect((yield* (yield* Threads).get(id)).projectId).toBe(made.id);
+      expect(yield* sumUp).toBe(true);
     }),
   );
 
@@ -127,7 +141,13 @@ layer(LoftTest({ plugins: [watching, simplePlugin] }), { excludeTestServices: tr
       const threads = yield* Threads;
       const { projectId, model } = yield* startWith(SIMPLE);
       const message = { text: "tidy up", attachmentIds: [], ceiling: null };
-      const { id } = yield* threads.startAutomatic({ place: { projectId }, model, effort: null, message }, "Tidy");
+      const { id } = yield* threads.start("automation", {
+        place: { projectId },
+        model,
+        effort: null,
+        message,
+        title: "Tidy",
+      });
       yield* (yield* AgentRunner).wake(id);
       yield* threads.get(id).pipe(waitUntil("the automation to be done", ({ state }) => state === "idle"));
       yield* Effect.sync(() => heard.filter((rest) => rest.thread.id === id)).pipe(stays((all) => all.length === 0));

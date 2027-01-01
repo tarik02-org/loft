@@ -2,55 +2,10 @@ import * as Effect from "effect/Effect";
 import type { ShellBridge } from "@loft/domain/Shell";
 
 import { browser } from "#/host/browser.ts";
-import type { Host, HostComputer, Notifier, TextMenus } from "#/host/Host.ts";
+import type { Host } from "#/host/Host.ts";
 
 /** Kept with the cookie of the server, so it is of this app and this server. */
 const NOTIFIES = "loft.notifies";
-
-const notifierOf = ({ tell, heedRefusals }: ShellBridge): Notifier | undefined =>
-  heedRefusals === undefined
-    ? undefined
-    : {
-        isOn: () => localStorage.getItem(NOTIFIES) !== null,
-        turn: (isOn) => {
-          if (isOn) {
-            localStorage.setItem(NOTIFIES, "yes");
-          } else {
-            localStorage.removeItem(NOTIFIES);
-          }
-        },
-        tell: (all) => {
-          tell({ _tag: "Told", all });
-        },
-        show: (one) => {
-          tell({ _tag: "Notify", one });
-        },
-        onRefused: (heed) => heedRefusals(heed),
-      };
-
-const computerOf = ({ tell, heedComputer, pathOf, give, takeBack }: ShellBridge): HostComputer | undefined =>
-  heedComputer === undefined
-    ? undefined
-    : {
-        heed: (heed) => heedComputer(heed),
-        // It is empty for what was never a file, such as a picture that was copied.
-        pathOf: (file) => pathOf?.(file) || undefined,
-        give,
-        takeBack,
-        choose: (word) => {
-          tell({ _tag: "ThisComputer", word });
-        },
-      };
-
-const textMenusOf = ({ tell, heedMenus }: ShellBridge): TextMenus | undefined =>
-  heedMenus === undefined
-    ? undefined
-    : {
-        heed: (heed) => heedMenus(heed),
-        choose: (chosen) => {
-          tell({ _tag: "Chosen", chosen });
-        },
-      };
 
 /** The desktop shell, `packages/desktop`: a window that has nothing but the app in it. */
 export const makeShell = (bridge: ShellBridge): Host => ({
@@ -62,9 +17,52 @@ export const makeShell = (bridge: ShellBridge): Host => ({
   canSkipHidden: !/\bElectron\/4[56]\./.test(navigator.userAgent),
   // It has a page of its own for that, which also tells of a certificate that is not valid. A worker would hide it.
   needsWorker: false,
-  notifier: notifierOf(bridge),
-  computer: computerOf(bridge),
-  textMenus: textMenusOf(bridge),
+  swipesHistory: bridge.swipesHistory,
+  notifier: {
+    isOn: () => localStorage.getItem(NOTIFIES) !== null,
+    turn: (isOn) => {
+      if (isOn) {
+        localStorage.setItem(NOTIFIES, "yes");
+      } else {
+        localStorage.removeItem(NOTIFIES);
+      }
+    },
+    tell: (all) => {
+      bridge.tell({ _tag: "Told", all });
+    },
+    show: (one) => {
+      bridge.tell({ _tag: "Notify", one });
+    },
+    onRefused: bridge.heedRefusals,
+  },
+  computer: {
+    heed: bridge.heedComputer,
+    // It is empty for what was never a file, such as a picture that was copied.
+    pathOf: (file) => bridge.pathOf(file) || undefined,
+    give: bridge.give,
+    takeBack: bridge.takeBack,
+    choose: (word) => {
+      bridge.tell({ _tag: "ThisComputer", word });
+    },
+  },
+  desktop: {
+    heed: bridge.heedDesktop,
+    switchServer: (server) => {
+      bridge.tell({ _tag: "SwitchServer", server });
+    },
+    localAction: (action) => {
+      bridge.tell({ _tag: "LocalAction", action });
+    },
+    setAskOnLaunch: (ask) => {
+      bridge.tell({ _tag: "SetAskOnLaunch", ask });
+    },
+  },
+  textMenus: {
+    heed: bridge.heedMenus,
+    choose: (chosen) => {
+      bridge.tell({ _tag: "Chosen", chosen });
+    },
+  },
   showUnread: (count) => {
     browser.showUnread(count);
     bridge.tell({ _tag: "Unread", count });
@@ -72,22 +70,23 @@ export const makeShell = (bridge: ShellBridge): Host => ({
   showMode: (mode) => {
     bridge.tell({ _tag: "Mode", mode });
   },
+  signInHere:
+    bridge.signsInHere === true
+      ? () => {
+          bridge.tell({ _tag: "SignInHere" });
+        }
+      : undefined,
   askForServer: () => {
     bridge.tell({ _tag: "OtherServer" });
   },
-  showLicenses:
-    bridge.hasLicenses === true
-      ? () => {
-          bridge.tell({ _tag: "Licenses" });
-        }
-      : undefined,
-  followLinks: (go) => bridge.follow?.(go) ?? browser.followLinks(go),
+  showLicenses: () => {
+    bridge.tell({ _tag: "Licenses" });
+  },
+  followLinks: bridge.follow,
   signInAt: (address) =>
     Effect.sync(() => {
-      bridge.tell({ _tag: "SignInAt", address, goesOn: true });
+      bridge.tell({ _tag: "SignInAt", address });
     }),
   signsInBeside: true,
-  // In the shell's words. An older one asks nobody: its window would only not close.
-  askBeforeLeaving: (isBusy) =>
-    bridge.asksBeforeLeaving === true ? browser.askBeforeLeaving(isBusy) : () => undefined,
+  askBeforeLeaving: browser.askBeforeLeaving,
 });

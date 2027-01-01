@@ -38,16 +38,18 @@ const isDone = (turns: ReadonlyArray<Pick<Thread.Turn, "items">>, upTo: number) 
 export function wayBack(
   { from, because }: Pick<HandoverPreview, "from" | "because">,
   { models, profiles }: { readonly models: ReadonlyArray<Model>; readonly profiles: ReadonlyArray<Profile> },
-): Pick<Thread.UpdateThread, "model" | "engine" | "effort" | "handover"> | undefined {
+): Pick<Thread.UpdateThread, "model" | "engine" | "effort" | "speed" | "handover"> | undefined {
   if (because !== "engine" || from === null) {
     return undefined;
   }
   const { engine, model, effort } = from;
-  const profile = profiles.find(({ name }) => name === from.profile);
-  if (profile !== undefined) {
+  const named = profiles.filter(({ name }) => name === from.profile);
+  const [profile, other] =
+    named.length < 2 ? named : named.filter((one) => one.engine === engine && one.model === model);
+  if (profile !== undefined && other === undefined) {
     return { model: { profile: profile.id }, effort: null, handover: null };
   }
   return models.some((one) => one.id === model && one.engine === engine) && model !== null
-    ? { model, engine, effort, handover: null }
+    ? { model, engine, effort, ...(from.speed === undefined ? {} : { speed: from.speed }), handover: null }
     : undefined;
 }

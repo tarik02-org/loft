@@ -117,3 +117,29 @@ it.live("tells what a call asks, however deep, whether its end is one for good",
     expect(answers).toEqual(["true", "false"]);
   }),
 );
+
+it.live("hides whole secrets before cutting a direct answer or failure, but lets a script use them", () =>
+  Effect.gen(function* () {
+    const token = `ghp_${"x".repeat(36)}`;
+    const key = "-----BEGIN PRIVATE KEY-----\nnot-for-the-model\n-----END PRIVATE KEY-----";
+    const text = `${key} ${token} done`;
+    const failure = limited(toolOf(() => Effect.fail(Tool.failed(text))));
+    expect(textOf(yield* answer(text, false))).toBe("*** *** done");
+    expect((yield* Effect.flip(failure.run({}, call))).message).toBe("*** *** done");
+    expect(yield* answer(text, true)).toBe(text);
+    expect((yield* Effect.flip(failure.run({}, { ...call, inScript: true }))).message).toBe(text);
+  }),
+);
+
+it.live("keeps what's behind a direct answer outside it after hiding a token", () =>
+  Effect.gen(function* () {
+    const body = `found ghp_${"x".repeat(36)}`;
+    const range = { start: 0, end: body.length };
+    const direct = limited(
+      toolOf(() => Effect.succeed({ text: `${body}\nExit code 0`, answer: range, sgr: [[6, "31"]] })),
+    );
+    const output = Tool.outputOf(yield* direct.run({}, call));
+    expect(answerIn(output.text, output)).toBe("found ***");
+    expect(output.sgr).toBeUndefined();
+  }),
+);

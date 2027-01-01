@@ -78,7 +78,7 @@ it.effect("says why it cannot look: the words of the host, or that the account i
     const refused = yield* Effect.flip(source.look(wanted, thread.projectId));
     const away = yield* Effect.flip(source.look(wanted, elsewhere.projectId));
     const gone = yield* Effect.flip(source.look({ ...wanted, accountId: "none" }, thread.projectId));
-    expect(refused).toMatchObject({ reason: "Invalid", detail: '"nonsense" is no search' });
+    expect(refused).toMatchObject({ reason: { _tag: "Invalid" }, detail: '"nonsense" is no search' });
     expect(away.detail).toBe("loft on forge.example is not for this project now");
     expect(gone.detail).toBe("The account that searches was removed");
   }),

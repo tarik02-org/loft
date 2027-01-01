@@ -1,0 +1,173 @@
+import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import type { ProviderId } from "@loft/domain/Template";
+import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
+import { MachineRecords } from "../environments/MachineRecords.ts";
+import { MachineStore } from "../environments/MachineStore.ts";
+import { idle } from "../environments/MakingRoom.ts";
+import type { MachineRecord } from "../environments/MachineStore.ts";
+import { AtWork } from "../projects/AtWork.ts";
+import { Projects } from "../projects/Projects.ts";
+import { CheckoutStore } from "../repositories/CheckoutStore.ts";
+import type { Snapshot } from "./machineKeeper.ts";
+import type { MachineLimits } from "./machineLimits.ts";
+import { AFRESH, phase } from "./machinePhase.ts";
+import { nextForRoom } from "./makingRoom.ts";
+import type { Sleeping } from "./makingRoom.ts";
+import { roomOf } from "./room.ts";
+
+const PACE = { Idle: "free", Archiving: "wait", Stuck: "one" } as const;
+type Pace = (typeof PACE)[keyof typeof PACE];
+
+/** Archives machines that sleep before the disk of their provider is full. */
+export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
+  limits: MachineLimits,
+  stir: Effect.Effect<unknown>,
+) {
+  const store = yield* MachineStore;
+  const records = yield* MachineRecords;
+  const providers = yield* EnvironmentProviders;
+  const projects = yield* Projects;
+  const atWork = yield* AtWork;
+  const checkouts = yield* CheckoutStore;
+  const atomically = yield* makeAtomically;
+
+  const pace = new Map<ProviderId, Pace>();
+  const queuePace = ({ id, keepsFree }: EnvironmentProvider): Pace =>
+    keepsFree === undefined ? "free" : (pace.get(id) ?? "wait");
+
+  /** Those that somebody may need soon. */
+  const spared = Effect.gen(function* () {
+    const busy = yield* atWork.projects;
+    const attached = new Set(
+      (yield* projects.list).filter(({ id }) => busy.has(id)).flatMap(({ environmentIds }) => environmentIds),
+    );
+    return ({ id, projectId }: MachineRecord) => attached.has(id) || (projectId !== null && busy.has(projectId));
+  });
+
+  /** Nothing if it does not say how much room they take, as a program from before there was this. */
+  const sleepingOn = Effect.fnUntraced(function* (provider: EnvironmentProvider, own: ReadonlyArray<MachineRecord>) {
+    const seen = (yield* provider.list).filter(({ state }) => state === "cold");
+    if (seen.some(({ takes }) => takes === undefined)) {
+      return undefined;
+    }
+    const sizes = new Map(seen.map(({ label, takes = 0 }) => [label, takes]));
+    const isSpared = yield* spared;
+    const asleep = own.filter((record) => phase(record).asleep && sizes.has(record.id));
+    // Git said nothing of some, and others came to be known since.
+    const known = Map.groupBy(yield* ask(checkouts.at(asleep.map(({ id }) => id))), (one) => one.environmentId);
+    return yield* Effect.forEach(
+      asleep,
+      Effect.fnUntraced(function* (record): Effect.fn.Return<Sleeping> {
+        const { archiveAfterDays } = yield* limits.settingsOf(record);
+        return {
+          record,
+          bytes: sizes.get(record.id) ?? 0,
+          isUnseen:
+            known.get(record.id)?.some(({ path }) => !record.checkouts?.some((one) => one.path === path)) ?? false,
+          // Somebody has said that it is never to be archived.
+          isSpared: archiveAfterDays === 0 || isSpared(record),
+        };
+      }),
+    );
+  });
+
+  const lookAt = Effect.fnUntraced(function* (
+    provider: EnvironmentProvider,
+    alive: Snapshot["alive"],
+    isOpen: boolean,
+  ) {
+    const { id } = provider;
+    const room = yield* roomOf(provider);
+    const now = yield* Clock.currentTimeMillis;
+    if (!room || (!isOpen && room.free >= room.marks.below)) {
+      pace.set(id, "free");
+      if (isOpen) {
+        yield* ask(store.changeRoom(id, (known) => known && idle(known, now)));
+      }
+      return;
+    }
+    const own = (yield* alive).filter(({ spec }) => spec.provider === id);
+    const sleeping = yield* sleepingOn(provider, own);
+    if (!sleeping) {
+      pace.set(id, "free");
+      return;
+    }
+    if (pace.get(id) === "free") {
+      pace.delete(id);
+    }
+    for (const record of own) {
+      if (phase(record).retryingArchive) {
+        yield* records.change(record.id, (latest) =>
+          phase(latest).retryingArchive ? { ...AFRESH, wanted: "cold" } : undefined,
+        );
+      }
+    }
+    const result = yield* Effect.gen(function* () {
+      // A second server must choose before or after this one, never beside it.
+      yield* store.lockCount;
+      const latest = (yield* store.alive).filter(({ spec }) => spec.provider === id);
+      const byId = new Map(latest.map((one) => [one.id, one]));
+      const known = (yield* store.rooms).find((one) => one.provider === id);
+      const next = nextForRoom({
+        provider: id,
+        now,
+        ...room,
+        room: known,
+        records: latest,
+        sleeping: sleeping.flatMap((one) => {
+          const record = byId.get(one.record.id);
+          return record === undefined ? [] : [{ ...one, record }];
+        }),
+      });
+      const chosen = next?.going?.id;
+      if (chosen !== undefined) {
+        const changed = yield* store.change(chosen, (record) =>
+          phase(record).asleep && !record.kept ? { ...AFRESH, wanted: "archived", archivedEarly: true } : undefined,
+        );
+        if (!changed) {
+          return { pace: known?._tag === "Stuck" ? "one" : "wait", chosen: undefined } as const;
+        }
+      }
+      if (next) {
+        yield* store.changeRoom(id, () => next);
+      }
+      return { pace: PACE[(next ?? known)?._tag ?? "Idle"], chosen };
+    }).pipe(atomically, orDieAway);
+
+    pace.set(id, result.pace);
+    if (result.chosen !== undefined) {
+      yield* records.changed(result.chosen);
+      yield* stir;
+    }
+  });
+
+  const look = Effect.fnUntraced(function* ({ all, alive }: Snapshot) {
+    const present = all.filter(({ away }) => away === undefined);
+    // One that was away may be full by now.
+    for (const id of pace.keys()) {
+      if (!present.some((provider) => provider.id === id)) {
+        pace.delete(id);
+      }
+    }
+    const open = new Set(
+      (yield* ask(store.rooms)).filter((one) => one._tag !== "Idle").map(({ provider }) => provider),
+    );
+    yield* Effect.forEach(
+      present,
+      (provider) =>
+        lookAt(provider, alive, open.has(provider.id)).pipe(
+          Effect.catchTag("ProviderError", (error) =>
+            Effect.logDebug("A provider did not say how much room it has", { provider: provider.id, error }),
+          ),
+          Effect.raceFirst(providers.gone(provider)),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
+  return { look, queuePace, isTight: (provider: EnvironmentProvider) => queuePace(provider) !== "free" };
+});

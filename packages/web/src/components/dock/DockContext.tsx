@@ -2,7 +2,7 @@ import type * as Project from "@loft/domain/Project";
 import { createContext, useContext } from "react";
 import type { ComponentType } from "react";
 
-import { useProjects } from "@loft/client/queries/lists";
+import { useProjectById } from "@loft/client/queries/lists";
 import type { Arrangement } from "#/dock/Arrangement.ts";
 
 export const ProjectContext = createContext<Project.Project | undefined>(undefined);
@@ -19,7 +19,7 @@ export function useProject(): Project.Project {
 /** The same without what only some of its threads have, for what is about one thread. */
 export function useProjectAlone(): Project.Project {
   const project = useProject();
-  return useProjects().find(({ id }) => id === project.id) ?? project;
+  return useProjectById(project.id) ?? project;
 }
 
 export const DockContext = createContext<Arrangement | undefined>(undefined);

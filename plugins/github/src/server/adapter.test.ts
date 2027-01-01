@@ -1,10 +1,11 @@
 import { Exhausted } from "@loft/plugin-coding/contract/Adapters";
-import { ForgeProblem, checkedOf, mergedWith } from "@loft/plugin-coding/contract/Forge";
+import { AccountId, ForgeProblem, checkedOf, mergedWith } from "@loft/plugin-coding/contract/Forge";
 import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost, videoOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
 import type { Reply } from "@loft/plugin-coding/testing/answering";
 import * as Clock from "effect/Clock";
+import * as TestClock from "effect/testing/TestClock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
@@ -244,7 +245,7 @@ it.live("says whom GitHub left out without a word, and what was changed before t
         { state: "closed", reviewers: { add: ["kim"], remove: [] }, assignees: { add: ["zoe"], remove: [] } },
       ),
     );
-    expect(problem.reason).toBe("Refused");
+    expect(problem.reason._tag).toBe("Refused");
     expect(problem.message).toContain("zoe");
     expect(problem.message).toContain("Changed before that: reviewers");
     // It is still open.
@@ -262,13 +263,13 @@ it.live("changes nothing that is otherwise by now than who wants to has seen", (
     const at = { ...APP, number: 12 };
     for (const was of [{ body: "One" }, { title: "Fix" }, { commit: "abd" }]) {
       const problem = yield* Effect.flip(adapter.code.update(at, { state: "closed", was }));
-      expect(problem).toMatchObject({ reason: "Changed" });
+      expect(problem).toMatchObject({ reason: { _tag: "Changed" } });
     }
     expect(yield* Effect.flip(adapter.code.rerun(at, undefined, { commit: "abd" }))).toMatchObject({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
     });
     const issue = adapter.issues.update({ ...APP, number: 3 }, { body: "High", was: { body: "Low" } });
-    expect(yield* Effect.flip(issue)).toMatchObject({ reason: "Changed" });
+    expect(yield* Effect.flip(issue)).toMatchObject({ reason: { _tag: "Changed" } });
     expect(writesIn(asked)).toEqual([]);
     // A line break is the same however a host writes it.
     yield* adapter.code.update(at, { body: "Three", was: { title: "Fix login", body: "One\ntwo", commit: "abc" } });
@@ -300,7 +301,7 @@ it.live("settles a thread by the ID that only GraphQL has for its first comment"
     expect(asked.at(-1)?.body).toContain("resolveReviewThread");
     expect(asked.at(-1)?.body).toContain("PRRT_2");
     const problem = yield* Effect.flip(adapter.code.resolve(at, { discussion: "77", isResolved: true }));
-    expect(problem.reason).toBe("Missing");
+    expect(problem.reason._tag).toBe("Missing");
   }),
 );
 
@@ -391,7 +392,7 @@ it.live("calls an author without an account as git does, and says when there are
     expect(read.author).toEqual({ login: "Ann Lee", name: null, avatarUrl: null, isBot: false });
     expect([read.files.length, read.isCut]).toEqual([300, true]);
     const missing = yield* Effect.flip(adapter.code.commit({ ...APP, commit: "0000000" }));
-    expect(missing.reason).toBe("Missing");
+    expect(missing.reason._tag).toBe("Missing");
   }),
 );
 
@@ -420,7 +421,7 @@ it.live("takes a name with more parts for no repository, and not for the one tha
   Effect.gen(function* () {
     const { adapter } = adapterFor({ [`GET ${REPO}`]: { permissions: { push: true }, archived: false } });
     const problem = yield* Effect.flip(adapter.access({ ...HOST, repository: "acme/app/extra" }));
-    expect(problem.reason).toBe("Missing");
+    expect(problem.reason._tag).toBe("Missing");
   }),
 );
 
@@ -439,8 +440,12 @@ it.live("reads the very file that changes are of, or the one that is there with 
     expect(asked[1]).toMatchObject({ query: { ref: "73a1f85" }, authorization: "Bearer secret-token" });
     expect(yield* adapter.code.file({ ...at, path: "logo.txt" })).toEqual({ _tag: "Other", why: "noText" });
     expect(yield* adapter.code.file({ ...at, path: "long.ts" })).toEqual({ _tag: "Other", why: "large" });
-    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "gone.ts" }))).toMatchObject({ reason: "Missing" });
-    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "busy.ts" }))).toMatchObject({ reason: "Busy" });
+    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "gone.ts" }))).toMatchObject({
+      reason: { _tag: "Missing" },
+    });
+    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "busy.ts" }))).toMatchObject({
+      reason: { _tag: "Busy" },
+    });
   }),
 );
 
@@ -463,6 +468,122 @@ it.live("says of each file which commit has it, whichever was the last one as so
   }),
 );
 
+it.live("reads pushes as groups of commits on the fork, only up to the head of the pull request", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/pulls/12`]: {
+        ...pull,
+        base: { ...pull.base, sha: "main" },
+        head: { ...pull.head, repo: { full_name: "ann/app" } },
+      },
+      [`GET ${REPO}/compare/main...aaa`]: { merge_base_commit: { sha: "base" } },
+      "GET api.github.com/repos/ann/app/activity": (url: URL) =>
+        url.searchParams.get("ref") === "refs/heads/fix-login"
+          ? [
+              { activity_type: "push", before: "abc", after: "def", timestamp: "2026-01-03T00:00:00Z" },
+              { activity_type: "force_push", before: "bbb", after: "abc", timestamp: pull.updated_at },
+              { activity_type: "pr_merge", before: "aab", after: "bbb", timestamp: pull.created_at },
+              { activity_type: "merge_queue_merge", before: "aac", after: "aab", timestamp: pull.created_at },
+              { activity_type: "push", before: "aaa", after: "aac", timestamp: pull.created_at },
+              { activity_type: "branch_creation", before: "0".repeat(40), after: "aaa", timestamp: pull.created_at },
+              { activity_type: "push", before: "old", after: "aaa", timestamp: pull.created_at },
+            ]
+          : [],
+    });
+
+    expect(yield* adapter.code.pushes({ ...APP, number: 12 })).toMatchObject([
+      { before: "base", after: "aaa", at: Date.parse(pull.created_at), title: "Original version" },
+      { before: "aaa", after: "aac", at: Date.parse(pull.created_at) },
+      { before: "aac", after: "aab", title: "Merge" },
+      { before: "aab", after: "bbb", title: "Merge" },
+      { before: "bbb", after: "abc", at: Date.parse(pull.updated_at), title: "Force push" },
+    ]);
+  }),
+);
+
+it.live("keeps the previous head from the timeline when only the new commits are left", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/pulls/12`]: {
+        ...pull,
+        base: { ...pull.base, sha: "main" },
+        head: { ...pull.head, repo: { full_name: "acme/app" } },
+      },
+      [`GET ${REPO}/compare/main...old`]: { merge_base_commit: { sha: "base" } },
+      [`GET ${REPO}/pulls/12/commits`]: [
+        aCommit({ sha: "bbb", parents: [{ sha: "base" }] }),
+        aCommit({ sha: "abc", parents: [{ sha: "bbb" }] }),
+      ],
+      "POST api.github.com/graphql": {
+        data: {
+          repository: {
+            pullRequest: {
+              timelineItems: {
+                nodes: [{ beforeCommit: { oid: "old" }, afterCommit: { oid: "bbb" }, createdAt: pull.created_at }],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(yield* adapter.code.pushes({ ...APP, number: 12 })).toEqual([
+      { before: "base", after: "old", at: Date.parse(pull.created_at), title: "Original version" },
+      { before: "old", after: "bbb", at: Date.parse(pull.created_at), title: "Force push" },
+      { before: "bbb", after: "abc", at: Date.parse(pull.updated_at), title: "Commit: Fix login" },
+    ]);
+  }),
+);
+
+it.live("reads deletions at the beginning of a range, not at the current head", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/compare/aaa...bbb`]: {
+        merge_base_commit: { sha: "aaa" },
+        files: [{ filename: "old.ts", status: "removed", additions: 0, deletions: 1, patch: HUNK }],
+      },
+    });
+
+    expect(yield* adapter.code.compare({ ...APP, number: 12 }, { before: "aaa", after: "bbb" })).toMatchObject({
+      files: [{ path: "old.ts", kind: "Deleted", commit: "aaa", patch: HUNK }],
+      isCut: false,
+    });
+  }),
+);
+
+const blob = (path: string, sha: string) => ({ path, sha, type: "blob", mode: "100644" });
+
+it.live("compares both tips after a force push, including files that only the old tip added", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/compare/aaa...bbb`]: { merge_base_commit: { sha: "base" }, files: [] },
+      [`GET ${REPO}/git/trees/aaa`]: {
+        tree: [blob("a", "one"), blob("b", "gone"), blob("c", "same")],
+        truncated: false,
+      },
+      [`GET ${REPO}/git/trees/bbb`]: { tree: [blob("a", "two"), blob("c", "same")], truncated: false },
+      [`GET ${REPO}/git/blobs/one`]: "one\n",
+      [`GET ${REPO}/git/blobs/two`]: "two\n",
+      [`GET ${REPO}/git/blobs/gone`]: "gone\n",
+    });
+
+    expect(yield* adapter.code.compare({ ...APP, number: 12 }, { before: "aaa", after: "bbb" })).toMatchObject({
+      files: [
+        {
+          path: "a",
+          kind: "Modified",
+          commit: "bbb",
+          added: 1,
+          removed: 1,
+          patch: expect.stringContaining("-one\n+two"),
+        },
+        { path: "b", kind: "Deleted", commit: "aaa", added: 0, removed: 1, patch: expect.stringContaining("-gone") },
+      ],
+      isCut: false,
+    });
+  }),
+);
+
 const job = (conclusion: string) => ({ id: 7, name: "test", status: "completed", conclusion, steps: [] });
 
 it.live("says why it did not get the output of a job", () =>
@@ -474,8 +595,8 @@ it.live("says why it did not get the output of a job", () =>
       [`GET ${REPO}/actions/jobs/8/logs`]: reply(410),
     });
     const problemOf = (check: string) => Effect.flip(adapter.code.checkLog(APP, check, { room: 1000 }));
-    expect(yield* problemOf("7")).toMatchObject({ reason: "Busy", wait: 90_000 });
-    expect(yield* problemOf("8")).toMatchObject({ reason: "Missing" });
+    expect(yield* problemOf("7")).toMatchObject({ reason: { _tag: "Busy" }, wait: 90_000 });
+    expect(yield* problemOf("8")).toMatchObject({ reason: { _tag: "Missing" } });
   }),
 );
 
@@ -489,7 +610,7 @@ it.live("reads the output of a job, and asks nobody for that of a check that has
     expect(read.lines).toEqual([{ at: 1, text: "all is well" }]);
     const before = asked.length;
     const missing = yield* Effect.flip(adapter.code.checkLog(APP, "ci/deploy", { room: 1000 }));
-    expect(missing.reason).toBe("Missing");
+    expect(missing.reason._tag).toBe("Missing");
     expect(asked).toHaveLength(before);
   }),
 );
@@ -528,7 +649,7 @@ it.live("says what the token may do in a repository", () =>
       const { adapter } = adapterFor({ [`GET ${REPO}`]: answer });
       expect(yield* adapter.access(APP)).toBe(access);
     }
-    expect((yield* Effect.flip(adapterFor({}).adapter.access(APP))).reason).toBe("Missing");
+    expect((yield* Effect.flip(adapterFor({}).adapter.access(APP))).reason._tag).toBe("Missing");
   }),
 );
 
@@ -629,7 +750,7 @@ it.live("does not call merged what is only in a queue, and says why something wa
     const failed = { status: "failed", details: { message: "Pull request #11 is a draft" } };
     for (const answer of [failed, reply(400, failed)]) {
       expect(yield* Effect.flip(mergeAnswered(answer))).toMatchObject({
-        reason: "Refused",
+        reason: { _tag: "Refused" },
         message: "GitHub did not merge it: Pull request #11 is a draft",
       });
     }
@@ -788,7 +909,7 @@ it.live("blames the token only for what GitHub says is about it", () =>
 
 it.live("says what went wrong in kinds that can be acted on, and never the token", () =>
   Effect.gen(function* () {
-    const cases: ReadonlyArray<[Reply, ForgeProblem["reason"]]> = [
+    const cases: ReadonlyArray<[Reply, ForgeProblem["reason"]["_tag"]]> = [
       [reply(401, { message: "Bad credentials" }), "SignIn"],
       [reply(403, { message: "Resource not accessible" }), "Forbidden"],
       [reply(404, { message: "Not Found" }), "Missing"],
@@ -799,7 +920,7 @@ it.live("says what went wrong in kinds that can be acted on, and never the token
       const { adapter } = adapterFor({ [MERGE]: answer });
       const problem = yield* Effect.flip(adapter.code.merge({ ...APP, number: 12 }, SQUASH));
       expect(problem).toBeInstanceOf(ForgeProblem);
-      expect(problem.reason).toBe(reason);
+      expect(problem.reason._tag).toBe(reason);
       expect(problem.message).not.toContain("secret-token");
     }
   }),
@@ -885,7 +1006,7 @@ it.live("writes once, also when the answer is lost", () =>
     ];
     for (const write of writes) {
       const problem = yield* Effect.flip<unknown, ForgeProblem, never>(write);
-      expect(problem.reason).toBe("Unavailable");
+      expect(problem.reason._tag).toBe("Unavailable");
     }
     expect(asked.map(({ route }) => route).filter((route) => !route.startsWith("GET"))).toEqual([
       `POST ${REPO}/issues/12/comments`,
@@ -905,7 +1026,7 @@ it.live("asks again for what it only reads, but not a host that was asked too mu
       [`GET ${REPO}`]: reply(429, { message: "Too many requests" }, { "retry-after": "60" }),
     });
     const problem = yield* Effect.flip(busy.adapter.access(APP));
-    expect(problem).toMatchObject({ reason: "Busy", wait: 60_000 });
+    expect(problem).toMatchObject({ reason: { _tag: "Busy" }, wait: 60_000 });
     expect(busy.asked).toHaveLength(1);
   }),
 );
@@ -921,7 +1042,7 @@ it.live("finds people by the ID that stays, and says of each whether it is a bot
       handle: "robot[bot]",
       isBot: true,
     });
-    expect((yield* Effect.flip(adapter.people.lookUp(HOST, "1"))).reason).toBe("Missing");
+    expect((yield* Effect.flip(adapter.people.lookUp(HOST, "1"))).reason._tag).toBe("Missing");
     const found = yield* adapter.people.search(HOST, "an");
     expect(found).toMatchObject([{ id: String(idOf("ann")), handle: "ann", isBot: false }]);
     // An organization is nobody.
@@ -950,7 +1071,7 @@ it.live("searches no more once GitHub has had enough of that, and lets the accou
         .pipe(Effect.provideService(Exhausted, (until) => Effect.sync(() => told.push(until)).pipe(Effect.asVoid)));
     yield* search();
     // `Busy` would have the account rest.
-    expect((yield* Effect.flip(search())).reason).toBe("Unavailable");
+    expect((yield* Effect.flip(search())).reason._tag).toBe("Unavailable");
     yield* search({ ...HOST, token: Redacted.make("another") });
     expect(told).toEqual([]);
     expect(asked).toHaveLength(2);
@@ -1000,7 +1121,29 @@ it.live("lists what the person has to do with: what asks for a review, their own
         return { total_count: 1, incomplete_results: !isAsked, items: [isAsked ? found(1, "bob") : found(2, "eve")] };
       },
       "POST api.github.com/graphql": {
-        data: { viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } } },
+        data: {
+          viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } },
+          repository: {
+            pullRequest: {
+              stack: { number: 8, size: 2 },
+              stackEntry: { position: 2 },
+              statusCheckRollup: { state: "PENDING" },
+              mergeable: "UNKNOWN",
+              mergeStateStatus: "UNKNOWN",
+            },
+            pullRequest_2: {
+              stack: null,
+              stackEntry: null,
+              statusCheckRollup: { state: "SUCCESS" },
+              mergeable: "MERGEABLE",
+              mergeStateStatus: "CLEAN",
+            },
+          },
+          repository_0: {
+            pullRequest: { stack: null, stackEntry: null, ...own },
+            pullRequest_1: { stack: null, stackEntry: null, ...quiet },
+          },
+        },
       },
     });
     const { items: mine, isPartial } = yield* adapter.code.mine(HOST);
@@ -1012,13 +1155,14 @@ it.live("lists what the person has to do with: what asks for a review, their own
       ["acme/web", 4, "own", "mine"],
       ["acme/app", 2, "other", null],
     ]);
-    // What a search does not say is not there, and is not the same as that there is none.
+    // A single follow-up fills in the checks and stacks that search leaves out.
     expect(mine.map(({ checked, reviewed, merging }) => [checked, reviewed, merging])).toEqual([
-      [undefined, undefined, "unknown"],
+      ["pending", undefined, "unknown"],
       ["failing", "changesRequested", "blocked"],
       [null, null, "possible"],
-      [undefined, undefined, "unknown"],
+      ["passing", undefined, "possible"],
     ]);
+    expect(mine[0]?.stack).toEqual({ id: 8, size: 2, position: 2 });
     expect(mine[1]?.labels).toEqual([{ name: "bug", color: "#ff0000" }]);
     expect(asked.flatMap(({ query }) => query["q"] ?? []).every((words) => words.includes("is:open"))).toBe(true);
   }),
@@ -1043,7 +1187,7 @@ it.live(
         });
         expect((yield* adapter.code.mine(HOST)).items).toEqual([]);
         // `Busy` would have it rest.
-        expect((yield* Effect.flip(adapter.code.mine(HOST))).reason).toBe("Unavailable");
+        expect((yield* Effect.flip(adapter.code.mine(HOST))).reason._tag).toBe("Unavailable");
         expect(asked).toHaveLength(3);
       }
     }),
@@ -1062,6 +1206,9 @@ const foundIssue = (number: number, login: string, repository: string) => ({
 it.live("lists open issues wherever they are: those assigned to the person, and the others that they made", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
+      "POST api.github.com/graphql": {
+        data: { repository: { issue: { closedByPullRequestsReferences: { edges: [{ node: { number: 3 } }] } } } },
+      },
       "GET api.github.com/search/issues": (url: URL) => {
         const isAssigned = url.searchParams.get("q")?.includes(" assignee:@me") === true;
         return {
@@ -1072,6 +1219,7 @@ it.live("lists open issues wherever they are: those assigned to the person, and 
       },
     });
     const { items, isPartial } = yield* adapter.issues.mine(HOST);
+    expect(items[1]?.hasOpenPull).toBe(true);
     expect(items.map(({ repository, number, why }) => [repository, number, why])).toEqual([
       ["acme/app", 1, "assigned"],
       ["sea/web", 2, "own"],
@@ -1192,7 +1340,7 @@ it.live("runs the failed jobs of each run again, and checks of others by themsel
     ]);
     expect(yield* adapter.code.rerun(at, "7")).toEqual(["test"]);
     expect(written().at(-1)).toBe(`POST ${REPO}/actions/jobs/7/rerun`);
-    expect(yield* Effect.flip(adapter.code.rerun(at, "70"))).toMatchObject({ reason: "Refused" });
+    expect(yield* Effect.flip(adapter.code.rerun(at, "70"))).toMatchObject({ reason: { _tag: "Refused" } });
   }),
 );
 
@@ -1213,7 +1361,10 @@ it.live("asks for no job again while others of its run go on, as GitHub refuses 
     const at = { ...APP, number: 12 };
     for (const check of [undefined, "7"]) {
       const problem = yield* Effect.flip(adapter.code.rerun(at, check));
-      expect(problem).toMatchObject({ reason: "Early", detail: expect.stringMatching(/once .* over.*\bbuild\b/) });
+      expect(problem).toMatchObject({
+        reason: { _tag: "Early" },
+        detail: expect.stringMatching(/once .* over.*\bbuild\b/),
+      });
       expect(problem.detail).not.toContain("docs");
     }
     expect(asked.filter(({ route }) => route.startsWith("POST"))).toEqual([]);
@@ -1366,7 +1517,7 @@ it.live("runs a workflow on the main branch, and reads how its run and jobs are"
       ],
     });
     expect(yield* Effect.flip(adapter.repos.start(APP, { ...wanted, workflow: undefined }))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
     });
   }),
 );
@@ -1378,7 +1529,7 @@ it.live("names a workflow by its file and the repository as GitHub does, also on
       [`GET ${REPO}/actions/workflows/77`]: { id: 77, name: "Tests", path: ".github/workflows/tests.yml" },
     });
     expect(yield* adapter.repos.runOf(APP, "77")).toEqual({ repository: "Acme/App", workflow: "tests.yml" });
-    expect(yield* Effect.flip(adapter.repos.runOf(APP, undefined))).toMatchObject({ reason: "Refused" });
+    expect(yield* Effect.flip(adapter.repos.runOf(APP, undefined))).toMatchObject({ reason: { _tag: "Refused" } });
   }),
 );
 
@@ -1441,8 +1592,12 @@ it.live("reads all that a search in GitHub's own words finds, by the IDs that st
 );
 
 it.live.each([
-  { what: "finds too much", answer: { total_count: 501, incomplete_results: false }, reason: "Refused" },
-  { what: "was not gone through", answer: { total_count: 1, incomplete_results: true }, reason: "Unavailable" },
+  { what: "finds too much", answer: { total_count: 501, incomplete_results: false }, reason: { _tag: "Refused" } },
+  {
+    what: "was not gone through",
+    answer: { total_count: 1, incomplete_results: true },
+    reason: { _tag: "Unavailable" },
+  },
 ])("takes no part for the whole of a search that $what", ({ answer, reason }) =>
   Effect.gen(function* () {
     const { adapter } = adapterFor({ "GET api.github.com/search/issues": { ...answer, items: [foundBy(1)] } });
@@ -1501,7 +1656,7 @@ it.live("gets pictures of texts where it gives them to who has a token, and take
     ]) {
       expect((yield* get(address)).status).toBe(200);
     }
-    expect(yield* Effect.flip(get(`${ASSETS}/none`))).toMatchObject({ reason: "Missing" });
+    expect(yield* Effect.flip(get(`${ASSETS}/none`))).toMatchObject({ reason: { _tag: "Missing" } });
   }),
 );
 
@@ -1565,12 +1720,12 @@ it.live("says why GitHub takes no picture: who may not write, a server of one's 
   Effect.gen(function* () {
     const reader = adapterFor({ [`GET ${REPO}`]: { id: 77, private: true, permissions: { push: false } } });
     expect(yield* Effect.flip(reader.adapter.uploads.terms(APP))).toMatchObject({
-      reason: "Forbidden",
+      reason: { _tag: "Forbidden" },
       detail: expect.stringContaining("may write to acme/app"),
     });
     const own = adapterFor({});
     expect(yield* Effect.flip(own.adapter.uploads.terms({ ...APP, address: "https://git.acme.dev" }))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
     });
     expect(own.asked).toEqual([]);
     const { adapter } = adapterFor({
@@ -1578,7 +1733,7 @@ it.live("says why GitHub takes no picture: who may not write, a server of one's 
       "POST uploads.github.com/user-attachments/assets": reply(422, { message: "content_type is not included" }),
     });
     expect(yield* Effect.flip(adapter.uploads.put(APP, SHOT))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: expect.stringContaining("content_type is not included"),
     });
   }),
@@ -1638,7 +1793,7 @@ const GRAPHQL = "POST api.github.com/graphql";
 const AT = { ...APP, number: 12 };
 const SELF = { "GET api.github.com/user": user("ann") };
 const outcomeOf = <A>(change: Effect.Effect<A, ForgeProblem>) =>
-  Effect.match(change, { onSuccess: () => "done" as const, onFailure: ({ reason }) => reason });
+  Effect.match(change, { onSuccess: () => "done" as const, onFailure: ({ reason }) => reason._tag });
 
 it.live("brings the base into the branch by a merge or a rebase, but not into one with other commits by now", () =>
   Effect.gen(function* () {
@@ -1884,5 +2039,50 @@ it.live("finds the workflows of a fork that wait for a person, and lets one run"
     expect(asked[0]?.query).toMatchObject({ head_sha: "abc", status: "action_required" });
     yield* adapter.forkRuns.approve(APP, 5);
     expect(asked.at(-1)?.route).toBe(`POST ${REPO}/actions/runs/5/approve`);
+  }),
+);
+
+it.effect("keeps conditional reads after a waitlist refusal and tries again only after the account cooldown", () =>
+  Effect.gen(function* () {
+    const subscription = "POST api.github.com/event-subscriptions";
+    const { asked, http } = answering({
+      answers: {
+        ...answers,
+        [subscription]: reply(403, { message: "Event subscriptions are not enabled for this account" }),
+        [`GET ${REPO}/pulls/12`]: reply(200, pull, { etag: "first" }),
+      },
+      missing: {},
+    });
+    const tags: Array<string | undefined> = [];
+    const { code } = yield* makeAdapter().pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.tap(http, ({ request }) =>
+          Effect.sync(() => {
+            if (request.url.endsWith("/pulls/12")) {
+              tags.push(request.headers["if-none-match"]);
+            }
+          }),
+        ),
+      ),
+    );
+    const watch = (number: number) =>
+      code
+        .listen(
+          { accountId: AccountId.make("one"), repository: APP.repository, number, kind: "pull" },
+          Effect.succeed(HOST),
+          Effect.die("No events expected"),
+          Effect.void,
+        )
+        .pipe(Effect.forkScoped);
+    yield* code.pull({ ...APP, number: 12 }, { isLook: true });
+    yield* watch(12);
+    yield* watch(13);
+    yield* TestClock.adjust("1 minute");
+    yield* code.pull({ ...APP, number: 12 }, { isLook: true });
+    expect(tags).toEqual([undefined, "first"]);
+    expect(asked.filter(({ route }) => route === subscription)).toHaveLength(1);
+    yield* TestClock.adjust("1 hour");
+    expect(asked.filter(({ route }) => route === subscription)).toHaveLength(2);
   }),
 );

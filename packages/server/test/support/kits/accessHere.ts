@@ -41,9 +41,9 @@ import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { CredentialUses } from "../../../src/credentials/CredentialUses.ts";
 import { GivenCredentials } from "../../../src/credentials/GivenCredentials.ts";
-import { GivenStore } from "../../../src/credentials/GivenStore.ts";
 import { givenStoreTest } from "../../../src/credentials/GivenStoreTest.ts";
 import { KeyLeaves } from "../../../src/credentials/KeyLeaves.ts";
+import { History } from "../../../src/history/History.ts";
 import { joined } from "../../../src/history/Mark.ts";
 import type { Mark, Party } from "../../../src/history/Mark.ts";
 import { MarkStore } from "../../../src/history/MarkStore.ts";
@@ -121,13 +121,21 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
       };
     });
 
-  const given = Context.get(yield* Layer.build(givenStoreTest(work.threads)), GivenStore);
+  const given = givenStoreTest(work.threads);
 
   const around = Layer.mergeAll(
+    Layer.mock(History, {}),
     WithoutDatabase,
     requestStoreTest(work.threads),
     saidByHandTest(work.threads),
-    Layer.mock(ThreadStore, { openWithParent: () => Effect.void }),
+    Layer.mock(ThreadStore, {
+      openWithParent: () => Effect.void,
+      some: (ids) =>
+        Effect.forEach(
+          ids.filter((id) => work.threads.has(id)),
+          threadHere,
+        ),
+    }),
     accessLimitsTest(accesses),
     Layer.mock(MarkStore, {
       of: ({ threadId, callId }) =>
@@ -140,11 +148,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     }),
     Layer.mock(Threads, {
       get: threadHere,
-      some: (ids) =>
-        Effect.forEach(
-          ids.filter((id) => work.threads.has(id)),
-          threadHere,
-        ),
+      meta: threadHere,
       workFrom: Effect.fnUntraced(function* (id) {
         const all = [yield* threadHere(id)];
         for (let next = (yield* whereIs(id)).begunFrom; next !== undefined; next = (yield* whereIs(next)).begunFrom) {
@@ -197,7 +201,6 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
         }),
       titleOf: () => undefined,
     }),
-    Layer.succeed(GivenStore, given),
     Layer.mock(GivenCredentials, { here: given.here }),
     Layer.mock(KeyLeaves, { decideBy: () => Effect.void }),
     Layer.mock(CredentialUses, {
@@ -226,6 +229,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     ...work,
     /** All of it, for a service that works with these. */
     context,
+    given,
     access,
     byHand,
     requests,

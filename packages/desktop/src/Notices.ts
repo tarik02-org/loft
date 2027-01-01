@@ -22,10 +22,11 @@ export class Notices extends Context.Service<
      * was there before, and is not shown: the person has just opened it.
      */
     readonly tell: (server: Server, all: ReadonlyArray<ShellNotification>, heeding: Heeding) => Effect.Effect<void>;
-    readonly show: (one: ShellNotification, heeding: Heeding) => Effect.Effect<void>;
+    readonly unread: (server: Server, count: number) => Effect.Effect<void>;
+    readonly show: (server: Server, one: ShellNotification, heeding: Heeding) => Effect.Effect<void>;
     /** The person wants none any more, or there is no app that tells of any. */
-    readonly end: Effect.Effect<void>;
+    readonly end: (server: Server) => Effect.Effect<void>;
     /** Whether the person wants them, so that the app has to go on without a window. Electron waits for the answer. */
-    readonly areWanted: () => boolean;
+    readonly areWanted: (server: Server) => boolean;
   }
 >()("@loft/desktop/Notices") {}

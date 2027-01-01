@@ -1,46 +1,53 @@
 import { useHandoverWays } from "@loft/client/queries/handover";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
-import { withOwn } from "@loft/client/settings/settingsFor";
 import { AUTOMATIC } from "@loft/domain/Handover";
-import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { MACHINE_SPANS, USUAL } from "@loft/domain/Retention";
 import type * as Settings from "@loft/domain/Settings";
 import {
+  PICKERS,
+  defaultChoice,
   EVENT_WAKES_PER_HOUR,
   EVENT_WAKES_PER_MINUTE,
   SETTLE_DAYS,
-  SETTLE_DONE_HOURS,
   STARTED_AT_ONCE,
   USUALLY_STARTED_AT_ONCE,
   WAKES,
 } from "@loft/domain/Settings";
-import { withSaid } from "@loft/domain/SettingsChange";
+import { changedBy, withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import type { ProjectId } from "@loft/domain/Project";
-import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { useIsOff } from "@loft/plugin/kit/TurnedOff";
 import { Select } from "@loft/ui/select";
-import type { SelectOption } from "@loft/ui/select";
 import { useKeptField } from "@loft/ui/keptField";
 import { NumberSetting } from "@loft/ui/NumberSetting";
-import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
+import {
+  fromOrReset,
+  shownValue,
+  Override,
+  SectionSource,
+  SettingsRow,
+  SettingsSection,
+  sourceName,
+} from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
 
+import { usePlaceSettings, useChoicesOnly } from "#/components/settings/place.tsx";
+import { SettleWait } from "#/components/settings/SettleWait.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
 import { UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { CommitFields } from "#/components/settings/KeyFields.tsx";
-import { EquipmentTable, HERE } from "#/components/settings/EquipmentTable.tsx";
+import { EquipmentTable } from "#/components/settings/EquipmentTable.tsx";
 import { ConnectionChoices } from "#/components/settings/connections/ConnectionChoices.tsx";
-import { allServices } from "#/components/settings/connections/services.ts";
+import { allServices } from "#/components/connections/services.ts";
 import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
 import { ImageModelRow } from "#/components/settings/agents/ImageModelRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";
@@ -54,14 +61,6 @@ import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { SETTLE_AFTER_DAYS, SETTLE_AFTER_HOURS } from "@loft/domain/settling";
 
-/** When a project settles whose work is done, by the hours after that. */
-const SETTLES: ReadonlyArray<SelectOption> = [
-  ["0", "At once"],
-  ["1", "After an hour"],
-  ["24", "After a day"],
-  ["never", "Never"],
-];
-
 /** What can be said in general, of a zone and of a project. */
 export const PLACE = settingsParts({
   instructions: {
@@ -73,7 +72,7 @@ export const PLACE = settingsParts({
   newThreads: {
     title: "New threads",
     description: "What they start with. You can change it in any thread.",
-    words: "default model effort thinking profile",
+    words: "default model effort speed thinking profile",
   },
   subagents: {
     title: "Subagents",
@@ -104,7 +103,7 @@ export const PLACE = settingsParts({
   settleWhenDone: {
     title: "Settle when the work is done",
     description: "When all its pull requests are merged or closed, and nothing else happens there.",
-    words: "archive close done finished automatically at once hour day never pr mr merge request outcome",
+    words: "archive close done finished automatically at once minute hour day custom never pr mr merge request outcome",
   },
   minuteWakes: {
     title: "Wake-ups per minute",
@@ -156,11 +155,6 @@ export const PLACE = settingsParts({
     words: "limit most parallel environments",
   },
   providers: { title: "Providers", description: "Threads can use models from these.", words: "allow turn off models" },
-  plugins: {
-    title: "Plugins",
-    description: "Agents get tools and instructions from these.",
-    words: "extensions turn off tools context",
-  },
   equipment: {
     title: "Equipment",
     description: "What agents can use here, and whether they have it from the start.",
@@ -168,36 +162,9 @@ export const PLACE = settingsParts({
   },
 });
 
-/** What links to the switch of a plugin have. */
-export const pluginKey = (id: PluginId) => `plugin ${id}`;
-/** The plugins that a place has a switch for. */
-export const switchedPlugins = (
-  infos: ReadonlyArray<PluginInfo>,
-  { plugins = {} }: Settings.Settings,
-  inherited: Pick<Settings.Resolved, "plugins">,
-): ReadonlyArray<PluginInfo> =>
-  infos.filter(
-    // Also one that does not run, as long as somebody says something of it.
-    ({ id, isByPlace }) => isByPlace || plugins[id] !== undefined || inherited.plugins.has(id),
-  );
-
 interface SettingsFieldsProps {
-  readonly value: Settings.Settings;
-  /** What the server has of it, where `value` is shown before that. */
-  readonly kept?: Settings.Settings;
-  /** What the places above this one say. */
-  readonly inherited: Settings.Resolved;
-  /** The zone that the place is, or is in; none if it is for all. */
-  readonly zoneId?: ZoneId | undefined;
-  /** A project and those above it, where it is the settings of one. */
+  readonly section?: "all" | "general" | "agents" | "environments" | "permissions";
   readonly projectIds?: ReadonlyArray<ProjectId>;
-  /** Whether each change is kept at once, and not with a form. */
-  readonly isKept?: boolean;
-  /** Those of models, of what agents may do, and of what is connected. Not where they are on pages beside this. */
-  readonly hasRules?: boolean;
-  readonly onChange: (value: Settings.Settings) => void;
-  /** The same, where each change is kept at once, and answers when it is, or why it is not. */
-  readonly onSave?: ((value: Settings.Settings) => Promise<unknown>) | undefined;
 }
 
 interface InstructionsProps {
@@ -220,100 +187,103 @@ export function Instructions({
   return <Textarea rows={rows} aria-label={label} placeholder={placeholder} {...field} />;
 }
 
+/** The two instruction fields share inheritance, search and enforcement. */
+export function InstructionsSection({
+  part,
+  name,
+  prefix,
+  ...props
+}: {
+  readonly part: SettingsPart;
+  readonly name: "instructions" | "approverInstructions";
+  readonly prefix: string;
+} & Pick<InstructionsProps, "placeholder" | "rows">) {
+  const { local, kept, settings, inherited, changed } = usePlaceSettings();
+  const above = inherited[name];
+  const preset = above.findLast(({ source }) => source.kind === "preset")?.source;
+  return (
+    <SettingsSection
+      {...part}
+      plain
+      isChanged={local[name] !== undefined}
+      says={[settings[name] ?? ""]}
+      action={preset && <SectionSource title={part.title} from={preset} />}
+      {...(preset?.enforced || above.length === 0
+        ? {}
+        : {
+            description: `${prefix} ${above.map(({ source }) => sourceName(source)).join(" and ")}.`,
+            more: above.map(({ source, value }) => (
+              <p key={sourceName(source)} className="whitespace-pre-wrap">
+                <span className="font-medium">{sourceName(source)}</span>: {value}
+              </p>
+            )),
+            moreLabel: "Show them",
+          })}
+    >
+      <Override from={preset}>
+        <Instructions
+          {...props}
+          label={part.title}
+          kept={preset?.enforced ? above.map(({ value }) => value).join("\n\n") : (kept[name] ?? "")}
+          onTell={(text) => changed(withSaid(settings, { [name]: text }))}
+        />
+      </Override>
+    </SettingsSection>
+  );
+}
+
 /** What one place says; every field shows what it gets where it says nothing. */
-export function SettingsFields({
-  value,
-  kept = value,
-  inherited,
-  zoneId,
-  projectIds,
-  isKept = false,
-  hasRules = true,
-  onChange,
-  onSave,
-}: SettingsFieldsProps) {
+export function SettingsFields({ section = "all", projectIds }: SettingsFieldsProps) {
+  const place = usePlaceSettings();
+  const { settings: value, local, inherited, there, zoneId, change: onChange, changed: onSave, kind } = place;
+  const hasRules = kind === "project";
+  const choicesOnly = useChoicesOnly();
   const models = useModels();
   const profiles = useProfiles();
   const ways = useHandoverWays();
   const names = useProviderNames();
   const zonesOf = useZonesOfProviders();
   const isOff = useIsOff();
-  const own = value.providers ?? {};
-  const { infos = [], contributed } = usePlugins();
-  const ownPlugins: Readonly<Record<string, boolean>> = value.plugins ?? {};
-  const plugins = switchedPlugins(infos, value, inherited).map(({ id, name, description }) => ({
-    name: id,
-    title: name,
-    description,
-    row: pluginKey(id),
-  }));
-  const offered = offeredBy({ models, profiles }, withOwn(inherited, value));
+  const { contributed } = usePlugins();
+  const offered = offeredBy({ models, profiles }, there);
   const change = (next: Saying<Settings.Settings>) => {
     onChange(withSaid(value, next));
   };
 
   /** The same for what is typed: it ends once that is kept. */
-  const keep = (next: Saying<Settings.Settings>): Promise<unknown> | void =>
-    onSave === undefined ? change(next) : onSave(withSaid(value, next));
+  const keep = (next: Saying<Settings.Settings>) => onSave(withSaid(value, next));
 
-  const ofPlugins = {
-    zoneId,
-    own: value.pluginOptions ?? {},
-    inherited: inherited.pluginOptions,
-    onChange: (pluginOptions: Settings.Settings["pluginOptions"]) => {
-      change({ pluginOptions });
-    },
+  const picker = (key: keyof typeof PICKERS) => {
+    const keys = PICKERS[key];
+    const here = keys.find((name) => local[name] !== undefined);
+    return fromOrReset(here, inherited.pickerFrom[key], () => onChange(changedBy(value, { [keys[0]]: null })));
   };
-
-  const { model, effort } = value;
-  const usual = model ?? inherited.model?.value;
+  const usual = value.model ?? inherited.model?.value;
   const way = value.handover ?? inherited.handover?.value ?? AUTOMATIC;
-  return (
+  const defaults = (
     <>
-      <SettingsSection
-        {...PLACE.instructions}
-        says={[value.instructions ?? ""]}
-        plain
-        {...(inherited.instructions.length === 0
-          ? {}
-          : {
-              description: `Added to those from ${inherited.instructions.map(({ source }) => sourceName(source)).join(" and ")}.`,
-              more: inherited.instructions.map(({ source, value: text }) => (
-                <p key={sourceName(source)} className="whitespace-pre-wrap">
-                  <span className="font-medium">{sourceName(source)}</span>: {text}
-                </p>
-              )),
-              moreLabel: "Show them",
-            })}
-      >
-        <Instructions kept={kept.instructions ?? ""} onTell={(instructions) => keep({ instructions })} />
-      </SettingsSection>
-
+      <InstructionsSection part={PLACE.instructions} name="instructions" prefix="Added to those from" />
       <SettingsSection {...PLACE.models}>
         <SettingsRow
           {...PLACE.newThreads}
           words={wordsOf(PLACE.newThreads, usual, offered)}
-          {...fromOrReset(model, inherited.model?.source, () => {
-            change({ model: undefined, effort: undefined });
-          })}
+          {...picker("model")}
           control={
             <ModelPicker
               label="Model of new threads"
               placeholder="Last used"
               side="bottom"
-              className={cn("border-border", model === undefined && "text-muted-foreground")}
+              className={cn("border-border", value.model === undefined && "text-muted-foreground")}
               {...offered}
               agents={false}
-              value={
-                usual === undefined
-                  ? undefined
-                  : {
-                      model: usual,
-                      effort: typeof usual === "string" ? (effort ?? inherited.effort?.value ?? null) : null,
-                    }
-              }
-              onChange={(choice) => {
-                change({ model: choice.model, effort: choice.effort ?? undefined });
+              speeds
+              value={usual === undefined ? undefined : defaultChoice(inherited, usual, value)}
+              onChange={({ model, effort, speed }) => {
+                change({
+                  model,
+                  effort: typeof model === "string" ? (effort ?? undefined) : undefined,
+                  speed: typeof model === "string" ? (speed ?? "normal") : undefined,
+                });
               }}
             />
           }
@@ -321,7 +291,7 @@ export function SettingsFields({
         <ModelRow
           part={PLACE.subagents}
           placeholder="Same as the thread"
-          said={value.subagentModel}
+          said={local.subagentModel}
           above={inherited.subagentModel}
           offered={offered}
           onSay={(subagentModel) => {
@@ -330,26 +300,16 @@ export function SettingsFields({
         />
         <ImageModelRow
           part={PLACE.images}
-          said={value.imageModel}
+          said={local.imageModel}
           inherited={inherited}
-          there={withOwn(inherited, value)}
+          there={there}
           onSay={(imageModel) => {
             change({ imageModel });
           }}
         />
         <SettingsRow
           {...PLACE.handover}
-          from={value.handover === undefined ? inherited.handover?.source : undefined}
-          onReset={
-            value.handover === undefined && value.handoverOptions?.[way] === undefined
-              ? undefined
-              : () => {
-                  change({
-                    handover: undefined,
-                    handoverOptions: withSaid(value.handoverOptions ?? {}, { [way]: undefined }),
-                  });
-                }
-          }
+          {...picker("handover")}
           control={
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Select
@@ -357,7 +317,7 @@ export function SettingsFields({
                 value={way}
                 options={wayOptions(ways, way)}
                 onChange={(handover) => {
-                  change({ handover });
+                  change({ handover, handoverOptions: { [handover]: {} } });
                 }}
               />
               <Looked way={way} plain={null}>
@@ -369,7 +329,7 @@ export function SettingsFields({
                       isDisabled={false}
                       isSetting
                       onChange={(said) => {
-                        change({ handoverOptions: { ...value.handoverOptions, [way]: said } });
+                        change({ handover: way, handoverOptions: { [way]: said } });
                       }}
                     />
                   )
@@ -379,100 +339,86 @@ export function SettingsFields({
           }
         />
       </SettingsSection>
-
-      <PlaceChoices options={addedTo(contributed, PlaceOptions).map(({ thing }) => thing)} {...ofPlugins} />
-      {hasRules && <ConnectionChoices services={allServices(contributed)} {...ofPlugins} />}
-
-      {hasRules && <TaskModels value={value} inherited={inherited} onChange={onChange} />}
-      {hasRules && <ModelRules value={value} inherited={inherited} onChange={onChange} onSave={onSave} />}
-
-      <SettingsSection {...PLACE.threads}>
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.settle}
-          said={value.settleAfterDays}
-          above={inherited.settleAfterDays}
-          usual={SETTLE_AFTER_DAYS}
-          {...SETTLE_DAYS}
-          onSay={(settleAfterDays) => keep({ settleAfterDays })}
-        />
-        <SettingsRow
-          {...PLACE.settleWhenDone}
-          {...fromOrReset(
-            value.settleWhenDone ?? value.settleDoneAfterHours,
-            (inherited.settleWhenDone ?? inherited.settleDoneAfterHours)?.source,
-            () => {
-              change({ settleWhenDone: undefined, settleDoneAfterHours: undefined });
-            },
-          )}
-          control={
-            <Select
-              aria-label={PLACE.settleWhenDone.title}
-              value={
-                (value.settleWhenDone ?? inherited.settleWhenDone?.value) === false
-                  ? "never"
-                  : String(value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
-              }
-              options={SETTLES}
-              onChange={(chosen) => {
-                const hours = SETTLE_DONE_HOURS.find((one) => String(one) === chosen);
-                change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours });
-              }}
-            />
-          }
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.minuteWakes}
-          said={value.eventWakesPerMinute}
-          above={inherited.eventWakesPerMinute}
-          usual={EVENT_WAKES_PER_MINUTE}
-          {...WAKES}
-          onSay={(eventWakesPerMinute) => keep({ eventWakesPerMinute })}
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.hourWakes}
-          said={value.eventWakesPerHour}
-          above={inherited.eventWakesPerHour}
-          usual={EVENT_WAKES_PER_HOUR}
-          {...WAKES}
-          onSay={(eventWakesPerHour) => keep({ eventWakesPerHour })}
-        />
-        <NumberSetting
-          isKept={isKept}
-          part={PLACE.startedAtOnce}
-          said={value.startedAtOnce}
-          above={inherited.startedAtOnce}
-          usual={USUALLY_STARTED_AT_ONCE}
-          {...STARTED_AT_ONCE}
-          onSay={(startedAtOnce) => keep({ startedAtOnce })}
-        />
-        <SettingsRow
-          {...PLACE.quiet}
-          {...fromOrReset(value.isQuiet, inherited.isQuiet?.source, () => {
-            change({ isQuiet: undefined });
-          })}
-          control={
-            <Switch
-              aria-label={PLACE.quiet.title}
-              checked={value.isQuiet ?? inherited.isQuiet?.value ?? false}
-              onCheckedChange={(on) => {
-                change({ isQuiet: on });
-              }}
-            />
-          }
-        />
-      </SettingsSection>
-
-      <CommitFields
-        value={value}
-        inherited={inherited}
-        zoneId={zoneId}
-        projectIds={projectIds}
-        onChange={onSave ?? onChange}
+      <PlaceChoices options={addedTo(contributed, PlaceOptions).map(({ thing }) => thing)} />
+      {(hasRules || choicesOnly) && <ConnectionChoices services={allServices(contributed)} />}
+      {hasRules && <TaskModels />}
+      {hasRules && <ModelRules />}
+    </>
+  );
+  const threads = (
+    <SettingsSection {...PLACE.threads}>
+      <NumberSetting
+        isKept
+        part={PLACE.settle}
+        said={local.settleAfterDays}
+        above={inherited.settleAfterDays}
+        usual={SETTLE_AFTER_DAYS}
+        {...SETTLE_DAYS}
+        onSay={(settleAfterDays) => keep({ settleAfterDays })}
       />
-
+      <SettingsRow
+        {...PLACE.settleWhenDone}
+        {...picker("settle")}
+        control={
+          <SettleWait
+            title={PLACE.settleWhenDone.title}
+            hours={
+              (value.settleWhenDone ?? inherited.settleWhenDone?.value) === false
+                ? undefined
+                : (value.settleDoneAfterHours ?? inherited.settleDoneAfterHours?.value ?? SETTLE_AFTER_HOURS)
+            }
+            onChange={(hours) => change({ settleWhenDone: hours !== undefined, settleDoneAfterHours: hours })}
+            onSave={(hours) => keep({ settleWhenDone: true, settleDoneAfterHours: hours })}
+          />
+        }
+      />
+      <NumberSetting
+        isKept
+        part={PLACE.minuteWakes}
+        said={local.eventWakesPerMinute}
+        above={inherited.eventWakesPerMinute}
+        usual={EVENT_WAKES_PER_MINUTE}
+        {...WAKES}
+        onSay={(eventWakesPerMinute) => keep({ eventWakesPerMinute })}
+      />
+      <NumberSetting
+        isKept
+        part={PLACE.hourWakes}
+        said={local.eventWakesPerHour}
+        above={inherited.eventWakesPerHour}
+        usual={EVENT_WAKES_PER_HOUR}
+        {...WAKES}
+        onSay={(eventWakesPerHour) => keep({ eventWakesPerHour })}
+      />
+      <NumberSetting
+        isKept
+        part={PLACE.startedAtOnce}
+        said={local.startedAtOnce}
+        above={inherited.startedAtOnce}
+        usual={USUALLY_STARTED_AT_ONCE}
+        {...STARTED_AT_ONCE}
+        onSay={(startedAtOnce) => keep({ startedAtOnce })}
+      />
+      <SettingsRow
+        {...PLACE.quiet}
+        {...fromOrReset(local.isQuiet, inherited.isQuiet?.source, () => {
+          change({ isQuiet: undefined });
+        })}
+        control={
+          <Switch
+            aria-label={PLACE.quiet.title}
+            checked={value.isQuiet ?? inherited.isQuiet?.value ?? false}
+            onCheckedChange={(on) => {
+              change({ isQuiet: on });
+            }}
+          />
+        }
+      />
+    </SettingsSection>
+  );
+  const tools = (
+    <>
+      <CommitFields projectIds={projectIds} />
       <Switches
         part={PLACE.providers}
         // One that is off is so everywhere: no place can say otherwise.
@@ -480,58 +426,35 @@ export function SettingsFields({
         things={names
           .filter((name) => !isOff(PROVIDERS, name) && (zoneId === undefined || isIn(zonesOf(name), zoneId)))
           .map((name) => ({ name }))}
-        own={own}
+        own={local.providers ?? {}}
         inherited={inherited.providers}
         usual
         onChange={(next) => {
           change({ providers: next });
         }}
       />
-
-      <Switches
-        part={PLACE.plugins}
-        things={plugins}
-        own={ownPlugins}
-        inherited={inherited.plugins}
-        usual
-        onChange={(next) => {
-          change({ plugins: next });
-        }}
-      />
-
-      <EquipmentTable
-        part={PLACE.equipment}
-        own={value.equipment ?? {}}
-        mains={value.mains ?? {}}
-        inherited={inherited}
-        plugins={
-          new Map([
-            ...inherited.plugins,
-            ...Object.entries(ownPlugins).map(([id, isOn]) => [id, { source: HERE, value: isOn }] as const),
-          ])
-        }
-        zoneId={zoneId}
-        isKept={isKept}
-        onChange={change}
-      />
-
-      <EnvironmentTimes
-        isKept={isKept}
-        own={value.machines ?? {}}
-        inherited={inherited.machines}
-        onChange={(machines) => keep({ machines })}
-      />
-
+      <EquipmentTable part={PLACE.equipment} place={place} />
+    </>
+  );
+  const times = (
+    <EnvironmentTimes
+      own={local.machines ?? {}}
+      inherited={inherited.machines}
+      onChange={(machines) => keep({ machines })}
+    />
+  );
+  const permissions = (
+    <>
       {hasRules && (
         <SettingsSection id={null} title={PLACE.level.title}>
           <LevelRow
             part={PLACE.level}
-            said={value.level}
+            said={local.level}
             above={inherited.level}
             onSay={(level) => change({ level })}
           />
           <UnansweredRow
-            said={value.unanswered}
+            said={local.unanswered}
             above={inherited.unanswered}
             onSay={(unanswered) => change({ unanswered })}
           />
@@ -539,6 +462,31 @@ export function SettingsFields({
       )}
     </>
   );
+  switch (section) {
+    case "agents":
+      return (
+        <>
+          {defaults}
+          {tools}
+        </>
+      );
+    case "general":
+      return threads;
+    case "environments":
+      return times;
+    case "permissions":
+      return permissions;
+    case "all":
+      return (
+        <>
+          {defaults}
+          {threads}
+          {tools}
+          {times}
+          {permissions}
+        </>
+      );
+  }
 }
 
 const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longestRunHours", "atOnce"] as const;
@@ -546,18 +494,17 @@ const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longe
 type Times = NonNullable<Settings.Settings["machines"]>;
 
 interface EnvironmentTimesProps {
-  readonly isKept: boolean;
   readonly own: Times;
   readonly inherited: Settings.Resolved["machines"];
   readonly onChange: (own: Times) => Promise<unknown> | void;
 }
 
 /** How long environments that Loft makes stay as they are. */
-const EnvironmentTimes = ({ isKept, own, inherited, onChange }: EnvironmentTimesProps) => (
+const EnvironmentTimes = ({ own, inherited, onChange }: EnvironmentTimesProps) => (
   <SettingsSection {...PLACE.templates}>
     {TIMES.map((key) => (
       <NumberSetting
-        isKept={isKept}
+        isKept
         key={key}
         part={PLACE[key]}
         said={own[key]}
@@ -587,7 +534,7 @@ interface SwitchesProps {
 }
 
 /** Things that are turned on and off, each by its name. */
-function Switches({ part, things, own, inherited, usual, onChange }: SwitchesProps) {
+export function Switches({ part, things, own, inherited, usual, onChange }: SwitchesProps) {
   if (things.length === 0) {
     return null;
   }
@@ -609,7 +556,7 @@ function Switches({ part, things, own, inherited, usual, onChange }: SwitchesPro
             control={
               <Switch
                 aria-label={title}
-                checked={said ?? above?.value ?? usual}
+                checked={shownValue(said, above) ?? usual}
                 onCheckedChange={(on) => {
                   onChange({ ...own, [name]: on });
                 }}

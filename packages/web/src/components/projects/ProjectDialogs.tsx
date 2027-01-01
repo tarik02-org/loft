@@ -23,7 +23,6 @@ import {
   MakeProjectDialog,
   MoveDialog,
   NewEnvironmentDialog,
-  NewProjectDialog,
   RemoveProjectDialog,
   SnoozeDialog,
   SubscriptionsDialog,
@@ -33,8 +32,6 @@ import {
 
 /** What menus and commands ask about a project or a thread, and others about a host, wherever they are. */
 export type Asked =
-  /** Inside of this one at first; at the top without it. */
-  | { readonly kind: "new"; readonly parentId: Project.ProjectId | null }
   | { readonly kind: "rename"; readonly project: Project.Project }
   | {
       readonly kind: "move";
@@ -102,8 +99,6 @@ export function ProjectDialogs({ children }: { readonly children: ReactNode }) {
 
 function dialogOf(asked: Asked, onClose: () => void): ReactElement {
   switch (asked.kind) {
-    case "new":
-      return <NewProjectDialog parentId={asked.parentId} onClose={onClose} />;
     case "rename":
       return <RenameProjectDialog project={asked.project} onClose={onClose} />;
     case "move":

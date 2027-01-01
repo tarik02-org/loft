@@ -1,3 +1,4 @@
+import { taggedReason } from "@loft/utils/Reason";
 import * as Schema from "effect/Schema";
 
 import { CommandShell, ShellChoice } from "./CommandShell.ts";
@@ -66,7 +67,11 @@ export type SshTarget = typeof SshTarget.Type;
 export const LocalTarget = Schema.TaggedStruct("Local", {});
 
 /** Loft made it from a template, which may be gone since. It sleeps, wakes and ends: see `Machine`. */
-export const MadeTarget = Schema.TaggedStruct("Made", { templateId: TemplateId });
+export const MadeTarget = Schema.TaggedStruct("Made", {
+  templateId: TemplateId,
+  /** A person gave it this name, rather than Loft's `<template>-<hex>`. */
+  isNamed: Schema.optionalKey(Schema.Literal(true)),
+});
 export type MadeTarget = typeof MadeTarget.Type;
 
 /** Somebody's own computer, which calls Loft: see `Computer`. */
@@ -137,18 +142,21 @@ export class EnvironmentUnavailable extends Schema.TaggedError<EnvironmentUnavai
    * One over SSH is `TurnedOff` while a person has it so, and the server's own machine where whoever deploys Loft has not
    * allowed it.
    */
-  reason: Schema.Literals([
-    "UnknownHostKey",
-    "ChangedHostKey",
-    "Unreachable",
-    "Away",
-    "Asleep",
-    "Waking",
-    "Gone",
-    "TurnedOff",
+  reason: Schema.Union([
+    taggedReason("UnknownHostKey"),
+    taggedReason("ChangedHostKey"),
+    taggedReason("Unreachable"),
+    taggedReason("Away"),
+    taggedReason("Asleep"),
+    taggedReason("Waking"),
+    taggedReason("Gone"),
+    taggedReason("TurnedOff"),
   ]),
   detail: Schema.String,
 }) {
+  /** Local diagnostics only, never part of the schema. */
+  declare readonly cause?: unknown;
+
   override get message(): string {
     return `Environment ${this.environment} is unavailable: ${this.detail}`;
   }
@@ -157,4 +165,4 @@ export class EnvironmentUnavailable extends Schema.TaggedError<EnvironmentUnavai
 const isUnavailable = Schema.is(EnvironmentUnavailable);
 /** The name of the one that something did not reach because nobody has trusted its host key. */
 export const untrustedIn = (error: unknown): string | undefined =>
-  isUnavailable(error) && error.reason === "UnknownHostKey" ? error.environment : undefined;
+  isUnavailable(error) && error.reason._tag === "UnknownHostKey" ? error.environment : undefined;

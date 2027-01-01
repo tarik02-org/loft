@@ -1,3 +1,4 @@
+import { useOpenProjectSettings, ALL_SETTINGS, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { unheard } from "@loft/utils/answering";
 import { copyText } from "@loft/ui/copying";
 import { useNow } from "@loft/ui/useNow";
@@ -8,9 +9,9 @@ import { useKeepPlaces } from "#/components/projects/keepPlaces.ts";
 import { useStepping } from "@loft/client/finding/stepping";
 import { useCommands } from "@loft/client/commands/offers";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
-import { ALL_SETTINGS, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { leadOfRow } from "@loft/client/projects/listed";
 import { membersOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
@@ -19,7 +20,7 @@ import type { Branch } from "@loft/client/projects/threadList";
 export function ThreadCommands() {
   const now = useNow();
   const navigate = useNavigate();
-  const ask = useAsk();
+  const newProject = useNewProject();
   const openSettings = useOpenSettings();
   const { threadId, projectId } = useParams({ strict: false });
   useKeepPlaces({ threadId, projectId }, now);
@@ -50,7 +51,7 @@ export function ThreadCommands() {
       void navigate({ to: "/projects", search: {} });
     },
     "project.new": () => {
-      ask({ kind: "new", parentId: null });
+      newProject();
     },
     "settings.open": () => {
       openSettings(ALL_SETTINGS);
@@ -62,8 +63,9 @@ export function ThreadCommands() {
 
 function CurrentProject({ branch }: { readonly branch: Branch }) {
   const { project } = branch;
-  const navigate = useNavigate();
+  const openProject = useOpenProjectSettings();
   const ask = useAsk();
+  const newProject = useNewProject();
   const { threadId } = useParams({ strict: false });
   const thread = membersOf(branch).find(({ id }) => id === threadId);
   const changes = useProjectChanges({ ...branch, branch });
@@ -80,10 +82,10 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
       copyText(link);
     },
     "project.open": () => {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: project.id }, search: {} });
+      unheard(openProject(project.id));
     },
     "project.newInside": () => {
-      ask({ kind: "new", parentId: project.id });
+      newProject(project.id);
     },
     "project.move": () => {
       ask({ kind: "move", projects: [project] });

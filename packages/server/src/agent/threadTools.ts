@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import type * as Thread from "@loft/domain/Thread";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import type * as Tool from "@loft/engine/Tool";
 
@@ -7,6 +6,7 @@ import { fileTools } from "../environments/fileTools.ts";
 import type { Images } from "../environments/fileTools.ts";
 import { makeEventTools } from "../events/eventTools.ts";
 import { keepingIn } from "../files/keeping.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { makeFinishTool } from "./finishTool.ts";
 import { makeGenerateImage } from "./generateImage.ts";
 import type { makeFolderTool } from "../folders/folderTool.ts";
@@ -29,6 +29,7 @@ import { Places } from "./Places.ts";
 import { roleOf } from "./role.ts";
 import type { Role } from "./role.ts";
 import { makeRunBuild } from "./runBuildTool.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { makeSearchTools } from "./searchTools.ts";
 import { makeShowCredentials } from "./showCredentials.ts";
 import { makeStartProject } from "./startProject.ts";
@@ -48,7 +49,7 @@ type Made<Make extends (...options: never) => Effect.Effect<unknown, unknown, un
 
 /** What a thread has besides, and its tools are made with. */
 interface ToolParts {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly scripts: Pick<Scripts, "tool">;
   readonly credentials: Pick<Made<typeof makeThreadCredentials>, "commitsFor" | "give" | "lend" | "tools">;
   readonly equipment: Pick<Made<typeof makeThreadEquipment>, "tool">;
@@ -92,7 +93,10 @@ const SOURCES = [
     }),
   ),
   source("all", ({ thread: { id }, images }) =>
-    Effect.map(Places, ({ named }) => fileTools((at) => Effect.flatMap(named(id, at), ({ open }) => open), images)),
+    Effect.gen(function* () {
+      const { named } = yield* Places;
+      return fileTools((at) => Effect.flatMap(named(id, at), ({ open }) => open), images, yield* makeBeginOnce(id));
+    }),
   ),
   alone("all", ({ thread: { id } }) => Effect.map(Places, ({ named }) => makeLookTool((at) => named(id, at)))),
   source("all", ({ credentials }) => Effect.succeed(credentials.tools)),
@@ -112,7 +116,7 @@ const SOURCES = [
   alone("all", ({ thread }) => makeCreateTool(thread.id, thread.projectId)),
   alone("all", ({ thread }) => makeChangeTool(thread.id, thread.projectId)),
   // A subagent asks the agent that it works for, by what it answers.
-  alone("main", ({ thread }) => makeAskPerson(thread)),
+  alone("main", ({ thread, images }) => makeAskPerson(thread, images)),
   // What a subagent shows is in a thread that nobody looks at.
   alone("main", ({ thread }) => makeShowCredentials(thread)),
   source("main", ({ thread }) =>

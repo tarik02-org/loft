@@ -10,7 +10,7 @@ it("knows the pages of this Loft, and leaves the rest of its host to the browser
   for (const [address, path] of [
     [`${LOFT}/threads/${THREAD}`, `/threads/${THREAD}`],
     [`${LOFT}/threads/${THREAD}?at=42%2Ftext`, `/threads/${THREAD}?at=42%2Ftext`],
-    [`${LOFT}/projects/${THREAD}/about`, `/projects/${THREAD}/about`],
+    [`${LOFT}/projects/${THREAD}?projectSettings=${THREAD}`, `/projects/${THREAD}?projectSettings=${THREAD}`],
     [`${LOFT}/projects`, "/projects"],
     [`${LOFT}/?settings=models`, "/?settings=models"],
     [LOFT, "/"],

@@ -1,10 +1,12 @@
 import { useFork } from "@loft/plugin/client/effects";
 import { SignInEnd } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
-import { McpServerName, McpSignInEnd } from "@loft/domain/McpServer";
+import { EnvironmentId } from "@loft/domain/Environment";
+import { McpSignInEnd } from "@loft/domain/McpServer";
 import { ThreadId } from "@loft/domain/Thread";
 import { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
+import { ZoneId } from "@loft/domain/Zone";
 import { byItself, makeRunning } from "@loft/utils/byItself";
 import {
   createRootRouteWithContext,
@@ -29,7 +31,7 @@ import { Suspense, useEffect, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 
 import { threadNow, useThread } from "@loft/client/queries/broughtThreads";
-import { useAllLists, useProjects, useZones } from "@loft/client/queries/lists";
+import { useAllLists, useProjects } from "@loft/client/queries/lists";
 import { followChanges } from "@loft/client/queries/followChanges";
 import { queryClient } from "@loft/client/connection/client";
 import { keepLists, openFromLast } from "@loft/client/queries/lastLists";
@@ -53,12 +55,11 @@ import { KeptTabs } from "#/components/plugins/KeptTabs.tsx";
 import { AppCompanions } from "#/components/plugins/PluginCompanions.tsx";
 import { PluginsRunning } from "#/components/plugins/PluginsRunning.tsx";
 import { SettingsToCome } from "#/components/settings/SettingsToCome.tsx";
-import { movedTo } from "#/components/settings/movedTo.ts";
-import { usePlugins } from "#/plugins/plugins.ts";
 import { Frame } from "#/components/frame/Frame.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { followSteps } from "#/components/frame/steps.ts";
+import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
 import { followZone } from "#/components/zones/shownZone.ts";
 import { AppearanceFollowed } from "#/appearance/appearance.ts";
 import { AppearanceCommands } from "#/components/settings/appearance/AppearanceCommands.tsx";
@@ -72,7 +73,7 @@ import { TextMenu } from "#/components/frame/TextMenu.tsx";
 import { SignInEnded } from "#/components/frame/SignInEnded.tsx";
 import { comeBackTo } from "@loft/client/connection/signingIn";
 import { isWayBack } from "@loft/domain/wayBack";
-import { followGone } from "@loft/client/auth/gone";
+import { followGone, retainKeptThreads } from "@loft/client/auth/gone";
 import { OpenThreads } from "@loft/client/thread/OpenThreads";
 import { uploadsHere } from "@loft/client/message/uploads";
 import { unsavedHere } from "@loft/client/unsaved/unsaved";
@@ -94,7 +95,6 @@ import { FailuresContext } from "@loft/plugin/host/failures";
 import { Services } from "@loft/plugin/host/services";
 import { Teller } from "@loft/plugin/host/Teller";
 import { makeTeller } from "#/message/TellerLive.ts";
-import { forgetFormer } from "#/connection/keptHere.ts";
 import { isLineGood } from "#/connection/line.ts";
 import { keepParts } from "#/connection/worker.ts";
 import { PersonViews } from "@loft/client/views/provided";
@@ -122,23 +122,33 @@ if (new URLSearchParams(window.location.search).has("settings")) {
   void loadSettings().catch(() => undefined);
 }
 const ProjectsPage = later(() => import("#/components/projects/ProjectsPage.tsx").then((part) => part.ProjectsPage));
-const AboutPage = later(() => import("#/components/projects/AboutPage.tsx").then((part) => part.AboutPage));
+const ProjectModal = dialogLater(
+  () => import("#/components/projects/ProjectModal.tsx").then((part) => part.ProjectModal),
+  <SettingsToCome />,
+);
 const TabPage = later(() => import("#/components/plugins/TabPage.tsx").then((part) => part.TabPage));
 const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SandboxesPage));
+const SandboxTerminalPage = later(() =>
+  import("#/components/environments/SandboxTerminalPage.tsx").then((part) => part.SandboxTerminalPage),
+);
 const EnvironmentsPage = later(() =>
   import("#/components/settings/pagesOfApp.tsx").then((part) => part.EnvironmentsPage),
+);
+const ConnectionsPage = later(() =>
+  import("#/components/connections/ConnectionsPage.tsx").then((part) => part.ConnectionsPage),
 );
 
 const PluginPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.PluginPage));
 
 const RootSearch = Schema.Struct({
   settings: Schema.optional(Schema.String),
+  projectSettings: Schema.optional(ProjectId),
+  projectPage: Schema.optional(Schema.String),
   /** What is to be shown on that page, by its key. */
   row: Schema.optional(Schema.String),
   /** The zone whose settings they are, by its ID; none for those that hold everywhere. */
   place: Schema.optional(Schema.String),
-  /** The MCP server that the settings are about, and how signing in to it went. */
-  mcp: Schema.optional(McpServerName),
+  /** How signing in to the MCP server named by row went. */
   signIn: Schema.optional(McpSignInEnd),
   /** How signing in to a service went, and which connection it was for. */
   signedIn: Schema.optional(SignInEnd),
@@ -167,7 +177,6 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
               <WaysHeld />
               <UnsavedAsked />
               <SignInBeside />
-              <SignInEnded />
               <LinksFollowed />
               <ZoneFollowed />
               <NotificationsFollowed />
@@ -176,7 +185,9 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
               <TextMenu />
               <AwayNote />
               <UpdatedNote />
+              {host.swipesHistory && <SwipeArrows />}
               <Toasts />
+              <SignInEnded />
               <PartsLoaded />
               <AppearanceCommands />
               <AppCompanions />
@@ -237,38 +248,35 @@ function ZoneFollowed() {
   return null;
 }
 
-const LISTS_OF_PLACES: ReadonlySet<string> = new Set(["zones", "access"]);
-
 function SettingsOverPage() {
-  // A server is what a sign-in to it came back to.
-  const { settings, place, mcp, row = mcp } = root.useSearch();
+  const { settings, place, row, projectSettings, projectPage } = root.useSearch();
   const navigate = useNavigate();
   const projects = useProjects();
-  const { contributed } = usePlugins();
-  const moved = settings === undefined ? undefined : movedTo(settings, row, projects, contributed);
-  const places = useZones();
-  // Links to a zone were to its row in the list of them.
-  const isPlace = settings !== undefined && LISTS_OF_PLACES.has(settings) && places.some(({ id }) => id === row);
+  const selected = settings === undefined ? projects.find(({ id }) => id === projectSettings) : undefined;
   const close = () => {
-    if (!isPhoneNow() && isOpenedOver()) {
+    if ((!isPhoneNow() || selected !== undefined) && isOpenedOver()) {
       router.history.back();
       return;
     }
     void navigate({
       to: ".",
-      search: (search) => ({ ...search, ...toSettings(undefined) }),
+      search: (search) => ({
+        ...search,
+        ...toSettings(undefined),
+      }),
       // Or the way back would lead into them again.
-      replace: !isPhoneNow(),
+      replace: selected !== undefined || !isPhoneNow(),
     });
   };
   return (
     <>
-      {moved !== undefined && <Navigate replace {...moved} search={{ ...toSettings(undefined), ...moved.search }} />}
-      {isPlace && (
-        <Navigate replace to="." search={(search) => ({ ...search, ...toSettings("general", undefined, row) })} />
-      )}
       <DialogPresence>
-        {settings === undefined || moved !== undefined ? undefined : (
+        {selected === undefined ? undefined : (
+          <ProjectModal key={selected.id} project={selected} section={projectPage} row={row} onClose={close} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {settings === undefined ? undefined : (
           <SettingsModal section={settings} row={row} place={place} onClose={close} />
         )}
       </DialogPresence>
@@ -279,6 +287,7 @@ function SettingsOverPage() {
 const decodeHomeSearch = Schema.decodeUnknownSync(
   Schema.Struct({
     project: Schema.optional(ProjectId),
+    newProject: Schema.optional(Schema.Boolean),
     /** The draft of the thread, by its ID, also before there is anything in it. */
     draft: Schema.optional(Schema.String),
   }),
@@ -306,12 +315,13 @@ const home = createRoute({
   },
   component: function HomeRoute() {
     const navigate = home.useNavigate();
-    const { project, draft } = home.useSearch();
+    const { project, draft, newProject } = home.useSearch();
     return draft === undefined ? null : (
       <Home
         key={draft}
         id={draft}
         parentId={project}
+        isNewProject={newProject === true}
         onStarted={(started) => {
           // Where it was begun there is nothing any more.
           void navigate({ to: "/threads/$threadId", params: { threadId: started.id }, replace: !isPhoneNow() });
@@ -333,10 +343,34 @@ const environments = createRoute({
   path: "/environments",
   component: EnvironmentsPage,
 });
+const decodeConnectionsSearch = Schema.decodeUnknownSync(
+  Schema.Struct({
+    section: Schema.optional(Schema.String),
+    bot: Schema.optional(Schema.String),
+  }),
+);
+const connections = createRoute({
+  getParentRoute: () => root,
+  path: "/connections",
+  validateSearch: (search) => decodeConnectionsSearch(search),
+  component: function ConnectionsRoute() {
+    const { section, bot } = connections.useSearch();
+    return <ConnectionsPage section={section} bot={bot} />;
+  },
+});
 const sandboxes = createRoute({
   getParentRoute: () => root,
   path: "/sandboxes",
   component: SandboxesPage,
+});
+const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
+const sandboxTerminal = createRoute({
+  getParentRoute: () => root,
+  path: "/sandboxes/$environmentId/terminal",
+  component: function SandboxTerminalRoute() {
+    const { environmentId } = decodeEnvironmentParams(useParams({ strict: false }));
+    return <SandboxTerminalPage key={environmentId} environmentId={environmentId} />;
+  },
 });
 const decodeParams = Schema.decodeUnknownSync(
   Schema.Struct({ projectId: Schema.optionalKey(ProjectId), threadId: Schema.optionalKey(ThreadId) }),
@@ -349,6 +383,8 @@ const decodeSearch = Schema.decodeUnknownSync(
     at: Schema.optional(Schema.String),
     /** A file of the project, as `fileId` writes it after the project. */
     file: Schema.optional(Schema.String),
+    /** An environment to open a terminal tab for in this project. */
+    terminal: Schema.optional(EnvironmentId),
   }),
 );
 
@@ -405,10 +441,10 @@ const makingReady = Effect.fnUntraced(function* (threads: OpenThreads["Service"]
 });
 
 /** Has `Docks` show it, for as long as this is there. */
-function InDocks({ projectId, threadId, draft, file }: DockAddress) {
+function InDocks({ projectId, threadId, draft, file, terminal }: DockAddress) {
   useLayoutEffect(() => {
-    docks.show({ projectId, threadId, draft, file });
-  }, [projectId, threadId, draft, file]);
+    docks.show({ projectId, threadId, draft, file, terminal });
+  }, [projectId, threadId, draft, file, terminal]);
   useLayoutEffect(() => docks.hide, []);
   return null;
 }
@@ -419,7 +455,7 @@ const dock = createRoute({
   id: "dock",
   component: function DockRoute() {
     const { projectId, threadId } = decodeParams(useParams({ strict: false }));
-    const { draft = false, at, file } = decodeSearch(useSearch({ strict: false }));
+    const { draft = false, at, file, terminal } = decodeSearch(useSearch({ strict: false }));
     useLinkedPlace(threadId, at);
     const { thread, isAsked } = useThread(threadId);
     const isAway = useIsAway();
@@ -433,53 +469,40 @@ const dock = createRoute({
         <MissingPlace threadId={threadId} projectId={projectId} />
       );
     }
-    return <InDocks projectId={project.id} threadId={thread?.id} draft={draft} file={file} />;
+    return <InDocks projectId={project.id} threadId={thread?.id} draft={draft} file={file} terminal={terminal} />;
   },
 });
 const project = createRoute({
   getParentRoute: () => dock,
   path: "/projects/$projectId",
   validateSearch: (search) => decodeSearch(search),
-  beforeLoad: ({ context, params, search: { draft = false, file } }) =>
-    context.makeReady({ projectId: decodeParams(params).projectId, threadId: undefined, draft, file }),
+  beforeLoad: ({ context, params, search: { draft = false, file, terminal } }) =>
+    context.makeReady({ projectId: decodeParams(params).projectId, threadId: undefined, draft, file, terminal }),
 });
 const thread = createRoute({
   getParentRoute: () => dock,
   path: "/threads/$threadId",
   validateSearch: (search) => decodeSearch(search),
-  beforeLoad: ({ context, params, search: { draft = false, file } }) =>
-    context.makeReady({ projectId: undefined, threadId: decodeParams(params).threadId, draft, file }),
+  beforeLoad: ({ context, params, search: { draft = false, file, terminal } }) =>
+    context.makeReady({ projectId: undefined, threadId: decodeParams(params).threadId, draft, file, terminal }),
 });
 
+const ProjectStatusFilter = Schema.Literals(["open", "settled", "attention", "working", "snoozed"]);
 const decodeProjectsSearch = Schema.decodeUnknownSync(
-  Schema.Struct({ view: Schema.optional(Schema.Literal("automations")) }),
+  Schema.Struct({
+    view: Schema.optional(Schema.Literal("automations")),
+    status: Schema.optional(ProjectStatusFilter),
+    parent: Schema.optional(ProjectId),
+    zone: Schema.optional(ZoneId),
+  }),
 );
 const allProjects = createRoute({
   getParentRoute: () => root,
   path: "/projects",
   validateSearch: (search) => decodeProjectsSearch(search),
   component: function ProjectsRoute() {
-    const { view, row } = allProjects.useSearch();
-    return <ProjectsPage view={view} row={row} />;
-  },
-});
-
-const decodeAboutSearch = Schema.decodeUnknownSync(
-  Schema.Struct({ view: Schema.optional(Schema.Literal("settings")) }),
-);
-const about = createRoute({
-  getParentRoute: () => root,
-  path: "/projects/$projectId/about",
-  validateSearch: (search) => decodeAboutSearch(search),
-  component: function AboutRoute() {
-    const { projectId } = decodeParams(useParams({ strict: false }));
-    const { view, row } = about.useSearch();
-    const found = useProjects().find(({ id }) => id === projectId);
-    return found === undefined ? (
-      <MissingPlace projectId={projectId} />
-    ) : (
-      <AboutPage key={found.id} project={found} view={view} row={row} />
-    );
+    const { view, row, status, parent, zone } = allProjects.useSearch();
+    return <ProjectsPage view={view} row={row} status={status} parent={parent} zone={zone} />;
   },
 });
 
@@ -511,9 +534,10 @@ const router = createRouter({
     home,
     threadsPage,
     allProjects,
-    about,
     environments,
+    connections,
     sandboxes,
+    sandboxTerminal,
     pluginPage,
     tabPage,
     dock.addChildren([project, thread]),
@@ -583,11 +607,10 @@ export const openApp = Effect.gen(function* () {
   yield* Effect.forkScoped(byItself(sendTelemetry), AT_ONCE);
   yield* Effect.forkScoped(byItself(followChanges(lookForNewer)), AT_ONCE);
   yield* Effect.forkScoped(byItself(keeping), AT_ONCE);
-  yield* Effect.forkScoped(byItself(forgetFormer), AT_ONCE);
   yield* followPointing(threads);
   const makeReady = yield* makingReady(threads);
   const services = Context.add(TELLER, OpenThreads, threads);
   // Without what this device had it would be drawn with nothing, and ask the server first.
-  yield* openFromLast;
+  yield* Effect.all([openFromLast, retainKeptThreads], { concurrency: "unbounded" });
   return () => <App services={services} makeReady={makeReady} />;
 });

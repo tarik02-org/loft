@@ -39,7 +39,7 @@ beforeAll(async () => {
       ofThread: () => [],
       list: () => [],
       apply: () => {
-        throw new Refused(new Rejected({ reason: "NameTaken", detail: "There is one of that name" }));
+        throw new Refused(new Rejected({ reason: { _tag: "NameTaken" }, detail: "There is one of that name" }));
       },
     });
     server.answerFor("automation", AutomationRpcs, { list: () => [] });

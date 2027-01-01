@@ -8,7 +8,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-import type { MachineCall } from "../environments/MachineStore.ts";
+import type { Creation, MachineCall } from "../environments/MachineStore.ts";
 
 /**
  * What is behind the environments that Loft makes, puts to sleep, archives and deletes. What each is and what it should be are rows of the
@@ -29,6 +29,23 @@ export class Machines extends Context.Service<
       by?: MachineCall,
       newId?: string,
     ) => Effect.Effect<Environment, NotFound | Rejected>;
+    readonly resumeCreation: (by: MachineCall) => Effect.Effect<Creation | undefined>;
+    readonly waitToCreate: (
+      by: MachineCall,
+      input: Machine.NewMachine,
+      leave: (write: Effect.Effect<void>) => Effect.Effect<void>,
+    ) => Effect.Effect<Environment, NotFound | Rejected>;
+    readonly giveTurn: (by: MachineCall) => Effect.Effect<boolean>;
+    readonly endCreation: (by: MachineCall, cancel: boolean) => Effect.Effect<void>;
+    readonly checkOnSettle: (id: EnvironmentId) => Effect.Effect<void>;
+    readonly restOnSettle: (
+      projectIds: ReadonlyArray<ProjectId>,
+      byOutcome?: ReadonlyMap<ProjectId, number>,
+    ) => Effect.Effect<void>;
+    /** Environments a plugin still needs when a project or thread settles. Does not change the idle timeout. */
+    readonly inUseOnSettle: (
+      inUse: Effect.Effect<ReadonlyArray<EnvironmentId>>,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     /**
      * Wakes the machine if it sleeps, and keeps it awake until the scope closes, but not for longer than the settings
      * let one command. Returns once it can be worked with. Nothing for an environment that Loft did not make.
@@ -40,6 +57,8 @@ export class Machines extends Context.Service<
     readonly gives: (environment: Environment) => Effect.Effect<ReadonlyArray<Machine.CredentialWay>>;
     /** Whether files that agents show from there are copied; for any environment. */
     readonly copies: (environment: Environment) => Effect.Effect<CopyRule>;
+    /** A silent background command keeps its machine awake only during agent turns. */
+    readonly watch: (environment: Environment, projectId: ProjectId) => Effect.Effect<void, never, Scope.Scope>;
     /** Somebody works there, though nothing runs that `use` knows of. It wakes nothing. */
     readonly touch: (environment: Environment) => Effect.Effect<void>;
     /** Returns when it is not awake any more; never for an environment that Loft did not make. */

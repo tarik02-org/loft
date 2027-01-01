@@ -10,11 +10,11 @@ import { sinceSummary } from "@loft/domain/sinceSummary";
 import type { Recorded, RecordRoom } from "@loft/plugin/server/Handover";
 import * as Excerpt from "@loft/utils/Excerpt";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
 import { renderMessage } from "../history/render/message.ts";
 import type { RenderOptions } from "../history/render/message.ts";
 import { quoting } from "../history/render/citations.ts";
 import { renderNews } from "../history/render/news.ts";
+import type { ReadingOf } from "../registry/PluginRegistry.ts";
 import { lastState } from "./lastState.ts";
 
 /** In characters, where nobody says how much there is room for. */
@@ -122,6 +122,7 @@ const sectionOf = (
     case "Environment":
     case "Handover":
     case "Failure":
+    case "Instructions":
       return undefined;
   }
 };
@@ -172,13 +173,19 @@ const placed = ({ title, position, text }: Place, longest: number) =>
 const lineOf = ({ title, position, text }: Place) =>
   `- (${position}) ${title}: ${inLine(Excerpt.start(Excerpt.line(text), LONGEST_LINE))}`;
 
+const encoder = new TextEncoder();
+
+/** UTF-8 byte length of a text; harnesses bound prompts in bytes, not UTF-16 code units. */
+export const utf8Bytes = (text: string): number => encoder.encode(text).length;
+
 /** From the end on, as many as there is room for. */
 function lastOf(places: ReadonlyArray<Place>, room: number) {
   const last: Array<string> = [];
   let used = 0;
+  const cap = Math.max(200, Math.floor(room / 2));
   for (const place of places.toReversed()) {
     // One alone may be longer than all there is room for.
-    const text = written({ title: place.title, text: cut(place.text, Math.floor(room / 2)) });
+    const text = written({ title: place.title, text: cut(place.text, cap) });
     if (used + text.length > room && last.length > 0) {
       break;
     }
@@ -217,6 +224,13 @@ function middleOf(places: ReadonlyArray<Place>, room: number) {
   return places.flatMap((place) => texts.get(place) ?? []);
 }
 
+export interface RecordOptions extends Omit<RecordRoom, "withFirst"> {
+  /** Tells the agent where the full handover record was written in workspace. */
+  readonly keptAt?: string;
+}
+
+const totalLength = (parts: ReadonlyArray<string>) => parts.reduce((sum, text) => sum + text.length + 2, 0);
+
 /**
  * A conversation as a text for an agent that knows nothing of it; nothing if nothing is for one. If not all of it fits,
  * what is kept goes by fixed rules, which are in `docs/internals/context.md`.
@@ -224,7 +238,7 @@ function middleOf(places: ReadonlyArray<Place>, room: number) {
 export function recordOf(
   items: ReadonlyArray<Thread.Item>,
   { first, ...reading }: Reading,
-  { characters = USUAL_ROOM, about = ABOUT }: Omit<RecordRoom, "withFirst"> = {},
+  { characters = USUAL_ROOM, about = ABOUT, keptAt }: RecordOptions = {},
 ): Recorded | undefined {
   const { summary, items: since } = sinceSummary(items);
   const places = placesOf(since, reading);
@@ -234,27 +248,32 @@ export function recordOf(
   const [begun] = first === undefined ? [] : placesOf([first], reading);
   const isApart = begun !== undefined && !places.some(({ position }) => position === begun.position);
   const summedUp = summary === undefined ? [] : [written(section("What was before, in short", summary.text))];
+  const intro = keptAt === undefined ? [about, ABOUT_SET_OFF] : [about, keptAt, ABOUT_SET_OFF];
+  const framed = (parts: ReadonlyArray<string>) => tagged("record", ["", [...intro, ...parts, REST].join("\n\n"), ""]);
+  const bodyBudget = Math.max(0, characters - framed([]).length);
   const ask = isApart
-    ? ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, characters * SHARES.first))]
+    ? ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, Math.floor(bodyBudget * SHARES.first)))]
     : [];
   const called = calledIn(first === undefined ? items : [first, ...items]);
   const all = [...ask, ...summedUp, ...places.map(written), ...called];
-  const framed = (parts: ReadonlyArray<string>) =>
-    tagged("record", ["", [about, ABOUT_SET_OFF, ...parts, REST].join("\n\n"), ""]);
-  if (all.reduce((sum, text) => sum + text.length, 0) <= characters) {
+  if (totalLength(all) <= bodyBudget) {
     return { text: framed(all), isWhole: true };
   }
+
+  const usable = Math.max(400, bodyBudget - totalLength(called));
   const beginning =
     begun === undefined
       ? []
-      : ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, characters * SHARES.first))];
-  const before = summary === undefined ? [] : [cut(summedUp.join(""), characters * SHARES.summary)];
-  const state = cut(lastState(since).join("\n\n"), characters * SHARES.state);
-  const room = characters - [...beginning, ...before, ...called, state].reduce((sum, text) => sum + text.length, 0);
+      : ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, Math.floor(usable * SHARES.first)))];
+  const before = summary === undefined ? [] : [cut(summedUp.join(""), Math.floor(usable * SHARES.summary))];
+  const state = cut(lastState(since).join("\n\n"), Math.floor(usable * SHARES.state));
+  const fixed = totalLength([...beginning, ...before, ...(state === "" ? [] : ["# How things stood then", state])]);
+  // Always keep room for the recent tail (`# At last`) even when overhead or fixed sections are large.
+  const room = Math.max(Math.floor(usable * 0.4), usable - fixed);
   const others = places.filter(({ position }) => position !== begun?.position);
-  const { last, used } = lastOf(others, room * SHARES.last);
+  const { last, used } = lastOf(others, Math.floor(room * SHARES.last));
   const inMiddle = others.slice(0, others.length - last.length);
-  const middle = middleOf(inMiddle, room - used);
+  const middle = middleOf(inMiddle, Math.max(0, room - used));
   const missing = inMiddle.length - middle.length;
   return {
     text: framed([
@@ -273,4 +292,83 @@ export function recordOf(
     ]),
     isWhole: false,
   };
+}
+
+/**
+ * Builds a `<record>` that fits strictly within `maxBytes` UTF-8 bytes, keeping the recent tail and closing tag intact
+ * even for multibyte scripts such as Cyrillic or CJK.
+ */
+export function fitRecordInBytes(
+  items: ReadonlyArray<Thread.Item>,
+  reading: Reading,
+  { maxBytes, characters = USUAL_ROOM, ...rest }: RecordOptions & { readonly maxBytes: number },
+): Recorded | undefined {
+  let limit = Math.min(characters, maxBytes);
+  let recorded = recordOf(items, reading, { ...rest, characters: limit });
+  if (recorded === undefined) {
+    return undefined;
+  }
+  for (let attempt = 0; attempt < 6 && utf8Bytes(recorded.text) > maxBytes; attempt += 1) {
+    const bytes = utf8Bytes(recorded.text);
+    const next = Math.max(512, Math.floor(limit * (maxBytes / bytes) * 0.9));
+    if (next >= limit) {
+      break;
+    }
+    limit = next;
+    recorded = recordOf(items, reading, { ...rest, characters: limit }) ?? recorded;
+  }
+  return recorded;
+}
+
+const isQuotedLine = (line: string) => line === ">" || line.startsWith("> ");
+
+/**
+ * Shortens a handover text from the middle at whole-line boundaries within `maxBytes` UTF-8 bytes. Never starts the
+ * retained suffix inside a `> ` quoted block without its preceding heading, preserving quotation boundaries.
+ */
+export function shrinkHandoverInBytes(text: string, maxBytes: number, keptAt: string): string {
+  if (utf8Bytes(text) <= maxBytes) {
+    return text;
+  }
+  const bridge = `[… earlier middle omitted inline. ${keptAt} …]`;
+  const bridgeBytes = utf8Bytes(`\n\n${bridge}\n\n`);
+  const available = Math.max(0, maxBytes - bridgeBytes);
+  const headBudget = Math.floor(available * 0.35);
+  const tailBudget = Math.max(0, available - headBudget);
+  const lines = text.split("\n");
+
+  // Keep whole lines from the end so closing tags and recent sections stay intact.
+  let tailStart = lines.length;
+  let tailUsed = 0;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    const cost = utf8Bytes(line) + (tailStart < lines.length ? 1 : 0);
+    if (tailUsed + cost > tailBudget && tailStart < lines.length) {
+      break;
+    }
+    tailStart = index;
+    tailUsed += cost;
+  }
+  // Never start the retained suffix on an orphaned `> ` quoted line whose heading was omitted.
+  while (tailStart < lines.length && isQuotedLine(lines[tailStart] ?? "")) {
+    tailStart += 1;
+  }
+  const tail = lines.slice(tailStart);
+  const tailBytes = utf8Bytes(tail.join("\n"));
+
+  // Use remaining byte budget for whole lines from the beginning (opening tag, intro, first section).
+  const remainingHead = Math.max(0, available - tailBytes);
+  const head: Array<string> = [];
+  let headUsed = 0;
+  for (let index = 0; index < tailStart; index += 1) {
+    const line = lines[index] ?? "";
+    const cost = utf8Bytes(line) + (head.length > 0 ? 1 : 0);
+    if (headUsed + cost > remainingHead) {
+      break;
+    }
+    head.push(line);
+    headUsed += cost;
+  }
+
+  return [...head, "", bridge, "", ...tail].join("\n");
 }

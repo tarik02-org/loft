@@ -12,7 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { AccountId } from "../src/contract/Forge.ts";
 import { LinkStore } from "../src/server/LinkStore.ts";
-import { LinkStoreLive } from "../src/server/LinkStoreLive.ts";
+import { LinkStoreLive, makeLinkStore } from "../src/server/LinkStoreLive.ts";
 import { CodingTables } from "./codingTables.ts";
 import { LinkGround, linked, linkStoreContract, pullOf } from "./linkStoreContract.ts";
 
@@ -46,6 +46,19 @@ const Links = Layer.merge(LinkStoreLive, Ground).pipe(Layer.provideMerge(CodingT
 linkStoreContract(Links);
 
 layer(Links)("the table of links", (it) => {
+  it.effect("reads the renewed filter and note from a fresh store, and resets to all events", () =>
+    Effect.gen(function* () {
+      const { store, id, thread } = yield* linked();
+      yield* store.watch(id, true, "Fix", ["checks"]);
+      yield* store.watch(id, true, "Continue", ["merged", "closed"]);
+      const fresh = yield* makeLinkStore();
+      const links = fresh.list({ threadId: thread.id });
+      expect(yield* links).toMatchObject([{ isWatched: true, note: "Continue", on: ["merged", "closed"] }]);
+      yield* fresh.watch(id, true, "All");
+      expect(yield* links).toMatchObject([{ note: "All", on: null }]);
+    }),
+  );
+
   it.effect("leaves out a row that cannot be read, until what was seen of it is forgotten", () =>
     Effect.gen(function* () {
       const { store, accountId, thread, ref, id } = yield* linked();
@@ -65,13 +78,32 @@ layer(Links)("the table of links", (it) => {
     }),
   );
 
-  it.effect("has a link once where two add it at the same moment", () =>
+  it.effect("refuses a second spelling even when written directly", () =>
+    Effect.gen(function* () {
+      const { id } = yield* linked();
+      const sql = yield* SqlClient.SqlClient;
+      expect(
+        yield* sql`SELECT conname FROM pg_constraint WHERE conrelid = 'plugin_coding.links'::regclass AND contype = 'u'`,
+      ).toEqual([]);
+      const added = yield* sql`
+        INSERT INTO plugin_coding.links (thread_id, account_id, address, repository, kind, number, by, created_at, stirred_at)
+        SELECT thread_id, account_id, address, upper(repository), kind, number, by, created_at, stirred_at
+        FROM plugin_coding.links WHERE id = ${id} ON CONFLICT DO NOTHING RETURNING id
+      `;
+      expect(added).toEqual([]);
+    }),
+  );
+
+  it.effect("has a link once when accounts add it at the same moment with different spellings", () =>
     Effect.gen(function* () {
       const [store, ground] = [yield* LinkStore, yield* LinkGround];
       const { id } = yield* ground.thread();
       const ref = pullOf(yield* ground.account());
-      yield* Effect.all([store.add(id, ref, "agent"), store.add(id, ref, "branch")], { concurrency: 2 });
-      expect(yield* store.list({ threadId: id })).toHaveLength(1);
+      const other = { ...ref, accountId: yield* ground.account(), repository: "Acme/App" };
+      yield* Effect.all([store.add(id, ref, "agent"), store.add(id, ref, "watch"), store.add(id, other, "branch")], {
+        concurrency: 3,
+      });
+      expect(yield* store.list({ threadId: id })).toMatchObject([{ isOwn: true }]);
     }),
   );
 

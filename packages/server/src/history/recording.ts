@@ -1,4 +1,5 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
+import { providerFailure } from "@loft/engine/Engine";
 import type { EngineEvent } from "@loft/engine/Engine";
 import * as Thread from "@loft/domain/Thread";
 import { writerOf } from "@loft/domain/Speaker";
@@ -9,10 +10,13 @@ import { ItemStore } from "./ItemStore.ts";
 import type { NewItem } from "./store.ts";
 import { SessionStore } from "./SessionStore.ts";
 import { TellingStore } from "./TellingStore.ts";
-import { isFromOutside, isNewWord, isThrottled, staysInPlace } from "./throttled.ts";
+import { aroundMessage, canWake, isFromOutside, isNewWord, isThrottled, staysInPlace } from "./throttled.ts";
 import { ThreadInbox } from "./ThreadInbox.ts";
 import { ThreadStore } from "./ThreadStore.ts";
 import { makeTurnCursors } from "./turnCursor.ts";
+
+const inferredFailure = (reason: string, stopped: boolean, limit: Thread.Limit | undefined) =>
+  providerFailure(reason, undefined, stopped ? "cancelled" : limit === undefined ? undefined : "rate_limit");
 
 /** Writes what engines tell: what becomes of each thing that they say. Within a transaction. */
 export const makeRecording = Effect.fn("makeRecording")(function* () {
@@ -75,15 +79,26 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           const isSilent = Thread.isSilence(message);
           const isAnswer = message._tag === "Report" || (message._tag === "Outcome" && !isSilent);
           const hasBegun = yield* turn.work(next(), isAnswer ? "answer" : isSilent ? "silence" : "other");
+          const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
+          const { before, after } = aroundMessage(besides);
+          for (const note of before) {
+            yield* inbox.place(note.id, write(note.message));
+          }
+          if (before.length > 0) {
+            yield* inbox.place(event.messageId, next());
+          }
           add(message, event.nativeId);
-          if (isFromOutside(message) || (hasBegun && isThrottled(message))) {
+          if (isFromOutside(message) || (hasBegun && isThrottled(message) && canWake(message))) {
             // One that was to go with a turn may come just as that ends. A program that writes into turns that go on has
             // the agent work for it too.
             yield* inbox.setWoke(event.messageId, yield* Clock.currentTimeMillis);
           }
-          const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
-          for (const beside of besides) {
+          for (const beside of after) {
             yield* inbox.place(beside.id, write(beside.message));
+          }
+          if (taken.instructions !== null) {
+            write(taken.instructions);
+            yield* inbox.setInstructions(event.messageId, null);
           }
           const all = [taken, ...besides];
           const said = all.map((one) => ({ ceiling: one.ceiling, isNewWord: isNewWord(one.message) }));
@@ -94,11 +109,18 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
         case "GivenBack":
           yield* inbox.giveBack(threadId, event.messageId);
           break;
-        case "Item":
+        case "Item": {
           yield* turn.work(next(), "other");
-          add(event.content, event.nativeId);
+          const { content, nativeId } = event;
+          if (content._tag === "Assistant" && content.error !== null && content.failureKind === undefined) {
+            const failure = inferredFailure(content.error, content.stopped === true, content.limit);
+            add({ ...content, ...failure }, nativeId);
+          } else {
+            add(content, nativeId);
+          }
           yield* turn.use(event.used);
           break;
+        }
         case "Compacted": {
           // It may be an item of the session, or of one that it took up.
           const keepsFrom =
@@ -116,7 +138,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           forkPoints.set(own, event.at);
           break;
         case "Ended": {
-          const { state, reason, limit, isUnable, used } = event;
+          const { state, reason, limit, isUnable, failureKind, retryAfter, used } = event;
           if (!turn.isRunning()) {
             break;
           }
@@ -125,11 +147,13 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
             write({
               _tag: "Failure",
               text: reason,
+              ...(failureKind === undefined ? inferredFailure(reason, state === "stopped", limit) : { failureKind }),
+              ...(retryAfter === undefined ? {} : { retryAfter }),
               ...(limit === undefined ? {} : { limit }),
               ...(isUnable === undefined ? {} : { isUnable }),
             });
           }
-          turn.end(state);
+          turn.end(state, next() - 1);
           break;
         }
       }

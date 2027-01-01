@@ -2,6 +2,8 @@ import { SquareIcon } from "lucide-react";
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useCountdown } from "@loft/ui/useNow";
+import { OutlineBar } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
 import { FoldChevron } from "@loft/ui/FoldChevron";
 import { ElapsedTime, Shimmer } from "@loft/ui/parts";
@@ -18,7 +20,7 @@ import { useViewHere } from "#/components/view/viewHere.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { RowIcon } from "@loft/ui/RowIcon";
 import { LogRow } from "@loft/ui/LogRow";
-import { useStop } from "@loft/client/queries/threads";
+import { useRetryNow, useStop } from "@loft/client/queries/threads";
 import { useThreadId, useWholeWork } from "@loft/client/thread/longParts";
 
 import type { RowOf, Work } from "@loft/client/timeline/row";
@@ -96,7 +98,7 @@ function LastThought({ thought }: { readonly thought: Work }) {
   const height = useEasedHeight();
   return (
     // As a part of a column it would not get lower than what is in it.
-    <div ref={height} className="min-h-0 w-full min-w-0">
+    <div ref={height} className="col-span-full min-h-0 w-full min-w-0">
       <div>{isSeen && lines.length > 0 && <Thought lines={lines} />}</div>
     </div>
   );
@@ -176,7 +178,7 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
   const line = (
     <button
       type="button"
-      className={cn(LIVE_BUTTON, "min-w-0 flex-col")}
+      className={cn(LIVE_BUTTON, "min-w-0 flex-col", row.retry && "col-span-full row-start-1 grid grid-cols-subgrid")}
       aria-expanded={expanded}
       onClick={() => {
         toggle(groupId);
@@ -186,7 +188,7 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
       <span className="flex min-h-7 max-w-full items-center gap-2">
         {expanded ? <LogRow icon={<RowIcon name="hammer" />} label={count} /> : <Now work={work} />}
         <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-faint-foreground tabular-nums">
-          {!expanded && steps > 1 && count}
+          {!expanded && steps > 1 && <span className={row.retry ? "max-[360px]:sr-only" : undefined}>{count}</span>}
           <FoldChevron isOpen={expanded} className="size-3" />
         </span>
       </span>
@@ -194,9 +196,16 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
   );
   return (
     <Tip fitRow says={preview}>
-      <div className="flex items-end gap-2">
+      <div className={cn("items-end gap-2", row.retry ? "grid grid-cols-[minmax(0,1fr)_auto]" : "flex")}>
         {line}
-        {button}
+        {row.retry === undefined ? (
+          button
+        ) : (
+          <div className="col-start-2 row-start-1 flex items-center gap-2">
+            {button}
+            <Retrying key={row.retry.id} {...row.retry} />
+          </div>
+        )}
       </div>
     </Tip>
   );
@@ -220,13 +229,91 @@ function StopSummingUp() {
   );
 }
 
+const ARRIVES = "transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none";
+
+function Placeholder({ isJustAsked = false }: { readonly isJustAsked?: boolean }) {
+  return (
+    <span role="status" className={cn("flex min-h-7 min-w-0 items-center ps-1", ARRIVES, isJustAsked && "delay-300")}>
+      <span className="sr-only">Thinking</span>
+      <OutlineBar letters={20} className="breathes" />
+    </span>
+  );
+}
+
+type Retry = NonNullable<RowOf<"thinking">["retry"]>;
+
+function Retrying({ id, until, children }: Retry & { readonly children?: ReactNode }) {
+  const retry = useRetryNow(useThreadId());
+  const seconds = useCountdown(until);
+
+  if (seconds <= 0) {
+    return children;
+  }
+
+  return (
+    <span
+      className={cn("flex min-h-7 items-center gap-1 ps-1 whitespace-nowrap text-sm text-muted-foreground", ARRIVES)}
+    >
+      <span className="tabular-nums">
+        <span role="status">Retrying</span>
+        <span role="timer">{` in ${seconds}s`}</span>
+      </span>
+      <span aria-hidden>·</span>
+      <Button
+        size="xs"
+        variant="ghost"
+        className="px-1 sm:text-sm"
+        disabled={retry.isPending}
+        onClick={() => {
+          if (until > Date.now()) {
+            retry.mutate(id, { failed: "Couldn't retry now" });
+          }
+        }}
+      >
+        Retry now
+      </Button>
+    </span>
+  );
+}
+
 export function Thinking({ row }: { readonly row: RowOf<"thinking"> }) {
   const { toggle } = useContext(TimelineContext).open;
-  // Only as it comes: what said so before the message goes on to say it.
-  const [isSoft] = useState(row.isJustAsked === true);
-  const label = <Activity label={row.label} icon={row.icon} shimmer="row" />;
-  const activity = isSoft ? <div className="thinking-comes">{label}</div> : label;
-  const { groupId, since, thought, isToStop = false } = row;
+  const { groupId, since, thought, retry, isToStop = false } = row;
+
+  if (retry !== undefined || row.icon === "brain") {
+    const status =
+      retry === undefined ? (
+        <Placeholder isJustAsked={row.isJustAsked === true} />
+      ) : (
+        <Retrying key={retry.id} {...retry}>
+          <Placeholder />
+        </Retrying>
+      );
+
+    if (groupId === undefined) {
+      return status;
+    }
+
+    return (
+      <>
+        {thought !== undefined && !row.expanded && <LastThought thought={thought} />}
+        <div className="flex min-h-7 items-center gap-2">
+          {status}
+          <button
+            type="button"
+            className={cn(LIVE_BUTTON, "w-fit items-center gap-1 text-xs text-muted-foreground")}
+            aria-expanded={row.expanded}
+            onClick={() => toggle(groupId)}
+          >
+            {Plural.count(row.holds.length, "step")}
+            <FoldChevron isOpen={row.expanded} className="size-3" />
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const activity = <Activity label={row.label} icon={row.icon} shimmer="row" />;
   const time = since !== undefined && (
     <span className="shrink-0 text-xs text-muted-foreground">
       <ElapsedTime since={since} format={Elapsed.bySecond} />

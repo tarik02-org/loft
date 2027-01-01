@@ -19,7 +19,7 @@ import { Instances } from "../equipment/Instances.ts";
 import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { Projects } from "../projects/Projects.ts";
 import type { Whose } from "../projects/Projects.ts";
-import { putWhileOpen } from "./putWhileOpen.ts";
+import { putWhileOpen } from "../registry/ScopedRegistry.ts";
 
 /** What of plugins threads can work with, and what of it they have. */
 export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* () {
@@ -92,8 +92,6 @@ export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* ()
     those(plugin, id, whose, (standing) => standing === "here");
 
   return {
-    /** Whether it says one by one what threads can work with. */
-    hasInstances: (plugin: PluginId) => had.has(plugin),
     /** Whether agents there have tools of the plugin: one without instances has them for all. */
     hasTools: (plugin: PluginId, { id, projectId }: Pick<Thread, "id" | "projectId">) =>
       had.has(plugin) ? Effect.map(here(plugin, projectId, id), (all) => all.length > 0) : Effect.succeed(true),
@@ -101,6 +99,7 @@ export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* ()
       yield* putWhileOpen(had, plugin, own);
       const { rename } = own;
       yield* instances.register({
+        plugin,
         list: Effect.map(listOf(plugin), (all) => all.map(({ instance }) => instance)),
         ...(rename === undefined
           ? {}

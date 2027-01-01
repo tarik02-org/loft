@@ -1,9 +1,11 @@
 import { CallId } from "@loft/domain/CallId";
 import { DeviceId } from "@loft/domain/Notification";
+import { PluginId } from "@loft/domain/Plugin";
 import { RequestId } from "@loft/domain/Request";
 import type { Ask, Request } from "@loft/domain/Request";
 import type { Thread } from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
+import type { NotificationChannel } from "@loft/plugin/server/NotificationChannels";
 import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -57,6 +59,58 @@ it.effect("reach the browsers that listen, and tell nobody on the way what they 
     expect(Number(sent?.headers["ttl"])).toBeLessThanOrEqual(6 * 60 * 60);
     const left = yield* server.devices(undefined).pipe(waitUntil("one browser", (all) => all.length === 1));
     expect(left.map(({ userAgent }) => userAgent)).toEqual(["phone"]);
+  }),
+);
+
+it.effect("mute one thread and its subagent for a minute, but not the thread beside it", () =>
+  Effect.gen(function* () {
+    const { here, told } = yield* desk;
+    const one = yield* here.thread("The cellar");
+    const two = yield* here.thread("The attic");
+    const helper = yield* here.thread("The steps");
+    const settings = { settings: { isQuiet: true }, until: (yield* Clock.currentTimeMillis) + 60_000 };
+    const parent = { threadId: one.id, callId: CallId.make("steps") };
+
+    yield* here.becomes(one, { thread: { ...one, settings } });
+    yield* here.becomes(two, { thread: { ...two, projectId: one.projectId } });
+    yield* here.becomes(helper, { thread: { ...helper, projectId: one.projectId, parent, state: "failed" } });
+    yield* here.arrived(1);
+    expect(yield* told).toEqual([two.id]);
+
+    yield* here.later("1 minute");
+    yield* here.goesOn(one, 3);
+    yield* here.becomes(helper, { requests: [asks(helper, "help")] });
+    expect((yield* here.arrived(3)).map(({ tag }) => tag).toSorted()).toEqual([one.id, two.id, helper.id].toSorted());
+  }),
+);
+
+it.effect("tell what is of no thread on every browser and channel that is on", () =>
+  Effect.gen(function* () {
+    const { here, server } = yield* desk;
+    yield* here.add(server, "gone");
+    here.answers.set("gone", 410);
+    const heard: Array<string> = [];
+    const channel = (name: string): NotificationChannel => ({
+      name,
+      title: name,
+      isReady: Effect.succeed(true),
+      tell: ({ title, url }) => Effect.sync(() => void heard.push(`${name} ${title} ${url}`)),
+      takeBack: () => Effect.void,
+    });
+    const chats = PluginId.make("chats");
+    yield* here.addChannel(chats, channel("on"));
+    yield* here.addChannel(chats, channel("off"));
+    yield* here.turnOnChannel(chats, "on");
+    yield* server.tell({
+      id: "one",
+      tag: "room:1",
+      title: "nimbus",
+      body: "Its disk is almost full",
+      path: "/environments",
+    });
+    const [message] = yield* here.arrived(1);
+    expect(message).toMatchObject({ tag: "room:1", title: "nimbus", path: "/environments", isQuiet: false });
+    expect(heard).toEqual(["on nimbus https://loft.example/environments"]);
   }),
 );
 
@@ -349,7 +403,7 @@ it.effect("go to no address in the network of the server, or that is none of a p
       { p256dh: "short" },
       { auth: "short" },
     ]) {
-      expect(yield* Effect.flip(here.add(server, "other", more))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(here.add(server, "other", more))).toMatchObject({ reason: { _tag: "Invalid" } });
     }
     expect(yield* here.add(server, "other", { endpoint: "https://push.example/1" })).toBe(true);
     expect((yield* server.devices(undefined)).map(({ userAgent }) => userAgent).toSorted()).toEqual(["other", "phone"]);

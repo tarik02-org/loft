@@ -63,7 +63,7 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
     if (reach !== undefined) {
       return reaches(reach, scope)
         ? undefined
-        : yield* new Rejected({ reason: "OutsideZone", detail: "This conversation does not work there" });
+        : yield* new Rejected({ reason: { _tag: "OutsideZone" }, detail: "This conversation does not work there" });
     }
     const isThere =
       scope._tag === "Global" ||
@@ -77,7 +77,10 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
           : (yield* projects.zones).some(({ id }) => id === scope.zoneId));
     return isThere
       ? undefined
-      : yield* new Rejected({ reason: "OutsideZone", detail: "The place it is for is gone, or in another zone now" });
+      : yield* new Rejected({
+          reason: { _tag: "OutsideZone" },
+          detail: "The place it is for is gone, or in another zone now",
+        });
   });
 
   /** Refuses steps to where no memory can be, or where another one has the name. */
@@ -99,7 +102,7 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
     return taken === undefined
       ? undefined
       : yield* new Rejected({
-          reason: "NameTaken",
+          reason: { _tag: "NameTaken" },
           detail: `There is a memory called ${taken.name} there already, with the ID ${taken.id} and version ${taken.version}. Read it, and change that one or choose another name`,
         });
   });
@@ -113,7 +116,7 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
   ) {
     const problem = problemOfBatch(input);
     if (problem !== undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: problem });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
     }
     const known = statesIn(yield* read({ ids: input.changes.flatMap(idsIn), reach }));
     const steps = yield* plan(
@@ -196,7 +199,7 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
         const undoes = yield* store.lockBatch(id);
         const { message, steps, isUndone } = yield* batch(id);
         if (isUndone) {
-          return yield* new Rejected({ reason: "Answered", detail: "This was undone already" });
+          return yield* new Rejected({ reason: { _tag: "Answered" }, detail: "This was undone already" });
         }
         const now = statesIn(yield* store.locked({ ids: steps.map(({ memoryId }) => memoryId) }));
         const undone = yield* Effect.forEach(steps, ({ memoryId, ...recorded }) => {
@@ -210,7 +213,7 @@ export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
             ? Effect.succeed(stepsBetween(memoryId, current, next))
             : Effect.fail(
                 new Rejected({
-                  reason: "Invalid",
+                  reason: { _tag: "Invalid" },
                   detail: `${after?.name ?? before?.name} was changed again since, so this cannot be undone any more. Undo the later changes first, or change it by hand`,
                 }),
               );

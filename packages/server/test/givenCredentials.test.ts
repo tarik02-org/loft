@@ -13,12 +13,14 @@ import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
 import { GivenCredentials } from "../src/credentials/GivenCredentials.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { environment, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf, texts } from "./support/plain.ts";
 import { tablesWith } from "./support/tablesWith.ts";
 import { ofCredential, zoneSays } from "./support/policies.ts";
+import { itemsOf, lastPosition } from "./support/threads.ts";
 
 const VALUE = "given-9f/Zx+81kQwErTy";
 
@@ -38,7 +40,7 @@ const refOf = ({ name }: { readonly name: string }) => CredentialRef.make(`loft/
 /** Sends a message with credentials, and answers with what the agent did then. */
 const sayWith = Effect.fnUntraced(function* (id: ThreadId, text: string, credentials: ReadonlyArray<SentCredential>) {
   const threads = yield* Threads;
-  const position = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const position = yield* lastPosition(id);
   yield* threads.enqueue(id, { source: "user", text, credentials });
   yield* (yield* AgentRunner).wake(id);
   return yield* settled(id, position);
@@ -83,7 +85,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("starts a thread with one, which a fork of it does not have", () =>
     Effect.gen(function* () {
       const one = entered(null);
-      const { id } = yield* (yield* Threads).start({
+      const { id } = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,
@@ -106,9 +108,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const one = entered(null);
       const threads = yield* Threads;
       const refused = yield* Effect.flip(threads.enqueue(id, { source: "user", text: "here", credentials: [one] }));
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
       expect((yield* (yield* Credentials).list).map(({ ref }) => ref)).not.toContain(refOf(one));
-      expect(yield* threads.pending(id)).toEqual([]);
+      expect(yield* pending(yield* ThreadInbox, id)).toEqual([]);
     }),
   );
   it.effect("does not name one that is gone to the agent when its message is written anew", () =>
@@ -123,7 +125,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const refused = yield* Effect.flip(
         threads.edit(id, { position, message: { ...message, credentials: [{ _tag: "Stored", ref: refOf(one) }] } }),
       );
-      const seen = { refused, after: texts(yield* threads.itemsAfter(id, 0)) };
+      const seen = { refused, after: texts(yield* itemsOf(id)) };
       expect(seen.refused).toMatchObject({ _tag: "NotFound" });
       // The message that was to be replaced is still there.
       expect(seen.after).toContain("use it");

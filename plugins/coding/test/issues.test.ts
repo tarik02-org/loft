@@ -80,16 +80,27 @@ it.effect("finds the issues that a pull request names in its title, as a person 
   }),
 );
 
-it.effect("does not bring back an issue that was taken away", () =>
+it.effect("unlinks a watched issue until the thread deliberately watches it again", () =>
   Effect.gen(function* () {
     issues.set(12, anIssue(12));
     const coding = yield* makeCoding();
     const { thread } = yield* coding.working("ABC-12", trackerHost);
     yield* linked(coding, thread);
     const [link] = yield* coding.links.ofThread(thread.id);
-    yield* coding.links.remove((yield* Effect.fromNullishOr(link)).id);
+    const { id } = yield* Effect.fromNullishOr(link);
+    const issue = "ABC-12";
+    yield* coding.use(thread, "issues__watch", { issue, note: "Continue", on: ["closed"] });
+    const list = Effect.map(textOf(coding, thread, "issues__list_links"), (text) => JSON.parse(text));
+    expect(yield* list).toMatchObject({
+      links: [{ id, name: issue, isWatched: true, note: "Continue", on: ["closed"] }],
+    });
+    yield* coding.use(thread, "issues__unlink", { id });
     yield* coding.settle(thread);
     expect(yield* linkedLater(coding, thread)).toEqual([]);
+    expect(yield* list).toEqual({ links: [] });
+
+    yield* coding.use(thread, "issues__watch", { issue, note: "Again" });
+    expect(yield* list).toMatchObject({ links: [{ name: issue, isWatched: true, note: "Again", on: "all" }] });
   }),
 );
 
@@ -200,6 +211,22 @@ it.effect("wakes a thread by what others do to an issue, but not by what it did 
           },
         },
       },
+    ]);
+  }),
+);
+
+it.effect("can wait for an issue to close without waking on its comments", () =>
+  Effect.gen(function* () {
+    issues.set(12, anIssue(12));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working(undefined, trackerHost);
+    yield* coding.use(thread, "issues__watch", { issue: "ABC-12", note: "Continue", on: ["closed"] });
+    const now = anIssue(12, { entries: [{ _tag: "Said", comment: comment("c", "Soon") }] });
+    issues.set(12, now);
+    expect(yield* coding.itemsOf(thread).pipe(passing("3 minutes"))).toEqual([]);
+    issues.set(12, { ...now, state: "closed" });
+    expect(yield* coding.itemsOf(thread).pipe(passing("3 minutes"))).toMatchObject([
+      { wakes: true, item: { data: { note: "Continue", news: { happened: ["closed"] } } } },
     ]);
   }),
 );

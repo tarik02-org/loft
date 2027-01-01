@@ -5,19 +5,24 @@ import * as Effect from "effect/Effect";
 import { Caller } from "../auth/Auth.ts";
 import { SignedIn } from "../http/SignedIn.ts";
 import { Notifications } from "./Notifications.ts";
+import { RoomTold } from "./RoomTold.ts";
 
 const sessionHere = Effect.map(Caller, ({ identity }) => (identity?._tag === "Session" ? identity.id : undefined));
 
 export const notificationRpcs = NotificationRpcs.middleware(SignedIn).toLayer(
   Effect.gen(function* () {
     const notifications = yield* Notifications;
+    const roomTold = yield* RoomTold;
     return NotificationRpcs.of({
       "notifications.key": () => notifications.key,
       "notifications.devices": () => Effect.flatMap(sessionHere, notifications.devices),
       "notifications.add": Effect.fnUntraced(function* (device) {
         const sessionId = yield* sessionHere;
         if (sessionId === undefined) {
-          return yield* new Rejected({ reason: "Invalid", detail: "Only a signed-in browser can get notifications" });
+          return yield* new Rejected({
+            reason: { _tag: "Invalid" },
+            detail: "Only a signed-in browser can get notifications",
+          });
         }
         return yield* notifications.add({ ...device, sessionId });
       }),
@@ -28,7 +33,11 @@ export const notificationRpcs = NotificationRpcs.middleware(SignedIn).toLayer(
       "notifications.tryChannel": ({ id }) => notifications.tryChannel(id),
       "notifications.seen": ({ threadIds }) => notifications.seen(threadIds),
       "notifications.inSight": ({ threadIds }) => notifications.inSight(threadIds),
-      "notifications.told": () => notifications.told,
+      "notifications.told": () =>
+        Effect.map(Effect.all([roomTold.told, notifications.told]), ([ofServers, ofThreads]) => [
+          ...ofServers,
+          ...ofThreads,
+        ]),
     });
   }),
 );

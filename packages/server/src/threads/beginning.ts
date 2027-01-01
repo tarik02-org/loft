@@ -19,8 +19,8 @@ import { makeModelChoice } from "./modelChoice.ts";
 import { saidIn } from "./newMessage.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
-import type { NewMessage, StartProject, Threads } from "./Threads.ts";
 import { makeQueueing } from "./queueing.ts";
+import type { LimitedResult, LimitedStart, NewMessage, Prepare, Start, Started, Threads } from "./Threads.ts";
 import { titleOf } from "./threadTitles.ts";
 
 /** How threads begin: each with its first message, for a person, an automation, a program outside or another agent. */
@@ -32,7 +32,7 @@ export const makeBeginning = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const instances = yield* Instances;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get } = yield* makeOneThread;
+  const { get, meta } = yield* makeOneThread;
   const { checkModel, choiceBy, choiceForChild } = yield* makeModelChoice;
   const { claim, postWith, post, isForOutside } = yield* makePosting;
   const { queueIfFull } = yield* makeQueueing;
@@ -42,7 +42,7 @@ export const makeBeginning = Effect.gen(function* () {
     const known = yield* instancesOf(instances, [...isHere.keys()]);
     return yield* projects.create({
       ...place,
-      instances: known.map(({ ref, zones }) => ({ ref, zones, isHere: isHere.get(ref) === true })),
+      instances: known.map((instance) => Object.assign({}, instance, { isHere: isHere.get(instance.ref) === true })),
     });
   });
 
@@ -52,6 +52,7 @@ export const makeBeginning = Effect.gen(function* () {
       model: chosen,
       engine,
       effort,
+      speed,
       context,
       cache,
       level,
@@ -60,26 +61,34 @@ export const makeBeginning = Effect.gen(function* () {
     message: NewMessage,
     titled: (files: ReadonlyArray<Attachment.Attachment>) => string,
     /** The agent that starts it, and what that is to access. */
-    started?: { readonly by: StartProject["by"]; readonly as: Starting },
-    prepare: StartProject["prepare"] = () => Effect.void,
+    started?: { readonly by: NonNullable<Thread.Thread["startedBy"]>; readonly as: Starting },
+    prepare?: Prepare,
   ) {
     return yield* transaction(
       Effect.gen(function* () {
         const project = "projectId" in place ? yield* projects.get(place.projectId) : yield* beginWith(place);
         const { settings } = yield* projects.equipped(project.id);
-        const choice = yield* profiles.choose(chosen, { settings, engine, effort, context, cache });
+        const choice = yield* profiles.choose(chosen, {
+          starting: true,
+          settings,
+          engine,
+          effort,
+          speed,
+          context,
+          cache,
+        });
         yield* checkModel(settings, choice, choice.setup?.profile, yield* isForOutside(message));
         const files = yield* claim(message, project.id);
         const id = yield* ask(
           store.add({ ...choice, projectId: project.id, title: titled(files), startedBy: started?.by ?? null, newId }),
         );
-        if (level !== undefined) {
+        if (level !== undefined && !settings.level?.source.enforced) {
           // What an agent or a program begins has it from them.
           yield* ask(store.setLevel(id, level, message.source === "user" && message.through === undefined));
         }
         yield* projects.followTitle(project.id);
         yield* history.begin(id);
-        yield* prepare(project.id);
+        yield* prepare?.(project.id) ?? Effect.void;
         yield* postWith({ id, projectId: project.id }, { ...message, begins: true }, files);
         if (started !== undefined) {
           yield* queueIfFull(id, started.by.threadId, started.as);
@@ -93,67 +102,61 @@ export const makeBeginning = Effect.gen(function* () {
     );
   });
 
-  return {
-    start: Effect.fn("Threads.start")(({ message, title, ...thread }, prepare) =>
-      begin(
-        thread,
-        { source: "user", ...message },
+  const startFrom = Effect.fn("Threads.start")(function* (...[origin, input]: Start | LimitedStart) {
+    if (origin === "user") {
+      const { message, title, prepare } = input;
+      return yield* begin(
+        input,
+        { source: origin, ...message },
         (files) => title ?? titleOf({ ...message, text: saidIn(message) }, files),
         undefined,
         prepare,
-      ),
-    ),
-    startAutomatic: Effect.fn("Threads.startAutomatic")(({ message, isQuiet, ...thread }, title) =>
-      begin(thread, { source: "automation", ...message, isQuiet }, () => title),
-    ),
-    startFromOutside: Effect.fn("Threads.startFromOutside")(function* ({ message, title, most, ...thread }) {
-      const { place } = thread;
+      );
+    }
+    if (origin === "automation") {
+      return yield* begin(input, { source: origin, ...input.message, isQuiet: input.isQuiet }, () => input.title);
+    }
+    if (origin === "outside" || origin === "report") {
+      const { place, most, title } = input;
       const within = "projectId" in place ? place.projectId : place.parentId;
       if ((yield* ask(inbox.countBegunOutside(within))) >= most) {
-        return "tooOften";
+        return "tooOften" as const;
       }
-      const called = title ?? titleOf(message, []);
-      return yield* begin(thread, { source: "outside", ...message }, () => called);
-    }),
-    startReport: Effect.fn("Threads.startReport")(function* ({ projectId, title, message, most, ...thread }) {
-      if ((yield* ask(inbox.countBegunOutside(projectId))) >= most) {
-        return "tooOften";
+      if (origin === "report") {
+        return yield* begin(input, { source: origin, ...input.message }, () => input.title);
       }
-      return yield* begin({ ...thread, place: { projectId } }, { source: "report", ...message }, () => title);
-    }),
-    startProject: Effect.fn("Threads.startProject")(function* ({
-      by,
-      name,
-      task,
-      handed,
-      work,
-      environmentIds,
-      script,
-      prepare,
-    }) {
-      const from = yield* get(by.threadId);
-      const { settings } = yield* projects.equipped(from.projectId);
-      const place = { parentId: from.projectId, environmentIds, name };
-      return yield* begin(
-        { place, ...(yield* choiceBy(from, settings, work)) },
-        { source: "agent", text: task, handed, sender: by, script },
-        () => name,
-        { by, as: "project.start" },
-        prepare,
-      );
-    }),
-    startBeside: Effect.fn("Threads.startBeside")(function* ({ by, projectId, title, task, handed, work, script }) {
-      const { threadId, callId, isAwaited } = by;
-      const from = yield* get(threadId);
-      const { settings } = yield* projects.equipped(projectId);
-      return yield* begin(
-        { place: { projectId }, ...(yield* choiceBy(from, settings, work)) },
-        { source: "agent", text: task, handed, by: { threadId, title: from.title, isAwaited }, sender: by, script },
-        () => title,
-        // Who asked is told by the message, as with any other that it writes.
-        { by: { threadId, callId, isAwaited: false }, as: "thread.start" },
-      );
-    }),
+      const called = title ?? titleOf(input.message, []);
+      return yield* begin(input, { source: origin, ...input.message }, () => called);
+    }
+
+    const { by, title, task, handed, work, script } = input;
+    const { threadId, callId, isAwaited } = by;
+    const from = yield* meta(threadId);
+    const projectId = origin === "project" ? from.projectId : input.projectId;
+    const { settings } = yield* projects.equipped(projectId);
+    const choice = yield* choiceBy(from, settings, work);
+    const message = { source: "agent", text: task, handed, sender: by, script } as const;
+    if (origin === "project") {
+      const place = { parentId: projectId, environmentIds: input.environmentIds, name: title };
+      return yield* begin({ place, ...choice }, message, () => title, { by, as: "project.start" }, input.prepare);
+    }
+    // Who asked is told by the message, as with any other that it writes.
+    return yield* begin(
+      { place: { projectId }, ...choice },
+      { ...message, by: { threadId, title: from.title, isAwaited } },
+      () => title,
+      { by: { threadId, callId, isAwaited: false }, as: "thread.start" },
+    );
+  });
+
+  function start(...args: Start): Started;
+  function start(...args: LimitedStart): LimitedResult;
+  function start(...args: Start | LimitedStart): LimitedResult {
+    return startFrom(...args);
+  }
+
+  return {
+    start,
     createChild: Effect.fn("Threads.createChild")(function* ({
       parentId,
       callId,
@@ -164,14 +167,14 @@ export const makeBeginning = Effect.gen(function* () {
       knowsConversation = false,
       script,
     }) {
-      const parent = yield* get(parentId);
+      const parent = yield* meta(parentId);
       const { settings } = yield* projects.equipped(parent.projectId);
-      const chosen = yield* choiceForChild(parent, settings, work);
+      const chosen = yield* choiceForChild(parent, settings, work, true);
       yield* transaction(
         Effect.gen(function* () {
           const id = yield* store.addChild({ parentId, callId, title: storable(title), choice: chosen });
           if (id !== undefined) {
-            if (work?.level !== undefined) {
+            if (work?.level !== undefined && !settings.level?.source.enforced) {
               yield* store.setLevel(id, work.level);
             }
             const calledAt = knowsConversation ? yield* history.callAt(parentId, callId) : undefined;
@@ -187,8 +190,5 @@ export const makeBeginning = Effect.gen(function* () {
       );
       return yield* Effect.flatMap(ask(store.childOf(parentId, callId)), mustBeThere("subagent"));
     }),
-  } satisfies Pick<
-    Threads["Service"],
-    "start" | "startAutomatic" | "startFromOutside" | "startReport" | "startProject" | "startBeside" | "createChild"
-  >;
+  } satisfies Pick<Threads["Service"], "start" | "createChild">;
 });

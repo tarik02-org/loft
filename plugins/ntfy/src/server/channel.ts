@@ -52,7 +52,8 @@ export const makeChannel = Effect.gen(function* () {
     const token =
       topic.credential === null
         ? undefined
-        : (yield* Effect.mapError(keychain.read(topic.credential), ({ detail }) => away(detail))).token;
+        : (yield* Effect.catchTag(keychain.read(topic.credential), "CredentialMissing", ({ detail }) => away(detail)))
+            .token;
     return { ...parts, token };
   });
   const send = Effect.fnUntraced(function* (

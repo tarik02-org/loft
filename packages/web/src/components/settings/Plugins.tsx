@@ -1,4 +1,8 @@
-import type { PluginInfo } from "@loft/domain/Plugin";
+import type * as Settings from "@loft/domain/Settings";
+import { withSaid } from "@loft/domain/SettingsChange";
+import { Problem } from "@loft/ui/notes";
+import { OpenSource } from "@loft/ui/settingsLayout";
+import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { pluginPageId } from "@loft/domain/SettingsPlace";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Things } from "@loft/ui/Things";
@@ -7,12 +11,24 @@ import { PuzzleIcon } from "lucide-react";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { usePlaceSettings, OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
+import { Switches } from "#/components/settings/SettingsFields.tsx";
 import { AddPluginDialog } from "#/components/settings/AddPluginDialog.tsx";
 import { isLasting, removal, removeLabel, usePluginRow } from "#/components/settings/plugins/pluginRow.tsx";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { distrustPublisher } from "@loft/client/plugins/plugins";
 
 const PARTS = settingsParts({
+  installed: {
+    title: "Plugins",
+    description: "Turning a plugin off here stops it in all zones and projects.",
+  },
+  plugins: {
+    title: "For agents",
+    description: "Tools and instructions agents can use here. This doesn't turn the plugin itself on or off.",
+    words: "extensions context",
+  },
   publishers: {
     title: "Publishers",
     description: "You trust plugins signed with their keys.",
@@ -55,16 +71,14 @@ function Publishers({ infos }: { readonly infos: ReadonlyArray<PluginInfo> }) {
 }
 
 /** Which plugins there are. Each leads to its page. */
-function Plugins() {
+function Installed() {
   const { infos = [] } = usePlugins();
   const { error, state, control, entries, more, dialogs } = usePluginRow();
   const openSettings = useOpenSettings();
   return (
     <>
       <Things
-        id={null}
-        title="Plugins"
-        description="Parts of Loft you can turn off."
+        {...PARTS.installed}
         learnMore="Turning a plugin off hides its tools and tabs. Its data stays until you delete it."
         empty="No plugins."
         things={infos}
@@ -90,13 +104,66 @@ function Plugins() {
   );
 }
 
+/** What links to the switch of a plugin have. */
+const pluginKey = (id: PluginId) => `plugin ${id}`;
+/** The plugins that a place has a switch for. */
+const switchedPlugins = (
+  infos: ReadonlyArray<PluginInfo>,
+  { plugins = {} }: Settings.Settings,
+  inherited: Pick<Settings.Resolved, "plugins">,
+): ReadonlyArray<PluginInfo> =>
+  infos.filter(
+    // Also one that does not run, as long as somebody says something of it.
+    ({ id, isByPlace }) => isByPlace || plugins[id] !== undefined || inherited.plugins.has(id),
+  );
+
+function Plugins() {
+  const { infos = [] } = usePlugins();
+  const { settings, local, inherited, change, problem, kind } = usePlaceSettings();
+  const openSource = useOpenSource("plugins");
+  const things = switchedPlugins(infos, settings, inherited).map(({ id, name, description }) => ({
+    name: id,
+    title: `${name} for agents`,
+    description,
+    row: pluginKey(id),
+  }));
+
+  return (
+    <>
+      <Problem error={problem} />
+      <OpenSource value={openSource}>
+        <Switches
+          part={PARTS.plugins}
+          things={things}
+          own={local.plugins ?? {}}
+          inherited={inherited.plugins}
+          usual
+          onChange={(plugins) => change(withSaid(settings, { plugins }))}
+        />
+      </OpenSource>
+      {(kind === "zone" || kind === "global") && (
+        <>
+          <OnlyEverywhere>
+            <Installed />
+          </OnlyEverywhere>
+          <SameInAllZones what="Installed plugins" />
+        </>
+      )}
+    </>
+  );
+}
+
 export const pluginsPage: OwnPage = {
   name: "plugins",
+  isByPlace: true,
   title: "Plugins",
   icon: PuzzleIcon,
   words: "extensions add-ons turn on off update github",
-  parts: [PARTS.publishers],
+  parts: Object.values(PARTS),
   Things: thingsOf(usePlugins, ({ infos = [] }) => [
+    ...infos
+      .filter(({ isByPlace }) => isByPlace)
+      .map(({ id, name }) => ({ key: pluginKey(id), title: `${name} for agents`, detail: PARTS.plugins.title })),
     ...infos.map(({ id, name, description }) => ({ key: id, title: name, words: description })),
     ...publishersOf(infos).map(({ fingerprint, name, plugins }) => ({
       key: fingerprint,

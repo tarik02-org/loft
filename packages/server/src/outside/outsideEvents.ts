@@ -1,4 +1,6 @@
-import { ask } from "@loft/database/Store";
+import { inserted } from "@loft/database/statements";
+import { ask, rows, uuid, uuids } from "@loft/database/Store";
+import { now } from "@loft/database/time";
 import type { News } from "@loft/domain/Change";
 import { mentionHref } from "@loft/domain/Mention";
 import type { Project, ProjectId } from "@loft/domain/Project";
@@ -11,18 +13,100 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { Requests } from "../access/Requests.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { Changes } from "../changes/Changes.ts";
 import { ASKS, decodeAbout, ENDED, FAILED, linkedIn, OWN, wordsForOutside } from "../events/ownEvents.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { lastWordOf } from "../threads/lastWord.ts";
 import { History } from "../history/History.ts";
-import { Threads } from "../threads/Threads.ts";
-import { EndedTurnStore } from "./EndedTurnStore.ts";
-import type { Place } from "./EndedTurnStore.ts";
 import { Outside } from "./Outside.ts";
+
+/** Where somebody has got to: the time and the key of the last thing that they were told, or looked at. */
+export interface Place {
+  /** In microseconds, as a text: they do not fit into a number that JavaScript has. */
+  readonly at: string;
+  readonly key: string;
+}
+
+export const EndedTurn = Schema.Struct({
+  at: Schema.String,
+  key: Schema.String,
+  threadId: Thread.ThreadId,
+  branchId: Thread.BranchId,
+  /** Its first item. */
+  first: Schema.Int,
+  /** Where the next turn begins. */
+  next: Schema.NullOr(Schema.Int),
+  hasFailed: Schema.Boolean,
+});
+export type EndedTurn = typeof EndedTurn.Type;
+
+export interface TurnsOf {
+  /** All threads of these, but not subagents. */
+  readonly projectIds: ReadonlyArray<ProjectId>;
+  /** Only this one of them, which may be a subagent. */
+  readonly threadId?: Thread.ThreadId | undefined;
+  readonly onlyFailed: boolean;
+}
+
+const asEnded = rows(EndedTurn);
+const asNow = rows(Schema.Struct({ at: Schema.String }));
+
+/** The turns that threads have come to the end of, in the order of that, for whoever goes on from a place among them. */
+export const makeEndedTurnQueries = Effect.fn("makeEndedTurnQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const micros = (column: string) => sql`floor(extract(epoch FROM ${sql(column)}) * 1000000)::bigint`;
+
+  return {
+    /** The time by which their ends are told. */
+    now: Effect.flatMap(now, (time) =>
+      sql`SELECT ${micros("now")}::text AS at FROM (SELECT ${time} AS now) n`.pipe(
+        asNow,
+        inserted,
+        Effect.map(({ at }) => at),
+      ),
+    ),
+    /**
+     * Those after a place, in whichever version of a thread. What has ended within the last `lag` milliseconds is left for
+     * later: another one may still come before it.
+     */
+    after: ({ projectIds, threadId, onlyFailed }: TurnsOf, { at, key }: Place, most: number, lag: number) =>
+      Effect.flatMap(now, (time) =>
+        asEnded(sql`
+          WITH page AS (
+            SELECT e.at, e.key, e.thread_id, e.branch_id, e.first_position, e.has_failed FROM (
+              SELECT ${micros("u.ended_at")} AS at, u.branch_id || '/' || u.ordinal AS key, b.thread_id, u.branch_id,
+                u.first_position, u.state = 'failed' AS has_failed
+              FROM turns u JOIN branches b ON b.id = u.branch_id JOIN threads t ON t.id = b.thread_id
+              WHERE t.project_id = ANY(${uuids(projectIds)}::text[]::uuid[])
+                AND ${threadId === undefined ? sql`t.parent_id IS NULL` : sql`t.id = ${uuid(threadId)}`}
+                AND u.ended_at IS NOT NULL
+                AND u.ended_at >= to_timestamp(${at}::bigint / 1000000)
+                AND u.ended_at < ${time} - make_interval(secs => ${lag / 1000}::float8)
+                AND ${onlyFailed ? sql`u.state = 'failed'` : sql`true`}
+            ) e
+            WHERE (e.at, e.key) > (${at}::bigint, ${key}::text)
+            ORDER BY e.at, e.key LIMIT ${most}
+          )
+          SELECT p.at::text, p.key, p.thread_id::text AS "threadId", p.branch_id::text AS "branchId",
+            p.first_position::float8 AS first,
+            (
+              SELECT min(n.first_position) FROM turns n
+              WHERE n.branch_id = p.branch_id AND n.first_position > p.first_position
+            )::float8 AS next,
+            p.has_failed AS "hasFailed"
+          FROM page p
+          ORDER BY p.at, p.key
+        `),
+      ),
+  };
+});
+export type EndedTurnQueries = Effect.Success<ReturnType<typeof makeEndedTurnQueries>>;
 
 /** What is written gets its time as its transaction begins, so one may come after another with a later time. */
 const LAG = Duration.seconds(1);
@@ -72,13 +156,12 @@ interface Happened extends Place {
  * The events that Loft has for its own threads, for programs outside. They are read from what is kept anyway, after a
  * place in it, so nobody misses one who comes back later, also after a restart.
  */
-export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
+export const makeOutsideEventsWith = Effect.fn("makeOutsideEvents")(function* (turns: EndedTurnQueries) {
   const { topics } = yield* Changes;
   const history = yield* History;
   const outside = yield* Outside;
   const requests = yield* Requests;
-  const turns = yield* EndedTurnStore;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   const lag = Duration.toMillis(LAG);
 
@@ -113,7 +196,7 @@ export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
     );
     // What a subagent does is for its own agent, but what it asks waits for the person like all else.
     const heard = new Set(
-      (yield* threads.some([...new Set(open.map(({ threadId }) => threadId))]))
+      (yield* ask(threadStore.some([...new Set(open.map(({ threadId }) => threadId))])))
         .filter(({ id, projectId }) => projectIds.includes(projectId) && (only === undefined || id === only))
         .map(({ id }) => id),
     );
@@ -131,7 +214,7 @@ export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
 
   /** What a subscription is about, if it is there and in reach; or else what is wrong. */
   const subject = Effect.fnUntraced(function* (who: Outsider, input: JsonObject): Effect.fn.Return<Heard, string> {
-    const about = yield* decodeAbout(input).pipe(Effect.mapError(({ message }) => message));
+    const about = yield* decodeAbout(input).pipe(Effect.catchTag("SchemaError", ({ message }) => Effect.fail(message)));
     const projects = yield* outside.projects(who);
     const projectIds = projects.map(({ id }) => id);
     if (about.thread !== undefined) {
@@ -233,4 +316,8 @@ export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
           },
         ];
   });
+});
+
+export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
+  return yield* makeOutsideEventsWith(yield* makeEndedTurnQueries());
 });

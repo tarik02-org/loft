@@ -22,6 +22,7 @@ import { atRest, patientStop } from "./patientStop.ts";
 import { ServicesLive } from "./runtime.ts";
 import { SecretsLive } from "./secrets/SecretsLive.ts";
 import { DataDirectoryLive } from "./site/DataDirectoryLive.ts";
+import { isOnOwnComputer } from "./site/ownComputer.ts";
 import { serverPort, SiteLive } from "./site/SiteLive.ts";
 import { TelemetryLive } from "./telemetry/TelemetryLive.ts";
 
@@ -37,7 +38,8 @@ const server = Layer.unwrap(
     ) {
       return yield* Effect.die("Bun port sharing requires Linux and PostgreSQL");
     }
-    return served().pipe(Layer.provideMerge(BunSharedPort.layer(hostname, port, reuse)));
+    const isHere = yield* isOnOwnComputer;
+    return served().pipe(Layer.provideMerge(BunSharedPort.layer(hostname, port, { reusePort: reuse, isHere })));
   }),
 ).pipe(
   Layer.provideMerge(ServicesLive()),
@@ -55,12 +57,16 @@ Effect.gen(function* () {
   if (reuse) {
     yield* Console.log(`LOFT_BUN_READY=${process.pid}`);
   }
+  const exit = Effect.andThen(
+    Effect.logWarning("Loft did not finish closing in time and exits now"),
+    Effect.sync(() => process.exit(0)),
+  );
   const shutdown = reuse
     ? Effect.andThen(
         Effect.flatMap(BunSharedPort.Front, (front) => front.drain),
-        atRest,
+        atRest(exit),
       )
-    : patientStop;
+    : patientStop(exit);
   return yield* Effect.onInterrupt(Effect.never, () =>
     Effect.flatMap(Effect.forkDetach(shutdown), Fiber.join).pipe(Effect.provideContext(services), Effect.orDie),
   );

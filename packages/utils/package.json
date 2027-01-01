@@ -7,9 +7,12 @@
   "sideEffects": false,
   "exports": {
     "./answering": "./src/answering.ts",
+    "./unsaved": "./src/unsaved.ts",
     "./byItself": "./src/byItself.ts",
     "./ending": "./src/ending.ts",
     "./ByteSource": "./src/ByteSource.ts",
+    "./ChildProcessUtils": "./src/ChildProcessUtils.ts",
+    "./Compat": "./src/Compat.ts",
     "./Elapsed": "./src/Elapsed.ts",
     "./ErrorText": "./src/ErrorText.ts",
     "./Excerpt": "./src/Excerpt.ts",
@@ -48,8 +51,8 @@
   },
   "dependencies": {
     "@sindresorhus/slugify": "catalog:",
-    "effect": "catalog:",
-    "strip-ansi": "catalog:"
+    "ansi-regex": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

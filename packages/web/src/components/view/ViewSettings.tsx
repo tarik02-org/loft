@@ -1,3 +1,5 @@
+import type { Source } from "@loft/domain/Settings";
+import { Override } from "@loft/ui/settingsLayout";
 import { viewOf } from "@loft/domain/ThreadView";
 import type { SaidView } from "@loft/domain/ThreadView";
 import { useIsSearched } from "@loft/ui/settingsSearch";
@@ -12,6 +14,7 @@ import type { PictureHandle } from "#/components/view/ThreadPicture.tsx";
 import { ViewFields } from "#/components/view/ViewFields.tsx";
 
 interface ViewSettingsProps {
+  readonly from?: Source | undefined;
   readonly says: SaidView;
   readonly onSay: (says: SaidView) => void;
   readonly scene: Scene;
@@ -21,7 +24,7 @@ interface ViewSettingsProps {
 }
 
 /** What of an agent's work threads show, beside a picture of one that goes along. */
-export function ViewSettings({ says, onSay, scene, onScene, children }: ViewSettingsProps) {
+export function ViewSettings({ from, says, onSay, scene, onScene, children }: ViewSettingsProps) {
   const { answers, questions, answeredQuestions } = useChosen();
   const isSearched = useIsSearched();
   const picture = useRef<PictureHandle>(null);
@@ -41,18 +44,20 @@ export function ViewSettings({ says, onSay, scene, onScene, children }: ViewSett
           </div>
         )}
         <div className="p-1 select-none">
-          <ViewFields
-            says={says}
-            onSay={(next) => {
-              if (scene.moment !== "done") {
-                onScene(sceneOf("done"));
-              }
-              onSay(next);
-            }}
-            onPoint={(key) => {
-              picture.current?.point(key);
-            }}
-          />
+          <Override from={from}>
+            <ViewFields
+              says={says}
+              onSay={(next) => {
+                if (scene.moment !== "done") {
+                  onScene(sceneOf("done"));
+                }
+                onSay(next);
+              }}
+              onPoint={(key) => {
+                picture.current?.point(key);
+              }}
+            />
+          </Override>
           {children}
         </div>
       </div>

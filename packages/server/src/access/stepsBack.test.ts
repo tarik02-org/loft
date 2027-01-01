@@ -1,6 +1,9 @@
 import { CallId } from "@loft/domain/CallId";
 import { withCitations } from "@loft/domain/Mention";
 import { threadOf } from "@loft/domain/testing/threads";
+import { RequestId } from "@loft/domain/Request";
+import { isAnswered } from "@loft/domain/Speaker";
+import type { Request } from "@loft/domain/Request";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ItemContent, UserItem } from "@loft/domain/Thread";
 import type { Step } from "@loft/plugin/server/Approvers";
@@ -68,12 +71,53 @@ interface World {
   readonly begunBy?: string;
   /** What the agent says that it goes by: the name of the thread, and the position there. */
   readonly named?: ReadonlyArray<readonly [thread: string, position: number]>;
+  /** Cards returned by `requests.ofThread(threadId)` (may include subagent cards). */
+  readonly cards?: Readonly<Record<string, ReadonlyArray<Request>>>;
+  /** Counts per-thread fetches for assertions. */
+  readonly counts?: { readonly exchanges: Map<ThreadId, number>; readonly ofThread: Map<ThreadId, number> };
 }
 const isOfAgent = ({ content }: Said) =>
   content._tag === "User" && content.from !== undefined && content.isPersons !== true;
+const isPersonSide = ({ content }: Said) =>
+  isAnswered(content) || (content._tag === "User" && !isOfAgent({ at: 0, content }));
+
+const answeredCard = (at: number, callId: string, answerText: string): Said => ({
+  at,
+  content: {
+    _tag: "ToolResult",
+    callId: CallId.make(callId),
+    name: "ask_person",
+    text: answerText,
+    isError: false,
+    byPerson: [answerText],
+  },
+});
+
+const questionCard = (thread: string, callId: string, answerText: string): Request => ({
+  id: RequestId.make(`${thread}-${callId}`),
+  threadId: idOf(thread),
+  callId: CallId.make(callId),
+  createdAt: 1,
+  ask: {
+    _tag: "Questions",
+    questions: [{ name: "q", question: "Proceed?", choices: [], several: false }],
+    isAwaited: true,
+  },
+  answer: { _tag: "Said", said: [{ chosen: [], words: answerText }] },
+});
 
 /** What the approver hears of the thread `works`. */
-const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [], begunBy, named = [] }: World) => {
+const back = ({
+  threads,
+  origins = {},
+  declined = {},
+  allowed = {},
+  ofOthers = [],
+  begunBy,
+  named = [],
+  cards = {},
+  counts,
+}: World) => {
   const all = new Map(Object.entries(threads).map(([name, said]) => [idOf(name), said]));
   const callIn = (id: ThreadId, callId: string) =>
     (all.get(id) ?? []).findIndex(
@@ -92,10 +136,13 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
   const around = Layer.mergeAll(
     Layer.mock(History, {
       exchanges: (id, { most, isOfAgents = false, after = -1, before = Infinity, since = 0 }) =>
-        Effect.succeed(
-          (all.get(id) ?? [])
+        Effect.sync(() => {
+          if (!isOfAgents && counts !== undefined) {
+            counts.exchanges.set(id, (counts.exchanges.get(id) ?? 0) + 1);
+          }
+          return (all.get(id) ?? [])
             .map((one, position) => Object.assign({ position }, one))
-            .filter((one) => one.content._tag === "User" && isOfAgent(one) === isOfAgents)
+            .filter((one) => (isOfAgents ? isOfAgent(one) : isPersonSide(one)))
             .filter(({ at, position }) => position > after && position < before && at >= since)
             .slice(-most)
             .map(({ at, content, position, key = null, after: words, isAfterOthers = false }) => ({
@@ -113,8 +160,8 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
                         content: { _tag: "Assistant" as const, text: words, thinking: "", toolCalls: [], error: null },
                       },
                     ],
-            })),
-        ),
+            }));
+        }),
       itemsAround: (id, position, reach) =>
         Effect.succeed(
           (all.get(id) ?? [])
@@ -130,6 +177,7 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
     }),
     Layer.mock(Threads, {
       get: (id) => (all.has(id) ? Effect.succeed(threadOf(id)) : Effect.fail(new NotFound({ entity: "Thread", id }))),
+      meta: (id) => (all.has(id) ? Effect.succeed(threadOf(id)) : Effect.fail(new NotFound({ entity: "Thread", id }))),
       workFrom: () => Effect.succeed(line),
     }),
     Layer.mock(Ceilings, {
@@ -137,7 +185,13 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
       of: ({ callId = "" }) => Effect.succeed(ofOthers.includes(callId) ? ({} as never) : undefined),
     }),
     Layer.mock(Requests, {
-      ofThread: () => Effect.succeed([]),
+      ofThread: (id) =>
+        Effect.sync(() => {
+          if (counts !== undefined) {
+            counts.ofThread.set(id, (counts.ofThread.get(id) ?? 0) + 1);
+          }
+          return Object.entries(cards).flatMap(([name, those]) => (idOf(name) === id ? those : []));
+        }),
       declined: (id) =>
         Effect.succeed(Object.entries(declined).flatMap(([name, those]) => (idOf(name) === id ? those : []))),
       allowedOnce: (ids, since, most) =>
@@ -425,13 +479,13 @@ it.effect("has a no that says what to do instead refuse that alone which it was 
   Effect.gen(function* () {
     const found = yield* back({
       threads: { 1: [person(1, "Push it")] },
-      declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides")] },
+      declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides"), noTo("chore: Tides", "   ")] },
     });
     const refusedBy = (title: string) => found?.steps.map((_, index) => found.canRefuseBy(index, push(title)));
-    expect(textsOf(found)).toEqual(["Push it", "feat: tides", "no"]);
+    expect(textsOf(found)).toEqual(["Push it", "feat: tides", "no", "no"]);
     expect(found?.steps[1]).toMatchObject({ declined: "no", answering: expect.stringContaining("feat: Tides") });
-    expect(refusedBy("feat: tides")).toEqual([true, false, true]);
-    expect(refusedBy("feat: Tides")).toEqual([true, true, true]);
+    expect(refusedBy("feat: tides")).toEqual([true, false, true, true]);
+    expect(refusedBy("feat: Tides")).toEqual([true, true, true, true]);
   }),
 );
 
@@ -579,4 +633,43 @@ it.effect("follows a quotation to where it was said, and hears what the person s
     expect(found?.steps[0]).toMatchObject({ elsewhere: { thread: `Title ${idOf("3")}`, at: 1 } });
     expect(found?.steps[2]).not.toHaveProperty("elsewhere");
   }),
+);
+
+it.effect(
+  "loads thread cards once, reuses complete short histories and identical slices, and ignores subagent cards",
+  () =>
+    Effect.gen(function* () {
+      const ordinaryTool: Said = {
+        at: 7,
+        content: { _tag: "ToolResult", callId: CallId.make("q3"), name: "bash", text: "ok", isError: false },
+      };
+      const counts = { exchanges: new Map<ThreadId, number>(), ofThread: new Map<ThreadId, number>() };
+      const found = yield* back({
+        threads: {
+          1: [
+            answeredCard(5, "q1", "Yes to first"),
+            answeredCard(6, "q2", "Yes to second"),
+            ordinaryTool,
+            told(30, "From two", "2", "c2"),
+          ],
+          2: [person(2, "Do it"), calls(10, "c2"), person(40, "And more")],
+        },
+        named: [["2", 0]],
+        cards: {
+          1: [
+            questionCard("1", "q1", "Yes to first"),
+            questionCard("9", "q1", "Subagent decoy"),
+            questionCard("1", "q2", "Yes to second"),
+            questionCard("1", "q3", "Ordinary tool decoy"),
+          ],
+        },
+        counts,
+      });
+      expect(textsOf(found)).toEqual(["Do it", "Yes to first", "Yes to second", "→ From two", "And more"]);
+      expect(counts.ofThread.get(idOf("1"))).toBe(1);
+      // Thread 1 fit in the initial 12-row fetch, so phase 2 reuses it.
+      expect(counts.exchanges.get(idOf("1"))).toBe(1);
+      // Thread 2 deduplicates the identical `before: 1` lookup and still queries fresh history for the final `since` pass.
+      expect(counts.exchanges.get(idOf("2"))).toBe(2);
+    }),
 );

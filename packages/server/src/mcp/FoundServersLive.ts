@@ -1,11 +1,12 @@
-import { ask, orDieAway } from "@loft/database/Store";
+import { ask, makeFitting, orDieAway, rows, uuid } from "@loft/database/Store";
+import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import { MCP, refOf } from "@loft/domain/Equipment";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { AnswerFoundServers, FoundMcpServer } from "@loft/domain/McpFile";
 import { MCP_SERVER_NAME, McpAt, McpServerName } from "@loft/domain/McpServer";
 import type { ProjectFolder } from "@loft/domain/ProjectFolder";
-import type { ProjectId } from "@loft/domain/Project";
+import { ProjectId } from "@loft/domain/Project";
 import { onlyIn } from "@loft/domain/Zones";
 import * as ByteSource from "@loft/utils/ByteSource";
 import * as FreeName from "@loft/utils/FreeName";
@@ -16,6 +17,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as Digest from "effect/crypto/Digest";
 
@@ -24,13 +27,48 @@ import { EnvironmentFiles } from "../environments/EnvironmentFiles.ts";
 import { Equipment } from "../equipment/Equipment.ts";
 import { Folders } from "../folders/Folders.ts";
 import { Projects } from "../projects/Projects.ts";
-import { AnsweredServerStore } from "./AnsweredServerStore.ts";
-import type { AnsweredServer } from "./AnsweredServerStore.ts";
 import { FoundServers } from "./FoundServers.ts";
 import { makeMcpKeeper } from "./keeper.ts";
 import { McpRegistry } from "./McpRegistry.ts";
 import { FILES, filledIn, serversInFile } from "./serversInFile.ts";
 import type { ReadServer } from "./serversInFile.ts";
+
+/** What was said of a server that a file of a project names. */
+export const AnsweredServer = Schema.Struct({
+  projectId: ProjectId,
+  environmentId: EnvironmentId,
+  /** As a full path. */
+  file: Schema.String,
+  entry: Schema.String,
+  /** Of what stood there then. */
+  digest: Schema.String,
+  /** What was made of it; none where a person does not want it. */
+  server: Schema.NullOr(McpServerName),
+});
+export type AnsweredServer = typeof AnsweredServer.Type;
+
+export const makeAnsweredQueries = Effect.fn("makeAnsweredQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("answered_mcp_servers", AnsweredServer, "entry");
+  const answered = (condition: Statement.Fragment) => sql`
+    SELECT project_id::text AS "projectId", environment_id::text AS "environmentId", file, entry, digest, server
+    FROM answered_mcp_servers WHERE ${condition} ORDER BY project_id, environment_id, file, entry
+  `;
+
+  return {
+    all: rows(AnsweredServer)(answered(sql`true`)),
+    ofProject: (id: ProjectId) => fitting(answered(sql`project_id = ${uuid(id)}`)),
+    put: ({ projectId, environmentId, file, entry, digest, server }: AnsweredServer) =>
+      Effect.asVoid(sql`
+        INSERT INTO answered_mcp_servers (project_id, environment_id, file, entry, digest, server)
+        VALUES (${projectId}, ${environmentId}, ${file}, ${entry}, ${digest}, ${server})
+        ON CONFLICT (project_id, environment_id, file, entry)
+        DO UPDATE SET digest = excluded.digest, server = excluded.server
+      `),
+  };
+});
+
+export const storedAnsweredServers = Effect.flatMap(makeAnsweredQueries(), ({ all }) => all);
 
 const MAX_SIZE = 256 * 1024;
 /** Of an environment that is awake and does not answer. */
@@ -47,7 +85,7 @@ interface Standing {
 }
 
 const nameOf = (entry: string): string => Slug.of(entry, MCP_SERVER_NAME.maxLength) || "server";
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 const isOf =
   ({ environment, folder, file, read }: Standing) =>
@@ -55,7 +93,7 @@ const isOf =
     one.environmentId === environment.id && one.file === PosixPath.join(folder.path, file) && one.entry === read.entry;
 
 export const makeFoundServers = Effect.fn("makeFoundServers")(function* () {
-  const store = yield* AnsweredServerStore;
+  const store = yield* makeAnsweredQueries();
   const catalog = yield* Catalog;
   const digests = yield* Digest.Digest;
   const equipment = yield* Equipment;

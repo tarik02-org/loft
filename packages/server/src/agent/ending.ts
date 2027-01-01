@@ -1,3 +1,5 @@
+import { ask as askStore } from "@loft/database/Store";
+import { priceAt, speedFor } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { tokensOf } from "@loft/domain/Usage";
 import { ModelFailed } from "@loft/plugin/server/Models";
@@ -8,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { SideModels } from "../asking/SideModels.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { EndedThreads } from "../threads/EndedThreads.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
@@ -24,12 +27,13 @@ export const serveEnded = Effect.gen(function* () {
   const models = yield* SideModels;
   const sessions = yield* AgentSessions;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const { isAtRest } = yield* makeLeftAlone;
 
   const lastOf = (id: Thread.ThreadId, kind: "User" | "Assistant", most: number) =>
     history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: [kind], most });
 
-  const asideOf = Effect.fnUntraced(function* ({ id, model }: Thread.Thread) {
+  const asideOf = Effect.fnUntraced(function* ({ id, model, speed }: Pick<Thread.Thread, "id" | "model" | "speed">) {
     const failed = (detail: string) => new ModelFailed({ model, detail, used: {} });
     const open = yield* sessions.held(id);
     const call = open?.lastCall();
@@ -54,7 +58,7 @@ export const serveEnded = Effect.gen(function* () {
     return {
       ask,
       size: call?.used === undefined ? null : tokensOf(call.used),
-      price: offered?.facts.price ?? null,
+      price: offered === undefined ? null : priceAt(offered.facts, speedFor(offered, speed)),
     } satisfies AskedAside;
   }, Effect.scoped);
 
@@ -63,7 +67,7 @@ export const serveEnded = Effect.gen(function* () {
       if (!(yield* isAtRest(id)) || (yield* history.lastTurn(id)) !== "done") {
         return undefined;
       }
-      if ((yield* threads.children(id)).some(({ state }) => state === "running")) {
+      if ((yield* askStore(threadStore.children(id))).some(({ state }) => state === "running")) {
         return undefined;
       }
       const asked = (yield* lastOf(id, "User", LOOKED_AT)).findLast(
@@ -77,7 +81,7 @@ export const serveEnded = Effect.gen(function* () {
         at: `${yield* history.branch(id)} ${last.position}`,
         asked: asked.text,
         answered: last.content.text,
-        aside: yield* asideOf(yield* threads.get(id)),
+        aside: yield* asideOf(yield* threads.meta(id)),
       } satisfies Ended;
     }),
   );

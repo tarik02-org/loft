@@ -16,7 +16,7 @@ interface InDraftProps extends Begins {
 }
 
 /** What is within has the draft of a new thread for its store. */
-export function InDraft({ id, at, isBeside, onBegun, children }: InDraftProps) {
+export function InDraft({ id, at, isBeside, isNewProject, onBegun, children }: InDraftProps) {
   const drafts = useDraftStore();
   const isBegun = useThreadDraft(id) !== undefined;
   const begun = useEffectEvent(() => onBegun?.());
@@ -31,5 +31,5 @@ export function InDraft({ id, at, isBeside, onBegun, children }: InDraftProps) {
     },
     [drafts, id],
   );
-  return <ProjectViews store={threadDraft(drafts, id, { at, isBeside })}>{children}</ProjectViews>;
+  return <ProjectViews store={threadDraft(drafts, id, { at, isBeside, isNewProject })}>{children}</ProjectViews>;
 }

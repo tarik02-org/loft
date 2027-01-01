@@ -19,7 +19,10 @@ import { Outside } from "./Outside.ts";
 const textOf = Effect.fnUntraced(function* ({ text, attachmentIds, ...rest }: Thread.SendMessage) {
   const hasMore = attachmentIds.length > 0 || Object.values(rest).some((one) => one === true || one.length > 0);
   return hasMore || text.trim() === ""
-    ? yield* new Rejected({ reason: "Invalid", detail: "An access with limits can send text, and nothing beside it." })
+    ? yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: "An access with limits can send text, and nothing beside it.",
+      })
     : text;
 });
 
@@ -86,13 +89,13 @@ export const outsideRpcs = OutsideRpcs.middleware(Limited).toLayer(
       "threads.versions": ({ threadId }) => about(threadId, threads.versions(threadId)),
       "threads.send": Effect.fnUntraced(function* ({ threadId, message, newId }) {
         const text = yield* textOf(message);
-        yield* outside.tell(yield* Asking, threadId, text, newId);
+        yield* outside.tell(yield* Asking, threadId, text, { newId });
       }),
       "threads.start": Effect.fnUntraced(function* ({ place, message, ...choice }) {
         const text = yield* textOf(message);
         if (!("projectId" in place)) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: "An access with limits starts threads in projects that there are. Name one of them.",
           });
         }

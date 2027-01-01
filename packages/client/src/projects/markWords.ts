@@ -9,9 +9,10 @@ export const MARK_WORDS = {
   needsYou: "Needs you",
   asks: "Has a question",
   running: "Working",
+  failedRunning: "Failed, subagent working",
   failed: "Failed",
   hasFailed: "Failed",
-  unread: "Finished",
+  unread: "Unread",
 } as const satisfies Readonly<Record<Exclude<Mark, "awaits">, string>>;
 
 /** What is waited for, and until when. */
@@ -34,7 +35,7 @@ export const nextWords = (ending: Ending, now: number): string =>
   ending._tag === "Held" ? ending.why : ending.at <= now ? "settles soon" : `settles in ${howLong(ending.at - now)}`;
 
 export const LISTENING_WORDS = {
-  hears: "Waiting for events",
+  hears: "Listening for events",
   cannot: "Waiting for events, but can't receive any now",
 } as const;
 
@@ -42,8 +43,9 @@ type Tone = "warning" | "bad" | "good" | "quiet";
 const STATES: Readonly<Record<Mark, readonly [Tone, string]>> = {
   needsYou: ["warning", "Needs you"],
   failed: ["bad", "Failed"],
+  failedRunning: ["bad", "Failed, subagent working"],
   hasFailed: ["bad", "Failed"],
-  unread: ["good", "Finished"],
+  unread: ["quiet", "Unread"],
   asks: ["quiet", "Has a question"],
   running: ["quiet", "Working"],
   awaits: ["quiet", "Waiting"],

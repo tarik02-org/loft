@@ -1,31 +1,44 @@
-import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
-import { COMPACT_PERCENT, COMPACT_TOKENS, LONGEST_PURPOSE, MAX_STEPS, USUAL_PERCENT } from "@loft/domain/Profile";
-import { enginesFor } from "@loft/domain/whoRuns";
-import * as Plural from "@loft/utils/Plural";
-import { Button } from "@loft/ui/button";
-import { FormDialog } from "@loft/ui/dialogs";
-import { Field, FieldGroup, Labeled, text } from "@loft/ui/fields";
-import { Input } from "@loft/ui/input";
-import { Things } from "@loft/ui/Things";
-import { SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { useState } from "react";
-
+import { EFFORTS, SPEEDS } from "@loft/client/models/efforts";
+import { fieldsOf } from "@loft/client/models/engineOptions";
 import { wayOptions } from "@loft/client/models/handoverWays";
-import { useModels, useProfiles } from "@loft/client/queries/lists";
-import { useSettingsFor } from "@loft/client/queries/together";
-import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
+import { firstOffered, modelFor, offeredBy } from "@loft/client/models/modelChoice";
+import type { ModelChoice } from "@loft/client/models/modelChoice";
 import { useHandoverWays } from "@loft/client/queries/handover";
-import { EFFORTS } from "@loft/client/models/efforts";
-import { ModelPicker } from "#/components/models/ModelPicker.tsx";
+import { useModels, useProfiles } from "@loft/client/queries/lists";
+import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
+import { useSettingsFor } from "@loft/client/queries/together";
+import type { EntityScope } from "@loft/domain/EntityScope";
+import { speedFor } from "@loft/domain/Model";
+import type { Chosen, CompactAt, Profile, Setup } from "@loft/domain/Profile";
+import {
+  COMPACT_PERCENT,
+  COMPACT_TOKENS,
+  LONGEST_PURPOSE,
+  MAX_STEPS,
+  fallbackOf,
+  saveFallback,
+  USUAL_PERCENT,
+} from "@loft/domain/Profile";
+import { allTokens } from "@loft/domain/usageWords";
+import { enginesFor } from "@loft/domain/whoRuns";
+import { Things } from "@loft/ui/Things";
+import { FormDialog } from "@loft/ui/dialogs";
+import { Field, Labeled, text } from "@loft/ui/fields";
+import { Input } from "@loft/ui/input";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
+import * as Plural from "@loft/utils/Plural";
+import { SlidersHorizontalIcon } from "lucide-react";
+import { useState } from "react";
+
 import type { OwnPage } from "#/components/frame/page.ts";
 import { thingsOf } from "#/components/frame/page.ts";
-import { FormerOptions, OptionsForm } from "#/components/settings/profiles/OptionsForm.tsx";
-import { firstOffered, offeredBy } from "@loft/client/models/modelChoice";
-import type { ModelChoice } from "@loft/client/models/modelChoice";
-import { fieldsOf } from "@loft/client/models/engineOptions";
-import { allTokens } from "@loft/domain/usageWords";
+import { ModelPicker } from "#/components/models/ModelPicker.tsx";
+import { targetSummary } from "#/components/models/targetSummary.ts";
+import { EntityScopeField, useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
+
+import { FormerOptions, OptionsForm } from "./OptionsForm.tsx";
+import { Targets } from "./Targets.tsx";
 
 const compactLabel = (at: CompactAt | null): string =>
   at === null
@@ -37,6 +50,7 @@ const compactLabel = (at: CompactAt | null): string =>
 /** Engines and models with how they work, by names. */
 function Profiles() {
   const profiles = useProfiles();
+  const scopeLabel = useScopeLabel();
   const models = useModels();
   const engines = useEngines();
   const remove = useRemoveProfile();
@@ -44,16 +58,22 @@ function Profiles() {
     <Things
       id={null}
       title="Profiles"
-      description="A model and how it works, saved under a name."
+      description="One or more models and how they work, saved under a name."
       learnMore="You can choose a profile wherever you choose a model: for new threads, subagents, a project or one thread."
       empty="No profiles yet."
       things={profiles}
       keyOf={({ id }) => id}
       nameOf={({ name }) => name}
-      detail={({ engine, model, effort, compactAt, maxSteps, options }) =>
-        [
-          models.find(({ id }) => id === model)?.name ?? `${model} (not available)`,
+      detail={(profile) => {
+        const { engine, model, effort, speed, compactAt, maxSteps, options } = profile;
+        const current = modelFor(models, model, engine);
+        const shown = speedFor(current, speed);
+        return [
+          scopeLabel(profile),
+          targetSummary(profile),
+          current?.name ?? `${model} (not available)`,
           ...(effort === null ? [] : [EFFORTS[effort]]),
+          ...(shown === "normal" ? [] : [SPEEDS[shown]]),
           // Before anybody has said which there are, none is turned off.
           engines.find(({ id }) => id === engine)?.name ?? (engines.length === 0 ? "" : `${engine} (turned off)`),
           compactLabel(compactAt),
@@ -61,8 +81,8 @@ function Profiles() {
           ...(Object.keys(options).length === 0 ? [] : [Plural.count(Object.keys(options).length, "option")]),
         ]
           .filter((part) => part !== "")
-          .join(" · ")
-      }
+          .join(" · ");
+      }}
       warning={() => "Threads that use it keep their current settings. Settings that name it will have no effect."}
       dialog={(profile, onClose) => <ProfileDialog profile={profile} onClose={onClose} />}
       removes="Delete"
@@ -75,7 +95,8 @@ export const profilesPage: OwnPage = {
   name: "profiles",
   title: "Profiles",
   icon: SlidersHorizontalIcon,
-  words: "model harness engine effort thinking compact context steps options preset",
+  words:
+    "model harness engine effort thinking speed fast ultrafast compact context steps options preset targets load balance failover fallback",
   Things: thingsOf(useProfiles, (profiles) =>
     profiles.map(({ id, name, model }) => ({ key: id, title: name, detail: model })),
   ),
@@ -98,19 +119,32 @@ const WAYS: ReadonlyArray<SelectOption<Way>> = [
 function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const engines = useEngines();
   const save = useSaveProfile();
-  // It is for all places, so what may be used and is usual is as where none says more.
-  const settings = useSettingsFor({ parentId: null });
+  const [scope, setScope] = useState<EntityScope>(() =>
+    profile?.projectId !== undefined
+      ? { projectId: profile.projectId }
+      : profile?.zones === undefined
+        ? {}
+        : { zones: profile.zones },
+  );
+  const settings = useSettingsFor({ parentId: scope.projectId ?? null });
   const offered = offeredBy({ models: useModels(), profiles: [] }, settings);
   const { models } = offered;
   const [choice, setChoice] = useState<ModelChoice | undefined>(() =>
     profile === undefined
       ? firstOffered(offered, [models[0] && { model: models[0].id, effort: null }])
-      : { model: profile.model, engine: profile.engine, effort: profile.effort },
+      : {
+          model: profile.model,
+          engine: profile.engine,
+          effort: profile.effort,
+          ...(profile.speed === undefined ? {} : { speed: profile.speed }),
+        },
   );
   const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
   const ways = useHandoverWays();
   const [handover, setHandover] = useState(profile?.handover ?? "");
-  const [following, setFollowing] = useState(profile?.next);
+  const fallback = fallbackOf(profile);
+  const [targets, setTargets] = useState<ReadonlyArray<Chosen>>(fallback.targets);
+  const [strategy, setStrategy] = useState(fallback.strategy);
   const others = useProfiles().filter(({ id }) => id !== profile?.id);
   const [options, setOptions] = useState<Setup["options"]>(profile?.options ?? {});
 
@@ -120,6 +154,17 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
     choice?.engine ?? (chosen === undefined ? profile?.engine : enginesFor(settings, models, chosen.id)[0]);
   const engine = engines.find(({ id }) => id === engineId);
   const fields = engine === undefined ? [] : fieldsOf(engine);
+
+  const choose = (next: ModelChoice) => {
+    if (next.engine !== engineId) {
+      setOptions({});
+    }
+    setChoice(next);
+    if (choice !== undefined && next.model !== choice.model) {
+      setTargets(targets.map((target) => (target === next.model ? choice.model : target)));
+    }
+  };
+
   const compactAtIn = (form: FormData): CompactAt | null => {
     const count = Number(text(form, "compactAt"));
     switch (way) {
@@ -147,16 +192,18 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
         const steps = text(form, "maxSteps");
         const purpose = text(form, "purpose");
         return save.mutateAsync({
+          ...scope,
           id: profile?.id,
           name: text(form, "name"),
           ...(purpose === "" ? {} : { purpose }),
           engine: engineId,
           model: choice.model,
           effort: choice.effort,
+          ...(choice.speed === undefined ? {} : { speed: choice.speed }),
           compactAt: compactAtIn(form),
           maxSteps: steps === "" ? null : Number(steps),
           ...(handover === "" ? {} : { handover }),
-          ...(following === undefined ? {} : { next: following }),
+          ...saveFallback(profile, targets, strategy),
           options,
         });
       }}
@@ -172,25 +219,49 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           placeholder="Hard problems, expensive"
         />
       </div>
-      <FieldGroup label="Model" hint={engine === undefined ? undefined : `Runs on ${engine.name}.`}>
-        <div className="flex items-center gap-2">
+
+      <EntityScopeField value={scope} onChange={setScope} />
+
+      <Targets
+        models={models}
+        profiles={others}
+        primary={typeof choice?.model === "string" ? choice.model : undefined}
+        targets={targets}
+        onChange={setTargets}
+        strategy={strategy}
+        onStrategy={setStrategy}
+        onPromote={(model) => {
+          const next = modelFor(models, model, engineId);
+          if (next !== undefined) {
+            const effort = choice?.effort;
+            choose({
+              model,
+              engine: next.engine,
+              effort: effort && next.efforts.includes(effort) ? effort : null,
+              ...(choice?.speed === undefined ? {} : { speed: speedFor(next, choice.speed) }),
+            });
+          }
+        }}
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <ModelPicker
             models={models}
             settings={settings}
             contexts={false}
             value={choice}
             side="bottom"
-            className="border-border"
-            onChange={(next) => {
-              // Another engine has other options.
-              if (next.engine !== engineId) {
-                setOptions({});
-              }
-              setChoice(next);
-            }}
+            className="max-w-full border-border"
+            onChange={choose}
           />
+          {engine && (
+            <span className="text-xs wrap-anywhere text-muted-foreground">
+              {chosen && `${chosen.provider} · `}
+              {engine.name}
+            </span>
+          )}
         </div>
-      </FieldGroup>
+      </Targets>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <Labeled
@@ -241,36 +312,6 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
             onChange={setHandover}
           />
         </Labeled>
-        <FieldGroup label="Fallback" hint="What threads use while its model doesn't answer.">
-          <div className="flex items-center gap-1">
-            <ModelPicker
-              label="Fallback"
-              placeholder="None"
-              models={models}
-              profiles={others}
-              efforts={false}
-              agents={false}
-              side="bottom"
-              className="border-border"
-              value={following === undefined ? undefined : { model: following, effort: null }}
-              onChange={({ model }) => {
-                setFollowing(model);
-              }}
-            />
-            {following !== undefined && (
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label="No fallback"
-                onClick={() => {
-                  setFollowing(undefined);
-                }}
-              >
-                <XIcon />
-              </Button>
-            )}
-          </div>
-        </FieldGroup>
       </div>
       {fields.length > 0 && (
         <fieldset className="grid gap-3 border-t border-border/60 pt-4">

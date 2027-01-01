@@ -1,4 +1,4 @@
-import { makeAtomically, orDieAway, uuids } from "@loft/database/Store";
+import { ask, makeAtomically, orDieAway, uuids } from "@loft/database/Store";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { ThreadId } from "@loft/domain/Thread";
 import type { NewItem, Threads as ThreadsOfPlugins } from "@loft/plugin/server/Threads";
@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { History } from "../history/History.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { makeLines } from "../history/lines.ts";
 import { Repositories } from "../repositories/Repositories.ts";
@@ -25,6 +26,7 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
   const store = yield* ThreadStore;
   const atomically = yield* makeAtomically;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const ended = yield* EndedThreads;
   const events = yield* ThreadEvents;
   const putAway = yield* PutAway;
@@ -66,6 +68,7 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
   return (plugin: PluginId) =>
     ({
       get: threads.get,
+      some: (ids) => ask(store.some(ids)),
       startedBy: (id) =>
         Effect.map(threads.begunWork(id), (all) => all.flatMap(({ threadId, beside }) => [threadId, ...beside])),
       begun: events.begun,
@@ -75,14 +78,14 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
       putAway: putAway.among,
       putAways: putAway.changes,
       leadOf: (id) =>
-        threads.ofProject(id).pipe(
-          Effect.flatMap(threads.some),
+        ask(store.ofProject(id)).pipe(
+          Effect.flatMap((ids) => ask(store.some(ids))),
           Effect.map((all) => all.find(({ closedAt }) => closedAt === null)?.id),
         ),
       said: Effect.fn("Threads.said")(function* (id, most) {
-        yield* threads.get(id);
+        yield* threads.meta(id);
         // In this order, as a message that waits becomes an item. Something may stand before the first one.
-        const waiting = yield* threads.pending(id);
+        const waiting = yield* pending(inbox, id);
         const around = yield* history.itemsAround(id, 1, BEFORE_FIRST);
         const [first] = [
           ...around.map(({ position, content }) => ({ position, content })),
@@ -106,7 +109,7 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
       }),
       retitle: Effect.fn("Threads.retitle")(function* (id, { was, is }) {
         yield* threads.retitle(id, { was, is: shortened(is) });
-        return (yield* threads.get(id)).title;
+        return (yield* threads.meta(id)).title;
       }),
       checkouts: Effect.fn("Threads.checkouts")(function* (projectId) {
         // Whoever asks as an agent comes to rest would else not see where it has just been, and may not ask again.

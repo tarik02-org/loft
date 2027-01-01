@@ -20,6 +20,7 @@ beforeAll(async () => {
     "stopped",
     "cut",
     "failed",
+    "again",
     "closed",
     "summed-up",
     "summed-up-long-ago",
@@ -95,7 +96,7 @@ it("leaves an edit that the server refuses in its field, and says why", async ()
   await editSecond("edit-refused", "");
   app.server.refuse(
     "threads.edit",
-    new Rejected({ reason: "Unavailable", detail: "The model is gone" }),
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: "The model is gone" }),
     of("edit-refused"),
   );
   app.send();
@@ -254,4 +255,37 @@ it("loses the tab of a thread that is settled on another page", async () => {
   app.close("closed");
   await app.until("one tab", () => app.tabs().length === 1);
   expect(app.tabs()).toEqual(["Fork of closed"]);
+});
+
+const timeouts = () => document.querySelector("main")?.textContent.match(/Connection timeout/g);
+
+it("shows one provider message and keeps it before Continue while the next attempt is pending", async () => {
+  const name = "again";
+  const fault = {
+    _tag: "Assistant",
+    text: "",
+    thinking: "",
+    toolCalls: [],
+    error: 'gateway API error (503): {"message":"Connection timeout"}',
+  } as const;
+  app.say(name, "failed", [user("Work."), fault]);
+  await app.open(name);
+  await app.sees("Connection timeout");
+  expect(timeouts()).toHaveLength(1);
+
+  await app.press("Continue");
+  app.say(name, "running", [{ _tag: "Restart", calls: [], said: [], after: "failed" }, fault]);
+  await app.sees("Thinking");
+  await app.sees("You asked the agent to continue");
+  expect(timeouts()).toHaveLength(1);
+  expect(document.querySelector("main")?.textContent).toMatch(/Connection timeout.*You asked the agent to continue/s);
+
+  app.say(name, "failed", []);
+  await app.button("Continue");
+  expect(timeouts()).toHaveLength(2);
+
+  await app.press("Continue");
+  app.say(name, "idle", [{ _tag: "Restart", calls: [], said: [], after: "failed" }, fault, agent("Finished.")]);
+  await app.sees("Finished.");
+  expect(timeouts()).toHaveLength(2);
 });

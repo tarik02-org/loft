@@ -22,7 +22,7 @@ export const rerun = Effect.fn("GitHub.rerun")(function* (at: ItemAt, check: str
   const wanted = all.filter((run) => (check === undefined ? hasFailed(checkOf(run)) : String(run.id) === check));
   if (wanted.length === 0) {
     return yield* new ForgeProblem({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail:
         check === undefined
           ? "No check of its last commit has failed that GitHub can run again."
@@ -33,7 +33,7 @@ export const rerun = Effect.fn("GitHub.rerun")(function* (at: ItemAt, check: str
   const goingOn = all.filter((run) => run.status !== "completed" && others.has(runOf(run) ?? ""));
   if (goingOn.length > 0) {
     return yield* new ForgeProblem({
-      reason: "Early",
+      reason: { _tag: "Early" },
       detail: `GitHub runs a job again only once all jobs of its workflow are over. Still running: ${goingOn.map(({ name }) => name).join(", ")}.`,
     });
   }

@@ -12,27 +12,12 @@ import { cameTo, choiceLabel, chosenAnew, couldNot, plainHandover } from "#/time
 import { outcomeLabel } from "#/timeline/outcomes.ts";
 import * as RowId from "#/timeline/rowId.ts";
 import type { Around } from "#/timeline/surroundings.ts";
-import { callLabel } from "#/timeline/toolLabels.ts";
+import { rowCallLabel } from "#/timeline/toolLabels.ts";
+import { callsIn } from "#/timeline/turnIndex.ts";
 
-/** Finds a call in what is loaded with the item that has it, the last turns first. */
-const itemIn = (turns: ReadonlyArray<Thread.Turn>) => (callId: CallId) => {
-  for (const { items } of turns.toReversed()) {
-    for (const item of items) {
-      const calls = item.content._tag === "Assistant" ? item.content.toolCalls : [];
-      const call = calls.find((one) => one.callId === callId);
-      if (call !== undefined) {
-        return { call, item };
-      }
-    }
-  }
-  return undefined;
-};
-export const callIn = (turns: ReadonlyArray<Thread.Turn>) => {
-  const find = itemIn(turns);
-  return (callId: CallId) => find(callId)?.call;
-};
+export const callIn = (turns: ReadonlyArray<Thread.Turn>) => (id: CallId) => callsIn(turns).latest.get(id);
 
-const labelOf = (call: Thread.ToolCall) => callLabel({ call, status: "done" });
+const labelOf = (call: Thread.ToolCall) => rowCallLabel({ call, status: "done" });
 /** Whether another call has begun since that is called just as this one that has ended. */
 const isCalledAgain = (
   { callId }: Thread.OutcomeItem,
@@ -119,7 +104,7 @@ function quieten(entries: Array<Entry>, insteadOf: ModelId): void {
 
 /** A turn's items as entries. `live` is there for the one that goes on. */
 export function shownTurn(
-  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items }: Thread.Turn,
+  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items, files, compared }: Thread.Turn,
   around: Around,
   live: Thread.Live | undefined,
   callOf: (callId: CallId) => Thread.ToolCall | undefined,
@@ -134,7 +119,7 @@ export function shownTurn(
   /** Whether the item before is an answer that no call followed. */
   let previous = around.previous;
   let isSaying = false;
-  for (const item of items) {
+  for (const [offset, item] of items.entries()) {
     const { position, createdAt: at, content } = item;
     const goesOn = isSaying;
     isSaying = content._tag === "Assistant" && content.toolCalls.every(({ name }) => name === FINISH_TOOL);
@@ -180,7 +165,7 @@ export function shownTurn(
       }
       case "Outcome":
         // The call has it itself, further up. Here it would be read as what the later one came to.
-        if (content.state === "silent" || !isCalledAgain(content, items.slice(0, items.indexOf(item)), callOf)) {
+        if (content.state === "silent" || !isCalledAgain(content, items.slice(0, offset), callOf)) {
           note(outcomeLabel(content, callOf(content.callId)), undefined, isQuiet && content.state === "silent");
         }
         if (content.attachments !== undefined) {
@@ -190,9 +175,20 @@ export function shownTurn(
           entries.push({ _tag: "Cards", id: RowId.part(id, "cards"), cards: content.cards });
         }
         break;
-      case "Assistant":
+      case "Assistant": {
+        // Some harnesses record an attempt while they are still trying to continue.
+        const before = items[offset - 1]?.content;
+        const next = items[offset + 1]?.content;
+        const isAttempt =
+          content.error !== null && content.text === "" && content.thinking === "" && content.toolCalls.length === 0;
+        const continues = next === undefined ? live !== undefined : next._tag === "Assistant" && next.error === null;
+        if (before?._tag === "Restart" && before.after === "failed" && isAttempt && continues) {
+          isSaying = false;
+          break;
+        }
         entries.push(...answerOf(entriesOf, id, at, content, item, goesOn));
         break;
+      }
       case "ToolResult":
         if (content.attachments !== undefined) {
           entries.push({ _tag: "Files", id: RowId.part(id, "files"), along: { attachments: content.attachments } });
@@ -211,11 +207,19 @@ export function shownTurn(
         note(
           content.after === undefined
             ? "Loft restarted and asked the agent to continue"
-            : "You asked the agent to continue",
+            : content.after === "transient"
+              ? "Loft tried the same model again"
+              : "You asked the agent to continue",
         );
         break;
       case "Compaction":
         note("Context compacted", content.summary);
+        break;
+      case "Instructions":
+        note(
+          content.cleared ? "Instructions cleared" : "Instructions updated",
+          content.text === "" ? undefined : content.text,
+        );
         break;
       case "Handover":
         note([plainHandover(content), ...cameTo(content)].join(" · "));
@@ -266,6 +270,8 @@ export function shownTurn(
   return {
     first,
     at: startedAt,
+    files,
+    compared,
     prompt,
     woken,
     entries: names === undefined ? entries : entries.map((entry) => askedForBy(entry, names)),

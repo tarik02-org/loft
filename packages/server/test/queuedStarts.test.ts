@@ -1,24 +1,25 @@
 // @module-tag database
 import { stays, waitUntil } from "@loft/domain/testing/waiting";
-import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as FileSystem from "effect/FileSystem";
 import { expect, layer } from "@effect/vitest";
 
 import { deleteProject } from "../src/actions/deleteProject.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Waiting } from "../src/threads/Waiting.ts";
+import { atOnce } from "./support/atOnce.ts";
 import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
-import { projectIn } from "./support/threads.ts";
+import { projectIn, startedBy } from "./support/threads.ts";
 
 // That agents of a real server wait for their turn, and begin: the rules of that are in `startQueue.test.ts`.
 
-const startedBy = (id: ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
 /** An agent of which one may be at work, and a folder where those that it starts write that they have begun. */
 const dispatcher = Effect.gen(function* () {
   const { id: zoneId } = yield* zone;
@@ -77,6 +78,70 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })("wha
         ["two", "done"],
       ]);
     }),
+  );
+
+  it.effect("does not report a stop that rolled back, even if a different server goes on with the work", () =>
+    Effect.gen(function* () {
+      const before = yield* onServer(
+        Effect.gen(function* () {
+          const { asker, cwd, log, project, named } = yield* dispatcher;
+          yield* project("one", untilMade(`${cwd}/go`));
+          yield* linesIn(log, 1);
+          yield* project("two");
+          const two = yield* named("two");
+          const sql = yield* SqlClient.SqlClient;
+          const runner = yield* AgentRunner;
+
+          yield* sql`
+            CREATE FUNCTION break_stop() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'could not cancel'; END $$
+          `;
+          for (const fail of [
+            sql`CREATE TRIGGER breaking BEFORE UPDATE OF held ON thread_inbox
+            FOR EACH ROW WHEN (NEW.held) EXECUTE FUNCTION break_stop()`,
+            sql`CREATE TRIGGER breaking AFTER INSERT ON thread_inbox
+            FOR EACH ROW WHEN (NEW.message->>'_tag' = 'Report') EXECUTE FUNCTION break_stop()`,
+          ]) {
+            const stopped = yield* Effect.acquireUseRelease(
+              fail,
+              () => Effect.exit(runner.stop(two.id)),
+              () => Effect.orDie(sql`DROP TRIGGER breaking ON thread_inbox`),
+            );
+            expect(stopped._tag).toBe("Failure");
+            expect((yield* (yield* Threads).get(two.id)).queuedAt).toBeDefined();
+            expect(yield* (yield* ThreadInbox).unanswered(two.id)).toMatchObject([{ askedBy: asker.id, isTask: true }]);
+          }
+          return { asker, cwd, log, two };
+        }),
+      );
+
+      const { asker, cwd, log, two } = before;
+      yield* restart();
+      yield* onServer(make(`${cwd}/go`));
+      const reports = reportsIn(yield* onServer(quiet(asker.id, 2)));
+      expect(reports.filter(({ threadId }) => threadId === two.id)).toMatchObject([{ state: "done" }]);
+      expect((yield* onServer(begunIn(log))).filter((name) => name === "two")).toHaveLength(1);
+    }),
+  );
+
+  it.effect("does not say it never began if another connection took it from the queue first", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { asker, cwd, log, project, named } = yield* dispatcher;
+        yield* project("one", untilMade(`${cwd}/go`));
+        yield* linesIn(log, 1);
+        yield* project("two");
+        const two = yield* named("two");
+        const threads = yield* Threads;
+        const runner = yield* AgentRunner;
+        yield* atOnce(threads.goOn(two.id), runner.stop(two.id));
+        yield* make(`${cwd}/go`);
+        const reports = reportsIn(yield* quiet(asker.id, 1));
+        expect(
+          reports.some(({ threadId, text }) => threadId === two.id && text === "It was stopped before it began."),
+        ).toBe(false);
+      }),
+    ),
   );
 
   it.effect("begins for the person, not for one who stops it, and is gone with its project", () =>

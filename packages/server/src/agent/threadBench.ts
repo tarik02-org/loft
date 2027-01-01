@@ -14,8 +14,8 @@ import type * as Scope from "effect/Scope";
 
 import { LOFT } from "../context/part.ts";
 import { makeImages } from "../environments/fileTools.ts";
-import { SentCalls } from "../mcp/SentCalls.ts";
-import { makeTextMask } from "../secrets/mask.ts";
+import { History } from "../history/History.ts";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -73,10 +73,11 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
   leaseOf,
   recording: { completed, noticing },
 }: BenchesOptions) {
+  const { forAgent } = yield* KnownSecrets;
+  const history = yield* History;
   const leftCalls = yield* LeftCalls;
   const liveThreads = yield* LiveThreads;
   const measuring = yield* Measuring;
-  const sentCalls = yield* SentCalls;
   const threads = yield* Threads;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
@@ -89,12 +90,13 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
    */
   const makeBench = Effect.fn("AgentRunner.bench")(function* (id: Thread.ThreadId) {
     const lease = yield* leaseOf(id);
-    const thread = yield* threads.get(id);
+    const thread = yield* threads.meta(id);
     const { projectId } = thread;
     const folder = yield* makeFolderTool({ id, projectId });
     const credentials = yield* makeThreadCredentials({ id, projectId });
     const servers = yield* makeThreadServers({ id, projectId });
-    const plugins = yield* makeThreadPlugins(thread);
+    const refreshTools: Effect.Effect<void> = Effect.suspend(() => Effect.asVoid(offerWith(servers.known)));
+    const plugins = yield* makeThreadPlugins(thread, refreshTools);
     const seeing = yield* makeSeeing(thread, images);
     const withAsides = makeAsides((tool, input) =>
       Effect.map(folder.asides(tool, input), (lines) => [...lines, ...servers.asides(tool)]),
@@ -104,7 +106,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     let connection: Connection | undefined;
     const asRun = (tool: Tool.Tool): Tool.Tool => {
       const ours = calls.hold(
-        measuring.watched(id, withAsides(limited(seeing(outlasting(knowing(tool)))))),
+        measuring.watched(id, withAsides(limited(seeing(outlasting(knowing(tool))), forAgent))),
         () => called.begun,
       );
       // What is here, and what may be done, is found out for each call.
@@ -155,6 +157,11 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
       awaitNamed: (code) => servers.named(code, (server) => last.some(({ name }) => name === server), offerWith),
       guard: lease.check,
       changed,
+      say: Effect.fnUntraced(function* (callId, text) {
+        if ((yield* history.callAt(id, callId)) !== undefined) {
+          yield* history.note(id, { _tag: "Assistant", text, thinking: "", toolCalls: [], error: null });
+        }
+      }),
       handOut: Effect.fnUntraced(function* (callId, emitted) {
         const one = going.find(id, callId);
         const n = one === undefined ? undefined : numberOf(one);
@@ -165,8 +172,6 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
         return true;
       }),
       handedOut: events.publish({ _tag: "Wakes" }),
-      maskOf: makeTextMask,
-      hideOutputs: (callId, hidden) => sentCalls.hide({ threadId: id, callId }, hidden),
     });
     const notice = noticing({ id, projectId });
     const calls: Bench = yield* leftCalls.makeBench({
@@ -229,7 +234,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     const toolsets = together([
       ...rare,
       ...(yield* changing),
-      ...(yield* servers.remembered),
+      ...(yield* servers.known).toolsets,
       ...(yield* plugins.offer).flatMap((one) => one.toolsets),
     ]);
 

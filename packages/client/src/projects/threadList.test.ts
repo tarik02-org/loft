@@ -14,11 +14,12 @@ import { expect, it } from "vite-plus/test";
 
 import { fitsTogether } from "#/equipment/equipment.ts";
 import {
+  activeAncestorsIn,
   begunBy,
   beside,
+  branchOf,
   countIn,
   firstOf,
-  namesakeOf,
   helpersOf,
   inOrder,
   leadOf,
@@ -28,6 +29,7 @@ import {
   putAwayBy,
   standingOf,
   threadList,
+  treesOf,
 } from "#/projects/threadList.ts";
 import type { Branch, Helpers, Places } from "#/projects/threadList.ts";
 import { endingWords } from "#/projects/markWords.ts";
@@ -750,20 +752,81 @@ it("goes from project to project as the sidebar shows them, and stops at its end
     ["pinned", { pin: 1 }],
     ["done", { settled: true }],
   ]);
-  const names = (folds = {}) => inOrder(open, folds).map((entry) => entry.project.id as string);
-  // From the third level on they are folded at first, and what nobody has written in leads nowhere.
-  expect(names()).toEqual(["pinned", "in high", "third", "low"]);
-  expect(names({ third: true })).toEqual(["pinned", "in high", "third", "fourth", "low"]);
+  const names = (folds = {}, ancestors?: ReadonlySet<ProjectId>) =>
+    inOrder(open, folds, ancestors).map((entry) => entry.project.id as string);
+  // From the second level on they are folded at first, and what nobody has written in leads nowhere.
+  expect(names()).toEqual(["pinned", "in high", "low"]);
+  expect(names({ "in high": true })).toEqual(["pinned", "in high", "third", "low"]);
+  expect(names({ "in high": true, third: true })).toEqual(["pinned", "in high", "third", "fourth", "low"]);
+  // Active-route ancestors unfold automatically when not manually folded.
+  expect(names({}, new Set([ProjectId.make("high"), ProjectId.make("in high"), ProjectId.make("third")]))).toEqual([
+    "pinned",
+    "in high",
+    "third",
+    "fourth",
+    "low",
+  ]);
   expect(names({ high: false })).toEqual(["pinned", "low"]);
   const entries = inOrder(open, {});
-  const [pinned, high, , low] = entries;
-  expect(beside(entries, pinned, 1)).toBe(high);
-  expect(beside(entries, high, -1)).toBe(pinned);
+  const [pinned, inHigh, low] = entries;
+  expect(beside(entries, pinned, 1)).toBe(inHigh);
+  expect(beside(entries, inHigh, -1)).toBe(pinned);
   expect(beside(entries, low, 1)).toBeUndefined();
   expect(beside(entries, pinned, -1)).toBeUndefined();
   // From one that is not among them, or from none.
   expect(beside(entries, settled[0], 1)).toBe(pinned);
   expect(beside(entries, undefined, -1)).toBe(pinned);
+});
+
+it("sorts nested settled branches newest-first, resolves active ancestors, and reuses cached trees", () => {
+  const parent = project("parent", now - 10, { isNamed: true, name: "Parent" });
+  const oldDone = project("old-done", now - 100, { parentId: parent.id, settled: true, name: "Old" });
+  const newDone = project("new-done", now - 200, { parentId: parent.id, settled: true, name: "New" });
+  const child = project("child", now - 5, { parentId: parent.id, name: "Child" });
+  const leaf = project("leaf", now - 1, { parentId: child.id, name: "Leaf" });
+  const leafThread = thread("leaf-t", "leaf", now - 1);
+  const snapshot = {
+    projects: [parent, oldDone, newDone, child, leaf],
+    threads: [
+      thread("old-t", "old-done", now - 500),
+      thread("new-t", "new-done", now - 2),
+      thread("child-t", "child", now - 5),
+      leafThread,
+    ],
+    older: [],
+    requests: [],
+    subscriptions: [],
+    waits: [],
+    outcomes: [],
+    zones: [{ id: zone, name: "Zone", isUsual: true, settings: {} }],
+    settings: {},
+  };
+
+  const first = sectionsOf(snapshot, now);
+  expect(sectionsOf(snapshot, now)).toBe(first);
+  expect(first.active[0]?.done.map((one) => one.project.id)).toEqual([newDone.id, oldDone.id]);
+
+  const trees = treesOf(snapshot, now);
+  expect(treesOf(snapshot, now)).toBe(trees);
+  expect(branchOf(snapshot, leaf.id, now)?.project.id).toBe(leaf.id);
+
+  const pinnedChild = project("pinned-child", now - 3, { parentId: parent.id, pin: 1, name: "Pinned child" });
+  const pinnedChildThread = thread("pinned-child-t", "pinned-child", now - 3);
+  const withPinned = {
+    ...snapshot,
+    projects: [...snapshot.projects, pinnedChild],
+    threads: [...snapshot.threads, pinnedChildThread],
+  };
+  const sectionsWithPinned = sectionsOf(withPinned, now);
+
+  const resolved = activeAncestorsIn(sectionsWithPinned, { threadId: leafThread.id });
+  expect(resolved.activeId).toBe(leaf.id);
+  expect([...resolved.ancestors]).toEqual([parent.id, child.id]);
+
+  // Pinned children are displayed at the top level under Pinned, so their storage parent is not a displayed ancestor.
+  const pinnedResolved = activeAncestorsIn(sectionsWithPinned, { threadId: pinnedChildThread.id });
+  expect(pinnedResolved.activeId).toBe(pinnedChild.id);
+  expect([...pinnedResolved.ancestors]).toEqual([]);
 });
 
 /** A subagent of `top`, unless another is named. */
@@ -871,9 +934,37 @@ it("says that a thread works while only its subagents do, and what one of them d
   expect(marked([], { ...thread("other", "old", 1), ...FAILED })).toBe("hasFailed");
 });
 
+it("marks a failed thread whose subagent still runs as failedRunning instead of hiding it behind running", () => {
+  const failed = { ...top, ...FAILED };
+  const unreadFailed = { ...failed, unread: true };
+  const running = helper("one", 1, WORKS);
+  const middle = helper("middle", 1);
+  const low = helper("low", 1, WORKS, "middle");
+  // Seen or open failure with a direct or nested running subagent.
+  expect(markOfThread(standingOf([failed, running], [], []), failed)).toBe("failedRunning");
+  expect(markOfThread(standingOf([failed, middle, low], [], []), failed)).toBe("failedRunning");
+  expect(markOfThread(standingOf([unreadFailed, running], [], []), unreadFailed, true)).toBe("failedRunning");
+  // Unseen failure still reports failed (needsYou) when not open.
+  expect(markOfThread(standingOf([unreadFailed, running], [], []), unreadFailed, false)).toBe("failed");
+  // Project-level mark also surfaces failedRunning instead of running.
+  const projectRow = sectionsOf(
+    {
+      ...known,
+      zones: [],
+      settings: {},
+      projects: [project("old", 1)],
+      threads: [failed, running],
+    },
+    1,
+  ).active[0];
+  expect(projectRow?.own).toBe("failedRunning");
+  // A healthy parent with a running subagent stays running.
+  expect(markOfThread(standingOf([top, running], [], []), top)).toBe("running");
+});
+
 it("leads to the first thread that is open also where all are old", () => {
   const lead = ThreadId.make("lead");
-  const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3, namesake: null };
+  const older = { projectId: ProjectId.make("old"), count: 4, lastAt: 3 };
   const ofOld = (more: Partial<typeof known>, leadsTo: ThreadId | null = lead) =>
     threadList({ ...known, threads: [], older: [{ ...older, leadsTo }], ...more }, "")[0] ?? noEntry();
   const alone = ofOld({});
@@ -893,9 +984,7 @@ it("settles a project whose threads are all old as any other, and keeps one that
     settings: {},
     projects: [project("rests", 1, ages), project("pinned", 1, { ...ages, pin: 1 })],
     threads: [thread("kept", "pinned", 1)],
-    older: [
-      { projectId: ProjectId.make("rests"), count: 1, lastAt: 1, leadsTo: ThreadId.make("rest"), namesake: null },
-    ],
+    older: [{ projectId: ProjectId.make("rests"), count: 1, lastAt: 1, leadsTo: ThreadId.make("rest") }],
     requests: [],
     subscriptions: [],
     waits: [],
@@ -903,23 +992,6 @@ it("settles a project whose threads are all old as any other, and keeps one that
   };
   const { pinned, settled } = sectionsOf(known40, 40 * DAY);
   expect([pinned, settled].map((all) => all.map(({ project: { id } }) => id))).toEqual([["pinned"], ["rests"]]);
-});
-
-it("knows the thread that a project is called as, also while that is not at hand", () => {
-  const [lead, name] = [ThreadId.make("lead"), "Low tides"];
-  const older = { projectId: ProjectId.make("old"), count: 1, lastAt: 1, leadsTo: lead, namesake: lead };
-  const of = (title: string | undefined, isNamed = false) =>
-    namesakeOf({
-      project: project("old", 1, { name, isNamed }),
-      threads: title === undefined ? [] : [{ ...thread("lead", "old", 1), title }],
-      settled: [],
-      older,
-    });
-  expect(of(undefined)).toBe(lead);
-  expect(of(name)).toBe(lead);
-  // Somebody has given one of the two another name since.
-  expect(of("High tides")).toBeUndefined();
-  expect(of(undefined, true)).toBeUndefined();
 });
 
 const [ONE, TWO, THREE] = [ThreadId.make("one"), ThreadId.make("two"), ThreadId.make("three")];
@@ -1027,7 +1099,7 @@ it("has a project go once a person has settled its last thread, unless one that 
   expect(branch.ending === undefined ? undefined : endingWords(branch.ending, now)).toBe(
     "all threads settled · settles in 30m",
   );
-  const older = { projectId: ProjectId.make("all"), count: 3, lastAt: 1, leadsTo: THREE, namesake: null };
+  const older = { projectId: ProjectId.make("all"), count: 3, lastAt: 1, leadsTo: THREE };
   expect(threadsWith(threads, { older: [older] }).branch.ending).toBeUndefined();
 });
 

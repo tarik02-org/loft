@@ -19,6 +19,9 @@ const WINDOW = 256 * 1024;
  */
 const PIECE = 64 * 1024;
 
+const lost = (sending: Effect.Effect<void, Socket.SocketError>) =>
+  Effect.catchTag(sending, "SocketError", (cause) => new PortLost({ cause }));
+
 interface Speaking {
   /** Sends a frame of the stream, and waits until that is done. */
   readonly write: (
@@ -60,7 +63,6 @@ export const makeCarried = Effect.fnUntraced(function* ({ write, answer }: Speak
     hasSaidAll = true;
     return write(Type.window, Flag.fin, 0);
   });
-  const lost = Effect.mapError((cause: Socket.SocketError) => new PortLost({ cause }));
   const connection: PortConnection = {
     output: Stream.fromPull(
       Effect.succeed(

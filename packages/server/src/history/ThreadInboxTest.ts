@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { canWake } from "./throttled.ts";
 import { answeredKey, reportKey, ThreadInbox } from "./ThreadInbox.ts";
 import { change, idOf, scriptName, ThreadRows } from "./ThreadRowsTest.ts";
 import type { StoredInboxMessage, StoredThread } from "./ThreadRowsTest.ts";
@@ -19,7 +20,8 @@ const stored = (message: MessageItem) => decode(storableJson(encode(message)));
 const isAmong = (ids: ReadonlyArray<string>) => (row: StoredInboxMessage) => ids.includes(row.id);
 const isReport = (message: MessageItem | null): message is ReportItem => message?._tag === "Report";
 const fromOf = (message: MessageItem | null) => (message?._tag === "User" ? message.from : undefined);
-const byOf = (message: MessageItem | null) => (message?._tag === "User" ? message.by : undefined);
+const byOf = (message: MessageItem | null) =>
+  message?._tag === "User" || message?._tag === "Restart" ? message.by : undefined;
 /** What the agent that a thread works for wrote, and no other one. */
 const isTask = ({ message }: StoredInboxMessage) => fromOf(message) === "agent" && byOf(message) === undefined;
 const askerOf = ({ parent, startedBy }: StoredThread) =>
@@ -39,6 +41,21 @@ export const ThreadInboxTest = Layer.unwrap(
     const waiting = (id: ThreadId) => ofThread(id).filter(({ isDelivered }) => !isDelivered);
     const withKey = (id: ThreadId, key: string) => ofThread(id).find((row) => row.key === key);
     const hasOthers = (id: string) => those(({ withId }) => withId === id).length > 0;
+    const asWaiting = ({ id, at, message, instructions, isHeld, isThrottled, ceiling }: StoredInboxMessage) =>
+      message === null
+        ? []
+        : [
+            {
+              id,
+              at,
+              message,
+              isHeld,
+              isThrottled,
+              hasOthers: hasOthers(id),
+              hasInstructions: instructions !== undefined && instructions !== null,
+              ceiling,
+            },
+          ];
     const set = (
       is: (row: StoredInboxMessage) => boolean,
       to: (row: StoredInboxMessage) => Partial<StoredInboxMessage>,
@@ -80,22 +97,13 @@ export const ThreadInboxTest = Layer.unwrap(
     return Layer.mock(ThreadInbox, {
       waiting: (id) =>
         Effect.sync(() => ({
-          fitting: waiting(id).flatMap(({ id: messageId, at, message, isHeld, isThrottled, withId, ceiling }) =>
-            message === null || withId !== null
-              ? []
-              : [{ id: messageId, at, message, isHeld, isThrottled, hasOthers: hasOthers(messageId), ceiling }],
-          ),
+          fitting: waiting(id)
+            .filter(({ withId }) => withId === null)
+            .flatMap(asWaiting),
           broken: [],
         })),
       // What takes one is not here: with these, an agent has taken what it was given.
-      untaken: (id) =>
-        Effect.sync(() =>
-          waiting(id).flatMap(({ id: messageId, at, message, isHeld, isThrottled, ceiling }) =>
-            message === null
-              ? []
-              : [{ id: messageId, at, message, isHeld, isThrottled, hasOthers: hasOthers(messageId), ceiling }],
-          ),
-        ),
+      untaken: (id) => Effect.sync(() => waiting(id).flatMap(asWaiting)),
       has: (id, key) => Effect.sync(() => withKey(id, key) !== undefined),
       takeBack: (id, party) =>
         Effect.map(
@@ -115,6 +123,11 @@ export const ThreadInboxTest = Layer.unwrap(
             return "had";
           }
           inbox.set(messageId, { ...row, isDelivered: true, message: null });
+          change(
+            inbox,
+            (one) => one.withId === messageId && !one.isDelivered && !canWake(one.message),
+            () => ({ withId: null, isHeld: false }),
+          );
           return "taken";
         }),
       reword: (id, key, text) =>
@@ -186,7 +199,7 @@ export const ThreadInboxTest = Layer.unwrap(
       throttled: (id) =>
         Effect.sync(() =>
           waiting(id)
-            .filter(({ isThrottled, isHeld }) => isThrottled && !isHeld)
+            .filter(({ isThrottled, isHeld, message }) => isThrottled && !isHeld && canWake(message))
             .map(({ id: messageId, ceiling, message }) => ({
               id: messageId,
               ceiling,
@@ -204,6 +217,7 @@ export const ThreadInboxTest = Layer.unwrap(
           withId: id === ids[0] ? null : (ids[0] ?? null),
           wokeAt: id === ids[0] ? at : null,
         })),
+      attachNotes: (messageId, notes) => set(isAmong(notes), () => ({ withId: messageId })),
       toldWith: (messageId) =>
         Effect.sync(() =>
           those(({ withId }) => withId === messageId).flatMap(({ id, message, ceiling }) =>
@@ -223,7 +237,10 @@ export const ThreadInboxTest = Layer.unwrap(
           const last = ofThread(id).findLast((row) => {
             const by = byOf(row.message);
             return (
-              (by?.threadId === asker && by.isAwaited && fromOf(row.message) === "agent") || (isTasked && isTask(row))
+              (by?.threadId === asker &&
+                by.isAwaited &&
+                (row.message?._tag === "Restart" || fromOf(row.message) === "agent")) ||
+              (isTasked && isTask(row))
             );
           });
           if (last === undefined) {
@@ -283,6 +300,7 @@ export const ThreadInboxTest = Layer.unwrap(
         ),
       letGo: (ids) => set(isAmong(ids), () => ({ isHeld: false, isThrottled: false })),
 
+      setInstructions: (messageId, instructions) => set(isAmong([messageId]), () => ({ instructions })),
       setDelivered: (messageId) =>
         set(
           ({ id, withId }) => id === messageId || withId === messageId,

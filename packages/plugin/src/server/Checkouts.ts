@@ -32,7 +32,7 @@ export interface SandboxCheckout {
   readonly path: string;
   /** What the sandbox is called. */
   readonly environment: string;
-  /** Nothing while the sandbox is awake, as anybody may work there, or if nobody could look before it went to sleep. */
+  /** Nothing if nobody could look or there has been activity since the last check. */
   readonly left: LeftThere | undefined;
 }
 
@@ -53,7 +53,7 @@ export class Checkouts extends Context.Service<
     /** Those in environments that are attached to the project. */
     readonly ofProject: (id: ProjectId) => Effect.Effect<ReadonlyArray<ProjectFolder>>;
     /**
-     * Those of all projects in sandboxes, as they were when these went to sleep. Where a project has folders, only those in
+     * Those of all projects in sandboxes, as they were last checked. Where a project has folders, only those in
      * them, and not where its agents have only been. It wakes nothing.
      */
     readonly inSandboxes: Effect.Effect<ReadonlyArray<SandboxCheckout>>;

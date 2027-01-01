@@ -7,6 +7,8 @@ import type * as Redacted from "effect/Redacted";
 
 import type {
   Access,
+  AccountId,
+  PullUpdates,
   AsSeen,
   Candidate,
   Check,
@@ -14,6 +16,8 @@ import type {
   CodePlace,
   Comment,
   Commit,
+  CommitRange,
+  Comparison,
   Feeling,
   Forge,
   ForgeProblem,
@@ -35,6 +39,7 @@ import type {
   PullFile,
   PullItem,
   PullTerms,
+  Push,
   Reactors,
   RelatedIssue,
   SeenFile,
@@ -218,6 +223,15 @@ export interface Listing<One> {
 
 /** Of hosts of code. */
 export interface PullRequests {
+  /** On the default host, ask for a fresh look on each change. Polling continues independently. */
+  readonly listen?: (
+    ref: ItemRef,
+    signIn: Effect.Effect<Host, ForgeProblem>,
+    changed: Effect.Effect<void>,
+    statusChanged: Effect.Effect<void>,
+  ) => Effect.Effect<void>;
+  readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
+  readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be
@@ -235,6 +249,9 @@ export interface PullRequests {
   /** The open ones that the account has to do with, in all repositories. */
   readonly mine: (host: Host) => Asked<Listing<UnplacedMine>>;
   readonly files: (at: ItemAt) => Asked<ReadonlyArray<PullFile>>;
+  /** Oldest first, including pushes that replace commits. */
+  readonly pushes: (at: ItemAt) => Asked<ReadonlyArray<Push>>;
+  readonly compare: (at: ItemAt, range: CommitRange) => Asked<Comparison>;
   readonly commit: (at: CommitAt) => Asked<Omit<Commit, "ref">>;
   readonly file: (at: FileAt) => Asked<WholeFile>;
   readonly checkLog: (at: RepositoryAt, check: string, wanted: LogWanted) => Asked<LogRead>;

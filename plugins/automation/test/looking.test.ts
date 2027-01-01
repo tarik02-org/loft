@@ -39,7 +39,10 @@ const makeSea = Effect.gen(function* () {
     wants: Effect.succeed("`{ query }`"),
     form: Wanted,
     read: (written) =>
-      Effect.mapError(decodeWanted(written), () => new Rejected({ reason: "Invalid", detail: "Say a query" })),
+      Effect.mapError(
+        decodeWanted(written),
+        () => new Rejected({ reason: { _tag: "Invalid" }, detail: "Say a query" }),
+      ),
     describe: ({ query }) => Effect.succeed(`the sea of ${query}`),
     look: () =>
       Effect.gen(function* () {
@@ -54,7 +57,7 @@ const makeSea = Effect.gen(function* () {
                 begun: (threadId: ThreadId) => Effect.sync(() => void begun.push({ thing, threadId })),
               })),
             )
-          : new Rejected({ reason: "Unavailable", detail: problem });
+          : new Rejected({ reason: { _tag: "Unavailable" }, detail: problem });
       }),
   });
   return {

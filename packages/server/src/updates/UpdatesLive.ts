@@ -1,11 +1,13 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
 import { Rejected } from "@loft/domain/error";
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import { isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
+import { LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
+import { autoUpdateAt, isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
 import type { UpdateSource } from "@loft/domain/Update";
 import { bySha256, getWhole } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,7 +22,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
-import { COMING, SERVER_FILE } from "../site/launching.ts";
+import { COMING, HARD_RESTARTABLE, RESTARTABLE, SERVER_FILE, tellLauncher } from "../site/launching.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { unpackBundle } from "../site/unpackBundle.ts";
 import { loftVersion } from "../site/version.ts";
@@ -37,7 +39,10 @@ const didNotWork = (step: UpdateStep["step"], why: string) => `${step} failed. $
 /** How often somebody looks. */
 const LOOKS = Duration.minutes(5);
 
-export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS) {
+export const makeUpdates = Effect.fn("makeUpdates")(function* (
+  keys = LOFT_KEYS,
+  tell: typeof tellLauncher = tellLauncher,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const catalog = yield* Catalog;
@@ -49,6 +54,10 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   const newest = yield* makeReleases();
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
+  const canRestart = isLaunched && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
+  const canHardRestart =
+    canRestart && (yield* Effect.orDie(Config.Boolean(HARD_RESTARTABLE).pipe(Config.withDefault(false))));
+  const hardRestart = yield* Effect.cached(tell({ _tag: "HardRestart" }));
   const looksInTurn = yield* Semaphore.make(1);
 
   let newer: Found | undefined;
@@ -102,10 +111,11 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
     problem = null;
     yield* start(found.version);
   }).pipe(
-    Effect.mapError(
+    Effect.catchTag(
+      ["PlatformError", "SetupFailed"],
       ({ message }) =>
         new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: getting === undefined ? message : didNotWork(getting.step, message),
         }),
     ),
@@ -125,11 +135,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   const lookFor = Effect.fnUntraced(
     function* (isAsked: boolean) {
       const build = yield* builds.running;
-      const {
-        mode = USUAL_MODE,
-        from = usualSource(build?.published ?? version),
-        credential,
-      } = (yield* catalog.settings).updates ?? {};
+      const { updates } = yield* catalog.settings;
+      const { mode = USUAL_MODE, from = usualSource(build?.published ?? version), credential } = updates ?? {};
       if (!Equal.equals(from, lookedAt)) {
         // What was found elsewhere is not to be had here.
         lookedAt = from;
@@ -148,12 +155,13 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
       problem = null;
       // What a person has had started stays until they say otherwise.
       const isByItself = mode === "itself" && !isOwnBuild((yield* going) ?? version);
-      if (isByItself && (yield* failed)?.version !== found.version) {
+      const at = autoUpdateAt(updates, updatableId(LOFT_ITSELF, LOFT_ITSELF), found.release);
+      if (isByItself && at !== null && at <= checkedAt && (yield* failed)?.version !== found.version) {
         yield* update;
       }
       logged = null;
     },
-    Effect.catch(({ message }) =>
+    Effect.catchTag("Rejected", ({ message }) =>
       Effect.suspend(() => {
         const isNew = message !== logged;
         problem = message;
@@ -178,23 +186,68 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
   );
 
   return Updates.of({
+    restart: Effect.fn("Updates.restart")(
+      function* (server, mode) {
+        if (!canRestart) {
+          return yield* new Rejected({
+            reason: { _tag: "Unavailable" },
+            detail: "Start Loft with a launcher that supports restarts.",
+          });
+        }
+        if (mode === "hard" && !canHardRestart) {
+          return yield* new Rejected({
+            reason: { _tag: "Unavailable" },
+            detail: "The launcher doesn't allow hard restarts.",
+          });
+        }
+        if (server !== changes.server || stopping.isStopping()) {
+          return;
+        }
+        // A soft restart may itself be waiting for an old server that never ends.
+        if (mode === "hard") {
+          yield* hardRestart;
+          return;
+        }
+        if ((yield* going) !== undefined) {
+          return;
+        }
+        yield* fs
+          .makeDirectory(folder, { recursive: true })
+          .pipe(
+            Effect.catchTag(
+              "PlatformError",
+              ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
+            ),
+          );
+        problem = null;
+        yield* start(version);
+      },
+      (effect, _server, mode) => (mode === "hard" ? effect : Semaphore.withPermits(inTurn, 1)(effect)),
+    ),
     state: Effect.gen(function* () {
       const last = yield* failed;
       const build = yield* builds.running;
       const wanted = [newer?.version, build?.published];
       const isGoing = (yield* going) !== undefined;
+      let shown = problem;
+      if (shown === null && !isGoing && last !== undefined) {
+        if (canRestart && last.version === version) {
+          shown = `Restart failed. ${last.why}`;
+        } else if (wanted.includes(last.version)) {
+          shown = didNotWork("Starting the new version", last.why);
+        }
+      }
       return {
         version,
+        restartableServer: canRestart ? changes.server : undefined,
+        canHardRestart,
         canUpdate: isLaunched && own !== undefined,
         newer: newer?.version ?? null,
+        release: newer?.release,
         notes: newer?.notes,
         isUpdating: getting !== undefined || isGoing,
         checkedAt,
-        problem:
-          problem ??
-          (!isGoing && last !== undefined && wanted.includes(last.version)
-            ? didNotWork("Starting the new version", last.why)
-            : null),
+        problem: shown,
         build,
         isDeveloperMode: yield* isDeveloperMode,
       };
@@ -204,7 +257,11 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (keys = LOFT_KEYS)
         ? getting
         : // The new one is there from then on, and takes over once this one has ended.
           {
-            step: stopping.isStopping() ? "Waiting for agents to finish a step" : "Starting the new version",
+            step: stopping.isStopping()
+              ? "Waiting for agents to finish a step"
+              : next === version
+                ? "Restarting the server"
+                : "Starting the new version",
             part: null,
           },
     ),

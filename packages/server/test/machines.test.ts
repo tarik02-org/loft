@@ -15,12 +15,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Scope from "effect/Scope";
 
 import { changeIn } from "../src/blobs/StorageStoreTest.ts";
+import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { TurnedOff } from "../src/equipment/TurnedOff.ts";
 import { makeFolderMachines } from "../src/machines/folderMachines.ts";
+import { makeMachineComparing } from "../src/machines/machineComparing.ts";
+import { makeMachineSteps } from "../src/machines/machineSteps.ts";
+import { makeMachineWork } from "../src/machines/machineWork.ts";
 import { makeMachineHolds } from "../src/machines/machineHolds.ts";
 import { makeMachineKeeper } from "../src/machines/machineKeeper.ts";
 import { makeMachineLimits } from "../src/machines/machineLimits.ts";
+import { Stopping } from "../src/site/Stopping.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { clockWith } from "@loft/domain/testing/clockWith";
 import {
@@ -107,7 +112,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* machines.create({ templateId: (yield* template(of, [zoneId])).id, projectId });
       yield* saveZone(zoneId, { name: `one ${zoneId}`, settings: { machines: { atOnce: 1 } } });
       const { id: templateId } = yield* template(other, [zoneId]);
-      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({ reason: "InUse" });
+      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({
+        reason: { _tag: "InUse" },
+      });
       yield* Scope.close(scope, Exit.void);
       yield* arrived((yield* machines.create({ templateId, projectId })).id, "hot");
     }),
@@ -140,7 +147,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* machines.update(box.id, { wanted: "archived" });
       yield* arrived(box.id, "archived");
       const refused = yield* Effect.flip(machines.update(box.id, { kept: true, wanted: "cold" }));
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
       expect(yield* machine(box.id)).toMatchObject({ kept: false, state: "archived" });
     }),
   );
@@ -310,6 +317,23 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
     }),
   );
 
+  it.effect("compares a replacement even if an old snapshot was still being read when it arrived", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const providers = yield* EnvironmentProviders;
+      const steps = yield* makeMachineSteps(yield* makeMachineLimits());
+      const comparing = yield* makeMachineComparing(steps, yield* makeMachineWork(steps), Effect.void);
+      const old = yield* makeFolderMachines(of);
+      const current = { ...old, list: Effect.fail(new ProviderError({ reason: "Unavailable", detail: "Offline" })) };
+      yield* providers.register(current);
+
+      // The first pass has the provider from before the reconnect and no awake machines.
+      yield* comparing.compareAll({ all: [old], alive: Effect.succeed([]) });
+      yield* comparing.compareAll({ all: [current], alive: Effect.succeed([]) });
+      expect(comparing.standingOf(of.id).problem).toBe("Offline");
+    }),
+  );
+
   it.effect("tells who waits for one to wake when its provider goes away, and wakes it once that is back", () =>
     Effect.gen(function* () {
       const of = yield* folders();
@@ -318,16 +342,19 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* (yield* Machines).update(box.id, { wanted: "cold" });
       yield* arrived(box.id, "cold");
       yield* Scope.close(scope, Exit.void);
+      const comparing = yield* Deferred.make<void>();
       const isWaking = yield* Deferred.make<void>();
       const slow = yield* bringProvider(of, (provider) => ({
         ...provider,
+        list: Effect.andThen(Deferred.succeed(comparing, undefined), Effect.never),
         start: () => Effect.andThen(Deferred.succeed(isWaking, undefined), Effect.never),
       }));
+      yield* Deferred.await(comparing);
       const waiting = yield* Effect.forkScoped(Effect.flip(using(box, Effect.void)));
-      yield* Deferred.await(isWaking);
+      yield* Deferred.await(isWaking).pipe(waitFor("a wake while the comparison is blocked"));
       yield* Scope.close(slow, Exit.void);
       expect(yield* Fiber.join(waiting).pipe(waitFor("who waits to be told"))).toMatchObject({
-        reason: "Unreachable",
+        reason: { _tag: "Unreachable" },
         detail: expect.stringContaining("isn't available now"),
       });
       expect(yield* machine(box.id)).toMatchObject({ state: "cold", wanted: "hot", isAway: true, problem: null });
@@ -370,12 +397,43 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       const { id: projectId } = yield* projectIn(one.id);
       yield* make([one.id]);
       expect((yield* make([one.id, other.id])).zones).toEqual(onlyIn(one.id));
-      expect(yield* Effect.flip(make([other.id]))).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(yield* Effect.flip(make([other.id]))).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
     }),
   );
 });
 
 layer(MachinesPlace, { excludeTestServices: true, timeout: "1 minute" })("a server that stops", (it) => {
+  it.effect("does not remember shutdown or a pending reconnect as an outage", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const box = yield* Effect.gen(function* () {
+        const scope = yield* bringProvider(of);
+        const { box: created } = yield* awake(of);
+        yield* (yield* Stopping).begin;
+        yield* Scope.close(scope, Exit.void);
+        yield* (yield* Machines).look;
+        return created;
+      }).pipe(inServerHere);
+
+      const reconnect = bringProvider(of, (one) => ({ ...one, away: "not here", connecting: true }));
+      yield* Effect.gen(function* () {
+        yield* reconnect;
+        yield* (yield* Machines).look;
+        expect((yield* (yield* MachineRecords).get(box.id))?.awaySince).toBeNull();
+        const use = yield* Effect.forkChild(using(box, Effect.void), { startImmediately: true });
+        const scope = yield* bringProvider(of);
+        yield* Fiber.join(use);
+        yield* Scope.close(scope, Exit.void);
+        yield* (yield* Machines).look;
+      }).pipe(inServerHere);
+
+      yield* Effect.gen(function* () {
+        yield* reconnect;
+        expect((yield* (yield* EnvironmentProviders).all).find(({ id }) => id === of.id)?.connecting).toBe(false);
+      }).pipe(inServerHere);
+    }),
+  );
+
   it.effect("finds a machine again that was made just before", () =>
     Effect.gen(function* () {
       const of = yield* folders();

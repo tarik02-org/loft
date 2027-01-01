@@ -1,4 +1,7 @@
-import { makeFitting, millisOf, rows, uuid } from "@loft/database/Store";
+import { setZones, zonesOf } from "@loft/database/zones";
+import { ProjectId } from "@loft/domain/ProjectId";
+import { ALL_ZONES, NO_ZONE, Zones } from "@loft/domain/Zones";
+import { makeFitting, millisOf, orNotFound, rows, uuid } from "@loft/database/Store";
 import { now } from "@loft/database/time";
 import { versionJson } from "./versionJson.ts";
 import * as Skill from "@loft/domain/Skill";
@@ -12,7 +15,11 @@ import { CredentialUser } from "../catalog/CredentialUser.ts";
 import { SkillStore, StoredFile } from "./SkillStore.ts";
 import type { WholeVersion } from "./SkillStore.ts";
 
-const asSkills = rows(Skill.Skill);
+const ZONED = { table: "skills", id: "name", named: "skill_zones", whose: "skill" };
+const SkillRow = Schema.Struct({ ...Skill.Skill.fields, zones: Zones, projectId: Schema.NullOr(ProjectId) });
+const skillOf = ({ projectId, zones, ...skill }: typeof SkillRow.Type): Skill.Skill =>
+  projectId === null ? { ...skill, zones } : { ...skill, projectId };
+const asSkills = rows(SkillRow);
 const asFiles = rows(StoredFile);
 const asContents = rows(Schema.Struct({ path: Schema.String, isExecutable: Schema.Boolean, bytes: Schema.Uint8Array }));
 const asCredentialUsers = rows(Schema.Struct({ name: CredentialUser.fields.name, ref: CredentialUser.fields.ref }));
@@ -21,14 +28,16 @@ const sourceJson = (source: Skill.SkillSource) => Effect.orDie(encodeSource(sour
 
 export const makeSkillStore = Effect.fn("makeSkillStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("skills", Skill.Skill, "name");
+  const fitting = (yield* makeFitting)("skills", SkillRow, "name");
 
   const statement = (condition: Statement.Fragment) => sql`
-      SELECT name, source, current, newer, problem, ${millisOf(sql, "updated_at")} AS "updatedAt",
+      SELECT name, source, current, newer, problem, project_id::text AS "projectId", ${zonesOf(sql, ZONED, "skills")} AS zones,
+        ${millisOf(sql, "updated_at")} AS "updatedAt",
         ${millisOf(sql, "checked_at")} AS "checkedAt"
       FROM skills WHERE ${condition}
     `;
-  const skills = (condition: Statement.Fragment) => asSkills(statement(condition));
+  const skills = (condition: Statement.Fragment) =>
+    Effect.map(asSkills(statement(condition)), (all) => all.map(skillOf));
   const files = (condition: Statement.Fragment) =>
     sql`
       SELECT skill, is_newer AS "isNewer", path, size, executable AS "isExecutable", digest
@@ -51,8 +60,8 @@ export const makeSkillStore = Effect.fn("makeSkillStore")(function* () {
   });
 
   return SkillStore.of({
-    all: Effect.all({ skills: asSkills(list), files: files(sql`true`) }),
-    list: fitting(list),
+    all: Effect.all({ skills: skills(sql`true ORDER BY name`), files: files(sql`true`) }),
+    list: Effect.map(fitting(list), (all) => all.map(skillOf)),
     credentialUsers: sql`
       SELECT name, source->>'credential' AS ref FROM skills WHERE source->>'credential' IS NOT NULL ORDER BY name
     `.pipe(asCredentialUsers),
@@ -61,6 +70,23 @@ export const makeSkillStore = Effect.fn("makeSkillStore")(function* () {
     files: (names) => files(sql`skill = ANY(${names})`),
     content: (digest) => Effect.map(contents(sql`digest = ${digest} LIMIT 1`), ([file]) => file?.bytes),
     contents: (name) => contents(sql`skill = ${name} AND NOT is_newer`),
+
+    setScope: Effect.fn("SkillStore.setScope")(function* (name, { projectId, zones }) {
+      if (projectId !== undefined) {
+        yield* sql`SELECT 1 FROM projects WHERE id = ${uuid(projectId)} FOR KEY SHARE`.pipe(
+          orNotFound("Project", projectId),
+        );
+      }
+      yield* sql`UPDATE skills SET project_id = ${projectId ?? null} WHERE name = ${name} RETURNING name`.pipe(
+        orNotFound("Skill", name),
+      );
+      // A project that is purged must leave the skill in no zone, including for built-ins brought back at startup.
+      yield* Effect.provideService(
+        setZones(ZONED, name, projectId === undefined ? (zones ?? ALL_ZONES) : NO_ZONE),
+        SqlClient.SqlClient,
+        sql,
+      );
+    }, sql.withTransaction),
 
     add: Effect.fn("SkillStore.add")(function* (name, source, version, newId) {
       const time = yield* now;

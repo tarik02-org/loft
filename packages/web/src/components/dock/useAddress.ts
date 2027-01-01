@@ -1,4 +1,5 @@
 import { knownNow } from "@loft/client/queries/together";
+import type { EnvironmentId } from "@loft/domain/Environment";
 import { parseFileId } from "@loft/domain/FilePlace";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
@@ -30,10 +31,19 @@ export interface Addressed {
   readonly draft: boolean | string;
   /** The file it asks for, as `fileId` writes it after the project. */
   readonly file: string | undefined;
+  /** An environment to open a terminal tab for in this project. */
+  readonly terminal?: EnvironmentId | undefined;
+}
+
+interface AddressHandlers {
+  readonly onOpenTerminal?: (arrangement: Arrangement, environmentId: EnvironmentId) => void;
 }
 
 /** Shows what the address names, and names in the address what is shown. */
-export function useAddress(dock: Arrangement | undefined, { project, threadId, draft, file }: Addressed) {
+export function useAddress(
+  dock: Arrangement | undefined,
+  { project, threadId, draft, file, terminal, onOpenTerminal }: Addressed & AddressHandlers,
+) {
   const navigate = useNavigate();
   const router = useRouter();
   const isHere = useIsHere();
@@ -46,7 +56,11 @@ export function useAddress(dock: Arrangement | undefined, { project, threadId, d
    * then, as those that were saved have just come, must not take them back.
    */
   const isLeft = (): boolean => {
-    const { pathname } = history.location;
+    const { pathname, search } = history.location;
+    const query = new URLSearchParams(search);
+    if (query.has("projectSettings")) {
+      return true;
+    }
     const named = knownNow().threads.find(({ id }) => pathname === UrlPath.make`/threads/${id}`);
     return named === undefined
       ? // One that this device does not know may only have begun in a tab here.
@@ -91,6 +105,22 @@ export function useAddress(dock: Arrangement | undefined, { project, threadId, d
       nameProject();
     }
   }, [dock, projectId, file, isHere]);
+  const openingTerminal = useRef<EnvironmentId>(undefined);
+  const openTerminalIn = useEffectEvent((arrangement: Arrangement, environmentId: EnvironmentId) => {
+    onOpenTerminal?.(arrangement, environmentId);
+  });
+  useEffect(() => {
+    if (terminal === undefined) {
+      openingTerminal.current = undefined;
+      return;
+    }
+    if (dock !== undefined && isHere && openingTerminal.current !== terminal) {
+      openingTerminal.current = terminal;
+      // Once: the same link may be opened again.
+      nameProject();
+      openTerminalIn(dock, terminal);
+    }
+  }, [dock, terminal, isHere]);
   /** The tab that a place in the history is of, where it is of this project; nothing where it does not say. */
   const tabAt = ({ pathname, state }: Pick<typeof history.location, "pathname" | "state">): string | undefined => {
     const named = knownNow().threads.find(({ id }) => pathname === UrlPath.make`/threads/${id}`);

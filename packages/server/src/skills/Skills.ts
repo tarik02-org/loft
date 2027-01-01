@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { McpServerName } from "@loft/domain/McpServer";
 import type { NotFound, Rejected } from "@loft/domain/error";
@@ -31,16 +32,14 @@ export interface OfferedFile {
   readonly read: Effect.Effect<Uint8Array | undefined>;
 }
 
-/**
- * The skills of this server. Instructions from outside never change by themselves: what a person looked at is stored
- * and used, and a newer version waits beside it until they take it.
- */
+/** Imported instructions stay as reviewed unless the owner opts into automatic updates. */
 export class Skills extends Context.Service<
   Skills,
   {
     readonly list: Effect.Effect<ReadonlyArray<Skill.Skill>>;
     /** Those that are looked for with a credential, also broken ones. */
     readonly credentialUsers: Effect.Effect<ReadonlyArray<Omit<CredentialUser, "zones">>>;
+    readonly setScope: (name: Skill.SkillName, scope: EntityScope) => Effect.Effect<void, NotFound | Rejected>;
     readonly files: (name: Skill.SkillName) => Effect.Effect<Skill.SkillFiles, NotFound>;
     /** What a file has in it, by its digest: of a skill, or of what was found and is still offered. */
     readonly content: (digest: string, offer?: Skill.OfferId) => Effect.Effect<Uint8Array, NotFound>;
@@ -62,6 +61,8 @@ export class Skills extends Context.Service<
     readonly edit: (name: Skill.SkillName, input: Skill.EditSkill) => Effect.Effect<void, NotFound | Rejected>;
     /** Looks for newer versions of it and of the others from the same source. */
     readonly check: (name: Skill.SkillName) => Effect.Effect<void, NotFound>;
+    readonly checkAll: Effect.Effect<void>;
+    readonly takeNewer: (before: Skill.Skill) => Effect.Effect<void, Rejected>;
     /** The same for all that nobody asked about for a day. */
     readonly checkDue: Effect.Effect<void>;
     /**

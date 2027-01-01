@@ -1,5 +1,5 @@
 // @module-tag database
-import { makeAtomically } from "@loft/database/Store";
+import { ask as askStore, makeAtomically } from "@loft/database/Store";
 import { ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, layer } from "@effect/vitest";
 
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { programsOver, reaching, tellAs } from "./support/kits/outsideAccess.ts";
@@ -21,7 +22,7 @@ import { lettingOut } from "./support/lettingOut.ts";
 import { attached, environment, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, texts, utf8 } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 import { ask } from "./support/tools.ts";
 
 const has = lettingOut([], Effect.all({ work: Work, projects: ProjectsOfPlugins }));
@@ -89,7 +90,7 @@ const MODEL = { model: ModelId.make("demo/echo"), effort: null };
 const NOBODY: Standing = null;
 const atRest = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const threads = yield* Threads;
-  return yield* threads.itemsAfter(id, 0).pipe(
+  return yield* itemsOf(id).pipe(
     Effect.zip(Effect.orDie(threads.get(id))),
     waitUntil("the agent to have answered", ([items, { state }]) => state === "idle" && items.length >= 2),
     Effect.map(([items]) => items),
@@ -167,7 +168,7 @@ layer(
       const [usual, own] = [ModelId.make("demo/echo"), ModelId.make("demo/small")];
       const { id } = yield* projectIn((yield* zone).id, {
         name: "choices",
-        settings: { model: usual, pluginOptions: { "bells/night": own } },
+        settings: { model: usual, effort: "high", speed: "fast", pluginOptions: { "bells/night": own } },
       });
       const begin = Effect.fnUntraced(function* (option?: string) {
         const threadId = yield* work.begin({
@@ -178,9 +179,13 @@ layer(
           ...(option === undefined ? {} : { option }),
           asking: { text: "Look", standing: NOBODY },
         });
-        return (yield* (yield* Threads).get(threadId)).model;
+        const { model, effort, speed } = yield* (yield* Threads).get(threadId);
+        return { model, effort, speed };
       });
-      expect([yield* begin(), yield* begin("bells/night"), yield* begin("bells/day")]).toEqual([usual, own, usual]);
+      const configured = { model: usual, effort: "high", speed: "fast" };
+      expect(yield* begin()).toEqual(configured);
+      expect(yield* begin("bells/night")).toEqual({ model: own, effort: null, speed: undefined });
+      expect(yield* begin("bells/day")).toEqual(configured);
     }),
   );
 
@@ -188,7 +193,6 @@ layer(
     Effect.gen(function* () {
       const { work } = yield* has.services;
       const atomically = yield* makeAtomically;
-      const threads = yield* Threads;
       const { id, projectId } = yield* thread();
       const asking = { text: "Is it noon?", standing: NOBODY };
       const undone = yield* Effect.exit(
@@ -201,7 +205,7 @@ layer(
         ),
       );
       const waiting = yield* work.waiting(id, "noon:");
-      const before = (yield* threads.list).filter((one) => one.projectId === projectId).length;
+      const before = (yield* askStore((yield* ThreadStore).list)).filter((one) => one.projectId === projectId).length;
       const during = yield* atomically(
         Effect.gen(function* () {
           yield* work.send(id, "noon:1", asking);
@@ -209,9 +213,7 @@ layer(
           return [yield* work.waiting(id, "noon:"), yield* work.waiting(id, "midnight:")];
         }),
       );
-      const items = yield* threads
-        .itemsAfter(id, 0)
-        .pipe(waitUntil("the answer to what the plugin asked", (all) => all.length >= 4));
+      const items = yield* itemsOf(id).pipe(waitUntil("the answer to what the plugin asked", (all) => all.length >= 4));
       const seen = { undone: undone._tag, waiting, before, during, said: texts(items) };
       expect(seen).toMatchObject({ undone: "Failure", waiting: 0, before: 1, during: [1, 0] });
       expect(seen.said.filter((text) => text === "Is it noon?")).toHaveLength(1);

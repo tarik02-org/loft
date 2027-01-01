@@ -165,7 +165,7 @@ const anthropic = (
   );
 };
 
-const responses = (text: string, turn: number) => {
+const responses = (text: string, turn: number, tier: Schema.Json | undefined) => {
   const answer = answerTo(text);
   const id = `msg_${turn}`;
   const part = { type: "output_text", text: answer.text, annotations: [] };
@@ -173,6 +173,7 @@ const responses = (text: string, turn: number) => {
   const response = {
     id: `resp_${turn}`,
     object: "response",
+    ...(tier === undefined ? {} : { service_tier: tier }),
     status: "completed",
     output: [item],
     usage: {
@@ -358,7 +359,7 @@ export const makeModelApis = (url = "") => {
           apis.caches === true ? counted(body, inTokens(text)) : undefined,
         );
       case "openai-responses":
-        return responses(text, turn);
+        return responses(text, turn, body["service_tier"]);
       case "openai-completions":
         return completions(text, turn, model);
       case "google":

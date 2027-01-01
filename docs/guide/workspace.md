@@ -6,7 +6,11 @@ Everything about a project opens in tabs around its threads. Each project rememb
 
 ## The sidebar
 
-At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues** and **Environments** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you on a page.
+The **Back** and **Forward** arrows follow the history of this window. In the desktop app you can also swipe sideways with two fingers on a trackpad. An arrow fills as you swipe. Stop before it fills to stay where you are. Over a wide table or long lines of code, the same gesture scrolls the text instead.
+
+At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues**, **Environments** and **Connections** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you, such as a contact suggestion or a memory change to approve. A yellow dot asks for your attention, and a red one means something isn't working. **Show more** shows the signs of the pages folded away.
+
+The ring beside **Usage** fills as you use your quotas. It takes the fullest limit of each provider and shows their average. Point at it to see each one. The ring turns yellow when any limit reaches 80% and red when you reach one.
 
 **Drag a page** to where you want it, also over **Show more** to put it behind that or bring it out. If you hold it there, **Show more** unfolds until you let go.
 
@@ -21,11 +25,12 @@ A row's mark tells you what's going on in it:
 | Mark                | Means                                                   |
 | ------------------- | ------------------------------------------------------- |
 | Amber question mark | it needs you: an agent waits for your answer, or failed |
+| Red spinner         | the last turn failed while a subagent is still working  |
 | Spinner             | an agent is working                                     |
 | Colored dot         | an agent finished, and you haven't looked               |
 | Gray hourglass      | it waits for something and continues by itself          |
 
-A dot at the arrow of a folded row says that something below it needs you, or has finished.
+A dot at the arrow of a folded row says that something below it needs you, or has finished. Deeper nested rows start folded and expand when you unfold them or open something inside.
 
 Rest the pointer on a row for a card with more, where you can often answer right away.
 
@@ -33,7 +38,7 @@ Rows don't jump around while agents work: what moves one up is you writing in it
 
 **Drag a row onto another one** to put it inside. The row that lights up is the one it goes into, and a folded one unfolds if you hold it there. To take it out again, drop it between rows of the open list that it has nothing to do with: the whole list lights up. **Move into a project…** in its menu does the same, also on a phone.
 
-To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
+To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. **Settled** lists stay collapsed until opened and load the most recent rows in pages, with **Load more** and **View all** (which opens **Projects** filtered to those settled rows). `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
 
 ## The threads of a project
 
@@ -73,7 +78,7 @@ In a terminal, `Ctrl+Tab` and all keys with `Ctrl+Shift` or ⌘ change tabs. The
 
 **A closed tab comes back** where it was, with what it showed, also after a reload. A page of a browser is loaded again if it was closed too. A terminal you opened ends with its tab, so it doesn't come back.
 
-**Tidy up the panels**, in a tab's menu, puts everything back in its place. **Settings → Panels** says where each kind opens.
+**Tidy up the panels**, in a tab's menu, puts everything back in its place. Choose where each kind opens in **Settings → Panels** for all projects or a zone, or in **Project settings → Panels**.
 
 ## Files
 
@@ -105,6 +110,8 @@ Results contain all your words, in any order. The output of commands isn't searc
 
 ## Glance
 
+Choose the blocks and their order for all threads or a zone in **Settings → Appearance**, or for a project in **Project settings → Glance**.
+
 The card beside a thread shows its context, cost, environments, pull requests, ports, and whatever runs at the moment. `Mod+Shift+B` shows or hides it. Drag its blocks by the handle into your order, or choose **Arrange…** to leave some out. Drag a row, such as a repository, a browser or a thread, into any message to mention it.
 
 ## On a phone
@@ -122,3 +129,7 @@ To install Loft on a phone, open it in the browser and add it to the home screen
 ## Appearance
 
 **Settings → Appearance** has themes for light and dark, fonts and density. Changing a built-in theme makes a copy of your own. It's the same on all your devices. How much threads show is their [view](threads.md#choose-what-you-see).
+
+In **Rows & cards**, choose **Desktop sidebar** or **Mobile home**. Start with **Compact**, **Balanced** or **Rich card**. Drag a field to a line or to **Hidden**, or press it to move it. Press **Title** to let long names wrap, or **Environment** to shorten the details.
+
+A **spacer** pushes what follows it to the other end. **Keep empty lines** reserves room when a field has nothing to show. Changes apply at once. **Reset to default** resets just the list you're editing.

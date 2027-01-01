@@ -2,7 +2,7 @@ import { UNANSWERED } from "@loft/client/projects/projectFacts";
 import type { Said, Unanswered } from "@loft/domain/Settings";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, OpenSource, SettingsRow } from "@loft/ui/settingsLayout";
+import { shownValue, fromOrReset, OpenSource, SettingsRow } from "@loft/ui/settingsLayout";
 
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
@@ -34,7 +34,7 @@ export function UnansweredRow({ said, above, onSay }: UnansweredRowProps) {
         control={
           <Select<Unanswered>
             aria-label={PART.title}
-            value={said ?? above?.value ?? "goOn"}
+            value={shownValue(said, above) ?? "goOn"}
             options={[
               ["goOn", UNANSWERED.goOn],
               ["wait", UNANSWERED.wait],

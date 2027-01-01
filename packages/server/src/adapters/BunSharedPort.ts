@@ -2,9 +2,11 @@ import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import type { FileSystem } from "effect/FileSystem";
 import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type { Path } from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
@@ -20,6 +22,8 @@ import * as NetAddress from "effect/net/NetAddress";
 
 import { OwnTls } from "../secrets/OwnTls.ts";
 import type { Answering } from "../secrets/OwnTls.ts";
+import { writePin } from "../secrets/ownPin.ts";
+import type { DataDirectory } from "../site/DataDirectory.ts";
 import { OWN_TLS } from "../site/Site.ts";
 import { destination, relay } from "./BunRelay.ts";
 
@@ -40,7 +44,7 @@ const portOf = (request: Request.HttpServerRequest): number | undefined => {
     : undefined;
 };
 
-const make = Effect.fnUntraced(function* (host: string, port: number, reusePort: boolean) {
+const make = Effect.fnUntraced(function* (host: string, port: number, reusePort: boolean, isHere: boolean) {
   const hostname = Result.isSuccess(NetAddress.ipFromString(host))
     ? host
     : (yield* Effect.promise(() => Bun.dns.lookup(host, { socketType: "tcp" })))[0]?.address;
@@ -48,6 +52,7 @@ const make = Effect.fnUntraced(function* (host: string, port: number, reusePort:
     return yield* Effect.die("Could not resolve LOFT_HOST");
   }
   const own = yield* OwnTls;
+  const files = yield* Effect.context<DataDirectory | FileSystem | Path>();
   let address = NetAddress.inetAddressUnsafe(NetAddress.ipv4Loopback, port);
   let drain = Effect.void;
   const http = HttpServer.make({
@@ -99,6 +104,9 @@ const make = Effect.fnUntraced(function* (host: string, port: number, reusePort:
         }
         const generation = yield* Scope.fork(scope);
         const target = yield* open(pair).pipe(Scope.provide(generation));
+        if (isHere) {
+          yield* writePin(pair.pin).pipe(Effect.provideContext(files), Effect.orDie);
+        }
         return { pin: pair.pin, target, generation };
       });
       let current = yield* secure(yield* own.now);
@@ -153,5 +161,5 @@ const make = Effect.fnUntraced(function* (host: string, port: number, reusePort:
   return Context.make(HttpServer.HttpServer, http).pipe(Context.add(Front, { drain: Effect.suspend(() => drain) }));
 });
 
-export const layer = (hostname: string, port: number, reusePort = false) =>
-  Layer.merge(BunHttpServer.layerHttpServices, Layer.effectContext(make(hostname, port, reusePort)));
+export const layer = (hostname: string, port: number, { reusePort = false, isHere = false } = {}) =>
+  Layer.merge(BunHttpServer.layerHttpServices, Layer.effectContext(make(hostname, port, reusePort, isHere)));

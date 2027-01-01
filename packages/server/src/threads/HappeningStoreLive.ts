@@ -69,6 +69,7 @@ export const makeHappeningStore = Effect.fn("makeHappeningStore")(function* () {
     hasUntold: Effect.fn("HappeningStore.hasUntold")(function* (id, keyStart) {
       const found = yield* sql`
         SELECT 1 FROM thread_wakes WHERE subscription_id = ${id} AND told_at IS NULL AND starts_with(key, ${keyStart})
+        LIMIT 1
       `;
       return found.length > 0;
     }),
@@ -100,7 +101,7 @@ export const makeHappeningStore = Effect.fn("makeHappeningStore")(function* () {
         FROM thread_wakes WHERE told_at IS NULL AND NOT held GROUP BY thread_id
         UNION ALL
         SELECT DISTINCT thread_id::text, 0::float8, 0::float8, true, false
-        FROM thread_inbox WHERE delivered_at IS NULL AND throttled AND NOT held
+        FROM thread_inbox WHERE delivered_at IS NULL AND throttled AND NOT held AND message->>'wake' IS DISTINCT FROM 'false'
       `.pipe(asWaiting),
     ),
     untold: (id) => untold(sql`thread_id = ${id} AND NOT held`).pipe(untoldApart),

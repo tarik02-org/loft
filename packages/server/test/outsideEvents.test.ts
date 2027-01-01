@@ -10,7 +10,6 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { EndedTurnStoreLive } from "../src/outside/EndedTurnStoreLive.ts";
 import { makeOutsideEvents } from "../src/outside/outsideEvents.ts";
 import { say, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
@@ -33,7 +32,7 @@ const endsPast = Effect.fnUntraced(function* (...ids: ReadonlyArray<ThreadId>) {
 /** What a program that reaches one project is told of an event after a place. */
 const listening = Effect.fnUntraced(function* (reach: Reach) {
   const who = yield* accessWith([{ level: "read", reach }]);
-  const events = yield* makeOutsideEvents().pipe(Effect.provide(EndedTurnStoreLive));
+  const events = yield* makeOutsideEvents();
   return (name: string, input: JsonObject, cursor: string | null, most: number) =>
     events.find((one) => one.name === name)?.since(who, input, cursor, most) ??
     Effect.die(new Error("There is no such event"));

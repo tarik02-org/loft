@@ -1,6 +1,6 @@
 # Backup
 
-Everything Loft keeps is in its data folder, and in PostgreSQL if you use it. Back up both, and keep `secrets.key` in a separate place.
+Back up the data folder and, if you use it, PostgreSQL. [On your own computer](#on-your-own-computer) you also need the system keychain.
 
 | What                             | Where                                          | Without it                                                                                |
 | -------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -11,6 +11,16 @@ Everything Loft keeps is in its data folder, and in PostgreSQL if you use it. Ba
 | `/home/node`                     | its own volume                                 | what agents made [on the server itself](sandboxes.md#agents-on-the-server-itself) is gone |
 
 **Keep the key apart from the database.** Whoever has both can read your credentials.
+
+## On your own computer
+
+For [Loft installed as a service](install.md#on-your-own-computer), **the data folder alone is not a backup**. Keep `secrets.key` and back up your user account with its keychain. A copy of the folder on another computer or under another user won't open by itself.
+
+- On **macOS** and **Linux**, `secrets.key` names the **Loft Server** entry in your login keychain or Secret Service. Keep that entry for as long as you need the backup.
+- On **Windows**, `secrets.key` holds the key encrypted by DPAPI for your Windows account. You need the original profile with its DPAPI keys.
+- On **Linux without Secret Service**, Loft logs a warning and keeps the key itself in `secrets.key`, readable only by you. Install `secret-tool` (on Debian, `libsecret-tools`) and start Loft with an unlocked keyring to move it there.
+
+Loft moves an existing key only after reading it back. Older backups still contain the original key, so keep them private. After the move, if the keychain is unavailable, Loft stops rather than replacing your key. Unlock it and start the service again. A version from before the move needs the original `secrets.key`.
 
 ## Make one
 

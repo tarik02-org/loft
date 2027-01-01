@@ -2,7 +2,6 @@ import { throughOutages } from "@loft/database/statements";
 import { imageModelsFor } from "@loft/domain/imageModels";
 import { extensionOf } from "@loft/domain/mimeType";
 import type { ModelId } from "@loft/domain/Model";
-import type * as Thread from "@loft/domain/Thread";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import * as Tool from "@loft/engine/Tool";
 import { ImageQuality, ImageShape } from "@loft/plugin/server/Generators";
@@ -19,12 +18,14 @@ import { fitted } from "../environments/fileTools.ts";
 import type { Images } from "../environments/fileTools.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { ImageModels } from "../images/ImageModels.ts";
 import { lookAtPicture } from "../images/lookAtPicture.ts";
 import { Projects } from "../projects/Projects.ts";
 import { imageModelNamed } from "../starting/whoIsMeant.ts";
 import { Threads } from "../threads/Threads.ts";
 import type { Place } from "./Places.ts";
+import { makeBeginOnce } from "./sending.ts";
 import { roleOf } from "./role.ts";
 
 /** In bytes. No service takes a larger one. */
@@ -63,11 +64,12 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
   images,
   place,
 }: {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly images: Images;
   readonly place: (at: string) => Effect.Effect<Place, Tool.ToolFailure>;
 }) {
   const { id: threadId, projectId } = thread;
+  const beginOnce = yield* makeBeginOnce(threadId);
   const attachments = yield* Attachments;
   const models = yield* ImageModels;
   const projects = yield* Projects;
@@ -129,9 +131,10 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
       ),
     }),
     output: Made,
+    resumable: true,
     leavable: true,
     run: Effect.fnUntraced(function* ({ title, prompt, references = [], shape, quality, model: named }, { callId }) {
-      const there = yield* takenFor((yield* Effect.orDie(threads.get(threadId))).model);
+      const there = yield* takenFor((yield* Effect.orDie(threads.meta(threadId))).model);
       if (there === undefined) {
         return yield* Tool.failed(
           "Nothing makes images here now. The person chooses what does in Settings, under General.",
@@ -142,8 +145,10 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
         return yield* Tool.failed(`${model.name} makes images from words alone. Go on without references.`);
       }
       const wished = { ...(shape === undefined ? {} : { shape }), ...(quality === undefined ? {} : { quality }) };
+      const pictures = yield* Effect.forEach(references, readReference);
+      yield* beginOnce(callId);
       const made: MadeImage = yield* models
-        .make(model.id, { prompt, references: yield* Effect.forEach(references, readReference), ...wished })
+        .make(model.id, { prompt, references: pictures, ...wished })
         .pipe(Effect.catchTag("NotMade", ({ detail }) => Tool.failed(`No image was made. ${detail}`)));
       const picture = lookAtPicture(made.bytes);
       if (picture === undefined) {

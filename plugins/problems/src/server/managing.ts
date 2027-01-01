@@ -11,7 +11,7 @@ import * as Plural from "@loft/utils/Plural";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { LONGEST_ANSWER, ProblemState, Severity, worstOf } from "../Problem.ts";
+import { LONGEST_ANSWER, LONGEST_TEXT, ProblemUpdate, ProblemState, Severity } from "../Problem.ts";
 import type { Problems } from "./Problems.ts";
 import type { KeptProblem } from "./ProblemStore.ts";
 import { shortOf } from "./problemText.ts";
@@ -35,6 +35,16 @@ const Line = Schema.Struct({
 });
 const Read = Schema.Struct({
   ...Line.fields,
+  links: Schema.Array(Schema.String),
+  comments: Schema.Array(
+    Schema.Struct({
+      text: Schema.String,
+      by: Schema.Literals(["person", "agent"]),
+      thread: Schema.NullOr(Schema.String),
+      created: Schema.String,
+      updated: Schema.String,
+    }),
+  ),
   latest: Schema.Array(
     Schema.Struct({
       at: Schema.String,
@@ -51,19 +61,27 @@ const Read = Schema.Struct({
   ),
 });
 
-const lineOf = ({ id, title, state, answer, isByAgent, reports, lastAt }: KeptProblem): typeof Line.Type => ({
+const lineOf = ({ id, title, state, answer, isByAgent, reports, severity, lastAt }: KeptProblem): typeof Line.Type => ({
   problem: shortOf(id),
   title,
   state,
   answer,
   answered_by: answer === null && state === "open" ? null : isByAgent ? "agent" : "person",
-  severity: worstOf(reports.map(({ severity }) => severity)),
+  severity,
   tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
   reports: reports.length,
   last: Iso.of(lastAt),
 });
 const readOf = (problem: KeptProblem): typeof Read.Type => ({
   ...lineOf(problem),
+  links: problem.links,
+  comments: problem.comments.map(({ text, byAgent, threadId, createdAt, updatedAt }) => ({
+    text,
+    by: byAgent ? "agent" : "person",
+    thread: threadId === null ? null : mentionHref({ kind: "thread", id: threadId }),
+    created: Iso.of(createdAt),
+    updated: Iso.of(updatedAt),
+  })),
   latest: problem.reports
     .slice(-MOST_REPORTS)
     .map(({ at, threadId, severity, wanted, happened, instead, wouldHelp, tool, environments, loft }) => ({
@@ -105,6 +123,11 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
     });
   });
 
+  const single = Effect.fnUntraced(function* (zoneId: ZoneId, name: string) {
+    const [one] = yield* named(zoneId, [name]);
+    return yield* Effect.orDie(Effect.fromNullishOr(one));
+  });
+
   return [
     PluginTool.make({
       name: "list",
@@ -124,13 +147,45 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
       name: "read",
       ...MANAGING,
       category: "read",
-      description: `Read some of these problems with their reports, of each the last ${MOST_REPORTS}.`,
+      description: `Read some of these problems with links, comments and reports, of each the last ${MOST_REPORTS}.`,
       input: Schema.Struct({ problems: NAMES }),
       output: Schema.Array(Read),
       isRepeating: true,
       run: Effect.fnUntraced(function* ({ problems: names }, call) {
         const { zoneId } = yield* callerOf(call);
         return asData((yield* named(zoneId, names)).map(readOf));
+      }),
+    }),
+    PluginTool.make({
+      name: "comment",
+      ...MANAGING,
+      category: "write",
+      description: "Add a note to one problem without changing its answer or waking threads.",
+      input: Schema.Struct({
+        problem: Schema.String,
+        text: Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_TEXT)),
+      }),
+      run: Effect.fnUntraced(function* ({ problem, text }, call) {
+        const { zoneId, threadId } = yield* callerOf(call);
+        const { id } = yield* single(zoneId, problem);
+        yield* problems
+          .comment(id, text, { by: threadId })
+          .pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure));
+        return "Comment added.";
+      }),
+    }),
+    PluginTool.make({
+      name: "update",
+      ...MANAGING,
+      category: "write",
+      description:
+        "Change a problem's title or severity, or attach or remove an issue or pull request (web address or owner/repo#123). The reports stay as they are.",
+      input: Schema.Struct({ problem: Schema.String, ...ProblemUpdate.fields }),
+      run: Effect.fnUntraced(function* ({ problem, ...change }, call) {
+        const { zoneId } = yield* callerOf(call);
+        const { id } = yield* single(zoneId, problem);
+        yield* problems.update(id, change).pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure));
+        return "Problem updated.";
       }),
     }),
     PluginTool.make({
@@ -157,7 +212,7 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
         const told = yield* Effect.forEach(yield* named(zoneId, names), (one) =>
           problems
             .answer(one.id, { state, answer: answer ?? one.answer ?? "", by: threadId })
-            .pipe(Effect.mapError(Tool.toFailure)),
+            .pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure)),
         );
         const count = told.reduce((sum, some) => sum + some, 0);
         return `${Plural.count(told.length, "problem")} answered. ${Plural.count(count, "blocked thread")} told.`;
@@ -180,9 +235,13 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
         if (stays === undefined || others.length === 0) {
           return yield* Tool.failed("Name others than the one that they go into.");
         }
-        yield* Effect.forEach(others, ({ id }) => problems.join(id, stays.id).pipe(Effect.mapError(Tool.toFailure)), {
-          discard: true,
-        });
+        yield* Effect.forEach(
+          others,
+          ({ id }) => problems.join(id, stays.id).pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure)),
+          {
+            discard: true,
+          },
+        );
         const count = all.reduce((sum, { reports }) => sum + reports.length, 0);
         return `Merged: ${shortOf(stays.id)} has ${Plural.count(count, "report")} now.`;
       }),

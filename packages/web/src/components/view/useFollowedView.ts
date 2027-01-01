@@ -52,7 +52,7 @@ interface FollowedOptions {
 interface Followed {
   /** The one that rows are made by now, and which turn is shown as while it went on. */
   readonly view: ThreadView;
-  readonly now: number | undefined;
+  readonly now: Way["now"];
   readonly here: ViewStore;
   /** Marks what a value is about. */
   readonly point: (key: ViewKey | undefined) => void;
@@ -89,7 +89,7 @@ interface Shown {
 export function useFollowedView(wanted: ThreadView, options: FollowedOptions): Followed {
   const { root, isOnWay = false } = options;
   const [{ view, during }, setShown] = useState<Shown>({ view: wanted });
-  const now = during?.turn;
+  const now = during?.now;
   const [here] = useState(() => makeViewStore(wanted));
   const scrollerIn = () => root.current?.querySelector("[data-anchored-scroll]") ?? undefined;
 
@@ -137,7 +137,7 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
     const { names, set } = options.open;
     const scroller = scrollerIn();
     const atEnd = options.toEnd !== undefined && scroller !== undefined && isAtEnd(scroller);
-    const isOpen = areSame(names, way.before) && (way.isNow ? way.turn : undefined) === now;
+    const isOpen = areSame(names, way.before) && way.now?.turn === now?.turn && way.now?.step === now?.step;
     const aim = scroller && aimBefore(scroller, way);
     const seen =
       aim === undefined ||
@@ -155,8 +155,8 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
     draw(
       () => {
         set(going(names, way.before));
-        here.setState({ moment: way.isNow ? "during" : undefined });
-        setShown({ view, during: way.isNow ? way : undefined });
+        here.setState({ moment: way.now !== undefined ? "during" : undefined });
+        setShown({ view, during: way.now !== undefined ? way : undefined });
       },
       // They are behind the same lines then, which may open for it.
       { outOf: way.outOf, into: way.outOf },
@@ -219,7 +219,7 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
     });
   });
   const change = useEffectEvent((way: Way | undefined) => {
-    const isNow = way?.isNow === true;
+    const isNow = way?.now !== undefined;
     show(way, () => {
       if (way !== undefined) {
         options.open.set(going(way.before, way.after));

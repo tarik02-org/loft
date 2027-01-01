@@ -1,15 +1,16 @@
+import { inWords } from "@loft/domain/providerWords";
 import { RECORD } from "@loft/domain/Handover";
 import { useEngineNames } from "@loft/client/queries/engineNames";
 import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
 import type * as Thread from "@loft/domain/Thread";
-import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, InfoIcon, Minimize2Icon } from "lucide-react";
+import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, FileTextIcon, InfoIcon, Minimize2Icon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
 
 import { within } from "@loft/ui/kept";
 import { Button } from "@loft/ui/button";
 import { Markdown } from "@loft/ui/Markdown";
-import { RowTimestamp } from "@loft/ui/parts";
+import { CopyButton, RowTimestamp } from "@loft/ui/parts";
 import { SaidBefore } from "@loft/ui/SaidBefore";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { MakerMark } from "@loft/ui/MakerMark";
@@ -119,24 +120,32 @@ export function Note({ row: { id, at, label, text, item, choice, expanded } }: {
   const words = choice && <ChoiceWords words={leading === undefined ? choice : [leading.name, ...choice.slice(1)]} />;
   if (text === undefined) {
     const icon =
-      leading === undefined ? (
-        <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />
-      ) : (
+      leading !== undefined ? (
         <MakerMark vendor={leading.vendor} />
+      ) : content._tag === "Instructions" ? (
+        <FileTextIcon aria-hidden className="size-4 text-icon-muted" />
+      ) : (
+        <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />
       );
     return (
       <LogRow
-        wrapLabel
+        wrapLabel={content._tag !== "Outcome" || (content.name !== "bash" && content.name !== "codemode")}
         icon={icon}
         label={content._tag === "Handover" ? <HandedOver item={content} choice={words} /> : (words ?? label)}
         trailing={<RowTimestamp at={at} />}
       />
     );
   }
-  // A summary, what a plugin told the agent, or why something else goes on.
+  // A summary, updated instructions, what a plugin told the agent, or why something else goes on.
   const isReason = item.content._tag === "Assistant" || item.content._tag === "Failure";
   const isHeard = item.content._tag === "User" && (item.content.before ?? []).length > 0;
-  const Icon = isReason ? ArrowRightIcon : item.content._tag === "User" ? InfoIcon : Minimize2Icon;
+  const Icon = isReason
+    ? ArrowRightIcon
+    : item.content._tag === "Instructions"
+      ? FileTextIcon
+      : item.content._tag === "User"
+        ? InfoIcon
+        : Minimize2Icon;
   const icon = <Icon aria-hidden className="size-4 text-icon-muted" />;
   const whole = changes?.whole?.position === item.position ? changes.whole : undefined;
   return (
@@ -193,7 +202,8 @@ function Reason({ item, text }: { readonly item: Thread.ItemHead; readonly text:
       data-partial={whole.isPartial ? "" : undefined}
       className="ms-7.5 py-1 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap text-foreground/80"
     >
-      {whole.text}
+      {inWords(whole.text)}
+      {!whole.isPartial && <CopyButton text={whole.text} label="Copy error" size="icon-xs" />}
     </p>
   );
 }

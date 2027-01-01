@@ -57,7 +57,7 @@ beforeAll(async () => {
     loft.answer("machines.list", () => made.map(({ machine }) => machine));
     loft.answer("machines.create", ({ templateId, projectId }) => {
       if (refusal !== undefined) {
-        throw new Refused(new Rejected({ reason: "Unavailable", detail: refusal }));
+        throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: refusal }));
       }
       const id = EnvironmentId.make(`${templateId}-${made.length + 1}`);
       const environment: Environment = {
@@ -69,6 +69,7 @@ beforeAll(async () => {
       const machine: Machine = {
         environmentId: id,
         spec,
+        fromTemplate: spec,
         projectId,
         kept: projectId === null,
         state: "requested",

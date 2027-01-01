@@ -24,6 +24,8 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { KEYS } from "@loft/client/connection/keys";
 
+import { preset } from "./settingsServer.ts";
+
 // What the server answers when the settings are drawn, with something of each kind, as it is sent.
 
 const asked = LoftRpcs.merge(CodingRpcs, MemoryRpcs, ModelsDevRpcs, PortalRpcs, UsageRpcs);
@@ -126,6 +128,9 @@ export const known = [
     limits: [{ models: "Gemini", most: { effort: "low" } }],
   }),
   answered("policies.list", KEYS.policies, []),
+  answered("presets.list", KEYS.presets, [
+    preset({ isQuiet: true }, { name: "Shipping", holds: [{ _tag: "Zone", zoneId: ZoneId.make(zone.id) }] }),
+  ]),
   answered("levels.list", KEYS.levels, []),
   answered("providers.list", KEYS.providers, [
     {
@@ -162,7 +167,7 @@ export const known = [
         repository: null,
         state: { _tag: "SignedOut", version: "2.1.358" },
         models: [],
-        signIn: "claude auth login",
+        hasPlugin: true,
       },
     ],
   ),
@@ -217,6 +222,7 @@ export const known = [
       id: "5d0c7a1e-2f0b-4c57-9a43-0a4b6f0d1c11",
       zoneId: "zone",
       title: "A sandbox has too little memory",
+      links: [],
       state: "open",
       answer: null,
       isByAgent: false,
@@ -225,6 +231,7 @@ export const known = [
       lastAt: TIME,
       severity: "blocked",
       tool: "change_environment",
+      blocked: [],
       count: 2,
     },
   ]),
@@ -336,6 +343,7 @@ export const known = [
   }),
   answered("updates.state", KEYS.updateState, {
     version: "0.1.0",
+    restartableServer: "first",
     canUpdate: true,
     newer: "0.2.0",
     isUpdating: false,
@@ -351,6 +359,7 @@ export const known = [
       isOverSigned: true,
     },
     isDeveloperMode: false,
+    canHardRestart: false,
   }),
   answered("storages.list", KEYS.storages, [
     {
@@ -366,7 +375,6 @@ export const known = [
   ]),
   answered("connections.list", KEYS.connections, { services: [], apps: [], connections: [] }),
   answered("secrets.list", KEYS.secrets, {
-    stores: ["loft"],
     secrets: [
       {
         id: "loft/npm",

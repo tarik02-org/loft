@@ -23,7 +23,7 @@ import { makeConnections } from "../src/credentials/ConnectionsLive.ts";
 import { ConnectionStoreTest } from "../src/credentials/ConnectionStoreTest.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
 import { OAuthAppsTest } from "../src/credentials/OAuthAppsTest.ts";
-import { SignInStoreTest } from "../src/credentials/SignInStoreTest.ts";
+import { makeSignInStoreTest } from "../src/credentials/SignInStoreTest.ts";
 import { NoRedirects } from "../src/site/askOnce.ts";
 import { CLIENT, describedAt, PERSONAL_TOKEN, startService } from "./support/fakes/serviceServer.ts";
 import { credentialsHere } from "./support/kits/credentialsHere.ts";
@@ -40,15 +40,11 @@ const makeHere = Effect.gen(function* () {
   const octo = yield* startService();
   const http = Context.get(yield* Layer.build(NoRedirects), HttpClient.HttpClient);
   const context = yield* Layer.build(
-    Layer.effect(Connections, makeConnections()).pipe(
+    Layer.effect(Connections, makeConnections(makeSignInStoreTest())).pipe(
       Layer.provideMerge(ConnectionStoreTest),
       Layer.provideMerge(credentialsHere({ zones: new Set([HARBOUR, SHORE]), apps: OAuthAppsTest, http })),
       Layer.provideMerge(
-        Layer.mergeAll(
-          SignInStoreTest,
-          NodeCrypto.layer,
-          Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
-        ),
+        Layer.mergeAll(NodeCrypto.layer, Layer.mock(Changes, { server: "here", tell: () => Effect.void })),
       ),
     ),
   );
@@ -233,7 +229,7 @@ it.effect("signs in with a token that the service takes, and makes one connectio
   Effect.gen(function* () {
     const { connect, connections, host, refs } = yield* makeHere;
     expect(yield* Effect.flip(connect("made-up"))).toMatchObject({
-      reason: "Invalid",
+      reason: { _tag: "Invalid" },
       detail: expect.stringContaining("doesn't accept it"),
     });
     const ref = yield* connect(PERSONAL_TOKEN);
@@ -251,16 +247,20 @@ it.effect("has several apps at one address, each with its name, its secret and i
     const { app, connections, createApp, octo, signIn } = yield* makeHere;
     octo.now.others.set(OTHER.clientId, OTHER.secret);
     const ann = { clientId: OTHER.clientId, secret: Redacted.make(OTHER.secret), name: "Ann's" };
-    expect(yield* Effect.flip(createApp({ clientId: "third", secret: null }))).toMatchObject({ reason: "Invalid" });
+    expect(yield* Effect.flip(createApp({ clientId: "third", secret: null }))).toMatchObject({
+      reason: { _tag: "Invalid" },
+    });
     const newId = crypto.randomUUID();
     const own = yield* createApp(ann, newId);
     expect(yield* connections.appMadeAs(newId)).toBe(own);
-    expect(yield* Effect.flip(createApp({ clientId: "third", name: "Ann's" }))).toMatchObject({ reason: "NameTaken" });
+    expect(yield* Effect.flip(createApp({ clientId: "third", name: "Ann's" }))).toMatchObject({
+      reason: { _tag: "NameTaken" },
+    });
     yield* createApp({ clientId: "third" });
     const usually = `Octo · ${new URL(octo.origin).host}`;
     expect((yield* connections.all).apps.map(({ name }) => name)).toEqual([usually, "Ann's", `${usually}-2`]);
     expect(yield* Effect.flip(connections.changeApp({ id: own, name: usually }))).toMatchObject({
-      reason: "NameTaken",
+      reason: { _tag: "NameTaken" },
     });
 
     // The same person by two apps is two accounts, as each has rights and an end of its own.
@@ -312,12 +312,12 @@ it.effect("refuses early what could not be kept in the end", () =>
       ),
     ];
     expect(refused).toMatchObject([
-      { reason: "NameTaken" },
+      { reason: { _tag: "NameTaken" } },
       { _tag: "NotFound", entity: "Credential" },
-      { reason: "Invalid", detail: `Octo is signed in to at ${address}, and not at ${elsewhere}` },
-      { reason: "Invalid" },
+      { reason: { _tag: "Invalid" }, detail: `Octo is signed in to at ${address}, and not at ${elsewhere}` },
+      { reason: { _tag: "Invalid" } },
       { _tag: "NotFound", entity: "Service" },
-      { reason: "Invalid" },
+      { reason: { _tag: "Invalid" } },
     ]);
     yield* connections.removeApp(app);
     expect(yield* Effect.flip(begin())).toMatchObject({ detail: expect.stringContaining("There's no OAuth app") });
@@ -404,16 +404,16 @@ it.effect("signs in to a service that a person described, whose addresses nobody
     expect([end, ref]).toEqual(["done", "loft/harbour-mira"]);
     // An app and an account are of one service, also where another one has the same address.
     expect(yield* Effect.flip(begin({ service: service.id, app: usual }))).toMatchObject({
-      reason: "Invalid",
+      reason: { _tag: "Invalid" },
       detail: expect.stringContaining("This app is of"),
     });
     expect(yield* Effect.flip(begin({ again: ref }))).toMatchObject({
-      reason: "Invalid",
+      reason: { _tag: "Invalid" },
       detail: `${ref} is of another service`,
     });
     expect((yield* connections.saveService({ ...other, scopes: ["read"] })).id).toBe(service.id);
     const elsewhere = { ...other, token: "https://evil.example/token" };
-    expect(yield* Effect.flip(connections.saveService(elsewhere))).toMatchObject({ reason: "NameTaken" });
+    expect(yield* Effect.flip(connections.saveService(elsewhere))).toMatchObject({ reason: { _tag: "NameTaken" } });
     expect((yield* connections.saveService({ ...elsewhere, name: "Another" })).id).not.toBe(service.id);
     expect((yield* connections.saveService({ ...other, name: "The harbour" })).id).toBe(service.id);
     expect(yield* connections.placeOf(`${octo.origin}/token`)).toMatchObject({ address: octo.origin });

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { EnvironmentId } from "./Environment.ts";
 import { CopyRule } from "./FileSettings.ts";
+import { ShownRoom } from "./Room.ts";
 import { MachineSize, MachineSpec, MostSize, ProviderId, TemplateId } from "./Template.ts";
 import { ProjectId } from "./Project.ts";
 import { ThreadId } from "./Thread.ts";
@@ -44,6 +45,8 @@ export const ShownProvider = Schema.Struct({
   problem: Schema.NullOr(Schema.String),
   /** Since when that is so, or that it answers, in milliseconds since the epoch; nothing before it was asked. */
   since: Schema.NullOr(Schema.Finite),
+  /** What Loft does so that its disk does not become full, or did last. */
+  room: Schema.optionalKey(ShownRoom),
 });
 export type ShownProvider = typeof ShownProvider.Type;
 
@@ -82,8 +85,8 @@ export type UnsavedWork = typeof UnsavedWork.Type;
 export const Machine = Schema.Struct({
   environmentId: EnvironmentId,
   spec: MachineSpec,
-  /** What its template said when it was made, or updated last. Without it, that is its `spec`. */
-  fromTemplate: Schema.optionalKey(MachineSpec),
+  /** What its template said when it was made, or updated last. */
+  fromTemplate: MachineSpec,
   /** It is being made anew, as its template says by now. */
   isRenewing: Schema.optionalKey(Schema.Literal(true)),
   /** Gone with it, unless it is kept. None for one that was made for no project, or whose project is gone. */
@@ -105,6 +108,8 @@ export const Machine = Schema.Struct({
   problem: Schema.NullOr(Schema.String),
   /** What was last stored of its folders, and how large that is in bytes. */
   archive: Schema.NullOr(Schema.Struct({ at: Schema.Finite, size: Schema.Int })),
+  /** It was archived as its server had too little room. */
+  isEarly: Schema.optionalKey(Schema.Literal(true)),
   /** It stays awake until then, in milliseconds since the epoch. */
   heldUntil: Schema.NullOr(Schema.Finite),
   /** What becomes of it if nothing happens there. */

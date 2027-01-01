@@ -1,4 +1,5 @@
 import type { Listed, Noted } from "@loft/domain/Licenses";
+import { useStart } from "@loft/plugin/host/runtime";
 import { LicenseDialog, LicenseList } from "@loft/ui/Licenses";
 import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
@@ -11,6 +12,7 @@ import { askShell } from "./shell.ts";
 
 /** What others made that is in the shell. The page of the settings has what is in Loft itself. */
 export function LicensesPage({ all }: { readonly all: ReadonlyArray<Noted> }) {
+  const start = useStart();
   const [open, setOpen] = useState<Listed>();
   const noted = all.find(({ name, version }) => name === open?.name && version === open.version);
   return (
@@ -21,7 +23,7 @@ export function LicensesPage({ all }: { readonly all: ReadonlyArray<Noted> }) {
           size="xs"
           variant="outline"
           onClick={() => {
-            askShell(OpenChromium, null).pipe(Effect.ignore, Effect.runFork);
+            start(Effect.ignore(askShell(OpenChromium, null)));
           }}
         >
           Chromium

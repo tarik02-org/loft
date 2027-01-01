@@ -18,21 +18,20 @@ import { makeWorkplaces } from "../environments/workplaces.ts";
 import type { Workplace } from "../environments/workplaces.ts";
 import type { Archive } from "../environments/MachineArchive.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
+import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineChange, MachineRecord } from "../environments/MachineStore.ts";
 import { CheckoutStore } from "../repositories/CheckoutStore.ts";
 import { makeArchives } from "./archive.ts";
 import { makeImageLogins } from "./imageLogins.ts";
 import { lookAtCheckouts } from "./leftCheckouts.ts";
 import type { MachineLimits } from "./machineLimits.ts";
+import { AFRESH, ARRIVED, phase } from "./machinePhase.ts";
+import { fits, withFailure, wouldLoseWork } from "./makingRoom.ts";
 import { restOf } from "./retention.ts";
+import { roomOf } from "./room.ts";
 
 const SETUP_TIMEOUT = Duration.minutes(20);
 const STAYS_BEHIND = "An older archive of a machine was left behind";
-
-/** Nothing is known to be in the way of what is wanted from now on. */
-export const AFRESH = { problem: null, attempts: 0, tryAt: null } as const satisfies MachineChange;
-/** It came to a new state. */
-export const ARRIVED = { ...AFRESH, leaving: null, since: "now" } as const satisfies MachineChange;
 
 const afterAttempts = (attempts: number) => Math.min(10 * 60_000, 5000 * 2 ** attempts);
 
@@ -45,9 +44,6 @@ const seenAs = (provider: EnvironmentProvider, id: EnvironmentId) =>
 /** All that may have something of it. */
 const storagesOf = ({ storage, alsoIn }: Archive): ReadonlyArray<StorageId> =>
   alsoIn === undefined ? [storage] : [storage, alsoIn];
-
-/** One that never came to be has nothing in it that is worth keeping. */
-const isEmpty = ({ state }: MachineRecord) => state === "requested" || state === "lost" || state === "archived";
 
 /** Of one that is on its way to be made anew, also those that it gets. */
 const foldersToKeep = ({ spec, renewing }: MachineRecord) => foldersThatStay(spec, renewing?.spec ?? spec);
@@ -63,11 +59,13 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   const workIn = yield* makeWorkplaces();
   const accessTo = yield* makeImageLogins();
   const checkouts = yield* CheckoutStore;
+  const machines = yield* MachineStore;
 
   /** What is only in its checkouts, for when it cannot be asked any more without waking it. */
-  const leftIn = Effect.fnUntraced(function* (id: EnvironmentId, open: Parameters<typeof lookAtCheckouts>[0]) {
-    const paths = new Set((yield* ask(checkouts.at([id]))).map(({ path }) => path));
-    return yield* lookAtCheckouts(open, [...paths]);
+  const pathsOf = (id: EnvironmentId) =>
+    Effect.map(ask(checkouts.at([id])), (rows) => [...new Set(rows.map(({ path }) => path))]);
+  const check = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider, ref: string) {
+    return yield* lookAtCheckouts(workIn({ provider, ref }, record), yield* pathsOf(record.id), foldersToKeep(record));
   });
 
   /** Makes it ready to work in. All of it may run again after it was cut off. */
@@ -136,33 +134,53 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   ) {
     yield* connections.forget(id);
     yield* provider.destroy(ref);
-    yield* records.change(id, ({ wanted, renewing }) => ({
-      ...ARRIVED,
-      state: "archived",
-      wanted: wanted === "cold" ? "archived" : wanted,
-      ref: null,
-      ...(renewing === null || wanted === "deleted"
-        ? {}
-        : {
-            spec: renewing.spec,
-            fromTemplate: renewing.fromTemplate,
-            renewing: null,
-            wanted: renewing.wakes ? "hot" : "archived",
-          }),
-    }));
+    yield* records.change(id, ({ wanted, renewing }) => {
+      const archived = { ...ARRIVED, state: "archived", ref: null } as const;
+      if (!renewing || wanted === "deleted") {
+        return { ...archived, wanted: wanted === "cold" ? "archived" : wanted };
+      }
+      const { wakes, ...template } = renewing;
+      return { ...archived, ...template, renewing: null, wanted: wakes ? "hot" : "archived" };
+    });
     // An older one that stays behind is in nobody's way, and goes with the machine.
-    yield* Effect.forEach(
-      storages,
-      (storage) => Effect.ignore(archives.clear(id, storage, archive), { log: "Warn", message: STAYS_BEHIND }),
-      {
-        discard: true,
-      },
-    );
+    for (const storage of storages) {
+      yield* Effect.ignore(archives.clear(id, storage, archive), { log: "Warn", message: STAYS_BEHIND });
+    }
+  });
+
+  /** What is known of the room of its provider, if it is archived for that. */
+  const roomFor = Effect.fnUntraced(function* ({ id, spec, wanted }: MachineRecord) {
+    const room =
+      wanted === "archived" ? (yield* ask(machines.rooms)).find((one) => one.provider === spec.provider) : undefined;
+    return room?._tag === "Archiving" && room.going?.id === id ? room.going : undefined;
+  });
+
+  /** One that is woken takes more room for a while, and its programs end: nothing of that is to be in vain. */
+  const mayWake = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider) {
+    if (record.state !== "cold" || record.leaving !== null || provider.keepsFree === undefined) {
+      return;
+    }
+    const going = yield* roomFor(record);
+    const room = yield* roomOf(provider);
+    const bytes =
+      going !== undefined
+        ? going.bytes
+        : room !== undefined && (room.free < room.marks.below || room.toWake < room.marks.below)
+          ? (yield* seenAs(provider, record.id))?.takes
+          : undefined;
+    if (room !== undefined && bytes !== undefined && !fits(bytes, room.toWake)) {
+      return yield* refused("There is too little room left to wake it, which it takes to archive it");
+    }
+    if (going !== undefined) {
+      yield* archives.check(record.id);
+    }
   });
 
   /** Stores the folders, reads them back, and only then gives up the machine. */
   const store = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider, ref: string) {
     const { id, state } = record;
+    const folders = foldersToKeep(record);
+    yield* mayWake(record, provider);
     if (!(yield* leave(record, { leaving: "stopping", keepsPrograms: false }))) {
       return;
     }
@@ -172,11 +190,15 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
-      const leaves = yield* leftIn(id, Effect.succeed(at));
-      return {
-        archive: yield* archives.save(id, at, foldersToKeep(record)),
-        left: leaves ?? record.checkouts,
-      };
+      const paths = yield* pathsOf(id);
+      const leaves = yield* lookAtCheckouts(Effect.succeed(at), paths, folders);
+      const isUnseen = leaves === null || paths.some((path) => !leaves.some((one) => one.path === path));
+      // Its programs ran on for a moment, before it slept and now.
+      if ((isUnseen || wouldLoseWork(leaves, folders)) && (yield* roomFor(record)) !== undefined) {
+        yield* records.change(id, () => ({ checkouts: leaves }));
+        return yield* refused("It has work that its archive would lose");
+      }
+      return { archive: yield* archives.save(id, at, folders), left: leaves ?? record.checkouts };
     }).pipe(
       Effect.scoped,
       // It is tried again later, and costs no more until then than it did before.
@@ -195,42 +217,40 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     }
   });
 
+  const arrive = (id: EnvironmentId, state: MachineRecord["state"], more: MachineChange) =>
+    records.change(id, () => ({ ...ARRIVED, state, ...more }));
+
   const step = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider) {
-    const { id, ref, state, wanted, leaving, archive } = record;
+    const { id, ref, wanted, leaving, archive } = record;
     if (leaving === "destroying" && wanted !== "deleted" && ref !== null && archive !== null) {
       return yield* giveUp(id, provider, ref, archive);
     }
     switch (wanted) {
       case "hot":
         // One that is awake comes here only if it may have been stopped.
-        if ((state === "cold" || state === "hot") && ref !== null) {
+        if (phase(record).canStart && ref !== null) {
           yield* provider.start(ref);
         } else {
           yield* make(record, provider);
         }
-        return yield* records.change(id, () => ({ ...ARRIVED, state: "hot", lastActiveAt: "now", checkouts: null }));
+        return yield* arrive(id, "hot", { lastActiveAt: "now", checkouts: null, archivedEarly: false });
       case "archived":
-        if (ref === null) {
-          return yield* new ProviderError({ reason: "Missing", detail: "It has no name" });
-        }
-        return yield* store(record, provider, ref);
       case "cold": {
         if (ref === null) {
           return yield* new ProviderError({ reason: "Missing", detail: "It has no name" });
         }
+        if (wanted === "archived") {
+          return yield* store(record, provider, ref);
+        }
         // One that was cut off on its way may sleep already.
-        const left = leaving === null ? yield* leftIn(id, workIn({ provider, ref }, record)) : record.checkouts;
+        const left = leaving === null ? yield* check(record, provider, ref) : record.checkouts;
         if (!(yield* leave(record, { leaving: "stopping", checkouts: left }))) {
           return undefined;
         }
         // Whoever still has a connection open would keep it awake, or be cut off in the middle of something.
         yield* connections.forget(id);
         const kept = yield* provider.cool(ref);
-        return yield* records.change(id, () => ({
-          ...ARRIVED,
-          state: "cold",
-          keepsPrograms: kept === "programs",
-        }));
+        return yield* arrive(id, "cold", { keepsPrograms: kept === "programs" });
       }
       case "deleted": {
         yield* connections.forget(id);
@@ -248,13 +268,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
         }
         yield* Effect.andThen(
           catalog.retireEnvironment(id),
-          records.change(id, () => ({
-            ...ARRIVED,
-            state: "deleted",
-            ref: null,
-            keepsPrograms: false,
-            archive: null,
-          })),
+          arrive(id, "deleted", { ref: null, keepsPrograms: false, archive: null }),
         ).pipe(atomically, orDieAway);
         return yield* records.changed(id);
       }
@@ -287,7 +301,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   ) {
     const { reason, detail } = error;
     const { id, name, wanted, leaving, attempts } = record;
-    if (reason === "Missing" && !isEmpty(record) && wanted !== "deleted") {
+    if (reason === "Missing" && phase(record).canStart && wanted !== "deleted") {
       return yield* lose(record);
     }
     yield* Effect.logWarning("A machine is not where it should be", {
@@ -297,6 +311,15 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       reason,
       error,
     });
+    // Once its archive is whole, which may be since this began, it only has to go.
+    const latest = (yield* records.get(id)) ?? record;
+    if (latest.leaving !== "destroying" && (yield* roomFor(record)) !== undefined) {
+      yield* ask(machines.changeRoom(record.spec.provider, (room) => room && withFailure(room, id, detail)));
+      // It sleeps on, and another one has its turn: this may be tried again only once there is room for it.
+      return yield* records.change(id, (now) =>
+        now.wanted === wanted ? { ...AFRESH, wanted: "cold", archivedEarly: false } : undefined,
+      );
+    }
     if (wanted !== "hot" || leaving !== null) {
       // It may cost something for as long as it is there, so this is tried for ever. One that somebody came for and that
       // does not start may still run, and goes back to where it was going.
@@ -314,14 +337,14 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       );
     }
     // Whoever needed it is told now, and nobody waits for it any more: it is woken again when somebody asks.
-    if (!isEmpty(record)) {
+    if (phase(record).canStart) {
       return yield* records.change(id, (now) =>
         now.wanted === "hot" && (now.state === "hot" || now.state === "cold")
           ? { problem: detail, wanted: now.state }
           : undefined,
       );
     }
-    const { ref } = (yield* records.get(id)) ?? record;
+    const { ref } = latest;
     if (ref !== null) {
       yield* provider
         .destroy(ref)
@@ -337,6 +360,6 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     );
   });
 
-  return { step, lose, fail };
+  return { step, lose, fail, check };
 });
 export type MachineSteps = Effect.Success<ReturnType<typeof makeMachineSteps>>;

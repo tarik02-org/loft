@@ -14,6 +14,7 @@ import { useMachines } from "@loft/client/queries/lists";
 import { useUpdateMachine } from "@loft/client/queries/machines";
 import { isImage } from "@loft/domain/Attachment";
 import type { Attachment, AttachmentNow } from "@loft/domain/Attachment";
+import { videoTypeOf } from "@loft/domain/mimeType";
 import { renderMention } from "@loft/domain/Mention";
 import type { MessageFolder } from "@loft/domain/Thread";
 import { ContextMenu } from "@loft/ui/ContextMenu";
@@ -40,11 +41,12 @@ import {
 import { useContext, useState } from "react";
 
 import { OpenFileContext } from "#/dock/fileOpening.tsx";
+import { useInFront } from "#/dock/panel.ts";
 import { pressNow } from "#/dock/press.ts";
 import { TakeAway } from "#/components/environments/TakeAway.tsx";
 import { saysOf, useTickets } from "#/components/environments/useTickets.ts";
 import { nameIn } from "@loft/client/files/nameIn";
-import { AddPluginDialog } from "#/components/settings/AddPluginDialog.tsx";
+import { AddPluginDialog } from "#/components/kit/laterDialogs.ts";
 import { download } from "@loft/ui/download";
 import { copyPicture } from "@loft/ui/pictures";
 import { PART } from "@loft/ui/flight";
@@ -226,6 +228,7 @@ export function FileInText({ file, now }: FileItemProps) {
 }
 
 function FileItem({ file, now }: FileItemProps) {
+  const inFront = useInFront();
   const machines = useMachines();
   const start = useStart();
   const keep = useKeepFile();
@@ -318,6 +321,38 @@ function FileItem({ file, now }: FileItemProps) {
             />
           </button>
         </Tip>
+      ) : isOpenable && videoTypeOf(file) !== undefined && trouble === undefined ? (
+        <div className="w-112 max-w-full overflow-hidden rounded-xl border bg-card">
+          {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- attachments have no separate caption file */}
+          <video
+            ref={inFront ? undefined : (video) => video?.pause()}
+            aria-label={file.name}
+            src={url}
+            controls
+            playsInline
+            preload="metadata"
+            className="aspect-video w-full bg-black object-contain"
+            onError={() => {
+              start(look(() => undefined));
+            }}
+          />
+          <div className="flex items-center gap-2.5 py-1 ps-3 pe-1 text-sm">
+            <FileCard name={file.name} says={says} isLink={link !== null} />
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={`Download ${file.name}`}
+              title="Download"
+              className="pointer-coarse:size-11"
+              onClick={() => {
+                start(save);
+              }}
+            >
+              <DownloadIcon />
+            </Button>
+            {canTake && <TakeAway name={file.name} path={held.ticket.path} />}
+          </div>
+        </div>
       ) : isOpenable && isPlugin(file) ? (
         <div className={cn(CARD, "max-w-96")}>
           <FileCard name={file.name} says={says} isLink={link !== null} />
@@ -379,11 +414,11 @@ function FileItem({ file, now }: FileItemProps) {
   );
 }
 
-/** Files in the conversation: images as they are, and others to open, or to download if no tab can show them. */
+/** Files in the conversation: images and videos as they are, and others to open, or to download if no tab can show them. */
 export function Files({ files, end = false }: { readonly files: ReadonlyArray<Attachment>; readonly end?: boolean }) {
   const now = useFilesNow(files);
   return (
-    <ul className={cn("flex flex-wrap gap-2", end && "justify-end")}>
+    <ul className={cn("flex min-w-0 flex-wrap gap-2", end && "justify-end")}>
       {files.map((file) => (
         <FileItem key={file.id} file={file} now={now.get(file.id)} />
       ))}

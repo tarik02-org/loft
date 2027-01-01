@@ -1,12 +1,14 @@
 import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import type { EngineId } from "@loft/domain/Engine";
-import type { Effort, Model, ModelId } from "@loft/domain/Model";
+import { partsOf } from "@loft/domain/Model";
+import type { Effort, Model, ModelId, Speed } from "@loft/domain/Model";
+import { makerOf } from "@loft/domain/modelNames";
 import type { Profile } from "@loft/domain/Profile";
 import type { Resolved } from "@loft/domain/Settings";
 import { contextsOf } from "@loft/domain/howModelsWork";
 import type { workFor } from "@loft/domain/howModelsWork";
-import { eachModel, routesFor, sameAs } from "@loft/domain/whoRuns";
+import { allowedIn, modelCatalog, routesFor, sameAs } from "@loft/domain/whoRuns";
 import { usePreferenceSet } from "@loft/plugin/client/view";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useState } from "react";
@@ -28,7 +30,16 @@ export const rowOf = (one: Model | Profile): string => ("model" in one ? `profil
 export const waysOf = (settings: Resolved, models: ReadonlyArray<Model>, id: ModelId): ReadonlyArray<Model> =>
   routesFor(settings, models, sameAs(models, id)[0]?.id ?? id);
 
+// A harness may give only the model ID, not its maker's full ID. Mark those rows too without merging their routes.
+const markKey = ({ vendor, made, id }: Model) => `${vendor}/${makerOf(made ?? partsOf(id).name).name}`;
+
+export function sharedModels(settings: Resolved, models: ReadonlyArray<Model>) {
+  const groups = Map.groupBy(allowedIn(settings, models), markKey);
+  return (model: Model) => groups.get(markKey(model))?.some(({ engine }) => engine !== model.engine) === true;
+}
+
 export interface Picked {
+  readonly isShared: (model: Model) => boolean;
   readonly models: ReadonlyArray<Model>;
   readonly profiles: ReadonlyArray<Profile>;
   readonly profile: Profile | undefined;
@@ -44,11 +55,13 @@ export interface Picked {
   /** How it works there. */
   readonly work: ReturnType<typeof workFor> | undefined;
   readonly byHand: {
+    readonly speed?: Speed;
     readonly effort: Effort | null;
     readonly context: number | null;
     readonly cache: number | null;
   };
   readonly efforts: boolean;
+  readonly speeds?: boolean;
   readonly agents: boolean;
   readonly contexts: boolean;
   readonly onChange: (choice: ModelChoice) => void;
@@ -63,7 +76,7 @@ export interface Opened {
 }
 export const USUALLY: Opened = { words: "" };
 
-type Choosing = Omit<Picked, "efforts" | "profiles" | "ways" | "missed" | "work">;
+type Choosing = Omit<Picked, "isShared" | "efforts" | "profiles" | "ways" | "missed" | "work">;
 
 /** What it comes to that somebody chooses a model or a profile, also where no list of them is open. */
 export function choosing({
@@ -80,14 +93,21 @@ export function choosing({
   /** With the engine that was asked for, and through the provider, as far as these may run the model. */
   const plainly = (
     model: Model,
-    wanted: Pick<ModelChoice, "effort" | "context" | "cache">,
+    wanted: Pick<ModelChoice, "effort" | "speed" | "context" | "cache">,
     by?: Partial<Pick<Model, "engine" | "provider">>,
   ): ModelChoice => {
     const all = waysOf(settings, offered, model.id);
     const own = all.filter(({ engine }) => engine === by?.engine);
-    const { id, engine } = own.find(({ provider }) => provider === by?.provider) ?? own[0] ?? all[0] ?? model;
+    const route = own.find(({ provider }) => provider === by?.provider) ?? own[0] ?? all[0] ?? model;
+    const { id, engine } = route;
     return {
       model: id,
+      ...(wanted.speed !== undefined &&
+      id === current?.id &&
+      engine === current.engine &&
+      route.speeds?.includes(wanted.speed)
+        ? { speed: wanted.speed }
+        : {}),
       effort: wanted.effort,
       ...(contexts ? { context: wanted.context ?? null, cache: wanted.cache ?? null } : {}),
       ...(agents ? { engine } : {}),
@@ -99,9 +119,17 @@ export function choosing({
     ...(current === undefined ? {} : { provider: current.provider }),
   };
   /** What was chosen by hand for the one that is there. A profile has an effort of its own. */
-  const own = { effort: profile === undefined ? byHand.effort : null, context: byHand.context, cache: byHand.cache };
+  const own = {
+    ...(profile === undefined && byHand.speed !== undefined && byHand.speed !== "normal"
+      ? { speed: byHand.speed }
+      : {}),
+    effort: profile === undefined ? byHand.effort : null,
+    context: byHand.context,
+    cache: byHand.cache,
+  };
   /** Of that, what another model or engine has too. */
   const kept = (model: Model) => ({
+    ...(own.speed === undefined ? {} : { speed: own.speed }),
     effort: own.effort !== null && model.efforts.includes(own.effort) ? own.effort : null,
     context: own.context !== null && contextsOf(model.facts, undefined).includes(own.context) ? own.context : null,
     cache: own.cache !== null && model.lifetimes?.includes(own.cache) === true ? own.cache : null,
@@ -136,6 +164,7 @@ export function usePicking({
   agents,
   contexts,
   onChange,
+  isShared,
   begins = "",
 }: Omit<Picked, "efforts"> & { readonly /** What is searched at first. */ begins?: string }) {
   const { plainly, kept, own, asIs, pick, chooseAgent } = choosing({
@@ -150,17 +179,18 @@ export function usePicking({
     onChange,
   });
   /** Each once, as it is run where nobody chooses. */
-  const models = eachModel(settings, offered).map(([first]) => first);
-  const providersOf = (model: Model) => new Set(sameAs(offered, model.id).map(({ provider }) => provider));
+  const { routes, same } = modelCatalog(settings, offered);
+  const models = routes.map(([first]) => first);
+  const providersOf = (model: Model) => new Set(same(model.id).map(({ provider }) => provider));
   const able = [...new Set(ways.map(({ engine }) => engine))];
   const through = [...new Set(ways.filter(({ engine }) => engine === agent).map(({ provider }) => provider))];
   const running = agents && profile === undefined ? current : undefined;
   // A thread may have one that may not run it any more, or none that is there.
   const isAgentAsked = able.length > 1 || missed !== undefined || agent !== able[0];
   const favorites = usePreferenceSet("models/favorites");
-  const isFavorite = (model: Model) => sameAs(offered, model.id).some(({ id }) => favorites.has(id));
+  const isFavorite = (model: Model) => same(model.id).some(({ id }) => favorites.has(id));
   const toggleFavorite = (model: Model) => {
-    const starredAs = sameAs(offered, model.id).filter(({ id }) => favorites.has(id));
+    const starredAs = same(model.id).filter(({ id }) => favorites.has(id));
     for (const id of new Set((starredAs.length > 0 ? starredAs : [model]).map((one) => one.id))) {
       favorites.toggle(id);
     }
@@ -221,6 +251,11 @@ export function usePicking({
       onChange(plainly(running, { ...own, context: size === work?.usualContext ? null : size }, asIs));
     }
   };
+  const chooseSpeed = (speed: Speed) => {
+    if (current !== undefined && profile === undefined) {
+      onChange(plainly(current, { ...own, speed }, asIs));
+    }
+  };
   const chooseCache = (minutes: number) => {
     if (running !== undefined) {
       onChange(plainly(running, { ...own, cache: minutes === work?.usualCache ? null : minutes }, asIs));
@@ -239,6 +274,7 @@ export function usePicking({
   };
   return {
     models,
+    showEngine: (model: Model) => agents && isShared(model),
     able,
     through,
     running,
@@ -266,6 +302,7 @@ export function usePicking({
     shown,
     pick,
     chooseEffort,
+    chooseSpeed,
     chooseContext,
     chooseCache,
     chooseAgent,

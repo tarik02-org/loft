@@ -32,7 +32,7 @@ pub const CLOSES_WITHIN: bool = cfg!(unix);
 
 pub use own::check;
 #[cfg(unix)]
-pub use unix::{can_give, left_out, start, traceless};
+pub use unix::{can_give, direct, left_out, not_started, start, traceless};
 #[cfg(windows)]
 pub use windows::{
     Listening, call, can_give, is_held, is_in_here, left_out, listening, pipe, proxy_port, say_into, set_up, start,
@@ -75,6 +75,36 @@ pub enum Access {
     /// It is closed, though something wider is not. Not within a folder where it may write: there it could be moved to where
     /// it is open. Windows has no such thing.
     None,
+}
+
+/// How a direct sandboxed command reaches the network.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Network {
+    /// No network access at all.
+    None,
+    /// The computer's own network.
+    Open,
+}
+
+/// A single command run directly inside the OS sandbox.
+#[cfg(unix)]
+pub struct Run<'a> {
+    /// This program itself, used for sandbox process cleanup on macOS.
+    pub program: &'a Path,
+    /// Where the command begins.
+    pub cwd: &'a Path,
+    /// Temporary folder where the command may write.
+    pub tmp: &'a Path,
+    /// Folders and files with their access rules. The narrowest rule counts.
+    pub folders: Vec<Folder<'a>>,
+    /// Specific Unix domain sockets prepared by Loft (SSH, SOPS, GPG, Git signing) that may be connected to.
+    pub extra_sockets: Vec<PathBuf>,
+    pub network: Network,
+    /// When true, writes inside writable folders are discarded (overlay on Linux, read-only elsewhere).
+    pub read_only: bool,
+    /// Environment variables passed to the command.
+    pub env: Vec<(String, String)>,
 }
 
 /// What the program has to know of where it is.

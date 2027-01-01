@@ -1,11 +1,13 @@
+import { useHandoverChoice } from "@loft/client/choosing/handoverChoice";
+import { useSettingsFor } from "@loft/client/queries/together";
+import { takesLabel } from "@loft/client/timeline/handoverWords";
 import type { HandoverPreview } from "@loft/domain/Handover";
 import type { Model } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { Select } from "@loft/ui/select";
 
-import { useHandoverChoice } from "@loft/client/choosing/handoverChoice";
+import { useProject } from "#/components/dock/DockContext.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
-import { takesLabel } from "@loft/client/timeline/handoverWords";
 
 interface HandoverWaysProps {
   readonly threadId: Thread.ThreadId;
@@ -19,7 +21,9 @@ interface HandoverWaysProps {
 /** What an engine gets that does not know the conversation, and in which other ways that can be. */
 export function HandoverWays({ threadId, preview, models, isPriced = false }: HandoverWaysProps) {
   const { taken, away, isBusy, select, onOptions } = useHandoverChoice(threadId, preview);
+  const { handover } = useSettingsFor(useProject());
   const { engine, way } = preview;
+
   return taken === undefined ? null : (
     <div className="grid gap-1.5 text-xs">
       {away !== undefined && (
@@ -34,7 +38,14 @@ export function HandoverWays({ threadId, preview, models, isPriced = false }: Ha
       </p>
       <Looked way={way} plain={null}>
         {({ Options }) =>
-          Options && <Options value={taken.options} models={models} isDisabled={isBusy} onChange={onOptions} />
+          Options && (
+            <Options
+              value={taken.options}
+              models={models}
+              isDisabled={isBusy || handover?.source.enforced === true}
+              onChange={onOptions}
+            />
+          )
         }
       </Looked>
       <div className="flex items-center justify-between gap-3">
@@ -42,7 +53,7 @@ export function HandoverWays({ threadId, preview, models, isPriced = false }: Ha
         <Select
           aria-label="How the thread is handed off"
           className={isPriced ? "w-full" : "min-w-0"}
-          disabled={isBusy}
+          disabled={isBusy || handover?.source.enforced === true}
           {...select}
         />
       </div>

@@ -53,7 +53,7 @@ const app = await openApp(["waiting"], (loft) => {
     repository,
     state: null,
     models: [],
-    signIn: "oars login",
+    hasPlugin: true,
   }));
 });
 

@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { ChangedRows } from "@loft/domain/Change";
 import type { News } from "@loft/domain/Change";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -17,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Struct from "effect/Struct";
 import * as Stream from "effect/Stream";
 
 import { neverIn } from "../access/neverSaid.ts";
@@ -28,6 +30,7 @@ import type { Outsider } from "../auth/Auth.ts";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { isTold, linkingText, liveWithin, projectsBeside, threadsBeside } from "../history/told.ts";
 import { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -44,79 +47,55 @@ import { projectRefusal } from "./projectRefusal.ts";
 const LONGEST_TEXT = 100_000;
 const mustBeShort = (text: string) =>
   text.length > LONGEST_TEXT
-    ? new Rejected({ reason: "Invalid", detail: `A text can have ${LONGEST_TEXT} characters at most.` })
+    ? new Rejected({ reason: { _tag: "Invalid" }, detail: `A text can have ${LONGEST_TEXT} characters at most.` })
     : Effect.void;
 
 /** What a program outside is told of a project, which is not how it is set up. A field that is added is not told. */
-const projectTold = (
-  { id, name, isNamed, parentId, zoneId, pin, settled, snoozedUntil, createdAt, touchedAt }: Project,
-  isReached: (id: ProjectId) => boolean,
-): Project => ({
-  id,
-  name,
-  isNamed,
-  parentId: parentId !== null && isReached(parentId) ? parentId : null,
-  zoneId,
+const projectTold = (project: Project, reached: ReadonlySet<ProjectId>): Project => ({
+  ...Struct.pick(project, [
+    "id",
+    "name",
+    "isNamed",
+    "zoneId",
+    "pin",
+    "settled",
+    "snoozedUntil",
+    "createdAt",
+    "touchedAt",
+  ]),
+  parentId: project.parentId !== null && reached.has(project.parentId) ? project.parentId : null,
   settings: {},
   environmentIds: [],
   equipment: [],
-  pin,
-  settled,
-  snoozedUntil,
-  createdAt,
-  touchedAt,
   reopenedAt: null,
   settlesOnlyByHand: false,
 });
 
-/** The same of a thread. */
-const threadTold = ({
-  id,
-  projectId,
-  title,
-  model,
-  engine,
-  effort,
-  context,
-  held,
-  state,
-  leftCalls,
-  endedCalls,
-  unread,
-  resumesAt,
-  wakesAt,
-  wakesCount,
-  queuedAt,
-  parent,
-  forkedFrom,
-  startedBy,
-  closedAt,
-  createdAt,
-  updatedAt,
-}: Thread): Thread => ({
-  id,
-  projectId,
-  title,
-  model,
-  engine,
-  effort,
-  ...(context === undefined ? {} : { context }),
-  ...(held === undefined ? {} : { held }),
-  state,
-  ...(leftCalls === undefined ? {} : { leftCalls }),
-  ...(endedCalls === undefined ? {} : { endedCalls }),
-  unread,
-  ...(resumesAt === undefined ? {} : { resumesAt }),
-  ...(wakesAt === undefined ? {} : { wakesAt }),
-  ...(wakesCount === undefined ? {} : { wakesCount }),
-  ...(queuedAt === undefined ? {} : { queuedAt }),
-  parent,
-  forkedFrom,
-  startedBy,
-  closedAt,
-  createdAt,
-  updatedAt,
-});
+const threadTold = (thread: Thread): Thread =>
+  Struct.pick(thread, [
+    "id",
+    "projectId",
+    "title",
+    "model",
+    "engine",
+    "effort",
+    "context",
+    "held",
+    "state",
+    "leftCalls",
+    "endedCalls",
+    "unread",
+    "resumesAt",
+    "wakesAt",
+    "wakesCount",
+    "queuedAt",
+    "parent",
+    "forkedFrom",
+    "startedBy",
+    "closedAt",
+    "createdAt",
+    "updatedAt",
+  ]);
 
 /** The same of a turn. */
 const turnTold = (
@@ -127,11 +106,11 @@ const turnTold = (
 /** For a token without limits: it has the same tools, and what it writes is no word of the person either. */
 const EVERYTHING: Limits = [{ level: "full", reach: { _tag: "Everywhere" } }];
 
-const onlyReads = new Rejected({ reason: "Invalid", detail: "This access only reads there." });
+const onlyReads = new Rejected({ reason: { _tag: "Invalid" }, detail: "This access only reads there." });
 
 const tooOften = (what: string) =>
   new Rejected({
-    reason: "Unavailable",
+    reason: { _tag: "Unavailable" },
     detail: `${what} within an hour, which is as many as its settings allow. Try again later.`,
   });
 
@@ -174,6 +153,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   const projects = yield* Projects;
   const search = yield* Search;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   const within = yield* makeWithin();
   const accessLimits = yield* AccessLimits;
@@ -184,7 +164,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   const projectsOf = Effect.fn("Outside.projects")(function* (who: Outsider) {
     const all = yield* reached(who);
     const ids = new Set(all.map(({ id }) => id));
-    return all.map((project) => projectTold(project, (id) => ids.has(id)));
+    return all.map((project) => projectTold(project, ids));
   });
   const actingIn = Effect.fn("Outside.acting")(function* (who: Outsider) {
     const ids = new Set((yield* Effect.flatMap(scopeOf(who), ({ acting }) => acting)).map(({ id }) => id));
@@ -198,7 +178,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   });
 
   const threadsOf = Effect.fn("Outside.threads")(function* (who: Outsider, ids?: ReadonlyArray<ThreadId>) {
-    const found = yield* ids === undefined ? threads.list : threads.some(ids);
+    const found = yield* ids === undefined ? ask(threadStore.list) : ask(threadStore.some(ids));
     return (yield* (yield* scopeOf(who)).threads(found)).map(threadTold);
   });
   const threadOf = Effect.fn("Outside.thread")(function* (who: Outsider, id: ThreadId) {
@@ -380,14 +360,23 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
         );
       }),
 
-    tell: Effect.fn("Outside.tell")(function* (who, id, text, newId) {
+    tell: Effect.fn("Outside.tell")(function* (who, id, text, options) {
+      const { newId, wake = true } = options ?? {};
       yield* mustBeShort(text);
       yield* mustAct(who, (yield* threadOf(who, id)).projectId);
-      // For the turn that goes on there. If there is none, it is woken as soon as that may be.
-      const wake = Effect.andThen(runner.wake(id), events.publish({ _tag: "Wakes" }));
       // Whoever wrote may be gone once it is stored, and it is answered all the same.
       const named = newId === undefined ? {} : { key: `outside:${who.id}:${newId}` };
-      yield* Effect.uninterruptible(Effect.andThen(threads.tell(id, { by: { access: who }, text, ...named }), wake));
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const signal = yield* threads.tell(id, { by: { access: who }, text, wake, ...named });
+          if (signal) {
+            yield* runner.wake(id);
+          }
+          if (wake) {
+            yield* events.publish({ _tag: "Wakes" });
+          }
+        }),
+      );
     }),
     start: Effect.fn("Outside.start")(function* (who, { projectId, text, title, newId, ...choice }) {
       yield* mustBegin(who, projectId, text);
@@ -395,7 +384,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
         once(
           newId,
           (id) => Effect.map(threadsOf(who, [ThreadId.make(id)]), ([made]) => made),
-          threads.startFromOutside({
+          threads.start("outside", {
             ...choice,
             newId,
             place: { projectId },
@@ -412,7 +401,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
       const attached = yield* handingOver.named(parentId, environments, { seesSetup: false });
       const environmentIds = yield* handingOver.withUsual(parentId, attached);
       return yield* beginIn(who, parentId, (most) =>
-        threads.startFromOutside({
+        threads.start("outside", {
           ...choice,
           place: { parentId, environmentIds, name },
           message: { text, access: who },

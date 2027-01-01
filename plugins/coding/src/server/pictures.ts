@@ -45,7 +45,10 @@ export const makePictures = Effect.gen(function* () {
         ? undefined
         : pictureOnHost({ address: account.address, repository }, adapter.forge, written);
     if (address === undefined || adapter?.picture === undefined) {
-      return yield* new ForgeProblem({ reason: "Missing", detail: "This is no picture of the host of the account." });
+      return yield* new ForgeProblem({
+        reason: { _tag: "Missing" },
+        detail: "This is no picture of the host of the account.",
+      });
     }
     const response = yield* accounts.ask(accountId, ({ picture }, host) =>
       picture === undefined ? Effect.die("It was there") : picture({ ...host, repository }, { address, range }),
@@ -72,7 +75,9 @@ export const makePictures = Effect.gen(function* () {
         orElse: () => undefined,
       }),
       bytes: response.stream.pipe(
-        Stream.mapError(({ message }) => new ForgeProblem({ reason: "Unavailable", detail: message })),
+        Stream.catchTag("HttpClientError", ({ message }) =>
+          Stream.fail(new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: message })),
+        ),
         Stream.limitBytes(most, () => Stream.fail(tooLarge())),
       ),
     };
@@ -112,7 +117,7 @@ export const requests = Requests.addMade(
         ForgeProblem: ({ reason, message }) =>
           Effect.succeed(
             HttpServerResponse.text(message, {
-              status: reason === "Unavailable" || reason === "Busy" ? 502 : 404,
+              status: reason._tag === "Unavailable" || reason._tag === "Busy" ? 502 : 404,
               headers: { "cache-control": "no-store" },
             }),
           ),

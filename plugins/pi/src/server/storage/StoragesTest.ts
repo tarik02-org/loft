@@ -9,7 +9,10 @@ import { brandId } from "./brands.ts";
 import { Storages } from "./Storages.ts";
 import type { StorageOptions } from "./Storages.ts";
 
-const openIn = <E>(memory: MemoryStorage, { guard = Effect.void, onCommit, onBroken }: StorageOptions<E, never>) => {
+const openIn = <E>(
+  memory: MemoryStorage,
+  { guard = Effect.void, onCommit, aroundCommit, onBroken }: StorageOptions<E, never>,
+) => {
   let closed = false;
   const whileOpen = <A>(use: () => Promise<A>): Promise<A> =>
     closed ? Promise.reject(new Error("The storage is closed")) : use();
@@ -30,7 +33,10 @@ const openIn = <E>(memory: MemoryStorage, { guard = Effect.void, onCommit, onBro
               receive(index, seq);
             }
             return result;
-          }).pipe(Effect.tapCause(() => Effect.sync(() => onBroken?.()))),
+          }).pipe(
+            (store) => aroundCommit?.(batches, store) ?? store,
+            Effect.tapCause(() => Effect.sync(() => onBroken?.())),
+          ),
         ),
       ),
     mintId: () => whileOpen(() => memory.mintId()),

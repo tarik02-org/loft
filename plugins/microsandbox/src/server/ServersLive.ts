@@ -1,6 +1,8 @@
 import { ask } from "@loft/database/Store";
 import { WELL } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState } from "@loft/domain/ConnectionStatus";
+import { areInOrder } from "@loft/domain/Room";
+import type { SaidRoom } from "@loft/domain/Room";
 import { ProviderId } from "@loft/domain/Template";
 import type { MostSize } from "@loft/domain/Template";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -90,12 +92,16 @@ const togetherOf = ({ togetherCpus, togetherMemoryMb, togetherDiskGb }: Most): T
   memoryMb: togetherMemoryMb,
   diskGb: togetherDiskGb,
 });
-/** One from before there were others does not say it. */
-const systemOf = ({ system }: Pick<Program, "system">) => system ?? "linux";
+const roomIn = ({ keepsRoom, roomBelowGb, roomUntilGb }: Most): SaidRoom => ({
+  isKept: keepsRoom,
+  belowGb: roomBelowGb,
+  untilGb: roomUntilGb,
+});
 const namedBy = ({ id, name, ...most }: Pick<StoredProgram, "id" | "name" | keyof Most>) => ({
   id: ProviderId.make(`${PLUGIN}:${id}`),
   name: `microsandbox on ${name}`,
   most: mostOf(most),
+  ...(most.keepsRoom ? { keepsFree: roomIn(most) } : {}),
 });
 /** The ID in the table. */
 const ownIdOf = (id: ProviderId) => id.slice(PLUGIN.length + 1);
@@ -133,9 +139,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   /** Those that answer. Of two connections of one, as while Loft is updated, the newer. */
   const here = new Map<
     ProviderId,
-    Pick<Program, "arch" | "system" | "hasRuntime" | "version" | "updates" | "notUpdated" | "usual"> & {
+    Pick<Program, "arch" | "system" | "hasRuntime" | "version" | "resizes" | "updates" | "notUpdated" | "usual"> & {
       readonly client: ProgramClient;
-      readonly resizes: boolean;
       readonly removed: Deferred.Deferred<void>;
       readonly newKey: Effect.Effect<void, MachineProblem | RpcClientError>;
     }
@@ -162,7 +167,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
 
   const known = ask(store.all);
 
-  yield* Effect.forEach(yield* known, (row) => show(providerAway(namedBy(row), whyAway(row))), { discard: true });
+  const started = yield* Clock.currentTimeMillis;
+  for (const row of yield* known) {
+    // One missed note during the restart need not mean the server was already down.
+    const connecting = row.problem === null && started - row.seenAt <= 2 * Duration.toMillis(NOTED);
+    yield* show({ ...providerAway(namedBy(row), whyAway(row)), connecting });
+  }
 
   /** What a program signs that was answered so. `next` is the key that it tells of by that. */
   const isSigned = (
@@ -242,12 +252,15 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     shown.delete(id);
     yield* scope === undefined ? Effect.void : Scope.close(scope, Exit.void);
   });
+
+  const noteLeft = (id: string) => Effect.catchTag(store.left(id), "SqlError", (error) => Effect.logDebug(error));
+
   /** Waits until its row is gone, whichever server was asked for that. */
   const isRemoved = (id: string) =>
-    ask(store.has(id)).pipe(
+    store.has(id).pipe(
       Effect.map((isThere) => !isThere),
       // Without the database nobody knows, and what runs there goes on.
-      Effect.catchCause(() => Effect.succeed(false)),
+      Effect.catchTag("SqlError", () => Effect.succeed(false)),
       Effect.delay(LOOKS),
       Effect.repeat({ until: (isGone) => isGone }),
     );
@@ -267,7 +280,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         const unfitting = isKnown ? yield* letIn({ ...hello, invitation: null }) : undefined;
         if (unfitting !== undefined) {
           const named = namedBy(unfitting);
-          systems.set(named.id, systemOf(hello));
+          systems.set(named.id, hello.system);
           unfit.add(named.id);
           yield* show(providerAway(named, whyUnfit(unfitting)));
           yield* liveness.down(named.id, "Its program does not fit this Loft");
@@ -292,9 +305,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       }
       const named = namedBy(row);
       const removed = yield* Deferred.make<void>();
-      const resizes = hello.resizes === true;
       yield* client.welcome();
-      systems.set(named.id, systemOf(hello));
+      systems.set(named.id, hello.system);
       // Before Loft asks it for a sandbox.
       if ((hello.usual ?? null) !== null) {
         yield* client.limits(togetherOf(row));
@@ -311,12 +323,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       yield* Effect.acquireRelease(
         Effect.all([
           Effect.sync(() => {
-            here.set(named.id, { ...hello, client, resizes, removed, newKey });
+            here.set(named.id, { ...hello, client, removed, newKey });
             unfit.delete(named.id);
           }),
           // Its program may be a newer one by now.
           updatables.changed,
-          show(providerBy(named, { client, resizes }, tell(STATUSES))),
+          show(providerBy(named, { client, resizes: hello.resizes }, tell(STATUSES))),
           liveness.up(named.id),
           tell(TOPICS.servers),
         ]),
@@ -327,7 +339,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
               return;
             }
             here.delete(named.id);
-            yield* Effect.ignoreCause(ask(store.left(row.id)), { log: "Debug" });
+            yield* noteLeft(row.id);
             // Its limits may be others by now.
             const now = (yield* known).find(({ id }) => id === row.id) ?? row;
             yield* show(providerAway(namedBy(now), whyAway(now)));
@@ -336,17 +348,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           }),
       );
       // Beside all else: its machines do not wait for that.
-      yield* (isRenewed ? client.keyTaken({ key }) : hello.wantsNewKey === true ? newKey : Effect.void).pipe(
+      yield* (isRenewed ? client.keyTaken({ key }) : hello.wantsNewKey ? newKey : Effect.void).pipe(
         Effect.ignore({ log: true }),
         Effect.forkScoped,
       );
       // A Loft that is killed could not say otherwise since when it is away.
-      yield* ask(store.left(row.id)).pipe(
-        Effect.ignoreCause({ log: "Debug" }),
-        Effect.delay(NOTED),
-        Effect.forever,
-        Effect.forkScoped,
-      );
+      yield* noteLeft(row.id).pipe(Effect.delay(NOTED), Effect.forever, Effect.forkScoped);
       yield* ending.pipe(Effect.andThen(client.another()), Effect.ignore, Effect.forkScoped);
       const sentAway = Effect.gen(function* () {
         yield* Effect.raceFirst(Deferred.await(removed), isRemoved(row.id));
@@ -372,7 +379,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     if (now === undefined || problem !== null || now.hasRuntime) {
       return { problem: now === undefined ? null : problem, comes: null };
     }
-    const trouble = runtimes.troubleOf(`${systemOf(now)}-${now.arch}`);
+    const trouble = runtimes.troubleOf(`${now.system}-${now.arch}`);
     return trouble === undefined
       ? { problem: null, comes: `Gets microsandbox ${runtimes.version}` }
       : {
@@ -410,6 +417,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       most: mostOf(row),
       system: systems.get(id) ?? null,
       together: togetherIn(id, row),
+      room: roomIn(row),
       ...standingOf(id, problem),
     };
   };
@@ -442,7 +450,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const forWindows = yield* programs.script(PROGRAM, word, "powershell");
       if (script === null || forWindows === null) {
         const detail = "This Loft was built without Loft Microsandbox, so there is none to get from it";
-        return yield* new Rejected({ reason: "Invalid", detail });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail });
       }
       const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(INVITED);
       invited = { word, path: script.path, until };
@@ -455,18 +463,20 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     newKey: Effect.fn("Servers.newKey")(function* (id) {
       const called = here.get(id);
       if (called === undefined) {
-        return yield* new Rejected({ reason: "Unavailable", detail: "Its program isn't responding" });
+        return yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: "Its program isn't responding" });
       }
       return yield* called.newKey.pipe(
         Effect.timeout(PATIENCE),
-        // One from before there was this does not know what is asked of it.
-        Effect.catchCause(() =>
-          Effect.fail(
-            new Rejected({
-              reason: "Unavailable",
-              detail: "It did not make another key. If its program is an older one, run the command there again",
-            }),
-          ),
+        // BOUNDARY: older RPC peers send a defect for an unknown method. No failed key exchange may expose its payload.
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.fail(
+                new Rejected({
+                  reason: { _tag: "Unavailable" },
+                  detail: "It did not make another key. If its program is an older one, run the command there again",
+                }),
+              ),
         ),
       );
     }),
@@ -474,7 +484,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const before = here.get(id);
       const signed =
         before?.updates === true
-          ? yield* programs.signed(PROGRAM, { system: systemOf(before), arch: before.arch })
+          ? yield* programs.signed(PROGRAM, { system: before.system, arch: before.arch })
           : undefined;
       if (before === undefined || signed === undefined) {
         return undefined;
@@ -508,9 +518,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     }),
     limit: Effect.fn("Servers.limit")(function* (
       id,
-      { cpus = null, memoryMb = null, diskGb = null },
-      together: Together | null,
+      { most: { cpus = null, memoryMb = null, diskGb = null }, together, room },
     ) {
+      if (!areInOrder(room)) {
+        const detail = "More has to be free when Loft stops archiving than when it starts";
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail });
+      }
       const before = (yield* known).find((one) => namedBy(one).id === id);
       const said = together ?? (before === undefined ? null : togetherOf(before));
       const row = yield* ask(
@@ -521,6 +534,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           togetherCpus: said?.cpus ?? null,
           togetherMemoryMb: said?.memoryMb ?? null,
           togetherDiskGb: said?.diskGb ?? null,
+          keepsRoom: room.isKept,
+          roomBelowGb: room.belowGb,
+          roomUntilGb: room.untilGb,
         }),
       );
       if (row === undefined) {
@@ -545,7 +561,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const left = yield* environments.madeBy(id);
       if (left.length > 0) {
         const detail = `Delete its environments first: ${left.map(({ name }) => name).join(", ")}`;
-        return yield* new Rejected({ reason: "InUse", detail });
+        return yield* new Rejected({ reason: { _tag: "InUse" }, detail });
       }
       // Whatever its program says to it. One that is away finds out as it calls again.
       yield* ask(store.remove(ownIdOf(id)));

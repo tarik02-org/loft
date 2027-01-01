@@ -485,65 +485,35 @@ describe("GitHub", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("finds an artifact of the repository itself that is still there, and no other", () => {
-    const run = { id: 1, repository_id: 7, head_repository_id: 7 };
-    const artifact = (name: string, more: object) => ({
-      [`GET ${api}/repos/acme/widget/actions/artifacts?per_page=100&name=${name}`]: () =>
-        Response.json({ total_count: 1, artifacts: [{ id: 1, name, expired: false, workflow_run: run, ...more }] }),
+  it.effect("knows whether a check run has succeeded on a commit", () => {
+    const runsOf = (sha: string, checkRuns: ReadonlyArray<object>, headers?: Record<string, string>) => ({
+      [`GET ${api}/repos/acme/widget/commits/${sha}/check-runs?per_page=100&check_name=passed`]: () =>
+        Response.json(
+          { total_count: checkRuns.length, check_runs: checkRuns },
+          headers === undefined ? undefined : { headers },
+        ),
     });
     const { layer } = gitHubOver({
-      ...artifact("ours", {}),
-      ...artifact("expired", { expired: true }),
-      ...artifact("fork", { workflow_run: { ...run, head_repository_id: 8 } }),
-      ...artifact("nobody", { workflow_run: null }),
-      [`GET ${api}/repos/acme/widget/actions/artifacts?per_page=100&name=none`]: () =>
-        Response.json({ total_count: 0, artifacts: [] }),
-    });
-    return Effect.gen(function* () {
-      const { hasArtifact } = yield* GitHub.GitHub;
-      const found = yield* Effect.forEach(["ours", "expired", "fork", "nobody", "none"], hasArtifact);
-      expect(found).toEqual([true, false, false, false, false]);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("knows a newer push by its run, if that is not over", () => {
-    const { layer } = gitHubOver({
-      [`GET ${api}/repos/acme/widget/actions/workflows/ci.yml/runs?per_page=20&event=push&branch=master`]: () =>
+      ...runsOf("passed-sha", [{ id: 1, name: "passed", status: "completed", conclusion: "success" }]),
+      ...runsOf("failed-sha", [{ id: 2, name: "passed", status: "completed", conclusion: "failure" }]),
+      ...runsOf("running-sha", [{ id: 3, name: "passed", status: "in_progress", conclusion: null }]),
+      ...runsOf("empty-sha", []),
+      ...runsOf("paged-sha", [{ id: 4, name: "passed", status: "completed", conclusion: "failure" }], {
+        link: `<${api}/repos/acme/widget/commits/paged-sha/check-runs?check_name=passed&per_page=100&page=2>; rel="next"`,
+      }),
+      [`GET ${api}/repos/acme/widget/commits/paged-sha/check-runs?per_page=100&page=2&check_name=passed`]: () =>
         Response.json({
-          total_count: 3,
-          workflow_runs: [
-            { id: 3, run_number: 12, status: "completed" },
-            { id: 2, run_number: 11, status: "pending" },
-            { id: 1, run_number: 10, status: "in_progress" },
-          ],
+          total_count: 2,
+          check_runs: [{ id: 5, name: "passed", status: "completed", conclusion: "success" }],
         }),
     });
     return Effect.gen(function* () {
-      const { hasNewerRun } = yield* GitHub.GitHub;
-      const newer = yield* Effect.forEach([10, 11, 12], (number) => hasNewerRun("ci.yml", "master", number));
-      expect(newer).toEqual([true, false, false]);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("opens an issue once, and adds to it for as long as it is open", () => {
-    const issues = `${api}/repos/acme/widget/issues`;
-    const open: Array<object> = [{ number: 6, title: "Another matter" }];
-    const { requests, layer } = gitHubOver({
-      [`GET ${issues}?state=open&per_page=100`]: () => Response.json(open),
-      [`POST ${issues}`]: () => {
-        open.push({ number: 7, title: "It failed" });
-        return Response.json({ number: 7 }, { status: 201 });
-      },
-      [`POST ${issues}/7/comments`]: () => Response.json({}, { status: 201 }),
-    });
-    return Effect.gen(function* () {
-      const { tellInIssue } = yield* GitHub.GitHub;
-      yield* tellInIssue("It failed", "one");
-      yield* tellInIssue("It failed", "two");
-      expect(requests.filter((request) => request.startsWith("POST"))).toEqual([
-        `POST ${issues}`,
-        `POST ${issues}/7/comments`,
-      ]);
+      const { hasPassedCheck } = yield* GitHub.GitHub;
+      const results = yield* Effect.forEach(
+        ["passed-sha", "failed-sha", "running-sha", "empty-sha", "paged-sha"],
+        (sha) => hasPassedCheck(sha, "passed"),
+      );
+      expect(results).toEqual([true, false, false, false, true]);
     }).pipe(Effect.provide(layer));
   });
 });

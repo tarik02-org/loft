@@ -42,7 +42,7 @@ export const makeHandingOver = Effect.gen(function* () {
       : able.length === 0
         ? " There is none that could: an environment that Loft made for this project stays in it."
         : ` There are: ${able.map(({ name }) => name).join(", ")}`;
-    return yield* new Rejected({ reason: "Invalid", detail: `"${missing}" cannot be handed over.${others}` });
+    return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `"${missing}" cannot be handed over.${others}` });
   });
 
   return {

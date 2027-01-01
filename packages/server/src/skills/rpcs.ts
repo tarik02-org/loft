@@ -12,6 +12,7 @@ export const skillRpcs = SkillRpcs.toLayer(
     const made = (newId: string) => Effect.map(store.hasMadeAs(newId), (hasMade) => (hasMade ? true : undefined));
     return SkillRpcs.of({
       "skills.list": () => store.list,
+      "skills.setScope": ({ name, scope }) => store.setScope(name, scope),
       "skills.files": ({ name }) => store.files(name),
       "skills.servers": () => store.servers,
       "skills.ofServer": ({ server }) => ofServers.of(server),

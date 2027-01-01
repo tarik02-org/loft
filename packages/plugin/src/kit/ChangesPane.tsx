@@ -10,7 +10,7 @@ import { ChangesOutline } from "@loft/ui/Outline";
 import { Said } from "@loft/ui/parts";
 import { cn } from "@loft/ui/utils";
 import * as Plural from "@loft/utils/Plural";
-import { EllipsisIcon, FolderTreeIcon, ListTreeIcon } from "lucide-react";
+import { EllipsisIcon, FolderTreeIcon, ListTreeIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -45,7 +45,6 @@ export function ChangesPane(props: ChangesPaneProps) {
     opensDeleted = false,
     onCarry,
     seen,
-    news,
   } = props;
   const shown = useChangesPane(props);
   const { all, files, hidden, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } = shown;
@@ -74,8 +73,6 @@ export function ChangesPane(props: ChangesPaneProps) {
         </div>
       )}
       {files !== undefined && problem !== undefined && <Line isError>{problem}</Line>}
-      {notice !== undefined && <Line isNews>{notice}</Line>}
-      {news !== undefined && <Line isNews>{news}</Line>}
       {isCut && <Line>There are more files than are shown here.</Line>}
       {files === undefined && problem !== undefined ? (
         <Said error>{problem}</Said>
@@ -119,6 +116,27 @@ export function ChangesPane(props: ChangesPaneProps) {
               }}
             />
           )}
+        </div>
+      )}
+      {notice !== undefined && (
+        <div className="relative h-0 shrink-0">
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-2">
+            <div
+              role="status"
+              className="flex max-w-full items-center gap-1 rounded-xl border border-edge bg-popover ps-3 pe-1 py-1 text-center text-xs shadow-sm"
+            >
+              <span className="min-w-0 wrap-anywhere">{notice.text}</span>
+              <Button
+                aria-label="Dismiss notice"
+                variant="ghost-muted"
+                size="icon-xs"
+                className="pointer-events-auto"
+                onClick={notice.dismiss}
+              >
+                <XIcon />
+              </Button>
+            </div>
+          </div>
         </div>
       )}
       {hasBar && isPhone && (hasFiles || left !== undefined) && (
@@ -175,16 +193,11 @@ const marking = ({ of, onMark }: SeenFiles, onMarked: (path: string) => void): S
 
 interface LineProps {
   readonly isError?: boolean;
-  /** Whether it comes while somebody looks, and so is read out. */
-  readonly isNews?: boolean;
   readonly children: ReactNode;
 }
 
-const Line = ({ isError = false, isNews = false, children }: LineProps) => (
-  <div
-    role={isNews ? "status" : undefined}
-    className={cn(CHANGES_LINE, "text-2xs", isError ? "text-error-foreground" : "text-muted-foreground")}
-  >
+const Line = ({ isError = false, children }: LineProps) => (
+  <div className={cn(CHANGES_LINE, "text-2xs", isError ? "text-error-foreground" : "text-muted-foreground")}>
     {children}
   </div>
 );

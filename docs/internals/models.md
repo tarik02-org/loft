@@ -17,6 +17,8 @@ If a catalog knows the service, a price is only ever the service's own. A price 
 
 **Prices have tiers.** Above a certain size, _all_ tokens of a request cost more. So costs are worked out per request, never from a sum.
 
+**Speed** is a separate choice on a thread or profile. Pi offers Fast on Responses and Chat Completions, and Ultrafast on Responses, where models.dev has a price multiplier for that service tier. It sends `service_tier` (`priority` or `ultrafast`) in the payload. Normal sends neither. The catalog applies the multiplier to every context size and changes dated rates on the UTC day. Pi can apply a second multiplier to a Responses answer, so Loft counts faster requests at the selected rate unless the provider reports a total. A harness with its own sign-in reports support itself.
+
 `plugins/models-dev` has a snapshot of [models.dev](https://models.dev), and asks once a day for what changed. The site learns which of its services are in use, and nothing else. Renew the snapshot before a release:
 
 ```sh
@@ -33,11 +35,25 @@ A harness says which protocols it speaks, and is offered with every provider tha
 
 The server enforces this for people, automations, subagents and plugins alike: `modelChoice.ts` for what may run, and `workingWith.ts` for how.
 
+## Where profiles can be used
+
+`profiles.all_zones` and `profile_zones` work as for providers. A `project_id` instead means that project and its descendants. Without a zone, only profiles for all zones apply. `profileIn` checks the same rule for a choice by ID, a target and a backup. `profilesWith` also checks the model and harness for pickers and agents.
+
+Profile writes serialize the case-insensitive name check with the change to the named zones. The same name is allowed only in disjoint places. If a move brings two names together, agents can ask by name for the nearest project’s profile. Saved choices still go by ID. On a profile edit, `ThreadStore.followProfile` detaches threads outside its new scope before copying the new setup, so they keep their previous setup as on deletion.
+
 ## When a provider can't
 
-A limit, an empty account, an outage or a refused key: the harness says so with `isUnable`. Loft then continues with whatever the _person_ named as next, in the profile or the default. If they named nothing, the turn fails. No provider ever sees a thread that nobody meant for it.
+The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. For Pi threads, the provider binding instead retries a transient refusal before the first stream event reaches Pi, after 1 and 2 seconds. It skips retries if the provider asks for more than a second or forbids a retry. Each attempt has its own measurement. The wait and its deadline are live only; `threads.retryNow` releases that wait by ID. The SDK and Pi retry loops are off. `retriesHandled` leaves only failover to the server, including for interrupted streams.
 
-The turn continues where it was. Before a later turn, Loft returns to the first provider: a minute after the limit resets, or after 15 minutes if nobody knows when. `threads.instead_of` remembers what the thread was given.
+`ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, except for issues restored from pending failovers.
+
+With a positive delay, `threads.pending_failover` holds the target, deadline, reset time and attempts. The thread stays running without reserving a model. The runner wakes on thread changes or the deadline, including after a restart. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. A failed session needs a restart message, whereas a blocked model never took the original message.
+
+A profile's primary model and ordered `targets` come before the place's backup profiles. A model target names its provider exactly. A profile target contributes its primary model and setup, not another pool. `fallbackOf` distinguishes a `next` chain from a pool: a chain can switch profiles or temporarily use a plain model. Explicit `targets` win over `next` at every step. Editing unrelated settings preserves the original fields. Do not convert a chain to a one-element pool: it would lose the return to the original model and the rest of the chain. Without a place list, a bare model can try other named providers.
+
+`Profiles.choose` selects a healthy target at thread creation. `failover` takes the first; `balance` advances a round-robin cursor per profile in the server process. Previews never advance it. The model, harness and setup written to the thread keep the choice across turns and restarts. A switch within a pool keeps the pool's profile ID, so the next failure still checks its targets first. Editing the profile updates its threads as before.
+
+Each field comes from the nearest place that sets it. Only offered, permitted profiles count. Only a switch in an existing thread needs explicit permission to change harnesses and uses the ordinary handoff. Switching to a profile writes the choice itself; a temporary provider route still keeps `threads.instead_of`. A turn that runs out of choices fails with its attempts. Messages that reached no provider stay in the inbox.
 
 ## Questions beside threads
 
@@ -62,15 +78,15 @@ Zones, limits and restrictions hold as for any model. Rules about harnesses say 
 
 How a model is asked is its protocol, and a plugin that adds to `Generators` knows it. Speech or video would be another `makes` there.
 
-**Loft pays once.** The call isn't `resumable`, and nothing asks again after a failure. If the agent goes on meanwhile, the image arrives with the `Outcome`. A server that is told to stop waits for it. If it's killed, the agent is told that nobody knows how far it got.
+**Loft pays once.** Reading the references can start over. Just before asking the provider, Loft says `CallNeedsEnd` and marks the call as sent. No other server asks again. If the agent goes on meanwhile, the image arrives with the `Outcome`. A server that is told to stop waits for it. If it's killed, the agent is told that nobody knows how far it got.
 
 **CLIProxyAPI ignores size and quality**, but goes by a shape in the prompt. So `plugins/openai-images` says it in both places, and the tool measures what came.
 
 ## Programs with a person's own sign-in
 
-Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft runs the program's command in a terminal there, and asks whether it worked. It never reads or copies a token.
+Claude Code, OpenCode and Antigravity run on a server where the person signed in, by the program's own way. Loft opens an interactive shell with the program's folder first on `PATH` and the same `HOME` and other variables as for the check. It skips the setup wizard of Zsh and the personal startup files of Zsh and Fish. Only the person chooses and runs a command to sign in. It checks the account when the shell ends. It never reads or copies a token.
 
-**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Sign in…** leads back to it. Closing it ends the program and deletes what was printed.
+**That terminal is only for the person** (`actions/signInToHarness.ts`). It belongs to no project, so no tool and no mention finds it. Each provider has one at a time, whose ID follows from its name and server: a phone may reload the page while the person is in the browser, and then **Open shell** leads back to it. Closing it ends the shell and deletes what was printed.
 
 Loft installs the program there in a fixed version, with a checksum, into a folder of its own. It deletes only files it put there.
 

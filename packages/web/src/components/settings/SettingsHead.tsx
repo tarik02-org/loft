@@ -1,16 +1,25 @@
+import { useNavigate } from "@tanstack/react-router";
+import { wasInProjectSettings } from "#/components/phone/wayBack.ts";
+import type { Project } from "@loft/domain/Project";
+import { useContext } from "react";
+import type { ReactNode } from "react";
+import {
+  toSettings,
+  toProjectSettings,
+  ALL_SETTINGS,
+  SettingsLink,
+  useOpenSettings,
+} from "#/components/frame/SettingsLink.tsx";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { useZones } from "@loft/client/queries/lists";
 import { Button } from "@loft/ui/button";
 import { closeTop } from "@loft/ui/closing";
 import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
-import { ChevronLeftIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ListFilterIcon, XIcon } from "lucide-react";
 
-import { ALL_SETTINGS, SettingsLink, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { PresetPlace, presetPlace } from "#/components/settings/place.tsx";
 import { useGoBack } from "#/components/phone/BackButton.tsx";
-import { AddTo } from "#/components/settings/connections/AddTo.tsx";
 import { PlacePicker } from "#/components/settings/PlacePicker.tsx";
-import { hasPlaces } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
 
 /** Below `md` there is room for either the list of pages or one of them. */
@@ -34,12 +43,58 @@ const Close = () => (
   </Tip>
 );
 
+interface Controls {
+  readonly place: string | undefined;
+  readonly onlyChanged: boolean;
+  readonly onChanged: (() => void) | undefined;
+  readonly hasPicker: boolean;
+}
+
+function PlaceControls({
+  place,
+  onlyChanged,
+  onChanged,
+  hasPicker,
+  compact,
+}: Controls & { readonly compact?: boolean }) {
+  return (
+    <>
+      {onChanged !== undefined && (
+        <Button
+          size="sm"
+          variant={onlyChanged ? "default" : "ghost-muted"}
+          aria-label="Changed"
+          className={compact ? "max-md:size-9 max-md:px-0" : undefined}
+          aria-pressed={onlyChanged}
+          onClick={onChanged}
+        >
+          <ListFilterIcon aria-hidden className={compact ? undefined : "max-md:hidden"} />
+          <span className={compact ? "max-md:sr-only" : undefined}>Changed</span>
+        </Button>
+      )}
+      {hasPicker && <PlacePicker of={place} presets />}
+    </>
+  );
+}
+
 /** Over the list of pages, where that has all of the screen. The bar below it leads away. */
-export const ListHead = () => (
+export const ListHead = ({
+  project,
+  controls,
+}: {
+  readonly project?: Project | undefined;
+  readonly controls: Controls | undefined;
+}) => (
   <header
-    className={cn("flex h-16 shrink-0 items-center px-4 text-[1.7rem] font-semibold tracking-tight", NARROW.page)}
+    className={cn("flex h-16 shrink-0 items-center gap-1 px-4 text-[1.7rem] font-semibold tracking-tight", NARROW.page)}
   >
-    Settings
+    <span className="flex-1 truncate">{project?.name ?? "Settings"}</span>
+    {controls !== undefined && <PlaceControls {...controls} />}
+    {project !== undefined && (
+      <DialogPrimitive.Close aria-label="Close settings" render={<Button size="icon" variant="ghost" />}>
+        <XIcon />
+      </DialogPrimitive.Close>
+    )}
   </header>
 );
 
@@ -50,11 +105,17 @@ const Slash = () => (
 );
 
 /** To where the page was opened from: the list, another page of the settings, or what they lie over. */
-function Back({ to }: { readonly to: Parameters<ReturnType<typeof useOpenSettings>>[0] }) {
+function Back({
+  to,
+  project,
+}: {
+  readonly project: Project | undefined;
+  readonly to: Parameters<ReturnType<typeof useOpenSettings>>[0];
+}) {
   const openSettings = useOpenSettings();
-  const goBack = useGoBack(() => {
-    openSettings(to);
-  });
+  const navigate = useNavigate();
+  const preset = useContext(PresetPlace);
+  const goBack = useGoBack(() => openSettings(to));
   return (
     <Button
       size="icon"
@@ -62,7 +123,22 @@ function Back({ to }: { readonly to: Parameters<ReturnType<typeof useOpenSetting
       aria-label="Back"
       className={cn("glass size-10 rounded-full border-edge bg-popover/(--glass-opacity)", NARROW.page)}
       onClick={() => {
-        if (!closeTop()) {
+        if (closeTop()) {
+          return;
+        }
+        if (preset !== undefined) {
+          void navigate({
+            to: ".",
+            search: (now) => ({ ...now, ...toSettings(to, undefined, presetPlace(preset.id)) }),
+            replace: true,
+          });
+        } else if (project !== undefined && !wasInProjectSettings(project.id)) {
+          void navigate({
+            to: ".",
+            search: (search) => ({ ...search, ...toProjectSettings(project.id, to) }),
+            replace: true,
+          });
+        } else {
           goBack();
         }
       }}
@@ -73,16 +149,16 @@ function Back({ to }: { readonly to: Parameters<ReturnType<typeof useOpenSetting
 }
 
 interface PageHeadProps {
+  readonly project?: Project | undefined;
+  readonly actions?: ReactNode;
   readonly page: Page;
-  /** The zone whose settings are shown, by its ID. */
-  readonly place: string | undefined;
+  readonly controls: Controls | undefined;
   readonly isSearching: boolean;
 }
 
 /** Over a page: where it is, the way back, and what adds to it. */
-export function PageHead({ page, place, isSearching }: PageHeadProps) {
-  const { name, title, services, under } = page;
-  const zones = useZones();
+export function PageHead({ page, controls, isSearching, project, actions }: PageHeadProps) {
+  const { title, under } = page;
   return (
     <header
       className={cn(
@@ -90,8 +166,8 @@ export function PageHead({ page, place, isSearching }: PageHeadProps) {
         isSearching && NARROW.list,
       )}
     >
-      <Back to={under?.name ?? ALL_SETTINGS} />
-      <span className="text-muted-foreground max-md:hidden">Settings</span>
+      <Back project={project} to={under?.name ?? ALL_SETTINGS} />
+      <span className="max-w-[45%] truncate text-muted-foreground max-md:hidden">{project?.name ?? "Settings"}</span>
       <Slash />
       {under !== undefined && !isSearching && (
         <>
@@ -105,11 +181,11 @@ export function PageHead({ page, place, isSearching }: PageHeadProps) {
           <Slash />
         </>
       )}
-      <DialogPrimitive.Title className="flex-1 truncate">{isSearching ? "Search" : title}</DialogPrimitive.Title>
-      {!isSearching && services !== undefined && (
-        <AddTo key={name} services={services} hasChoices={under === undefined} />
-      )}
-      {!isSearching && hasPlaces(page, zones.length) && <PlacePicker of={place} />}
+      <DialogPrimitive.Title className="flex-1 truncate">
+        {isSearching ? (controls?.onlyChanged ? "Changed settings" : "Search") : title}
+      </DialogPrimitive.Title>
+      {controls !== undefined && <PlaceControls {...controls} compact />}
+      {actions}
       <Close />
     </header>
   );

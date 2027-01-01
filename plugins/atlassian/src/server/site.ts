@@ -91,7 +91,7 @@ export const makeSites = Effect.fn("makeSites")(function* ({ api }: Atlassian) {
     const { status } = response;
     const strange = Effect.fail(
       new ForgeProblem({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: `Jira did not say what it is: it answered with status ${status}`,
       }),
     );
@@ -194,7 +194,10 @@ export const makeSites = Effect.fn("makeSites")(function* ({ api }: Atlassian) {
     >(host: Host, ask: Effect.Effect<A, E, ConfluenceContext>) {
       const site = yield* siteOf(host.address);
       if (site._tag !== "Cloud") {
-        return yield* new ForgeProblem({ reason: "Refused", detail: "Loft works only with Confluence Cloud" });
+        return yield* new ForgeProblem({
+          reason: { _tag: "Refused" },
+          detail: "Loft works only with Confluence Cloud",
+        });
       }
       const config = {
         authorization: Redacted.make(authorizationOf(host)),

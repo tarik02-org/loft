@@ -1,9 +1,10 @@
-import { EFFORTS } from "#/models/efforts.ts";
+import { EFFORTS, SPEEDS } from "#/models/efforts.ts";
 import { lifetimeInWords } from "#/models/lifetimes.ts";
-import { shortTokens } from "@loft/domain/usageWords";
+import { shortTokens, rateOf } from "@loft/domain/usageWords";
 import { useEngineNames } from "#/queries/engineNames.ts";
 import type { EngineId } from "@loft/domain/Engine";
-import type { Effort } from "@loft/domain/Model";
+import { priceAt } from "@loft/domain/Model";
+import type { Effort, Speed } from "@loft/domain/Model";
 import { cheapContextOf, dearerAt, limitedBy } from "@loft/domain/howModelsWork";
 
 import type { Picked, usePicking } from "#/choosing/picking.ts";
@@ -29,7 +30,7 @@ export interface ModelOption<Id extends string> {
 
 /** What the model there is can work with, each where there is something to choose or to say. */
 export function useModelOptions(
-  { current, agent, missed, work, byHand, efforts, contexts }: Picked,
+  { current, profile, agent, missed, work, byHand, efforts, speeds, contexts }: Picked,
   { running, sizes, able, through, isAgentAsked, ...choose }: ReturnType<typeof usePicking>,
 ) {
   const engineName = useEngineNames();
@@ -54,6 +55,24 @@ export function useModelOptions(
       onChoose: choose.chooseEffort,
     };
   };
+  const speed: ModelOption<Speed> | undefined =
+    !efforts || !speeds || profile !== undefined || current?.speeds === undefined
+      ? undefined
+      : {
+          label: "Speed",
+          now: SPEEDS[byHand.speed ?? "normal"],
+          value: byHand.speed ?? "normal",
+          usual: "normal",
+          options: current.speeds.map((id) => {
+            const price = priceAt(current.facts, id);
+            return {
+              id,
+              name: SPEEDS[id],
+              note: price === null ? undefined : `${rateOf(price.input)} / ${rateOf(price.output)}`,
+            };
+          }),
+          onChoose: choose.chooseSpeed,
+        };
   const context = (): ModelOption<string> | undefined => {
     if (!contexts || running === undefined || work === undefined || work.context === null || sizes.length < 2) {
       return undefined;
@@ -119,5 +138,5 @@ export function useModelOptions(
         options: through.map((id) => ({ id, name: id })),
         onChoose: choose.chooseThrough,
       };
-  return { effort: effort(), context: context(), cache, engine, provider };
+  return { speed, effort: effort(), context: context(), cache, engine, provider };
 }

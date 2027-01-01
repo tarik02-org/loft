@@ -1,5 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
-import { ChannelId } from "@loft/domain/Notification";
+import { ChannelId, MANY } from "@loft/domain/Notification";
 import { PluginId } from "@loft/domain/Plugin";
 import { RequestId } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
@@ -169,5 +169,83 @@ it.effect("sends something at once to see that it works, or says why it does not
     yield* fails(new NotTold({ detail: "It is away", isFinal: false }));
     expect(yield* Effect.flip(server.tryChannel(TIDE))).toMatchObject({ detail: "It is away" });
     expect(yield* Effect.flip(server.tryChannel(ChannelId.make("tide")))).toMatchObject({ _tag: "NotFound" });
+  }),
+);
+
+it.effect("checks the channel choice again before retrying", () =>
+  Effect.gen(function* () {
+    const { here, server, tries, fails } = yield* desk;
+    yield* server.setChannel(TIDE, "all");
+    yield* fails(new NotTold({ detail: "It is away", isFinal: false }));
+    yield* here.thread("The cellar");
+    yield* here.later("5 seconds");
+    expect(tries).toHaveLength(1);
+
+    yield* fails(undefined);
+    yield* here.set({ notificationChannels: [] });
+    yield* here.later("1 minute");
+    expect(tries).toHaveLength(1);
+  }),
+);
+
+it.effect("uses the choice for Everywhere for news without a thread, not for manual tests", () =>
+  Effect.gen(function* () {
+    const { here, server, tries } = yield* desk;
+    yield* server.setChannel(TIDE, "all");
+    yield* here.set({ notificationChannels: [ChannelId.make("another")] });
+    yield* server.tell({ id: "one", tag: "room", title: "Disk", body: "Almost full", path: "/" });
+    yield* server.tryChannel(TIDE);
+    expect(tries).toMatchObject([{ body: "Notifications work here" }]);
+  }),
+);
+
+it.effect("does not count threads from other projects where the channel is off", () =>
+  Effect.gen(function* () {
+    const { here, server, has, tries } = yield* desk;
+    yield* server.setChannel(TIDE, "all");
+    const privateProject = { notificationChannels: [] };
+    const excluded = [];
+    for (let i = 0; i < 9; i++) {
+      excluded.push((yield* here.thread(`Private ${i}`, { projectSettings: privateProject })).id);
+    }
+    yield* here.later("5 seconds");
+    yield* server.seen(excluded);
+    const thread = yield* here.thread("The cellar", { projectSettings: { notificationChannels: [TIDE] } });
+    expect(yield* has(1)).toEqual([["message 1", "The cellar", "Finished"]]);
+    expect(tries[0]?.isQuiet).toBe(false);
+    yield* server.seen([thread.id]);
+    yield* has(0);
+  }),
+);
+
+it.effect("reads the recent threads once to group news for three different channels", () =>
+  Effect.gen(function* () {
+    const here = yield* makeNotificationsHere;
+    yield* here.start();
+    const [one, two, three] = [TIDE, ChannelId.make("two"), ChannelId.make("three")];
+    for (let index = 0; index < 20; index++) {
+      yield* here.thread(`Earlier ${index}`, {
+        projectSettings: { notificationChannels: index < 8 ? [one, two] : [two] },
+      });
+    }
+    yield* here.later("10 seconds");
+    for (const id of [one, two, three]) {
+      yield* here.store.setChannel(id, "all");
+    }
+    const before = { ...here.reads };
+    const last = yield* here.thread("Now");
+    yield* here.later("10 seconds");
+    const { channelSends } = yield* here.store.all;
+    expect(new Map(channelSends.map(({ channel, tag }) => [channel, tag]))).toEqual(
+      new Map([
+        [one, MANY],
+        [two, MANY],
+        [three, last.id],
+      ]),
+    );
+    expect({ lists: here.reads.lists - before.lists, settings: here.reads.settings - before.settings }).toEqual({
+      lists: 1,
+      settings: 21,
+    });
   }),
 );

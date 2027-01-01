@@ -24,7 +24,7 @@ it.live("pins the public address without changing the TLS name and checks a rela
       return Promise.resolve(new Response(null, { status: 307, headers: { location: "/again" } }));
     }).pipe(Effect.provideService(Dns.Dns, dns));
     const result = yield* Effect.flip(fromSdk(() => ask("https://mcp.example:8443/path?q=1")));
-    expect(result).toMatchObject({ _tag: "McpUnreachable", reason: "Blocked" });
+    expect(result).toMatchObject({ _tag: "McpUnreachable", reason: { _tag: "Blocked" } });
     expect(requests).toMatchObject([
       {
         url: "https://[2606:4700:4700::1111]:8443/path?q=1",

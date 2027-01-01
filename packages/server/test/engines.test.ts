@@ -15,15 +15,19 @@ import { hasProgram } from "@loft/plugin-claude/testing/hasProgram";
 import { makeStandIn } from "@loft/plugin-claude/testing/standIn";
 import { Engines } from "@loft/plugin/server/Engines";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
+import { oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import { afterEach, describe, expect, layer } from "@effect/vitest";
 import { databaseNow, now } from "@loft/database/time";
 
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { makeLeftStops } from "../src/agent/leftStops.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { History } from "../src/history/History.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
@@ -31,10 +35,10 @@ import { Search } from "../src/search/Search.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { equipByHand } from "../src/actions/equipByHand.ts";
 import { askedFor, environment, quiet, say, start } from "./support/loft/acting.ts";
-import { LoftThatStops, onServer, restart, runOutside } from "./support/loft/loftTest.ts";
+import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
-import { call } from "./support/plain.ts";
+import { call, reportsIn } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
 import { itemsOf } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
@@ -49,8 +53,10 @@ const pluginOf = (id: keyof typeof stores, options: Pick<SimpleOptions, "keeps" 
     description: "An engine for tests.",
     layer: Engines.addMade(Effect.succeed(makeSimpleEngine({ id, store: stores[id], ...options }))),
   });
+let stopping: Deferred.Deferred<void> | undefined;
 /** So many times its sessions are not opened. */
 let failures = 0;
+let failureCause: Error = new Error("not now");
 const steady = makeSimpleEngine({ id: "shaky", store: new Map() });
 const shaky = ServerPlugin.make({
   id: "shaky",
@@ -62,10 +68,15 @@ const shaky = ServerPlugin.make({
       open: (options: OpenOptions) =>
         Effect.suspend(() => {
           if (failures === 0) {
-            return steady.open(options);
+            return Effect.map(steady.open(options), (session) => {
+              if (stopping === undefined) {
+                return session;
+              }
+              return { ...session, stop: Effect.andThen(Deferred.succeed(stopping, undefined), Effect.never) };
+            });
           }
           failures -= 1;
-          return Effect.fail(new EngineFailed({ operation: "open", cause: new Error("not now") }));
+          return Effect.fail(new EngineFailed({ operation: "open", cause: failureCause }));
         }),
     }),
   ),
@@ -82,6 +93,9 @@ const plugins = [
 
 afterEach(() => {
   loseDatabase(false);
+  stopping = undefined;
+  failures = 0;
+  failureCause = new Error("not now");
 });
 
 const PI = { engine: EngineId.make("pi"), model: ModelId.make("demo/echo") };
@@ -91,7 +105,7 @@ const KEEPING = { engine: EngineId.make("keeping"), model: ModelId.make("simple/
 
 /** An idle thread on an engine that has answered `hello`. */
 const threadOn = Effect.fnUntraced(function* (on: typeof PI) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     ...on,
     effort: null,
@@ -408,7 +422,7 @@ layer(
           // It says half of its answer, and no more until it is stopped.
           const goesOn = yield* api.halt;
           const first = "The tide comes in";
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             engine: PI.engine,
             model: CLAUDE.model,
@@ -424,13 +438,17 @@ layer(
             );
           yield* heard(first).pipe(waitUntil("the agent to answer", (is) => is));
           yield* start(id, "mind the crane");
-          yield* threads.pending(id).pipe(waitUntil("the engine to have the message", (all) => all.length === 0));
+          yield* pending(yield* ThreadInbox, id).pipe(
+            waitUntil("the engine to have the message", (all) => all.length === 0),
+          );
           yield* runner.stop(id);
           yield* goesOn;
           yield* rested(id);
           const seen = {
             isRead: yield* heard("mind the crane"),
-            waits: (yield* threads.pending(id)).map(({ message }) => (message._tag === "User" ? message.text : "")),
+            waits: (yield* pending(yield* ThreadInbox, id)).map(({ message }) =>
+              message._tag === "User" ? message.text : "",
+            ),
             held: (yield* threads.get(id)).held,
           };
           yield* runner.goOn(id);
@@ -525,7 +543,7 @@ layer(
         const catalog = yield* Catalog;
         const before = yield* catalog.settings;
         const id = yield* threadOn(SIMPLE);
-        yield* saveSettings({ ...before, instructions: "Speak of fruit." });
+        yield* saveSettings({ ...before, repositories: ["https://github.com/acme/fruit.git"] });
         yield* say(id, "apples");
         yield* rested(id);
         const known = yield* knownIn(id);
@@ -571,16 +589,84 @@ layer(
         );
         yield* (yield* AgentRunner).stop(id);
         yield* quiet(id, 0);
-        expect(error).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+        expect(error).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       }),
     ),
+  );
+
+  it.effect.each(["before", "after"])("returns the answer of a subagent that failed %s taking its task", (when) =>
+    onServer(
+      Effect.gen(function* () {
+        const parentId = yield* threadOn(PI);
+        if (when === "before") {
+          failures = 4;
+          failureCause = yield* oversizedRowError;
+          const task = { title: "Review", task: "Inspect the pier", model: SHAKY.model, agent: SHAKY.engine };
+          yield* start(parentId, call("delegate", task));
+        } else {
+          yield* start(parentId, "& refuse?");
+        }
+
+        const failure = yield* Effect.fromNullishOr(reportsIn(yield* quiet(parentId, 1))[0]);
+        expect(failure.state).toBe("failed");
+        const { threadId } = failure;
+        yield* say(parentId, call("tell_thread", { thread: threadId, continue: true }));
+        const reports = reportsIn(yield* quiet(parentId, 2));
+        const words = (yield* itemsOf(threadId)).map(({ content }) => content);
+        const finish = words.findLast((one) => one._tag === "Assistant");
+        expect(finish).toMatchObject({ toolCalls: [{ name: "finish" }] });
+        expect(reports).toMatchObject([failure, { threadId, state: "done", text: finish?.text }]);
+        expect(reports[1]).not.toHaveProperty("isThread");
+        if (when === "before") {
+          const echo = words.find((one) => one._tag === "Assistant");
+          expect(echo?.text).toContain("Inspect the pier");
+          expect(echo?.text).toContain("the agent that gave you the task asks you to go on");
+        }
+      }),
+    ),
+  );
+
+  it.effect("keeps a stop when the next server also dies, after it reads the stop", () =>
+    Effect.gen(function* () {
+      const id = yield* onServer(
+        Effect.gen(function* () {
+          const threadId = yield* threadOn(SHAKY);
+          yield* askedFor(threadId, BOIL);
+          return threadId;
+        }),
+      );
+      yield* stopServer;
+      yield* runOutside(Effect.flatMap(makeLeftStops, (stops) => stops.leave(id)));
+
+      stopping = yield* Deferred.make<void>();
+      yield* restart({ plugins });
+      yield* Deferred.await(stopping);
+      yield* stopServer;
+      stopping = undefined;
+      const orders = Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`SELECT 1 FROM thread_orders WHERE thread_id = ${id}`,
+      );
+      const left = yield* runOutside(orders);
+
+      yield* restart({ plugins });
+      expect(left).toHaveLength(1);
+      yield* onServer(
+        Effect.gen(function* () {
+          yield* rested(id);
+          expect((yield* turnsOf(id)).map(({ state }) => state)).toEqual(["done", "stopped"]);
+          expect(yield* orders).toHaveLength(0);
+          expect((yield* say(id, "and now")).at(-1)?.content._tag).toBe("Assistant");
+        }),
+      );
+    }),
   );
 
   it.effect("stops an agent whose session is just to be opened again", () =>
     onServer(
       Effect.gen(function* () {
         failures = 2;
-        const { id } = yield* (yield* Threads).start({
+        const { id } = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           ...SHAKY,
           effort: null,
@@ -593,6 +679,20 @@ layer(
         const stopped = tagsOf(yield* itemsOf(id));
         const items = yield* say(id, "and now");
         expect(stopped).toEqual([]);
+        expect(items.at(-1)?.content._tag).toBe("Assistant");
+      }),
+    ),
+  );
+
+  it.effect("gives up instead of staying running when opening a session hits a database protocol error", () =>
+    onServer(
+      Effect.gen(function* () {
+        failures = 4;
+        failureCause = yield* oversizedRowError;
+        const id = yield* threadOn(SHAKY);
+        expect((yield* (yield* Threads).get(id)).state).toBe("failed");
+        expect(tagsOf(yield* itemsOf(id))).toEqual(["Failure"]);
+        const items = yield* say(id, "again");
         expect(items.at(-1)?.content._tag).toBe("Assistant");
       }),
     ),

@@ -66,6 +66,6 @@ it.effect("refuses what no codes can be made of", () =>
       "otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&period=1",
     ];
     const why = yield* Effect.forEach(wrong, (text) => Effect.flip(checkCode(text)));
-    expect(why.map(({ reason }) => reason)).toEqual(wrong.map(() => "Invalid"));
+    expect(why.map(({ reason }) => reason._tag)).toEqual(wrong.map(() => "Invalid"));
   }),
 );

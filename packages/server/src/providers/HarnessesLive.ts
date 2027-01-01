@@ -26,7 +26,7 @@ import { HarnessStoreLive } from "./HarnessStoreLive.ts";
 import { Providers } from "./Providers.ts";
 import { ProviderStore } from "./ProviderStore.ts";
 import { ProviderStoreLive } from "./ProviderStoreLive.ts";
-import { chosenOver, makeHarnessUpdates, programOf } from "./harnessUpdates.ts";
+import { chosenOver, makeHarnessUpdates, pinnedVersion, programOf } from "./harnessUpdates.ts";
 import { isNamedBy } from "./releaseFiles.ts";
 import { RepositoryPrograms } from "./RepositoryPrograms.ts";
 
@@ -66,11 +66,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   const atomically = yield* makeAtomically;
   const running = new Map<HarnessKindId, { readonly program: HarnessProgram; readonly engine: EngineId }>();
 
-  const described = ({ chosen, ...one }: StoredHarness): Harness => {
-    const kind = running.get(one.kind)?.program;
-    const signIn = kind?.signIn({ folder: one.folder, ...programOf(repositories, kind, { ...one, chosen }) });
-    return { ...one, signIn: signIn ?? null };
-  };
+  const described = ({ chosen: _chosen, ...one }: StoredHarness): Harness => ({
+    ...one,
+    hasPlugin: running.has(one.kind),
+  });
   const find = Effect.fnUntraced(function* (name: string) {
     const one = (yield* asked(store.list)).find((harness) => harness.name === name);
     return one ?? (yield* new NotFound({ entity: "Provider", id: name }));
@@ -82,6 +81,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     if (kind === undefined || newerOnes.isTrying(name)) {
       return described(one);
     }
+    const { updates } = yield* catalog.settings;
     const environment =
       one.environmentId === null
         ? undefined
@@ -90,8 +90,16 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
       environment === undefined
         ? { state: away("Its server no longer exists") }
         : yield* kind
-            .look({ environment, folder: one.folder, ...programOf(repositories, kind, one) })
+            .look({
+              environment,
+              folder: one.folder,
+              ...programOf(repositories, kind, one, updates),
+            })
             .pipe(Effect.catchTag("EnvironmentUnavailable", ({ message }) => Effect.succeed({ state: away(message) })));
+    const pinned = pinnedVersion(one, updates);
+    if (!("version" in state) && pinned !== undefined && one.chosen !== pinned) {
+      yield* asked(store.choose(one, pinned));
+    }
     yield* asked(store.say(one, { state, models }));
     return described(yield* find(name));
   }, orDieAway);
@@ -116,9 +124,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   /** Has those that Loft looks after and that are on get the version that it brings now, if they had another one. */
   const lookAtOld = Effect.fnUntraced(
     function* (kind: HarnessProgram) {
+      const { updates } = yield* catalog.settings;
       const old = (yield* asked(store.list)).filter((one) => {
         const { program, state } = one;
-        const version = chosenOver(kind, one) ?? kind.version;
+        const version = chosenOver(kind, one, updates) ?? kind.version;
         return (
           one.kind === kind.id &&
           program === null &&
@@ -140,7 +149,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     const { tag, names } = yield* repositories.newest(repository);
     return names.some(isNamedBy(repository.file, tag))
       ? tag
-      : yield* new Rejected({ reason: "Invalid", detail: `The release ${tag} has no file ${repository.file}` });
+      : yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `The release ${tag} has no file ${repository.file}`,
+        });
   });
 
   const known = Effect.map(asked(store.list), (all) =>
@@ -179,19 +191,33 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     updates: newerOnes.all,
     check: newerOnes.check,
     list: orDieAway(Effect.map(asked(store.list), (all) => all.map(described))),
+    shell: Effect.fn("Harnesses.shell")(function* (name) {
+      const one = yield* find(name);
+      const kind = running.get(one.kind)?.program;
+      if (one.environmentId === null || kind === undefined) {
+        return yield* new NotFound({ entity: "Provider", id: name });
+      }
+      return {
+        environmentId: one.environmentId,
+        ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one, (yield* catalog.settings).updates) }),
+      };
+    }, orDieAway),
     kinds: Effect.sync(() =>
       [...running.values()].map(({ program }) => Struct.pick(program, ["id", "name", "version", "home", "mark"])),
     ),
     save: Effect.fn("Harnesses.save")(function* ({ name, kind, environmentId, folder: said, program, repository }) {
       if (!running.has(kind)) {
-        return yield* new Rejected({ reason: "Invalid", detail: "The plugin for this harness is turned off" });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "The plugin for this harness is turned off",
+        });
       }
       const problem = whyNoHost(yield* catalog.environment(environmentId));
       if (problem !== undefined) {
-        return yield* new Rejected({ reason: "Invalid", detail: problem });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
       }
       const isOther = (one: { readonly name: string }) => one.name === name;
-      const taken = new Rejected({ reason: "NameTaken", detail: `A provider called ${name} already exists` });
+      const taken = new Rejected({ reason: { _tag: "NameTaken" }, detail: `A provider called ${name} already exists` });
       // One of a variable is in no table.
       if ((yield* providers.list).some(isOther)) {
         return yield* taken;
@@ -244,7 +270,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
         Effect.fnUntraced(function* ({ one, engine }) {
           const models = yield* Effect.forEach(
             one.models,
-            Effect.fnUntraced(function* ({ id, name, made, efforts }) {
+            Effect.fnUntraced(function* ({ id, name, made, efforts, fast }) {
               const found = yield* providers.knownOf(made ?? id);
               const model: SignedInModel = {
                 id,
@@ -254,6 +280,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
                   : { name: found.name ?? name, made: found.made }),
                 ...found.facts,
                 efforts,
+                ...(fast ? { speeds: ["normal", "fast"] } : {}),
                 // It is paid for by the person's plan.
                 price: null,
               };
@@ -270,8 +297,9 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     }, orDieAway),
     there: Effect.gen(function* () {
       const environments = yield* catalog.environments;
+      const { updates } = yield* catalog.settings;
       return (yield* known).map(({ one, program }) =>
-        Object.assign(programOf(repositories, program, one), {
+        Object.assign(programOf(repositories, program, one, updates), {
           ...Struct.pick(one, ["name", "kind", "folder", "models"]),
           environment: environments.find(({ id }) => id === one.environmentId) ?? null,
         }),

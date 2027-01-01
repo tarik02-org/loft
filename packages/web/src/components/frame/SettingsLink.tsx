@@ -1,11 +1,20 @@
+import { useShownZoneId } from "@loft/client/finding/shownZone";
+import { ProjectId } from "@loft/domain/Project";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
+import { addedAt, addedTo } from "@loft/plugin/host/contributed";
+import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
+import { Pages } from "@loft/plugin/web/Pages";
 import { Tip } from "@loft/ui/Tip";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useIsPhone } from "@loft/ui/useIsPhone";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { MouseEventHandler, ReactNode } from "react";
 
-import { useIsPhone } from "@loft/ui/useIsPhone";
-import { useShownZoneId } from "@loft/client/finding/shownZone";
+import { partKey } from "#/components/frame/page.ts";
+import { PARTS } from "#/components/projects/parts.ts";
+import { KINDS } from "#/components/connections/kinds.ts";
+import { pluginServices } from "#/components/connections/service.ts";
+import { usePlugins } from "#/plugins/plugins.ts";
 
 /** The list of pages, for who comes to none in particular. Where there is room, it is General. */
 export const ALL_SETTINGS = "all";
@@ -13,6 +22,7 @@ type Section = SettingsPageId | typeof ALL_SETTINGS;
 
 interface SettingsLinkProps {
   readonly section: Section;
+  readonly projectId?: ProjectId | undefined;
   /** The key of what to show on that page. */
   readonly row?: string | undefined;
   /** The zone whose settings to show, by its ID. */
@@ -30,55 +40,137 @@ interface SettingsLinkProps {
 export const EVERYWHERE = "everywhere";
 
 /**
- * What the address says for a page of the settings, without what it said of a sign-in. `place` is the zone
+ * What the address says for a page of the settings, without what it said of a sign-in. `place` is the zone or preset
  * whose settings are shown. Without it that stays as one goes through the pages; a row alone is of what holds everywhere.
  */
 export const toSettings = (settings: Section | undefined, row?: string, place?: string) => ({
   settings,
+  projectSettings: undefined,
+  projectPage: undefined,
   row,
   ...(place === undefined && settings !== undefined && row === undefined
     ? {}
     : { place: place === EVERYWHERE ? undefined : place }),
-  mcp: undefined,
   signIn: undefined,
   signedIn: undefined,
   connection: undefined,
 });
 
-/** Who opens the settings sees those of the zone that the window shows, unless they come for something else. */
-function usePlaceAtFirst() {
-  const shown = useShownZoneId();
-  return (now: { readonly settings?: string | undefined }, row: string | undefined, place: string | undefined) =>
-    place ?? (now.settings === undefined && row === undefined ? shown : undefined);
+export const toProjectSettings = (projectSettings: ProjectId, projectPage?: Section, row?: string) => ({
+  ...toSettings(undefined),
+  projectSettings,
+  projectPage,
+  row,
+});
+
+export const projectWork = (projectId: ProjectId, row?: string) =>
+  ({ to: "/projects/$projectId", params: { projectId }, search: toProjectSettings(projectId, "events", row) }) as const;
+
+export function useOpenProjectSettings() {
+  const navigate = useNavigate();
+  return (id: ProjectId, section?: Section, row?: string) =>
+    navigate({ to: ".", search: (search) => ({ ...search, ...toProjectSettings(id, section, row) }) });
 }
 
 /** Told in the settings when somebody goes to a page of them, also to the one that is behind what was found. */
 export const LeavingContext = createContext<() => void>(() => undefined);
 
-/** As `SettingsLink`, for what is no link. */
-export function useOpenSettings() {
-  const navigate = useNavigate();
-  const leave = useContext(LeavingContext);
-  const placeAtFirst = usePlaceAtFirst();
-  return (section: Section, row?: string, place?: string) => {
-    leave();
-    void navigate({
+/** Search, mentions and the keychain name things by page and row, including those outside the settings. */
+function usePageLink() {
+  const { contributed } = usePlugins();
+  const shown = useShownZoneId();
+  return (name: Section, row?: string, place?: string, projectId?: ProjectId) => {
+    if (projectId !== undefined) {
+      return linkOptions({ to: ".", search: (now) => ({ ...now, ...toProjectSettings(projectId, name, row) }) });
+    }
+
+    const search = { ...toSettings(undefined), row };
+    if (name === "projects") {
+      return row === undefined ? ({ to: "/projects", search } as const) : projectWork(ProjectId.make(row));
+    }
+    if (name === "automations" || name === "events") {
+      return {
+        to: "/projects",
+        search: { ...search, view: "automations", row: row ?? (name === "events" ? PARTS.events.id : undefined) },
+      } as const;
+    }
+    if (name === "environments" || name === "sandboxes") {
+      return { to: name === "environments" ? "/environments" : "/sandboxes", search } as const;
+    }
+    if (name === "templates" || name === "environment-providers") {
+      return { to: "/environments", search: { ...search, row: row ?? partKey(name) } } as const;
+    }
+    if (name === "zones" && row !== undefined) {
+      return linkOptions({ to: ".", search: (now) => ({ ...now, ...toSettings("general", undefined, row) }) });
+    }
+
+    const app = addedAt(contributed, Pages, "app").find(({ plugin }) => plugin === name);
+    if (app !== undefined) {
+      return { to: "/pages/$plugin", params: { plugin: app.plugin }, search } as const;
+    }
+    if (addedTo(contributed, EnvironmentServers).some(({ plugin }) => plugin === name)) {
+      return { to: "/environments", search: { ...search, row: row ?? partKey("environment-providers") } } as const;
+    }
+
+    const services = pluginServices(contributed);
+    const service = services.find((one) => one.name === name);
+    if (service !== undefined || KINDS.some((kind) => kind.name === name) || name === "connections") {
+      const group = services.filter((one) => one.for === (service?.for ?? name));
+      const only = group.length === 1 ? group[0] : undefined;
+      const section = only?.for ?? (name === "connections" ? undefined : name);
+      const owner = service ?? only;
+      const target =
+        owner?.Item === undefined ? { section, row } : row?.startsWith(`${owner.name}:`) ? { bot: row } : { section };
+      return linkOptions({
+        to: "/connections",
+        search: (now) => {
+          const current = now.settings === undefined ? shown : now.place;
+          const zone = place ?? (row === undefined && !current?.startsWith("preset:") ? current : undefined);
+          return { ...toSettings(undefined), ...target, place: zone === EVERYWHERE ? undefined : zone };
+        },
+      });
+    }
+
+    return linkOptions({
       to: ".",
-      search: (search) => ({ ...search, ...toSettings(section, row, placeAtFirst(search, row, place)) }),
+      search: (now) => ({
+        ...now,
+        ...toSettings(name, row, place ?? (now.settings === undefined && row === undefined ? shown : undefined)),
+      }),
     });
   };
 }
 
-/** Opens settings over the page there is. What is a page of the app by now is found by `movedTo.ts`. */
-export function SettingsLink({ section, row, place, current, title, onClick, children, ...props }: SettingsLinkProps) {
+/** As `SettingsLink`, for what is no link. */
+export function useOpenSettings() {
+  const navigate = useNavigate();
+  const leave = useContext(LeavingContext);
+  const link = usePageLink();
+  return (section: Section, row?: string, place?: string) => {
+    leave();
+    void navigate(link(section, row, place));
+  };
+}
+
+/** Opens settings over the page there is. */
+export function SettingsLink({
+  section,
+  projectId,
+  row,
+  place,
+  current,
+  title,
+  onClick,
+  children,
+  ...props
+}: SettingsLinkProps) {
   const leave = useContext(LeavingContext);
   const isPhone = useIsPhone();
-  const placeAtFirst = usePlaceAtFirst();
+  const link = usePageLink();
   return (
     <Tip says={title} side="right">
       <Link
-        to="."
-        search={(search) => ({ ...search, ...toSettings(section, row, placeAtFirst(search, row, place)) })}
+        {...link(section, row, place, projectId)}
         // Going through sections is not going through pages, but for a phone, where each is a screen.
         replace={current !== undefined && !isPhone}
         activeOptions={{ exact: true, includeSearch: true }}

@@ -1,6 +1,6 @@
 # Problems
 
-Agents tell you what gets in their way in Loft itself: a tool that fails, a sandbox with too little memory, a setting that is off. You find it on the page **Problems**, which is in the sidebar, behind **Show more**. The number beside it is how many problems you haven't answered, in the [zone](projects.md#zones) that is shown. While the page is folded away, **Show more** has the number.
+Agents tell you what gets in their way in Loft itself: a tool that fails, a sandbox with too little memory, a setting that is off. You find it on the page **Problems**, which is in the sidebar, behind **Show more**. The number beside it is how many unanswered problems are new since you last opened the page or still block a thread, in the [zone](projects.md#zones) that is shown. While the page is folded away, **Show more** has the number.
 
 An agent reports a problem as soon as it meets one, and continues with its work if it can. In return, it learns what you answered before and what other agents did about the same problem. So the next one doesn't have to find the way around again.
 
@@ -18,6 +18,13 @@ Open a problem to see each report: what the agent wanted, what happened, what it
 
 The same error of the same tool is added to the problem that is there, whichever environment it names. If a report only looks similar, the agent is shown up to three problems and decides itself. If two are the same after all, choose **Merge into another…** in the menu of one.
 
+## Work on a problem
+
+- **Edit** changes the title or severity. Until you set the severity, Loft shows the worst of the reports. Changing it doesn't change which threads are blocked.
+- **Add link** takes a web address for an issue or pull request, or `owner/repo#123` for GitHub. Removing a link doesn't change anything on the other site.
+- **Add comment** keeps a note without changing the answer or waking threads. You can edit or delete comments. An agent's comment shows the thread it came from if the thread still exists.
+- **Delete report** removes one of several reports. To remove the last one, choose **Delete…** in the problem's menu. This deletes the problem with all its reports, comments and links, without sending an answer.
+
 ## Answer
 
 Write what you changed, or what agents should do instead, and choose a status:
@@ -30,7 +37,7 @@ Threads that are blocked by the problem get your answer and continue, unless you
 
 ## Let an agent go through them
 
-Ask an agent for it: "look through Problems, merge what came from the outage, and answer it". It can list and read the problems of its zone, answer them, set their status and merge them, several at once.
+Ask an agent for it: "look through Problems, merge what came from the outage, and answer it". It can list and read the problems of its zone, edit their titles and severity, add comments, attach or remove links, answer them, set their status and merge them.
 
 - **It asks you** as before any other change, by the [level](permissions.md) of its thread.
 - **Its answers are marked** as an agent's, for you in the problem and for the agents who read them. What you save takes their place.

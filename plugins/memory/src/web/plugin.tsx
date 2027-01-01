@@ -1,4 +1,5 @@
 import { Blocks } from "@loft/plugin/web/Blocks";
+import { Looks } from "@loft/plugin/web/Looks";
 import { Pages } from "@loft/plugin/web/Pages";
 import * as WebPlugin from "@loft/plugin/web/WebPlugin";
 import { later } from "@loft/ui/later";
@@ -9,6 +10,7 @@ import type { ReactNode } from "react";
 
 import { Client, within } from "../client/memory.ts";
 import { memoryClient } from "../client/plugin.ts";
+import { MEMORY_CALL_VIEWS } from "./CallViews.tsx";
 import { MemoriesFound } from "./MemoriesFound.ts";
 import { PARTS } from "./parts.ts";
 import { ProjectMemories } from "./ProjectMemories.tsx";
@@ -28,6 +30,7 @@ export const memoryWebPlugin = WebPlugin.drawn(memoryClient, {
         Pages.add({
           at: "app",
           title: "Memory",
+          approvalsFor: "memory.change",
           icon: NotebookPenIcon,
           words: "remember notes facts pin",
           parts: Object.values(PARTS),
@@ -35,6 +38,7 @@ export const memoryWebPlugin = WebPlugin.drawn(memoryClient, {
           body: () => inMemory(<Memories />),
         }),
         Blocks.add({ at: "project", body: ({ project }) => inMemory(<ProjectMemories project={project} />) }),
+        Looks.add({ of: "call", views: MEMORY_CALL_VIEWS }),
         remember(inMemory),
         remembering(inMemory),
         remembered(inMemory),

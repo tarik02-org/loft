@@ -392,6 +392,7 @@ export function TerminalView({
               }),
           ),
         ),
+        // BOUNDARY: Ghostty promises reject with untagged Reasons; every startup failure belongs in the terminal pane.
         Effect.catch((cause) =>
           Effect.sync(() => {
             setError(ErrorText.of(cause));

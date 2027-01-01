@@ -1,16 +1,18 @@
 # The desktop shell
 
-`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser, so the shell's version hardly matters.
+`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser.
 
 ## Run and package it
 
 ```sh
 pnpm desktop                                    # builds the shell and opens it
 pnpm --dir packages/desktop build               # before each package
-pnpm --dir packages/desktop package --mac       # or --win, --linux, into packages/desktop/release
+pnpm --dir packages/desktop package --mac       # or --win, into packages/desktop/release
 ```
 
-A package only offers to connect this computer if the files of Loft Link are in `crates/cli/dist` before it's made:
+A package only offers to have Loft on this computer if `pnpm bundle` and `SEA_TARGETS=<system> pnpm binaries` ran before it's made. From a checkout, the shell takes that file from `packages/desktop/dist/resources/server/loft`.
+
+It only offers to connect this computer if the files of Loft Link are in `crates/cli/dist`:
 
 ```sh
 gh run download <run> --name programs --dir crates/cli/dist   # of a nightly, within a day
@@ -27,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Most of it are messages without an answer. Server and shell can be of different ages, so a message may be added but never changed.
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
 
 ## What a page may do
 
@@ -45,7 +47,39 @@ The shell treats the server's page like any other page:
 
 Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
 
-A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, for an app that doesn't know this, and within a craft, the shell shows the system's menu instead.
+A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
+
+## Windows and saved servers
+
+**File → New window** always opens a new picker. A change of server replaces only the view that asked for it. Each picker keeps its own link, error and local setup attempt by the ID of its web contents. A link to a server not already open gets a new window.
+
+Windows of the same server share its partition, TLS pin, sign-in and notifications. The last app window of that server takes its notifications away when it closes. Closing a window never stops the local service.
+
+The picker and local setup use a 600 × 580 window. Opening a server restores the app’s last position, size and maximized state. Neither setup nor a picture in a separate window changes what is saved for the app.
+
+The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view gets its partition, preload and sandbox when created.
+
+When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending.
+
+The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDesktop` subscription (`heedDesktop`). Both let the person switch servers (`SwitchServer`), start or stop the local server and see its log (`LocalAction`). Only the settings offer restart, removal with confirmation by the shell, and the choice of whether to ask on launch (`SetAskOnLaunch`).
+
+## The first start
+
+`domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Forgetting the last server starts it over.
+
+## Loft on this computer
+
+The package has the server as one file. `LocalServer.ts` has it install itself (`loft service install`, [the launcher](releasing.md#on-somebodys-own-computer)), and then opens it like any other server. The app has no other part in it: it knows neither where the files are, nor how the system starts them.
+
+**It signs the person in** because it can do what only their user can:
+
+1. `loft service sign-in` leaves the hash of a new secret in the data folder, which only the user can read. It prints the secret, the address, and the hash of the server's TLS key.
+2. The shell connects over TLS, and accepts that key alone. So if another program has the port, it learns nothing.
+3. It sends the secret from the server's partition, and gets a normal session as a cookie. The secret works once and for a minute, and only on a server that was installed this way.
+
+A page can't do any of that. It may only ask the shell to sign in again (`SignInHere`), and only the page of this server.
+
+**Not taken: a session of an app** (`LoftApp`). What is in the window is a page, and pages get none.
 
 ## A server without a certificate
 
@@ -55,7 +89,7 @@ If the server speaks no TLS at all, the person is warned. The shell then has to 
 
 ## The title bar
 
-The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
+The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. Installed web apps use the same path via `display_override` in `manifest.webmanifest` and `env(titlebar-area-*)` before script runs. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
 
 All of the top moves the window, except for what can be pressed there. Three things are easy to get wrong, all in `packages/ui/src/styles/title-bar.css`:
 
@@ -65,7 +99,7 @@ All of the top moves the window, except for what can be pressed there. Three thi
 
 While something is dragged over the page, nothing moves the window, or a tab couldn't be dropped at the top.
 
-An app that doesn't know this would lie under the buttons. So a page says it with `<meta name="loft-title-bar">`, and gets a normal frame otherwise.
+Windows opened for a picture, a file or the documentation keep the system frame.
 
 ## When a process dies
 
@@ -103,3 +137,5 @@ What was typed into a message is a draft, and is there again. What is only in th
 The main process is one Effect program, `shell.ts`. Its services hold all state: servers, windows, notices, this computer. Electron is only behind the services in `src/electron`, which the tests replace, and in the two preloads.
 
 A window is a scope, so whatever listens for it ends with it. Lint allows no `async` here either, except for one `await` in `main.ts`: Electron must hear which servers to trust before it is ready.
+
+Each window of the shell that draws its own page has one Effect runtime, made in `pages/main.tsx` and disposed when the page leaves. It shares `useFork` and `useStart` of `@loft/plugin/host/runtime` with the web app. A retry or a listener ends with its component; what a person starts can outlive the component. Tests give the runtime their own clock and `Shell` in place of the preload.

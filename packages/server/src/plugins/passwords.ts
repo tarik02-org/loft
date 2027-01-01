@@ -115,11 +115,11 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
   /** The same once the person has answered: they may have changed meanwhile what it is for, or taken it back. */
   const stillFitting = (...of: Parameters<typeof fitting>) => askedAnew(fitting(...of));
   const keeping = (ref: CredentialRef) => (passkey: Passkey) =>
-    Effect.mapError(places.keepPasskey(ref, passkey), Tool.toFailure);
+    Effect.catchTag(places.keepPasskey(ref, passkey), "PlaceClosed", Tool.toFailure);
   /** For an agent the person is asked to unlock it first, if it is locked. */
   const opened = Effect.fnUntraced(function* (call: PasswordCall | undefined, ref: CredentialRef) {
     const value = yield* call === undefined
-      ? Effect.mapError(places.current(ref), Tool.toFailure)
+      ? Effect.catchTag(places.current(ref), ["NotFound", "StoreUnavailable", "NoToken", "PlaceClosed"], Tool.toFailure)
       : whenOpen(call, ref, places.current(ref));
     if (value._tag !== "Login") {
       return yield* Tool.failed(`${ref} is no login any more.`);
@@ -128,11 +128,11 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
       username: value.username,
       password: value.password,
       before: yield* beforeOf(ref),
-      passkey: yield* Effect.mapError(places.passkey(ref), Tool.toFailure),
+      passkey: yield* Effect.catchTag(places.passkey(ref), ["StoreUnavailable", "PlaceClosed"], Tool.toFailure),
       keepPasskey: keeping(ref),
       codeNow: places.codeNow(ref).pipe(
         Effect.map((now) => now?.code),
-        Effect.mapError(Tool.toFailure),
+        Effect.catchTag(["StoreUnavailable", "PlaceClosed"], Tool.toFailure),
       ),
     } satisfies LoginToFill;
   });
@@ -215,11 +215,12 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
         const sites = [siteOf(page, site)];
         const place = writable.find(({ name }) => name === storeOf(ref));
         yield* place === undefined
-          ? Effect.mapError(
+          ? Effect.catchTag(
               credentials.create(
                 { ref, description: "", zones: onlyIn(zoneId), login: { sites } },
                 { _tag: "Login", username, password },
               ),
+              ["NotFound", "Rejected"],
               Tool.toFailure,
             )
           : whenOpen(call, ref, place.writing.add({ kind: "login", ref, title: site, username, password, sites }));
@@ -235,18 +236,21 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
       const { zoneId } = (yield* Effect.orDie(projects.equipped(call.projectId))).own;
       const place = (yield* places.writable(zoneId)).find(({ name }) => name === storeOf(ref));
       if (place === undefined && storeOf(ref) !== OWN_STORE) {
-        return yield* Tool.failed(`Loft may only read ${ref}. The person can allow more in Settings → Passwords.`);
+        return yield* Tool.failed(`Loft may only read ${ref}. The person can allow more in Connections → Passwords.`);
       }
-      if (yield* access.isDenied(call, { ref, use })) {
+      if ((yield* access.evaluate(call, { _tag: "Key", ref, use })).word === "never") {
         return yield* Tool.failed(`The person's settings do not allow ${ref} to be used on pages. Go on without it.`);
       }
-      const write = Effect.fnUntraced(function* (username: string, password: Redacted.Redacted) {
-        if (place !== undefined) {
-          return yield* place.writing.change(ref, password);
-        }
-        const { description = "", zones = NO_ZONE } = (yield* places.all).find((one) => one.ref === ref) ?? {};
-        yield* credentials.write({ ref, description, zones }, { _tag: "Login", username, password });
-      }, Effect.mapError(Tool.toFailure));
+      const write = Effect.fnUntraced(
+        function* (username: string, password: Redacted.Redacted) {
+          if (place !== undefined) {
+            return yield* place.writing.change(ref, password);
+          }
+          const { description = "", zones = NO_ZONE } = (yield* places.all).find((one) => one.ref === ref) ?? {};
+          yield* credentials.write({ ref, description, zones }, { _tag: "Login", username, password });
+        },
+        Effect.catchTag(["NotFound", "PlaceClosed"], Tool.toFailure),
+      );
       if (isBack) {
         const { username, before } = yield* opened(call, ref);
         if (before === undefined) {

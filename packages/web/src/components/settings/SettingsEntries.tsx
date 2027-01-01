@@ -6,11 +6,11 @@ import type { ReactNode } from "react";
 import { partKey } from "#/components/frame/page.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import type { SettingsEntry } from "#/components/search/settingsEntry.ts";
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
-import type { Service } from "#/components/settings/connections/service.ts";
+import { KnownConnections } from "#/components/connections/KnownConnections.tsx";
+import type { Service } from "#/components/connections/service.ts";
 import { partsOfChoices } from "#/components/settings/PlaceChoices.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
-import { allPages, settingsPages } from "#/components/settings/pages.ts";
+import { settingsPages } from "#/components/settings/pages.ts";
 import type { Page, PagePart } from "#/components/settings/pages.ts";
 import type { Contributed } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
@@ -19,7 +19,7 @@ import { usePlugins } from "#/plugins/plugins.ts";
 export const listedPages = (
   contributed: ReadonlyArray<Contributed>,
   infos: ReadonlyArray<PluginInfo>,
-): ReadonlyArray<Page> => [...allPages(settingsPages(contributed, infos)), ...elsewhere(contributed)];
+): ReadonlyArray<Page> => [...settingsPages(contributed, infos).pages, ...elsewhere(contributed)];
 
 /** Pages, what they are made of, their sections and single settings, by what stands beside each. */
 export const partEntries = (pages: ReadonlyArray<Page>): ReadonlyArray<SettingsEntry> =>
@@ -97,7 +97,7 @@ function ThingEntries({
   );
   if (service !== undefined) {
     return (
-      <KnownConnections services={[service]} isLookedAt={false}>
+      <KnownConnections services={[service]}>
         {(known) =>
           withThings(
             known.flatMap(({ connected, service: { choices = [] } }) =>

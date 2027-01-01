@@ -24,7 +24,12 @@ export const makeMachineRecords = Effect.fn("makeMachineRecords")(function* () {
     get,
     alive: orDieAway(asked(store.alive)),
     change: (id, decide) =>
-      asked(store.change(id, decide)).pipe(
+      asked(
+        store.change(id, (record) => {
+          const change = decide(record);
+          return change?.lastActiveAt === "now" && record.checkouts !== null ? { checkouts: null, ...change } : change;
+        }),
+      ).pipe(
         orDieAway,
         Effect.tap((change = {}) =>
           Object.keys(change).some((name) => name !== "lastActiveAt") ? tell(id) : Effect.void,

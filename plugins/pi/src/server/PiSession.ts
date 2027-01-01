@@ -1,4 +1,4 @@
-import { defineExtension, GenerationTask, Harness, hook } from "@earendil-works/pi-durable";
+import { Harness } from "@earendil-works/pi-durable";
 import { fitImages } from "@earendil-works/pi-durable/images/fit";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { EngineFailed, SessionLost } from "@loft/engine/Engine";
@@ -6,7 +6,7 @@ import type { EngineSession, NewMessage, OpenOptions, SessionSettings } from "@l
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { liveOf, makeTranslation } from "./events.ts";
+import { boundaryOf, liveOf, makeTranslation } from "./events.ts";
 import { makeInitialHistory } from "./initialHistory.ts";
 import { makeModelBinding } from "./modelBinding.ts";
 import { fromPi, toPi } from "./pi.ts";
@@ -38,7 +38,7 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
   // Then what is interrupted runs again in the next session, and was not stopped by anybody.
   let isOver = false;
   const steps = yield* makeSteps();
-  const binding = yield* makeModelBinding(steps, native);
+  const binding = yield* makeModelBinding(steps, native, sink.waitToRetry);
   const history = yield* makeInitialHistory;
   const translate = makeTranslation(binding.counting);
   const storage = yield* storages.open({
@@ -47,6 +47,8 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
     onBroken: () => {
       isOver = true;
     },
+    aroundCommit: (batches, commit) =>
+      history.isCopying() ? commit : (sink.inTransaction.aroundTurn?.(boundaryOf(batches), commit) ?? commit),
     onCommit: (batches) => {
       if (history.isCopying()) {
         return Effect.void;
@@ -64,10 +66,6 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
     processor,
     isOver: () => isOver,
   });
-  registry.install(
-    defineExtension({ name: "answers", hooks: [hook(GenerationTask, { afterResponse: binding.heard })] }),
-  );
-
   const clock = yield* Clock.Clock;
   const measuring = Effect.runForkWith(yield* Effect.context());
   const telemetry = makeTelemetry({

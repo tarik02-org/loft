@@ -4,12 +4,12 @@ What an agent reads besides the thread, in which order, and how a thread is hand
 
 ## The parts
 
-| Place        | Holds                                                                                  | Changes                                                     |
-| ------------ | -------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Instructions | how Loft works, environments, skills, MCP servers, parts of plugins, what people wrote | when settings change. Parts of plugins stay for the session |
-| Tools        | Loft's, then those of servers and plugins                                              | when one is added or removed                                |
-| Beginning    | a thread that was handed over                                                          | never                                                       |
-| Message      | folders, parts of plugins, events                                                      | with each message, only if something is new                 |
+| Place        | Holds                                                                                  | Changes                                                                   |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Instructions | how Loft works, environments, skills, MCP servers, parts of plugins, what people wrote | when settings change; parts of plugins and custom instructions stay fixed |
+| Tools        | Loft's, then those of servers and plugins                                              | when one is added or removed                                              |
+| Beginning    | a thread that was handed over                                                          | never                                                                     |
+| Message      | folders, updated instructions, parts of plugins, events                                | with each message, only if something is new                               |
 
 **The order follows the provider's cache.** A provider reads a thread cheaply only up to the first thing that changed. So nothing that changes often may stand in front, and a list isn't rewritten just because something was added. What comes in while a session is open is told in the thread instead.
 
@@ -25,10 +25,11 @@ The tab **Context** shows what was _given_, not what would be given now. `sessio
 
 `<context>` says how things are, and takes the place of what was said before. `<news>` says only what is new, so that nothing is told twice and the prompt stays short. It wakes nobody.
 
-- **What the agent knows** is kept with the part, in `details` of `session_parts`, in the form of a handover, which older versions read there. A part without a text only knows something, and isn't shown in the tab. A new session of a thread begins with what the one before it knew.
+- **What the agent knows** is kept with the part, in `details` of `session_parts`. A part without a text only knows something, and isn't shown in the tab. A new session of a thread begins with what the one before it knew.
 - **If the agent never got it**, because the person stopped it before it took the message or edits that, it knows again what it knew before (`was`), and the news goes with the next message. That is one step back. Where Loft can't tell what the agent had read, it hears something twice rather than not at all.
 - **What it has started** (`startedSince.ts`): settled or deleted by the person, or stopped. Who stopped something isn't stored, so that isn't said. Whoever waits for an answer is told of a stop anyway, and gets no news of it.
-- **Pull requests and issues** (`since.ts` of `plugins/coding`): of the thread, of what it has started, and of what was spoken of in it, as far as Loft has looked at them for any thread. No host is asked for this. What comes into the thread as an item, or wakes it, is left out, and so is what its agent did itself.
+- **Custom instructions** (`instructionsSince.ts`): the effective chain (global → zone → ancestor projects → project) stays frozen in the initial prompt for prompt-cache stability. When instructions are edited, added, or cleared, or a project moves to another parent or zone, the updated effective chain is delivered once in `<context>` on the next turn (and re-delivered if a stop, edit, fork, or compaction drops it). While an update is waiting for the next turn, the thread banner and the **Context** tab show a pending indicator with a preview; the exact update stays on the inbox message across restarts. When the engine takes that message, the update moves to an expandable `Instructions` note in the timeline. If the engine gives it back, the snapshot is discarded.
+- **Pull requests and issues** (`since.ts` of `plugins/coding`): of the thread, of what it has started, and of what was spoken of in it, as far as Loft has looked at them for any thread. No host is asked for this. What comes into the thread as an item, or wakes it, is left out, and so is what its agent did itself. With `on` in `pulls__watch` or `issues__watch`, only selected changes wake the agent. The link keeps the last time it saw each other kind in `seen` so the next message can report them once, even if the watch has ended by then.
 - **While somebody outside has a hand in the turn**, only what the thread itself is about is told. The rest waits for a turn without them.
 
 ## Tags
@@ -41,7 +42,7 @@ In what agents read, a **link** points to a thing, `[@Fix login](loft:thread/<id
 - Where a text may be cut anywhere, each line gets `> ` in front (`setOff`).
 - Values in attributes are escaped, and invisible characters are shown.
 
-**What came with a message** has a number where the text speaks of it: `[attachment 2: shot.png]`, `[capture 1]`. The lists below the text have the same `number`, and `shownAs` tells which of the images that the model sees it is. All harnesses send images behind the text without a name, and two pasted pictures are both called `image.png`. A capture has only its number in the text, because a stranger may have written its title, and the text is the person's word. `render/spokenOf.ts` writes the numbers, also into quotations that were forwarded with their files and into answers to questions. A message that speaks of none is told without numbers.
+**What came with a message** has a number where the text speaks of it: `[attachment 2: shot.png]`, `[capture 1]`. The lists below the text have the same `number`, and `shownAs` tells which of the images that the model sees it is. An image whose bytes fail decoding is left out of the prompt images and keeps a `note` in the list so it stays a plain file. All harnesses send images behind the text without a name, and two pasted pictures are both called `image.png`. A capture has only its number in the text, because a stranger may have written its title, and the text is the person's word. `render/spokenOf.ts` writes the numbers, also into quotations that were forwarded with their files and into answers to questions. A message that speaks of none is told without numbers.
 
 Agents write tags, too, for [chats](services.md#chats). `writtenTags.ts` reads them, even with attributes in the wrong order or while they are being written.
 
@@ -118,6 +119,8 @@ Everything that was said is in it, if it fits. Only what calls got and answered 
 5. what is still open: changed files, failed calls, unanswered questions
 
 It ends with how to read the rest, with `read_thread` and `search_threads`. So the first request is always there, however long the thread is.
+
+If the handover text exceeds 24 KB of UTF-8 bytes, Loft writes the full handover record to `/workspace/handoff/<threadId>-<position>.md` (or `<threadId>-<sessionId>-<position>-missed.md` on Return) and keeps a compact inline record within 24 KB with the recent tail and a pointer to that file, so harnesses never truncate the tail or the waking message from the end.
 
 ## Compacting
 

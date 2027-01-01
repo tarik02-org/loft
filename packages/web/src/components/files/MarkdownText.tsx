@@ -61,7 +61,7 @@ export function MarkdownText({ text, address, place, urlOf, goTo, kept, handle }
       // The keys scroll what has the focus.
       tabIndex={-1}
       handle={handle}
-      className="min-h-0 flex-1 cursor-text overflow-auto overscroll-contain outline-none"
+      className="min-h-0 flex-1 cursor-text overflow-auto overscroll-y-contain outline-none"
       contentClassName="mx-auto max-w-3xl px-6 py-5"
     >
       {entries.length > 0 && <FrontmatterTable entries={entries} />}

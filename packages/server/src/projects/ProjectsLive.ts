@@ -13,15 +13,17 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
-import { Spendings } from "../history/Spendings.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
-import type { BeginningWithZones, Brought } from "./Projects.ts";
+import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import { makeEquipped } from "./equipped.ts";
 import { ProjectStoreLive } from "./ProjectStoreLive.ts";
@@ -31,10 +33,11 @@ import { makeZoneRules } from "./zoneRules.ts";
 class Tried extends Schema.TaggedError<Tried>()("Tried", {}) {}
 
 export const makeProjects = Effect.fn("makeProjects")(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
   const threads = yield* ThreadStore;
-  const spendings = yield* Spendings;
+  const spendings = (yield* PluginRegistry).spendings;
   const atomically = yield* makeAtomically;
   const { cross, mustFit, zoneFor } = yield* makeZoneRules();
   /** What changes the tree or a zone, one after another. */
@@ -59,7 +62,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     return strange === undefined
       ? undefined
       : yield* new Rejected({
-          reason: "InUse",
+          reason: { _tag: "InUse" },
           detail: `${strange} was made for another project, and goes with that. Keep it for good to use it elsewhere`,
         });
   });
@@ -86,7 +89,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     for (const { ref, zones } of instances) {
       yield* say(id, { ref, isHere: true, by }, zones);
     }
-    return yield* mustFit(id, zoneId, zoneIds);
+    return yield* mustFit(id, zoneId, { zoneIds, instances });
   });
 
   /** The same for one thread. Within `alone`. What its project has already, it has as that does. */
@@ -109,7 +112,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     for (const { ref, zones, isShared } of words) {
       yield* ask(isShared ? store.forgetFor(threadId, ref) : store.sayFor(threadId, { ref, isHere: true, by }, zones));
     }
-    return yield* mustFit(id, zoneId, zoneIds);
+    return yield* mustFit(id, zoneId, { zoneIds, instances });
   });
 
   const mustGoInside = Effect.fnUntraced(function* (id: string, parentId: Project.ProjectId | null) {
@@ -118,7 +121,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     }
     yield* get(parentId);
     const problem = whyNotInside(yield* ask(store.branches), id, parentId);
-    return problem === undefined ? undefined : yield* new Rejected({ reason: "Invalid", detail: problem });
+    return problem === undefined ? undefined : yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
   });
 
   const insert = Effect.fnUntraced(function* (
@@ -132,11 +135,16 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
 
   const followTitle = (id: Project.ProjectId) => ask(store.followTitle(id));
 
+  const settlements = yield* Queue.unbounded<Settlement>();
+  const notify = (work: Settlement) => sql.afterCommit(Effect.asVoid(Queue.offer(settlements, work)));
+
   const settle = Effect.fnUntraced(function* (id: Project.ProjectId, settled: boolean) {
     yield* store.settle(id, settled);
     if (settled) {
       // Who is done with it does not want its agents to begin again.
-      yield* threads.cancelResumesIn(yield* store.settledIn(id));
+      const ids = yield* store.settledIn(id);
+      yield* threads.cancelResumesIn(ids);
+      yield* notify({ projectIds: ids });
     }
   });
 
@@ -155,6 +163,8 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const { configured, equipped, saidIn } = yield* makeEquipped();
 
   return Projects.of({
+    nextSettlement: Queue.take(settlements),
+    settledThread: ({ id, projectId }) => notify({ projectIds: [projectId], threadId: id }),
     list: ask(store.list),
     some: (ids) => ask(store.some(ids)),
     get,
@@ -224,7 +234,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
       const { parentId, zoneId: from } = yield* get(id);
       if (parentId !== null) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: "It has the zone of its parent project. Move it to the top level first",
         });
       }
@@ -242,7 +252,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     lift: (id) => alone(store.lift(id)),
     setAside: Effect.fn("Projects.setAside")(function* (ids) {
       if (!(yield* store.setAside(ids)) && (yield* store.some(ids)).length > 0) {
-        return yield* new Rejected({ reason: "InUse", detail: "Another project is inside" });
+        return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "Another project is inside" });
       }
       // Once it is restored, no agent begins again by itself.
       yield* threads.cancelResumesIn(ids);

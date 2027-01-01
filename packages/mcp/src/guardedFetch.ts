@@ -136,9 +136,11 @@ const limited = (maxBytes: number, isEvents: boolean): TransformStream<Uint8Arra
 const bodyOf = (init: RequestInit | undefined): string | undefined =>
   typeof init?.body === "string" || init?.body instanceof URLSearchParams ? init.body.toString() : undefined;
 
+type Ask = (...args: Parameters<FetchLike>) => Promise<Response | Undici.Response>;
+
 /** Another `fetch`, whose answers end where they grow past the limit. */
 export const limitedFetch =
-  (ask: FetchLike, maxBytesOf: MaxBytesOf): FetchLike =>
+  (ask: Ask, maxBytesOf: MaxBytesOf): FetchLike =>
   (url, init) =>
     ask(url, init).then(({ body, status, statusText, headers }) => {
       const isEvents = headers.get("content-type")?.toLowerCase().startsWith("text/event-stream") === true;
@@ -161,9 +163,8 @@ export const makeGuardedFetch = Effect.fn("makeGuardedFetch")(function* (options
     Effect.sync(() => makeAgent(undici, options.privateHosts, publicLookup)),
     (open) => Effect.promise(() => open.destroy()),
   );
-  const ask: FetchLike = (url, init) => {
+  const ask: Ask = (url, init) => {
     const sent = init?.body instanceof Uint8Array ? init.body : bodyOf(init);
-    // The types of its `Response` are its own.
     return undici.fetch(url, {
       dispatcher: agent,
       method: init?.method ?? "GET",

@@ -56,6 +56,7 @@ export interface Work {
         /** Which one of the item's calls it is. */
         readonly index?: number;
         readonly result: ToolResult | undefined;
+        readonly sgr?: ToolResult["sgr"];
         readonly callLink?: ToolResult["callLink"];
         /** The item that has the result. */
         readonly answer?: Thread.ItemHead | undefined;
@@ -80,8 +81,6 @@ export interface Subagent {
   readonly state: "running" | Thread.ReportItem["state"];
   /** Its latest answer. */
   readonly text: string | undefined;
-  /** What it quotes there, and the files that came with it. */
-  readonly along?: Along | undefined;
   readonly endedAt: number | undefined;
 }
 
@@ -238,6 +237,7 @@ export type Row =
       readonly isToStop?: boolean;
       /** Nothing was heard since a message that came last. */
       readonly isJustAsked?: boolean;
+      readonly retry?: Thread.Live["retry"];
       /** As with `work-live`. */
       readonly thought?: Work | undefined;
     }
@@ -250,6 +250,7 @@ export type Row =
     }
   | {
       readonly kind: "work-live";
+      readonly retry?: Thread.Live["retry"];
       readonly id: string;
       readonly groupId: string;
       /** What goes on now, or did last. */
@@ -322,7 +323,12 @@ export type Row =
   | ({ readonly kind: "answered" } & Answered)
   | { readonly kind: "files"; readonly id: string; readonly along: Along }
   /** What a turn has edited, file by file. */
-  | { readonly kind: "changed"; readonly id: string; readonly files: ReadonlyArray<ChangedFile> }
+  | {
+      readonly kind: "changed";
+      readonly id: string;
+      readonly first: number;
+      readonly files: ReadonlyArray<ChangedFile>;
+    }
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";

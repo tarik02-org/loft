@@ -138,8 +138,9 @@ export const makeHostProcess = Effect.fnUntraced(function* (
     start: (options) => {
       Deferred.doneUnsafe(asked, Effect.succeed(options));
       return {
-        // SAFETY: see above.
+        // SAFETY: the pinned SDK only writes, ends and checks writableEnded on this input, with an error listener.
         stdin: stdin as unknown as SpawnedProcess["stdin"],
+        // SAFETY: the pinned SDK reads by pipe and unpipe, with on and off for listeners.
         stdout: stdout as unknown as SpawnedProcess["stdout"],
         get killed() {
           return Deferred.isDoneUnsafe(killed);

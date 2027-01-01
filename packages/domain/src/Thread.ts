@@ -12,7 +12,7 @@ import { LineComment, NewLineComment } from "./LineComment.ts";
 import { MessageCredential, SentCredential } from "./MessageCredential.ts";
 import { EngineId, UsageByModel } from "./Engine.ts";
 import { HandoverChoice, HandoverReason } from "./Handover.ts";
-import { Effort, ModelId } from "./Model.ts";
+import { Effort, Speed, ModelId } from "./Model.ts";
 import { PluginId, PluginItemKind } from "./Plugin.ts";
 import { Context, Lifetime } from "./ModelSettings.ts";
 import { Chosen, ProfileId } from "./Profile.ts";
@@ -36,7 +36,6 @@ export const ThreadState = Schema.Literals(["idle", "running", "failed"]);
 const EndedState = Schema.Literals(["done", "failed", "stopped"]);
 export type ThreadState = typeof ThreadState.Type;
 
-/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 /** What a thread was given, while something else runs it, as that cannot. */
 export const InsteadOf = Schema.Struct({
   model: ModelId,
@@ -50,6 +49,45 @@ export const InsteadOf = Schema.Struct({
 });
 export type InsteadOf = typeof InsteadOf.Type;
 
+export const FailureKind = Schema.Literals([
+  "transient",
+  "rate_limit",
+  "overloaded",
+  "quota",
+  "auth",
+  "prompt",
+  "context_length",
+  "cancelled",
+  "tool",
+]);
+export type FailureKind = typeof FailureKind.Type;
+
+export const PendingFailover = Schema.Struct({
+  id: Schema.String,
+  model: ModelId,
+  target: ModelId,
+  profileId: Schema.NullOr(ProfileId),
+  /** The name of the target model or profile. */
+  name: Schema.String,
+  reason: FailureKind,
+  /** When to try the original model again, or null until somebody resets the provider. */
+  until: Schema.NullOr(Schema.Finite),
+  /** When the countdown ends, in milliseconds since the epoch. */
+  deadline: Schema.Finite,
+  phase: Schema.Literals(["countdown", "waiting", "switch", "stop"]),
+  trace: Schema.Array(Schema.String),
+  blocked: Schema.Boolean,
+});
+export type PendingFailover = typeof PendingFailover.Type;
+
+export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, current: ModelId) => {
+  if (model !== current) {
+    return 0;
+  }
+  return phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
+};
+
+/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
@@ -61,6 +99,7 @@ export const Thread = Schema.Struct({
   held: Schema.optionalKey(Schema.Int),
   /** The model's default without one. */
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   /** How much of the model's window is used, if a person has chosen that for it: see `contextFor`. */
   context: Schema.optionalKey(Context),
   /** For how long the provider is to keep the conversation, if a person has chosen that for it. */
@@ -68,7 +107,9 @@ export const Thread = Schema.Struct({
   /** What it got its model from, if that was a profile. One without an ID was deleted since, and the thread goes on with what it had. */
   profile: Schema.optionalKey(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
   insteadOf: Schema.optionalKey(InsteadOf),
+  pendingFailover: Schema.optionalKey(PendingFailover),
   state: ThreadState,
+  result: Schema.optionalKey(Schema.Literals(["done", "blocked", "stopped"])),
   /**
    * The calls that its agent went on without and that still run, with their tools: each wakes it once it has ended. Left
    * out if there are none.
@@ -131,8 +172,8 @@ export const Thread = Schema.Struct({
     }),
   ),
   /**
-   * When a person settled it, in milliseconds since the epoch; none while it is open. That stops nothing, and whatever
-   * comes for it opens it again. That one settles by itself is worked out: `settlingOfThreads`.
+   * When a person settled it, in milliseconds since the epoch; none while it is open. Settling stops background commands,
+   * not the agent. A new message opens it again. That one settles by itself is worked out: `settlingOfThreads`.
    */
   closedAt: Schema.NullOr(Schema.Finite),
   /** When a person last reopened it or wrote there. What its work had come to before does not settle it. */
@@ -146,6 +187,9 @@ export const Thread = Schema.Struct({
 });
 export type Thread = typeof Thread.Type;
 
+export const activeSettings = ({ settings }: Pick<Thread, "settings">, now: number): Lasting | undefined =>
+  settings !== undefined && settings.until > now ? settings : undefined;
+
 /** So long a thread is at hand after something has happened in it, in milliseconds. */
 export const AT_HAND = 30 * 86_400_000;
 
@@ -158,8 +202,6 @@ export const OlderInProject = Schema.Struct({
   lastAt: Schema.Finite,
   /** The first that a person has not settled; none where they have settled all. */
   leadsTo: Schema.NullOr(ThreadId),
-  /** The one that the project is called as; none once it has another name. */
-  namesake: Schema.NullOr(ThreadId),
 });
 export type OlderInProject = typeof OlderInProject.Type;
 
@@ -229,6 +271,7 @@ export const StartThread = Schema.Struct({
   /** Without it, the one that settings name, or that offers the model. A profile has its own, and its effort. */
   engine: Schema.optionalKey(EngineId),
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   context: Schema.optionalKey(Schema.NullOr(Context)),
   cache: Schema.optionalKey(Schema.NullOr(Lifetime)),
   /** Without it, the one that settings say. */
@@ -247,6 +290,7 @@ export const UpdateThread = Schema.Struct({
   /** With a model alone it is the one that settings name for that. If they name none it stays, if it offers the model. */
   engine: Schema.optionalKey(EngineId),
   effort: Schema.optionalKey(Schema.NullOr(Effort)),
+  speed: Schema.optionalKey(Speed),
   /** `null` for what settings say. */
   context: Schema.optionalKey(Schema.NullOr(Context)),
   /** `null` for what settings say. */
@@ -258,8 +302,9 @@ export const UpdateThread = Schema.Struct({
   unread: Schema.optionalKey(Schema.Boolean),
   /** Whether a person is done with it. With `false` it also does not settle by itself until they write there. */
   settled: Schema.optionalKey(Schema.Boolean),
+  /** Mute until told otherwise. Unmuting ends a temporary mute too. */
   isQuiet: Schema.optionalKey(Schema.Boolean),
-  /** What it is to say itself from now on, for so many milliseconds; `null` for nothing. */
+  /** For so many milliseconds, or until any other temporary settings end. `null` restores wake limits without unmuting. */
   settings: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -398,7 +443,9 @@ export const UserItem = Schema.TaggedStruct("User", {
    * text is for the agent. It has `from` as well, for versions of Loft that do not know this.
    */
   note: Schema.optionalKey(Schema.String),
-  /** The thread whose agent wrote it, where that is not the one that it works for. */
+  /** A note for a turn that goes on or begins for another reason. */
+  wake: Schema.optionalKey(Schema.Literal(false)),
+  /** The thread whose agent wrote it, unless it gave its own subagent a task. */
   by: Schema.optionalKey(Teller),
   /** The name of the access that it came by from outside, as it was then. */
   access: Schema.optionalKey(Schema.String),
@@ -475,6 +522,9 @@ export type Limit = typeof Limit.Type;
 
 /** Of an error. */
 const failing = {
+  failureKind: Schema.optionalKey(FailureKind),
+  /** How long the provider asks to wait, in milliseconds. */
+  retryAfter: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Set where it is that a limit is reached. */
   limit: Schema.optionalKey(Limit),
   /**
@@ -490,6 +540,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   toolCalls: Schema.Array(ToolCall),
   error: Schema.NullOr(Schema.String),
   ...failing,
+  /** The harness already applied the retry policy to this request. Only failover remains. */
+  retriesHandled: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
   /** The agent was stopped while it wrote this. */
@@ -636,8 +688,10 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   calls: Schema.Array(Schema.Struct({ name: Schema.String, text: Schema.String, isError: Schema.Boolean })),
   /** Messages that it does not know any more. */
   said: Schema.Array(Schema.String),
-  /** Set when a person has it go on: how its last run ended. */
-  after: Schema.optionalKey(Schema.Literals(["failed", "stopped"])),
+  /** A parent that asks its subagent to continue waits for a new answer. */
+  by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
+  /** Set when asked to go on: how its last run ended. */
+  after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });
@@ -673,6 +727,7 @@ export const ChoiceItem = Schema.TaggedStruct("Choice", {
   engine: EngineId,
   model: ModelId,
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   profile: Schema.optionalKey(Schema.String),
   /** Its provider, where that is all that is another one. */
   through: Schema.optionalKey(Schema.String),
@@ -700,13 +755,22 @@ export const HandoverItem = Schema.TaggedStruct("Handover", {
 export type HandoverItem = typeof HandoverItem.Type;
 /** Why nothing goes on, where no answer says it. */
 export const FailureItem = Schema.TaggedStruct("Failure", {
+  isFailover: Schema.optionalKey(Schema.Literal(true)),
   text: Schema.String,
   /** Set where the reason is that a limit is reached. */
   ...failing,
 });
 
+/** Updated custom instructions were delivered to the agent in `<context>`. */
+export const InstructionsItem = Schema.TaggedStruct("Instructions", {
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.optionalKey(Schema.Literal(true)),
+});
+export type InstructionsItem = typeof InstructionsItem.Type;
+
 /** What Loft itself says of a thread. */
-export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem]);
+export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem, InstructionsItem]);
 export type NoteItem = typeof NoteItem.Type;
 export const NOTE_KINDS: ReadonlyArray<NoteItem["_tag"]> = NoteItem.members.map(
   ({ fields }) => fields._tag.schema.literal,
@@ -798,7 +862,28 @@ export const Holder = Schema.Struct({
 export type Holder = typeof Holder.Type;
 
 /** From a message, or what woke the thread, to the end of the answer, and what came until the next. */
+/** Where a comparison succeeded, even if no changes remained. */
+export const ComparedFolder = Schema.Struct({
+  environment: Schema.String,
+  isPrimary: Schema.Boolean,
+  path: Schema.String,
+  isMain: Schema.Boolean,
+});
+export type ComparedFolder = typeof ComparedFolder.Type;
+
+export const TurnFile = Schema.Struct({
+  path: Schema.String,
+  at: Schema.optionalKey(Schema.String),
+  added: Schema.Int,
+  removed: Schema.Int,
+  text: Schema.String,
+  isTooLong: Schema.Boolean,
+});
+export type TurnFile = typeof TurnFile.Type;
+
 export const Turn = Schema.Struct({
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
+  compared: Schema.optionalKey(Schema.Array(ComparedFolder)),
   /** From 1 on; what was before the first turn is turn 0. */
   ordinal: Schema.Int,
   /** The position it begins at, also where only its end is given. */
@@ -861,6 +946,7 @@ export type CallSilence = typeof CallSilence.Type;
 
 export const RunningTool = Schema.Struct({
   callLink: ToolFacts.fields.callLink,
+  sgr: ToolFacts.fields.sgr,
   callId: CallId,
   name: Schema.String,
   output: Schema.String,
@@ -873,6 +959,7 @@ export const RunningTool = Schema.Struct({
 /** The part of the answer that is not in the transcript yet. */
 export const Live = Schema.Struct({
   partial: Schema.NullOr(AssistantItem),
+  retry: Schema.optionalKey(Schema.Struct({ id: Schema.String, until: Schema.Finite })),
   tools: Schema.Array(RunningTool),
   /** While the conversation is handed over: to which engine, and in which way. */
   handover: Schema.optionalKey(

@@ -94,7 +94,7 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
     const hash = sha256.create();
     yield* Stream.runForEach(fs.stream(program), (some) => Effect.sync(() => hash.update(some)));
     return {
-      bytes: Stream.mapError(fs.stream(program), (error) => failed(ErrorText.of(error))),
+      bytes: Stream.catchTag(fs.stream(program), "PlatformError", (error) => Stream.fail(failed(ErrorText.of(error)))),
       size: Number((yield* fs.stat(program)).size),
       sha256: Hex.encode(hash.digest()),
     };
@@ -105,8 +105,13 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
       const releases = yield* all(yield* placeOf(repository), repository.credential);
       const newest = releases.find(({ isPrerelease }) => !isPrerelease) ?? releases[0];
       return newest === undefined
-        ? yield* new Rejected({ reason: "Unavailable", detail: `${repository.address} has no release yet` })
-        : { tag: newest.tag, notes: notesOf(newest.body, newest.page), names: newest.files.map(({ name }) => name) };
+        ? yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: `${repository.address} has no release yet` })
+        : {
+            tag: newest.tag,
+            notes: notesOf(newest.body, newest.page),
+            release: newest.release,
+            names: newest.files.map(({ name }) => name),
+          };
     }),
     get: (repository, tag, name, tell) =>
       fetched(repository, tag, name, tell).pipe(

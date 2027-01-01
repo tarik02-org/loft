@@ -12,9 +12,9 @@ export interface PluginWait {
   readonly name: string;
   /**
    * `work` is what comes once at its time, `listens` what may happen or not, such as news of something that is watched,
-   * and `repeats` what comes again and again: nobody's answer waits for that.
+   * `watch` delays an answer until stopped, `notify` wakes without delaying an answer, and `repeats` what comes again and again: nobody's answer waits for that.
    */
-  readonly kind: "work" | "listens" | "repeats";
+  readonly kind: "work" | "listens" | "watch" | "notify" | "repeats";
   /** In milliseconds since the epoch. */
   readonly since: number;
   /** When it comes, if that is known. */

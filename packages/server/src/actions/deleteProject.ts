@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import type * as Project from "@loft/domain/Project";
 import * as Effect from "effect/Effect";
@@ -7,14 +8,14 @@ import { EngineSessions } from "../engines/EngineSessions.ts";
 import { Subscriptions } from "../events/Subscriptions.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { History } from "../history/History.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Machines } from "../machines/Machines.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Terminals } from "../terminals/Terminals.ts";
-import { Threads } from "../threads/Threads.ts";
 
 /** Ends all that goes on in these. What is stopped so stays stopped, also once they are restored. */
 const quieten = Effect.fnUntraced(function* (ids: ReadonlyArray<Project.ProjectId>) {
-  const threads = (yield* (yield* Threads).list).filter(({ projectId }) => ids.includes(projectId));
+  const threads = (yield* ask((yield* ThreadStore).list)).filter(({ projectId }) => ids.includes(projectId));
   yield* (yield* AgentRunner).forget(threads.map((thread) => thread.id));
   const terminals = yield* Terminals;
   yield* Effect.forEach(ids, terminals.closeAll, { discard: true });
@@ -44,7 +45,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (id: Project.P
     const inside = yield* projects.inside(id);
     if (inside.length > 0 && children === undefined) {
       return yield* new Rejected({
-        reason: "InUse",
+        reason: { _tag: "InUse" },
         detail: `${inside.length === 1 ? "Another project is" : `${inside.length} projects are`} inside. Say what is to become of that`,
       });
     }

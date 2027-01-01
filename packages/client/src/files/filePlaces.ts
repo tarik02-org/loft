@@ -115,7 +115,7 @@ export const canWorkIn = ({ place, path, isFolder }: Row): boolean =>
 
 /**
  * What is kept on the server, by the paths it is shown with: that of the home folder is at the top, and other folders
- * are beside it once something is in them. Skills are the same everywhere, and are in the settings.
+ * are beside it once something is in them. Skills are managed in the settings.
  */
 export function sharedFiles(files: ReadonlyArray<WorkspaceFile>): ReadonlyMap<string, WorkspaceFile> {
   const within = `${HOME}/`;

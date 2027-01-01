@@ -38,6 +38,7 @@ import type { Signal } from "../src/changes/Changes.ts";
 import { Engines } from "../src/engines/Engines.ts";
 import { Equipment } from "../src/equipment/Equipment.ts";
 import { History } from "../src/history/History.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { makeOutside } from "../src/outside/OutsideLive.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import type { Equipped } from "../src/projects/Projects.ts";
@@ -45,6 +46,7 @@ import { Search } from "../src/search/Search.ts";
 import { Resumes } from "../src/threads/Resumes.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import type { Start, LimitedStart, Started, LimitedResult } from "../src/threads/Threads.ts";
 
 const ALL: ReadonlyArray<News> = ["projects", "threads"];
 const ECHO: Model = {
@@ -98,6 +100,33 @@ const makeHere = Effect.gen(function* () {
   const signals = yield* PubSub.unbounded<Signal>();
   const tell = (...news: ReadonlyArray<News>) => PubSub.publish(topics, news);
 
+  function start(...args: Start): Started;
+  function start(...args: LimitedStart): LimitedResult;
+  function start(...[origin, input]: Start | LimitedStart): LimitedResult {
+    return Effect.sync(() => {
+      if (origin !== "outside") {
+        return expect.unreachable();
+      }
+      const { place, message, newId, most } = input;
+      const within = "projectId" in place ? place.projectId : place.parentId;
+      const before = [...threads.values()].filter(({ projectId }) => projectId === within);
+      if (before.length >= most) {
+        return "tooOften" as const;
+      }
+      if (newId !== undefined && threads.has(ThreadId.make(newId))) {
+        throw new Error("There is a thread of this ID");
+      }
+      const inside = "projectId" in place ? undefined : projectOf(crypto.randomUUID(), place);
+      if (inside !== undefined) {
+        projects.set(inside.id, inside);
+      }
+      const projectId = inside?.id ?? within;
+      const made = threadOf(newId ?? crypto.randomUUID(), { projectId, title: message.text });
+      threads.set(made.id, made);
+      return made;
+    });
+  }
+
   const around = Layer.mergeAll(
     accessLimitsTest(accesses),
     Layer.mock(Catalog, { levels: Effect.succeed([]) }),
@@ -127,29 +156,17 @@ const makeHere = Effect.gen(function* () {
           return { own, parents: [], environments: [], settings, layers: [], view } satisfies Equipped;
         }),
     }),
-    Layer.mock(Threads, {
+    Layer.mock(ThreadStore, {
       list: Effect.sync(() => [...threads.values()]),
       some: (ids) => Effect.sync(() => ids.flatMap((id) => threads.get(id) ?? [])),
-      tell: (id, { text }) => Effect.sync(() => void told.push(`${id}: ${text}`)),
-      startFromOutside: ({ place, message, newId, most }) =>
+    }),
+    Layer.mock(Threads, {
+      tell: (id, { text, wake = true }) =>
         Effect.sync(() => {
-          const within = "projectId" in place ? place.projectId : place.parentId;
-          const before = [...threads.values()].filter(({ projectId }) => projectId === within);
-          if (before.length >= most) {
-            return "tooOften" as const;
-          }
-          if (newId !== undefined && threads.has(ThreadId.make(newId))) {
-            throw new Error("There is a thread of this ID");
-          }
-          const inside = "projectId" in place ? undefined : projectOf(crypto.randomUUID(), place);
-          if (inside !== undefined) {
-            projects.set(inside.id, inside);
-          }
-          const projectId = inside?.id ?? within;
-          const made = threadOf(newId ?? crypto.randomUUID(), { projectId, title: message.text });
-          threads.set(made.id, made);
-          return made;
+          told.push(`${id}: ${text}`);
+          return wake;
         }),
+      start,
     }),
     Layer.mock(ThreadEvents, {
       publish: () => Effect.void,
@@ -436,7 +453,7 @@ it.effect("starts as many threads as the settings of the project allow, and one 
     expect([one.id, again.id, threads.size]).toEqual([starting.newId, starting.newId, 1]);
     yield* outside.start(who, { ...START, projectId: pier });
     expect(yield* Effect.flip(outside.start(who, { ...START, projectId: pier }))).toMatchObject({
-      reason: "Unavailable",
+      reason: { _tag: "Unavailable" },
       detail: expect.stringContaining("Programs started 2 threads and projects in this project within an hour"),
     });
     expect(threads.size).toBe(2);
@@ -467,7 +484,7 @@ it.effect("takes no longer texts than an agent is to read", () =>
     const pier = yield* project();
     const mine = yield* thread(pier);
     const who = yield* access(inProjects("colleague", pier));
-    const long = { reason: "Invalid", detail: "A text can have 100000 characters at most." };
+    const long = { reason: { _tag: "Invalid" }, detail: "A text can have 100000 characters at most." };
     const text = "x".repeat(100_001);
     expect(yield* Effect.flip(outside.tell(who, mine, text))).toMatchObject(long);
     expect(yield* Effect.flip(outside.start(who, { ...START, projectId: pier, text }))).toMatchObject(long);

@@ -52,7 +52,7 @@ const failedText = (
   if (error._tag === "McpRefused") {
     return `${server.name} refused the call: ${error.detail}`;
   }
-  const mayBeDone = error._tag === "McpUnreachable" && error.reason !== "Blocked" && !isReadOnly;
+  const mayBeDone = error._tag === "McpUnreachable" && error.reason._tag !== "Blocked" && !isReadOnly;
   return `The call to ${server.name} failed. ${problemOf(server, error).text}${mayBeDone ? " It may have been done all the same: look before you try again." : ""}`;
 };
 
@@ -225,9 +225,10 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
       input: JsonObject,
       answered: McpAnswered | undefined,
       { callId, output }: Tool.ToolCall,
+      beforeSend: Effect.Effect<void>,
     ) {
       const connection = yield* RcMap.get(connections, found);
-      yield* calls.sent({ threadId, callId });
+      yield* beforeSend;
       yield* questions.during(callId);
       return yield* connection.callTool(tool.name, input, {
         callId,
@@ -238,7 +239,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     },
     Effect.scoped,
     (effect) => Semaphore.withPermits(atOnce, 1)(effect),
-    Effect.retry({ times: 1, while: (error) => error._tag === "McpUnreachable" && error.reason === "Ended" }),
+    Effect.retry({ times: 1, while: (error) => error._tag === "McpUnreachable" && error.reason._tag === "Ended" }),
   );
 
   /** Has the person sign in. Only they can say what else to sign in with, or whether to do without. */
@@ -252,7 +253,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     const { text } = problemOf(server, needed);
     if (needed.reason === "Forbidden" || server.signIn._tag === "Credential") {
       return yield* Tool.failed(
-        `The call to ${name} was not made. ${text} Tell the person, who can change how Loft signs in to it in Settings, under MCP.`,
+        `The call to ${name} was not made. ${text} Tell the person, who can change how Loft signs in to it in Connections, under MCP.`,
       );
     }
     const answer = yield* requests.ask({
@@ -287,6 +288,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     const environment = ours && (yield* places.of(ours));
     const target = ours === undefined ? `${name}/${tool.name}` : targetOf(ours, environment?.name, tool.name);
     const { isReadOnly, isIdempotent } = tool.hints;
+    const mayRepeat = isReadOnly || isIdempotent;
     // One that is gone is told of below.
     const title = yield* find(name, isOwn).pipe(
       Effect.map(({ server }) => server.title),
@@ -297,7 +299,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
       target,
       called,
       category: categoryOf({ name: tool.name, ...tool.hints }),
-      mayRepeat: isIdempotent,
+      mayRepeat,
       restore: schema.restore,
       isThere: Effect.flatMap(find(name, isOwn), ({ server }) => places.canBeUsed(server)),
       ...(ours === undefined || environment === undefined ? {} : { within: within(ours, environment, tool.name) }),
@@ -309,24 +311,27 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     for (;;) {
       const found = yield* find(name, isOwn);
       const { server } = found;
-      // A server that takes a call twice for one is just asked again.
-      const waitsAgain = isIdempotent ? undefined : yield* yield* Tool.CallNeedsEnd;
+      let waitsAgain: (() => void) | undefined;
+      const beforeSend = Effect.gen(function* () {
+        if (!mayRepeat && waitsAgain === undefined) {
+          waitsAgain = yield* yield* Tool.CallNeedsEnd;
+        }
+        yield* calls.sent(id);
+      });
       const step = stepOf(
         yield* places
           .awake(server)
-          .pipe(Effect.andThen(Effect.result(send(found, tool, input, answered, asked))), Effect.scoped),
+          .pipe(Effect.andThen(Effect.result(send(found, tool, input, answered, asked, beforeSend))), Effect.scoped),
       );
-      if (step._tag === "SignIn" || step._tag === "Ask") {
-        waitsAgain?.();
-      }
       switch (step._tag) {
         case "Failed":
           return yield* Tool.failed(failedText(server, step.error, isReadOnly));
         case "SignIn":
           yield* calls.refused(id);
+          waitsAgain?.();
           if (isOwn) {
             return yield* Tool.failed(
-              `The call to ${name} was not made. ${problemOf(server, step.needed).text} Connect it again with a \`credential\`, or ask the person to add it in Settings, under MCP, where they can sign in on its page.`,
+              `The call to ${name} was not made. ${problemOf(server, step.needed).text} Connect it again with a \`credential\`, or ask the person to add it in Connections, under MCP, where they can sign in on its page.`,
             );
           }
           yield* signIn(server, step.needed, called ?? target, { callId, key: `mcp-sign-in:${signIns}` });
@@ -335,6 +340,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
         case "Ask":
           round += 1;
           yield* calls.asked(id, step.waiting);
+          waitsAgain?.();
           answered = yield* askAll(callId, step.waiting, round);
           break;
         case "Done": {

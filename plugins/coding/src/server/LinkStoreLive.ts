@@ -46,8 +46,8 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     'accountId', account_id, 'repository', repository, 'kind', kind, 'number', number
   )`;
   const found = (condition: Statement.Fragment) => sql`
-    SELECT id::text, thread_id::text AS "threadId", by, address, note, watched AS "isWatched", glance, seen, mark, problem,
-      is_own AS "isOwn",
+    SELECT id::text, thread_id::text AS "threadId", by, address, note, passive, watched AS "isWatched", glance, seen, mark, problem,
+      is_own AS "isOwn", watch_events AS "on",
       ${millisOf(sql, "looked_at")} AS "lookedAt", ${millisOf(sql, "ended_at")} AS "endedAt",
       ${refOf} AS ref
     FROM plugin_coding.links WHERE ${condition} ORDER BY created_at, number
@@ -65,12 +65,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
           FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
         )
       )`),
-    watched: (threads) =>
+    watched: (threads, scripts = []) =>
       sql`
-        SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
+        SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref, passive,
           ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
         FROM plugin_coding.links
-        WHERE watched AND NOT hidden
+        WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
           AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
         ORDER BY created_at, number
       `.pipe(asWatched),
@@ -87,11 +87,11 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
-    due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {
+    due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) => {
       const [rarely, less] = quiet;
       const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
       const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
-      const isWaited = sql`(watched AND NOT ${isAmong(putAway.keys())})`;
+      const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
       return shown(sql`
         (${isWaited} OR (
           ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
@@ -116,26 +116,20 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
         Effect.map((keys) => new Set(keys.map(({ key }) => key))),
       ),
 
-    add: Effect.fn("LinkStore.add")(function* (threadId, { accountId, repository, kind, number }, by) {
+    add: Effect.fn("LinkStore.add")(function* (threadId, ref, by) {
+      const { accountId, repository, kind, number } = ref;
       const time = yield* now;
       yield* sql`
-        INSERT INTO plugin_coding.links AS link (
+        INSERT INTO plugin_coding.links AS existing (
           thread_id, account_id, address, repository, kind, number, by, is_own, created_at, stirred_at
         )
-        -- By the name that the thread knows it by already, which may be in other letters.
-        SELECT ${threadId}, id, address, coalesce((
-          SELECT had.repository FROM plugin_coding.links had
-          WHERE had.thread_id = ${threadId} AND had.address = accounts.address AND had.kind = ${kind}
-            AND had.number = ${number} AND lower(had.repository) = lower(${repository})
-          ORDER BY had.created_at LIMIT 1
-        ), ${repository}), ${kind}, ${number}, ${by === "watch" ? "agent" : by}, ${by !== "watch"},
-          ${time}, ${time}
+        SELECT ${threadId}, id, address, ${repository}, ${kind}, ${number}, ${by === "watch" ? "agent" : by},
+          ${by !== "watch"}, ${time}, ${time}
         FROM plugin_coding.accounts WHERE id = ${uuid(accountId)}
-        ON CONFLICT (thread_id, address, repository, kind, number) DO UPDATE SET
-          hidden = link.hidden AND ${by} = 'branch',
-          is_own = excluded.is_own OR (link.is_own AND NOT link.hidden),
-          -- One that was taken away and is wanted again is made anew.
-          account_id = CASE WHEN link.hidden AND ${by} <> 'branch' THEN excluded.account_id ELSE link.account_id END
+        ON CONFLICT (thread_id, address, lower(repository), kind, number) DO UPDATE SET
+          hidden = existing.hidden AND excluded.by = 'branch',
+          is_own = excluded.is_own OR (existing.is_own AND NOT existing.hidden),
+          account_id = CASE WHEN existing.hidden AND excluded.by <> 'branch' THEN excluded.account_id ELSE existing.account_id END
       `;
     }),
     see: Effect.fn("LinkStore.see")(function* (id, { glance, seen, mark, isOver, at, endedAt = at }) {
@@ -197,12 +191,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       yield* sql`UPDATE plugin_coding.links SET glance = NULL, seen = NULL, mark = NULL WHERE ${isMeant(of)}`;
     }),
     hide: Effect.fn("LinkStore.hide")(function* (id) {
-      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false, seen = seen - 'passive' WHERE id = ${uuid(id)}`;
     }),
-    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
+    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note, on, passive = false) {
       yield* sql`
         UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
-          watched_at = CASE WHEN watched THEN watched_at ELSE ${yield* now} END
+          passive = ${passive}, watch_events = ${on === undefined ? null : JsonText.of(on)}::text::jsonb, watched_at = ${yield* now}
         WHERE id = ${uuid(id)}
       `;
     }),

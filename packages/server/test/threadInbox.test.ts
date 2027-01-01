@@ -1,5 +1,7 @@
 // @module-tag database
+import { CallId } from "@loft/domain/CallId";
 import { PluginId } from "@loft/domain/Plugin";
+import { LOFT } from "@loft/domain/Subscription";
 import type { MessageItem } from "@loft/domain/Thread";
 import { expect, layer } from "@effect/vitest";
 import { now } from "@loft/database/time";
@@ -7,13 +9,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 
 import { placeParty } from "../src/history/Mark.ts";
-import { ThreadInbox } from "../src/history/ThreadInbox.ts";
-import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
+import { answeredKey, reportKey } from "../src/history/ThreadInbox.ts";
+import { makeThreadInbox, ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
 import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
+import { makeWaitingQueries } from "../src/threads/WaitingLive.ts";
 import { makeThreadsOver } from "./support/kits/threadsHere.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { projectRow } from "./support/loft/threadRow.ts";
@@ -27,9 +31,24 @@ const here = Effect.gen(function* () {
     yield* Effect.context<Layer.Success<typeof Stores> | SqlClient.SqlClient>(),
     projectRow(sql),
   );
-  return { sql, store: over.store, id: yield* over.thread(), inbox: yield* ThreadInbox, ...(yield* over.server) };
+  return { sql, id: yield* over.thread(), ...(yield* over.server) };
 });
 const textOf = (message: MessageItem) => (message._tag === "User" ? message.text : message._tag);
+
+const recordSql = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+  const statements: Array<string> = [];
+  return Effect.map(
+    effect.pipe(
+      Effect.provideService(Statement.CurrentTransformer, (statement) =>
+        Effect.sync(() => {
+          statements.push(statement.compile()[0]);
+          return statement;
+        }),
+      ),
+    ),
+    (result) => ({ result, statements }),
+  );
+};
 
 layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads are told", (it) => {
   it.effect("has those that are put last wait behind all others", () =>
@@ -59,6 +78,25 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       const taken = yield* inbox.countUnread(id, ["chat:dock:1", "chat:dock:2", "chat:dock:3"]);
       expect(both).toEqual({ coming: 1, stopped: 1 });
       expect(taken).toEqual({ coming: 0, stopped: 1 });
+    }),
+  );
+
+  it.effect("keeps each submitted instruction update until taken, even after reopening, and drops returned ones", () =>
+    Effect.gen(function* () {
+      const { inbox, id } = yield* here;
+      const submit = Effect.fnUntraced(function* (text: string) {
+        yield* inbox.add(id, { _tag: "User", text }, null, { ceiling: null });
+        const message = (yield* inbox.idsWaiting(id)).at(-1) ?? "";
+        yield* inbox.setInstructions(message, { _tag: "Instructions", text });
+        yield* inbox.setDelivered(message);
+        return message;
+      });
+      const first = yield* submit("Use tabs.");
+      const second = yield* submit("Use spaces.");
+      const reopened = yield* makeThreadInbox();
+      yield* reopened.giveBack(id, second);
+      expect((yield* reopened.take(id, first, 1))?.instructions).toEqual({ _tag: "Instructions", text: "Use tabs." });
+      expect((yield* reopened.take(id, second, 2))?.instructions).toBeNull();
     }),
   );
 
@@ -128,12 +166,12 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       yield* threads.setState(id, "running");
       yield* sql`INSERT INTO thread_inbox (thread_id, message, created_at) VALUES (${id}, '{"_tag":"Unheard of"}', ${yield* now})`;
       yield* threads.enqueue(id, { source: "user", text: "hello" });
-      const pending = yield* threads.pending(id);
+      const { fitting: pending } = yield* inbox.waiting(id);
       expect(pending.map(({ message }) => textOf(message))).toEqual(["hello"]);
       expect(yield* threads.rest(id, "idle")).toBe(false);
-      yield* Effect.forEach(pending, (one) => threads.delivered(one.id));
+      yield* Effect.forEach(pending, (one) => inbox.setDelivered(one.id));
       expect(yield* threads.rest(id, "idle")).toBe(true);
-      expect((yield* threads.workOf(id)).isUnfinished).toBe(false);
+      expect((yield* store.workOf(id)).isUnfinished).toBe(false);
       // Else it would count as stopped by the person, and nothing could wake it.
       expect(yield* store.standing([id])).toEqual([{ id, is: "resting" }]);
       // It is not lost: a later version may read it.
@@ -143,11 +181,118 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
 
   it.effect("has the agent go on where nothing waits but what nobody can read", () =>
     Effect.gen(function* () {
-      const { sql, id, threads, rests } = yield* here;
+      const { sql, id, threads, rests, pending } = yield* here;
       yield* rests(id, "stopped");
       yield* sql`INSERT INTO thread_inbox (thread_id, message, held, created_at) VALUES (${id}, '{"_tag":"Unheard of"}', true, ${yield* now})`;
       yield* threads.goOn(id);
-      expect((yield* threads.pending(id)).map(({ message }) => message._tag)).toEqual(["Restart"]);
+      expect((yield* pending(id)).map(({ message }) => message._tag)).toEqual(["Restart"]);
+    }),
+  );
+
+  it.effect("reports unanswered latest tasks, post-report answered messages, and asked_by questions", () =>
+    Effect.gen(function* () {
+      const { store, inbox, id: parentId } = yield* here;
+      const childId = yield* Effect.fromNullishOr(
+        yield* store.addChild({ parentId, callId: CallId.make("c1"), title: "Worker", choice: undefined }),
+      );
+      yield* store.setState(childId, "idle");
+      yield* inbox.add(childId, { _tag: "User", text: "first task", from: "agent" }, null, { ceiling: null });
+      const [taskId = ""] = yield* inbox.idsWaiting(childId);
+      expect(yield* inbox.unanswered(childId)).toMatchObject([{ id: taskId, askedBy: parentId, isTask: true }]);
+
+      // Once the task is reported, unanswered is empty until a later answered: message arrives.
+      yield* inbox.add(
+        parentId,
+        { _tag: "Report", threadId: childId, title: "Worker", state: "done", text: "done" },
+        reportKey(taskId),
+        { ceiling: null },
+      );
+      expect(yield* inbox.unanswered(childId)).toEqual([]);
+
+      yield* TestClock.adjust("1 second");
+      yield* inbox.add(childId, { _tag: "User", text: "late answer", from: "automation" }, answeredKey("req-1"), {
+        ceiling: null,
+      });
+      const answeredId = (yield* inbox.idsWaiting(childId)).at(-1) ?? "";
+      yield* inbox.add(
+        childId,
+        {
+          _tag: "User",
+          text: "side question",
+          from: "agent",
+          by: { threadId: parentId, title: "Lead", isAwaited: true },
+        },
+        null,
+        { ceiling: null },
+      );
+      const questionId = (yield* inbox.idsWaiting(childId)).at(-1) ?? "";
+      expect((yield* inbox.unanswered(childId)).map(({ id, isTask }) => ({ id, isTask }))).toEqual([
+        { id: answeredId, isTask: true },
+        { id: questionId, isTask: false },
+      ]);
+
+      // Once the answered: row is reported too, only the non-task question remains.
+      yield* inbox.add(
+        parentId,
+        { _tag: "Report", threadId: childId, title: "Worker", state: "done", text: "done again" },
+        reportKey(answeredId),
+        { ceiling: null },
+      );
+      expect((yield* inbox.unanswered(childId)).map(({ id, isTask }) => ({ id, isTask }))).toEqual([
+        { id: questionId, isTask: false },
+      ]);
+    }),
+  );
+
+  it.effect("reads thread and project names for wait labels only when referenced by Loft events", () =>
+    Effect.gen(function* () {
+      const { sql, id } = yield* here;
+      const waiting = yield* makeWaitingQueries();
+      const time = yield* now;
+      const unrelatedProject = yield* projectRow(sql);
+      const namedProject = yield* projectRow(sql);
+      yield* sql`UPDATE projects SET name = 'Harbour' WHERE id = ${namedProject}`;
+      const [namedThread] = yield* sql`
+        INSERT INTO threads (project_id, title, model, created_at, updated_at)
+        VALUES (${unrelatedProject}, 'Export API', 'demo/echo', ${time}, ${time})
+        RETURNING id::text
+      `;
+      const targetThreadId = String(Reflect.get(namedThread ?? {}, "id"));
+
+      // External subscription alone issues only 1 SQL query and never scans threads/projects.
+      yield* sql`
+        INSERT INTO subscriptions (thread_id, server, event, arguments, note, state, state_at, created_at)
+        VALUES (${id}, 'tracker', 'issue.opened', '{}'::jsonb, 'watch', 'active', ${time}, ${time})
+      `;
+      const external = yield* recordSql(waiting.known([id]));
+      expect(external.statements).toHaveLength(1);
+      expect(external.result[0]?.own).toMatchObject([{ _tag: "Event", name: "tracker/issue.opened" }]);
+
+      // Loft subscriptions with thread, project, and malformed links fetch only the referenced UUIDs.
+      yield* sql`
+        INSERT INTO subscriptions (thread_id, server, event, arguments, note, state, state_at, created_at)
+        VALUES
+          (${id}, ${LOFT}, 'thread.ended', ${JSON.stringify({ thread: `loft:thread/${targetThreadId}` })}::text::jsonb, 't', 'active', ${time}, ${time}),
+          (${id}, ${LOFT}, 'thread.failed', ${JSON.stringify({ project: `loft:project/${namedProject}`, inside: true })}::text::jsonb, 'p', 'active', ${time}, ${time}),
+          (${id}, ${LOFT}, 'thread.ended', '{"thread":"not-a-link"}'::jsonb, 'bad', 'active', ${time}, ${time})
+      `;
+      const loft = yield* recordSql(waiting.known([id]));
+      expect(loft.statements).toHaveLength(3);
+      expect(loft.statements[1]).toContain("WHERE id = ANY(");
+      expect(loft.statements[2]).toContain("WHERE id = ANY(");
+      expect(
+        loft.result[0]?.own
+          .filter(({ _tag }) => _tag === "Event")
+          .map(({ name }) => name)
+          .toSorted(),
+      ).toEqual(
+        [
+          "tracker/issue.opened",
+          "Export API ends",
+          "A thread in Harbour, or inside it, fails",
+          "A thread ends",
+        ].toSorted(),
+      );
     }),
   );
 });

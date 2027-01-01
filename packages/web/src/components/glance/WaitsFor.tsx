@@ -1,4 +1,4 @@
-import type * as Thread from "@loft/domain/Thread";
+import * as Thread from "@loft/domain/Thread";
 import { waitsWhile } from "@loft/domain/WaitsFor";
 import type { WaitsFor as Wait } from "@loft/domain/WaitsFor";
 import { MenuButton } from "@loft/ui/ContextMenu";
@@ -18,11 +18,13 @@ import { wakeTime } from "@loft/utils/wallClock";
 const isElsewhere = ({ _tag }: Wait) => _tag === "Call" || _tag === "Subagent" || _tag === "Turn";
 
 /** What wakes a thread: a limit that is reset, events that it hears of, and what plugins have for it. */
-export function WaitsFor({ thread: { id: threadId, settings: own } }: { readonly thread: Thread.Thread }) {
+export function WaitsFor({ thread }: { readonly thread: Thread.Thread }) {
+  const { id: threadId } = thread;
   const waits = useWaitsOf(threadId);
   const isPutAway = usePutAway(threadId) !== undefined;
   const waking = waitsWhile(waits, { isPutAway });
   const now = useNow();
+  const own = Thread.activeSettings(thread, now);
   const update = useUpdateThread(threadId);
   const ways = useThreadGlance();
   return (
@@ -33,7 +35,7 @@ export function WaitsFor({ thread: { id: threadId, settings: own } }: { readonly
           .map((one) => (
             <WaitRow key={keyOfWait(one)} threadId={threadId} wait={one} ways={ways} isPaused={!waking.includes(one)} />
           )),
-        ...(own === undefined || own.until <= now
+        ...(own?.settings.eventWakesPerHour === undefined && own?.settings.eventWakesPerMinute === undefined
           ? []
           : [
               <MenuButton

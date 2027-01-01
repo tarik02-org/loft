@@ -8,6 +8,9 @@ import { textOf } from "#/base/nodeText.ts";
 // The search of the settings draws their pages as they are, and each part leaves out what was not found. What was has
 // `data-found`: by that empty places around it are hidden, and what there is on a page is counted.
 
+/** Whether to show only what the place being changed says itself. */
+export const ChangedContext = createContext(false);
+
 /** What the settings are searched for, as far down the page as this is. */
 export interface Searched {
   /** Folded, each once. */
@@ -32,7 +35,11 @@ export const PageAroundContext = createContext<PageAround>({ words: "", isPart: 
 export type Finding = "found" | "shown" | "left out";
 
 /** All words have to be there, and one of them in what it says itself: nobody wants a whole page for its name. */
-export function findingOf({ words, around, isWhole }: Searched, text: string): Finding {
+export function findingOf({ words, around, isWhole }: Searched, text: string, onlyChanged = false): Finding {
+  // With Changed, count the individual settings, even when the words match the whole section.
+  if (onlyChanged && (isWhole || words.length === 0)) {
+    return "found";
+  }
   return SearchWords.areIn(`${text}\n${around}`, words) && SearchWords.isAnyIn(text, words)
     ? "found"
     : isWhole
@@ -53,23 +60,29 @@ export const writtenIn = ({ title, description, words = "", says = [] }: Written
 interface SearchedSection extends Written {
   /** `null` for what the page itself is about, which is found by what else the page is called. */
   readonly id: string | null;
+  /** When the section itself is a setting. */
+  readonly isChanged?: boolean | undefined;
 }
 
 /** How a section was found; nothing while nobody searches. `inside` is for what is in it. */
-export function useSearchedSection({ id, ...written }: SearchedSection) {
+export function useSearchedSection({ id, isChanged, ...written }: SearchedSection) {
   const searched = useContext(SearchedContext);
+  const onlyChanged = useContext(ChangedContext);
   const page = useContext(PageAroundContext);
-  const finding =
-    searched === undefined ? undefined : findingOf(searched, `${writtenIn(written)}\n${id === null ? page.words : ""}`);
+  const byText =
+    searched === undefined
+      ? undefined
+      : findingOf(searched, `${writtenIn(written)}\n${id === null ? page.words : ""}`, onlyChanged);
   const { title } = written;
   const inside = useMemo(
     () =>
       searched === undefined
         ? undefined
-        : { ...searched, around: `${searched.around}\n${title}`, isWhole: finding !== "left out" },
-    [searched, title, finding],
+        : { ...searched, around: `${searched.around}\n${title}`, isWhole: byText !== "left out" },
+    [searched, title, byText],
   );
-  return { finding, inside };
+  const finding = onlyChanged && !isChanged ? "left out" : byText;
+  return { finding, inside, onlyChanged };
 }
 
 /** How much of a text is shown before and after what was found in it. */
@@ -78,7 +91,7 @@ const [BEFORE, AFTER] = [32, 96];
 /** The line that was found in what is not shown. */
 export function Said({ says, shown }: { readonly says: ReadonlyArray<string>; readonly shown: string }) {
   const searched = useContext(SearchedContext);
-  if (searched === undefined) {
+  if (searched === undefined || searched.words.length === 0) {
     return null;
   }
   const hidden = searched.words.filter((word) => !SearchWords.areIn(shown, [word]));

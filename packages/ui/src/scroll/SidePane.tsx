@@ -71,6 +71,7 @@ export function SidePane({
       {children}
       <div
         role="separator"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys resize this pane
         tabIndex={0}
         aria-label={label}
         aria-orientation="vertical"

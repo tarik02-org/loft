@@ -8,7 +8,8 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { Auth } from "../src/auth/Auth.ts";
 import { ProgramSignIns } from "../src/auth/ProgramSignIns.ts";
-import { makeProgramSignIns, mayLeadTo } from "../src/auth/ProgramSignInsLive.ts";
+import { mayLeadTo } from "../src/auth/programRequest.ts";
+import { ProgramSignInsLive } from "../src/auth/ProgramSignInsLive.ts";
 import { Changes } from "../src/changes/Changes.ts";
 import { SecretsHere } from "./support/kits/credentialsHere.ts";
 
@@ -82,9 +83,9 @@ test("leads to no address of a scheme that a browser or the system knows", () =>
   expect(mayLeadTo("msteams://a.app/callback")).toBe(true);
 });
 
-const Programs = Layer.effect(ProgramSignIns, makeProgramSignIns()).pipe(
+const Programs = ProgramSignInsLive.pipe(
   Layer.provide([
-    Layer.mock(Auth, {}),
+    Layer.mock(Auth, { isOwnComputer: false }),
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     SecretsHere,
     WithoutDatabase,

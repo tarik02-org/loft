@@ -1,9 +1,10 @@
+import { partsOf } from "@loft/domain/Model";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { shownOf } from "./shownThread.ts";
+import { metaOf, shownOf } from "./shownThread.ts";
 import { change, idOf, ThreadRows } from "./ThreadRowsTest.ts";
 import type { StoredThread } from "./ThreadRowsTest.ts";
 import { ThreadStore } from "./ThreadStore.ts";
@@ -12,6 +13,7 @@ import type { KeptInstead, ThreadChoice } from "./ThreadStore.ts";
 const NEW = {
   state: "idle",
   unread: false,
+  result: null,
   isQuiet: false,
   parent: null,
   forkedFrom: null,
@@ -29,19 +31,44 @@ const NEW = {
   level: null,
   levelChosenAt: null,
   insteadOf: null,
+  pendingFailover: null,
   lastPosition: 0,
   isWoken: false,
 } satisfies Partial<StoredThread>;
 
-const choiceIn = ({ model, engine, effort, context, cache, profileId, setup }: ThreadChoice): ThreadChoice => ({
+const choiceIn = ({
   model,
   engine,
   effort,
+  speed = "normal",
+  context,
+  cache,
+  profileId,
+  setup,
+}: ThreadChoice): ThreadChoice => ({
+  model,
+  engine,
+  effort,
+  speed,
   context,
   cache,
   profileId,
   setup,
 });
+
+const meta = ({
+  profileId,
+  setup,
+  forkedFrom: _forkedFrom,
+  lastPosition: _position,
+  isWoken: _isWoken,
+  queuedFor: _for,
+  ...row
+}: StoredThread) =>
+  metaOf({
+    ...row,
+    profile: setup === null ? null : { id: profileId, name: setup.profile },
+  });
 
 /**
  * `ThreadStore` in memory, with what tests without a database ask. Of a transaction that fails, what it was given stays,
@@ -115,6 +142,11 @@ export const ThreadStoreTest = Layer.unwrap(
           those((row) => row.id === id),
           ([thread]) => thread,
         ),
+      meta: (id) =>
+        Effect.sync(() => {
+          const found = threads.get(id);
+          return found === undefined ? undefined : meta(found);
+        }),
       children: (id) => those(({ parent }) => parent?.threadId === id),
       childOf: (id, callId) =>
         Effect.map(
@@ -140,7 +172,7 @@ export const ThreadStoreTest = Layer.unwrap(
           .toSorted((one, other) => one.queuedAt - other.queuedAt)
           .map(({ queuedAt: _at, ...one }) => one),
       ),
-      queue: (id, by) => set(id, (_, now) => ({ state: "idle", queuedAt: now, queuedFor: by })),
+      queue: (id, by) => set(id, (_, now) => ({ result: null, state: "idle", queuedAt: now, queuedFor: by })),
       leaveQueue: (id, state) =>
         Effect.map(Clock.currentTimeMillis, (now) => {
           const left = change(
@@ -159,6 +191,8 @@ export const ThreadStoreTest = Layer.unwrap(
                 isUnfinished: isUnfinished(row),
                 isShown: row.state === "running" && row.resumesAt === null && row.wakesAt === null,
                 standsIn: row.insteadOf !== null,
+                ...(row.pendingFailover === null ? {} : { pendingFailover: row.pendingFailover }),
+                model: row.model,
                 hasAnswered: answered.has(id),
               };
         }),
@@ -185,6 +219,7 @@ export const ThreadStoreTest = Layer.unwrap(
             () => ({ wakesAt: null }),
           );
         }),
+      setQuiet: (id, isQuiet) => set(id, () => ({ isQuiet })),
       setSettings: (id, own) => set(id, () => ({ settings: own?.settings ?? null, settingsUntil: own?.until ?? null })),
       stirIfWorking: (id) =>
         set(id, ({ state, isWoken }, now) =>
@@ -225,6 +260,21 @@ export const ThreadStoreTest = Layer.unwrap(
 
       setTitle: (id, title) => set(id, () => ({ title })),
       setUnread: (id, unread) => set(id, () => ({ unread })),
+      lockFailovers: () => Effect.void,
+      setPendingFailover: (id, pendingFailover) => set(id, () => ({ pendingFailover })),
+      resetFailovers: ({ provider, model }, until) =>
+        Effect.sync(() => {
+          for (const [id, row] of threads) {
+            const pending = row.pendingFailover;
+            if (
+              pending !== null &&
+              partsOf(pending.model).provider === provider &&
+              (model === null ? pending.reason === "auth" : pending.reason !== "auth" && pending.model === model)
+            ) {
+              threads.set(id, { ...row, pendingFailover: { ...pending, until } });
+            }
+          }
+        }),
       choose: (id, choice) => choose(id, choice, null),
       touch: (id) => set(id, (_, now) => ({ updatedAt: now })),
       settle: (id, isSettled) =>
@@ -233,9 +283,10 @@ export const ThreadStoreTest = Layer.unwrap(
             ? { closedAt: closedAt ?? now, isKeptOpen: false, resumesAt: null }
             : { closedAt: null, isKeptOpen: true, reopenedAt: now },
         ),
-      setState: (id, state) =>
+      setState: (id, state, result) =>
         set(id, ({ isWoken, updatedAt, closedAt, parent, unread, state: before }, now) => ({
           state,
+          result: result ?? null,
           resumesAt: null,
           wakesAt: null,
           isWoken: isWoken && state === "running",
@@ -254,6 +305,7 @@ export const ThreadStoreTest = Layer.unwrap(
           const isPersons = by === "person";
           const isWoken = !isPersons && by !== "message" && (before || (by === "woke" && state !== "running"));
           return {
+            result: null,
             state: queuedAt === null || isPersons ? "running" : state,
             ...(isPersons ? { queuedAt: null, queuedFor: null } : { queuedAt, queuedFor }),
             resumesAt: null,

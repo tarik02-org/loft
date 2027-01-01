@@ -116,10 +116,10 @@ it.effect("takes only answers that fit, and the first of those", () =>
     // The same once more, as a page sends it that has heard nothing.
     yield* requests.answer(id, good);
     const second = yield* Effect.flip(requests.answer(id, { _tag: "Declined" }));
-    expect(reasons.map((error) => (error._tag === "Rejected" ? error.reason : error._tag))).toEqual(
+    expect(reasons.map((error) => (error._tag === "Rejected" ? error.reason._tag : error._tag))).toEqual(
       Array.from({ length: 6 }, () => "Invalid"),
     );
-    expect(second).toMatchObject({ _tag: "Rejected", reason: "Answered" });
+    expect(second).toMatchObject({ _tag: "Rejected", reason: { _tag: "Answered" } });
     expect(yield* Fiber.join(waiting)).toEqual(good);
     expect((yield* all).map(({ answer }) => answer)).toEqual([good]);
   }),
@@ -197,7 +197,7 @@ it.effect("keeps what is said for longer with the answer that counts, and with n
     const late = yield* Effect.flip(requests.answer(declined.id, always));
     const before = [...said];
     yield* requests.answer(allowed.id, always);
-    expect(late).toMatchObject({ _tag: "Rejected", reason: "Answered" });
+    expect(late).toMatchObject({ _tag: "Rejected", reason: { _tag: "Answered" } });
     expect(before).toEqual([]);
     expect(said).toMatchObject([{ word: "allow", longer: { place: { _tag: "Thread" } } }]);
   }),

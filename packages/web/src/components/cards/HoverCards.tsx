@@ -4,7 +4,7 @@ import { useService } from "@loft/plugin/host/services";
 import { makeHovering } from "@loft/client/finding/hovering";
 import { useCardOfProject, useThreadCard } from "@loft/client/finding/threadCard";
 import { useThread } from "@loft/client/queries/broughtThreads";
-import { useOfProjects } from "@loft/client/queries/lists";
+import { useProjectById } from "@loft/client/queries/lists";
 import type { Project } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
 import { CARDED, cardOf } from "@loft/ui/carded";
@@ -82,7 +82,7 @@ function Coming({ threadId }: { readonly threadId: ThreadId }) {
 
 /** The same for a project, whose card says what its leading thread is at. */
 function ComingProject({ id }: { readonly id: string }) {
-  const project = useOfProjects((all) => all.find((one) => one.id === id));
+  const project = useProjectById(id);
   return project !== undefined && <Leading project={project} />;
 }
 function Leading({ project }: { readonly project: Project }) {
@@ -211,7 +211,7 @@ type CardProps = NonNullable<ReturnType<(typeof hovering)["store"]["getState"]>[
 function Card({ thing, goesAlong, isUnfolded }: CardProps) {
   const { kind, id } = thing;
   const { thread } = useThread(kind === "thread" ? id : undefined);
-  const project = useOfProjects((all) => (kind === "project" ? all.find((one) => one.id === id) : undefined));
+  const project = useProjectById(kind === "project" ? id : undefined);
   const box = useRef<HTMLDivElement>(null);
   const partOf = (part: keyof typeof PARTS) => box.current?.querySelector<HTMLElement>(`[${PARTS[part]}]`) ?? null;
   const [isUp, setIsUp] = useState(false);

@@ -23,9 +23,28 @@ export const endOf = (state: PullState): "open" | "merged" | "closed" => (state 
 /** For so long after checks were to run again, their host may list neither those that had failed nor the new ones. */
 const UNTIL_LISTED = 30_000;
 
+export const PullEvent = Schema.Literals(["checks", "comments", "reviews", "conflicts", "merged", "closed"]);
+export const IssueEvent = Schema.Literals(["comments", "status", "assignees", "closed"]);
+export const WatchEvents = Schema.NonEmptyArray(Schema.Union([PullEvent, IssueEvent]));
+export type WatchEvents = typeof WatchEvents.Type;
+
+export const PassiveEvent = Schema.Literals([
+  "passing",
+  "failing",
+  "comments",
+  "reviews",
+  "conflicts",
+  "merged",
+  "closed",
+  "status",
+  "assignees",
+]);
+
 /** What was known of something at the last look. */
 export const Seen = Schema.Struct({
   state: PullState,
+  /** When each passive change was last seen, even after a watch ends. */
+  passive: Schema.optionalKey(Schema.Record(PassiveEvent, Schema.optionalKey(Schema.Int))),
   /** The last commit of a pull request, as checks are of one. */
   commit: Schema.NullOr(Schema.String),
   /** What its checks came to, as far as the thread was told. */
@@ -35,6 +54,8 @@ export const Seen = Schema.Struct({
   hasConflicts: Schema.Boolean,
   /** Whether a check runs, so that there will be news soon. */
   isRunning: Schema.optionalKey(Schema.Boolean),
+  /** Checks waiting for a person are unfinished, but need no faster polling. */
+  isWaiting: Schema.optionalKey(Schema.Literal(true)),
   /** The comments there were. */
   comments: Schema.Array(Schema.String),
   /** Of one in a stack: the branch it goes into, and the one that all of it does in the end. */
@@ -110,15 +131,19 @@ const saidIn = (entry: Entry) => {
 };
 
 /** What became of an issue in its project: its status, and whose it is. */
-const movesOf = (before: Seen, seen: Seen): ReadonlyArray<string> => {
+const movesOf = (
+  before: Seen,
+  seen: Seen,
+  active: (kind: "status" | "assignees") => boolean,
+): ReadonlyArray<string> => {
   const isSameStatus = before.status === undefined || seen.status === undefined || before.status === seen.status;
   const isOfTheSame =
     before.assignees === undefined ||
     seen.assignees === undefined ||
     before.assignees.toSorted().join("\n") === seen.assignees.toSorted().join("\n");
   return [
-    ...(isSameStatus ? [] : [`status changed from ${before.status} to ${seen.status}`]),
-    ...(isOfTheSame
+    ...(isSameStatus || !active("status") ? [] : [`status changed from ${before.status} to ${seen.status}`]),
+    ...(isOfTheSame || !active("assignees")
       ? []
       : [seen.assignees.length === 0 ? "assigned to nobody now" : `assigned to ${seen.assignees.join(", ")}`]),
   ];
@@ -132,6 +157,7 @@ export function look(
   before: Seen | undefined,
   looked: Looked,
   at: number,
+  on: WatchEvents | null = null,
 ): { readonly seen: Seen; readonly glance: Glance; readonly news: News | undefined } {
   const { item } = looked;
   const found = glanceOf(looked);
@@ -171,7 +197,10 @@ export function look(
     ...(hadPassed ? { hadPassed } : {}),
     comments: idsOf(item.entries),
     ...(looked.kind === "pull"
-      ? { isRunning: isUnlisted || looked.item.checks.some((check) => check.state === "pending") }
+      ? {
+          isRunning: isUnlisted || looked.item.checks.some(({ state }) => state === "pending"),
+          ...(looked.item.checks.some(({ state }) => state === "waiting") ? { isWaiting: true as const } : {}),
+        }
       : {
           ...(looked.item.status === undefined ? {} : { status: looked.item.status.name }),
           assignees: looked.item.assignees.map(({ login }) => login),
@@ -185,25 +214,52 @@ export function look(
   if (before === undefined) {
     return { seen, glance, news: undefined };
   }
+
+  const passive = { ...before.passive };
+  const active = (what: typeof PassiveEvent.Type) => {
+    const kind = what === "passing" || what === "failing" ? "checks" : what;
+    if (on === null || on.includes(kind)) {
+      return true;
+    }
+    passive[what] = at;
+    return false;
+  };
+
   const known = new Set(before.comments);
-  const said = item.entries.flatMap(saidIn).filter(({ id }) => !known.has(id));
+  const said = item.entries
+    .flatMap(saidIn)
+    .filter(({ id, comment }) => !known.has(id) && active(comment.review === undefined ? "comments" : "reviews"));
+  const finished =
+    glance.checked === "failing" &&
+    told === "failing" &&
+    (before.isRunning === true || before.isWaiting === true) &&
+    !seen.isRunning &&
+    !seen.isWaiting;
+  const tellChecks =
+    !isOver(item.state) &&
+    (finished || (checked !== told && checked !== null && !(isPassing && told === null && hadPassed))) &&
+    active(isPassing ? "passing" : "failing");
+  const state = endOf(item.state);
+
   const happened = [
-    ...(item.state !== before.state && (isOver(item.state) || isOver(before.state))
+    ...(item.state !== before.state && (state === "open" ? isOver(before.state) : active(state))
       ? [`${isOver(item.state) ? item.state : "reopened"}${seen.stateBy?.who === "person" ? " by the person" : ""}`]
       : []),
-    ...movesOf(before, seen),
-    ...(checked !== told && checked !== null && !isOver(item.state) && !(isPassing && told === null && hadPassed)
-      ? [`checks ${checked}`]
+    ...movesOf(before, seen, active),
+    ...(tellChecks ? [finished ? "checks finished with failures" : `checks ${checked}`] : []),
+    ...(seen.hasConflicts && !before.hasConflicts && active("conflicts")
+      ? ["conflicts with the branch it goes into"]
       : []),
-    ...(seen.hasConflicts && !before.hasConflicts ? ["conflicts with the branch it goes into"] : []),
     ...(said.length > 0 ? [commentsInWords(said.length)] : []),
   ];
+
+  const next = Object.keys(passive).length === 0 ? seen : { ...seen, passive };
   if (happened.length === 0) {
-    return { seen, glance, news: undefined };
+    return { seen: next, glance, news: undefined };
   }
-  const failed = looked.kind === "pull" && checked === "failing" && checked !== told ? looked.item.checks : [];
+  const failed = looked.kind === "pull" && tellChecks && checked === "failing" ? looked.item.checks : [];
   return {
-    seen,
+    seen: next,
     glance,
     news: {
       happened,

@@ -36,8 +36,11 @@ export const browser: Host = {
   hasPasskeys: () => browserSupportsWebAuthn() && !/^[\d.]+$|:/.test(window.location.hostname),
   canSkipHidden: true,
   needsWorker: true,
+  // Browsers handle two-finger trackpad back/forward natively when horizontal overscroll is not blocked.
+  swipesHistory: false,
   notifier: undefined,
   computer: undefined,
+  desktop: undefined,
   textMenus: undefined,
   showUnread: (count) => {
     document.title = count === 0 ? "Loft" : `(${count}) Loft`;
@@ -45,6 +48,7 @@ export const browser: Host = {
   showMode: () => {
     // `wear.ts` tells it the color of the title bar, and tabs go by the browser's own settings.
   },
+  signInHere: undefined,
   askForServer: undefined,
   showLicenses: undefined,
   // It opens a page for each. Only the worker has one that is open go somewhere: where a notification leads that

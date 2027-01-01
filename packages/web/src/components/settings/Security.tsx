@@ -32,8 +32,10 @@ import {
   useRemovePasskey,
   useRemoveToken,
   useSessions,
+  useSetPassword,
   useTokens,
 } from "@loft/client/auth/auth";
+import { useAuthStatus } from "@loft/client/auth/entering";
 import { useNewTlsKey, useServerKey } from "@loft/client/queries/credentials";
 import { hasPasskeys } from "#/connection/passkeys.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
@@ -90,6 +92,8 @@ function Security() {
 function Password() {
   const [open, setOpen] = useState(false);
   const change = useChangePassword();
+  const set = useSetPassword();
+  const isFirst = useAuthStatus().data?.hasNoPassword === true;
   const close = () => {
     setOpen(false);
   };
@@ -98,8 +102,12 @@ function Password() {
       <SettingsSection {...PARTS.password}>
         <SettingsRow
           id={null}
-          title="Change password"
-          description="This signs out all other browsers. API tokens and passkeys stay."
+          title={isFirst ? "Set a password" : "Change password"}
+          description={
+            isFirst
+              ? "The app on this computer signs you in without one. You need it to use Loft in a browser."
+              : "This signs out all other browsers. API tokens and passkeys stay."
+          }
           onOpen={() => {
             setOpen(true);
           }}
@@ -108,22 +116,27 @@ function Password() {
       <DialogPresence>
         {open ? (
           <FormDialog
-            title="Change password"
-            description="All other browsers will be signed out."
+            title={isFirst ? "Set a password" : "Change password"}
+            {...(isFirst ? {} : { description: "All other browsers will be signed out." })}
             onClose={close}
             onSubmit={(form) => {
               const [current, next] = [form.get("current"), form.get("next")];
               if (next !== form.get("again")) {
                 throw new Error("The new passwords don't match");
               }
+              if (isFirst && typeof next === "string") {
+                return set.run({ next });
+              }
               return typeof current === "string" && typeof next === "string"
                 ? change.run({ current, next })
                 : Effect.void;
             }}
           >
-            <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
+            {!isFirst && (
+              <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
+            )}
             <Field
-              label="New password"
+              label={isFirst ? "Password" : "New password"}
               name="next"
               type="password"
               autoComplete="new-password"
@@ -131,7 +144,13 @@ function Password() {
               minLength={PASSWORD_LENGTH}
               placeholder={`At least ${PASSWORD_LENGTH} characters`}
             />
-            <Field label="Repeat new password" name="again" type="password" autoComplete="new-password" required />
+            <Field
+              label={isFirst ? "Repeat password" : "Repeat new password"}
+              name="again"
+              type="password"
+              autoComplete="new-password"
+              required
+            />
           </FormDialog>
         ) : undefined}
       </DialogPresence>

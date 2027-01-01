@@ -7,7 +7,7 @@ import type { CarryRows } from "@loft/ui/treeView";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { useWholeFiles } from "@loft/ui/wholeFiles";
 import type { ReadWhole } from "@loft/ui/wholeFiles";
-import { useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { useChangesLooks, useFolding, useTestFiles } from "../client/changesView.ts";
@@ -18,6 +18,7 @@ import type { Saying } from "./lineComments.tsx";
 export interface ChangesPaneProps {
   /** Whose changes they are, for comments on their lines. */
   readonly of: ChangesOf;
+  readonly wanted?: { readonly path: string; readonly done: () => void } | undefined;
   /** In any order. Nothing until they were read once. */
   readonly files: ReadonlyArray<ChangedFile> | undefined;
   readonly loaded: ReadonlyMap<string, Loaded>;
@@ -62,13 +63,12 @@ export interface ChangesPaneProps {
   readonly onlyNearChanges?: string | undefined;
   /** For changes where the person marks what they have seen. */
   readonly seen?: SeenFiles;
-  /** Said above the changes, such as that there are newer ones. */
-  readonly news?: ReactNode;
 }
 
 /** What a person does with changes of files, for who draws them. */
 export function useChangesPane({
   of,
+  wanted,
   files: given,
   loaded: read,
   isReady = true,
@@ -107,6 +107,25 @@ export function useChangesPane({
     reveal(path);
     viewer.current?.scrollTo({ type: "item", id: path, align: "start" });
   };
+
+  const lead = useEffectEvent(goTo);
+  const unfold = useEffectEvent(reveal);
+  const isFolded = wanted !== undefined && folded.has(wanted.path);
+  useEffect(() => {
+    if (wanted === undefined || all === undefined || !isReady) {
+      return;
+    }
+    const { path, done } = wanted;
+    if (all.some((file) => file.path === path)) {
+      if (isFolded || !files?.some((file) => file.path === path)) {
+        unfold(path);
+        return;
+      }
+      lead(path);
+    }
+    done();
+  }, [wanted, files, all, isFolded, isReady]);
+
   const { commenting, notice } = useCommenting({
     of,
     paths: all?.map(({ path }) => path),

@@ -1,21 +1,22 @@
 import type { SFTPWrapper, Stats } from "ssh2";
 
+import { taggedReason } from "@loft/utils/Reason";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 /** What a host says of a file, by the numbers of the protocol. */
-export interface SftpRefusal {
-  readonly _tag: "SftpRefusal";
-  readonly reason: "Missing" | "Forbidden" | "Other";
-  readonly message: string;
-}
+export class SftpRefusal extends Schema.TaggedError<SftpRefusal>()("SftpRefusal", {
+  reason: Schema.Union([taggedReason("Missing"), taggedReason("Forbidden"), taggedReason("Other")]),
+  message: Schema.String,
+}) {}
 
-const REASONS: Readonly<Record<number, SftpRefusal["reason"]>> = { 2: "Missing", 3: "Forbidden" };
-const refusalOf = (error: Error): SftpRefusal => ({
-  _tag: "SftpRefusal",
-  reason: ("code" in error && typeof error.code === "number" ? REASONS[error.code] : undefined) ?? "Other",
-  message: error.message,
-});
+const REASONS: Readonly<Record<number, SftpRefusal["reason"]>> = { 2: { _tag: "Missing" }, 3: { _tag: "Forbidden" } };
+const refusalOf = (error: Error): SftpRefusal =>
+  new SftpRefusal({
+    reason: ("code" in error && typeof error.code === "number" ? REASONS[error.code] : undefined) ?? { _tag: "Other" },
+    message: error.message,
+  });
 
 type Answer<A> = (error: Error | null | undefined, value: A) => void;
 /** Asks for one thing. The library has no way to take a question back, so nobody waits for it any more then. */
@@ -64,9 +65,8 @@ export const sftpOf = (sftp: SFTPWrapper) => {
           });
         });
         if (count === 0) {
-          return yield* Effect.fail<SftpRefusal>({
-            _tag: "SftpRefusal",
-            reason: "Other",
+          return yield* new SftpRefusal({
+            reason: { _tag: "Other" },
             message: "the file became shorter meanwhile",
           });
         }
@@ -156,15 +156,16 @@ export const sftpOf = (sftp: SFTPWrapper) => {
       }),
     /** Over what is there, at once. Only OpenSSH has it. */
     renameOver: (from: string, to: string) =>
-      Effect.try({
-        try: () =>
-          asked<void>((answer) => {
-            sftp.ext_openssh_rename(from, to, (error) => {
-              answer(error, undefined);
-            });
-          }),
-        catch: (cause) => refusalOf(cause instanceof Error ? cause : new Error("it cannot")),
-      }).pipe(Effect.flatten),
+      asked<void>((answer) => {
+        // ssh2 throws synchronously if the host lacks posix-rename.
+        try {
+          sftp.ext_openssh_rename(from, to, (error) => {
+            answer(error, undefined);
+          });
+        } catch (cause) {
+          answer(cause instanceof Error ? cause : new Error("Cannot replace the file"), undefined);
+        }
+      }),
     setMode: (path: string, mode: number) =>
       asked<void>((answer) => {
         sftp.chmod(path, mode, (error) => {

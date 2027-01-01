@@ -68,7 +68,7 @@ const attached = Effect.fnUntraced(function* (
     exited: endingOf<TerminalEnd, TerminalGone | Environment.EnvironmentUnavailable>(terminal.exited, [ended], {
       whole: (exitCode) => ({ exitCode, output: isCut ? "cut" : "whole" }),
       otherwise: (end) =>
-        "code" in end
+        end._tag === "Exited"
           ? Effect.succeed({ exitCode: end.code, output: isMarked || isCut ? "cut" : "unknown" })
           : Effect.fail(isGone(end.cause) ? new TerminalGone() : unconnected(environment)(end.cause)),
     }),
@@ -95,7 +95,7 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
         // Nobody turns the pages of an agent's command.
         env: {
           TERM: "xterm-256color",
-          ...(terminal.command === null ? {} : { PAGER: "cat", GIT_PAGER: "cat" }),
+          ...(terminal.command === null ? {} : { COLORTERM: "truecolor", PAGER: "cat", GIT_PAGER: "cat" }),
           ...Record.map(terminal.env, Redacted.value),
           ...run?.env,
         },
@@ -112,7 +112,7 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
     start: Effect.fn("EnvironmentTerminals.start")(function* (environment, terminal) {
       const opened = yield* connections.opened(environment);
       return yield* startOver(opened, environment, terminal).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag("EnvironmentUnavailable", (error) =>
           Effect.flatMap(connections.renewed(environment, opened), (again) =>
             again === undefined ? Effect.fail(error) : startOver(again, environment, terminal),
           ),

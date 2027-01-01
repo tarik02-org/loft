@@ -71,6 +71,7 @@ export const CONTRACT = {
     "Skill",
     "Speaker",
     "Storage",
+    "Room",
     "Template",
     "Terminal",
     "Thread",
@@ -92,11 +93,12 @@ export const CONTRACT = {
   /** What runs agents, and what a tool is. */
   engine: ["Engine", "Tool"],
   /** For a plugin that is a server of tools, or talks to one. */
-  mcp: ["connect", "McpContent"],
+  mcp: ["connect", "McpContent", "modelSchema", "toolSlug"],
   /** What is drawn as the app draws it. */
   ui: [
     "anchor",
     "AnchoredScroll",
+    "ansi",
     "appearance",
     "badge",
     "button",
@@ -115,6 +117,7 @@ export const CONTRACT = {
     "disclosure",
     "download",
     "dragging",
+    "EditDiff",
     "fields",
     "firstFocus",
     "firstRows",
@@ -178,6 +181,8 @@ export const CONTRACT = {
   utils: [
     "adapters/NodePortSocket",
     "ByteSource",
+    "ChildProcessUtils",
+    "Compat",
     "Elapsed",
     "ErrorText",
     "Excerpt",

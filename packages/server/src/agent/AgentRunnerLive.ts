@@ -1,4 +1,5 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
+import { ask } from "@loft/database/Store";
 import { outermost } from "@loft/domain/CallId";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type * as Thread from "@loft/domain/Thread";
@@ -14,6 +15,7 @@ import { Requests } from "../access/Requests.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Machines } from "../machines/Machines.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -28,6 +30,7 @@ import { makeEndings, untilOver } from "./endings.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftWork } from "./leftWork.ts";
+import { onSettle } from "./onSettle.ts";
 import { makeStartQueue } from "./startQueue.ts";
 import { Subagents } from "./Subagents.ts";
 import { makeThreadOrders } from "./threadOrders.ts";
@@ -39,10 +42,11 @@ const LOOK_FOR_WAITING = Duration.minutes(5);
 /** What another server asks is said at once, but a word is lost while the connection for these is made anew. */
 const LOOK_FOR_ORDERS = Duration.seconds(5);
 
-const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: "InUse", detail }));
+const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: { _tag: "InUse" }, detail }));
 
 export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const requests = yield* Requests;
   const history = yield* History;
   const changes = yield* Changes;
@@ -131,6 +135,10 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         return Effect.asVoid(leftCalls.endOne(id, order.callId, { _tag: order.isAwaited ? "Now" : "Later" }));
     }
   };
+  yield* onSettle((id, callId) => {
+    const order = { _tag: "EndCall", callId, isAwaited: false } as const;
+    return orders.ask(id, order, obey(order, id));
+  });
   yield* Effect.forkScoped(left.watch);
   /** One that takes long holds up no other. */
   const obeyAll = (id: Thread.ThreadId) =>
@@ -141,6 +149,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
       ),
     );
   yield* Effect.flatMap(orders.asked, Effect.forEach(obeyAll, { discard: true })).pipe(
+    // BOUNDARY: One failed poll must not stop the background worker from taking later orders.
     Effect.ignoreCause({ log: "Debug" }),
     Effect.repeat(Schedule.spaced(LOOK_FOR_ORDERS)),
     Effect.forkScoped,
@@ -185,8 +194,11 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   /** Has another server close what it has open of a thread that rests. */
   const closeElsewhere = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     // With calls that go on it would be summed up there instead, and those keep it there anyway.
-    if ((yield* sessions.isElsewhere(id)) && (yield* threads.get(id)).leftCalls === undefined) {
-      yield* orders.ask(id, { _tag: "Compact" }, Effect.void);
+    if (yield* sessions.isElsewhere(id)) {
+      const thread = yield* threads.get(id);
+      if (thread.state !== "running" && thread.leftCalls === undefined) {
+        yield* orders.ask(id, { _tag: "Compact" }, Effect.void);
+      }
     }
   });
 
@@ -201,6 +213,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         Effect.flatten(
           sessions.whileClosed(ids, Effect.exit(change)).pipe(
             Effect.catchTags({
+              CannotPause: inUse("Couldn't pause the agent. Try again."),
               CannotClose: inUse(
                 "A call of the agent still runs and can't be interrupted. Wait until it's done, or end it.",
               ),
@@ -213,13 +226,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
     giveUp: (id) => orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
     endStrays: (id) => orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),
     endCall: Effect.fn("AgentRunner.endCall")(function* (id, callId) {
-      const { state, parent, startedBy } = yield* threads.get(id);
+      const { state, parent, startedBy } = yield* threads.meta(id);
       // One that rests is not woken for it, unless somebody waits for what it has to say in the end.
       const isAwaited =
         state === "running" ||
         parent !== null ||
         startedBy?.isAwaited === true ||
-        (yield* threads.questions(id)).length > 0;
+        (yield* ask(inbox.questions(id))).length > 0;
       yield* orders.ask(
         id,
         { _tag: "EndCall", callId, isAwaited },
@@ -231,13 +244,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
       );
     }),
     goOn: Effect.fn("AgentRunner.goOn")(function* (id, newId) {
-      if ((yield* threads.get(id)).state !== "running") {
+      if ((yield* threads.meta(id)).state !== "running") {
         yield* threads.goOn(id, newId);
       }
       yield* runs.wake(id);
     }, Effect.uninterruptible),
     compact: Effect.fn("AgentRunner.compactAnywhere")(function* (id, keep) {
-      yield* threads.get(id);
+      yield* threads.meta(id);
       yield* orders.ask(id, { _tag: "Compact", ...(keep === undefined ? {} : { keep }) }, Effect.void);
       // The one that has it still is at work there, and puts it in place after its next step.
       return (yield* sessions.isElsewhere(id)) || (yield* compact(id, keep));

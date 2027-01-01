@@ -1,5 +1,5 @@
 import { EngineId } from "@loft/domain/Engine";
-import { Effort } from "@loft/domain/Model";
+import { Effort, Speed } from "@loft/domain/Model";
 import type { Model, ModelId } from "@loft/domain/Model";
 import { Chosen } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
@@ -14,6 +14,7 @@ export const ModelChoice = Schema.Struct({
   model: Chosen,
   /** What settings say without one, or as is usual for the model. */
   effort: Schema.NullOr(Effort),
+  speed: Schema.optionalKey(Speed),
   /** How much of the window is used, in tokens; what settings say without it. */
   context: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
   /** For how long the provider keeps the conversation, in minutes; what settings say without it. */
@@ -23,8 +24,20 @@ export const ModelChoice = Schema.Struct({
 });
 export type ModelChoice = typeof ModelChoice.Type;
 
-export const modelFor = (models: ReadonlyArray<Model>, id: ModelId | undefined, engine: EngineId | undefined) =>
-  models.find((one) => one.id === id && one.engine === engine) ?? models.find((one) => one.id === id);
+const catalogs = new WeakMap<ReadonlyArray<Model>, ReadonlyMap<ModelId, ReadonlyArray<Model>>>();
+
+export function modelFor(models: ReadonlyArray<Model>, id: ModelId | undefined, engine: EngineId | undefined) {
+  if (id === undefined) {
+    return undefined;
+  }
+  let catalog = catalogs.get(models);
+  if (catalog === undefined) {
+    catalog = Map.groupBy(models, (one) => one.id);
+    catalogs.set(models, catalog);
+  }
+  const routes = catalog.get(id);
+  return routes?.find((one) => one.engine === engine) ?? routes?.[0];
+}
 
 /** What can be chosen somewhere. */
 export interface Offered {
@@ -39,7 +52,7 @@ export function offeredBy({ models, profiles }: Offered, settings: Settings.Reso
   const allowed = allowedIn(settings, models);
   return {
     models: allowed,
-    profiles: profilesWith(allowed, profiles),
+    profiles: profilesWith(settings, allowed, profiles),
     settings,
   };
 }
@@ -54,12 +67,20 @@ export const choiceOf = ({
   model,
   engine,
   effort,
+  speed,
   context,
   cache,
   profile,
-}: Pick<Thread.Thread, "model" | "engine" | "effort" | "context" | "cache" | "profile">): ModelChoice =>
+}: Pick<Thread.Thread, "model" | "engine" | "effort" | "speed" | "context" | "cache" | "profile">): ModelChoice =>
   profile === undefined || profile.id === null
-    ? { model, effort, context: context ?? null, cache: cache ?? null, ...(engine === null ? {} : { engine }) }
+    ? {
+        model,
+        effort,
+        ...(speed === undefined ? {} : { speed }),
+        context: context ?? null,
+        cache: cache ?? null,
+        ...(engine === null ? {} : { engine }),
+      }
     : { model: { profile: profile.id }, effort: null };
 
 /** Where no place says anything. */
