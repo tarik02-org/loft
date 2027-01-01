@@ -43,6 +43,7 @@ it.effect("reads the releases of a GitLab, with the checksums that its packages 
     const release = (tag: string, more = {}) => ({
       tag_name: tag,
       description: "Faster",
+      released_at: "2026-12-01T12:00:00Z",
       _links: { self: `${GITLAB}/boats/rower/-/releases/${tag}` },
       assets: {
         links: [
@@ -64,7 +65,9 @@ it.effect("reads the releases of a GitLab, with the checksums that its packages 
         { file_name: "rower.tar.gz", file_sha256: "c0ffee" },
       ],
     });
-    expect((yield* all(place, REF)).map(({ tag, body }) => [tag, body])).toEqual([["v1.0.0", "Faster"]]);
+    expect(yield* all(place, REF)).toMatchObject([
+      { tag: "v1.0.0", body: "Faster", release: { publishedAt: "2026-12-01T12:00:00Z" } },
+    ]);
     const { files } = yield* at(place, REF, "v1.0.0");
     expect(yield* Effect.forEach(files, ({ sha256 }) => sha256)).toEqual(["c0ffee", undefined]);
     expect(asked.every((one) => one.endsWith(" Bearer a-token"))).toBe(true);

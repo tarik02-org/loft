@@ -106,7 +106,7 @@ export const PluginStoreTest = Layer.sync(PluginStore, () => {
         const before = found.get(one.hash);
         found.delete(one.hash);
         found.set(one.hash, {
-          one: { ...one, manifest: before?.one.manifest ?? one.manifest },
+          one,
           file: before?.file ?? file,
           foundAt,
         });

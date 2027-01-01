@@ -1,0 +1,29 @@
+import * as Schema from "effect/Schema";
+import { expect, it } from "vite-plus/test";
+
+import { autoUpdateAt, UpdateSettings } from "./Update.ts";
+
+const valid = Schema.is(UpdateSettings);
+const release = { publishedAt: "2026-03-07T18:00:00Z" };
+const id = "plugins/tides";
+
+it("counts whole days from publication, not discovery, and never lifts a manual pin", () => {
+  const settings = {
+    minimumReleaseAgeDays: 5,
+    exceptions: { [id]: 1, "skills/tides": "manual", "loft/loft": "immediate" },
+  } as const;
+  expect(autoUpdateAt(undefined, id, release)).toBe(Date.parse("2026-03-10T18:00:00Z"));
+  expect(autoUpdateAt(settings, "plugins/other", release)).toBe(Date.parse("2026-03-12T18:00:00Z"));
+  expect(autoUpdateAt(settings, id, release)).toBe(Date.parse("2026-03-08T18:00:00Z"));
+  expect(autoUpdateAt(settings, "loft/loft", release)).toBe(0);
+  expect(autoUpdateAt(settings, "skills/tides", { security: true })).toBeNull();
+  expect(autoUpdateAt(settings, id, { ...release, security: true })).toBe(0);
+  expect(autoUpdateAt({ minimumReleaseAgeDays: 0 }, id, release)).toBe(0);
+  expect(autoUpdateAt(undefined, id, undefined)).toBe(0);
+  expect(autoUpdateAt(undefined, id, { publishedAt: "unknown" })).toBe(0);
+});
+
+it("rejects negative or fractional days", () => {
+  expect(valid({ minimumReleaseAgeDays: -1 })).toBe(false);
+  expect(valid({ exceptions: { [id]: 1.5 } })).toBe(false);
+});

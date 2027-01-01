@@ -12,7 +12,7 @@ import { credentialNameOf } from "@loft/domain/Credential";
 import { withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
-import { LOFT_ITSELF } from "@loft/domain/Updatable";
+import { LOFT_ITSELF, SKILLS, HARNESSES } from "@loft/domain/Updatable";
 import type { UpdatableKind } from "@loft/domain/Updatable";
 import { describeSource, usualSource } from "@loft/domain/Update";
 import type { RestartMode, UpdateSettings, UpdateSource } from "@loft/domain/Update";
@@ -34,6 +34,7 @@ import { useState } from "react";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { noteStarted } from "#/connection/mayReload.ts";
 import { ProofForm } from "#/components/settings/ProofForm.tsx";
+import { ReleaseAge } from "#/components/settings/ReleaseAge.tsx";
 import { UpdatableList } from "#/components/settings/UpdatableList.tsx";
 
 const PARTS = settingsParts({
@@ -41,6 +42,10 @@ const PARTS = settingsParts({
   loft: { title: "Loft" },
   restart: { title: "Server", words: "restart server soft hard" },
   build: { title: "Agent's build", words: "own custom build go back published version thread" },
+  age: {
+    title: "Wait before automatic updates",
+    words: "minimum release age delay days exceptions pin manual immediate soak",
+  },
   mode: { title: "When there is a newer version", words: "automatic self update tell off" },
   from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
   developer: { title: "Developer mode", words: "unsigned signed agents build run_build add_plugin plugins own" },
@@ -78,6 +83,12 @@ function Updates() {
       <Problem error={problem} />
       <UpdatableList part={PARTS.updates} things={all.data.things} />
       {kinds.length > 0 && <Modes kinds={kinds} isPaused={build?.isApp === false} />}
+      <ReleaseAge
+        part={PARTS.age}
+        updates={updates}
+        things={all.data.things}
+        onSave={(said) => changed(saying(said))}
+      />
       <SettingsSection
         {...PARTS.loft}
         {...(canUpdate || restartableServer !== undefined || build !== null
@@ -203,7 +214,11 @@ function Modes({ kinds, isPaused }: ModesProps) {
             description={
               id === LOFT_ITSELF && isPaused && mode === "itself"
                 ? "Paused while an agent's build is running"
-                : undefined
+                : id === SKILLS
+                  ? "Automatic updates can change instructions without your review."
+                  : id === HARNESSES
+                    ? "New versions may not be tested with Loft."
+                    : undefined
             }
             control={
               <Select<UpdatableKind["mode"]>
@@ -394,6 +409,6 @@ export const updatesPage: OwnPage = {
   title: "Updates",
   icon: DownloadIcon,
   words: "loft upgrade new version release",
-  parts: [PARTS.updates, PARTS.mode, PARTS.loft, PARTS.build, PARTS.from, PARTS.restart, PARTS.developer],
+  parts: [PARTS.updates, PARTS.mode, PARTS.age, PARTS.loft, PARTS.build, PARTS.from, PARTS.restart, PARTS.developer],
   body: Updates,
 };

@@ -1,4 +1,5 @@
 import { notesOf, type ReleaseNotes } from "@loft/domain/Updatable";
+import { GitHubRelease, releaseInfo, type ReleaseInfo } from "@loft/domain/Update";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -8,7 +9,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type { HarnessBuild } from "./HarnessHome.ts";
 import { SetupFailed } from "./Setup.ts";
 
-export type MakerVersion = string | { readonly tag: string; readonly notes: ReleaseNotes | undefined };
+export type MakerVersion =
+  | string
+  | { readonly tag: string; readonly notes?: ReleaseNotes | undefined; readonly release?: ReleaseInfo | undefined };
 
 /** Where a program's maker has other versions than the one that a plugin was made with. */
 export interface HarnessMaker {
@@ -44,6 +47,8 @@ export const askMaker = Effect.fn("askMaker")(function* <A>(
 
 const Release = Schema.Struct({
   tag_name: Schema.String,
+  published_at: Schema.optionalKey(GitHubRelease.fields.published_at),
+  security: GitHubRelease.fields.security,
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
   html_url: Schema.optionalKey(Schema.String),
   assets: Schema.Array(
@@ -74,7 +79,11 @@ export const onGitHub = ({
       const newest = yield* askMaker(`${releases}/latest`, "GitHub", Release);
       return newest === undefined
         ? yield* none
-        : { tag: newest.tag_name.replace(/^v/, ""), notes: notesOf(newest.body, newest.html_url) };
+        : {
+            tag: newest.tag_name.replace(/^v/, ""),
+            notes: notesOf(newest.body, newest.html_url),
+            release: releaseInfo(newest.published_at, newest.security),
+          };
     }),
     buildFor: Effect.fnUntraced(function* (version, platform) {
       const release = yield* askMaker(`${releases}/tags/v${version}`, "GitHub", Release);

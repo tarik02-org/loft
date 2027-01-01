@@ -139,7 +139,14 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   yield* settle();
   yield* SubscriptionRef.changes(seen).pipe(
     Stream.map((all) =>
-      all.map(({ id, said: { version, newer, failed } }) => [id, version, newer?.build, failed?.build]),
+      all.map(({ id, said: { version, newer, failed, updatesItself } }) => [
+        id,
+        version,
+        newer?.build,
+        newer?.release,
+        failed?.build,
+        updatesItself,
+      ]),
     ),
     Stream.changesWith(Equal.equals),
     Stream.drop(1),

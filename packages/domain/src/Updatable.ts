@@ -43,6 +43,7 @@ export const updatableId = (kind: string, id: string): UpdatableId => UpdatableI
 export const LOFT_ITSELF = "loft";
 export const LINKS = "link";
 export const PLUGINS = "plugins";
+export const SKILLS = "skills";
 export const HARNESSES = "harnesses";
 export const TEMPLATES = "templates";
 
@@ -67,6 +68,8 @@ export const Updatable = Schema.Struct({
   version: Schema.String,
   /** `null` if it is up to date, as far as Loft knows. */
   newer: Schema.NullOr(Schema.String),
+  waitMillis: Schema.optionalKey(Schema.Finite),
+  isPinned: Schema.optionalKey(Schema.Literal(true)),
   notes: Schema.optionalKey(ReleaseNotes),
   /** Set if nobody has tried the newer one with this Loft. */
   isUntested: Schema.optionalKey(Schema.Literal(true)),
@@ -97,5 +100,10 @@ export const Updatables = Schema.Struct({
 export type Updatables = typeof Updatables.Type;
 
 /** Whether it goes with all others: what a person has to look at first does not. */
-export const goesWithAll = ({ newer, way, isUntested, doing }: Updatable): boolean =>
-  newer !== null && way._tag === "Press" && isUntested !== true && doing === null;
+export const goesWithAll = ({ kind, newer, way, isUntested, doing, isPinned }: Updatable): boolean =>
+  kind !== SKILLS &&
+  isPinned !== true &&
+  newer !== null &&
+  way._tag === "Press" &&
+  isUntested !== true &&
+  doing === null;
