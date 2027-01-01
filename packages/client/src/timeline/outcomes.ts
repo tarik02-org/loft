@@ -5,7 +5,7 @@ import { factsOf } from "@loft/domain/ToolFacts";
 
 import type { ToolResult } from "#/timeline/row.ts";
 import type { OutcomeHead } from "#/timeline/surroundings.ts";
-import { callLabel } from "#/timeline/toolLabels.ts";
+import { callLabel, rowCallLabel } from "#/timeline/toolLabels.ts";
 
 /** What a call came to that was left, as its result. */
 export const resultOfLeft = ({
@@ -38,6 +38,14 @@ export function outcomeOf(outcomes: ReadonlyArray<OutcomeHead>, callId: CallId) 
     ? undefined
     : { item, content: resultOfLeft(item.content) };
 }
+const COMMAND_STATE: Record<Thread.OutcomeItem["state"], string> = {
+  done: "Done",
+  failed: "Failed",
+  stopped: "Stopped",
+  elsewhere: "In the first thread",
+  silent: "Silent for long",
+};
+
 /** Why the agent goes on: something has ended that it had started. */
 export function outcomeLabel(
   { callId, name, state, text, byPerson, byAccess }: Thread.OutcomeItem,
@@ -49,10 +57,14 @@ export function outcomeLabel(
   if (byPerson !== undefined) {
     return "You answered";
   }
+  const source = call ?? { callId, name, arguments: {} };
+  if (name === "bash" || name === "codemode") {
+    return `${COMMAND_STATE[state]} · ${rowCallLabel({ call: source, status: "done" })}`;
+  }
   // A call about another thread answers with a link to it, which has its title.
   const linked = mentionsIn(text).find(({ plugin, kind }) => plugin === undefined && kind === "thread");
   const label = callLabel({
-    call: call ?? { callId, name, arguments: {} },
+    call: source,
     status: state === "elsewhere" || state === "silent" ? "running" : state,
     thread: linked && withoutSign(linked.label),
   });

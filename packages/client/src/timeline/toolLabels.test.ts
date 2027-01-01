@@ -206,3 +206,11 @@ it("names what a tool does that it does not know, or that is only in threads fro
   expect(workLabel(call("later_tool", { a: 1 }))).toBe("later_tool");
   expect(workLabel(call("tell_subagent", { message: "Go on" }))).toBe("Told a subagent: Go on");
 });
+
+it("keeps the purpose or program instead of a script in the command row", () => {
+  const command = `python - <<'PY'\n${"print(1)\n".repeat(300)}PY\npnpm test`;
+  expect(workLabel(call("bash", { command }))).toBe("python …");
+  expect(workLabel(call("bash", { command, description: "Check samples" }))).toBe("Check samples");
+  expect(workLabel(call("bash", { command: `node -e '${"run();".repeat(40)}'` }))).toBe("node …");
+  expect(workLabel(call("bash", { command: "if true; then\nls\nfi" }))).toBe("Shell script");
+});

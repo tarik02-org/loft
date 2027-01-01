@@ -1,5 +1,13 @@
 import type * as Effect from "effect/Effect";
-import type { ShellBridge, ShellChosen, ShellComputer, ShellMenu, ShellNotification } from "@loft/domain/Shell";
+import type {
+  ShellBridge,
+  ShellChosen,
+  ShellComputer,
+  ShellDesktop,
+  ShellLocalAction,
+  ShellMenu,
+  ShellNotification,
+} from "@loft/domain/Shell";
 import type { Chosen } from "@loft/domain/Theme";
 import type { HotkeyChord, HotkeyPlatform } from "@tanstack/react-hotkeys";
 
@@ -36,6 +44,14 @@ export interface TextMenus {
   readonly choose: (chosen: ShellChosen) => void;
 }
 
+/** Saved servers and the local Loft server on this computer, when running in the desktop shell. */
+export interface HostDesktop {
+  readonly heed: (heed: (now: ShellDesktop) => void) => () => void;
+  readonly switchServer: (server: string) => void;
+  readonly localAction: (action: ShellLocalAction) => void;
+  readonly setAskOnLaunch: (ask: boolean) => void;
+}
+
 /**
  * What the app asks of the place that it runs in, where a browser and the desktop shell differ. All that both do alike,
  * such as the clipboard, downloads and links that open a page of their own, the app does as on any page.
@@ -55,6 +71,8 @@ export interface Host {
   readonly notifier: Notifier | undefined;
   /** Only the shell has one. */
   readonly computer: HostComputer | undefined;
+  /** Saved servers and local server controls; only the desktop shell has them. */
+  readonly desktop: HostDesktop | undefined;
   /**
    * Only the shell has them. The menu of a browser corrects words, fills in passwords and pastes without asking, which a
    * page cannot, so there it stays.

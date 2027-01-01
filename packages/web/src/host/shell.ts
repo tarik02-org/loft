@@ -45,6 +45,18 @@ export const makeShell = (bridge: ShellBridge): Host => ({
       bridge.tell({ _tag: "ThisComputer", word });
     },
   },
+  desktop: {
+    heed: bridge.heedDesktop,
+    switchServer: (server) => {
+      bridge.tell({ _tag: "SwitchServer", server });
+    },
+    localAction: (action) => {
+      bridge.tell({ _tag: "LocalAction", action });
+    },
+    setAskOnLaunch: (ask) => {
+      bridge.tell({ _tag: "SetAskOnLaunch", ask });
+    },
+  },
   textMenus: {
     heed: bridge.heedMenus,
     choose: (chosen) => {

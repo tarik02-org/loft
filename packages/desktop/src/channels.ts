@@ -19,6 +19,10 @@ export const COMPUTER = "loft/computer";
 export const HEEDS_MENUS = "loft/heeds-menus";
 export const MENU = "loft/menu";
 
+/** Whether an app wants to hear of the desktop shell's saved servers and local server status. */
+export const HEEDS_DESKTOP = "loft/heeds-desktop";
+export const DESKTOP = "loft/desktop";
+
 /** What the shell is at as it installs Loft on this computer. */
 export const LOCAL_STEP = "loft/local-step";
 

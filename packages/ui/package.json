@@ -43,6 +43,7 @@
     "./Tip": "./src/base/Tip.tsx",
     "./carded": "./src/base/carded.ts",
     "./Boundary": "./src/trouble/Boundary.tsx",
+    "./LoftMark": "./src/trouble/LoftMark.tsx",
     "./Trouble": "./src/trouble/Trouble.tsx",
     "./missingPart": "./src/trouble/missingPart.ts",
     "./troubleDetails": "./src/trouble/troubleDetails.ts",

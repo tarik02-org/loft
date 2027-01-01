@@ -24,14 +24,26 @@ import type { LocalServerAnswer } from "@loft/domain/LocalServer";
 const PLACE = { x: 10, y: 20, width: 900, height: 700, isMaximized: false };
 
 /** Electron without a screen: it notes what it is told, and tells what a test has happen. */
-export const makeElectron = ({ folder, args = [] }: { readonly folder: string; readonly args?: Array<string> }) => {
+export const makeElectron = ({
+  folder,
+  args = [],
+  windowsLayer,
+}: {
+  readonly folder: string;
+  readonly args?: Array<string>;
+  readonly windowsLayer?: Layer.Layer<ElectronWindow>;
+}) => {
   const noted: Array<string> = [];
   const note = (what: string) => Effect.sync(() => void noted.push(what));
   const windows: Array<{
+    readonly osWindow: number;
     readonly options: WindowOptions;
     readonly window: OpenWindow;
     readonly loaded: Array<string>;
   }> = [];
+  let osWindowsOpened = 0;
+  let confirmAnswer = true;
+  let mayLeaveAnswer = true;
   const listeners = new Map<string, (said: string, sender: Sender) => Effect.Effect<string>>();
   /** The windows that the person has closed while their pages go on, by their contents. */
   const putAway = new Set<number>();
@@ -80,6 +92,12 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const open = (options: WindowOptions) =>
     Effect.gen(function* () {
       const loaded: Array<string> = [];
+      const reusedIndex =
+        options.reuse === undefined
+          ? -1
+          : windows.findIndex((one) => one.window === options.reuse && one.options.isFrameless === options.isFrameless);
+      const reused = reusedIndex === -1 ? undefined : windows[reusedIndex];
+      const osWindow = reused === undefined ? (osWindowsOpened += 1) : reused.osWindow;
       const close = Effect.suspend((): Effect.Effect<void> => {
         const index = windows.findIndex((one) => one.window === window);
         if (index === -1) {
@@ -108,15 +126,26 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
           loaded.push(explainedBy(at) ?? at);
         }),
         tell: ({ name, encode }, message) => note(`${name} ${JSON.stringify(encode(message))}`),
-        maximize: Effect.void,
+        maximize: note("maximize"),
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
         bringUp: note("up"),
         chooseFolder: Effect.succeed("/home/kim/work"),
+        confirm: (question) =>
+          Effect.andThen(
+            note(`confirm ${question.message}`),
+            Effect.sync(() => confirmAnswer),
+          ),
+        askLeave: Effect.sync(() => mayLeaveAnswer),
         answerMenu: (chosen) => note(`chose ${JSON.stringify(chosen)}`),
         close,
       };
-      windows.push({ options, window, loaded });
-      return yield* Effect.succeed(window);
+      if (reused !== undefined) {
+        windows.splice(reusedIndex, 1, { osWindow, options, window, loaded });
+        yield* reused.options.hear(WindowEvent.Closed(), reused.window);
+      } else {
+        windows.push({ osWindow, options, window, loaded });
+      }
+      return window;
     });
   let made = 0;
 
@@ -181,6 +210,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
   const local = {
     asked: Array<string>(),
     answers: new Map<string, () => ReadonlyArray<LocalServerAnswer>>(),
+    /** What it does before answering `install`. */
+    beforeInstall: Effect.void,
   };
   const serverProgram = ServerProgram.of({
     isThere: Effect.sync(() => local.answers.size > 0),
@@ -188,7 +219,8 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
       Stream.suspend(() => {
         const [word = ""] = words;
         local.asked.push(word);
-        return Stream.fromIterable(local.answers.get(word)?.() ?? []);
+        const gate = word === "install" ? local.beforeInstall : Effect.void;
+        return Stream.unwrap(Effect.map(gate, () => Stream.fromIterable(local.answers.get(word)?.() ?? [])));
       }),
   });
 
@@ -208,10 +240,11 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
             openFile: (path) => note(`file ${path}`),
           }),
         ),
-        Layer.succeed(
-          ElectronWindow,
-          ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
-        ),
+        windowsLayer ??
+          Layer.succeed(
+            ElectronWindow,
+            ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
+          ),
         Layer.succeed(
           ElectronSession,
           ElectronSession.of({
@@ -251,6 +284,13 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
     local,
     noted,
     windows,
+    osWindowsOpened: () => osWindowsOpened,
+    setConfirm: (answer: boolean) => {
+      confirmAnswer = answer;
+    },
+    setMayLeave: (answer: boolean) => {
+      mayLeaveAnswer = answer;
+    },
     notifications,
     putAway,
     /** What pressing the sign without a window does, while it is there. */

@@ -130,7 +130,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     ) {
       yield* Effect.sleep("1 second");
       if (stops() !== before) {
-        return "idle" as const;
+        return "stopped" as const;
       }
       if ((yield* health.blocked(model))?.state !== "half_open") {
         reservation = yield* health.reserve(model, id);
@@ -148,7 +148,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* reservation.healthy;
         }
         if (state !== "failed" || stops() !== before) {
-          return "idle" as const;
+          return state === "done" && stops() === before ? ("done" as const) : ("stopped" as const);
         }
       } else if (working.has(id)) {
         return "gone" as const;
@@ -174,7 +174,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       retried = true;
       yield* Effect.sleep("1 second");
       if (stops() !== before) {
-        return "idle" as const;
+        return "stopped" as const;
       }
     }
   }, Effect.scoped);

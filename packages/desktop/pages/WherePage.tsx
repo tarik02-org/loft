@@ -1,28 +1,8 @@
 import { Button } from "@loft/ui/button";
 import { Note } from "@loft/ui/notes";
-import { LaptopIcon, ServerIcon } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRightIcon, LaptopIcon, ServerIcon, ShieldAlertIcon } from "lucide-react";
 
-interface ChoiceProps {
-  readonly icon: LucideIcon;
-  readonly title: string;
-  readonly says: string;
-  readonly children: ReactNode;
-}
-
-const Choice = ({ icon: Icon, title, says, children }: ChoiceProps) => (
-  <section className="grid gap-3 rounded-xl border bg-card p-4">
-    <div className="flex gap-3">
-      <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-      <div className="grid gap-1">
-        <h2 className="text-sm font-medium">{title}</h2>
-        <p className="text-sm text-muted-foreground">{says}</p>
-      </div>
-    </div>
-    {children}
-  </section>
-);
+import { Stage } from "./Stage.tsx";
 
 interface WherePageProps {
   readonly trouble: string | undefined;
@@ -30,37 +10,46 @@ interface WherePageProps {
   readonly onThere: () => void;
 }
 
-/** Asks where Loft is to run. What it means to have agents on one's own computer is said before that is chosen. */
 export function WherePage({ trouble, onHere, onThere }: WherePageProps) {
   return (
-    <main className="mx-auto grid min-h-svh w-full max-w-md content-center gap-4 p-6 pt-12">
-      <h1 className="text-xl font-semibold tracking-tight">Where should Loft run?</h1>
-      <Choice
-        icon={LaptopIcon}
-        title="On this computer"
-        says="Loft starts when you sign in to this computer, and agents continue while this app is closed."
-      >
-        <Note tone="warning">
-          On macOS and Linux, Loft limits what agent commands can change to project folders and temporary files. On
-          Windows or without a working sandbox, normal commands run as you. File tools can still reach your other files,
-          including SSH keys. Your permission level decides when agents ask first.
-        </Note>
-        <Button onClick={onHere}>Use this computer</Button>
-      </Choice>
-      <Choice
-        icon={ServerIcon}
-        title="On a server"
-        says="You already have Loft running somewhere, and know its address."
-      >
-        <Button variant="outline" onClick={onThere}>
-          Connect to a server
+    <Stage title="Where should Loft run?">
+      <section className="grid gap-3">
+        <div className="flex items-center gap-2.5 font-medium">
+          <LaptopIcon aria-hidden className="size-5 text-primary" />
+          <h2>On this computer</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Loft starts when you sign in to this computer. Agents keep working when you close the app.
+        </p>
+        <div className="flex items-start gap-2.5 rounded-lg bg-warning/8 p-3 text-xs leading-relaxed">
+          <ShieldAlertIcon aria-hidden className="mt-0.5 size-4.5 shrink-0 text-warning-foreground" />
+          <p>
+            On macOS and Linux, Loft limits what agent commands can change to project folders and temporary files. On
+            Windows or without a working sandbox, normal commands run as you. File tools can still reach your other
+            files, including SSH keys. Your permission level decides when agents ask first.
+          </p>
+        </div>
+        <Button className="mt-1 justify-self-start" onClick={onHere}>
+          Use this computer <ArrowRightIcon />
         </Button>
-      </Choice>
+      </section>
+
+      <section className="grid gap-3 border-t border-border/60 pt-6">
+        <div className="flex items-center gap-2.5 font-medium">
+          <ServerIcon aria-hidden className="size-5 text-primary" />
+          <h2>On a server</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">Connect to an existing Loft server using its address.</p>
+        <Button className="mt-1 justify-self-start" variant="outline" onClick={onThere}>
+          Connect to a server <ArrowRightIcon />
+        </Button>
+      </section>
+
       {trouble !== undefined && (
         <Note tone="bad" role="alert">
           {trouble}
         </Note>
       )}
-    </main>
+    </Stage>
   );
 }

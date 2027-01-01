@@ -40,7 +40,11 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
   // Closed one by one, they tell their places. If the system ends the shell, as when somebody logs out, they do not.
   yield* Effect.addFinalizer(() =>
     Effect.flatMap(apps.all, (open) =>
-      Effect.forEach(open, ({ window }) => Effect.flatMap(window.place, remember), { discard: true }),
+      Effect.forEach(
+        open.filter(({ isOfApp }) => isOfApp),
+        ({ window }) => Effect.flatMap(window.place, remember),
+        { discard: true },
+      ),
     ),
   );
 
@@ -49,7 +53,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     const url = URL.parse(at);
     const next =
       url === null || !isApp(at) ? undefined : { host: new URL(server).host, path: `${url.pathname}${url.search}` };
-    yield* page.open({ failed: { server, problem: yield* servers.problemOf(server, problem) }, next });
+    yield* page.open({ failed: { server, problem: yield* servers.problemOf(server, problem) }, next, reuse: window });
     yield* window.close;
   });
 
@@ -62,16 +66,22 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     }
   });
 
-  const open = Effect.fn("Apps.open")(function* (server: Server, asked: string = server): Effect.fn.Return<void> {
+  const open = Effect.fn("Apps.open")(function* (
+    server: Server,
+    asked: string = server,
+    reuse?: OpenWindow,
+  ): Effect.fn.Return<void> {
     const origin = yield* servers.prepare(server);
     const address = destinationOf(asked, server) === "app" ? `${origin}${asked.slice(server.length)}` : asked;
     const { place, local } = yield* kept.now;
     const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
-    const isFirst = (yield* apps.all).length === 0;
     const isOfApp = isApp(address);
+    const isFirst = isOfApp && !(yield* apps.all).some((app) => app.isOfApp);
     /** Which one it is, once it is there. */
     let contents: number | undefined;
+    let openWindow: OpenWindow | undefined;
     const window = yield* windows.open({
+      reuse,
       partition: partitionOf(server),
       // Another window right over the first would look as if that were gone.
       ...(isFirst ? corner : {}),
@@ -89,7 +99,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       mayGo: (to) => whereTo(to, { server, origin }) === "app",
       beforeLeaving: (at) => questionBefore(at, origin),
       isOnlyHidden: () => contents !== undefined && notices.areWanted() && apps.isOnlyOfApp(contents),
-      otherServer: page.open(),
+      otherServer: Effect.suspend(() => page.open({ reuse: openWindow })),
       drawsMenus: () => contents !== undefined && apps.isDrawing(contents),
       hear: (event, own) =>
         WindowEvent.$match(event, {
@@ -107,11 +117,12 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
           },
           Failed: ({ address: at, said }) => fail(own, server, connectionProblem(said), at),
           Died: () => Effect.void,
-          Closing: ({ place: last }) => remember(last),
+          Closing: ({ place: last }) => (isOfApp ? remember(last) : Effect.void),
           Closed: () => forget(own.contents),
         }),
     });
     contents = window.contents;
+    openWindow = window;
     yield* apps.add({ window, server, origin, isOfApp });
     if (isFirst && place?.isMaximized === true) {
       yield* window.maximize;

@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 
 import { Apps } from "./Apps.ts";
 import {
+  CancelLocal,
   ChooseFolder,
   ChooseWhere,
   Connect,
@@ -14,6 +15,7 @@ import {
   Forget,
   Give,
   HeedsComputer,
+  HeedsDesktop,
   HeedsMenus,
   Look,
   LookAtComputer,
@@ -21,8 +23,10 @@ import {
   LookAtLicenses,
   OpenChromium,
   OpenLocal,
+  PinServers,
   RemoveComputer,
   SaveComputer,
+  SetAskOnLaunch,
   ShowLocalLog,
   TakeBack,
   Tell,
@@ -33,7 +37,7 @@ import { ElectronIpc } from "./electron/ElectronIpc.ts";
 import { ElectronMenu } from "./electron/ElectronMenu.ts";
 import type { Sender } from "./hearing.ts";
 import type { Server } from "./address.ts";
-import { withWhere } from "./Kept.ts";
+import { withAskOnLaunch, withPinnedServers, withWhere } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LicensesPage } from "./LicensesPage.ts";
 import { LINK_SCHEME, linkAmong, readLink } from "./link.ts";
@@ -69,31 +73,75 @@ const answerPage = Effect.fnUntraced(function* () {
       yield* apps.change(server, next?.path);
     }
   });
-  const enterLocal = local
-    .bring((step) =>
-      Effect.flatMap(
-        page.window,
-        Option.match({ onNone: () => Effect.void, onSome: (window) => window.tell(LocalStep, step) }),
-      ),
-    )
-    .pipe(
-      Effect.flatMap(enter),
-      Effect.as(null),
-      Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),
-    );
+  const enterLocal = (sender: Sender) =>
+    Effect.gen(function* () {
+      const token = yield* page.beginLocal(sender.contents);
+      if (token === undefined) {
+        return null;
+      }
+      const tellIfCurrent = (step: Parameters<typeof LocalStep.encode>[0]) =>
+        Effect.flatMap(page.isCurrentLocal(token), (isCurrent) =>
+          isCurrent
+            ? Effect.flatMap(
+                page.window,
+                Option.match({ onNone: () => Effect.void, onSome: (window) => window.tell(LocalStep, step) }),
+              )
+            : Effect.void,
+        );
+      const result = yield* local.bring(tellIfCurrent).pipe(
+        Effect.flatMap((server) =>
+          Effect.gen(function* () {
+            if (!(yield* page.isCurrentLocal(token))) {
+              return null;
+            }
+            yield* tellIfCurrent("ready");
+            yield* enter(server);
+            return null;
+          }),
+        ),
+        Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),
+      );
+      return result;
+    });
 
   yield* ipc.answer(Look, (_input, sender) => shownTo(sender));
   yield* ipc.answer(ChooseWhere, (where, sender) =>
     Effect.andThen(
       shownTo(sender),
+      Effect.andThen(
+        where === null ? page.cancelLocal(sender.contents) : Effect.void,
+        Effect.as(
+          kept.change((now) =>
+            withWhere(now, { _tag: where === null ? "Asking" : where === "here" ? "Here" : "There" }),
+          ),
+          null,
+        ),
+      ),
+    ),
+  );
+  yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal(sender)));
+  yield* ipc.answer(CancelLocal, (_input, sender) =>
+    Effect.andThen(shownTo(sender), Effect.as(page.cancelLocal(sender.contents), null)),
+  );
+  yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
+  yield* ipc.answer(PinServers, (pinned, sender) =>
+    Effect.andThen(
+      shownTo(sender),
       Effect.as(
-        kept.change((now) => withWhere(now, { _tag: where === null ? "Asking" : where === "here" ? "Here" : "There" })),
+        kept.change((now) => withPinnedServers(now, pinned)),
         null,
       ),
     ),
   );
-  yield* ipc.answer(OpenLocal, (_input, sender) => Effect.andThen(shownTo(sender), enterLocal));
-  yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
+  yield* ipc.answer(SetAskOnLaunch, (ask, sender) =>
+    Effect.andThen(
+      shownTo(sender),
+      Effect.as(
+        kept.change((now) => withAskOnLaunch(now, ask)),
+        null,
+      ),
+    ),
+  );
   yield* ipc.answer(
     Forget,
     Effect.fnUntraced(function* (server, sender) {
@@ -111,8 +159,9 @@ const answerPage = Effect.fnUntraced(function* () {
     Effect.fnUntraced(function* ({ server, isOpenWell }, sender) {
       yield* shownTo(sender);
       if (server === (yield* kept.now).local) {
-        return yield* enterLocal;
+        return yield* enterLocal(sender);
       }
+      yield* page.cancelLocal(sender.contents);
       const problem = yield* servers.check(server, isOpenWell);
       yield* problem === null ? enter(server) : Effect.void;
       return problem;
@@ -184,6 +233,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
   yield* ipc.hear(Tell, apps.hear);
   yield* ipc.hear(Follows, apps.hearFollowing);
   yield* ipc.hear(HeedsComputer, apps.hearHeeding);
+  yield* ipc.hear(HeedsDesktop, apps.hearHeedingDesktop);
   yield* ipc.hear(HeedsMenus, apps.hearMenus);
   yield* answerPage();
   yield* answerComputer();
@@ -194,7 +244,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
 
   yield* app.ready;
   yield* page.serve;
-  yield* menu.show({ otherServer: page.open(), licenses: (yield* LicensesPage).open });
+  yield* menu.show({ otherServer: apps.openOtherServer, licenses: (yield* LicensesPage).open });
 
   /** One that leads nowhere still brings the window up. */
   const go = (text: string | undefined) => {

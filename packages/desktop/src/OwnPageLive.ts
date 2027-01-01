@@ -14,10 +14,10 @@ import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
+import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import type { OwnPageOptions } from "./OwnPage.ts";
 import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
-import { ServerProgram } from "./ServerProgram.ts";
 
 interface Page extends Pick<Shown, "failed" | "offered" | "isBringing"> {
   readonly window: OpenWindow;
@@ -34,8 +34,12 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const session = yield* ElectronSession;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
-  const program = yield* ServerProgram;
+  const localServer = yield* LocalServer;
   const page = yield* Ref.make(Option.none<Page>());
+  const localAttempt = yield* Ref.make<{ readonly token: number; readonly contents: number | undefined }>({
+    token: 0,
+    contents: undefined,
+  });
   const files = path.join(import.meta.dirname, "../pages");
 
   /** The file of a page. A path that leads out of the folder has none, nor one that nobody could have written. */
@@ -47,10 +51,10 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
     );
 
   /** Whoever comes by a link has said already which server they want, and without a program there is nothing to choose. */
-  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page) {
+  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page, hasLocal: boolean) {
     const onboarding = (yield* kept.now).onboarding ?? {};
     const step = offered === null ? nextIn(onboarding) : undefined;
-    return step === undefined || !(yield* program.isThere)
+    return step === undefined || !hasLocal
       ? null
       : {
           step,
@@ -76,12 +80,17 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       offered = null,
       isBringing = false,
       next,
+      reuse,
     }: OwnPageOptions = {}) {
       const before = yield* Ref.get(page);
+      const target = reuse ?? Option.getOrUndefined(before)?.window;
       const window = yield* windows.open({
+        reuse: target,
         partition: OWN,
-        width: 520,
-        height: 600,
+        width: 600,
+        height: 580,
+        minWidth: 480,
+        minHeight: 520,
         isFrameless: true,
         preload: "pagePreload",
         mayGo: () => false,
@@ -94,7 +103,8 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
             : Effect.void,
       });
       yield* Ref.set(page, Option.some({ window, failed, offered, isBringing, next }));
-      if (Option.isSome(before)) {
+      yield* Ref.update(localAttempt, ({ token }) => ({ token: token + 1, contents: undefined }));
+      if (Option.isSome(before) && before.value.window !== target) {
         yield* before.value.window.close;
       }
       yield* window.load(`${PAGES_ORIGIN}/`);
@@ -104,25 +114,50 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       Option.map(({ window }) => window),
     ),
     shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
-      const { servers, local } = yield* kept.now;
+      const { servers, pinnedServers, lastUsed, askOnLaunch, local } = yield* kept.now;
       const shown = Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents);
       if (Option.isNone(shown)) {
         return Option.none();
       }
+      const hasLocal = yield* localServer.isThere;
+      const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
       const { failed, offered, isBringing } = shown.value;
       return Option.some({
         servers,
+        pinnedServers,
+        lastUsed,
+        askOnLaunch,
         local,
+        hasLocal,
+        localState: localStatus?.state ?? "none",
         failed,
         offered,
         isBringing,
-        onboarding: yield* onboardingFor(shown.value),
+        onboarding: yield* onboardingFor(shown.value, hasLocal),
       });
     }),
     nextIn: (server) =>
       Effect.map(Ref.get(page), (shown) => {
         const next = Option.getOrUndefined(shown)?.next;
         return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
+      }),
+    beginLocal: (contents) =>
+      Effect.gen(function* () {
+        const shown = yield* Ref.get(page);
+        if (Option.isNone(shown) || shown.value.window.contents !== contents) {
+          return undefined;
+        }
+        return yield* Ref.modify(localAttempt, ({ token }) => [token + 1, { token: token + 1, contents }]);
+      }),
+    cancelLocal: (contents) =>
+      Ref.update(localAttempt, (now) =>
+        now.contents === contents ? { token: now.token + 1, contents: undefined } : now,
+      ),
+    isCurrentLocal: (token) =>
+      Effect.gen(function* () {
+        const shown = yield* Ref.get(page);
+        const now = yield* Ref.get(localAttempt);
+        return Option.isSome(shown) && now.token === token && now.contents === shown.value.window.contents;
       }),
     close,
   });

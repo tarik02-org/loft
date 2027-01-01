@@ -10,8 +10,10 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { LocalPage } from "../pages/LocalPage.tsx";
+import { Pages } from "../pages/Pages.tsx";
 import { ProblemPage } from "../pages/ProblemPage.tsx";
 import { Shell } from "../pages/shell.ts";
+import { Server } from "../src/address.ts";
 
 const renderer = (layer: Layer.Layer<never>) =>
   Effect.gen(function* () {
@@ -87,5 +89,39 @@ it.effect("uses the window's shell for both local progress and button presses", 
 
     show(null);
     expect(listening).toBe(false);
+  }),
+);
+
+it.effect("shows only populated server groups before a drag", () =>
+  Effect.gen(function* () {
+    const { place, show } = yield* renderer(Layer.empty);
+    const home = Server.make("https://home.example.com");
+    const work = Server.make("https://work.example.com");
+    const servers = [home, work];
+    const groups = (pinnedServers: ReadonlyArray<Server>) => {
+      show(
+        <Pages
+          key={pinnedServers.length}
+          first={{
+            servers,
+            pinnedServers,
+            lastUsed: [],
+            askOnLaunch: true,
+            failed: null,
+            offered: null,
+            local: null,
+            hasLocal: true,
+            localState: "none",
+            isBringing: false,
+            onboarding: null,
+          }}
+        />,
+      );
+      return Array.from(place.querySelectorAll("h2"), (heading) => heading.textContent);
+    };
+
+    expect(groups([])).toEqual(["Recent"]);
+    expect(groups([home])).toEqual(["Pinned", "Recent"]);
+    expect(groups(servers)).toEqual(["Pinned"]);
   }),
 );
