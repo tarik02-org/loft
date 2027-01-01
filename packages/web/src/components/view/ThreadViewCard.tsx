@@ -1,18 +1,15 @@
 import { USUAL } from "@loft/domain/Theme";
 import { Button } from "@loft/ui/button";
-import { Fold } from "@loft/ui/Fold";
-import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
 import { ScrollArea } from "@loft/ui/scroll-area";
 import { Sheet } from "@loft/ui/Sheet";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import { SlidersHorizontalIcon, Undo2Icon, XIcon } from "lucide-react";
-import { useRef } from "react";
 import type { Ref } from "react";
 import { useStore } from "zustand";
 
 import { appearance, useChosen } from "#/appearance/appearance.ts";
-import { InTabHeader } from "#/components/dock/tabHeader.tsx";
+import { ThreadPanel } from "#/components/thread/ThreadPanel.tsx";
 import { AskedFields } from "#/components/view/AskedFields.tsx";
 import type { Viewing } from "#/components/view/useViewing.ts";
 import { ViewFields } from "#/components/view/ViewFields.tsx";
@@ -93,10 +90,9 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
 /** What of an agent's work threads show, beside one: it changes as somebody looks at it. */
 export function ThreadViewCard({ viewing, isBeside, isBelowBar, sheet }: ThreadViewCardProps) {
   const { isOpen, setIsOpen } = viewing;
-  const top = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
   const isPhone = useIsPhone();
   const inFront = useInFront();
+
   if (isPhone) {
     return (
       <Sheet
@@ -118,78 +114,21 @@ export function ThreadViewCard({ viewing, isBeside, isBelowBar, sheet }: ThreadV
       </Sheet>
     );
   }
-  const what = (
-    <div
-      ref={card}
-      tabIndex={-1}
-      className={cn(
-        PARTS,
-        "isolate overflow-hidden rounded-xl outline-none select-none contain-paint",
-        isBeside
-          ? "max-h-full border border-border/60 bg-background"
-          : "glass-popup max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
-      )}
+
+  return (
+    <ThreadPanel
+      label={VIEW}
+      icon={<SlidersHorizontalIcon />}
+      isOpen={isOpen}
+      isBeside={isBeside}
+      isBelowBar={isBelowBar}
+      inFront={inFront}
+      onToggle={() => {
+        setIsOpen(!isOpen);
+      }}
+      className={cn(PARTS, "select-none")}
     >
       <Fields viewing={viewing} />
-    </div>
-  );
-  return (
-    <>
-      <div ref={top} className="absolute inset-x-0 top-0" />
-      <Popover
-        open={inFront && isOpen && !isBeside}
-        onOpenChange={(open) => {
-          if (open || !isBeside) {
-            setIsOpen(!isOpen);
-          }
-        }}
-      >
-        <InTabHeader>
-          <PopoverTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={VIEW}
-                title={VIEW}
-                aria-expanded={isOpen}
-                className={cn(isOpen && "bg-accent text-foreground")}
-              />
-            }
-          >
-            <SlidersHorizontalIcon />
-          </PopoverTrigger>
-        </InTabHeader>
-        {isBeside && (
-          <Fold
-            lies
-            open={isOpen}
-            className={cn(
-              "pointer-events-none absolute end-3 bottom-3 z-20 flex w-(--glance-width) flex-col *:pointer-events-auto",
-              isBelowBar ? "top-16" : "top-3",
-            )}
-          >
-            <aside aria-label={VIEW} className="flex min-h-0 flex-col">
-              {what}
-            </aside>
-          </Fold>
-        )}
-        <PopoverPopup
-          aria-label={VIEW}
-          data-slot="glance"
-          initialFocus={card}
-          anchor={top}
-          align="end"
-          alignOffset={4}
-          side="bottom"
-          sideOffset={0}
-          collisionAvoidance={{ side: "shift", align: "shift", fallbackAxisSide: "none" }}
-          variant="panel"
-          padding="none"
-        >
-          {!isBeside && what}
-        </PopoverPopup>
-      </Popover>
-    </>
+    </ThreadPanel>
   );
 }

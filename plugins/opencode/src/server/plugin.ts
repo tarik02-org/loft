@@ -1,8 +1,8 @@
 import { EngineId } from "@loft/domain/Engine";
-import { partsOf } from "@loft/domain/Model";
 import type { Engine, SessionSettings } from "@loft/engine/Engine";
 import { Engines } from "@loft/plugin/server/Engines";
 import { makeHarnessHome } from "@loft/plugin/server/HarnessHome";
+import { makeHarnessPlaces } from "@loft/plugin/server/HarnessSessions";
 import { Harnesses } from "@loft/plugin/server/Harnesses";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Context from "effect/Context";
@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { makeHostServers, Unreached } from "./HostServers.ts";
+import { makeHostServers } from "./HostServers.ts";
 import { openSession } from "./OpenCodeSession.ts";
 import { makeSessionRows } from "./SessionRows.ts";
 import { migrations } from "./migrations.ts";
@@ -22,21 +22,10 @@ import { tidy } from "./scripts.ts";
 
 /** The engine, and the program that people sign in to. */
 export const makeOpenCode = Effect.fn("makeOpenCode")(function* () {
-  const { there } = yield* Harnesses;
   const home = yield* makeHarnessHome(RELEASE, PARTS);
   const servers = yield* makeHostServers(home);
-
-  const named = (harness: string) =>
-    Effect.map(there, (all) => all.find(({ name, kind }) => name === harness && kind === KIND));
-  const placed = Effect.fnUntraced(function* (harness: string) {
-    const one = yield* named(harness);
-    if (one === undefined || one.environment === null) {
-      return yield* new Unreached({ reason: `The server of ${harness} no longer exists.` });
-    }
-    const { environment, folder, program, version, given } = one;
-    return { environment, folder, program, version, given };
-  });
-  const keeperOf = ({ model: { id } }: SessionSettings) => Effect.map(named(partsOf(id).provider), (one) => one?.name);
+  const { placed, keeperOf: keeperFor } = yield* makeHarnessPlaces(KIND);
+  const keeperOf = ({ model: { id } }: SessionSettings) => keeperFor(id);
   const openRun = yield* makeOpenRun({ servers, placed, printed: home.printed });
   // Not all that there is: a session is to close with the scope of who opens it, and not with the plugin's.
   const services = Context.make(SqlClient.SqlClient, yield* SqlClient.SqlClient).pipe(

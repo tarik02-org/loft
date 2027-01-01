@@ -1,5 +1,4 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -7,14 +6,12 @@ import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
-import * as ImageVersions from "./ImageVersions.ts";
 import * as Nightly from "./Nightly.ts";
 import * as Preview from "./Preview.ts";
 import * as Registry from "./Registry.ts";
 import * as Release from "./Release.ts";
 import * as Server from "./Server.ts";
 import * as Signing from "./Signing.ts";
-import * as VersionDeletion from "./VersionDeletion.ts";
 
 const RELEASE_FILES = "release";
 const SIGNED_FILES = "signed";
@@ -49,19 +46,6 @@ const deletePreview = Command.make("delete-preview", { pull: pullRequestFlag }, 
   Preview.remove(pull),
 ).pipe(
   Command.withDescription("Delete the images, the prerelease and the comment of the preview of a pull request"),
-  Command.provide(images),
-);
-
-const deleteClosedPreviews = Command.make("delete-closed-previews", { dryRun: dryRunFlag }, ({ dryRun }) =>
-  VersionDeletion.run(
-    (versions) =>
-      GitHub.GitHub.use((github) => github.openPullRequests).pipe(
-        Effect.map((open) => ImageVersions.closedPreviews(versions, open)),
-      ),
-    { dryRun },
-  ),
-).pipe(
-  Command.withDescription("Delete the preview images of pull requests that are no longer open"),
   Command.provide(images),
 );
 
@@ -130,10 +114,6 @@ const signPrograms = Command.make(
   ({ folder, out }) => Signing.signPrograms(folder, out, LOFT_KEYS),
 ).pipe(Command.withDescription("Sign the programs for computers, and put the signatures into a folder of their own"));
 
-const lookAtKey = Command.make("look-at-key", {}, () => Signing.lookAtKey(LOFT_KEYS)).pipe(
-  Command.withDescription("Say which key CI signs with, and whether Loft knows it"),
-);
-
 const publishRelease = Command.make(
   "publish-release",
   { what: whatArgument, version: Argument.String("version") },
@@ -188,14 +168,12 @@ export const command = Command.make("ci").pipe(
     packageDesktop,
     signRelease,
     signPrograms,
-    lookAtKey,
     publishRelease,
     nightlyVersion,
     planNightly,
     publishNightly,
     publishPreview,
     deletePreview,
-    deleteClosedPreviews,
     pruneNightlies,
   ]),
 );

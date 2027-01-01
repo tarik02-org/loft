@@ -3,10 +3,10 @@ import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { SearchedContext } from "@loft/ui/settingsSearch";
 import { cn } from "@loft/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 
 import { PageParts } from "#/components/frame/PageParts.tsx";
-import { AddTo } from "#/components/settings/connections/AddTo.tsx";
+import { AddTo, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
 import { PlaceContext, useChosenPlace } from "#/components/settings/place.tsx";
 import { hasPlaces, isByPlace } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
@@ -19,23 +19,26 @@ interface FoundHeadProps {
 }
 
 /** Over what was found on a page. */
-const FoundHead = ({ page: { icon: Icon, title, services }, of, onGo }: FoundHeadProps) => (
-  <div className="flex min-h-7 items-center justify-between gap-2 border-b pb-1.5">
-    <h2 data-find="" className="min-w-0 text-sm font-medium text-muted-foreground">
-      <button
-        type="button"
-        className="flex cursor-pointer items-center gap-2 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onGo}
-      >
-        <Icon className="size-4 shrink-0" />
-        {title}
-        {of !== undefined && <span className="font-normal">· {of}</span>}
-        <ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
-      </button>
-    </h2>
-    {services !== undefined && <AddTo services={services} />}
-  </div>
-);
+function FoundHead({ page: { icon: Icon, title }, of, onGo }: FoundHeadProps) {
+  const selection = useContext(PageConnections);
+  return (
+    <div className="flex min-h-7 items-center justify-between gap-2 border-b pb-1.5">
+      <h2 data-find="" className="min-w-0 text-sm font-medium text-muted-foreground">
+        <button
+          type="button"
+          className="flex cursor-pointer items-center gap-2 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={onGo}
+        >
+          <Icon className="size-4 shrink-0" />
+          {title}
+          {of !== undefined && <span className="font-normal">· {of}</span>}
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
+        </button>
+      </h2>
+      {selection !== undefined && <AddTo {...selection} />}
+    </div>
+  );
+}
 
 interface SettingsPagesProps {
   readonly isProject?: boolean;
@@ -60,32 +63,45 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
   return (
     <SearchedContext value={searched}>
       <PlaceContext value={place}>
-        {pages.map((page) => (
-          <div
-            // The page that somebody was on stays as it is while they search.
-            // That of another place is another one, or its fields would go on with what was written for the first.
-            key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
-            data-page={page.name}
-            className={cn(
-              "group/page flex scroll-mt-5 flex-col",
-              isSearching
-                ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
-                  "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
-                : "grow gap-8",
-            )}
-          >
-            {isSearching && (
-              <FoundHead
-                page={page}
-                of={isByPlace(page) ? called : undefined}
-                onGo={() => {
-                  onGo(page.name);
-                }}
-              />
-            )}
-            <PageParts page={page} onGo={isProject ? onGo : undefined} />
-          </div>
-        ))}
+        {pages.map((page) => {
+          const body = (
+            <>
+              {isSearching && (
+                <FoundHead
+                  page={page}
+                  of={isByPlace(page) ? called : undefined}
+                  onGo={() => {
+                    onGo(page.name);
+                  }}
+                />
+              )}
+              <PageParts page={page} onGo={isProject ? onGo : undefined} />
+            </>
+          );
+          return (
+            <div
+              // The page that somebody was on stays as it is while they search.
+              // That of another place is another one, or its fields would go on with what was written for the first.
+              key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
+              data-page={page.name}
+              className={cn(
+                "group/page flex scroll-mt-5 flex-col",
+                isSearching
+                  ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
+                    "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
+                  : "grow gap-8",
+              )}
+            >
+              {page.services === undefined ? (
+                body
+              ) : (
+                <Connecting services={page.services} inspect={page.under === undefined ? "all" : undefined}>
+                  {(selection) => <PageConnections value={selection}>{body}</PageConnections>}
+                </Connecting>
+              )}
+            </div>
+          );
+        })}
       </PlaceContext>
     </SearchedContext>
   );

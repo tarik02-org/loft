@@ -17,14 +17,14 @@ import { History } from "../history/History.ts";
 import { quotingSetOff } from "../history/render/citations.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
-import { asTold, lastWordOf } from "../threads/lastWord.ts";
+import { lastAnswer } from "../threads/lastWord.ts";
 import { makeReadable } from "../threads/readable.ts";
 import type { Asker } from "../threads/readable.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeIsAtWork } from "./atWork.ts";
 import { Started } from "./starts.ts";
 
-const MOST = 50;
+export const MOST_AWAITED = 50;
 
 /** What a thread has said, for who waited for it. */
 export const Answer = Schema.Struct({
@@ -38,9 +38,21 @@ type Answer = typeof Answer.Type;
 /** An ID alone, or behind the words that `delegate` answers with. */
 const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
-const isAbout = (news: ReadonlyArray<News>, ids: ReadonlySet<Thread.ThreadId>): boolean =>
-  news.some((one) =>
-    typeof one === "string" ? one === "threads" : one.topic === "threads" && one.ids.some((id) => ids.has(id)),
+export const waitForAnswers = <A>(
+  topics: Stream.Stream<ReadonlyArray<News>>,
+  ids: ReadonlySet<Thread.ThreadId>,
+  look: Effect.Effect<A>,
+  ready: (answers: A) => boolean,
+) =>
+  topics.pipe(
+    Stream.filter((news) =>
+      news.some((one) =>
+        typeof one === "string" ? one === "threads" : one.topic === "threads" && one.ids.some((id) => ids.has(id)),
+      ),
+    ),
+    Stream.mapEffect(() => look),
+    Stream.filter(ready),
+    Stream.runHead,
   );
 
 /** Lets a script of an agent wait for what other threads say. It is only for scripts: an agent is told in messages. */
@@ -92,9 +104,9 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
     ].join("\n\n");
   });
   /** Its files stay in its own project: they are named, and `forward` brings them. */
-  const lastWord = Effect.fnUntraced(function* ({ id, title, state: now }: Thread.Thread, call: Asker) {
-    const items = yield* history.itemsAfter(id, 0);
-    const { state, text, handed } = lastWordOf(asTold(items, yield* readable.items(items, id, call)), now === "failed");
+  const lastWord = Effect.fnUntraced(function* (thread: Thread.Thread, call: Asker) {
+    const { id, title } = thread;
+    const { state, text, handed } = yield* lastAnswer(history, thread, (items) => readable.items(items, id, call));
     const { citations = [], captures = [], attachments = [] } = handed ?? {};
     const quoted = citations.map((one) => Object.assign({}, one, { thread: one.thread ?? title }));
     return { state, text: yield* textOf({ text, citations: quoted, captures, attachments }) };
@@ -135,7 +147,7 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
       "Only in a script: waits until other threads have answered what was asked of them, or are done, and answers with what each said, in the order asked for. It takes as long as it takes, also over a restart.",
     input: Schema.Struct({
       threads: Schema.Array(Schema.Union([Started, Schema.NonEmptyString]))
-        .check(Schema.isMinLength(1), Schema.isMaxLength(MOST))
+        .check(Schema.isMinLength(1), Schema.isMaxLength(MOST_AWAITED))
         .annotate({
           description:
             "What `delegate`, `start_thread`, `start_project` or `tell_thread` answered, or links, `loft:thread/…`",
@@ -163,11 +175,7 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
       });
       // An answer for a script is told of as something new in the thread that asked.
       const ids = new Set([threadId, ...targets.map(({ id }) => id)]);
-      const all = yield* topics.pipe(
-        Stream.filter((news) => isAbout(news, ids)),
-        Stream.mapEffect(() => look),
-        Stream.filter((found) => found.length === targets.length),
-        Stream.runHead,
+      const all = yield* waitForAnswers(topics, ids, look, (found) => found.length === targets.length).pipe(
         Effect.flatMap(Effect.fromOption),
         Effect.orDie,
       );

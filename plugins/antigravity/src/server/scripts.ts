@@ -1,3 +1,4 @@
+import { sh, workDirectoryOf } from "@loft/plugin/server/HarnessHome";
 import { toolsThere } from "@loft/plugin/server/HarnessTools";
 import * as Schema from "effect/Schema";
 
@@ -10,7 +11,7 @@ const OWN = ".gemini";
 
 /** The longest name that an agent of Antigravity has here, by that of Loft's session. */
 export const agentOf = (session: string): string => `loft-${session}`;
-export const directoryOf = (folder: string, session: string): string => `${folder}/work/${session}`;
+export const directoryOf = workDirectoryOf;
 
 /**
  * A plugin of Antigravity with Loft's tools, the same for all sessions: each has a process of its own, whose variable says
@@ -37,30 +38,27 @@ plugins: ["../plugins/${PLUGIN}"]
 `;
 
 /** Writes what an agent is. Its instructions come as the input. */
-export const configure = (folder: string, session: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  String.raw`umask 077
+export const configure = (folder: string, session: string): ReadonlyArray<string> =>
+  sh(
+    String.raw`umask 077
 config=$1/home/${OWN}/config work=$2 agent=$3
 mkdir -p "$work" "$config/agents" "$config/plugins/${PLUGIN}" || exit 1
 write() { tmp="$1.new.$$"; cat > "$tmp" && mv "$tmp" "$1" || { rm -f "$tmp"; return 1; }; }
 { printf '%s' "$4"; cat; } | write "$config/agents/$agent.md" || exit 1
 printf '%s' "$5" | write "$config/plugins/${PLUGIN}/plugin.json" || exit 1
 printf '%s' "$6" | write "$config/plugins/${PLUGIN}/mcp_config.json"`,
-  "sh",
-  folder,
-  directoryOf(folder, session),
-  agentOf(session),
-  agent(session),
-  MANIFEST,
-  TOOLS,
-];
+    folder,
+    directoryOf(folder, session),
+    agentOf(session),
+    agent(session),
+    MANIFEST,
+    TOOLS,
+  );
 
 /** Takes away what Loft has put there for a session, and the conversation, by the names of both. */
-export const tidy = (folder: string, session: string, there: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  String.raw`own=$1/home/${OWN} work=$2 agent=$3 there=$4
+export const tidy = (folder: string, session: string, there: string): ReadonlyArray<string> =>
+  sh(
+    String.raw`own=$1/home/${OWN} work=$2 agent=$3 there=$4
 rm -f "$work/in" "$work/out" "$own/config/agents/$agent.md"; rmdir "$work" 2>/dev/null
 [ -n "$there" ] || exit 0
 data=$own/antigravity-cli
@@ -68,10 +66,9 @@ for one in db db-wal db-shm; do rm -f "$data/conversations/$there.$one"; done
 rm -f "$data/annotations/$there.pbtxt"
 rm -rf "$data/brain/$there"
 exit 0`,
-  "sh",
-  folder,
-  directoryOf(folder, session),
-  agentOf(session),
-  // It is a name of the program's, and goes into a path.
-  /^[\w-]+$/.test(there) ? there : "",
-];
+    folder,
+    directoryOf(folder, session),
+    agentOf(session),
+    // It is a name of the program's, and goes into a path.
+    /^[\w-]+$/.test(there) ? there : "",
+  );

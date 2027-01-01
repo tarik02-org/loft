@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Struct from "effect/Struct";
 import * as Stream from "effect/Stream";
 
 import { neverIn } from "../access/neverSaid.ts";
@@ -50,75 +51,51 @@ const mustBeShort = (text: string) =>
     : Effect.void;
 
 /** What a program outside is told of a project, which is not how it is set up. A field that is added is not told. */
-const projectTold = (
-  { id, name, isNamed, parentId, zoneId, pin, settled, snoozedUntil, createdAt, touchedAt }: Project,
-  isReached: (id: ProjectId) => boolean,
-): Project => ({
-  id,
-  name,
-  isNamed,
-  parentId: parentId !== null && isReached(parentId) ? parentId : null,
-  zoneId,
+const projectTold = (project: Project, reached: ReadonlySet<ProjectId>): Project => ({
+  ...Struct.pick(project, [
+    "id",
+    "name",
+    "isNamed",
+    "zoneId",
+    "pin",
+    "settled",
+    "snoozedUntil",
+    "createdAt",
+    "touchedAt",
+  ]),
+  parentId: project.parentId !== null && reached.has(project.parentId) ? project.parentId : null,
   settings: {},
   environmentIds: [],
   equipment: [],
-  pin,
-  settled,
-  snoozedUntil,
-  createdAt,
-  touchedAt,
   reopenedAt: null,
   settlesOnlyByHand: false,
 });
 
-/** The same of a thread. */
-const threadTold = ({
-  id,
-  projectId,
-  title,
-  model,
-  engine,
-  effort,
-  context,
-  held,
-  state,
-  leftCalls,
-  endedCalls,
-  unread,
-  resumesAt,
-  wakesAt,
-  wakesCount,
-  queuedAt,
-  parent,
-  forkedFrom,
-  startedBy,
-  closedAt,
-  createdAt,
-  updatedAt,
-}: Thread): Thread => ({
-  id,
-  projectId,
-  title,
-  model,
-  engine,
-  effort,
-  ...(context === undefined ? {} : { context }),
-  ...(held === undefined ? {} : { held }),
-  state,
-  ...(leftCalls === undefined ? {} : { leftCalls }),
-  ...(endedCalls === undefined ? {} : { endedCalls }),
-  unread,
-  ...(resumesAt === undefined ? {} : { resumesAt }),
-  ...(wakesAt === undefined ? {} : { wakesAt }),
-  ...(wakesCount === undefined ? {} : { wakesCount }),
-  ...(queuedAt === undefined ? {} : { queuedAt }),
-  parent,
-  forkedFrom,
-  startedBy,
-  closedAt,
-  createdAt,
-  updatedAt,
-});
+const threadTold = (thread: Thread): Thread =>
+  Struct.pick(thread, [
+    "id",
+    "projectId",
+    "title",
+    "model",
+    "engine",
+    "effort",
+    "context",
+    "held",
+    "state",
+    "leftCalls",
+    "endedCalls",
+    "unread",
+    "resumesAt",
+    "wakesAt",
+    "wakesCount",
+    "queuedAt",
+    "parent",
+    "forkedFrom",
+    "startedBy",
+    "closedAt",
+    "createdAt",
+    "updatedAt",
+  ]);
 
 /** The same of a turn. */
 const turnTold = (
@@ -187,7 +164,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   const projectsOf = Effect.fn("Outside.projects")(function* (who: Outsider) {
     const all = yield* reached(who);
     const ids = new Set(all.map(({ id }) => id));
-    return all.map((project) => projectTold(project, (id) => ids.has(id)));
+    return all.map((project) => projectTold(project, ids));
   });
   const actingIn = Effect.fn("Outside.acting")(function* (who: Outsider) {
     const ids = new Set((yield* Effect.flatMap(scopeOf(who), ({ acting }) => acting)).map(({ id }) => id));
