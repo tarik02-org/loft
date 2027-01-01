@@ -58,3 +58,11 @@ it.each([
 ])("tells whether %s is in %s", (path, folder, is) => {
   expect(PosixPath.isWithin(path, folder)).toBe(is);
 });
+
+it.each([
+  ["/dest/", "/src/report.txt", "/dest/report.txt"],
+  ["/dest/renamed.txt", "/src/report.txt", "/dest/renamed.txt"],
+  ["prefix/", "dir/archive.tar.gz", "prefix/archive.tar.gz"],
+])("places a copy into %s from %s as %s", (to, from, target) => {
+  expect(PosixPath.inFolder(to, from)).toBe(target);
+});
