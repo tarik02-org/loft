@@ -255,7 +255,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
         Layer.mergeAll(ThreadsLive, ForwardsLive),
         Layer.provideMerge(
           Layer.mergeAll(ProfilesLive, ReferencesLive, ContextsLive, GivenCredentialsLive),
-          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ProviderHealth.layer),
+          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ProviderHealth.live),
         ),
       ),
     ),

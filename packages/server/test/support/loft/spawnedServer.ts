@@ -111,8 +111,12 @@ const makeProcess = Effect.fnUntraced(function* (place: Place) {
   const all = yield* Effect.scope;
   const port = yield* freePort;
   const origin = `http://127.0.0.1:${port}`;
-  // Without `LOFT_ORIGIN` each server has a name for the cookie by its own port.
-  const headers = () => ({ cookie: `loft-${port}=${place.secret}` });
+  const configured = variables["LOFT_ORIGIN"];
+  const publicUrl = new URL(configured ?? origin);
+  const headers = () => ({
+    cookie: `loft-${publicUrl.port || 80}=${place.secret}`,
+    ...(configured === undefined ? {} : { "x-forwarded-host": publicUrl.host }),
+  });
   let log = "";
   const loft = yield* scriptClient(origin, headers, () => Excerpt.end(log, 4000));
   let running: Running | undefined;
@@ -227,12 +231,15 @@ const makeProcess = Effect.fnUntraced(function* (place: Place) {
       running = { handle, scope, isReady: true };
       yield* place.secret === "" ? signUp : Effect.void;
     }).pipe(Effect.provide(NodeServices.layer)),
-    /** Without a word, as when the machine runs out of memory. `left` is what is left of its leases then. */
-    kill: Effect.fnUntraced(function* (left = "-1 second") {
+    /** Without a word, as when the machine runs out of memory. `null` leaves the database untouched. */
+    kill: Effect.fnUntraced(function* (left: string | null = "-1 second") {
       const { scope } = there();
       process.kill(pid(), "SIGKILL");
       running = undefined;
       yield* Scope.close(scope, Exit.void);
+      if (left === null) {
+        return;
+      }
       // Another server has its threads once its leases have run out, for which nobody waits here for half a minute.
       const expire = Effect.flatMap(SqlClient.SqlClient, (sql) =>
         Effect.andThen(

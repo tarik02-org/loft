@@ -1,14 +1,21 @@
 import { partsOf } from "@loft/domain/Model";
 import type { ModelId } from "@loft/domain/Model";
-import { isProviderFailure } from "@loft/domain/ProviderHealth";
-import type { HealthKey, ProviderIssue } from "@loft/domain/ProviderHealth";
+import { isProviderFailure, ProviderIssue } from "@loft/domain/ProviderHealth";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { FailureKind, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+
+import { DataDirectory } from "../site/DataDirectory.ts";
 
 interface Timing {
   readonly retryAfter?: number | undefined;
@@ -55,29 +62,72 @@ const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timin
 const at = (issue: Issue, now: number): Issue =>
   issue.until !== null && issue.until <= now ? { ...issue, state: "half_open" } : issue;
 
-const make = (): Health => {
+const Snapshot = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({
+      ...ProviderIssue.fields,
+      resetsAt: Schema.optionalKey(Schema.Finite),
+    }),
+  ),
+);
+
+const decodeSnapshot = Schema.decodeEffect(Snapshot);
+const encodeSnapshot = Schema.encodeEffect(Snapshot);
+
+const make = (
+  initial: ReadonlyArray<Issue> = [],
+  save?: (issues: ReadonlyArray<Issue>) => Effect.Effect<void>,
+): Health => {
   const auth = new Map<string, ProviderIssue>();
   const models = new Map<ModelId, Circuit>();
 
-  const list = Effect.map(Clock.currentTimeMillis, (now) => {
+  for (const issue of initial) {
+    if (issue.model === null) {
+      auth.set(issue.provider, issue);
+    } else {
+      models.set(issue.model, { active: 0, probing: undefined, issue });
+    }
+  }
+
+  const snapshot = () => {
     const issues = [...auth.values()];
     for (const { issue } of models.values()) {
       if (issue !== undefined) {
-        issues.push(at(issue, now));
+        issues.push(issue);
       }
     }
     return issues;
-  });
+  };
+
+  const list = Effect.map(Clock.currentTimeMillis, (now) => snapshot().map((issue) => at(issue, now)));
+
+  const writes = Semaphore.makeUnsafe(1);
+  let dirty = false;
+  const change = <A>(update: (now: number) => A) => {
+    const apply = Effect.map(Clock.currentTimeMillis, update);
+    if (save === undefined) {
+      return apply;
+    }
+    return Effect.gen(function* () {
+      const result = yield* apply;
+      if (dirty) {
+        yield* save(snapshot());
+        dirty = false;
+      }
+      return result;
+    }).pipe((write) => writes.withPermit(write), Effect.uninterruptible);
+  };
 
   // A pending decision outlives the process. A refused sign-in must still be visible to reset.
   const restore = ({ model, reason, until }: PendingFailover) =>
-    Effect.map(Clock.currentTimeMillis, (now) => {
+    change((now) => {
       const { provider } = partsOf(model);
       if (!isProviderFailure(reason) || (reason === "auth" && until !== null)) {
         return;
       }
       if (reason === "auth") {
         if (!auth.has(provider)) {
+          dirty = true;
           auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
         }
         return auth.get(provider);
@@ -89,6 +139,7 @@ const make = (): Health => {
       if (circuit.issue === undefined || (circuit.issue.until ?? 0) < until) {
         // A live request can still fail, but a successful probe predates the restored limit.
         circuit.probing = undefined;
+        dirty = true;
         circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };
         models.set(model, circuit);
       }
@@ -100,14 +151,16 @@ const make = (): Health => {
   const current = (key: HealthKey) => Effect.sync(() => lookup(key));
 
   const reset = (key: HealthKey, expected?: ProviderIssue) =>
-    Effect.sync(() => {
+    change(() => {
       if (expected !== undefined && lookup(key) !== expected) {
         return;
       }
       const { provider, model } = key;
       if (model === null) {
+        dirty = true;
         auth.delete(provider);
       } else if (partsOf(model).provider === provider) {
+        dirty = true;
         models.delete(model);
       }
     });
@@ -126,10 +179,11 @@ const make = (): Health => {
   const blocked = (model: ModelId) => Effect.map(Clock.currentTimeMillis, (now) => blocking(model, now));
 
   const answered = (id: ThreadId) =>
-    Effect.sync(() => {
+    change(() => {
       for (const circuit of models.values()) {
         if (circuit.probing === id) {
           circuit.probing = undefined;
+          dirty = true;
           circuit.issue = undefined;
         }
       }
@@ -163,9 +217,10 @@ const make = (): Health => {
     };
 
     const close = (success: boolean) =>
-      Effect.sync(() => {
+      change(() => {
         const probe = circuit.probing !== undefined;
         if (finish() && circuit.active === 0 && (circuit.issue === undefined || (success && probe))) {
+          dirty ||= circuit.issue !== undefined;
           models.delete(model);
         }
       });
@@ -175,14 +230,22 @@ const make = (): Health => {
       if (!isProviderFailure(reason)) {
         return Effect.as(release, undefined);
       }
-      return Effect.map(Clock.currentTimeMillis, (time) => {
+      return change((time) => {
         if (!finish()) {
           return undefined;
         }
         const { provider } = partsOf(model);
         const failures = (circuit.issue?.failures ?? 0) + 1;
         if (reason === "auth") {
-          const broken: ProviderIssue = { provider, model: null, reason, failures, state: "auth_broken", until: null };
+          const broken: ProviderIssue = {
+            provider,
+            model: null,
+            reason,
+            failures,
+            state: "auth_broken",
+            until: null,
+          };
+          dirty = true;
           auth.set(provider, broken);
           // Ignore late answers with the old credentials, but keep active cooldowns.
           for (const [id, other] of models) {
@@ -199,6 +262,7 @@ const make = (): Health => {
         }
         const until = Math.max(circuit.issue?.until ?? 0, deadline(time, failures, timing));
         const limit = reason === "rate_limit" && timing.resetsAt !== undefined ? { resetsAt: timing.resetsAt } : {};
+        dirty = true;
         circuit.issue = { provider, model, reason, failures, state: "cooling", until, ...limit };
         return circuit.issue;
       });
@@ -217,5 +281,26 @@ const make = (): Health => {
 };
 
 export class ProviderHealth extends Context.Service<ProviderHealth, Health>()("@loft/server/providers/ProviderHealth") {
-  static readonly layer = Layer.sync(ProviderHealth, make);
+  static readonly layer = Layer.sync(ProviderHealth, () => make());
+
+  static readonly live = Layer.effect(
+    ProviderHealth,
+    Effect.gen(function* () {
+      if (Option.isNone(yield* Config.option(Config.Port("LOFT_CLUSTER_PORT")))) {
+        return make();
+      }
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${(yield* DataDirectory).path}/provider-health.json`;
+      const initial = (yield* fs.exists(file)) ? yield* decodeSnapshot(yield* fs.readFileString(file)) : [];
+
+      return make(
+        initial,
+        Effect.fn("ProviderHealth.save")(function* (issues: ReadonlyArray<Issue>) {
+          const json = yield* encodeSnapshot(issues);
+          yield* fs.writeFileString(`${file}.tmp`, json);
+          yield* fs.rename(`${file}.tmp`, file);
+        }, Effect.orDie),
+      );
+    }).pipe(Effect.orDie),
+  );
 }

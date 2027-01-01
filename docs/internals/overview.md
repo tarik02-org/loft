@@ -93,3 +93,13 @@ If the connection breaks before "accepted", the app sends the message again, and
 - [Database](database.md) before you add a table or a store
 - [The web app](web-app.md) and [How the app behaves](interface.md) before you change a page
 - [How plugins work](../plugins/how-it-works.md), as most features are plugins
+
+## One runtime on two processes
+
+In [cluster mode](../server/configuration.md#two-server-processes-on-linux), `Ownership.ts` registers a singleton and an entity on one Effect Cluster shard. PostgreSQL holds the runner registry and shard locks. For each new TCP connection, either process asks the entity for the singleton's socket. The answer is transient. `NodeClusterIngress` pipes bytes, including TLS and upgrades, without parsing, authorizing or retrying requests. `NodeSharedPort` and the usual guards on the owner still decide who can do what.
+
+Only the singleton builds `ServicesLive`. A thread's live text, Stop and Continue, tool calls, environment connections, pending answers, provider probes, schedules, notification senders and plugin listeners therefore meet in the same process, whichever port they used. PostgreSQL and the data folder keep their usual jobs; there is no second durable RPC queue. [Provider failures](models.md) follow the runtime in the data folder.
+
+A runner can lose its database session while still executing. Before building any services the singleton must also bind an abstract Linux socket named after the data directory's device and inode. It holds that socket through shutdown. Loss of a shard interrupts the runtime; a successor cannot start until shutdown finishes or the kernel closes the socket on death. A suspended owner blocks progress rather than letting two runtimes act at once. The fence does not abort an external operation already dispatched.
+
+After takeover the normal thread leases, inbox, saved calls and pending decisions drive recovery. Signals and partial live output are not durable. A conditional database claim has one winner, not an exactly-once effect in another system. A request may have committed even if the connection broke before the answer. An interrupted probe may have reached a provider; after takeover one thread can probe again. A plugin or remote service must deduplicate its own external effects.

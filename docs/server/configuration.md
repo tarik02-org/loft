@@ -17,6 +17,18 @@ None is required. For a server, you mostly set `LOFT_ORIGIN`, and sometimes `LOF
 | `LOFT_LOCAL_ENVIRONMENT` | `false`             | Lets agents work [on the server itself](sandboxes.md#agents-on-the-server-itself). It is on for Loft on your own computer                             |
 | `LOFT_KEY_IS_LOST`       | `false`             | For one start, if [`secrets.key` is lost](backup.md#restore)                                                                                          |
 
+## Two server processes on Linux
+
+For takeover after a process dies, run the **same build** twice, under the same account, on one trusted Linux host. Both accept connections. One runs all threads, plugins and background jobs. This does not spread the work or survive loss of the host.
+
+1. Stop any stand-alone server. Use the same `LOFT_DATABASE_URL` (PostgreSQL, direct sessions), `LOFT_DATA_DIR` (the same directory, not a copy), keys, plugins and `LOFT_ORIGIN` for both. Back up before upgrading. Effect Cluster creates its own runner and message tables in this database.
+2. Set `LOFT_HOST=127.0.0.1`. Start the server directly under a supervisor with `LOFT_PORT=4400 LOFT_CLUSTER_PORT=5400` on one process and `LOFT_PORT=4401 LOFT_CLUSTER_PORT=5401` on the other. Start the first alone until setup is complete. Without `LOFT_CLUSTER_PORT` Loft runs as before, including on PGlite.
+3. Put a trusted reverse proxy in front of **4400 and 4401 only**. Pass the original Host, overwrite forwarding headers with the client address and public host, and allow WebSocket upgrades and long streams. Do not retry requests on broken connections. Use one public origin for cookies and links.
+
+Keep both processes in the **same private network namespace**. Effect's runner ports use unauthenticated RPC on loopback. Only trusted programs may have access to that loopback, the abstract Unix sockets and the database. Do not give untrusted jobs host networking. Do not mix clustered and ordinary servers or use the launcher's rolling update: stop both, upgrade both, then start them again. To return to one process, stop both before removing `LOFT_CLUSTER_PORT`; the ordinary server ignores the shared cooldown snapshot.
+
+A join can also move ownership. Expect a gap while the old server closes, the new one starts and unfinished thread leases expire. Live streams disconnect; clients and environment programs must reconnect. If a process has stopped responding but still holds the runtime, terminate it before expecting takeover. See [ownership and recovery](../internals/overview.md#one-runtime-on-two-processes).
+
 ## Models and programs
 
 | Variable                                        | Default              |                                                                                          |
