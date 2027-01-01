@@ -8,10 +8,10 @@ import * as Effect from "effect/Effect";
 import { Requests } from "../access/Requests.ts";
 import { History } from "../history/History.ts";
 import { PutAway } from "../threads/PutAway.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { LAST_TURN, openCallsIn } from "./openCalls.ts";
 import { doingLine, placeLine, saidLine } from "./standingWords.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeWorkplace } from "./workplace.ts";
 
 /** A plugin says what it knows already. */
@@ -19,7 +19,7 @@ const PATIENCE = Duration.seconds(3);
 
 /** How a thread stands, in a few lines above what was said in it. */
 export const makeThreadStanding = Effect.gen(function* () {
-  const { about } = yield* RestHooks;
+  const { about } = (yield* PluginRegistry).restHooks;
   const history = yield* History;
   const requests = yield* Requests;
   const waiting = yield* Waiting;

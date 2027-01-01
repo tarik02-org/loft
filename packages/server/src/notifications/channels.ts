@@ -1,8 +1,10 @@
 import { ask } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
-import type { Channel, ChannelId, Pushed } from "@loft/domain/Notification";
+import { ChannelId } from "@loft/domain/Notification";
+import type { PluginId } from "@loft/domain/Plugin";
+import type { Channel, Pushed } from "@loft/domain/Notification";
 import { NotTold } from "@loft/plugin/server/NotificationChannels";
-import type { NotificationChannel, ToNotify } from "@loft/plugin/server/NotificationChannels";
+import type { NotificationChannel, NotificationChannels, ToNotify } from "@loft/plugin/server/NotificationChannels";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -10,11 +12,21 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { Site } from "../site/Site.ts";
-import { AddedChannels, channelIdOf } from "./AddedChannels.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import type { ChannelSending } from "./NotificationStore.ts";
 import { pauseAfter } from "./saying.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { makeSaying } from "./saying.ts";
+
+const channelIdOf = (by: PluginId, name: string | undefined): ChannelId =>
+  ChannelId.make(name === undefined ? by : `${by}/${name}`);
+
+export const turnOnChannel = (store: NotificationStore["Service"]): NotificationChannels["Service"]["turnOn"] =>
+  Effect.fn("turnOnChannel")(function* ({ id: by }, name) {
+    const id = channelIdOf(by, name);
+    const isChosen = (yield* ask(store.channels)).some((one) => one.id === id);
+    yield* isChosen ? Effect.void : ask(store.setChannel(id, "all"));
+  });
 
 /** How long a plugin may take for one. */
 const PATIENCE = Duration.seconds(20);
@@ -44,7 +56,7 @@ const within = <A>(id: ChannelId, work: Effect.Effect<A, NotTold>): Effect.Effec
 export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Success<ReturnType<typeof makeSaying>>) {
   const store = yield* NotificationStore;
   const { home } = yield* Site;
-  const added = yield* AddedChannels;
+  const added = (yield* PluginRegistry).channels;
   const channelsNow = Effect.map(
     added.all,
     (all) =>

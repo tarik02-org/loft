@@ -21,11 +21,11 @@ import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Stopping } from "../site/Stopping.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import type { makeCompaction } from "./compaction.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeLeftAlone } from "./leftAlone.ts";
 
 const asFound = rows(Schema.Struct({ found: Schema.Boolean }));
@@ -51,7 +51,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
   const sql = yield* SqlClient.SqlClient;
   const engines = yield* Engines;
   const events = yield* ThreadEvents;
-  const hooks = yield* RestHooks;
+  const hooks = (yield* PluginRegistry).restHooks;
   const projects = yield* Projects;
   const sessions = yield* AgentSessions;
   const threads = yield* Threads;

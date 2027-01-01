@@ -20,13 +20,13 @@ import * as Schema from "effect/Schema";
 import { Catalog } from "../catalog/Catalog.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
-import { Spendings } from "../history/Spendings.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Projects } from "./Projects.ts";
 import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import { makeEquipped } from "./equipped.ts";
 import { ProjectStoreLive } from "./ProjectStoreLive.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeZoneRules } from "./zoneRules.ts";
 
 /** Undoes what was only tried, as the transaction ends with it. */
@@ -37,7 +37,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
   const threads = yield* ThreadStore;
-  const spendings = yield* Spendings;
+  const spendings = (yield* PluginRegistry).spendings;
   const atomically = yield* makeAtomically;
   const { cross, mustFit, zoneFor } = yield* makeZoneRules();
   /** What changes the tree or a zone, one after another. */

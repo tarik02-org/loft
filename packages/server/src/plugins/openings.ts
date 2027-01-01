@@ -61,8 +61,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { Approving } from "../access/Approving.ts";
 import { Requests } from "../access/Requests.ts";
-import { StorageKinds } from "../blobs/StorageKinds.ts";
 import { StorageStore } from "../blobs/StorageStore.ts";
+import { turnOnChannel } from "../notifications/channels.ts";
+import { NotificationStore } from "../notifications/NotificationStore.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Connections } from "../credentials/Connections.ts";
 import { CredentialPlaces } from "../credentials/CredentialPlaces.ts";
@@ -72,18 +73,9 @@ import { SideModels } from "../asking/SideModels.ts";
 import { makePluginPrepared } from "../engines/preparedHandovers.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { isProgram, ProgramFiles } from "../environments/ProgramFiles.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { ImageModels } from "../images/ImageModels.ts";
-import { Spendings } from "../history/Spendings.ts";
-import { ToolSets } from "../mcp/ToolSets.ts";
-import { AddedChannels } from "../notifications/AddedChannels.ts";
-import { AddedWants } from "../notifications/AddedWants.ts";
 import { Projections as ProjectionsHere } from "../projections/Projections.ts";
-import { Belongings as BelongingsHere } from "../projects/Belongings.ts";
-import { ProjectOutcomes } from "../projects/ProjectOutcomes.ts";
-import { Splits } from "../projects/Splits.ts";
 import { Providers } from "../providers/Providers.ts";
-import { RepeatingTools } from "../references/RepeatingTools.ts";
 import { servePluginRpcs } from "../rpc/serveRpcs.ts";
 import type { ServedPlugin } from "../rpc/serveRpcs.ts";
 import { OwnTls } from "../secrets/OwnTls.ts";
@@ -92,7 +84,6 @@ import { isNewer } from "../site/isNewer.ts";
 import { loftVersion } from "../site/version.ts";
 import { Harnesses as HarnessesHere } from "../providers/Harnesses.ts";
 import { Skills as SkillsHere } from "../skills/Skills.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { AllUpdates } from "../updates/AllUpdates.ts";
 import { calledAs } from "./Plugins.ts";
@@ -100,9 +91,15 @@ import type { ContextOfPlugin, PluginOffer } from "./Plugins.ts";
 import { makePluginEnvironments } from "./environments.ts";
 import type { Hooks as HooksHere } from "./hooks.ts";
 import { makePluginPeople } from "./people.ts";
+import { PluginRegistry } from "./PluginRegistry.ts";
 import { putWhileOpen } from "./putWhileOpen.ts";
 
 type By = Self["Service"];
+
+const underOwnPrefix = <A, E, R>(id: PluginId, what: string, name: string, add: Effect.Effect<A, E, R>) =>
+  name === id || name.startsWith(`${id}-`)
+    ? add
+    : Effect.die(new Error(`The name ${name} of ${what} does not begin with ${id}`));
 
 /** By their names rules find them, and agents call them. */
 const mustBeNamedWell = ({ plugin, set, areNamedPlainly, tools }: PluginOffer): Effect.Effect<void> => {
@@ -145,30 +142,33 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
   const engines = yield* EnginesHere;
   const handovers = yield* HandoversHere;
   const environmentProviders = yield* EnvironmentProviders;
-  const kinds = yield* ItemKinds;
   const projections = yield* ProjectionsHere;
   const providers = yield* Providers;
   const harnesses = yield* HarnessesHere;
-  const belongings = yield* BelongingsHere;
   const imageModels = yield* ImageModels;
-  const toolSets = yield* ToolSets;
-  const repeating = yield* RepeatingTools;
   const skills = yield* SkillsHere;
   const { home, publicHome, besides } = yield* Site;
   const { offered } = yield* OwnTls;
   const files = yield* ProgramFiles;
   const requests = yield* Requests;
-  const restHooks = yield* RestHooks;
   const approving = yield* Approving;
-  const channels = yield* AddedChannels;
-  const wants = yield* AddedWants;
   const loft = yield* Effect.orDie(loftVersion);
   const updates = yield* AllUpdates;
   const threadWaits = yield* Waiting;
-  const outcomes = yield* ProjectOutcomes;
-  const spendings = yield* Spendings;
-  const splits = yield* Splits;
-  const storageKinds = yield* StorageKinds;
+  const {
+    belongings,
+    outcomes,
+    splits,
+    kinds,
+    spendings,
+    storageKinds,
+    toolSets,
+    repeating,
+    restHooks,
+    channels,
+    wants,
+  } = yield* PluginRegistry;
+  const notifications = yield* NotificationStore;
   const storages = yield* StorageStore;
   const sql = yield* SqlClient.SqlClient;
   const prepared = yield* makePluginPrepared();
@@ -237,7 +237,9 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
           mustBeNamedWell(offer),
           toolSets.take(set, { id, name }),
           Effect.forEach(offer.tools, (tool) => takeName(calledAs(offer, tool), id)),
-          repeating.register(offer.tools.flatMap((tool) => (tool.isRepeating === true ? [calledAs(offer, tool)] : []))),
+          Effect.forEach(offer.tools, (tool) =>
+            tool.isRepeating === true ? repeating.register(calledAs(offer, tool)) : Effect.void,
+          ),
         ]),
         Effect.acquireRelease(
           Effect.sync(() => {
@@ -263,11 +265,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         },
       }),
       Context.add(Skills, {
-        add: (skill, { id }) =>
-          // By that people know whose it is, and no two plugins have the same.
-          `${skill.name}-`.startsWith(`${id}-`)
-            ? skills.bring(id, skill)
-            : Effect.die(new Error(`The name ${skill.name} of a skill does not begin with ${id}`)),
+        add: (skill, { id }) => underOwnPrefix(id, "a skill", skill.name, skills.bring(id, skill)),
       }),
       Context.add(Mentions, {
         add: (mentions, by) => {
@@ -313,12 +311,15 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
           });
         }),
         add: (place, { id }) =>
-          `${place.name}-`.startsWith(`${id}-`)
-            ? Effect.andThen(
-                credentialPlaces.register({ ...place, plugin: id }),
-                Effect.acquireRelease(changes.tell("credentials"), () => changes.tell("credentials")),
-              )
-            : Effect.die(new Error(`The name ${place.name} of a place for passwords does not begin with ${id}`)),
+          underOwnPrefix(
+            id,
+            "a place for passwords",
+            place.name,
+            Effect.andThen(
+              credentialPlaces.register({ ...place, plugin: id }),
+              Effect.acquireRelease(changes.tell("credentials"), () => changes.tell("credentials")),
+            ),
+          ),
       }),
       Context.add(Models, {
         ...(yield* SideModels),
@@ -395,9 +396,12 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         changed: changes.tell("updates"),
       }),
       Context.add(Origins, { add: (origins, { id }) => approving.registerOrigins(id, origins) }),
-      Context.add(NotificationChannels, { add: channels.add, turnOn: channels.turnOn }),
+      Context.add(NotificationChannels, { add: channels.add, turnOn: turnOnChannel(notifications) }),
       Context.add(Waits, { add: (waits, { id }) => threadWaits.register(id, waits) }),
-      Context.add(Wants, { add: wants.add, changed: wants.changed }),
+      Context.add(Wants, {
+        add: wants.add,
+        changed: (id) => Effect.andThen(askStore(notifications.putOff(id, 0)), changes.tell("waits")),
+      }),
       Context.add(Versions, {
         loft,
         ofTool: (called) =>

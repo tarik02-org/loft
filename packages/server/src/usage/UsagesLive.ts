@@ -19,8 +19,8 @@ import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { Threads } from "../threads/Threads.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Usages } from "./Usages.ts";
 
 const asUsages = rows(Schema.Struct({ usage: UsageByModel }));
@@ -28,7 +28,7 @@ const asUsages = rows(Schema.Struct({ usage: UsageByModel }));
 export const makeUsages = Effect.fn("makeUsages")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const history = yield* History;
-  const hooks = yield* RestHooks;
+  const hooks = (yield* PluginRegistry).restHooks;
   const projects = yield* Projects;
   const sessions = yield* SessionStore;
   const threads = yield* Threads;

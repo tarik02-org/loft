@@ -13,7 +13,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
-import type { ProjectOutcomes } from "../projects/ProjectOutcomes.ts";
 import type { Projects } from "../projects/Projects.ts";
 import { needsPerson } from "./needsPerson.ts";
 import type { OldThreadStore } from "./OldThreadStore.ts";
@@ -21,6 +20,7 @@ import { OldThreadStoreLive } from "./OldThreadStoreLive.ts";
 import { PutAway } from "./PutAway.ts";
 import { settledNow } from "./settledNow.ts";
 import { ThreadEvents } from "./ThreadEvents.ts";
+import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { Waiting } from "./Waiting.ts";
 
 const asResting = rows(Schema.Struct({ id: ThreadId, projectId: ProjectId, isClosed: Schema.Boolean }));
@@ -40,7 +40,7 @@ export const makePutAway = Effect.fn("makePutAway")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { topics } = yield* Changes;
   const { putAways } = yield* ThreadEvents;
-  const services = yield* Effect.context<Catalog | OldThreadStore | ProjectOutcomes | Projects | Waiting>();
+  const services = yield* Effect.context<Catalog | OldThreadStore | PluginRegistry | Projects | Waiting>();
 
   /** Of these projects, those that a person said they were done with, and what is inside of them, as `settledProjects` has it. */
   const said = Effect.fnUntraced(function* (ids: ReadonlyArray<ProjectId>) {

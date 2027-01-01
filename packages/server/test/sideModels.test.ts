@@ -30,9 +30,9 @@ import { Catalog } from "../src/catalog/Catalog.ts";
 import { Engines } from "../src/engines/Engines.ts";
 import { SessionStore } from "../src/history/SessionStore.ts";
 import type { Session } from "../src/history/SessionStore.ts";
-import { Spendings } from "../src/history/Spendings.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
+import { PluginRegistry, makePluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { Projects } from "../src/projects/Projects.ts";
 
 const ROWING = EngineId.make("rowing");
@@ -179,7 +179,13 @@ const begun = Effect.gen(function* () {
       },
     }),
     Layer.mock(Catalog, { settings: Effect.succeed({}) }),
-    Layer.mock(Spendings, { used: (used) => Effect.sync(() => void spent.push(used)) }),
+    Layer.effect(
+      PluginRegistry,
+      Effect.map(makePluginRegistry, (registry) => ({
+        ...registry,
+        spendings: { ...registry.spendings, used: (used) => Effect.sync(() => void spent.push(used)) },
+      })),
+    ),
   );
   const context = yield* Layer.build(Layer.provide(Layer.effect(SideModels, makeSideModels()), around));
   return {

@@ -19,13 +19,13 @@ import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
-import { Spendings } from "../history/Spendings.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Engines } from "../engines/Engines.ts";
 import { cheapestOf } from "./cheapestOf.ts";
 import { objectsIn } from "./objectsIn.ts";
 import { plainText, withoutThought } from "./plainText.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { SideModels } from "./SideModels.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -48,7 +48,7 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
   const projects = yield* Projects;
   const profiles = yield* Profiles;
   const catalog = yield* Catalog;
-  const spendings = yield* Spendings;
+  const spendings = (yield* PluginRegistry).spendings;
 
   /** Where it belongs, and for the day, also if nothing comes of it. */
   const countFor = Effect.fnUntraced(

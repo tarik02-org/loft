@@ -12,9 +12,9 @@ import type * as Schema from "effect/Schema";
 
 import { pathsOf } from "../files/attachmentPaths.ts";
 import type { PluginNews } from "../history/History.ts";
-import type { ReadingOf } from "../history/ItemKinds.ts";
 import { boundaryOf, partsOfMessage } from "../history/render/message.ts";
 import type { RenderOptions } from "../history/render/message.ts";
+import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 import { newsOf } from "../history/render/news.ts";
 
 // What a conversation is made of for the agent, one by one, with sizes. Of answers and results the heads of items are

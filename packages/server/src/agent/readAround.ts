@@ -5,7 +5,7 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Iso from "@loft/utils/Iso";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
+import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 import { ASKED, linesOf, wholeAt } from "./threadText.ts";
 
 /** How much of each item is shown, and of all together. */

@@ -8,8 +8,8 @@ import { inLine, setOff } from "@loft/domain/setOff";
 import * as Iso from "@loft/utils/Iso";
 import * as TerminalText from "@loft/utils/TerminalText";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
 import { aroundText, itemsRead } from "./readAround.ts";
+import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 import { threadText, wholeAt } from "./threadText.ts";
 
 /** What `read_mention` says of threads and projects, to an agent and to a program outside alike. */

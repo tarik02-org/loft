@@ -15,11 +15,11 @@ import { linesOf } from "../src/agent/threadText.ts";
 import { migrate } from "../src/database/Database.ts";
 import { gramsOfText } from "../src/history/grams.ts";
 import { HistoryLive } from "../src/history/HistoryLive.ts";
-import { SpendingsLive } from "../src/history/Spendings.ts";
 import { recordOf } from "../src/engines/handoverRecord.ts";
 import { searchableIn } from "../src/history/searchable.ts";
 import { textsOf } from "../src/references/texts.ts";
 import { Search } from "../src/search/Search.ts";
+import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
 import { SearchLive } from "../src/search/SearchLive.ts";
 
 // All that say of a message who it is from say the same.
@@ -103,7 +103,7 @@ it.live("finds what was said by who said it", () =>
               ),
             ),
           );
-        }).pipe(Effect.provide(Layer.provideMerge(SearchLive, HistoryLive).pipe(Layer.provide(SpendingsLive))));
+        }).pipe(Effect.provide(Layer.provideMerge(SearchLive, HistoryLive).pipe(Layer.provide(PluginRegistryLive))));
       }),
     );
     expect(seen).toEqual([[2], [3], [4], [5], [6]]);

@@ -3,10 +3,10 @@ import type { Fragment, Reference } from "@loft/domain/Reference";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { References } from "../references/References.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AROUND, saidText, wholeText } from "./mentionTexts.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeThreadStanding } from "./threadStanding.ts";
 
 /** What somebody may see of conversations: an agent, or a program outside. */
@@ -25,7 +25,7 @@ export interface View<E> {
 
 /** Reads what a link to a conversation points to, as far as somebody may see it. */
 export const makeConversationReader = Effect.gen(function* () {
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const references = yield* References;
   const threads = yield* Threads;
   const standingOf = yield* makeThreadStanding;

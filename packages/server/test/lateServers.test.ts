@@ -30,9 +30,9 @@ import { makeMcpTools } from "../src/mcp/McpToolsLive.ts";
 import { McpTools } from "../src/mcp/McpTools.ts";
 import { promptOf } from "../src/mcp/offer.ts";
 import { SentCalls } from "../src/mcp/SentCalls.ts";
-import { ToolSets } from "../src/mcp/ToolSets.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Site } from "../src/site/Site.ts";
+import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
 import { nowhere } from "./support/fakes/nowhere.ts";
 
 const of = { id: ThreadId.make("a-thread"), projectId: ProjectId.make("a-project") };
@@ -98,7 +98,7 @@ const around = (names: ReadonlyArray<string>) =>
           usable: () => Effect.succeed(servers.map(({ server }) => server)),
           connect,
         }),
-        Layer.mock(ToolSets, { ownerOf: () => Effect.undefined }),
+        PluginRegistryLive,
         Layer.mock(Instances, { register: () => Effect.void }),
         Layer.mock(Access, {}),
         Layer.mock(Ceilings, {}),

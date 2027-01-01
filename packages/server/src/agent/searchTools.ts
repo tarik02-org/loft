@@ -10,11 +10,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { Search } from "../search/Search.ts";
 import { Threads } from "../threads/Threads.ts";
 import { Projects } from "../projects/Projects.ts";
 import { aroundText, itemsRead, SPEAKERS } from "./readAround.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeReadable } from "../threads/readable.ts";
 
 /** Items on each side of the one that is read around. */
@@ -146,7 +146,7 @@ const FOR_OUTSIDE = described(true);
 
 /** The tools behind that, for whoever looks. */
 export const makeLookingTools = Effect.gen(function* () {
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const threads = yield* Threads;
   return (looker: Looker): ReadonlyArray<Tool.Tool> => {
     const { own } = looker;

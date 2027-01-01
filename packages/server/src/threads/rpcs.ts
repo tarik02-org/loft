@@ -16,7 +16,6 @@ import type { Attachments } from "../files/Attachments.ts";
 import type { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
 import { SignedIn } from "../http/SignedIn.ts";
 import { Projects } from "../projects/Projects.ts";
-import type { Splits } from "../projects/Splits.ts";
 import { OLDER } from "../history/paging.ts";
 import { once } from "@loft/database/once";
 import { beganInBrief, inBrief } from "./brief.ts";
@@ -32,6 +31,7 @@ import { Usages } from "../usage/Usages.ts";
 import { makeProject, previewProject } from "../actions/makeProject.ts";
 import { sendMessage } from "../actions/sendMessage.ts";
 import { startThread } from "../actions/startThread.ts";
+import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { chooseVersion, editMessage } from "../actions/turning.ts";
 
 /** One that has just begun has said nothing yet, so the one before that too. */
@@ -55,7 +55,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       | Forwards
       | Projects
       | ServerSkills
-      | Splits
+      | PluginRegistry
       | SqlClient.SqlClient
       | Threads
       | WorkspaceFiles

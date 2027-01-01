@@ -22,6 +22,7 @@ import { Changes } from "../changes/Changes.ts";
 import type { ItemStore } from "../history/ItemStore.ts";
 import { ItemStoreLive } from "../history/ItemStoreLive.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
+import { NotificationStoreLive } from "../notifications/NotificationStoreLive.ts";
 import type { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadInboxLive } from "../history/ThreadInboxLive.ts";
@@ -349,6 +350,7 @@ export const PluginsLive = (installed: ReadonlyArray<ServerPlugin>, openHooks = 
         InstanceNamesLive,
         ItemStoreLive,
         MarkStoreLive,
+        NotificationStoreLive,
         PluginStoreLive,
         SessionStoreLive,
         TerminalStoreLive,

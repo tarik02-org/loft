@@ -31,12 +31,12 @@ import { makeMcpServers } from "../../../src/mcp/McpServersLive.ts";
 import { McpSignIns, settingsUrl } from "../../../src/mcp/McpSignIns.ts";
 import { makeMcpSignIns } from "../../../src/mcp/McpSignInsLive.ts";
 import { McpToolsLive } from "../../../src/mcp/McpToolsLive.ts";
-import { ToolSetsLive } from "../../../src/mcp/ToolSetsLive.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
 import { nobodyOutside } from "../fakes/nobodyOutside.ts";
 import { nowhere } from "../fakes/nowhere.ts";
+import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { credentialsHere } from "./credentialsHere.ts";
 
 /** Under which address the browser has Loft open. */
@@ -65,7 +65,7 @@ export const makeMcpSettingsHere = Effect.gen(function* () {
       NodeCrypto.layer,
       nobodyOutside,
       nowhere,
-      ToolSetsLive,
+      PluginRegistryLive,
     ),
   );
 

@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 
-import { makeItemKinds } from "../src/history/ItemKindsLive.ts";
 import { renderNews } from "../src/history/render/news.ts";
+import { makeItemKinds } from "../src/plugins/PluginRegistry.ts";
 import { NOTE } from "./support/kits/pluginsForTests.ts";
 
 const put = (...items: ReadonlyArray<PluginItem>) => items.map((content, at) => ({ createdAt: at * 1000, content }));
@@ -54,5 +54,17 @@ it.effect("tells it in plain words where the plugin does not run, or breaks on i
     expect(off).toContain('"text":"A note: zanzibar"');
     expect(off).not.toContain('"data"');
     expect(renderNews(items, kinds.readingOf)).toBe(off);
+  }),
+);
+
+it.effect("keeps a replacement reader when the old plugin scope closes", () =>
+  Effect.gen(function* () {
+    const kinds = makeItemKinds();
+    const old = yield* Scope.make();
+    yield* Scope.provide(kinds.register(readAs(NOTE, () => null)), old);
+    yield* kinds.register(readAs(NOTE, () => ({ notes: [], data: { replacement: true } })));
+    yield* Scope.close(old, Exit.void);
+
+    expect(renderNews(put(NOTE.make({ text: "note" })), kinds.readingOf)).toContain('"replacement":true');
   }),
 );

@@ -12,10 +12,10 @@ import { expect, layer } from "@effect/vitest";
 import { previewMove } from "../src/actions/previewMove.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
-import { Belongings } from "../src/projects/Belongings.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { projectIn } from "./support/threads.ts";
 
 /** Keeps shells for projects, by the zones that they were found in. */
@@ -78,7 +78,8 @@ const find = Effect.fnUntraced(function* (projectId: ProjectId, zoneId: ZoneId) 
   const sql = yield* SqlClient.SqlClient;
   yield* query(sql`INSERT INTO plugin_shells.shells VALUES (${projectId}::text::uuid, ${zoneId}::text::uuid)`);
 });
-const keptFor = (...ids: ReadonlyArray<ProjectId>) => Effect.flatMap(Belongings, ({ of }) => of(ids));
+const keptFor = (...ids: ReadonlyArray<ProjectId>) =>
+  Effect.flatMap(PluginRegistry, ({ belongings: { of } }) => of(ids));
 const turn = (isOn: boolean, id = "shells") =>
   Effect.flatMap(Plugins, (plugins) => Effect.orDie(plugins.turn(PluginId.make(id), isOn)));
 const make = (name: string, zoneId: ZoneId, parentId: ProjectId | null = null) =>

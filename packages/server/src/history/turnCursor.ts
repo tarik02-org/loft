@@ -7,8 +7,8 @@ import * as Effect from "effect/Effect";
 
 import { joined, restored, saidTo, withComing, withoutPlaces } from "./Mark.ts";
 import type { Mark, Said } from "./Mark.ts";
-import { Spendings } from "./Spendings.ts";
 import { TurnStore } from "./TurnStore.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import type { TurnNow } from "./TurnStore.ts";
 
 /** The last turn that a branch shows, with whose word from outside stands behind it, and behind the next one. */
@@ -50,7 +50,7 @@ interface Place {
  * Follows the turns of a branch as a session tells of them: which one goes on, and who has a hand in it. The thread is
  * locked, so nobody else changes them meanwhile, and each is written once, with `save` at the end.
  */
-export const makeTurnCursors = Effect.map(Effect.all([TurnStore, Spendings]), ([turns, spendings]) =>
+export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]), ([turns, { spendings }]) =>
   Effect.fnUntraced(function* ({ threadId, projectId, branchId, sessionId }: Place) {
     const last = yield* turns.last(branchId);
     let cursor: Cursor =

@@ -6,7 +6,6 @@ import * as Layer from "effect/Layer";
 import { Contexts } from "../context/Contexts.ts";
 import { MISSED } from "../context/part.ts";
 import { History } from "../history/History.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import type { Choice } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
@@ -14,6 +13,7 @@ import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { renderNews } from "../history/render/news.ts";
 import { Engines } from "./Engines.ts";
 import { EngineSessions } from "./EngineSessions.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { makeSessionPlanning } from "./sessionPlanning.ts";
 
 export const makeEngineSessions = Effect.fn("makeEngineSessions")(function* () {
@@ -22,7 +22,7 @@ export const makeEngineSessions = Effect.fn("makeEngineSessions")(function* () {
   const engines = yield* Engines;
   const history = yield* History;
   const contexts = yield* Contexts;
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
 
   return EngineSessions.of({
     ...(yield* makeSessionPlanning()),

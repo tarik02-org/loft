@@ -9,7 +9,7 @@ import { Attachments } from "../files/Attachments.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
 import { Projects } from "../projects/Projects.ts";
 import { makeSplitRows } from "../projects/splitRows.ts";
-import { Splits } from "../projects/Splits.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Threads } from "../threads/Threads.ts";
 
 /** What there is to know of a thread that is to be a project of its own, with the subagents that go along. */
@@ -55,7 +55,7 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
   const projects = yield* Projects;
   const files = yield* WorkspaceFiles;
   const attachments = yield* Attachments;
-  const splits = yield* Splits;
+  const splits = (yield* PluginRegistry).splits;
   const rows = yield* makeSplitRows;
   const atomically = yield* makeAtomically;
 

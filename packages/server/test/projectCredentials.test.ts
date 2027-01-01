@@ -32,7 +32,6 @@ import type { CredentialValue } from "../src/credentials/value.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { ThreadServerStore } from "../src/mcp/ThreadServerStore.ts";
 import { makePluginCredentials } from "../src/plugins/credentials.ts";
-import { Belongings } from "../src/projects/Belongings.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";
@@ -42,6 +41,7 @@ import { ofCredential, projectSays } from "./support/policies.ts";
 import { tablesWith } from "./support/tablesWith.ts";
 import { projectIn } from "./support/threads.ts";
 import { toldBy } from "./support/toldBy.ts";
+import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
 import { use } from "./support/tools.ts";
 
 const VALUE = "of-the-project-7Kq/Zx+31";
@@ -232,7 +232,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const ref = yield* keep(own.id, name);
       const [credentials, uses] = [yield* Credentials, yield* CredentialUses];
       yield* uses.record(ref, { by: "copied" });
-      const belongings = yield* Belongings;
+      const belongings = (yield* PluginRegistry).belongings;
       expect(yield* belongings.of([own.id])).toContainEqual({
         projectId: own.id,
         zoneId: null,

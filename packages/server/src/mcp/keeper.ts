@@ -28,7 +28,6 @@ import { Connections } from "../credentials/Connections.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { Machines } from "../machines/Machines.ts";
-import { ToolSets } from "./ToolSets.ts";
 import { McpInside } from "./McpInside.ts";
 import { McpRegistry } from "./McpRegistry.ts";
 import type { McpSeen } from "./McpRegistry.ts";
@@ -37,6 +36,7 @@ import { CALLBACK, McpSignIns } from "./McpSignIns.ts";
 import { McpTools } from "./McpTools.ts";
 import { dialMcp, privateHostsOf } from "./open.ts";
 import { problemOf } from "./problem.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { seenOf } from "./seen.ts";
 
 const aboutOf = ({ title, version, instructions, tools, leftOut }: McpSeen): McpAbout => ({
@@ -64,7 +64,7 @@ export const makeMcpKeeper = Effect.fn("makeMcpKeeper")(function* () {
   const signIns = yield* McpSignIns;
   const servers = yield* McpServers;
   const tools = yield* McpTools;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
   const catalog = yield* Catalog;
   const machines = yield* Machines;
   // These alone: with all that there is came the scope of the server, and what is tried would run until that ends.

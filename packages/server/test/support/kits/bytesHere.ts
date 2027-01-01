@@ -27,8 +27,6 @@ import * as HttpEffect from "effect/http/HttpEffect";
 
 import { Blobs } from "../../../src/blobs/Blobs.ts";
 import { makeBlobs } from "../../../src/blobs/BlobsLive.ts";
-import { StorageKinds } from "../../../src/blobs/StorageKinds.ts";
-import { StorageKindsLive } from "../../../src/blobs/StorageKindsLive.ts";
 import { makeStoredRows, newAttachment, storageStoreTest } from "../../../src/blobs/StorageStoreTest.ts";
 import { CredentialUses } from "../../../src/credentials/CredentialUses.ts";
 import { CredentialPlacesLive } from "../../../src/credentials/CredentialPlacesLive.ts";
@@ -48,6 +46,7 @@ import { uploadStoreTest } from "../../../src/files/UploadStoreTest.ts";
 import { SecretsLive } from "../../../src/secrets/SecretsLive.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
 import { Storages } from "../../../src/storages/Storages.ts";
+import { PluginRegistry, PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
 import { makeStorages } from "../../../src/storages/StoragesLive.ts";
 
 export const MB = 1024 * 1024;
@@ -70,7 +69,7 @@ export const broken = (bytes: Uint8Array): Uint8Array =>
   bytes.map((byte, at) => (at === Math.min(40, bytes.length - 1) ? byte ^ 1 : byte));
 
 type Ways = Parameters<typeof makeS3>;
-type Has = Storages | StoredFiles | Uploads | Blobs | StorageKinds;
+type Has = Storages | StoredFiles | Uploads | Blobs | PluginRegistry;
 
 /** Rows in memory, a folder, and buckets that answer within this process. They outlive the servers that use them. */
 export const makeBytesPlace = Effect.fnUntraced(function* () {
@@ -156,8 +155,8 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
   );
   /** With buckets, as the plugin brings them. */
   const Kinds = Layer.effectDiscard(
-    Effect.flatMap(StorageKinds, ({ register }) => Effect.flatMap(makeBuckets, register)),
-  ).pipe(Layer.provideMerge(StorageKindsLive));
+    Effect.flatMap(PluginRegistry, ({ storageKinds: { register } }) => Effect.flatMap(makeBuckets, register)),
+  ).pipe(Layer.provideMerge(PluginRegistryLive));
   /** The services of files and storages as they are, and what they stand on. */
   const server = Layer.effect(Storages, makeStorages()).pipe(
     Layer.provideMerge(Layer.effect(Uploads, makeUploads())),
@@ -216,7 +215,7 @@ export const makeBytesHere = Effect.fnUntraced(function* () {
     Layer.build(server),
     (services) =>
       <A, E, R>(use: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, Has>> =>
-        Effect.provideContext(use, Context.pick(Storages, StoredFiles, Uploads, Blobs, StorageKinds)(services)),
+        Effect.provideContext(use, Context.pick(Storages, StoredFiles, Uploads, Blobs, PluginRegistry)(services)),
   );
   const first = yield* Scope.fork(yield* Effect.scope);
   const run = yield* Scope.provide(start, first);
@@ -258,7 +257,7 @@ export const makeBytesHere = Effect.fnUntraced(function* () {
     return id;
   });
 
-  const kinds = yield* run(StorageKinds);
+  const { storageKinds: kinds } = yield* run(PluginRegistry);
   const buckets = yield* kinds.get(S3);
 
   return {

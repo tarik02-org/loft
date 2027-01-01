@@ -21,7 +21,6 @@ import { ItemStoreLive } from "../src/history/ItemStoreLive.ts";
 import { SessionStoreLive } from "../src/history/SessionStoreLive.ts";
 import { TellingStoreLive } from "../src/history/TellingStoreLive.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
-import { SpendingsLive } from "../src/history/Spendings.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { TurnStore } from "../src/history/TurnStore.ts";
@@ -29,12 +28,13 @@ import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
 import { atOnce } from "./support/atOnce.ts";
+import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
 import { forFile } from "./support/forFile.ts";
 
 const runtime = await forFile(
   Layer.build(
     Layer.provideMerge(
-      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(SpendingsLive)),
+      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(PluginRegistryLive)),
       Layer.provideMerge(Layer.effectDiscard(migrate), DatabaseTest),
     ),
   ),
@@ -843,7 +843,7 @@ const readsWhile = (meanwhile: Effect.Effect<void>) => {
         BranchStoreLive,
         SessionStoreLive,
         TellingStoreLive,
-        SpendingsLive,
+        PluginRegistryLive,
       ),
     ),
   );

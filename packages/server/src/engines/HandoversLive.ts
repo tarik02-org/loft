@@ -17,7 +17,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Attachments } from "../files/Attachments.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { History } from "../history/History.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
@@ -28,6 +27,7 @@ import { Engines } from "./Engines.ts";
 import { Handovers } from "./Handovers.ts";
 import type { Handed, Need } from "./Handovers.ts";
 import { firstRequest, recordOf } from "./handoverRecord.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { byRecord, byReturn, recordRoom } from "./handoverWays.ts";
 
 /** In characters. A person who switches in a thread as short as this is told nothing, as it hardly costs anything. */
@@ -62,7 +62,7 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
   const engines = yield* Engines;
   const history = yield* History;
   const projects = yield* Projects;
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const random = yield* SecureRandom.SecureRandom;
   const ways = new Map<string, HandoverStrategy<Conversation>>([
     [RETURN, byReturn],

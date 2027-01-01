@@ -18,19 +18,18 @@ import { deleteProject, removeForGood } from "../actions/deleteProject.ts";
 import { once } from "@loft/database/once";
 import { updateProject } from "../actions/updateProject.ts";
 import type { Requests } from "../access/Requests.ts";
-import { Belongings } from "./Belongings.ts";
-import { ProjectOutcomes } from "./ProjectOutcomes.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
 
 export const projectRpcs = ProjectRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* Projects;
-    const belongings = yield* Belongings;
-    const outcomes = yield* ProjectOutcomes;
+    const belongings = (yield* PluginRegistry).belongings;
+    const outcomes = (yield* PluginRegistry).outcomes;
     const services = yield* Effect.context<
       | AgentRunner
       | Attachments
-      | Belongings
+      | PluginRegistry
       | Catalog
       | EngineSessions
       | Equipment

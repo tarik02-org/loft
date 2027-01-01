@@ -10,11 +10,11 @@ import { sinceSummary } from "@loft/domain/sinceSummary";
 import type { Recorded, RecordRoom } from "@loft/plugin/server/Handover";
 import * as Excerpt from "@loft/utils/Excerpt";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
 import { renderMessage } from "../history/render/message.ts";
 import type { RenderOptions } from "../history/render/message.ts";
 import { quoting } from "../history/render/citations.ts";
 import { renderNews } from "../history/render/news.ts";
+import type { ReadingOf } from "../plugins/PluginRegistry.ts";
 import { lastState } from "./lastState.ts";
 
 /** In characters, where nobody says how much there is room for. */

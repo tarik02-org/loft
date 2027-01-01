@@ -24,7 +24,6 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Waiting } from "../threads/Waiting.ts";
-import { AddedWants } from "./AddedWants.ts";
 import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
@@ -32,6 +31,7 @@ import { makeChannels } from "./channels.ts";
 import { ASKED_LASTS, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
+import { PluginRegistry } from "../plugins/PluginRegistry.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
 
 /** Several things often happen at once, such as an answer and the end of a run, and a page may be quick to say it is seen. */
@@ -71,7 +71,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
   const projects = yield* Projects;
   const requests = yield* Requests;
   const waiting = yield* Waiting;
-  const wanting = yield* AddedWants;
+  const wanting = (yield* PluginRegistry).wants;
   const changes = yield* Changes;
   const random = yield* SecureRandom.SecureRandom;
   const atomically = yield* makeAtomically;
