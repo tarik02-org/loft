@@ -205,7 +205,7 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
     }),
   );
 
-  it.effect("tells an agent what has changed in a project that a message speaks of, within its zone", () =>
+  it.effect("tells an agent what has changed in a project that a message speaks of, within its family", () =>
     Effect.gen(function* () {
       const { env, write, repository } = yield* machine;
       const site = yield* repository("site");
