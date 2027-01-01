@@ -96,12 +96,12 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     const [earliest] = early;
     return [
       ...(earliest === undefined ? [] : [beforeAll(early, earliest)]),
-      ...found.map(({ askedBy, levels, heldBy, places, files, upTo: _upTo, ...turn }, index): Thread.Turn => {
+      ...found.map(({ askedBy, levels, heldBy, places, patch, upTo: _upTo, ...turn }, index): Thread.Turn => {
         const to = found[index + 1]?.first ?? Infinity;
         return Object.assign(
           {},
           turn,
-          files === null ? {} : { files },
+          patch ?? {},
           askedBy === null ? {} : { askedBy },
           levels === null ? {} : { levels },
           heldBy === null ? {} : { heldBy },

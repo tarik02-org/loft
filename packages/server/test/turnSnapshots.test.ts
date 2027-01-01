@@ -29,6 +29,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const history = yield* History;
       const { turns } = yield* history.turns(yield* history.branch(id), { size: { turns: 10, items: 100 } });
       const [, command, edit] = turns;
+      expect(command?.compared).toEqual([{ path: site, environment: env.name, isPrimary: true, isMain: true }]);
       expect(command?.files?.map((file) => file.path).toSorted()).toEqual(["new.txt", "src/a.ts"]);
       expect(command?.files?.find(({ path }) => path === "src/a.ts")?.text).toContain("+four");
       expect(edit?.files).toMatchObject([{ path: "new.txt", added: 1, removed: 1 }]);

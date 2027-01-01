@@ -138,7 +138,7 @@ it.live("keeps each turn's patch with its history, without needing its environme
       }
       yield* history
         .record(session, [item("worked", answer("ok")), done])
-        .pipe(Effect.provideService(TurnCapture, { end: { ...current, files } }));
+        .pipe(Effect.provideService(TurnCapture, { end: { ...current, patch: { files, compared: [] } } }));
       yield* talk(id, "another");
       const [first, second] = yield* turnsOf(id);
       expect(first?.files).toEqual(files);

@@ -177,7 +177,7 @@ export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]
         change({
           _tag: "Ended",
           state,
-          ...(end?.branchId === branchId && end.ordinal === cursor.ordinal ? { patch: { files: end.files, at } } : {}),
+          ...(end?.branchId === branchId && end.ordinal === cursor.ordinal ? { patch: { value: end.patch, at } } : {}),
         });
       },
       save,

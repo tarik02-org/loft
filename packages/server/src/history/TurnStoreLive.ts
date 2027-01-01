@@ -5,7 +5,6 @@ import { UsageByModel } from "@loft/domain/Engine";
 import { idsOver } from "@loft/domain/grants";
 import { ProjectId } from "@loft/domain/Project";
 import { DEEPEST } from "@loft/domain/projectTree";
-import { TurnFile } from "@loft/domain/Thread";
 import type { BranchId } from "@loft/domain/Thread";
 import { ACCESSES } from "@loft/domain/TurnedOff";
 import { ZoneId } from "@loft/domain/Zone";
@@ -20,7 +19,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import { makeLines } from "./lines.ts";
 import { countingIn, jsonOfMark, MarkColumn } from "./Mark.ts";
-import { LastOfThread, ShownTurn, StartedTurn, StoredTurn, TurnSoFar, TurnStore } from "./TurnStore.ts";
+import { LastOfThread, ShownTurn, StartedTurn, StoredTurn, TurnPatch, TurnSoFar, TurnStore } from "./TurnStore.ts";
 import type { ShownTurn as Shown, TurnKey, TurnNow } from "./TurnStore.ts";
 
 const asTurns = rows(StoredTurn);
@@ -62,7 +61,7 @@ const asSoFar = rows(TurnSoFar);
 const asForPerson = rows(Schema.Struct({ isForPerson: Schema.Boolean }));
 const asFirsts = rows(Schema.Struct({ first: Schema.Int }));
 const encodeTrees = Schema.encodeEffect(Schema.fromJsonString(StartedTurn.fields.trees));
-const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(TurnFile)));
+const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(TurnPatch));
 const encodeUsage = Schema.encodeEffect(Schema.fromJsonString(UsageByModel));
 
 export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
@@ -161,7 +160,7 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
               b.thread_id::text AS "threadOf"
             FROM ${shownTurns} JOIN branches b ON b.id = o.branch_id
           )
-          SELECT "isShared", CASE WHEN upper IS NULL OR files_at <= upper THEN files END AS files,
+          SELECT "isShared", CASE WHEN upper IS NULL OR files_at <= upper THEN files END AS patch,
           CASE WHEN state = 'running' AND upper IS NULL THEN ceiling END AS mark, (
             SELECT ${millisOf(sql, "t.level_chosen_at")} FROM threads t WHERE t.id = "ofThread"
           ) AS "levelChosenAt", (
@@ -223,7 +222,7 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
       yield* sql`
         UPDATE turns SET state = ${state}, ceiling = ${ceiling}::text::jsonb, leaves = ${leaves}::text::jsonb,
           usage = ${usage}::text::jsonb, context = coalesce(${context}::integer, context),
-          files = coalesce(${turn.patch === undefined ? null : yield* Effect.orDie(encodeFiles(turn.patch.files))}::text::jsonb, files),
+          files = coalesce(${turn.patch === undefined ? null : yield* Effect.orDie(encodeFiles(turn.patch.value))}::text::jsonb, files),
           files_at = coalesce(${turn.patch?.at ?? null}::bigint, files_at),
           ended_at = CASE WHEN ${hasEnded}::boolean THEN ${yield* now}
             WHEN ${state}::text <> 'running' THEN ended_at END

@@ -2,7 +2,7 @@ import { UsageByModel } from "@loft/domain/Engine";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { Stored } from "@loft/database/Store";
 import { LevelId } from "@loft/domain/LevelId";
-import { Asker, BranchId, Holder, MessagePlace, Turn, TurnFile, TurnState } from "@loft/domain/Thread";
+import { Asker, BranchId, ComparedFolder, Holder, MessagePlace, Turn, TurnFile, TurnState } from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
@@ -10,6 +10,7 @@ import { MarkColumn } from "./Mark.ts";
 
 const {
   files: _files,
+  compared: _compared,
   items: _items,
   askedBy: _askedBy,
   levels: _levels,
@@ -24,10 +25,13 @@ const Trees = Schema.Array(Schema.Struct({ folder: Schema.String, tree: Schema.S
 export const StartedTurn = Schema.Struct({ ...key, trees: Trees });
 export type StartedTurn = typeof StartedTurn.Type;
 
+export const TurnPatch = Schema.Struct({ files: Schema.Array(TurnFile), compared: Schema.Array(ComparedFolder) });
+export type TurnPatch = typeof TurnPatch.Type;
+
 /** Taken before the engine's transaction, applied only if it actually starts or ends a turn. */
 export const TurnCapture = Context.Reference<{
   readonly start?: typeof Trees.Type;
-  readonly end?: TurnKey & { readonly files: ReadonlyArray<TurnFile> };
+  readonly end?: TurnKey & { readonly patch: TurnPatch };
 }>("@loft/server/history/TurnCapture", { defaultValue: () => ({}) });
 
 const marks = {
@@ -43,7 +47,7 @@ export type StoredTurn = typeof StoredTurn.Type;
 /** As a branch shows it, without its items. */
 export const ShownTurn = Schema.Struct({
   ...own,
-  files: Schema.NullOr(Schema.Array(TurnFile)),
+  patch: Schema.NullOr(TurnPatch),
   isShared,
   /** Those in `ceiling`. */
   askedBy: Schema.NullOr(Schema.Array(Asker)),
@@ -76,7 +80,7 @@ export type TurnSoFar = typeof TurnSoFar.Type;
 /** All of a turn that changes while it goes on. */
 export interface TurnNow extends Pick<LastTurn, "state" | "ceiling" | "leaves"> {
   readonly trees?: typeof Trees.Type;
-  readonly patch?: { readonly files: ReadonlyArray<TurnFile>; readonly at: number };
+  readonly patch?: { readonly value: TurnPatch; readonly at: number };
   readonly usage: UsageByModel;
   /** Without one it keeps the one that it has. */
   readonly context: number | undefined;

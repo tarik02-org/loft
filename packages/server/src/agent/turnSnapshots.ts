@@ -2,6 +2,7 @@ import { storable } from "@loft/database/storable";
 import type { TurnFile } from "@loft/domain/Thread";
 import type { Sink } from "@loft/engine/Engine";
 import * as PosixPath from "@loft/utils/PosixPath";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
@@ -49,35 +50,49 @@ export const makeTurnSnapshots = Effect.fn("makeTurnSnapshots")(function* () {
     }
     const equipped = yield* projects.equipped(projectId, id);
     const main = environmentMeant(equipped, undefined);
+    const deadline = (yield* Clock.currentTimeMillis) + 8000;
     const found = yield* Effect.forEach(
       checkouts,
-      Effect.fnUntraced(function* ({ id: folder, environmentId, path, isMain }) {
-        const environment = equipped.environments.find((one) => one.id === environmentId);
-        if (environment === undefined || environment.isTurnedOff === true) {
-          return {};
-        }
-        const before = current?.trees.find((one) => one.folder === folder);
-        const diff = before === undefined ? undefined : yield* changes(programs, environment, path, before.tree);
-        const tree = starts ? yield* snapshot(programs, environment, path) : undefined;
-        const place = {
-          ...(isMain ? { folder: path } : {}),
-          ...(environment.id === main?.id ? { environment: environment.name } : { at: environment.name }),
-        };
-        const files = diff?.map((file) =>
-          Object.assign({}, file, place, {
-            path: storable(secrets.forAgent(isMain ? file.path : PosixPath.join(path, file.path))),
-            text: storable(secrets.forAgent(file.text)),
+      Effect.fnUntraced(
+        function* ({ id: folder, environmentId, path, isMain }) {
+          const environment = equipped.environments.find((one) => one.id === environmentId);
+          if (environment === undefined || environment.isTurnedOff === true) {
+            return {};
+          }
+          const before = current?.trees.find((one) => one.folder === folder);
+          const diff = before === undefined ? undefined : yield* changes(programs, environment, path, before.tree);
+          const tree = starts ? yield* snapshot(programs, environment, path) : undefined;
+          const isPrimary = environment.id === main?.id;
+          const place = isPrimary ? {} : { at: environment.name };
+          const compared = diff === undefined ? undefined : { environment: environment.name, isPrimary, path, isMain };
+          const files = diff?.map((file) =>
+            Object.assign({}, file, place, {
+              path: storable(secrets.forAgent(isMain ? file.path : PosixPath.join(path, file.path))),
+              text: storable(secrets.forAgent(file.text)),
+            }),
+          );
+          return { start: tree === undefined ? undefined : { folder, tree }, files, compared };
+        },
+        (work) =>
+          Effect.gen(function* () {
+            const left = deadline - (yield* Clock.currentTimeMillis);
+            if (left <= 0) {
+              return {};
+            }
+            return yield* work.pipe(
+              Effect.timeout(Math.min(left, 6500)),
+              Effect.orElseSucceed(() => ({})),
+            );
           }),
-        );
-        return { start: tree === undefined ? undefined : { folder, tree }, files };
-      }),
+      ),
       { concurrency: 3 },
     );
     const start = found.flatMap((one) => one.start ?? []);
+    const compared = found.flatMap((one) => one.compared ?? []);
     const files = compact(found.flatMap((one) => one.files ?? []));
     return {
       ...(start.length === 0 ? {} : { start }),
-      ...(current === undefined || !found.some((one) => one.files !== undefined) ? {} : { end: { ...current, files } }),
+      ...(current === undefined || compared.length === 0 ? {} : { end: { ...current, patch: { files, compared } } }),
     };
   });
 
@@ -88,9 +103,6 @@ export const makeTurnSnapshots = Effect.fn("makeTurnSnapshots")(function* () {
         : Effect.provideServiceEffect(
             commit,
             TurnCapture,
-            capture(thread, boundary).pipe(
-              Effect.timeout("8 seconds"),
-              Effect.orElseSucceed(() => ({})),
-            ),
+            capture(thread, boundary).pipe(Effect.orElseSucceed(() => ({}))),
           );
 });
