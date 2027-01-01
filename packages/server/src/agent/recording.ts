@@ -18,6 +18,7 @@ import { Attachments } from "../files/Attachments.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
 import { SentCalls } from "../mcp/SentCalls.ts";
+import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Repositories } from "../repositories/Repositories.ts";
 import { traceOf } from "../folders/work.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
@@ -98,6 +99,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const history = yield* History;
   const sentCalls = yield* SentCalls;
   const repositories = yield* Repositories;
+  const health = yield* ProviderHealth;
   const requests = yield* Requests;
   const threads = yield* Threads;
   const inbox = yield* ThreadInbox;
@@ -173,6 +175,9 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     const calls = new Map<CallId, Thread.ToolCall>();
     return Effect.fnUntraced(function* (content: Thread.AssistantItem | Thread.ToolResultItem) {
       if (content._tag === "Assistant") {
+        if (content.toolCalls.length > 0 && content.error === null && !content.stopped) {
+          yield* health.answered(thread.id);
+        }
         for (const call of content.toolCalls) {
           calls.set(call.callId, call);
         }

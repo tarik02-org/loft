@@ -36,7 +36,6 @@ export const ThreadState = Schema.Literals(["idle", "running", "failed"]);
 const EndedState = Schema.Literals(["done", "failed", "stopped"]);
 export type ThreadState = typeof ThreadState.Type;
 
-/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 /** What a thread was given, while something else runs it, as that cannot. */
 export const InsteadOf = Schema.Struct({
   model: ModelId,
@@ -50,6 +49,45 @@ export const InsteadOf = Schema.Struct({
 });
 export type InsteadOf = typeof InsteadOf.Type;
 
+export const FailureKind = Schema.Literals([
+  "transient",
+  "rate_limit",
+  "overloaded",
+  "quota",
+  "auth",
+  "prompt",
+  "context_length",
+  "cancelled",
+  "tool",
+]);
+export type FailureKind = typeof FailureKind.Type;
+
+export const PendingFailover = Schema.Struct({
+  id: Schema.String,
+  model: ModelId,
+  target: ModelId,
+  profileId: Schema.NullOr(ProfileId),
+  /** The name of the target model or profile. */
+  name: Schema.String,
+  reason: FailureKind,
+  /** When to try the original model again, or null until somebody resets the provider. */
+  until: Schema.NullOr(Schema.Finite),
+  /** When the countdown ends, in milliseconds since the epoch. */
+  deadline: Schema.Finite,
+  phase: Schema.Literals(["countdown", "waiting", "switch", "stop"]),
+  trace: Schema.Array(Schema.String),
+  blocked: Schema.Boolean,
+});
+export type PendingFailover = typeof PendingFailover.Type;
+
+export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, current: ModelId) => {
+  if (model !== current) {
+    return 0;
+  }
+  return phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
+};
+
+/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
@@ -69,6 +107,7 @@ export const Thread = Schema.Struct({
   /** What it got its model from, if that was a profile. One without an ID was deleted since, and the thread goes on with what it had. */
   profile: Schema.optionalKey(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
   insteadOf: Schema.optionalKey(InsteadOf),
+  pendingFailover: Schema.optionalKey(PendingFailover),
   state: ThreadState,
   /**
    * The calls that its agent went on without and that still run, with their tools: each wakes it once it has ended. Left
@@ -482,6 +521,9 @@ export type Limit = typeof Limit.Type;
 
 /** Of an error. */
 const failing = {
+  failureKind: Schema.optionalKey(FailureKind),
+  /** How long the provider asks to wait, in milliseconds. */
+  retryAfter: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Set where it is that a limit is reached. */
   limit: Schema.optionalKey(Limit),
   /**
@@ -646,7 +688,7 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   /** A parent that asks its subagent to continue waits for a new answer. */
   by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
   /** Set when asked to go on: how its last run ended. */
-  after: Schema.optionalKey(Schema.Literals(["failed", "stopped"])),
+  after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });
@@ -710,6 +752,7 @@ export const HandoverItem = Schema.TaggedStruct("Handover", {
 export type HandoverItem = typeof HandoverItem.Type;
 /** Why nothing goes on, where no answer says it. */
 export const FailureItem = Schema.TaggedStruct("Failure", {
+  isFailover: Schema.optionalKey(Schema.Literal(true)),
   text: Schema.String,
   /** Set where the reason is that a limit is reached. */
   ...failing,

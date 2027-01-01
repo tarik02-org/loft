@@ -97,7 +97,7 @@ export const makeSteps = Effect.fnUntraced(function* ({
     const running = runningOf(state);
     if (running === undefined) {
       if (state.turn !== "none") {
-        yield* endTurn([], { _tag: "Ended", state: "stopped" });
+        yield* endTurn([], { _tag: "Ended", state: "stopped", failureKind: "cancelled" });
       }
       yield* rest;
       return;
@@ -251,7 +251,12 @@ export const makeSteps = Effect.fnUntraced(function* ({
         if (state.turn !== "none" || unheard.length > 0) {
           yield* sink.record([
             ...unheard.map(({ id: messageId, uuid }): EngineEvent => ({ _tag: "Taken", messageId, nativeId: uuid })),
-            { _tag: "Ended", state: "failed", reason, ...(isUnable ? { isUnable } : {}) },
+            {
+              _tag: "Ended",
+              state: "failed",
+              reason,
+              ...(isUnable ? { isUnable, failureKind: "transient" as const } : {}),
+            },
           ]);
         }
         state.turn = "none";

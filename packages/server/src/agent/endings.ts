@@ -6,6 +6,7 @@ import * as Schedule from "effect/Schedule";
 
 import { Requests } from "../access/Requests.ts";
 import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { Threads } from "../threads/Threads.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Terminals } from "../terminals/Terminals.ts";
 import { AgentSessions } from "./AgentSessions.ts";
@@ -27,6 +28,7 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
   const leftCalls = yield* LeftCalls;
   const leftStops = yield* makeLeftStops;
   const inbox = yield* ThreadInbox;
+  const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
   const requests = yield* Requests;
   const scope = yield* Effect.scope;
@@ -53,7 +55,7 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
     // Again each time: with an engine that takes one message after another, each that waits begins a turn.
     yield* untilOver(
       Effect.andThen(
-        sessions.stop(id),
+        Effect.andThen(threads.cancelFailover(id), sessions.stop(id)),
         Effect.sync(() => isRunning(id)),
       ),
     );
@@ -64,7 +66,9 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
     const waiting = (yield* pending(inbox, id)).filter(beginsTurn);
     yield* Effect.forEach(waiting, (message) => ask(inbox.giveBack(id, message.id)), { discard: true });
     // Written down first too, for a session that is opened just now.
-    yield* (yield* ask(threadStore.workOf(id))).isUnfinished ? leftStops.leave(id) : Effect.void;
+    if (!(yield* threads.cancelFailover(id)) && (yield* ask(threadStore.workOf(id))).isUnfinished) {
+      yield* leftStops.leave(id);
+    }
     if (yield* sessions.stop(id)) {
       yield* leftStops.take(id);
     }

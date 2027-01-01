@@ -5,7 +5,7 @@ import type { Tool, Toolset } from "@loft/engine/Tool";
 import { ToolListJson } from "@loft/domain/ThreadContext";
 import type * as Thread from "@loft/domain/Thread";
 import { Caller } from "@loft/plugin/server/Caller";
-import type { At, PlacedText, Spoken } from "@loft/plugin/server/Told";
+import type { At, Changed, PlacedText, Spoken, ToldLast } from "@loft/plugin/server/Told";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Plural from "@loft/utils/Plural";
 import * as Arr from "effect/Array";
@@ -60,6 +60,12 @@ interface ThreadContextOptions {
   }>;
   /** What Loft itself has to say of what has changed since. */
   readonly ownChanges: ReadonlyArray<Extract<ContextOfPlugin, { readonly when: "changes" }>>;
+  /** What Loft itself delivers in `<context>` only when its known state changes. */
+  readonly ownContextChanges?: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly tellSince: (last: Pick<ToldLast, "known" | "isForgotten">) => Effect.Effect<Changed>;
+  }>;
   /** Whether a program outside has a hand in what the agent is told now. */
   readonly isForOutside: Effect.Effect<boolean>;
   readonly placed: PlacedContexts;
@@ -71,6 +77,7 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
   sessionId,
   own,
   ownChanges,
+  ownContextChanges = [],
   isForOutside,
   placed,
 }: ThreadContextOptions) {
@@ -257,25 +264,43 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
       );
       // A skill that was called stays, whatever is called later.
       const { parts, changes } = yield* contexts.known(sessionId);
+      const ownContext = yield* Effect.forEach(ownContextChanges, ({ id, title, tellSince }) => {
+        const last = changes.get(id);
+        return Effect.map(
+          tellSince({ known: last?.known, isForgotten: last?.isForgotten === true }),
+          ({ text, known }): Part => ({
+            id,
+            source: LOFT,
+            title,
+            text: text.trim() === "" ? "" : `# ${title}\n\n${text.trim()}`,
+            known,
+          }),
+        );
+      });
+      const changedContext = ownContext.filter(
+        (one) => one.text !== "" || !Equal.equals(changes.get(one.id)?.known, one.known),
+      );
       const since = yield* askChanges(changes);
       const changed = since.filter(isPart);
-      const isOfChanges = ({ id }: Pick<Part, "id">) => changes.has(id) || changed.some((one) => one.id === id);
+      const isOfChanges = ({ id }: Pick<Part, "id">) =>
+        changes.has(id) || changed.some((one) => one.id === id) || changedContext.some((one) => one.id === id);
       const known = parts.filter((part) => !isOfCalledSkill(part) && !isOfChanges(part));
       const before = new Map(known.map((part) => [part.id, part.text]));
       const told = said.filter(isPart).filter(({ id, text }) => before.get(id) !== text);
       const gone = known.filter((part) => !isOfMessage(part) && !said.some(({ id }) => id === part.id));
       const news: News = {
-        told: [...told, ...changed],
+        told: [...told, ...changedContext, ...changed],
         leftOut: [...said, ...since].filter(isLeftOut),
         gone: gone.map(({ id }) => id),
       };
+      const toldInContext = [...told, ...changedContext.filter(({ text }) => text !== "")];
       const newly = changed.filter(({ text }) => text !== "");
       const context =
-        told.length + gone.length === 0
+        toldInContext.length + gone.length === 0
           ? undefined
           : tagged("context", [
               "Nobody wrote what is in here: it tells how things are now, and takes the place of what you were told before under the same title.",
-              ...told.map((part) => `\n${part.text}`),
+              ...toldInContext.map((part) => `\n${part.text}`),
               ...(gone.length === 0 ? [] : [`\nNot so any more: ${gone.map(({ title }) => title).join(", ")}.`]),
             ]);
       const text = [

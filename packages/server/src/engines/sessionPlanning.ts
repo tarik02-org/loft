@@ -122,7 +122,7 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
     const session = yield* sessions.goingOn(branchId, keeper);
     if (session !== undefined && session.native !== null) {
       const from: From = { _tag: "Resume", native: session.native };
-      return { _tag: "Session", sessionId: session.id, from } as const;
+      return { _tag: "Session", sessionId: session.id, from, forkedFrom: undefined } as const;
     }
     const last = yield* sessions.lastSaid(branchId);
     if (last !== undefined && last.native !== null && last.at !== null && canFork(last, keeper)) {
@@ -132,18 +132,18 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
       if (last.sessionId !== null) {
         yield* contexts.inherited({ to: sessionId, from: last.sessionId, position: last.position });
       }
-      return { _tag: "Session", sessionId, from } as const;
+      return { _tag: "Session", sessionId, from, forkedFrom: last.sessionId ?? undefined } as const;
     }
     // It was planned before, and the server stopped before the engine had it: what was made for it is there.
     const seed = session === undefined ? undefined : yield* contexts.beginning(session.id);
     if (session !== undefined && (seed !== undefined || last === undefined)) {
       const from: From = { _tag: "New", seed };
-      return { _tag: "Session", sessionId: session.id, from } as const;
+      return { _tag: "Session", sessionId: session.id, from, forkedFrom: undefined } as const;
     }
     if (last === undefined) {
       const from: From = { _tag: "New", seed: undefined };
       const sessionId = yield* sessionAt(0, { id, branchId, keeper });
-      return { _tag: "Session", sessionId, from } as const;
+      return { _tag: "Session", sessionId, from, forkedFrom: undefined } as const;
     }
     const need = {
       engine: { id: engine, name },
@@ -240,7 +240,15 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
         const session = found._tag === "Session" ? found : yield* handOver(thread, found, showing);
         if (session !== undefined) {
           const { sessionId, from } = session;
-          return { ...running, harness, sessionId, from, isFirst: yield* ask(sessions.isFirst(sessionId)) };
+          const forkedFrom = found._tag === "Session" ? found.forkedFrom : undefined;
+          return {
+            ...running,
+            harness,
+            sessionId,
+            from,
+            ...(forkedFrom === undefined ? {} : { forkedFrom }),
+            isFirst: yield* ask(sessions.isFirst(sessionId)),
+          };
         }
       }
     }),

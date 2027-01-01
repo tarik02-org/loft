@@ -34,6 +34,7 @@ import { insteadName } from "@loft/client/models/insteadWords";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { AsksSigns } from "#/components/plugins/AsksElsewhere.tsx";
 import { PluginControls } from "#/components/plugins/PluginControls.tsx";
+import { FailoverCard } from "#/components/thread/FailoverCard.tsx";
 import { SumUpFirst } from "#/components/thread/SumUpFirst.tsx";
 import type { ThreadRun } from "@loft/client/thread/useThreadRun";
 import type { useVersions } from "@loft/client/drafts/useVersions";
@@ -155,6 +156,9 @@ export function ThreadComposer({
   };
   return (
     <div ref={field}>
+      {thread.pendingFailover !== undefined && thread.pendingFailover.phase !== "stop" && (
+        <FailoverCard key={thread.pendingFailover.id} threadId={thread.id} pending={thread.pendingFailover} />
+      )}
       {isPhone && <EquipmentMenu {...equipment} isWithoutControl />}
       <HintedComposer
         key={editing?.position}

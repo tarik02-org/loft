@@ -1,17 +1,17 @@
 import type { LocalServerState } from "@loft/domain/LocalServer";
+import { useFork, useStart } from "@loft/plugin/host/runtime";
 import { Button } from "@loft/ui/button";
 import { Spinner } from "@loft/ui/spinner";
 import { cn } from "@loft/ui/utils";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import { ArrowLeftIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { CancelLocal, LocalStep, OpenLocal, ShowLocalLog } from "../src/contract.ts";
+import { CancelLocal, OpenLocal, ShowLocalLog } from "../src/contract.ts";
 import type { LocalProgressStep } from "../src/contract.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { ProblemPage } from "./ProblemPage.tsx";
-import { askShell } from "./shell.ts";
+import { askShell, hearLocalStep } from "./shell.ts";
 import { Stage } from "./Stage.tsx";
 
 type ActiveStep = Exclude<LocalProgressStep, "ready">;
@@ -25,20 +25,17 @@ const titles: Record<ActiveStep, string> = {
 
 const NO_ANSWER: Problem = { reason: "local", detail: "The app isn't responding" };
 
-const openLocal = (tell: (problem: Problem | null) => void) => {
-  askShell(OpenLocal, null).pipe(
-    Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)),
-    Effect.map(tell),
-    Effect.runFork,
-  );
-};
+const openLocal = askShell(OpenLocal, null).pipe(Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)));
 
-export const showLog = {
-  name: "Show log",
-  onAct: () => {
-    Effect.runFork(Effect.ignore(askShell(ShowLocalLog, null)));
-  },
-};
+export function useShowLog() {
+  const start = useStart();
+  return {
+    name: "Show log",
+    onAct: () => {
+      start(Effect.ignore(askShell(ShowLocalLog, null)));
+    },
+  };
+}
 
 const stepsFor = (first: ActiveStep, isFresh: boolean): ReadonlyArray<ActiveStep> => {
   if (first === "copying" || isFresh) {
@@ -92,33 +89,37 @@ export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
   const [progress, setProgress] = useState(isFresh ? 4 : 8);
   const progressRef = useRef(progress);
 
-  useEffect(() => {
-    openLocal((result) => {
-      if (result === null) {
-        setIsReady(true);
-      } else {
-        setProblem(result);
-      }
-    });
-  }, []);
+  const showLog = useShowLog();
+  const start = useStart();
 
-  useEffect(
+  useFork(
     () =>
-      window.loftPages.heedLocalStep((told) => {
-        Option.map(LocalStep.decode(told), (next) => {
-          if (next === "ready") {
-            setIsReady(true);
-            return;
-          }
-          setSteps((before) => (before.includes(next) ? before : stepsFor(next, next === "copying")));
-          setStep(next);
-        });
+      hearLocalStep((next) => {
+        if (next === "ready") {
+          setIsReady(true);
+          return;
+        }
+        setSteps((before) => (before.includes(next) ? before : stepsFor(next, next === "copying")));
+        setStep(next);
       }),
     [],
   );
+  useFork(
+    () =>
+      problem === null
+        ? Effect.map(openLocal, (result) => {
+            if (result === null) {
+              setIsReady(true);
+            } else {
+              setProblem(result);
+            }
+          })
+        : undefined,
+    [problem],
+  );
 
   const onLeave = () => {
-    Effect.runFork(Effect.ignore(askShell(CancelLocal, null)));
+    start(Effect.ignore(askShell(CancelLocal, null)));
     leave.onAct();
   };
 
@@ -173,13 +174,6 @@ export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
           setStep(initialStep);
           progressRef.current = 4;
           setProgress(4);
-          openLocal((result) => {
-            if (result === null) {
-              setIsReady(true);
-            } else {
-              setProblem(result);
-            }
-          });
         }}
         others={[showLog, leave]}
       />

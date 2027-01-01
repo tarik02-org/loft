@@ -770,6 +770,9 @@ importers:
       '@loft/domain':
         specifier: workspace:^
         version: link:../domain
+      '@loft/plugin':
+        specifier: workspace:^
+        version: link:../plugin
       '@loft/plugin-build':
         specifier: workspace:^
         version: link:../plugin-build

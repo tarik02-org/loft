@@ -102,6 +102,7 @@ const someRows = Effect.gen(function* () {
       sql`
         SELECT (SELECT count(*)::int FROM threads WHERE id = ${threadId}) AS threads,
           (SELECT speed FROM threads WHERE id = ${threadId}) AS speed,
+          (SELECT pending_failover FROM threads WHERE id = ${threadId}) AS pending,
           (SELECT count(*)::int FROM push_devices WHERE session_id = ${session.id}::uuid) AS devices
       `,
       ([found]) => found,
@@ -154,7 +155,7 @@ it.live("bring a database that has rows to the same tables as a new one", () =>
     ).pipe(Effect.provide(DatabaseTest));
     expect(old.before).not.toEqual(fresh);
     expect(old.tables).toEqual(fresh);
-    expect(old.left).toEqual({ threads: 1, speed: "normal", devices: 1 });
+    expect(old.left).toEqual({ threads: 1, speed: "normal", pending: null, devices: 1 });
   }),
 );
 

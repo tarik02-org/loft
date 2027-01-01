@@ -125,7 +125,7 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
         const seen = {
           before: before.map(({ title }) => title),
           own,
-          text: yield* textOf(id, "instructions", own?.id ?? ""),
+          text: yield* textOf(id, "message", own?.id ?? ""),
           whole: yield* Effect.forEach(
             after.filter(({ place, problem }) => place === "instructions" && problem === null),
             (part) => textOf(id, "instructions", part.id),
@@ -135,7 +135,7 @@ layer(LoftThatStops({ plugins: PLUGINS }), { excludeTestServices: true, timeout:
           places: [...new Set(after.map(({ place }) => place))],
         };
         expect(seen.before).not.toContain("Instructions");
-        expect(seen.own).toMatchObject({ source: { kind: "project" }, state: "here", problem: null });
+        expect(seen.own).toMatchObject({ place: "message", source: { kind: "loft" }, state: "here", problem: null });
         expect(seen.own?.size).toBe(seen.text.length);
         expect(seen.text).toContain("Be brief.");
         // Every word that the engine got is in one of the parts.
