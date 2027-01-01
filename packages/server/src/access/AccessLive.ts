@@ -43,6 +43,7 @@ import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import { KeyLeaves } from "../credentials/KeyLeaves.ts";
 import type { KeyLeave } from "../credentials/KeyLeaves.ts";
+import type { MarkedPlace } from "../history/MarkStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -52,6 +53,7 @@ import { Approving } from "./Approving.ts";
 import { Requests } from "./Requests.ts";
 import type { Before } from "./Requests.ts";
 import { SaidByHand } from "./SaidByHand.ts";
+import { escalationOf, fingerprintOf } from "./escalation.ts";
 import { CallMark } from "./callMark.ts";
 import { makeLateLeaves } from "./lateLeaves.ts";
 import { Patience } from "./patience.ts";
@@ -138,7 +140,7 @@ const ofPerson = (asked: ReturnType<typeof askedBy>) => ({
 
 const repeatedIn = (intended: Intended, asking: ReadonlyArray<Known>): ReadonlyArray<Repeated> => {
   const { kind, target, called, mayBeUsual = false, signUp } = intended;
-  return isForPerson(intended) || intended.isFurther === true || signUp !== undefined || NEVER_OFFERED.has(kind)
+  return isForPerson(intended) || signUp !== undefined || NEVER_OFFERED.has(kind)
     ? []
     : asking
         .filter(
@@ -215,13 +217,13 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     call: AccessCall,
     known: ReadonlyArray<Known>,
     { action, about, doubt }: Pick<ApprovalAsk, "action" | "about" | "doubt">,
-    others?: ReadonlyArray<Pick<Intended, "kind" | "target" | "isFurther" | "mayBeForOthers">>,
+    others?: ReadonlyArray<Pick<Intended, "kind" | "target" | "mayBeForOthers">>,
   ): Before | undefined => {
     const blocked =
       others === undefined
         ? known.some(({ word, by }) => word !== "ask" || by.kind === "level")
         : known.some(({ word, isOfPersonsLevel }) => word !== "ask" || isOfPersonsLevel) ||
-          others.some(({ isFurther }) => isFurther === true);
+          others.some(({ kind }) => kind === "thread.escalate");
     if (blocked) {
       return undefined;
     }
@@ -270,11 +272,13 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     );
   }, Effect.orDie);
 
-  const listen = Effect.fnUntraced(function* (call: AccessCall) {
+  const listen = Effect.fnUntraced(function* (call: MarkedPlace, recipient = false) {
     const places = yield* placesOf(call.threadId);
     const toolWords = yield* catalog.toolWords;
-    const levels = yield* ceilings.levels(call);
-    const isPersonsAlone = (yield* ceilings.of(call)) === undefined;
+    const held = yield* ceilings.levels(call);
+    // Incoming work can outlive every temporary restriction of the recipient.
+    const levels = recipient ? ([held[0]] as const) : held;
+    const isPersonsAlone = recipient || (yield* ceilings.of(call)) === undefined;
     const hand = yield* byHand.here(call, places);
 
     const hear = (chain: Chain, usual: ReadonlyArray<Saying> = [], like?: Chain): Known => {
@@ -341,7 +345,19 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           : known.word;
     });
 
-    return { isPersonsAlone, toolWords, hear, givenWord };
+    const authority = Effect.gen(function* () {
+      const policies = places.flatMap((place) => [...place.sayings.flat(), ...hand.keptAt(place).flat()]);
+      const rules = [...policies, ...levels.map(sayingOf), ...hand.forTurn];
+      return {
+        rules,
+        levels,
+        hear,
+        given: isPersonsAlone ? yield* given.here(call.threadId) : new Set<string>(),
+        places: places.map(({ projectIds, zoneId }) => ({ projectIds, zoneId })),
+        isPersonsAlone,
+      };
+    });
+    return { isPersonsAlone, toolWords, hear, givenWord, authority };
   });
   type Heard = Effect.Success<ReturnType<typeof listen>>;
 
@@ -386,7 +402,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     const said = strictest([own, ...beside]) ?? own;
     // Whoever has to do with it takes it for the person's word, so a leave has to be meant for this.
     const raw: Known =
-      said.word === "allow" && (intended.isFurther === true || (isForPerson(intended) && said.thing._tag !== "Tool"))
+      said.word === "allow" && isForPerson(intended) && said.thing._tag !== "Tool"
         ? { chain, word: "ask", by: { kind: "usual", name: "" }, thing: itself, isOfPersonsLevel: false }
         : said;
     const word = kind === "credential.use" ? yield* givenWord(raw, target) : raw.word;
@@ -558,11 +574,18 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
         const goesBy = yield* approving.goesBy(call.threadId);
         const by = {
           ...(isTheirs ? ofPerson(askedBy(asking)) : askedBy(asking)),
-          ...(asked.some(({ isFurther }) => isFurther === true) ? { steps: [] } : {}),
           ...(repeated.length === 0 ? {} : { repeated }),
           ...(goesBy.length === 0 ? {} : { goesBy }),
         };
+        const scoped = actions.some(({ approvalScope }) => approvalScope !== undefined);
         const approval: ApprovalAsk = {
+          ...(!scoped
+            ? {}
+            : {
+                approvalScope: yield* fingerprintOf(
+                  actions.map(({ kind, target, approvalScope }) => [kind, target, approvalScope]),
+                ),
+              }),
           _tag: "Approval",
           action,
           ...(abouts.length === 0 ? {} : { about: abouts.join("\n") }),
@@ -697,6 +720,21 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
   yield* leaves.decideBy(({ threadId, callId, ...wanted }) => checkKeyUse({ threadId, callId }, wanted));
 
   return Access.of({
+    escalation: Effect.fn("Access.escalation")(function* (call, target) {
+      const sender = yield* (yield* listen(call)).authority;
+      const recipient = yield* (yield* listen({ threadId: target.id }, true)).authority;
+      const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
+        rules,
+        levels,
+        places,
+        keys: [...keys].toSorted(),
+        isPersonsAlone,
+      }));
+      return {
+        lowering: escalationOf(sender, recipient),
+        fingerprint: yield* fingerprintOf([call.threadId, target.id, scope]),
+      };
+    }, askedAnew),
     check: (call, action) => checkAll(call, [action]),
     checkAll,
     evaluate,

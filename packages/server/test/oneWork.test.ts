@@ -14,6 +14,7 @@ import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts"
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { kettlePlugin } from "./support/kits/kettle.ts";
 import { call } from "./support/plain.ts";
+import { ofOwn, projectSays } from "./support/policies.ts";
 import { projectIn, startedBy } from "./support/threads.ts";
 
 // A work is the thread that a person began, and all that was started from it, wherever that is.
@@ -31,6 +32,7 @@ const inTwoProjects = Effect.gen(function* () {
   const { id: zoneId } = yield* zone;
   const [harbour, pier] = [yield* projectIn(zoneId, { name: "Harbour" }), yield* projectIn(zoneId, { name: "Pier" })];
   const root = yield* thread([], harbour.id);
+  yield* projectSays(root.projectId, ofOwn("thread.send", "allow", pier.id));
   return { zoneId, harbour, pier, root, child: yield* startedFrom(root, pier.id) };
 });
 layer(LoftTest({ plugins: [kettlePlugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {

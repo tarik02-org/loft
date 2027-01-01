@@ -31,6 +31,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("starts a thread in another project, which says who began it, and hears of its outcome once", () =>
     Effect.gen(function* () {
       const { there, asker } = yield* harbour();
+      yield* projectSays(asker.projectId, ofOwn("thread.send", "allow", there.id));
       const input = {
         title: "Lamp",
         task: "Is the lamp lit?",

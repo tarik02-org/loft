@@ -38,7 +38,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { ofCredential, projectSays } from "./support/policies.ts";
+import { ofCredential, ofOwn, projectSays } from "./support/policies.ts";
 import { tablesWith } from "./support/tablesWith.ts";
 import { lastPosition, projectIn, startedBy } from "./support/threads.ts";
 import { toldBy } from "./support/toldBy.ts";
@@ -479,6 +479,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const threads = yield* Threads;
       const { projectId } = yield* threads.get(own.thread);
       yield* (yield* GivenCredentials).give({ id: own.thread, projectId }, [{ _tag: "Stored", ref }]);
+      yield* projectSays(projectId, ofOwn("thread.send", "allow", beside.id));
       const starts = (to: ProjectId) =>
         Effect.gen(function* () {
           const project = mentionHref({ kind: "project", id: to });

@@ -99,7 +99,7 @@ const tiedAt = (place: ChatThread.ChatThread) =>
   );
 /** The agent of a thread that is in no chat tells that of another one something. */
 const tells = Effect.fnUntraced(function* (id: ThreadId, message: string) {
-  const other = yield* thread();
+  const other = yield* thread([], (yield* rested(id)).projectId);
   yield* say(other.id, call("tell_thread", { thread: linkTo(id), message, wait: false }));
 });
 
@@ -170,7 +170,7 @@ layer(
         yield* projectSays(projectId);
         expect(refused?.text).toContain("do not allow this (chat.hand-on");
 
-        const other = yield* thread();
+        const other = yield* thread([], projectId);
         // The demo call itself must not be a second match.
         const tell = call("tell_thread", { thread: linkTo(other.id), message: "Look", forward: ["Так"], wait: false });
         const result = resultOf(yield* say(threadId, tell.replace("Так", String.raw`\u0422ак`)));

@@ -30,7 +30,8 @@ const lookAgain = Effect.flatMap(ThreadEvents, ({ publish }) => publish({ _tag: 
 layer(LoftTest({ eventQuiet: 0 }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("takes no message of a program or of another agent where its provider is turned off, and says so", () =>
     Effect.gen(function* () {
-      const [off, other] = [yield* thread(), yield* thread()];
+      const off = yield* thread();
+      const other = yield* thread([], off.projectId);
       const who = yield* reaching([off]);
       yield* turn(off, false);
       const before = yield* itemsOf(off.id);
