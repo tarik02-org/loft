@@ -11,6 +11,7 @@ import { ElectronWindow } from "../src/electron/ElectronWindow.ts";
 import { ElectronWindowLive } from "../src/electron/ElectronWindowLive.ts";
 import type { Area } from "../src/Kept.ts";
 import { KeptStore } from "../src/KeptStore.ts";
+import { OwnPage } from "../src/OwnPage.ts";
 import { OWN, PAGES_ORIGIN } from "../src/pages.ts";
 import { partitionOf } from "../src/partition.ts";
 import { makeElectron } from "./standIns.ts";
@@ -100,13 +101,14 @@ class App extends Events {
     }
     this.isQuitting = true;
     this.dispatchEvent(new Event("before-quit"));
+    // Electron requests every window's close before any renderer answers beforeunload.
     for (const window of windows) {
-      if (!window.isDestroyed() && !window.close()) {
-        this.isQuitting = false;
-        return;
+      if (!window.isDestroyed()) {
+        window.close();
       }
     }
-    this.hasQuit = true;
+    this.hasQuit = windows.every((window) => window.isDestroyed());
+    this.isQuitting = this.hasQuit;
   }
 }
 
@@ -219,27 +221,35 @@ it.live("reuses the native host and fits only the current child from launcher to
         ]);
       };
 
+      const page = yield* OwnPage;
+      const pick = Effect.fnUntraced(function* (server: Server) {
+        const window = yield* page.last;
+        if (window === undefined) {
+          throw new Error("Missing picker");
+        }
+        yield* apps.change(server, window);
+      });
       yield* apps.openLast;
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       const launcher = windows[0]?.children.values().next().value;
 
-      yield* apps.change(HOME);
+      yield* pick(HOME);
       expect(launcher?.webContents.isGone).toBe(true);
       check(partitionOf(HOME), `${HOME}/`, { width: 1280, height: 820 });
       windows[0]?.setBounds(resized);
       check(partitionOf(HOME), `${HOME}/`, resized);
       expect(launcher?.bounds).toMatchObject(picker);
 
-      yield* apps.openOtherServer;
+      yield* apps.openOtherServer(windows[0]?.children.values().next().value?.webContents.id);
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       expect(windows[0]?.bounds).toMatchObject({ x: -1260, y: 260 });
       expect(windows[0]?.animated).toBe(process.platform === "darwin");
       expect((yield* kept.now).place).toMatchObject(resized);
       windows[0]?.setBounds({ width: 665, height: 620 });
 
-      yield* apps.change(WORK);
+      yield* pick(WORK);
       check(partitionOf(WORK), `${WORK}/`, resized);
-      yield* apps.openOtherServer;
+      yield* apps.openOtherServer(windows[0]?.children.values().next().value?.webContents.id);
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       expect((yield* kept.now).place).toMatchObject(resized);
     }).pipe(Effect.provide(electron.layer));
@@ -285,5 +295,36 @@ it.live("resumes Quit after beforeunload, but not after Stay or an ordinary clos
     expect(app.hasQuit).toBe(true);
     expect(host.isClosed).toBe(true);
     expect(contents.isGone).toBe(true);
+  }).pipe(Effect.provide(ElectronWindowLive.pipe(Layer.provide(NodeServices.layer)))),
+);
+
+it.live("asks one edited window at a time on Quit and leaves the second usable on Stay", () =>
+  Effect.gen(function* () {
+    const service = yield* ElectronWindow;
+    for (const server of [HOME, WORK]) {
+      yield* service.open({
+        partition: partitionOf(server),
+        width: 900,
+        height: 700,
+        isFrameless: true,
+        mayGo: () => true,
+        hear: () => Effect.void,
+        beforeLeaving: () => ({ message: "Leave?", detail: "Unsaved", leave: "Leave", stay: "Stay" }),
+      });
+    }
+    const [east, west] = windows.map((host) => host.children.values().next().value?.webContents);
+    if (east === undefined || west === undefined) {
+      throw new Error("Missing app window");
+    }
+    east.hasEdits = true;
+    west.hasEdits = true;
+    app.quit();
+    expect([east.isWaiting, west.isWaiting]).toEqual([true, false]);
+    app.answer = "Leave";
+    east.beforeUnload();
+    expect(west.isWaiting).toBe(true);
+    app.answer = "Stay";
+    west.beforeUnload();
+    expect([east.isGone, west.isGone, app.hasQuit]).toEqual([true, false, false]);
   }).pipe(Effect.provide(ElectronWindowLive.pipe(Layer.provide(NodeServices.layer)))),
 );

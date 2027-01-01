@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 
 import type { Server } from "./address.ts";
 import { ADDRESS_ARGUMENT, LOCAL_ARGUMENT, SERVER_ARGUMENT } from "./channels.ts";
-import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import { ElectronWindow, WindowEvent } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
@@ -28,7 +27,6 @@ const whereTo = (address: string, { server, origin }: Whose): Destination =>
 
 /** Opens a window with an app: where it is on the screen, what becomes of a page that does not come, and its end. */
 export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
-  const electron = yield* ElectronApp;
   const system = yield* ElectronShell;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
@@ -57,12 +55,13 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     yield* window.close;
   });
 
-  const forget = Effect.fnUntraced(function* (contents: number) {
+  const forget = Effect.fnUntraced(function* (contents: number, server: Server) {
     yield* apps.remove(contents);
     // A window with a picture hears nothing for the app.
-    if (!(yield* apps.all).some(({ isOfApp }) => isOfApp)) {
-      yield* electron.showUnread(0);
-      yield* notices.end;
+    const remaining = yield* apps.all;
+    if (!remaining.some((app) => app.isOfApp && app.server === server)) {
+      yield* notices.end(server);
+      yield* notices.unread(server, 0);
     }
   });
 
@@ -98,7 +97,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       ],
       mayGo: (to) => whereTo(to, { server, origin }) === "app",
       beforeLeaving: (at) => questionBefore(at, origin),
-      isOnlyHidden: () => contents !== undefined && notices.areWanted() && apps.isOnlyOfApp(contents),
+      isOnlyHidden: () => contents !== undefined && notices.areWanted(server) && apps.isOnlyOfApp(contents),
       otherServer: Effect.suspend(() => page.open({ reuse: openWindow })),
       drawsMenus: () => contents !== undefined && apps.isDrawing(contents),
       hear: (event, own) =>
@@ -118,7 +117,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
           Failed: ({ address: at, said }) => fail(own, server, connectionProblem(said), at),
           Died: () => Effect.void,
           Closing: ({ place: last }) => (isOfApp ? remember(last) : Effect.void),
-          Closed: () => forget(own.contents),
+          Closed: () => forget(own.contents, server),
         }),
     });
     contents = window.contents;

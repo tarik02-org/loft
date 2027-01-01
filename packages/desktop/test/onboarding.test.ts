@@ -374,3 +374,30 @@ it.live("does not hijack navigation when Back cancels an in-flight local install
     }),
   ),
 );
+
+it.live("completes local setup in its picker beside a running remote app", () =>
+  on(
+    Effect.gen(function* () {
+      const { start } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          const ready = yield* Latch.make();
+          electron.local.beforeInstall = ready.await;
+          const setup = yield* Effect.forkChild(electron.say("local/open", "null", from(electron)));
+          yield* Effect.sync(() => electron.local.asked).pipe(
+            waitUntil("install started", (all) => all.includes("install")),
+          );
+          yield* electron.newWindow;
+          yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron));
+          expect(shown(electron)).toEqual([PAGE, `${HOME}/`]);
+          yield* ready.open;
+          yield* Fiber.join(setup);
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`, `${HOME}/`]);
+          yield* electron.windows[0]?.window.close ?? Effect.void;
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+          expect(electron.local.asked).not.toContain("stop");
+        }),
+      );
+    }),
+  ),
+);
