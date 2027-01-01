@@ -15,6 +15,7 @@ import { Requests } from "../access/Requests.ts";
 import { allowedFrom, HOUR } from "../events/wakeLimits.ts";
 import { History } from "../history/History.ts";
 import { isOfSame } from "../history/Mark.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
 import { GoingCalls } from "./GoingCalls.ts";
@@ -122,7 +123,7 @@ export const makeWhenRead = Effect.gen(function* () {
   return {
     /** As it is now, so before the message is there. `isToldOf` is whether who writes may know what the person is asked. */
     before: Effect.fnUntraced(function* (
-      thread: Thread.Thread,
+      thread: ThreadMeta,
       { by, isToldOf }: { readonly by: Writes; readonly isToldOf: boolean },
     ) {
       const now = yield* Clock.currentTimeMillis;

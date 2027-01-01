@@ -78,6 +78,10 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
         gone.has(id)
           ? Effect.fail(new NotFound({ entity: "Thread", id }))
           : Effect.succeed(threadOf(id, { projectId: PIER })),
+      meta: (id) =>
+        gone.has(id)
+          ? Effect.fail(new NotFound({ entity: "Thread", id }))
+          : Effect.succeed(threadOf(id, { projectId: PIER })),
     }),
     Layer.mock(ThreadStore, { takePositions: () => Effect.succeed(1) }),
     Layer.mock(HappeningStore, { add: ({ threadId }) => Effect.sync(() => told.push(threadId) > 0) }),

@@ -23,9 +23,10 @@ import {
   WorkOfThread,
 } from "./ThreadStore.ts";
 import { setupColumn } from "./setupColumn.ts";
-import { shownOf, ThreadRow } from "./shownThread.ts";
+import { metaOf, shownOf, ThreadMetaRow, ThreadRow } from "./shownThread.ts";
 import { isThere, isThreadThere } from "./thatAreThere.ts";
 
+const asMeta = rows(ThreadMetaRow);
 const asThreads = rows(ThreadRow);
 const asKept = rows(KeptOfThread);
 const asSetups = rows(ThreadSetup);
@@ -61,20 +62,31 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const fitting = makeFits("threads", ThreadRow);
   const fittingQueued = makeFits("threads", QueuedThread);
 
+  const metaColumns = sql`
+    o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
+    CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
+    o.instead_of AS "insteadOf", o.state, o.unread, o.is_quiet AS "isQuiet",
+    CASE WHEN o.parent_id IS NOT NULL
+      THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
+    CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
+      'threadId', o.started_by, 'callId', o.started_call_id, 'isAwaited', o.is_awaited
+    ) END AS "startedBy",
+    ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
+    o.wakes_count AS "wakesCount", ${millisOf(sql, "o.queued_at")} AS "queuedAt", o.settings,
+    ${millisOf(sql, "o.settings_until")} AS "settingsUntil", o.level,
+    ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
+    ${millisOf(sql, "o.closed_at")} AS "closedAt", ${millisOf(sql, "o.reopened_at")} AS "reopenedAt",
+    o.is_kept_open AS "isKeptOpen",
+    ${millisOf(sql, "o.created_at")} AS "createdAt", ${millisOf(sql, "o.updated_at")} AS "updatedAt"
+  `;
+
   const statement = (condition: Statement.Fragment) => sql`
-    SELECT o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
-      CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
-      o.instead_of AS "insteadOf", o.state, o.unread, o.is_quiet AS "isQuiet",
-      CASE WHEN o.parent_id IS NOT NULL
-        THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
+    SELECT ${metaColumns},
       (
         SELECT json_build_object('threadId', p.thread_id, 'position', b.forked_at)
         FROM branches b JOIN branches p ON p.id = b.parent_id
         WHERE b.thread_id = o.id AND p.thread_id <> o.id AND o.parent_id IS NULL
       ) AS "forkedFrom",
-      CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
-        'threadId', o.started_by, 'callId', o.started_call_id, 'isAwaited', o.is_awaited
-      ) END AS "startedBy",
       (
         SELECT count(*)::integer FROM thread_inbox i WHERE i.thread_id = o.id AND i.held AND i.delivered_at IS NULL
       ) AS held,
@@ -94,13 +106,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       (
         SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
         FROM thread_equipment a WHERE a.thread_id = o.id
-      ) AS equipment,
-      ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
-      o.wakes_count AS "wakesCount", ${millisOf(sql, "o.queued_at")} AS "queuedAt", o.settings, ${millisOf(sql, "o.settings_until")} AS "settingsUntil", o.level,
-      ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
-      ${millisOf(sql, "o.closed_at")} AS "closedAt", ${millisOf(sql, "o.reopened_at")} AS "reopenedAt",
-      o.is_kept_open AS "isKeptOpen",
-      ${millisOf(sql, "o.created_at")} AS "createdAt", ${millisOf(sql, "o.updated_at")} AS "updatedAt"
+      ) AS equipment
     FROM threads o WHERE (${condition}) AND ${isThere(sql, sql`o.project_id`)} ORDER BY o.created_at, o.id
   `;
   const strict = (condition: Statement.Fragment) =>
@@ -203,6 +209,15 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         idsOf,
       ),
     get: (id) => Effect.map(strict(sql`o.id = ${uuid(id)}`), ([thread]) => thread),
+    meta: (id) =>
+      Effect.map(
+        asMeta(sql`
+          SELECT ${metaColumns}
+          FROM threads o JOIN projects p ON p.id = o.project_id
+          WHERE o.id = ${uuid(id)} AND p.deleted_at IS NULL
+        `),
+        ([thread]) => (thread === undefined ? undefined : metaOf(thread)),
+      ),
     children: (id) => listed(sql`o.parent_id = ${uuid(id)}`),
     childOf: (id, callId) =>
       Effect.map(strict(sql`o.parent_id = ${uuid(id)} AND o.parent_call_id = ${callId}`), ([thread]) => thread),

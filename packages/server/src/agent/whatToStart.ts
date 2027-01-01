@@ -29,7 +29,7 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   const threads = yield* Threads;
   const { choiceBy, choiceForChild } = yield* makeModelChoice;
 
-  const self = Effect.orDie(threads.get(threadId));
+  const self = Effect.orDie(threads.meta(threadId));
   const levelsOf = (callId: CallId) => ceilings.levels({ threadId, callId });
 
   /** What a thread there works with where its agent says nothing. */

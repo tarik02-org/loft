@@ -45,6 +45,7 @@ it.effect("asks an approver again about what is left open only once the agent na
       }),
       Layer.mock(Threads, {
         get: () => Effect.succeed(threadOf(ID)),
+        meta: () => Effect.succeed(threadOf(ID)),
         workFrom: () => Effect.succeed([threadOf(ID)]),
       }),
     );

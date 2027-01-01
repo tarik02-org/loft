@@ -12,6 +12,9 @@ export const makeOneThread = Effect.gen(function* () {
     get: Effect.fn("Threads.get")(function* (id: Thread.ThreadId) {
       return (yield* ask(store.get(id))) ?? (yield* new NotFound({ entity: "Thread", id }));
     }),
+    meta: Effect.fn("Threads.meta")(function* (id: Thread.ThreadId) {
+      return (yield* ask(store.meta(id))) ?? (yield* new NotFound({ entity: "Thread", id }));
+    }),
     /** Nobody else writes in the thread from then on until the transaction ends. */
     turn: (id: Thread.ThreadId) => ask(store.takePositions(id, 0)),
   };

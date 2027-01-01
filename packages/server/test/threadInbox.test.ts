@@ -1,5 +1,7 @@
 // @module-tag database
+import { CallId } from "@loft/domain/CallId";
 import { PluginId } from "@loft/domain/Plugin";
+import { LOFT } from "@loft/domain/Subscription";
 import type { MessageItem } from "@loft/domain/Thread";
 import { expect, layer } from "@effect/vitest";
 import { now } from "@loft/database/time";
@@ -7,20 +9,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 
 import { placeParty } from "../src/history/Mark.ts";
-import { ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { answeredKey, reportKey, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
 import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
+import { WaitingStore } from "../src/threads/WaitingStore.ts";
+import { WaitingStoreLive } from "../src/threads/WaitingStoreLive.ts";
 import { makeThreadsOver } from "./support/kits/threadsHere.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { projectRow } from "./support/loft/threadRow.ts";
 
 // What only the tables show. What it promises beside that is in `threadStoresLive.test.ts`.
 
-const Stores = Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, HappeningStoreLive);
+const Stores = Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, HappeningStoreLive, WaitingStoreLive);
 const here = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const over = makeThreadsOver(
@@ -148,6 +153,128 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       yield* sql`INSERT INTO thread_inbox (thread_id, message, held, created_at) VALUES (${id}, '{"_tag":"Unheard of"}', true, ${yield* now})`;
       yield* threads.goOn(id);
       expect((yield* threads.pending(id)).map(({ message }) => message._tag)).toEqual(["Restart"]);
+    }),
+  );
+
+  it.effect("reports unanswered latest tasks, post-report answered messages, and asked_by questions", () =>
+    Effect.gen(function* () {
+      const { store, inbox, id: parentId } = yield* here;
+      const childId = yield* Effect.fromNullishOr(
+        yield* store.addChild({ parentId, callId: CallId.make("c1"), title: "Worker", choice: undefined }),
+      );
+      yield* store.setState(childId, "idle");
+      yield* inbox.add(childId, { _tag: "User", text: "first task", from: "agent" }, null, { ceiling: null });
+      const [taskId = ""] = yield* inbox.idsWaiting(childId);
+      expect(yield* inbox.unanswered(childId)).toMatchObject([{ id: taskId, askedBy: parentId, isTask: true }]);
+
+      // Once the task is reported, unanswered is empty until a later answered: message arrives.
+      yield* inbox.add(
+        parentId,
+        { _tag: "Report", threadId: childId, title: "Worker", state: "done", text: "done" },
+        reportKey(taskId),
+        { ceiling: null },
+      );
+      expect(yield* inbox.unanswered(childId)).toEqual([]);
+
+      yield* TestClock.adjust("1 second");
+      yield* inbox.add(childId, { _tag: "User", text: "late answer", from: "agent" }, answeredKey("req-1"), {
+        ceiling: null,
+      });
+      const answeredId = (yield* inbox.idsWaiting(childId)).at(-1) ?? "";
+      yield* inbox.add(
+        childId,
+        {
+          _tag: "User",
+          text: "side question",
+          from: "agent",
+          by: { threadId: parentId, title: "Lead", isAwaited: true },
+        },
+        null,
+        { ceiling: null },
+      );
+      const questionId = (yield* inbox.idsWaiting(childId)).at(-1) ?? "";
+      expect((yield* inbox.unanswered(childId)).map(({ id, isTask }) => ({ id, isTask }))).toEqual([
+        { id: answeredId, isTask: true },
+        { id: questionId, isTask: false },
+      ]);
+
+      // Once the answered: row is reported too, only the non-task question remains.
+      yield* inbox.add(
+        parentId,
+        { _tag: "Report", threadId: childId, title: "Worker", state: "done", text: "done again" },
+        reportKey(answeredId),
+        { ceiling: null },
+      );
+      expect((yield* inbox.unanswered(childId)).map(({ id, isTask }) => ({ id, isTask }))).toEqual([
+        { id: questionId, isTask: false },
+      ]);
+    }),
+  );
+
+  it.effect("reads thread and project names for wait labels only when referenced by Loft events", () =>
+    Effect.gen(function* () {
+      const { sql, id } = yield* here;
+      const waiting = yield* WaitingStore;
+      const time = yield* now;
+      const unrelatedProject = yield* projectRow(sql);
+      const namedProject = yield* projectRow(sql);
+      yield* sql`UPDATE projects SET name = 'Harbour' WHERE id = ${namedProject}`;
+      const [namedThread] = yield* sql`
+        INSERT INTO threads (project_id, title, model, created_at, updated_at)
+        VALUES (${unrelatedProject}, 'Export API', 'demo/echo', ${time}, ${time})
+        RETURNING id::text
+      `;
+      const targetThreadId = String(Reflect.get(namedThread ?? {}, "id"));
+
+      const recordSql = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+        const statements: Array<string> = [];
+        return Effect.map(
+          effect.pipe(
+            Effect.provideService(Statement.CurrentTransformer, (statement) =>
+              Effect.sync(() => {
+                statements.push(statement.compile()[0]);
+                return statement;
+              }),
+            ),
+          ),
+          (result) => ({ result, statements }),
+        );
+      };
+
+      // External subscription alone issues only 1 SQL query and never scans threads/projects.
+      yield* sql`
+        INSERT INTO subscriptions (thread_id, server, event, arguments, note, state, state_at, created_at)
+        VALUES (${id}, 'tracker', 'issue.opened', '{}'::jsonb, 'watch', 'active', ${time}, ${time})
+      `;
+      const external = yield* recordSql(waiting.known([id]));
+      expect(external.statements).toHaveLength(1);
+      expect(external.result[0]?.own).toMatchObject([{ _tag: "Event", name: "tracker/issue.opened" }]);
+
+      // Loft subscriptions with thread, project, and malformed links fetch only the referenced UUIDs.
+      yield* sql`
+        INSERT INTO subscriptions (thread_id, server, event, arguments, note, state, state_at, created_at)
+        VALUES
+          (${id}, ${LOFT}, 'thread.ended', ${JSON.stringify({ thread: `loft:thread/${targetThreadId}` })}::text::jsonb, 't', 'active', ${time}, ${time}),
+          (${id}, ${LOFT}, 'thread.failed', ${JSON.stringify({ project: `loft:project/${namedProject}`, inside: true })}::text::jsonb, 'p', 'active', ${time}, ${time}),
+          (${id}, ${LOFT}, 'thread.ended', '{"thread":"not-a-link"}'::jsonb, 'bad', 'active', ${time}, ${time})
+      `;
+      const loft = yield* recordSql(waiting.known([id]));
+      expect(loft.statements).toHaveLength(3);
+      expect(loft.statements[1]).toContain("WHERE id = ANY(");
+      expect(loft.statements[2]).toContain("WHERE id = ANY(");
+      expect(
+        loft.result[0]?.own
+          .filter(({ _tag }) => _tag === "Event")
+          .map(({ name }) => name)
+          .toSorted(),
+      ).toEqual(
+        [
+          "tracker/issue.opened",
+          "Export API ends",
+          "A thread in Harbour, or inside it, fails",
+          "A thread ends",
+        ].toSorted(),
+      );
     }),
   );
 });

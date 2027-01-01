@@ -1,7 +1,7 @@
 import { millisOf, rows, uuids } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
 import { callName } from "@loft/domain/callName";
-import { subscribedTo } from "@loft/domain/loftEvents";
+import { subscribedTo, subscriptionTarget } from "@loft/domain/loftEvents";
 import { ASK_TOOL } from "@loft/domain/OwnTool";
 import { ProjectId } from "@loft/domain/Project";
 import { NewSubscription, SubscriptionId } from "@loft/domain/Subscription";
@@ -17,6 +17,7 @@ import * as Struct from "effect/Struct";
 
 import { isThreadThere } from "../history/thatAreThere.ts";
 import { reportKey } from "../history/ThreadInbox.ts";
+import { isAgentTask } from "../history/ThreadInboxLive.ts";
 import { WaitingStore } from "./WaitingStore.ts";
 
 const since = Schema.Finite;
@@ -126,8 +127,7 @@ export const makeWaitingStore = Effect.fn("makeWaitingStore")(function* () {
             SELECT t.id, t.title, t.parent_id IS NOT NULL, ${millisOf(sql, "m.created_at")}
             FROM threads t CROSS JOIN LATERAL (
               SELECT i.id, i.created_at, i.held AND i.delivered_at IS NULL AS is_held FROM thread_inbox i
-              WHERE i.thread_id = t.id AND i.message->>'_tag' = 'User' AND i.message->>'from' = 'agent'
-                AND i.message->'by' IS NULL
+              WHERE i.thread_id = t.id AND ${isAgentTask(sql, sql`i.message`)}
               ORDER BY i.seq DESC LIMIT 1
             ) m
             WHERE (t.parent_id = o.id OR (t.started_by = o.id AND t.is_awaited)) AND NOT m.is_held AND NOT EXISTS (
@@ -183,11 +183,33 @@ export const makeWaitingStore = Effect.fn("makeWaitingStore")(function* () {
   `;
   const read = Effect.fnUntraced(function* (which: Statement.Fragment) {
     const found = yield* asRows(known(which));
-    // Events of Loft say which thread or project they are about by a link, and people know those by their names.
-    const isNaming = found.some(({ events }) => events.length > 0);
-    const threads = isNaming ? yield* asThreads(sql`SELECT id::text, title FROM threads`) : [];
-    const projects = isNaming ? yield* asProjects(sql`SELECT id::text, name FROM projects`) : [];
-    return found.map((row) => knownOf(row, { threads, projects }));
+    const threadIds = new Set<string>();
+    const projectIds = new Set<string>();
+    for (const row of found) {
+      for (const event of row.events) {
+        const target = subscriptionTarget(event);
+        if (target?.kind === "thread") {
+          threadIds.add(target.id);
+        } else if (target?.kind === "project") {
+          projectIds.add(target.id);
+        }
+      }
+    }
+    const wantedThreads = uuids(threadIds);
+    const wantedProjects = uuids(projectIds);
+    const threads =
+      wantedThreads.length === 0
+        ? []
+        : yield* asThreads(sql`SELECT id::text, title FROM threads WHERE id = ANY(${wantedThreads}::text[]::uuid[])`);
+    const projects =
+      wantedProjects.length === 0
+        ? []
+        : yield* asProjects(sql`SELECT id::text, name FROM projects WHERE id = ANY(${wantedProjects}::text[]::uuid[])`);
+    const named: Named = {
+      threads: new Map(threads.map(({ id, title }) => [id, title])),
+      projects: new Map(projects.map(({ id, name }) => [id, name])),
+    };
+    return found.map((row) => knownOf(row, named));
   });
 
   return WaitingStore.of({

@@ -20,7 +20,7 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
   const services = yield* Effect.context<Ceilings | Projects | Threads>();
   return {
     reachOf: Effect.fn("Work.reachOf")(function* (call) {
-      const caller = yield* Effect.orDie(threads.get(call.threadId));
+      const caller = yield* Effect.orDie(threads.meta(call.threadId));
       const { projectId } = caller;
       const [own, ofProject] = yield* Effect.all([
         Effect.orDie(projects.settingsOf(caller)),

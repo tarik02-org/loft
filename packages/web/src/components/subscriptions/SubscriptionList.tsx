@@ -32,11 +32,15 @@ export function SubscriptionList({ subscriptions, named = false, empty }: Subscr
   if (subscriptions.length === 0) {
     return <Empty>{empty}</Empty>;
   }
+  const known = {
+    threads: new Map(threads.map(({ id, title }) => [id, title])),
+    projects: new Map(projects.map(({ id, name }) => [id, name])),
+  };
   return (
     <>
       {subscriptions.map((subscription) => {
         const { id, server, note, by, state, threadId } = subscription;
-        const title = showHidden(subscribedTo(subscription, { threads, projects }));
+        const title = showHidden(subscribedTo(subscription, known));
         const thread = named ? threads.find((one) => one.id === threadId) : undefined;
         const { tone, text } = standingOf(subscription, now);
         const facts = [

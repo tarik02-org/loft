@@ -24,7 +24,7 @@ import type { SeenFolder } from "../folders/Folders.ts";
 import type { Mark, Party } from "../history/Mark.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
 import type { Question, Unanswered, WaitingMessage } from "../history/ThreadInbox.ts";
-import type { QueuedThread, WorkOfThread } from "../history/ThreadStore.ts";
+import type { QueuedThread, ThreadMeta, WorkOfThread } from "../history/ThreadStore.ts";
 import type { BegunWork } from "./begunWork.ts";
 import type { HandedOn } from "./Forwards.ts";
 
@@ -223,11 +223,13 @@ export class Threads extends Context.Service<
     /** Those that it has to do with, at hand or not. */
     readonly around: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<Thread.ThreadId>>;
     readonly get: (id: Thread.ThreadId) => Effect.Effect<Thread.Thread, NotFound>;
+    /** Single-row metadata on `threads`, without the five subquery-derived fields of `get`. */
+    readonly meta: (id: Thread.ThreadId) => Effect.Effect<ThreadMeta, NotFound>;
     /**
      * The thread, then all that its work was begun from, the nearest first: the one that a subagent works for, or whose
      * agent has started it, up to the one that a person began.
      */
-    readonly workFrom: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<Thread.Thread>, NotFound>;
+    readonly workFrom: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<ThreadMeta>, NotFound>;
     /** Creates a thread with its first message, and a project for it unless it goes beside other threads. */
     readonly start: (
       input: Omit<Thread.StartThread, "message"> & {
@@ -270,7 +272,7 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<Thread.Thread | "tooOften", NotFound | Rejected>;
     /** Whether something else goes on where what runs it now cannot, by the settings of its project. */
     readonly hasNext: (
-      thread: Thread.Thread,
+      thread: ThreadMeta,
       known: { readonly settings: Resolved; readonly models: ReadonlyArray<Model> },
     ) => Effect.Effect<boolean>;
     /**

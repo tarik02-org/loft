@@ -206,7 +206,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
   /** Nothing where the person has settings wait for them. */
   const patienceIn = (threadId: ThreadId) => (risk: Risk) =>
     Effect.gen(function* () {
-      const settings = yield* projects.settingsOf(yield* threads.get(threadId));
+      const settings = yield* projects.settingsOf(yield* threads.meta(threadId));
       return unansweredIn(settings) === "wait" ? undefined : usualPatience[risk];
     }).pipe(Effect.orDie);
 
@@ -224,7 +224,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     parts.some(({ isFurther }) => isFurther === true)
       ? undefined
       : Effect.gen(function* () {
-          const { projectId } = yield* Effect.orDie(threads.get(threadId));
+          const { projectId } = yield* Effect.orDie(threads.meta(threadId));
           const category = categoryIn(known);
           const what = { threadId, callId, projectId, action, category, about, doubt, parts };
           const decided = yield* approving.decideForOthers(what);
@@ -259,7 +259,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     }
     const category = categoryIn(known);
     return Effect.gen(function* () {
-      const { projectId } = yield* Effect.orDie(threads.get(threadId));
+      const { projectId } = yield* Effect.orDie(threads.meta(threadId));
       const decided = yield* approving.decide({ threadId, projectId, action, category, about, doubt });
       if (decided === undefined) {
         return undefined;

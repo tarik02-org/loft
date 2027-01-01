@@ -33,7 +33,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     if (state === "failed") {
       yield* history.giveUp(id);
     }
-    const thread = yield* Effect.orDie(threads.get(id));
+    const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
     if (yield* subagents.report(thread, hasFailed)) {
       yield* subscriptions.ended(thread, hasFailed);
@@ -46,7 +46,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
   const reportWaiting = Effect.gen(function* () {
     const waiting = yield* threads.unanswered();
     for (const id of new Set(waiting.map(({ threadId }) => threadId))) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       if (thread !== undefined && thread.state !== "running" && thread.queuedAt === undefined) {
         yield* report(id, thread.state);
       }

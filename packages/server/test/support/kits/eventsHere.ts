@@ -126,6 +126,13 @@ export const makeEventsHere = Effect.fnUntraced(function* ({ home, isReached = (
             () => new NotFound({ entity: "Thread", id }),
           ),
         ),
+      meta: (id) =>
+        Effect.orDie(threads.meta(id)).pipe(
+          Effect.filterOrFail(
+            (thread) => thread !== undefined,
+            () => new NotFound({ entity: "Thread", id }),
+          ),
+        ),
       itemsAfter: (id, position) => Effect.sync(() => (items.get(id) ?? []).filter((item) => item.position > position)),
     }),
     Layer.mock(MarkStore, { of: ({ threadId }) => Effect.sync(() => marks.get(threadId) ?? null) }),

@@ -73,7 +73,7 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
     if (of === null) {
       return { settings: resolve(layersOf(yield* catalog.settings, undefined, [])) };
     }
-    const thread = "threadId" in of ? yield* orDieAway(asked(store.get(of.threadId))) : undefined;
+    const thread = "threadId" in of ? yield* orDieAway(asked(store.meta(of.threadId))) : undefined;
     const projectId = "projectId" in of ? of.projectId : thread?.projectId;
     if (projectId === undefined) {
       return undefined;

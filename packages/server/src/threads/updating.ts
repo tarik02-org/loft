@@ -17,17 +17,20 @@ export const makeUpdate = Effect.gen(function* () {
   const projects = yield* Projects;
   const profiles = yield* Profiles;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { get, meta, turn } = yield* makeOneThread;
   const { checkModel } = yield* makeModelChoice;
 
-  const setTitle = Effect.fnUntraced(function* ({ id, projectId }: Thread.Thread, title: string) {
+  const setTitle = Effect.fnUntraced(function* (
+    { id, projectId }: Pick<Thread.Thread, "id" | "projectId">,
+    title: string,
+  ) {
     yield* ask(store.setTitle(id, title));
     yield* projects.followTitle(projectId);
   });
 
   const retitle: Threads["Service"]["retitle"] = Effect.fn("Threads.retitle")(function* (id, { was, is }) {
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     if (thread.title === was) {
       yield* setTitle(thread, is);
     }
@@ -40,7 +43,7 @@ export const makeUpdate = Effect.gen(function* () {
   ) {
     // A run may end meanwhile, or somebody else change it: what is read here is still so when it is written.
     yield* turn(id);
-    const before = yield* get(id);
+    const before = yield* meta(id);
     const { title, unread } = change;
     if (
       [change.model, change.engine, change.effort, change.speed, change.context, change.cache].some(

@@ -78,7 +78,7 @@ const look = ({ begin, isAway = false }: World) =>
           Layer.mock(Shell, {}),
           Layer.mock(Terminals, {}),
           Layer.mock(EnvironmentShells, {}),
-          Layer.mock(Threads, { get: () => Effect.succeed(THREAD) }),
+          Layer.mock(Threads, { get: () => Effect.succeed(THREAD), meta: () => Effect.succeed(THREAD) }),
           Layer.mock(Projects, {
             // SAFETY: that is all by which the environment of a call is found.
             equipped: () =>
@@ -181,7 +181,7 @@ const runLocal = ({ isLocalMode, outcome, readOnly = false, inPlaceOfBash }: Loc
           Layer.mock(EnvironmentShells, {
             inPlaceOfBash: () => Effect.succeed(inPlaceOfBash),
           }),
-          Layer.mock(Threads, { get: () => Effect.succeed(THREAD) }),
+          Layer.mock(Threads, { get: () => Effect.succeed(THREAD), meta: () => Effect.succeed(THREAD) }),
           Layer.mock(Projects, {
             // SAFETY: only environments and mains are read by PlacesLive.
             equipped: () =>

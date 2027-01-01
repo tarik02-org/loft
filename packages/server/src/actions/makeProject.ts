@@ -15,7 +15,7 @@ import { Threads } from "../threads/Threads.ts";
 /** What there is to know of a thread that is to be a project of its own, with the subagents that go along. */
 const look = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const rows = yield* makeSplitRows;
-  const { parent, projectId: from } = yield* (yield* Threads).get(id);
+  const { parent, projectId: from } = yield* (yield* Threads).meta(id);
   const { hasOthers, ...found } = yield* ask(rows.about(id, from));
   const moved = yield* ask(rows.hold(id));
   const atWork = moved.find(({ state }) => state === "running");
@@ -60,7 +60,7 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
   const atomically = yield* makeAtomically;
 
   const split = Effect.gen(function* () {
-    const { projectId: parentId } = yield* (yield* Threads).get(id);
+    const { projectId: parentId } = yield* (yield* Threads).meta(id);
     // First, as whoever changes the tree does so alone until the transaction ends.
     const { id: to } = yield* projects.make({ parentId, settings: {} }, newId);
     const { from, threadIds } = yield* lookToSplit(id);

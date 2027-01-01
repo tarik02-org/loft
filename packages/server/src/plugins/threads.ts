@@ -80,7 +80,7 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
           Effect.map((all) => all.find(({ closedAt }) => closedAt === null)?.id),
         ),
       said: Effect.fn("Threads.said")(function* (id, most) {
-        yield* threads.get(id);
+        yield* threads.meta(id);
         // In this order, as a message that waits becomes an item. Something may stand before the first one.
         const waiting = yield* threads.pending(id);
         const around = yield* history.itemsAround(id, 1, BEFORE_FIRST);
@@ -106,7 +106,7 @@ export const makePluginThreads = Effect.fn("makePluginThreads")(function* () {
       }),
       retitle: Effect.fn("Threads.retitle")(function* (id, { was, is }) {
         yield* threads.retitle(id, { was, is: shortened(is) });
-        return (yield* threads.get(id)).title;
+        return (yield* threads.meta(id)).title;
       }),
       checkouts: Effect.fn("Threads.checkouts")(function* (projectId) {
         // Whoever asks as an agent comes to rest would else not see where it has just been, and may not ask again.

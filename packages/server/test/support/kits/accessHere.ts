@@ -140,6 +140,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     }),
     Layer.mock(Threads, {
       get: threadHere,
+      meta: threadHere,
       some: (ids) =>
         Effect.forEach(
           ids.filter((id) => work.threads.has(id)),

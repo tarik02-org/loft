@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Engines } from "../engines/Engines.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import type { PlainChoice } from "../profiles/Profiles.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import type { AskedWork } from "./Threads.ts";
 
@@ -81,7 +82,7 @@ export const makeModelChoice = Effect.gen(function* () {
           : `The profile “${profile}” may not be used: “${rule}” is a rule of ${where}. Choose another profile or model.`,
     });
   });
-  const checkThread = Effect.fnUntraced(function* (thread: Thread.Thread, isForOutside = false) {
+  const checkThread = Effect.fnUntraced(function* (thread: ThreadMeta, isForOutside = false) {
     yield* checkModel(yield* projects.settingsOf(thread), thread, thread.profile?.name, isForOutside);
   });
 
@@ -94,7 +95,7 @@ export const makeModelChoice = Effect.gen(function* () {
   });
   /** What a thread works with that another one's agent begins. */
   const choiceBy = Effect.fnUntraced(function* (
-    from: Thread.Thread,
+    from: ThreadMeta,
     settings: Resolved,
     { model, engine, effort, level }: AskedWork = {},
   ) {

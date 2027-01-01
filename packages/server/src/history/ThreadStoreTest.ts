@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { shownOf } from "./shownThread.ts";
+import { metaOf, shownOf } from "./shownThread.ts";
 import { change, idOf, ThreadRows } from "./ThreadRowsTest.ts";
 import type { StoredThread } from "./ThreadRowsTest.ts";
 import { ThreadStore } from "./ThreadStore.ts";
@@ -74,6 +74,19 @@ export const ThreadStoreTest = Layer.unwrap(
       (state === "running" || waiting(id).some(({ isHeld, isThrottled }) => !isHeld && !isThrottled));
     const isAtWork = ({ id, state }: StoredThread): boolean =>
       state === "running" || [...threads.values()].some((one) => one.parent?.threadId === id && isAtWork(one));
+    const meta = ({
+      profileId,
+      setup,
+      forkedFrom: _forkedFrom,
+      lastPosition: _position,
+      isWoken: _isWoken,
+      queuedFor: _for,
+      ...row
+    }: StoredThread) =>
+      metaOf({
+        ...row,
+        profile: setup === null ? null : { id: profileId, name: setup.profile },
+      });
     const shown = ({
       profileId,
       setup,
@@ -125,6 +138,11 @@ export const ThreadStoreTest = Layer.unwrap(
           those((row) => row.id === id),
           ([thread]) => thread,
         ),
+      meta: (id) =>
+        Effect.sync(() => {
+          const found = threads.get(id);
+          return found === undefined ? undefined : meta(found);
+        }),
       children: (id) => those(({ parent }) => parent?.threadId === id),
       childOf: (id, callId) =>
         Effect.map(

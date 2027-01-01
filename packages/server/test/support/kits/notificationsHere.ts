@@ -75,6 +75,12 @@ export const makeNotificationsHere = Effect.gen(function* () {
             ? Effect.die(new Error("It cannot be read"))
             : Effect.succeed(known.get(id)?.thread),
         ),
+      meta: (id) =>
+        Effect.suspend(() =>
+          known.get(id)?.isBroken === true
+            ? Effect.die(new Error("It cannot be read"))
+            : Effect.succeed(known.get(id)?.thread),
+        ),
     }),
     Layer.mock(History, {
       itemsBefore: (id, _position, { kinds }) =>

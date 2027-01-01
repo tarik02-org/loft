@@ -27,6 +27,7 @@ import { boundaryOf, renderMessage } from "../history/render/message.ts";
 import { imageNumbers } from "../history/render/spokenOf.ts";
 import type { Machines } from "../machines/Machines.ts";
 import type { MachineTemplates } from "../machines/MachineTemplates.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Providers } from "../providers/Providers.ts";
 import { Skills } from "../skills/Skills.ts";
@@ -106,7 +107,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   >();
 
   const prepareNow = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Preparable) {
-    const thread = yield* threads.get(id);
+    const thread = yield* threads.meta(id);
     const { model, effort, projectId } = thread;
     const { news, ...told } = yield* session.equip;
     const equipped = yield* projects.equipped(projectId, id);
@@ -141,7 +142,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   });
 
   /** For a turn that goes on: without those from outside that are more than the settings allow, which wait for its end. */
-  const inTime = Effect.fnUntraced(function* (thread: Thread.Thread, all: ReadonlyArray<WaitingMessage>) {
+  const inTime = Effect.fnUntraced(function* (thread: ThreadMeta, all: ReadonlyArray<WaitingMessage>) {
     if (!all.some(isCounted)) {
       return all;
     }

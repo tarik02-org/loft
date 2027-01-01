@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { reportKey } from "../history/ThreadInbox.ts";
+import { isAgentTask } from "../history/ThreadInboxLive.ts";
 
 /** What became of work that an agent has begun. */
 export const Fate = Schema.Literals(["goesOn", "settled", "stopped", "deleted"]);
@@ -54,8 +55,7 @@ export const makeBegunWork = Effect.gen(function* () {
       JOIN projects p ON p.id = b.project_id AND p.zone_id = b.zone_id
       LEFT JOIN LATERAL (
         SELECT m.id::text FROM thread_inbox m
-        WHERE m.thread_id = b.id AND m.message->>'_tag' = 'User' AND m.message->>'from' = 'agent'
-          AND m.message->'by' IS NULL
+        WHERE m.thread_id = b.id AND ${isAgentTask(sql, sql`m.message`)}
         ORDER BY m.seq DESC LIMIT 1
       ) task ON true
       LEFT JOIN LATERAL (
