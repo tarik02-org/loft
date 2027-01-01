@@ -336,7 +336,10 @@ export function markOfThread(
   if (parent === null && facts[id]?.running) {
     return state === "failed" ? "failedRunning" : "running";
   }
-  return awaited[id] !== undefined ? "awaits" : facts[id]?.asks ? "asks" : state === "failed" ? "hasFailed" : undefined;
+  if (state === "failed" && !awaited[id]?.some(({ _tag }) => _tag === "Limit")) {
+    return "hasFailed";
+  }
+  return awaited[id] !== undefined ? "awaits" : facts[id]?.asks ? "asks" : undefined;
 }
 
 /** What a row or a card says, including a subagent that needs a person. */

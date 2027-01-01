@@ -38,6 +38,8 @@ After more than an hour of quiet, an agent hears with the next message how long 
 
 ## Waiting
 
+A stronger title means there’s something you haven’t read. An hourglass means the agent still has work to do, even if it just sent you an update. A check means it finished. It may still listen for news.
+
 An agent doesn't have to keep working in order to wait. It can end its turn and be woken by
 
 - a subagent or another thread that has finished,

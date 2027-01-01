@@ -77,8 +77,10 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const before = yield* (yield* Waiting).of(id);
       yield* ask(id, "pulls__watch", { note: "Fix what fails" });
       const waits = yield* (yield* Waiting).of(id);
-      expect([before, waits]).toMatchObject([[], [{ _tag: "OfPlugin", kind: "listens", name: "acme/app#100" }]]);
+      expect([before, waits]).toMatchObject([[], [{ _tag: "OfPlugin", kind: "work", name: "acme/app#100" }]]);
       expect(Date.now() - (waits[0]?.since ?? 0)).toBeLessThan(60_000);
+      yield* ask(id, "pulls__watch", { note: "Fix what fails", passive: true });
+      expect(yield* (yield* Waiting).of(id)).toMatchObject([{ kind: "notify" }]);
       const number = 100;
       yield* ask(id, "pulls__comment", { pull: `#${number}`, text: "I am on it" });
       const now = pulls.get(number) ?? aPull(number);
@@ -128,7 +130,11 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
       const [started] = yield* startedBy(id);
       const other = yield* Effect.fromNullishOr(started);
       const first = yield* settled(other.id, 0);
-      expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ name: "acme/app#12" }]);
+      const threads = yield* Threads;
+      expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ kind: "work", name: "acme/app#12" }]);
+      const resting = yield* threads.get(other.id);
+      expect(resting).toMatchObject({ state: "idle", unread: true });
+      expect(resting.result).toBeUndefined();
 
       yield* say(id, call("tell_thread", { thread: linkTo(other.id), message: watch }));
       const next = yield* settled(other.id, first.at(-1)?.position ?? 0);
@@ -138,6 +144,13 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, fakeTrackerPlugin, cod
         text: expect.stringContaining("acme/app#12"),
       });
       expect(next.filter(({ content }) => content._tag === "User" && content.note !== undefined)).toHaveLength(0);
+
+      const notify = call("pulls__watch", { pull: "acme/app#12", note: "After merge", passive: true });
+      yield* say(other.id, notify);
+      expect((yield* threads.get(other.id)).result).toBe("done");
+      expect(yield* (yield* Waiting).of(other.id)).toMatchObject([{ kind: "notify" }]);
+      yield* threads.enqueue(other.id, { source: "user", text: "Continue" });
+      expect((yield* threads.get(other.id)).result).toBeUndefined();
     }),
   );
 

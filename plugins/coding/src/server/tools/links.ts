@@ -18,6 +18,7 @@ const ListedLink = Schema.Struct({
   name: Schema.String,
   account: Schema.String,
   isWatched: Schema.Boolean,
+  passive: Schema.optionalKey(Schema.Boolean),
   on: Schema.optionalKey(Schema.Union([Schema.Literal("all"), WatchEvents])),
   note: Schema.optionalKey(Schema.String),
 });
@@ -36,7 +37,7 @@ export const makeLinkTools = Effect.fnUntraced(function* (kind: ItemRef["kind"])
     const adapters = yield* forges.adapters;
     const rows = yield* ask(store.list({ threadId }));
 
-    return rows.flatMap(({ id, ref, isWatched, note, on }): ReadonlyArray<typeof ListedLink.Type> => {
+    return rows.flatMap(({ id, ref, isWatched, note, on, passive }): ReadonlyArray<typeof ListedLink.Type> => {
       const account = accounts.find((one) => one.id === ref.accountId);
       if (ref.kind !== kind || account === undefined) {
         return [];
@@ -47,7 +48,7 @@ export const makeLinkTools = Effect.fnUntraced(function* (kind: ItemRef["kind"])
           name: nameOf(ref, adapters.get(account.kind)?.forge),
           account: accountName(account),
           isWatched,
-          ...(isWatched ? { on: on ?? "all" } : {}),
+          ...(isWatched ? { passive, on: on ?? "all" } : {}),
           ...(isWatched && note !== null ? { note } : {}),
         },
       ];
@@ -58,7 +59,7 @@ export const makeLinkTools = Effect.fnUntraced(function* (kind: ItemRef["kind"])
     tool({
       name: "list_links",
       category: "read",
-      description: `Lists ${what} linked to this thread, watched or not. For each watch, shows the note and which events wake you.`,
+      description: `Lists ${what} linked to this thread, watched or not. For each watch, shows whether it is passive, the note and which events wake you.`,
       input: Schema.Struct({}),
       output: Schema.Struct({ links: Schema.Array(ListedLink) }),
       run: () => Effect.map(here, (all) => ({ links: all })),

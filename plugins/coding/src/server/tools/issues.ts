@@ -285,9 +285,15 @@ export const issueTools = Tools.addMade(
             ...Issue,
             on: Schema.optionalKey(Schema.NonEmptyArray(IssueEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
+            passive: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description:
+                  "Set true only for notifications after your work is done. Otherwise this watch holds up finish. Watch again to change it without stopping wakeups.",
+              }),
+            ),
           }),
           output: Watched,
-          run: ({ issue, account, note, on }) => watch("issue", { name: issue, account, note, on }),
+          run: ({ issue, account, note, on, passive }) => watch("issue", { name: issue, account, note, on, passive }),
         }),
         tool({
           name: "stop_watching",

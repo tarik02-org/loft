@@ -142,6 +142,8 @@ yield * threads.add(threadId, [{ key: "pad-2:2026-12-28", item: NOTICE.make(data
 
 How it looks is up to the [web half](app.md#items-and-calls).
 
+`Waits` distinguishes `work` (for example checks needed before an answer) from `notify` (news that wakes the agent without delaying an answer). A `listens` subscription can still hold up an answer, unlike `notify` or `repeats`.
+
 ## Begin work
 
 `Work` has an agent do something when nobody asks:

@@ -17,11 +17,11 @@ export const waits = Waits.addMade(
           return [];
         }
         const nameOf = yield* naming;
-        return watched.map(({ id, threadId, ref, since }) => ({
+        return watched.map(({ id, threadId, ref, passive, since }) => ({
           threadId,
           id,
           name: nameOf(ref),
-          kind: "listens" as const,
+          kind: passive ? ("notify" as const) : ("work" as const),
           since,
         }));
       }),

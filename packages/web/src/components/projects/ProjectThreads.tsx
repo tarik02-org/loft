@@ -71,7 +71,7 @@ function ThreadRow({ branch, thread, now, isHere, onPress, carry }: ThreadRowPro
           <Sign stand={stand} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn("block truncate", isPressing(stand) && "font-medium")}>{thread.title}</span>
+          <span className={cn("block truncate", stand?.unread && "font-medium")}>{thread.title}</span>
           {(settledBecause !== undefined || (isTold && ending !== undefined)) && (
             <span className="block truncate text-xs text-faint-foreground">
               {settledBecause ?? (ending !== undefined && <EndingWords ending={ending} />)}

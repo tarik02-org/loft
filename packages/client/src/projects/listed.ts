@@ -18,7 +18,9 @@ export const nameOf = (branch: Branch): string =>
 /** How a thread stands, with its subagents. The one that is open is being looked at. */
 export const standOfThread = (branch: Branch, thread: Thread.Thread, at: Whereabouts): Stand | undefined =>
   standOf({
-    ...withHelpers(branch, thread, thread.id === at.threadId),
+    ...withHelpers(branch, thread, true),
+    unread: thread.unread && thread.id !== at.threadId,
+    result: thread.state === "idle" ? thread.result : undefined,
     listening: branch.listening[thread.id],
     repeats: !branch.isSettled && branch.facts[thread.id]?.repeats === true,
   });
@@ -46,9 +48,10 @@ export function leadOfRow(branch: Branch, at: Whereabouts): Thread.ThreadId | un
   if (!branch.isProject) {
     return aloneIn(branch)?.id ?? leadOf(branch);
   }
-  const needing = branch.threads
-    .filter((thread) => standOfThread(branch, thread, at)?.state === "needsYou")
-    .toSorted((one, other) => one.updatedAt - other.updatedAt);
+  const urgent = branch.threads.filter((thread) => standOfThread(branch, thread, at)?.state === "needsYou");
+  const needing = (
+    urgent.length ? urgent : branch.threads.filter((thread) => thread.state === "failed" && thread.unread)
+  ).toSorted((one, other) => one.updatedAt - other.updatedAt);
   return needing[(needing.findIndex(({ id }) => id === at.threadId) + 1) % needing.length]?.id;
 }
 
