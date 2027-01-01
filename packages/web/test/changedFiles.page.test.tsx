@@ -82,3 +82,44 @@ it("shows the folder beside the name and opens the file in its environment", () 
   place.querySelector<HTMLElement>('[role="link"]')?.click();
   expect(opened).toEqual([{ name: "src/access/index.ts", at: "studio" }]);
 });
+
+it("folds a shared folder without hiding its neighbors or repeating the path", () => {
+  const files = ["packages/web/src/main.ts", "packages/server/src/main.ts", "packages/web/src/styles/base.css"].map(
+    (path) => ({ path, added: 1, removed: 0 }),
+  );
+  const { place } = draw(<Card files={files} />);
+  const web = [...place.querySelectorAll("button")].find((button) => button.textContent.includes("web/src"));
+
+  expect(web?.getAttribute("aria-expanded")).toBe("true");
+  expect(place.textContent.match(/packages/g)).toHaveLength(1);
+  expect(place.textContent).toContain("styles/");
+  expect(place.textContent.match(/main.ts/g)).toHaveLength(2);
+
+  flushSync(() => {
+    web?.click();
+  });
+  expect(place.textContent).not.toContain("base.css");
+  expect(place.textContent).toContain("server/src/");
+  expect(place.textContent.match(/main.ts/g)).toHaveLength(1);
+});
+
+it("shows the remaining files even when their folder was folded in the preview", () => {
+  const files = ["README.md", ...Array.from({ length: 6 }, (_, index) => `src/file${index}.ts`)].map((path) => ({
+    path,
+    added: 1,
+    removed: 0,
+  }));
+  const { place } = draw(<Card files={files} />);
+  const press = (label: string) => {
+    flushSync(() => {
+      [...place.querySelectorAll("button")].find((button) => button.textContent.includes(label))?.click();
+    });
+  };
+
+  expect(place.textContent).toContain("file4.ts");
+  expect(place.textContent).not.toContain("file5.ts");
+  press("src");
+  expect(place.textContent).not.toContain("file4.ts");
+  press("Show all 7 files");
+  expect(place.textContent).toContain("file5.ts");
+});

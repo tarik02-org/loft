@@ -85,7 +85,7 @@ Open a search in a repository to see matches by file and line. File lists, commi
 
 An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
 
-**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. Press the total to fold the list, or **Show all** to see more than six files. It doesn't know what a command has changed. For that, open **Changes**.
+**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads
 
