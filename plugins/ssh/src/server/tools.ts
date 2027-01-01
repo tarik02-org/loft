@@ -58,9 +58,6 @@ const Listed = Schema.Struct({
 });
 const Ran = Schema.Struct({ exitCode: Schema.NullOr(Schema.Int), output: Schema.String });
 
-/** Where a copy of a file goes, if only its folder was said. */
-const inFolder = (to: string, from: string) => (to.endsWith("/") ? `${to}${PosixPath.name(from)}` : to);
-
 /** Says what a host or a person says, and has the person look at a key that nobody has trusted. */
 const failing =
   ({ name }: Host) =>
@@ -269,13 +266,13 @@ export const tools = Tools.addMade(
           readonly at?: string;
           readonly from: string;
           readonly path: string;
-        }) => `${at === undefined ? "" : `${at}: `}${from} → ${inFolder(path, from)}`,
+        }) => `${at === undefined ? "" : `${at}: `}${from} → ${PosixPath.inFolder(path, from)}`,
       ),
       run: ({ host: name, at, from, path: wanted }, { callId }) =>
         Effect.gen(function* () {
           const host = yield* meant(name);
           const source = yield* project.take({ at, path: from }, callId);
-          const path = yield* pathOn(host, inFolder(wanted, from)).pipe(failing(host));
+          const path = yield* pathOn(host, PosixPath.inFolder(wanted, from)).pipe(failing(host));
           const mark = (yield* random.uuidV4()).slice(0, 8);
           const part = `${PosixPath.parent(path).replace(/\/$/, "")}/.${PosixPath.name(path)}.${mark}.part`;
           yield* files
@@ -306,7 +303,7 @@ export const tools = Tools.addMade(
           const host = yield* meant(name);
           const path = yield* pathOn(host, wanted).pipe(failing(host));
           const { source } = yield* files.open(host.id, path).pipe(failing(host));
-          const target = inFolder(to, path);
+          const target = PosixPath.inFolder(to, path);
           yield* project.put(
             { at, path: target },
             {

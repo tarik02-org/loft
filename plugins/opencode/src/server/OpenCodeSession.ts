@@ -1,95 +1,27 @@
 import { throughOutages } from "@loft/database/statements";
 import { CallId } from "@loft/domain/CallId";
-import { factsOf } from "@loft/domain/ToolFacts";
 import { EngineFailed, SessionLost } from "@loft/engine/Engine";
-import type { EngineEvent, EngineSession, LateResult, OpenOptions, SessionSettings } from "@loft/engine/Engine";
-import type { Answered } from "@loft/engine/Tool";
+import type { EngineSession, LateResult, OpenOptions, SessionSettings } from "@loft/engine/Engine";
 import { makeHarnessCalls } from "@loft/plugin/server/HarnessCalls";
-import type { Ask } from "@loft/plugin/server/HarnessCalls";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
-import * as Schedule from "effect/Schedule";
-import * as Scope from "effect/Scope";
 import * as Struct from "effect/Struct";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64 from "effect/encoding/Base64";
 
-import { Unreached } from "./HostServers.ts";
 import { makeSessionRows } from "./SessionRows.ts";
 import type { KeptMessage } from "./SessionRows.ts";
-import { ApiFailed, isAway, isGone } from "./api.ts";
-import type { Event, Message } from "./api.ts";
-import { failureOf } from "./failures.ts";
-import { callsOver, namesIn, readMessages, resultName, runningIn } from "./messages.ts";
-import type { TurnEnd } from "./messages.ts";
-import type { OpenRun, Run } from "./run.ts";
-
-/** How long OpenCode gets to end what a person stops. */
-const TIME_TO_STOP = "10 seconds";
-/** It hears of a message. */
-const TIME_TO_HEAR = "5 seconds";
-/** So many times it tries a service that does not answer, and nobody waits any more. */
-const MOST_TRIES = 5;
-/** Nor for one that says itself that it takes longer, in milliseconds. */
-const LONGEST_WAIT = 60_000;
-/** For so long a host may be away while the agent works, in milliseconds. */
-const LONGEST_AWAY = 60_000;
-/** Some of what happens is told a moment before it is in the messages. */
-const SOON = "200 millis";
-const AWAY = "2 seconds";
-
-type Ended = Extract<EngineEvent, { readonly _tag: "Ended" }>;
-/** Why Loft ends a turn that would go on, and what it came to. */
-type Ending = Omit<Ended, "used">;
-
-type Step =
-  | { readonly _tag: "Look" }
-  | { readonly _tag: "Show" }
-  | { readonly _tag: "Wake" }
-  | { readonly _tag: "Started"; readonly run: Run }
-  | { readonly _tag: "Unreached"; readonly why: Unreached }
-  | { readonly _tag: "Prepared"; readonly run: Run; readonly how: Result.Result<void, ApiFailed | Unreached> }
-  | { readonly _tag: "Happened"; readonly event: Event | undefined }
-  | { readonly _tag: "Asked"; readonly ask: Ask }
-  | { readonly _tag: "Dropped"; readonly ask: Ask }
-  | { readonly _tag: "Answered"; readonly callId: string; readonly answered: Answered }
-  | { readonly _tag: "Stop"; readonly done: Deferred.Deferred<void> }
-  | { readonly _tag: "StopLate" };
-
-type Program = { readonly _tag: "None" } | { readonly _tag: "Starting"; readonly fiber: Fiber.Fiber<void> } | Run;
-
-interface SessionOptions extends OpenOptions {
-  /** The account that offers the model; nothing if none does. */
-  readonly keeperOf: (settings: SessionSettings) => Effect.Effect<string | undefined>;
-  readonly openRun: OpenRun;
-}
-
-/** What nobody could give the agent before is part of what it is given now. */
-const joined = (seed: string | undefined, messages: ReadonlyArray<KeptMessage>) => ({
-  text: [...(seed === undefined ? [] : [seed]), ...messages.map(({ content }) => content.text)].join("\n\n"),
-  files: messages.flatMap(({ content }) => content.files.map((file) => ({ ...file }))),
-});
-
-const failedBy = ({ reason }: Unreached): Ending => ({
-  _tag: "Ended",
-  state: "failed",
-  reason,
-  failureKind: "transient",
-  isUnable: true,
-});
-
-const resultItem = ({ callId, name, output, isError }: LateResult): EngineEvent => ({
-  _tag: "Item",
-  nativeId: resultName(callId),
-  content: { _tag: "ToolResult", callId, name, text: output.text, ...factsOf(output), isError },
-});
+import { isGone } from "./api.ts";
+import { namesIn } from "./messages.ts";
+import { makeSessionLifecycle } from "./sessionLifecycle.ts";
+import { makeSyncHandlers } from "./sessionSync.ts";
+import { SOON, TIME_TO_HEAR, failedBy, isStarting, isSummingUp, resultItem } from "./sessionTypes.ts";
+import type { Delay, SessionContext, SessionOptions, SessionState, Step } from "./sessionTypes.ts";
 
 /**
  * An agent in OpenCode. What was said is there, and is read again after each thing that happens: that is also how Loft
@@ -109,6 +41,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
   if (from._tag === "Fork") {
     return yield* new SessionLost({});
   }
+
   const native = from._tag === "Resume" ? from.native : id;
   const rows = yield* makeSessionRows(native);
   if (from._tag === "New") {
@@ -121,67 +54,53 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
   if (from._tag === "New") {
     yield* sink.record([{ _tag: "Opened", native }]);
   }
+
   const scope = yield* Effect.scope;
   const random = yield* SecureRandom.SecureRandom;
   const clock = yield* Clock.Clock;
-
-  let harness = kept.harness ?? undefined;
-  let there = kept.there ?? undefined;
-  let seed = kept.seed ?? undefined;
-  let settled = kept.settled ?? undefined;
-  let settings: SessionSettings | undefined;
-  let offered = toolsets;
-  let toldOf = toolsets;
-  let program: Program = { _tag: "None" };
-  /** Gets it ready for the next turn, beside all else that happens: a slow host needs minutes for that. */
-  let preparing: Fiber.Fiber<void> | undefined;
-  const isStarting = () => program._tag === "Starting" || preparing !== undefined;
-  /** Whether what goes on there is Loft's. After a restart of Loft that is so once Loft goes on with it. */
-  let isOurs = there === undefined;
-  /** Whether the agent has read a message, and the end of that turn is not told. */
-  let isAtWork = false;
-  let isStopping = false;
-  let isOver = false;
-  let ending: Ending | undefined;
-  /** What the turn is to end as, once no call runs, and the call behind which that is so. */
-  let outcome: Ending | undefined;
-  let last: string | undefined;
-  let awaySince: number | undefined;
-  /** Answers with calls in this turn. */
-  const rounds = new Set<string>();
-  /** What Loft was told of this session in this process, by name. */
-  const told = new Set<string>();
-  const measured = new Set<string>();
-  /** The answer that comes in. */
-  let partial = { of: "", text: "", thinking: "" };
-  /** What came after the last end. */
-  let news: ReadonlyArray<Message> = [];
-  /** Its agent does nothing else meanwhile. */
-  const isSummingUp = () =>
-    news.some((message) => message.type === "compaction" && "status" in message && message.status === "running");
-  let isShownSummingUp = false;
-
   const messages = yield* rows.messages;
-  /** Loft's names of messages, by those that OpenCode has for them. */
-  const messageIds = new Map(messages.map((message) => [message.there, message.id]));
   const unread = (hasFailed: boolean): ReadonlyArray<KeptMessage> =>
     messages.flatMap(({ id: name, there: name_, content, ...message }) =>
       content === null || message.hasFailed !== hasFailed ? [] : [{ id: name, there: name_, content }],
     );
-  /** Loft has handed them over, and counts on it that the agent gets them. */
-  let waiting = unread(false);
-  /** Those whose turn failed before anybody could give them to the agent. It gets them with the next one. */
-  let unsent = unread(true);
-  /** OpenCode has them, and the agent has not read them. By OpenCode's names. */
-  const sent = new Map<string, KeptMessage>();
-  let isToWake = false;
-  const reached = new Map<string, Deferred.Deferred<void>>();
+
+  const state: SessionState = {
+    harness: kept.harness ?? undefined,
+    there: kept.there ?? undefined,
+    seed: kept.seed ?? undefined,
+    settled: kept.settled ?? undefined,
+    settings: undefined,
+    offered: toolsets,
+    toldOf: toolsets,
+    program: { _tag: "None" },
+    preparing: undefined,
+    isOurs: (kept.there ?? undefined) === undefined,
+    isAtWork: false,
+    isStopping: false,
+    isOver: false,
+    ending: undefined,
+    outcome: undefined,
+    last: undefined,
+    awaySince: undefined,
+    rounds: new Set(),
+    told: new Set(),
+    measured: new Set(),
+    partial: { of: "", text: "", thinking: "" },
+    news: [],
+    isShownSummingUp: false,
+    messageIds: new Map(messages.map((message) => [message.there, message.id])),
+    waiting: unread(false),
+    unsent: unread(true),
+    sent: new Map(),
+    isToWake: false,
+    reached: new Map(),
+  };
 
   const steps = yield* Queue.unbounded<Step>();
   const tell = (step: Step): void => {
     Queue.offerUnsafe(steps, step);
   };
-  const later = (step: Step, time: typeof SOON | typeof AWAY | typeof TIME_TO_STOP) =>
+  const later = (step: Step, time: Delay) =>
     Effect.sleep(time).pipe(
       Effect.andThen(
         Effect.sync(() => {
@@ -191,11 +110,12 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       Effect.forkIn(scope),
       Effect.asVoid,
     );
-  const idle = yield* Latch.make(waiting.length === 0);
+
+  const idle = yield* Latch.make(state.waiting.length === 0);
   const broken = yield* Deferred.make<never, EngineFailed>();
   const breakWith = (operation: string, cause: unknown) =>
     Effect.sync(() => {
-      isOver = true;
+      state.isOver = true;
       Deferred.doneUnsafe(broken, Effect.fail(new EngineFailed({ operation, cause })));
     });
   const orBroken = <A, E>(effect: Effect.Effect<A, E>) => Effect.raceFirst(effect, Deferred.await(broken));
@@ -208,469 +128,111 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
     }
   };
 
-  const listed = () => [...tools, ...offered.flatMap((toolset) => (toolset.isDeferred ? [] : toolset.tools))];
+  const listed = () => [...tools, ...state.offered.flatMap((toolset) => (toolset.isDeferred ? [] : toolset.tools))];
   const calls = yield* makeHarnessCalls({
     kept: {
       left: yield* rows.asks,
       ask: (callId, request) => throughOutages(rows.ask(callId, request)),
       answered: (callId) => throughOutages(rows.answered(callId)),
     },
-    tools: () => [...tools, ...offered.flatMap((toolset) => toolset.tools)],
-    resumes: () => isOver,
+    tools: () => [...tools, ...state.offered.flatMap((toolset) => toolset.tools)],
+    resumes: () => state.isOver,
     ended: (callId, answered) => {
       tell({ _tag: "Answered", callId, answered });
     },
   });
 
-  const record = Effect.fnUntraced(function* (events: ReadonlyArray<EngineEvent>) {
-    const fresh = events.filter((event) => !("nativeId" in event) || !told.has(event.nativeId));
-    if (fresh.length === 0) {
-      return;
-    }
-    yield* sink.record(fresh);
-    for (const event of fresh) {
-      if ("nativeId" in event) {
-        told.add(event.nativeId);
-      }
-      if (event._tag === "Taken") {
-        isAtWork = true;
-        sent.delete(event.nativeId);
-        [seed, unsent] = [undefined, []];
-        yield* throughOutages(rows.taken(event.messageId));
-      } else if (event._tag === "Item" && event.content._tag === "Assistant") {
-        partial = { of: event.nativeId, text: "", thinking: "" };
-        if (event.content.toolCalls.length > 0) {
-          rounds.add(event.nativeId);
-        }
-      }
-    }
-    show();
-  });
-
-  const interrupt = (run: Run) =>
-    there === undefined ? Effect.void : Effect.ignore(run.server.api.interrupt(there), { log: "Warn" });
-  const endBy = (run: Run, why: Ending | undefined) =>
-    Effect.suspend(() => {
-      if (ending !== undefined || why === undefined) {
-        return Effect.void;
-      }
-      ending = why;
-      return interrupt(run);
-    });
-
-  const endedAs = (end: TurnEnd, host: string): Ending => {
-    // Its model may have been quicker than Loft.
-    const own = ending ?? (last === undefined ? undefined : outcome);
-    if (own !== undefined) {
-      return own;
-    }
-    if (end.outcome === "succeeded") {
-      return { _tag: "Ended", state: "done" };
-    }
-    return end.outcome === "interrupted" && isStopping
-      ? { _tag: "Ended", state: "stopped", failureKind: "cancelled" }
-      : { _tag: "Ended", state: "failed", ...failureOf(end.trouble, host, clock.currentTimeMillisUnsafe()) };
+  const ctx: SessionContext = {
+    state,
+    native,
+    rows,
+    sink,
+    scope,
+    clock,
+    idle,
+    calls,
+    openRun,
+    listed,
+    tell,
+    later,
+    show,
+    breakWith,
   };
-  const rest = Effect.suspend(() => {
-    if (isAtWork || waiting.length > 0 || sent.size > 0) {
-      return Effect.void;
-    }
-    isStopping = false;
-    return Latch.open(idle);
-  });
-  const turnOver = Effect.suspend(() => {
-    isAtWork = false;
-    [ending, outcome, last] = [undefined, undefined, undefined];
-    rounds.clear();
-    show();
-    return calls.clear;
-  });
-
-  /** Reads what is new, and tells it. */
-  const read = Effect.fnUntraced(function* (run: Run) {
-    if (there === undefined || settings === undefined) {
-      return;
-    }
-    news = yield* run.server.api.messagesSince(there, settled);
-    yield* calls.match(runningIn(news));
-    for (;;) {
-      const { events, end, works } = readMessages(news, {
-        model: settings.model.id,
-        messageOf: (one) => messageIds.get(one),
-        isHeard: calls.isHeard,
-        last,
-      });
-      yield* record(events);
-      for (const [name, work] of works) {
-        if (!measured.has(name)) {
-          measured.add(name);
-          yield* sink.measured(work);
-        }
-      }
-      if (end === undefined) {
-        break;
-      }
-      const { message, used } = end;
-      const ended = endedAs(end, run.server.place.environment.name);
-      // One that was stopped before the agent had read a word was no turn.
-      yield* isAtWork ? record([{ ...ended, ...(used === undefined ? {} : { used }) }]) : Effect.void;
-      settled = message;
-      yield* throughOutages(rows.settle(message));
-      news = news.slice(news.findIndex((one) => one.id === message) + 1);
-      yield* turnOver;
-    }
-    if (isSummingUp() !== isShownSummingUp) {
-      show();
-    }
-    const over = callsOver(news);
-    yield* Effect.forEach(over, calls.over, { discard: true });
-    if (last !== undefined && over.includes(last)) {
-      yield* endBy(run, outcome);
-    }
-    // They begin once Loft has kept that the agent makes them.
-    const isTold = (callId: string) =>
-      news.some(
-        (message) =>
-          told.has(message.id) &&
-          "content" in message &&
-          message.content.some((part) => part.type === "tool" && "id" in part && part.id === callId),
-      );
-    yield* calls.begin(isTold);
-    if (calls.isWaiting()) {
-      yield* later({ _tag: "Look" }, SOON);
-    }
-  });
-
-  /** What went on there without Loft is not gone on with: Loft has told the agent, or will. */
-  const leave = Effect.fnUntraced(function* (run: Run, session: string) {
-    const { api } = run.server;
-    if ((yield* api.active).has(session)) {
-      yield* api.interrupt(session);
-      yield* api.active.pipe(
-        Effect.repeat({ until: (all) => !all.has(session), schedule: Schedule.spaced(SOON) }),
-        Effect.timeoutOrElse({
-          duration: TIME_TO_STOP,
-          orElse: () => Effect.fail(new ApiFailed({ operation: "stop", cause: new Error("It does not stop") })),
-        }),
-      );
-    }
-    const before = (yield* api.messagesSince(session, settled)).at(-1);
-    if (before !== undefined) {
-      settled = before.id;
-      yield* throughOutages(rows.settle(before.id));
-    }
-    yield* calls.clear;
-  });
-
-  const give = Effect.fnUntraced(function* (run: Run) {
-    if (settings === undefined || waiting.length === 0) {
-      return;
-    }
-    const { api } = run.server;
-    if (!isOurs && there !== undefined) {
-      yield* leave(run, there);
-      isOurs = true;
-    }
-    const isFirst = !isAtWork && sent.size === 0;
-    if (isFirst && !run.isPrepared(settings)) {
-      preparing ??= yield* run.prepare(settings).pipe(
-        Effect.result,
-        Effect.map((how) => {
-          tell({ _tag: "Prepared", run, how });
-        }),
-        Effect.forkIn(scope),
-      );
-      show();
-      return;
-    }
-    if (there === undefined) {
-      there = yield* api.create(run.directory, run.modelOf(settings), "loft");
-      yield* throughOutages(rows.named(there));
-      yield* run.follow(there);
-    } else if (isFirst) {
-      yield* api.useModel(there, run.modelOf(settings));
-    }
-    for (const [index, message] of waiting.entries()) {
-      const words = isFirst && index === 0 ? joined(seed, [...unsent, message]) : joined(undefined, [message]);
-      yield* api.prompt(there, { id: message.there, ...words });
-      sent.set(message.there, message);
-      waiting = waiting.filter((one) => one !== message);
-      const heard = reached.get(message.id);
-      if (heard !== undefined) {
-        Deferred.doneUnsafe(heard, Effect.void);
-      }
-    }
-  });
-
-  /** Nobody could give the agent what it was to do. It stays here, and goes with the next message. */
-  const failAll = Effect.fnUntraced(function* (why: Ending) {
-    if (waiting.length > 0) {
-      yield* sink.record([
-        ...waiting.map((message): EngineEvent => ({ _tag: "Taken", messageId: message.id, nativeId: message.there })),
-        why,
-      ]);
-      yield* throughOutages(rows.fail(waiting.map((message) => message.id)));
-      [unsent, waiting] = [[...unsent, ...waiting], []];
-    }
-    yield* turnOver;
-    yield* rest;
-  });
-
-  const start = Effect.gen(function* () {
-    if (harness === undefined) {
-      return yield* new Unreached({ reason: "The account is gone. Choose another model." });
-    }
-    const run = yield* openRun({
-      harness,
-      session: native,
-      listed,
-      call: (request, name, input) =>
-        Effect.suspend(() => {
-          const ask: Ask = { request, name, input, answer: Deferred.makeUnsafe() };
-          tell({ _tag: "Asked", ask });
-          return Effect.onInterrupt(Deferred.await(ask.answer), () =>
-            Effect.sync(() => {
-              Deferred.doneUnsafe(ask.answer, Effect.interrupt);
-              tell({ _tag: "Dropped", ask });
-            }),
-          );
-        }),
-      happened: (event) => {
-        tell({ _tag: "Happened", event });
-      },
-    });
-    if (there !== undefined) {
-      yield* run.follow(there);
-    }
-    return run;
-  }).pipe(Scope.provide(scope));
-
-  /** The connection may be cut while the agent works, and it goes on there. If it rests, nothing is worth a wait. */
-  const refused = Effect.fnUntraced(function* (run: Run, error: ApiFailed) {
-    const now = clock.currentTimeMillisUnsafe();
-    awaySince ??= now;
-    if (isGone(error)) {
-      yield* rows.forget;
-    } else if (isAtWork && isAway(error) && now - awaySince < LONGEST_AWAY) {
-      return yield* later({ _tag: "Look" }, AWAY);
-    } else if (!isAway(error) && waiting.length > 0) {
-      const reason = error.cause instanceof Error ? error.cause.message : "It did not say why.";
-      return yield* failAll({ _tag: "Ended", state: "failed", reason: `OpenCode did not take it. ${reason}` });
-    }
-    yield* run.lose;
-    return yield* breakWith(error.operation, error);
-  });
-
-  const troubled = (run: Run, why: ApiFailed | Unreached) =>
-    why._tag === "ApiFailed" ? refused(run, why) : failAll(failedBy(why));
-  const look = Effect.gen(function* () {
-    if (program._tag === "Running") {
-      const run = program;
-      yield* Effect.gen(function* () {
-        yield* give(run);
-        if (isOurs) {
-          yield* read(run);
-        }
-        awaySince = undefined;
-      }).pipe(Effect.catchTag("ApiFailed", (why) => refused(run, why)));
-      yield* rest;
-      if (!isAtWork && sent.size > 0 && !isToWake) {
-        isToWake = true;
-        yield* later({ _tag: "Wake" }, SOON);
-      }
-    } else if (program._tag === "None" && settings !== undefined && waiting.length > 0) {
-      toldOf = offered;
-      const fiber = yield* start.pipe(
-        Effect.map((run) => {
-          tell({ _tag: "Started", run });
-        }),
-        Effect.catchTag("Unreached", (why) =>
-          Effect.sync(() => {
-            tell({ _tag: "Unreached", why });
-          }),
-        ),
-        Effect.tapCause((cause) => breakWith("start", cause)),
-        Effect.ignoreCause,
-        Effect.forkIn(scope),
-      );
-      program = { _tag: "Starting", fiber };
-      show();
-    }
-  });
-
-  const giveBack = Effect.fnUntraced(function* (given: ReadonlyArray<string>) {
-    if (given.length > 0) {
-      yield* sink.record(given.map((messageId): EngineEvent => ({ _tag: "GivenBack", messageId })));
-      yield* throughOutages(rows.giveBack(given));
-    }
-  });
-  const stop = Effect.gen(function* () {
-    const mine = waiting.map((message) => message.id);
-    waiting = [];
-    yield* giveBack(mine);
-    if (preparing !== undefined) {
-      yield* Fiber.interrupt(preparing);
-      preparing = undefined;
-    }
-    show();
-    if (program._tag === "Starting") {
-      yield* Fiber.interrupt(program.fiber);
-      program = { _tag: "None" };
-    }
-    if (program._tag !== "Running" || there === undefined || (!isAtWork && sent.size === 0)) {
-      return yield* rest;
-    }
-    isStopping = true;
-    for (const one of sent.keys()) {
-      // One that the agent has read meanwhile is told of with the rest.
-      if (Exit.isSuccess(yield* Effect.exit(program.server.api.takeBack(there, one)))) {
-        sent.delete(one);
-        yield* giveBack([messageIds.get(one) ?? one]);
-      }
-    }
-    yield* interrupt(program);
-    yield* later({ _tag: "StopLate" }, TIME_TO_STOP);
-    return yield* look;
-  });
-
-  /**
-   * A message that comes in the moment in which a turn ends stays in OpenCode's inbox, and nobody begins with it. Given
-   * once more it changes nothing, but taken back before that it does.
-   */
-  const wake = Effect.gen(function* () {
-    if (program._tag !== "Running" || there === undefined || isAtWork) {
-      return;
-    }
-    const { api } = program.server;
-    const session = there;
-    const isResting = yield* api.active.pipe(
-      Effect.map((all) => !all.has(session)),
-      Effect.orElseSucceed(() => false),
-    );
-    const back: Array<KeptMessage> = [];
-    for (const [name, message] of isResting ? sent : []) {
-      if (Exit.isSuccess(yield* Effect.exit(api.takeBack(session, name)))) {
-        sent.delete(name);
-        back.push(message);
-      }
-    }
-    waiting = [...back, ...waiting];
-    yield* look;
-  });
-
-  const happened = Effect.fnUntraced(function* (event: Event | undefined) {
-    if (event === undefined) {
-      return yield* look;
-    }
-    const { type, data = {} } = event;
-    if (type === "session.text.delta" || type === "session.reasoning.delta") {
-      const { assistantMessageID: of = "", delta } = data;
-      if (typeof delta !== "string" || told.has(of) || !isOurs) {
-        return undefined;
-      }
-      const before = partial.of === of ? partial : { of, text: "", thinking: "" };
-      partial =
-        type === "session.text.delta"
-          ? { ...before, text: before.text + delta }
-          : { ...before, thinking: before.thinking + delta };
-      return show();
-    }
-    if (program._tag !== "Running") {
-      return undefined;
-    }
-    if (type === "session.retry.scheduled" && isOurs) {
-      const now = clock.currentTimeMillisUnsafe();
-      // It never says that it waits for longer than a quarter of an hour, but the error does.
-      const { at = now, attempt = 0, error } = data;
-      return attempt >= MOST_TRIES || at - now > LONGEST_WAIT
-        ? yield* endBy(program, {
-            _tag: "Ended",
-            state: "failed",
-            ...failureOf(error, program.server.place.environment.name, now),
-          })
-        : undefined;
-    }
-    if (last !== undefined && data.id === last && /^session\.tool\.(?:success|failed)$/.test(type)) {
-      // It has the answer, and is about to ask its model what comes next.
-      yield* endBy(program, outcome);
-    }
-    if (/^session\.(?:tool\.(?:called|success|failed)|step\.|execution\.|inbox\.delivered|compaction)/.test(type)) {
-      yield* look;
-      yield* later({ _tag: "Look" }, SOON);
-    }
-    return undefined;
-  });
-
-  const answered = Effect.fnUntraced(function* (callId: string, result: Answered) {
-    const name = calls.running.get(callId);
-    if (name === undefined) {
-      return;
-    }
-    yield* record([resultItem({ callId: CallId.make(callId), name, ...result })]);
-    calls.running.delete(callId);
-    show();
-    const { maxSteps = null } = settings ?? {};
-    if (result.output.endsTurn === true) {
-      outcome ??= { _tag: "Ended", state: "done" };
-    }
-    if (calls.running.size === 0) {
-      if (maxSteps !== null && rounds.size >= maxSteps) {
-        outcome ??= { _tag: "Ended", state: "failed", reason: "The agent took too many steps." };
-      }
-      last = outcome === undefined ? undefined : callId;
-    }
-    calls.answer(callId, result);
-  });
+  const sync = makeSyncHandlers(ctx);
+  const lifecycle = makeSessionLifecycle(ctx, sync);
 
   const act = Effect.fnUntraced(function* (step: Step) {
     switch (step._tag) {
       case "Look":
-        return yield* look;
+        return yield* lifecycle.look;
+
       case "Show":
         isToShow = false;
-        isShownSummingUp = isSummingUp();
+        state.isShownSummingUp = isSummingUp(state.news);
         return yield* sink.live({
           partial:
-            partial.text === "" && partial.thinking === ""
+            state.partial.text === "" && state.partial.thinking === ""
               ? null
-              : { _tag: "Assistant", ...Struct.omit(partial, ["of"]), toolCalls: [], error: null },
+              : { _tag: "Assistant", ...Struct.omit(state.partial, ["of"]), toolCalls: [], error: null },
           tools: [...calls.running].map(([callId, name]) => ({ callId: CallId.make(callId), name })),
-          ...(isShownSummingUp ? { isSummingUp: true } : {}),
-          ...(isStarting() ? { isStarting: true } : {}),
+          ...(state.isShownSummingUp ? { isSummingUp: true } : {}),
+          ...(isStarting(state) ? { isStarting: true } : {}),
         });
+
       case "Wake":
-        isToWake = false;
-        return yield* wake;
+        state.isToWake = false;
+        return yield* lifecycle.wake;
+
       case "Started":
-        program = step.run;
-        yield* toldOf === offered ? Effect.void : step.run.change;
-        return yield* look;
+        state.program = step.run;
+        yield* state.toldOf === state.offered ? Effect.void : step.run.change;
+        return yield* lifecycle.look;
+
       case "Prepared":
-        preparing = undefined;
+        state.preparing = undefined;
         show();
-        return yield* step.run !== program
+        return yield* step.run !== state.program
           ? Effect.void
-          : Result.match(step.how, { onSuccess: () => look, onFailure: (why) => troubled(step.run, why) });
+          : Result.match(step.how, {
+              onSuccess: () => lifecycle.look,
+              onFailure: (why) => lifecycle.troubled(step.run, why),
+            });
+
       case "Unreached":
-        program = { _tag: "None" };
-        return yield* failAll(failedBy(step.why));
-      case "Happened":
-        return yield* happened(step.event);
+        state.program = { _tag: "None" };
+        return yield* sync.failAll(failedBy(step.why));
+
+      case "Happened": {
+        const next = yield* sync.happened(step.event);
+        if (next === "look") {
+          return yield* lifecycle.look;
+        }
+        if (next === "lookAndLater") {
+          yield* lifecycle.look;
+          yield* later({ _tag: "Look" }, SOON);
+        }
+        return undefined;
+      }
+
       case "Asked":
         calls.add(step.ask);
-        return yield* look;
+        return yield* lifecycle.look;
+
       case "Dropped":
         yield* calls.drop(step.ask);
-        return yield* look;
+        return yield* lifecycle.look;
+
       case "Answered":
-        return yield* answered(step.callId, step.answered);
+        return yield* sync.answered(step.callId, step.answered);
+
       case "Stop":
-        yield* stop;
+        yield* lifecycle.stop;
         return Deferred.doneUnsafe(step.done, Effect.void);
+
       case "StopLate":
-        if (isStopping && isAtWork) {
+        if (state.isStopping && state.isAtWork) {
           yield* calls.clear;
-          yield* record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled" }]);
+          yield* sync.record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled" }]);
           // What it still does is not this session's any more.
           yield* breakWith("stop", new Error("OpenCode does not stop"));
         }
@@ -680,16 +242,16 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
 
   const has = new Set(messages.map((message) => message.id));
   let held: ReadonlyArray<string> = unsure.items;
-  if (there !== undefined && unsure.items.length + unsure.messages.length > 0) {
-    const session = there;
-    const opened = yield* Effect.result(start);
+  if (state.there !== undefined && unsure.items.length + unsure.messages.length > 0) {
+    const session = state.there;
+    const opened = yield* Effect.result(lifecycle.start);
     if (Result.isSuccess(opened)) {
       const run = opened.success;
-      const found = yield* Effect.result(run.server.api.messagesSince(session, settled));
+      const found = yield* Effect.result(run.server.api.messagesSince(session, state.settled));
       if (Result.isSuccess(found)) {
-        program = run;
-        news = found.success;
-        const names = new Set(namesIn(news));
+        state.program = run;
+        state.news = found.success;
+        const names = new Set(namesIn(state.news));
         held = unsure.items.filter((one) => names.has(one));
       } else if (isGone(found.failure)) {
         yield* rows.forget;
@@ -703,54 +265,55 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
   yield* Queue.take(steps).pipe(
     Effect.flatMap(act),
     Effect.forever,
-    Effect.tapCause((cause) => (isOver ? Effect.void : breakWith("work", cause))),
+    Effect.tapCause((cause) => (state.isOver ? Effect.void : breakWith("work", cause))),
     Effect.ignoreCause,
     Effect.forkScoped,
   );
   // Closed after this: whatever runs knows by then that it is no stop. OpenCode goes on, and its calls wait.
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      isOver = true;
+      state.isOver = true;
     }),
   );
 
   const goOn = Effect.gen(function* () {
-    isOurs = true;
-    isAtWork = true;
+    state.isOurs = true;
+    state.isAtWork = true;
     yield* Latch.close(idle);
     tell({ _tag: "Look" });
     return true;
   });
+
   const engineSession: EngineSession = {
     held: new Set([...unsure.messages.filter((one) => has.has(one)), ...held]),
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
       const wanted = Struct.omit(given, ["managesRetries"]);
-      if (settings !== undefined && Equal.equals(settings, wanted)) {
+      if (state.settings !== undefined && Equal.equals(state.settings, wanted)) {
         return "now";
       }
       const keeper = yield* keeperOf(wanted);
-      if (settings !== undefined && (isAtWork || waiting.length + sent.size > 0)) {
+      if (state.settings !== undefined && (state.isAtWork || state.waiting.length + state.sent.size > 0)) {
         return "later";
       }
-      if (keeper !== harness) {
-        if (there !== undefined) {
+      if (keeper !== state.harness) {
+        if (state.there !== undefined) {
           return "later";
         }
         yield* rows.livesIn(keeper);
-        harness = keeper;
-        program = { _tag: "None" };
+        state.harness = keeper;
+        state.program = { _tag: "None" };
       }
-      settings = wanted;
+      state.settings = wanted;
       tell({ _tag: "Look" });
       return "now";
     }),
     offer: Effect.fnUntraced(function* (wanted: OpenOptions["toolsets"]) {
-      if (wanted === offered) {
+      if (wanted === state.offered) {
         return;
       }
-      offered = wanted;
-      if (program._tag === "Running") {
-        yield* program.change;
+      state.offered = wanted;
+      if (state.program._tag === "Running") {
+        yield* state.program.change;
       }
     }),
     submit: Effect.fnUntraced(function* (message: Parameters<EngineSession["submit"]>[0]) {
@@ -768,13 +331,13 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       if (!(yield* rows.keep(one))) {
         return;
       }
-      messageIds.set(one.there, one.id);
+      state.messageIds.set(one.there, one.id);
       const heard = Deferred.makeUnsafe<void>();
-      reached.set(one.id, heard);
-      waiting = [...waiting, one];
+      state.reached.set(one.id, heard);
+      state.waiting = [...state.waiting, one];
       yield* Latch.close(idle);
       tell({ _tag: "Look" });
-      if (isAtWork) {
+      if (state.isAtWork) {
         // A call that ends now is followed by the message, and not by an answer without it.
         yield* orBroken(Effect.timeoutOption(Deferred.await(heard), TIME_TO_HEAR));
       }
@@ -788,33 +351,35 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
     callsEnd: orBroken(calls.end),
     /** It has gone on without Loft, and may have ended. A call that Loft has answered, and OpenCode not, says otherwise. */
     carryOn: Effect.gen(function* () {
-      if (isOurs || there === undefined || program._tag !== "Running" || calls.hasLeft()) {
+      if (state.isOurs || state.there === undefined || state.program._tag !== "Running" || calls.hasLeft()) {
         return false;
       }
       // Asked before they are read: it may end in between.
-      const session = there;
-      const { api } = program.server;
+      const session = state.there;
+      const { api } = state.program.server;
       const isSo = yield* api.active.pipe(
         Effect.flatMap((all) =>
           all.has(session)
             ? Effect.succeed(true)
-            : Effect.map(api.messagesSince(session, settled), (found) => found.some(({ type }) => type === "idle")),
+            : Effect.map(api.messagesSince(session, state.settled), (found) =>
+                found.some(({ type }) => type === "idle"),
+              ),
         ),
         Effect.orElseSucceed(() => false),
       );
       return isSo ? yield* goOn : false;
     }),
     finish: Effect.fnUntraced(function* (results: ReadonlyArray<LateResult>) {
-      if (isOurs || there === undefined || program._tag !== "Running") {
+      if (state.isOurs || state.there === undefined || state.program._tag !== "Running") {
         return false;
       }
-      const run = program;
+      const run = state.program;
       const active = yield* Effect.orElseSucceed(run.server.api.active, () => new Set<string>());
-      if (!active.has(there) || results.some(({ callId }) => calls.leftBy(callId) === undefined)) {
+      if (!active.has(state.there) || results.some(({ callId }) => calls.leftBy(callId) === undefined)) {
         return false;
       }
       yield* Effect.mapError(
-        record(results.map(resultItem)),
+        sync.record(results.map(resultItem)),
         (cause) => new EngineFailed({ operation: "finish", cause }),
       );
       for (const result of results) {
@@ -824,5 +389,6 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       return yield* goOn;
     }),
   };
+
   return engineSession;
 });

@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
+import type { ForgeAdapter } from "../src/contract/Adapters.ts";
 import { LinkStore } from "../src/server/LinkStore.ts";
 import { LinkStoreTest } from "../src/server/LinkStoreTest.ts";
 import {
@@ -19,6 +20,7 @@ import {
   FORGE_TOKEN,
   STRANGER,
   aPull,
+  adapter,
   asked as askedOfHost,
   askedAtOnce,
   comment,
@@ -215,6 +217,80 @@ it.effect("wakes a thread that watches with what happened, but not with what it 
     expect(told[0]?.item.text.split("\n").slice(0, 2)).toEqual([
       "acme/app#100 Feature",
       "checks failing, a new comment",
+    ]);
+  }),
+);
+
+for (const state of ["merged", "closed"] as const) {
+  it.effect(`keeps other changes for the next turn and wakes only when ${state}`, () =>
+    Effect.gen(function* () {
+      pulls.set(11, aPull(11));
+      const coding = yield* makeCoding();
+      const { thread } = yield* coding.working();
+      const pull = "acme/app#11";
+      yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it", on: ["checks"] });
+      yield* coding.use(thread, "pulls__watch", { pull, note: "Continue", on: ["merged", "closed"] });
+      const first = yield* coding.toldSince(thread, "links", UNTOLD);
+      const [link] = yield* coding.links.ofThread(thread.id);
+      const { ref } = yield* Effect.fromNullishOr(link);
+
+      change(11, { checks: [checkOf("build", "failure")], merging: "conflicts" });
+      yield* coding.links.look(ref);
+      change(11, {
+        checks: [checkOf("build", "success")],
+        entries: [
+          { _tag: "Said", comment: comment("c", "Why?") },
+          { _tag: "Reviewed", verdict: "approved", comment: comment("r", "Great") },
+        ],
+      });
+      yield* coding.links.look(ref);
+      yield* coding.links.look(ref);
+      expect(yield* coding.itemsOf(thread)).toEqual([]);
+
+      change(11, { state });
+      yield* coding.links.look(ref);
+      expect(yield* coding.itemsOf(thread)).toMatchObject([
+        { wakes: true, item: { data: { note: "Continue", news: { happened: [state] } } } },
+      ]);
+      const next = yield* coding.toldSince(thread, "links", { ...UNTOLD, known: first?.known });
+      expect(next?.text.split("\n")).toEqual([
+        "- Checks failed: acme/app#11",
+        "- In conflict with the branch it goes into: acme/app#11",
+        "- Checks passed: acme/app#11",
+        "- New comment: acme/app#11",
+        "- New review: acme/app#11",
+      ]);
+      expect((yield* coding.toldSince(thread, "links", { ...UNTOLD, known: next?.known }))?.text).toBe("");
+    }),
+  );
+}
+
+it.effect("keeps comments passive alongside an active review and resets the filter when omitted", () =>
+  Effect.gen(function* () {
+    pulls.set(12, aPull(12));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working();
+    const pull = "acme/app#12";
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Read", on: ["reviews"] });
+
+    const entries = [
+      { _tag: "Said", comment: comment("c", "Why?") },
+      { _tag: "Reviewed", verdict: "approved", comment: comment("r", "Great") },
+    ] as const;
+    change(12, { entries });
+    const [link] = yield* coding.links.ofThread(thread.id);
+    const { ref } = yield* Effect.fromNullishOr(link);
+    yield* coding.links.look(ref);
+    const next = yield* coding.toldSince(thread, "links", UNTOLD);
+    expect(next?.text).toContain("New comment: acme/app#12");
+
+    yield* coding.use(thread, "pulls__watch", { pull, note: "All" });
+    yield* TestClock.adjust("1 second");
+    change(12, { entries: [...entries, { _tag: "Said", comment: comment("d", "Again") }] });
+    yield* coding.links.look(ref);
+    expect(yield* coding.itemsOf(thread)).toMatchObject([
+      { wakes: true, item: { data: { note: "Read", news: { comments: [{ review: "approved" }] } } } },
+      { wakes: true, item: { data: { note: "All", news: { comments: [{ text: "Again" }] } } } },
     ]);
   }),
 );
@@ -972,4 +1048,48 @@ it.effect(
       expect((yield* coding.links.ofThread(thread.id)).map(({ glance }) => glance?.state)).toEqual(["merged"]);
       expect(yield* happened).toEqual([["merged"]]);
     }),
+);
+
+it.effect("looks again without advancing the polling clock and stops listening with the watch", () =>
+  Effect.gen(function* () {
+    if (adapter.code === undefined) {
+      return yield* Effect.die("No pull requests");
+    }
+    const signals = new Map<number, Effect.Effect<void>>();
+    const coding = yield* makeCoding(undefined, undefined, {
+      ...adapter,
+      code: {
+        ...adapter.code,
+        listen: ({ number }, _signIn, changed) =>
+          Effect.gen(function* () {
+            signals.set(number, changed);
+            return yield* Effect.never;
+          }).pipe(Effect.ensuring(Effect.sync(() => signals.delete(number)))),
+      },
+    } satisfies ForgeAdapter);
+    const { thread } = yield* coding.working();
+    const pull = "acme/app#91";
+    pulls.set(91, aPull(91));
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it" });
+    yield* TestClock.adjust("1 second");
+
+    const signal = yield* Effect.fromNullishOr(signals.get(91));
+    change(91, { checks: [checkOf("test", "failure")] });
+    yield* signal;
+    yield* TestClock.adjust("1 second");
+    expect(yield* coding.itemsOf(thread)).toMatchObject([
+      { wakes: true, item: { data: { note: "Fix it", news: { happened: ["checks failing"] } } } },
+    ]);
+
+    yield* coding.use(thread, "pulls__stop_watching", { pull });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(0);
+
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Again" });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(1);
+    coding.revoke(thread.projectId);
+    yield* TestClock.adjust("11 seconds");
+    expect(signals.size).toBe(0);
+  }),
 );

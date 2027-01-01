@@ -12,7 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { AccountId } from "../src/contract/Forge.ts";
 import { LinkStore } from "../src/server/LinkStore.ts";
-import { LinkStoreLive } from "../src/server/LinkStoreLive.ts";
+import { LinkStoreLive, makeLinkStore } from "../src/server/LinkStoreLive.ts";
 import { CodingTables } from "./codingTables.ts";
 import { LinkGround, linked, linkStoreContract, pullOf } from "./linkStoreContract.ts";
 
@@ -46,6 +46,19 @@ const Links = Layer.merge(LinkStoreLive, Ground).pipe(Layer.provideMerge(CodingT
 linkStoreContract(Links);
 
 layer(Links)("the table of links", (it) => {
+  it.effect("reads the renewed filter and note from a fresh store, and resets to all events", () =>
+    Effect.gen(function* () {
+      const { store, id, thread } = yield* linked();
+      yield* store.watch(id, true, "Fix", ["checks"]);
+      yield* store.watch(id, true, "Continue", ["merged", "closed"]);
+      const fresh = yield* makeLinkStore();
+      const links = fresh.list({ threadId: thread.id });
+      expect(yield* links).toMatchObject([{ isWatched: true, note: "Continue", on: ["merged", "closed"] }]);
+      yield* fresh.watch(id, true, "All");
+      expect(yield* links).toMatchObject([{ note: "All", on: null }]);
+    }),
+  );
+
   it.effect("leaves out a row that cannot be read, until what was seen of it is forgotten", () =>
     Effect.gen(function* () {
       const { store, accountId, thread, ref, id } = yield* linked();

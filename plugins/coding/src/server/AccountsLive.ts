@@ -82,11 +82,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     });
   });
 
-  const ask = Effect.fn("Accounts.ask")(function* <A>(
-    id: AccountId,
-    use: (adapter: ForgeAdapter, host: Host) => Effect.Effect<A, ForgeProblem>,
-    threadId?: ThreadId,
-  ) {
+  const available = Effect.fnUntraced(function* (id: AccountId) {
     const account = yield* find(id);
     if (yield* turnedOff.has(id)) {
       return yield* new ForgeProblem({ reason: "Refused", detail: offText(account) });
@@ -96,6 +92,15 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     if (rest !== undefined) {
       return yield* new ForgeProblem({ reason: "Busy", detail: waiting(account, rest) });
     }
+    return { account, since };
+  });
+
+  const ask = Effect.fn("Accounts.ask")(function* <A>(
+    id: AccountId,
+    use: (adapter: ForgeAdapter, host: Host) => Effect.Effect<A, ForgeProblem>,
+    threadId?: ThreadId,
+  ) {
+    const { account, since } = yield* available(id);
     const request = cooldowns.follow(id, since);
     const { adapter, host } = yield* open(account, threadId);
     return yield* use(adapter, host).pipe(
@@ -214,6 +219,10 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       return all.flat();
     }),
     ask,
+    signIn: Effect.fnUntraced(function* (id) {
+      const { account } = yield* available(id);
+      return (yield* open(account)).host;
+    }),
     askIssues: (id, use, threadId) => askFor("issues", id, use, threadId),
     askCode: (id, use, threadId) => askFor("code", id, use, threadId),
     askTracker: (id, use, threadId) => askFor("tracker", id, use, threadId),

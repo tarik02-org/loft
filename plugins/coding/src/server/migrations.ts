@@ -125,10 +125,15 @@ const LinkIdentity = Effect.gen(function* () {
   `;
 });
 
+const WatchEvents = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN watch_events jsonb`;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: [] },
-  links: { links: ["seen", "looked_at", "stirred_at", "note", "mark"] },
+  links: { links: ["seen", "looked_at", "stirred_at", "note", "watch_events", "mark"] },
   repositories: { repositories: ["asked_at"] },
   spoken: { spoken: [] },
   // They are in no table.
@@ -142,4 +147,5 @@ export const migrations = {
   "0002_Marks": Marks,
   "0003_Ends": Ends,
   "0004_LinkIdentity": LinkIdentity,
+  "0005_WatchEvents": WatchEvents,
 };

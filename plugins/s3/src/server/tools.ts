@@ -91,7 +91,6 @@ const Stated = Schema.Struct({
   metadata: Schema.Record(Schema.String, Schema.String),
 });
 
-const inFolder = (to: string, from: string) => (to.endsWith("/") ? `${to}${PosixPath.name(from)}` : to);
 /** `4.6 MB, 2026-01-31 18:05 UTC` */
 const saidOf = ({ size, modifiedAt }: Pick<ObjectFacts, "size" | "modifiedAt">) =>
   [FileSize.say(size), ...(modifiedAt === null ? [] : [`${Iso.minute(modifiedAt).replace("T", " ")} UTC`])].join(", ");
@@ -339,7 +338,7 @@ export const tools = Tools.addMade(
             Effect.gen(function* () {
               const place = yield* reachKey(bucket, key);
               const { size } = yield* statOf(place, key);
-              const where = `${at === undefined ? "" : `${at}: `}${inFolder(to, key)}`;
+              const where = `${at === undefined ? "" : `${at}: `}${PosixPath.inFolder(to, key)}`;
               return intent(place, `${key} (${FileSize.say(size)}) → ${where}`);
             }),
           ),
@@ -350,7 +349,7 @@ export const tools = Tools.addMade(
             const place = yield* reachKey(bucket, key);
             const facts = yield* statOf(place, key);
             const { read: readFrom } = sourceOf(place, key, facts);
-            const path = inFolder(to, key);
+            const path = PosixPath.inFolder(to, key);
             yield* project.put(
               { at, path },
               {
@@ -393,7 +392,7 @@ export const tools = Tools.addMade(
         }) =>
           told(
             Effect.gen(function* () {
-              const key = inFolder(wanted, from);
+              const key = PosixPath.inFolder(wanted, from);
               const place = yield* reachKey(bucket, key);
               const seen = yield* seenAt(place, key);
               const detail = `${at === undefined ? "" : `${at}: `}${from} → ${key}`;
@@ -414,7 +413,7 @@ export const tools = Tools.addMade(
       run: ({ bucket, at, from, key: wanted }, { callId }) =>
         told(
           Effect.gen(function* () {
-            const key = inFolder(wanted, from);
+            const key = PosixPath.inFolder(wanted, from);
             const place = yield* reachKey(bucket, key);
             const source = yield* project.take({ at, path: from }, callId);
             const { bucket: Bucket } = place;

@@ -149,7 +149,8 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
         Effect.gen(function* () {
           const { store, ground, thread, ref, id } = yield* linked();
           const other = yield* ground.account();
-          yield* store.watch(id, true, "Go on");
+          yield* store.watch(id, true, "Go on", ["merged"]);
+          yield* store.see(id, { ...seenAs(NOON, "open"), seen: { ...SEEN, passive: { comments: NOON } } });
           yield* store.hide(id);
           const isKnown = yield* store.isKnown(thread.projectId, ref);
           yield* store.add(thread.id, ref, "branch");
@@ -157,6 +158,7 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
           yield* store.add(thread.id, { ...ref, accountId: other, repository: "Acme/App" }, "person");
           const byPerson = yield* store.list({ threadId: thread.id });
           expect({ isKnown, byBranch }).toEqual({ isKnown: true, byBranch: [] });
+          expect(byPerson[0]?.seen?.passive).toBeUndefined();
           expect(byPerson).toMatchObject([{ id, isWatched: false, ref: { ...ref, accountId: other } }]);
         }),
     );

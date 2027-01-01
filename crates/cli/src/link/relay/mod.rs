@@ -1,7 +1,10 @@
 //! Calls Loft and passes bytes between it and what is in the sandbox. Loft never calls this computer, so it may be behind
 //! any router.
 
-use std::collections::{HashMap, HashSet};
+mod channels;
+mod programs;
+mod wire;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,26 +13,22 @@ use loft_resident::call::{PATIENCE, Tries, call};
 use loft_resident::key::code;
 use loft_resident::problem::{Problem, Result};
 use loft_resident::vitals::{Named, home, measure};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, split};
-use tokio::sync::{Semaphore, mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use crate::link::config::{Access, By, Config};
 use crate::link::keeper::{Keeper, Link, State};
 use crate::link::system;
-use crate::link::words::{
-    Able, Asked, Closed, FILE, ProgramWord, Refusal, ServerWord, WINDOW, framed, hello, next_key, unframed,
-};
+use crate::link::words::{Able, Asked, FILE, ProgramWord, Refusal, ServerWord, hello, next_key, unframed};
 use crate::update;
+
+use channels::{Channels, PortEnd, Wanted, channel, reach};
+use programs::{Newer, Programs, renew};
+use wire::{Heard, Said, lost, message, next, next_word, say};
 
 const PATH: &str = "/api/link";
 const BEAT: Duration = Duration::from_secs(5);
-/// So long without a word from the server, not even an answer to a beat, and the connection is taken for dead.
-const SILENCE: Duration = Duration::from_secs(15);
-const PROGRAM_SIZE: u64 = 64 * 1024 * 1024;
-
-type Said = std::result::Result<Message, Error>;
 
 enum End {
     Lost(Problem),
@@ -101,169 +100,6 @@ pub async fn relay(keeper: Arc<Keeper>) {
 
 async fn removed(keeper: &Keeper) {
     let _ = keeper.state.subscribe().wait_for(|state| state.is_removed).await;
-}
-
-/// What of Loft goes to one channel.
-enum Channel {
-    PiEnv(mpsc::Sender<Vec<u8>>),
-    Port {
-        /// Nothing stands for the end of what Loft has to say. Loft keeps to the window, so this holds no more than that.
-        said: mpsc::UnboundedSender<Option<Vec<u8>>>,
-        /// How many bytes may be sent to Loft.
-        room: Arc<Semaphore>,
-        /// Goes with the channel, which ends what was done for it.
-        _held: oneshot::Sender<()>,
-    },
-}
-
-/// The other end of a channel to a port.
-struct PortEnd {
-    says: mpsc::UnboundedReceiver<Option<Vec<u8>>>,
-    room: Arc<Semaphore>,
-    /// Loft has closed it, and hears nothing more of it.
-    gone: oneshot::Receiver<()>,
-}
-
-/// The channels that Loft has opened, by their numbers.
-#[derive(Default)]
-struct Channels(HashMap<u32, Channel>);
-
-impl Channels {
-    fn open_pi_env(&mut self, id: u32) -> mpsc::Receiver<Vec<u8>> {
-        let (send, bytes) = mpsc::channel(32);
-        self.insert(id, Channel::PiEnv(send));
-        bytes
-    }
-
-    fn open_port(&mut self, id: u32) -> PortEnd {
-        let (said, says) = mpsc::unbounded_channel();
-        let (held, gone) = oneshot::channel();
-        let room = Arc::new(Semaphore::new(WINDOW as usize));
-        let end = PortEnd {
-            says,
-            room: room.clone(),
-            gone,
-        };
-        self.insert(
-            id,
-            Channel::Port {
-                said,
-                room,
-                _held: held,
-            },
-        );
-        end
-    }
-
-    /// With those that have ended here taken out.
-    fn insert(&mut self, id: u32, channel: Channel) {
-        self.0.retain(|_, channel| match channel {
-            Channel::PiEnv(bytes) => !bytes.is_closed(),
-            Channel::Port { said, .. } => !said.is_closed(),
-        });
-        self.0.insert(id, channel);
-    }
-
-    /// One that has ended here may still have some on the way.
-    async fn pass(&self, id: u32, bytes: &[u8]) {
-        match self.0.get(&id) {
-            Some(Channel::PiEnv(channel)) => _ = channel.send(bytes.to_vec()).await,
-            Some(Channel::Port { said, .. }) => _ = said.send(Some(bytes.to_vec())),
-            None => {}
-        }
-    }
-
-    /// Loft has said all.
-    fn end(&self, id: u32) {
-        if let Some(Channel::Port { said, .. }) = self.0.get(&id) {
-            let _ = said.send(None);
-        }
-    }
-
-    /// Loft has taken so many bytes, so as many more may be sent.
-    fn make_room(&self, id: u32, bytes: u32) {
-        if let Some(Channel::Port { room, .. }) = self.0.get(&id) {
-            room.add_permits(bytes as usize);
-        }
-    }
-
-    fn close(&mut self, id: u32) {
-        self.0.remove(&id);
-    }
-}
-
-/// A program that Loft wants to have in the place of this one.
-struct Newer {
-    sha256: String,
-    signature: String,
-}
-
-/// A program that Loft is sending.
-struct Coming {
-    sha256: String,
-    size: u64,
-    got: Vec<u8>,
-}
-
-/// The programs that this computer has asked Loft for, one of which may be on its way.
-struct Programs {
-    asked: HashSet<String>,
-    coming: Option<Coming>,
-    newer: Option<Newer>,
-    /// Told whenever one has come, with its hash if it could not be kept.
-    came: watch::Sender<Option<String>>,
-}
-
-impl Programs {
-    fn new() -> Self {
-        Self {
-            asked: HashSet::new(),
-            coming: None,
-            newer: None,
-            came: watch::channel(None).0,
-        }
-    }
-
-    /// Whether Loft is to be asked for it now.
-    fn lacks(&mut self, keeper: &Keeper, sha256: &str) -> bool {
-        !keeper.has(sha256) && self.asked.insert(sha256.to_owned())
-    }
-
-    fn begin(&mut self, sha256: String, size: u64) -> Result<()> {
-        if !self.asked.contains(&sha256) || size == 0 || size > PROGRAM_SIZE {
-            return Err(Problem::said("Loft sent a file that wasn't requested"));
-        }
-        self.coming = Some(Coming {
-            sha256,
-            size,
-            got: Vec::new(),
-        });
-        Ok(())
-    }
-
-    /// Takes the next bytes, and keeps the program once it is whole. One that is to be in the place of this one is handed on.
-    fn take(&mut self, keeper: &Keeper, bytes: &[u8]) -> Result<Option<(Newer, Vec<u8>)>> {
-        let Some(coming) = &mut self.coming else {
-            return Ok(None);
-        };
-        coming.got.extend_from_slice(bytes);
-        let size = coming.got.len() as u64;
-        if size > coming.size {
-            return Err(Problem::said("Loft sent more data than announced"));
-        }
-        if size == coming.size
-            && let Some(Coming { sha256, got, .. }) = self.coming.take()
-        {
-            self.asked.remove(&sha256);
-            if let Some(newer) = self.newer.take_if(|newer| newer.sha256 == sha256) {
-                return Ok(Some((newer, got)));
-            }
-            let kept = keeper.keep(&sha256, &got);
-            keeper.tell(|state| state.trouble = kept.as_ref().err().map(Problem::to_string));
-            self.came.send_replace(kept.err().map(|_| sha256));
-        }
-        Ok(None)
-    }
 }
 
 /// One connection, from the first word to its end.
@@ -492,18 +328,6 @@ impl Call<'_> {
     }
 }
 
-/// If all goes well this process ends, and the next one says its version as it calls.
-async fn renew(keeper: Arc<Keeper>, Newer { sha256, signature }: Newer, bytes: Vec<u8>, words: mpsc::Sender<Message>) {
-    let taken = update::take_signed(&keeper.place, &bytes, &sha256, &signature).await;
-    if let Err(problem) = taken
-        && let Ok(word) = message(&ProgramWord::NotUpdated {
-            reason: problem.to_string(),
-        })
-    {
-        let _ = words.send(word).await;
-    }
-}
-
 /// Those that Loft hears of the room of: the home folder, and what this person lets agents see.
 fn shown_folders(keeper: &Keeper) -> Vec<Named> {
     let folders = keeper.config().rules.folders.into_iter();
@@ -560,115 +384,6 @@ fn state_word(state: State) -> ProgramWord {
     }
 }
 
-/// The pi-env that Loft asks for.
-struct Wanted {
-    program: String,
-    token: String,
-    beside: bool,
-}
-
-/// Until one side ends it. With a reason if it is this one that does not let it go on.
-async fn channel(
-    keeper: &Keeper,
-    id: u32,
-    Wanted { program, token, beside }: &Wanted,
-    mut bytes: mpsc::Receiver<Vec<u8>>,
-    words: &mpsc::Sender<Message>,
-    mut comes: watch::Receiver<Option<String>>,
-) -> std::result::Result<(), Closed> {
-    while !keeper.has(program) {
-        comes.changed().await.map_err(|_| Closed::Trouble)?;
-        if comes.borrow_and_update().as_deref() == Some(program) {
-            return Err(Closed::Trouble);
-        }
-    }
-    let mut state = keeper.state.subscribe();
-    let Config { rules, tickets, .. } = keeper.config();
-    let (mut from, mut to) = split(if *beside {
-        keeper.open_beside(program, token)?
-    } else {
-        keeper.open(program, token).await?
-    });
-    // What reads beside the sandbox is of one moment: the next one has what was given since, and not what was taken.
-    let is_over = |config: &Config| *beside && (config.rules.folders != rules.folders || config.tickets != tickets);
-    let up = async {
-        let mut some = vec![0; 64 * 1024];
-        while let Ok(size @ 1..) = from.read(&mut some).await {
-            if words.send(Message::binary(framed(id, &some[..size]))).await.is_err() {
-                return;
-            }
-        }
-    };
-    let down = async {
-        while let Some(some) = bytes.recv().await {
-            if to.write_all(&some).await.is_err() {
-                return;
-            }
-        }
-    };
-    tokio::select! {
-        () = up => Ok(()),
-        () = down => Ok(()),
-        _ = state.wait_for(|state| state.config.paused.is_some() || is_over(&state.config)) => {
-            if keeper.config().paused.is_some() { Err(Closed::Paused) } else { Ok(()) }
-        }
-    }
-}
-
-/// Until both sides have said all. If it breaks off before that, with the reason if there is one.
-async fn reach(
-    keeper: &Keeper,
-    id: u32,
-    wanted: ServerWord,
-    mut says: mpsc::UnboundedReceiver<Option<Vec<u8>>>,
-    room: &Semaphore,
-    words: &mpsc::Sender<Message>,
-) -> std::result::Result<(), Option<Closed>> {
-    // What was begun goes on.
-    if keeper.config().paused.is_some() {
-        return Err(Some(Closed::Paused));
-    }
-    let reached = match wanted {
-        ServerWord::Port { port, .. } => keeper.reach(port).await?,
-        ServerWord::Reach { host, port, .. } => keeper.reach_out(&host, port).await?,
-        _ => return Err(None),
-    };
-    let (mut from, mut to) = split(reached);
-    let say = async |word| {
-        let word = message(&word).map_err(|_| None)?;
-        words.send(word).await.map_err(|_| None)
-    };
-    say(ProgramWord::Opened { id }).await?;
-    let up = async {
-        let mut some = vec![0; 64 * 1024];
-        loop {
-            let size = from.read(&mut some).await.map_err(|_| None)?;
-            if size == 0 {
-                return say(ProgramWord::Ended { id }).await;
-            }
-            room.acquire_many(size as u32).await.map_err(|_| None)?.forget();
-            let bytes = Message::binary(framed(id, &some[..size]));
-            words.send(bytes).await.map_err(|_| None)?;
-        }
-    };
-    let down = async {
-        let mut taken = 0;
-        while let Some(Some(some)) = says.recv().await {
-            // Who does not read any more may still have something to say.
-            let _ = to.write_all(&some).await;
-            taken += some.len() as u32;
-            // Not for each few bytes, and long before Loft has to wait.
-            if taken >= WINDOW / 4 {
-                say(ProgramWord::Taken { id, bytes: taken }).await?;
-                taken = 0;
-            }
-        }
-        let _ = to.shutdown().await;
-        Ok(())
-    };
-    tokio::try_join!(up, down).map(|_| ())
-}
-
 /// It becomes the name of a folder.
 fn is_program(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|one| matches!(one, b'0'..=b'9' | b'a'..=b'f'))
@@ -678,42 +393,4 @@ fn is_program(text: &str) -> bool {
 fn is_token(text: &str) -> bool {
     let is_sign = |one: u8| one.is_ascii_alphanumeric() || one == b'-' || one == b'_';
     (1..=200).contains(&text.len()) && !text.starts_with('-') && text.bytes().all(is_sign)
-}
-
-enum Heard {
-    Word(ServerWord),
-    Bytes(Vec<u8>),
-}
-
-async fn next(from: &mut (impl Stream<Item = Said> + Unpin)) -> Result<Heard> {
-    loop {
-        let got = timeout(SILENCE, from.next()).await;
-        match got.map_err(|_| Problem::said("Loft is no longer responding"))? {
-            Some(Ok(Message::Text(text))) => return Ok(Heard::Word(serde_json::from_str(&text)?)),
-            Some(Ok(Message::Binary(all))) => return Ok(Heard::Bytes(all.into())),
-            Some(Ok(Message::Close(_))) | None => return Err(Problem::said("Loft ended the connection")),
-            Some(Ok(_)) => {}
-            Some(Err(error)) => return Err(lost(error)),
-        }
-    }
-}
-
-async fn next_word(from: &mut (impl Stream<Item = Said> + Unpin)) -> Result<ServerWord> {
-    loop {
-        if let Heard::Word(word) = next(from).await? {
-            return Ok(word);
-        }
-    }
-}
-
-fn message(word: &ProgramWord) -> Result<Message> {
-    Ok(Message::text(serde_json::to_string(word)?))
-}
-
-async fn say(to: &mut (impl Sink<Message, Error = Error> + Unpin), word: &ProgramWord) -> Result<()> {
-    to.send(message(word)?).await.map_err(lost)
-}
-
-fn lost(error: Error) -> Problem {
-    Problem::said(format!("The connection was lost: {error}"))
 }

@@ -37,6 +37,7 @@ const rowOf = ({ seen, row, ...glance }: Is, number = 1): StoredLink => {
     problem: null,
     address: "https://forge.example",
     note: null,
+    on: null,
     seen: { state, commit: "one", checked, isPassing: false, hasConflicts, comments: [], ...seen },
     lookedAt: 0,
     mark: null,
