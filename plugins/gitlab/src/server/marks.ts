@@ -1,5 +1,5 @@
 import type { Host, PullRequests } from "@loft/plugin-coding/contract/Adapters";
-import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
+import { checkedOf, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import { accepted, answered } from "@loft/plugin-coding/contract/problem";
 import * as JsonText from "@loft/utils/JsonText";
 import * as UrlPath from "@loft/utils/UrlPath";
@@ -12,6 +12,8 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+
+import { jobState } from "./pipelines.ts";
 
 /**
  * GitLab weighs a query before it answers, by how many of each it may find, and takes up to 250 of somebody who is signed
@@ -102,7 +104,7 @@ type Items = Parameters<Marks>[1];
 const keyOf = (repository: string, number: number | string) => `${repository.toLowerCase()}!${number}`;
 
 /** Asks for many merge requests at once, wherever they are, how each is as far as a look would tell. */
-export const makeMarks = (http: HttpClient.HttpClient): Marks => {
+export const makeMarks = (http: HttpClient.HttpClient) => {
   /** Until when in milliseconds, by the server and the token. */
   const without = new Map<string, number>();
 
@@ -128,15 +130,15 @@ export const makeMarks = (http: HttpClient.HttpClient): Marks => {
       return yield* new ForgeProblem({ reason: "Refused", detail: errors.map(({ message }) => message).join(" ") });
     }
     // The same number may be in several of the projects, so there can be more than was asked for.
-    const marks = new Map(
+    const merges = new Map(
       projects.flatMap(({ fullPath, mergeRequests }) =>
-        (mergeRequests?.nodes ?? []).map((merge) => [keyOf(fullPath, merge.iid), markOf(merge)] as const),
+        (mergeRequests?.nodes ?? []).map((merge) => [keyOf(fullPath, merge.iid), merge] as const),
       ),
     );
-    return items.map(({ repository, number }) => marks.get(keyOf(repository, number)) ?? null);
+    return items.map(({ repository, number }) => merges.get(keyOf(repository, number)) ?? null);
   });
 
-  return Effect.fn("GitLab.marks")(function* (host, items) {
+  const read = Effect.fn("GitLab.marks")(function* (host: Host, items: Items) {
     const now = yield* Clock.currentTimeMillis;
     const key = JsonText.of([host.address, Redacted.value(host.token)]);
     if ((without.get(key) ?? 0) > now) {
@@ -155,4 +157,18 @@ export const makeMarks = (http: HttpClient.HttpClient): Marks => {
       ),
     );
   });
+
+  const marks: Marks = (host, items) =>
+    Effect.map(read(host, items), (all) => all.map((merge) => (merge === null ? null : markOf(merge))));
+  const checks = (host: Host, items: Items) =>
+    Effect.map(read(host, items), (all) =>
+      all.map((merge) => {
+        if (merge === null) {
+          return undefined;
+        }
+        const status = merge.headPipeline?.status.toLowerCase();
+        return status === undefined ? null : checkedOf([{ state: jobState({ status }) }]);
+      }),
+    );
+  return { marks, checks };
 };

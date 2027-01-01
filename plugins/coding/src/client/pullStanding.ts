@@ -13,6 +13,9 @@ export const isReady = ({ state, merging, checked }: Pick<MyPull, "state" | "mer
 export function standingOf(pull: MyPull): Standing | undefined {
   const { state, merging, checked, why } = pull;
 
+  if (why === "asked") {
+    return { says: "Review requested", tone: "open" };
+  }
   if (merging === "conflicts") {
     return { says: "Conflicts", tone: "bad" };
   }
@@ -21,9 +24,6 @@ export function standingOf(pull: MyPull): Standing | undefined {
   }
   if (state === "draft") {
     return { says: "Draft", tone: "plain" };
-  }
-  if (why === "asked") {
-    return { says: "Review requested", tone: "open" };
   }
   if (checked === "pending") {
     return { says: "Checks running", tone: "plain" };

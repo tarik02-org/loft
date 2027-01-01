@@ -152,7 +152,7 @@ export const rerun = Effect.fn("GitLab.rerun")(function* (
   return wanted.length === 0 ? ["Pipeline"] : wanted.map(({ name }) => name);
 });
 
-/** Open ones wherever they are, the last changed first. Only one that is read by itself says how its pipeline is. */
+/** Open ones wherever they are, the last changed first. */
 const listed = (why: MyPull["why"], wanted: Pick<MergeRequests.GetMergeRequestsRequest, "scope" | "reviewer_id">) =>
   upTo(
     MergeRequests.getMergeRequests.items({
