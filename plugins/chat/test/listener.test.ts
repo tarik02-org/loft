@@ -7,19 +7,33 @@ import * as MessageStorage from "effect/cluster/MessageStorage";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as RunnerHealth from "effect/cluster/RunnerHealth";
 import * as Runners from "effect/cluster/Runners";
+import * as RunnerStorage from "effect/cluster/RunnerStorage";
 import * as SqlRunnerStorage from "effect/cluster/SqlRunnerStorage";
 import * as Sharding from "effect/cluster/Sharding";
 import * as ShardingConfig from "effect/cluster/ShardingConfig";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
+import * as SqlError from "effect/sql/SqlError";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makeListener } from "../src/contract/connectionRows.ts";
 import { connectionRowsTest, NOT_HELD } from "../src/testing/connectionRowsTest.ts";
 import type { HeldRow } from "../src/testing/connectionRowsTest.ts";
+
+const runner = <E, R>(port: number, storage: Layer.Layer<RunnerStorage.RunnerStorage, E, R>) =>
+  Sharding.layer.pipe(
+    Layer.provide(Runners.layerNoop),
+    Layer.provide([storage, MessageStorage.layerNoop, RunnerHealth.layerNoop]),
+    Layer.provide(
+      ShardingConfig.layer({
+        runnerAddress: Option.some(new RunnerAddress.RunnerAddress({ host: "localhost", port })),
+      }),
+    ),
+  );
 
 const ids = Array.from({ length: 32 }, (_, i) => `row-${i}-telegram`);
 
@@ -80,16 +94,7 @@ it.effect("moves individual listeners between runners and releases registrations
 
     const start = Effect.fnUntraced(function* (port: number) {
       const scope = yield* Scope.fork(yield* Effect.scope);
-      const runner = Sharding.layer.pipe(
-        Layer.provide(Runners.layerNoop),
-        Layer.provide([SqlRunnerStorage.layer, MessageStorage.layerNoop, RunnerHealth.layerNoop]),
-        Layer.provide(
-          ShardingConfig.layer({
-            runnerAddress: Option.some(new RunnerAddress.RunnerAddress({ host: "localhost", port })),
-          }),
-        ),
-      );
-      const services = yield* Layer.build(runner).pipe(Scope.provide(scope));
+      const services = yield* Layer.build(runner(port, SqlRunnerStorage.layer)).pipe(Scope.provide(scope));
 
       const load = Effect.fnUntraced(function* () {
         const plugin = yield* Scope.fork(scope);
@@ -125,4 +130,34 @@ it.effect("moves individual listeners between runners and releases registrations
     yield* second.stop;
     expect(active.size).toBe(0);
   }).pipe(Effect.provide(DatabaseTest)),
+);
+
+it.effect("restarts the shard owner's listener after a database outage and stops on unload", () =>
+  Effect.gen(function* () {
+    const rows = new Map<string, HeldRow>([["bot", NOT_HELD]]);
+    const store = connectionRowsTest(rows);
+    const listen = yield* makeListener("telegram", store);
+    const outage = new SqlError.SqlError({ reason: new SqlError.ConnectionError({ cause: "connection closed" }) });
+    const plugin = yield* Scope.fork(yield* Effect.scope);
+
+    const failed = yield* Deferred.make<void>();
+    let first = true;
+    const work = Effect.suspend(() => {
+      if (first) {
+        first = false;
+        return Effect.andThen(Deferred.await(failed), Effect.die(outage));
+      }
+      return Effect.andThen(store.heard("bot"), Effect.never);
+    });
+
+    yield* Effect.forkIn(listen("bot", work), plugin);
+    yield* TestClock.adjust("5 seconds");
+    yield* Deferred.succeed(failed, undefined);
+    yield* TestClock.adjust("5 seconds");
+    expect(rows.get("bot")?.isHeard).toBe(true);
+
+    yield* Scope.close(plugin, Exit.void);
+    yield* TestClock.adjust("1 minute");
+    expect(rows.get("bot")).toEqual(NOT_HELD);
+  }).pipe(Effect.provide(runner(9001, RunnerStorage.layerMemory))),
 );

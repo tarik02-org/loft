@@ -1,6 +1,6 @@
 import { makeHolding } from "@loft/database/holding";
 import { uuid } from "@loft/database/Store";
-import { query } from "@loft/database/statements";
+import { query, throughOutages } from "@loft/database/statements";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Sharding from "effect/cluster/Sharding";
 import * as Duration from "effect/Duration";
@@ -93,6 +93,6 @@ export const makeListener = Effect.fnUntraced(function* (service: string, { whil
 
   return <R>(id: string, work: Effect.Effect<never, never, R>) =>
     cluster.value
-      .registerSingleton(`LoftChat:${service}:${id}`, whileHolding(id, work))
+      .registerSingleton(`LoftChat:${service}:${id}`, throughOutages(whileHolding(id, work)))
       .pipe(Effect.uninterruptible, Effect.andThen(Effect.never), Effect.scoped);
 });
