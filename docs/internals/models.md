@@ -39,7 +39,7 @@ The server enforces this for people, automations, subagents and plugins alike: `
 
 `profiles.all_zones` and `profile_zones` work as for providers. A `project_id` instead means that project and its descendants. Without a zone, only profiles for all zones apply. `profileIn` checks the same rule for a choice by ID, a target and a backup. `profilesWith` also checks the model and harness for pickers and agents.
 
-Profile writes serialize the case-insensitive name check with the change to the named zones. The same name is allowed only in disjoint places. If a move brings two names together, pickers and agents see the nearest project’s profile. Saved choices still go by ID. On a profile edit, `ThreadStore.followProfile` detaches threads outside its new scope before copying the new setup, so they keep their previous setup as on deletion.
+Profile writes serialize the case-insensitive name check with the change to the named zones. The same name is allowed only in disjoint places. If a move brings two names together, agents can ask by name for the nearest project’s profile. Saved choices still go by ID. On a profile edit, `ThreadStore.followProfile` detaches threads outside its new scope before copying the new setup, so they keep their previous setup as on deletion.
 
 ## When a provider can't
 

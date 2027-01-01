@@ -260,12 +260,14 @@ export const notificationStoreTest = ({ threads, sessions, notices, sends }: Not
         }),
       standing: Effect.sync(standing),
 
-      queue: ({ tag, toldId, isQuiet, kind, channels: active = "all" }) =>
+      queue: ({ tag, toldId, isQuiet, kind, channels: active = "all", individual }) =>
         Effect.map(now, (at) => {
           for (const { id: channel, tells } of channels.values()) {
             if (usesChannel(active, channel) && (tells === "all" || tells === kind)) {
-              const { mark = null, busyUntil } = channelSends.get(keyOf({ channel, tag })) ?? {};
-              const send = { channel, tag, toldId, isQuiet, mark, tries: 0, nextAt: at, busyUntil };
+              const single = individual?.channels.includes(channel) === true;
+              const sendKey = { channel, tag: single ? individual.threadId : tag };
+              const { mark = null, busyUntil } = channelSends.get(keyOf(sendKey)) ?? {};
+              const send = { ...sendKey, toldId, isQuiet: isQuiet && !single, mark, tries: 0, nextAt: at, busyUntil };
               channelSends.set(keyOf(send), send);
             }
           }

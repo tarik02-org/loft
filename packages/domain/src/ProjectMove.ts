@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
+import { ActiveChannels } from "./NotificationChoice.ts";
 import { CommitSettings } from "./CommitSettings.ts";
 import { CredentialRef } from "./Credential.ts";
 import { Level } from "./Equipment.ts";
@@ -33,6 +34,7 @@ const said = <const Setting extends keyof Settings, Name extends Schema.Top, Val
 const alone = Schema.Literal("");
 /** Something that holds in a project, with the place that says it. */
 export const Fact = Schema.Union([
+  said("notificationChannels", alone, ActiveChannels),
   said("instructions", alone, Schema.String),
   said("model", alone, Chosen),
   said("effort", alone, Effort),
@@ -192,7 +194,7 @@ export function factsOf(
     template: one("template", settings.template),
     repositories: each("repositories", repositoriesIn(settings)),
     notifications: UNMOVED,
-    notificationChannels: UNMOVED,
+    notificationChannels: one("notificationChannels", settings.notificationChannels),
     view: UNMOVED,
     glance: UNMOVED,
     panels: UNMOVED,

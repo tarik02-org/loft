@@ -158,6 +158,7 @@ export class NotificationStore extends Context.Service<
       sending: Pick<Sending, "tag" | "toldId" | "isQuiet"> &
         Pick<StoredTold, "kind"> & {
           readonly channels?: ActiveChannels;
+          readonly individual?: { readonly threadId: ThreadId; readonly channels: ReadonlyArray<ChannelId> };
         },
     ) => Stored<void>;
     /** Takes on what is due, for so long. */

@@ -390,12 +390,19 @@ export const notificationStoreContract = <E>(where: Layer.Layer<NotificationStor
         const other = ChannelId.make("other");
         yield* store.setChannel(other, "all");
         const tag = yield* rested;
-        const toldId = yield* store.tell(tag, NEWS, TOLD);
-        yield* store.queue({ tag, toldId, isQuiet: false, kind: NEWS.kind, channels: [TIDE] });
+        const toldId = yield* store.tell(tag, NEWS, { ...TOLD, isMany: true });
+        yield* store.queue({
+          tag: MANY,
+          toldId,
+          isQuiet: true,
+          kind: NEWS.kind,
+          channels: [TIDE],
+          individual: { threadId: tag, channels: [TIDE] },
+        });
         const { sends, channelSends } = yield* store.all;
         yield* store.setChannel(other, null);
-        expect(sends).toMatchObject([{ tag }]);
-        expect(channelSends).toMatchObject([{ channel: TIDE, tag }]);
+        expect(sends).toMatchObject([{ tag: MANY, isQuiet: true }]);
+        expect(channelSends).toMatchObject([{ channel: TIDE, tag, isQuiet: false }]);
       }),
     );
 

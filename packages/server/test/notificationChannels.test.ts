@@ -201,14 +201,17 @@ it.effect("uses the choice for Everywhere for news without a thread, not for man
 
 it.effect("does not count threads from other projects where the channel is off", () =>
   Effect.gen(function* () {
-    const { here, server, has } = yield* desk;
+    const { here, server, has, tries } = yield* desk;
     yield* server.setChannel(TIDE, "all");
     const privateProject = { notificationChannels: [] };
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 9; i++) {
       yield* here.thread(`Private ${i}`, { projectSettings: privateProject });
     }
     yield* here.later("5 seconds");
-    yield* here.thread("The cellar", { projectSettings: { notificationChannels: [TIDE] } });
+    const thread = yield* here.thread("The cellar", { projectSettings: { notificationChannels: [TIDE] } });
     expect(yield* has(1)).toEqual([["message 1", "The cellar", "Finished"]]);
+    expect(tries[0]?.isQuiet).toBe(false);
+    yield* server.seen([thread.id]);
+    yield* has(0);
   }),
 );

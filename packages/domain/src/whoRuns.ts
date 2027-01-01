@@ -154,21 +154,22 @@ export const profileIn = ({ zone, projectIds }: Resolved, profile: EntityScope):
       (profile.zones === undefined || (profile.zones._tag === "All" && profile.zones.except.length === 0))
     : availableIn(profile, ZoneId.make(zone.id), projectIds);
 
-/** A move may bring two profiles of the same name together. Offer the nearest one. */
 export const profilesWith = (
   settings: Resolved,
   models: ReadonlyArray<Route>,
   profiles: ReadonlyArray<Profile>,
 ): ReadonlyArray<Profile> => {
+  return profiles.filter(
+    (profile) =>
+      profileIn(settings, profile) && models.some((one) => one.id === profile.model && one.engine === profile.engine),
+  );
+};
+
+/** Only lookups by name prefer the nearest profile after a move. Saved IDs still work. */
+export const byProfileName = (settings: Resolved, profiles: ReadonlyArray<Profile>) => {
   const named = new Map<string, Profile>();
   const rank = ({ projectId }: Profile) => (projectId === undefined ? -1 : settings.projectIds.indexOf(projectId));
   for (const profile of profiles) {
-    if (
-      !profileIn(settings, profile) ||
-      !models.some((one) => one.id === profile.model && one.engine === profile.engine)
-    ) {
-      continue;
-    }
     const name = profile.name.toLowerCase();
     const other = named.get(name);
     if (other === undefined || rank(profile) > rank(other)) {

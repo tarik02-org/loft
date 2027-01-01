@@ -1,3 +1,4 @@
+import { makeMoment } from "@loft/database/Moment";
 import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -30,7 +31,7 @@ import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
-import { ASKED_LASTS, makeSaying } from "./saying.ts";
+import { ASKED_LASTS, makeGroupedOn, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
@@ -123,6 +124,19 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       : ({ ...news, channels: settings.notificationChannels?.value ?? "all" } as const);
   });
 
+  const groupedOn = yield* makeGroupedOn;
+  const individual = Effect.fnUntraced(function* (id: ThreadId) {
+    const standing = (yield* store.standing).filter((one) => one.threadId !== id);
+    const single = [];
+    for (const channel of yield* store.channels) {
+      const visible = yield* groupedOn(channel.id, standing);
+      if (visible.length < standing.length && visible.length < FLOOD.threads) {
+        single.push(channel.id);
+      }
+    }
+    return { threadId: id, channels: single };
+  });
+
   const say = yield* makeSaying((told, channel) =>
     Effect.map(ask(newsOf(told.threadId)), (news) => {
       if (news === undefined || !sharesWith(told, news)) {
@@ -170,6 +184,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       isQuiet: isMany && lately.many > 0,
       kind: news.kind,
       channels: news.channels,
+      ...(isMany ? { individual: yield* makeMoment().within(individual(id)) } : {}),
     });
   });
 

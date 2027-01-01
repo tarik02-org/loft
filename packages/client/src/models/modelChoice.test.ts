@@ -52,7 +52,7 @@ it("offers a profile only where its model may be used, and its engine has it", (
   expect(offered.profiles.map(({ id }) => id)).toEqual(["good"]);
 });
 
-it("offers only profiles in the project and prefers its own after a move brings two names together", () => {
+it("offers only profiles in the project and keeps saved IDs after a move brings two names together", () => {
   const work = { id: ZoneId.make("work"), name: "Work", settings: {} };
   const parent = { id: ProjectId.make("sea"), name: "Sea", settings: {} };
   const child = { id: ProjectId.make("pier"), name: "Pier", settings: {} };
@@ -62,7 +62,7 @@ it("offers only profiles in the project and prefers its own after a move brings 
   const profiles = [local, inherited, zoned];
   const here = (line: ReadonlyArray<typeof child>) =>
     offeredBy({ models: offered.models, profiles }, resolve(layersOf({}, work, line))).profiles;
-  expect(here([parent, child])).toEqual([local, inherited]);
+  expect(here([parent, child])).toEqual([local, inherited, zoned]);
   expect(here([parent])).toEqual([inherited, zoned]);
   expect(here([])).toEqual([zoned]);
   expect(offeredBy({ models: offered.models, profiles }, settings).profiles).toEqual([]);

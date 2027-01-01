@@ -37,14 +37,12 @@ export interface Saying {
   readonly isUrgent: boolean;
 }
 
-/** What something on its way is to say, if that is still so. */
-export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
-  const store = yield* NotificationStore;
+export const makeGroupedOn = Effect.gen(function* () {
   const threads = yield* ThreadStore;
   const projects = yield* Projects;
 
   // A shared tag can span projects. Check their choices once each, without reading every conversation.
-  const groupedOn = Effect.fnUntraced(function* (channel: ChannelId, all: ReadonlyArray<StoredTold>) {
+  return Effect.fnUntraced(function* (channel: ChannelId, all: ReadonlyArray<StoredTold>) {
     const visible = new Set<ThreadId>();
     for (const thread of yield* ask(threads.some(all.map(({ threadId }) => threadId)))) {
       const settings = yield* projects.settingsOf(thread).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
@@ -54,7 +52,12 @@ export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
     }
     return all.filter(({ threadId }) => visible.has(threadId));
   });
+});
 
+/** What something on its way is to say, if that is still so. */
+export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
+  const store = yield* NotificationStore;
+  const groupedOn = yield* makeGroupedOn;
   return Effect.fnUntraced(function* (
     { tag, toldId, isQuiet }: Pick<StoredSend, "tag" | "toldId" | "isQuiet">,
     channel?: { readonly id: ChannelId; readonly tells: ChannelTells },

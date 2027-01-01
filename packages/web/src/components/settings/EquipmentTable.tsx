@@ -9,7 +9,7 @@ import type { Instance } from "@loft/domain/Instance";
 import type * as Settings from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import { isIn } from "@loft/domain/Zones";
+import { availableIn } from "@loft/domain/EntityScope";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { ShownThing } from "@loft/ui/ShownThing";
 import type { Fold } from "@loft/ui/Things";
@@ -174,7 +174,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
   const folded = useFoldedGroups();
 
   const offered = equipment.filter(
-    ({ zones, isTemporary }) => !isTemporary && (zoneId === undefined || isIn(zones, zoneId)),
+    (one) => !one.isTemporary && (zoneId === undefined || availableIn(one, zoneId, together.projectIds)),
   );
 
   const choice = (name: string) => ({

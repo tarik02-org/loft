@@ -135,13 +135,15 @@ interface Configured {
 export function levelsOf(
   all: Configured,
   /** Or a group, by its key. */
-  instance: Pick<Instance, "usual" | "zones" | "group"> & { readonly ref: string },
+  instance: Pick<Instance, "usual" | "zones" | "group" | "projectId"> & { readonly ref: string },
 ): { readonly usual: Level; readonly source: Settings.Source | undefined; readonly elsewhere: ReadonlyArray<string> } {
   const levelAt = (zone: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
     levelIn(resolve(layersOf(all.settings, zone, line, all.presets)), instance).level;
   const { level: usual, source } = levelIn(resolve(layersOf(all.settings, undefined, [], all.presets)), instance);
-  const zones = all.zones.filter(({ id }) => isIn(instance.zones, id));
   const known = byId(all.projects);
+  const zones = all.zones.filter(({ id }) =>
+    instance.projectId === undefined ? isIn(instance.zones, id) : known.get(instance.projectId)?.zoneId === id,
+  );
   const attached = new Set(
     all.presets?.flatMap(({ holds, settings }) =>
       settings.equipment === undefined && settings.plugins === undefined
@@ -162,6 +164,9 @@ export function levelsOf(
         return [];
       }
       const line = lineTo(known, id);
+      if (instance.projectId !== undefined && !line.some((one) => one.id === instance.projectId)) {
+        return [];
+      }
       const level = levelAt(zone, line);
       return level === levelAt(zone, line.slice(0, -1)) ? [] : [{ level, name: `project ${name}` }];
     }),

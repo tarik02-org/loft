@@ -8,6 +8,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { makeUsualModel } from "../src/plugins/usualModel.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Usages } from "../src/usage/Usages.ts";
@@ -40,6 +41,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(refused).toMatchObject({ _tag: "NotFound" });
       const started = yield* startWith(here, "hello", { projectId: child.id });
       expect(started.profile?.id).toBe(local.id);
+      yield* startWith(model, "hello", elsewhere);
+      const usual = yield* makeUsualModel;
+      expect((yield* usual(other.id)).model).toEqual(model);
 
       yield* profile({ name: "local", model, ...elsewhere });
       const away = yield* profile({ name: "LOCAL", model, zones: onlyIn(work.id) });
