@@ -45,8 +45,8 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
   const label = shown === undefined ? "" : standWords(shown, now);
   return (
     <span className="flex size-4 shrink-0 items-center justify-center">
-      {stand?.unread && <span className="sr-only">Unread</span>}
-      {stand?.isBack && <span className="sr-only">Back from snooze</span>}
+      {stand?.unread && <span className="sr-only" role="note" aria-label="Unread" />}
+      {stand?.isBack && <span className="sr-only" role="note" aria-label="Back from snooze" />}
       {shown === undefined || shown.state === "idle" ? null : shown.state === "working" ? (
         <Tip says={label}>
           <span className="flex">

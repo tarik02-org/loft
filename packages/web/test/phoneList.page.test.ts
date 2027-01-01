@@ -23,9 +23,7 @@ beforeAll(async () => {
 
 const title = () => document.querySelector("h1")?.textContent;
 const row = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("section a")].find(
-    ({ textContent }) => textContent.startsWith(name) || textContent.startsWith(`Unread${name}`),
-  );
+  [...document.querySelectorAll<HTMLElement>("section a")].find(({ textContent }) => textContent.startsWith(name));
 const isOpen = (name: string) => row(name) !== undefined;
 const sheet = () =>
   allHere("[role=dialog], [role=alertdialog]").findLast((one) => one.closest("[role=region]") === null) ?? null;
