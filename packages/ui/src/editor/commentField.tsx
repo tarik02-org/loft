@@ -5,7 +5,7 @@ import type { ReactNode, Ref } from "react";
 import { isTypedOnScreen } from "#/page/screenKeyboard.ts";
 
 export interface CommentFieldHandle {
-  readonly focus: (at: "start" | "end") => void;
+  readonly focus: (at?: "start" | "end") => void;
   readonly element: () => HTMLElement | undefined;
 }
 /** What the field for a comment has of its place among others. */
