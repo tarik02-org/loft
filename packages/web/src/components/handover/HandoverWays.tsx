@@ -21,7 +21,7 @@ interface HandoverWaysProps {
 /** What an engine gets that does not know the conversation, and in which other ways that can be. */
 export function HandoverWays({ threadId, preview, models, isPriced = false }: HandoverWaysProps) {
   const { taken, away, isBusy, select, onOptions } = useHandoverChoice(threadId, preview);
-  const { handover, handoverOptions } = useSettingsFor(useProject());
+  const { handover } = useSettingsFor(useProject());
   const { engine, way } = preview;
 
   return taken === undefined ? null : (
@@ -42,7 +42,7 @@ export function HandoverWays({ threadId, preview, models, isPriced = false }: Ha
             <Options
               value={taken.options}
               models={models}
-              isDisabled={isBusy || handoverOptions.get(way)?.source.enforced === true}
+              isDisabled={isBusy || handover?.source.enforced === true}
               onChange={onOptions}
             />
           )

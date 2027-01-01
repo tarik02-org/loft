@@ -53,7 +53,7 @@ it("says at the end of a thread what its next message brings about, and takes th
 const method = () => oneHere('[aria-label="How the thread is handed off"]')?.matches(":disabled");
 const options = () => oneHere('[aria-label="Summary by"]')?.matches(":disabled");
 
-it("refreshes an open handoff and locks only what the preset enforces", async () => {
+it("refreshes an open handoff and locks its options with its method", async () => {
   previews.set("locked", PREVIEW);
   app.say("locked", "idle", [user("First."), agent("Answer to it.")]);
   await app.open("locked");
@@ -71,10 +71,9 @@ it("refreshes an open handoff and locks only what the preset enforces", async ()
   setPresets(app.server, [preset({ handover: way }, { holds })]);
   await app.sees("gets a summary");
   await app.until("the handoff method to be locked", () => method() === true);
-  expect(options()).toBe(false);
-
-  setPresets(app.server, [preset({ handoverOptions: { [way]: {} } }, { holds })]);
-  await app.until("only the summary options to be locked", () => options() === true && method() === false);
+  expect(options()).toBe(true);
+  setPresets(app.server, []);
+  await app.until("both controls unlocked", () => options() === false && method() === false);
 });
 
 it("says nothing where nothing is handed over", async () => {

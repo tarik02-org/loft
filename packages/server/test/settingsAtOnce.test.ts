@@ -1,4 +1,5 @@
 // @module-tag database
+import { ModelId } from "@loft/domain/Model";
 import { NotFound } from "@loft/domain/error";
 import type { Settings } from "@loft/domain/Settings";
 import type { SettingsChange } from "@loft/domain/SettingsChange";
@@ -48,7 +49,8 @@ const places = Effect.gen(function* () {
   } satisfies Record<string, Place>;
 });
 
-const NOTHING: SettingsChange = { effort: null, settleAfterDays: null };
+const MODEL = ModelId.make("demo/echo");
+const NOTHING: SettingsChange = { model: null, settleAfterDays: null };
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("enforces an ancestor preset without overwriting local settings", () =>
@@ -130,7 +132,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         Object.entries(yield* places),
         ([name, { change, settings }]: [string, Place]) =>
           Effect.gen(function* () {
-            yield* change({ effort: "low", settleAfterDays: 3 });
+            yield* change({ model: MODEL, effort: "low", settleAfterDays: 3 });
             yield* change({ settleAfterDays: null });
             const { effort, settleAfterDays } = yield* settings;
             yield* change(NOTHING);
@@ -162,7 +164,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         Object.entries(yield* places),
         ([name, { change, settings }]: [string, Place]) =>
           Effect.gen(function* () {
-            yield* atOnce(change({ effort: "low" }), change({ settleAfterDays: 3 }), "settings");
+            yield* atOnce(change({ model: MODEL, effort: "low" }), change({ settleAfterDays: 3 }), "settings");
             const { effort, settleAfterDays } = yield* settings;
             yield* change(NOTHING);
             return [name, { effort, settleAfterDays }] as const;

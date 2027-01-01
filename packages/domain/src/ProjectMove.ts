@@ -7,7 +7,7 @@ import { Level } from "./Equipment.ts";
 import { LevelId } from "./LevelId.ts";
 import { Line } from "./Permission.ts";
 import type { Policy } from "./Policy.ts";
-import { Effort } from "./Model.ts";
+import { Effort, Speed } from "./Model.ts";
 import { Chosen } from "./Profile.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Restriction, Runner } from "./Restriction.ts";
@@ -36,6 +36,7 @@ export const Fact = Schema.Union([
   said("instructions", alone, Schema.String),
   said("model", alone, Chosen),
   said("effort", alone, Effort),
+  said("speed", alone, Speed),
   said("subagentModel", alone, Chosen),
   said("smallModel", alone, Chosen),
   said("imageModel", alone, ImageMaker),
@@ -145,6 +146,7 @@ export function factsOf(
     instructions: each("instructions", settings.instructions),
     model: one("model", settings.model),
     effort: one("effort", settings.effort),
+    speed: one("speed", settings.speed),
     subagentModel: one("subagentModel", settings.subagentModel),
     smallModel: one("smallModel", settings.smallModel),
     imageModel: one("imageModel", settings.imageModel),

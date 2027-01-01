@@ -8,7 +8,7 @@ import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { Arrangement } from "./Glance.ts";
 import { wholeIn } from "./limits.ts";
-import { Effort, ModelId, partsOf } from "./Model.ts";
+import { Effort, ModelId, partsOf, Speed } from "./Model.ts";
 import { NotificationChoice } from "./NotificationChoice.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Panels } from "./Panels.ts";
@@ -63,6 +63,7 @@ export const Settings = Schema.Struct({
   model: Schema.optionalKey(Chosen),
   /** Of a model; a profile has its own. */
   effort: Schema.optionalKey(Effort),
+  speed: Schema.optionalKey(Speed),
   /** What subagents use when their agent does not say. */
   subagentModel: Schema.optionalKey(Chosen),
   /** What models are asked beside the conversations, for small things such as the title of a thread. */
@@ -299,6 +300,45 @@ export const byName = <A>(said: ReadonlyArray<Said<Readonly<Record<string, A>>>>
     said.flatMap(({ source, value }) => Object.entries(value).map(([name, one]) => [name, { source, value: one }])),
   );
 
+/** A picker is a single choice, including when its options are left at their defaults. */
+export const PICKERS = {
+  model: ["model", "effort", "speed"],
+  handover: ["handover", "handoverOptions"],
+  settle: ["settleWhenDone", "settleDoneAfterHours"],
+} as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
+
+/** Older places could store only part of a choice. Fill in the missing part from below. */
+function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: readonly [K, ...K[]]) {
+  const [first, ...others] = keys;
+  let from: Source | undefined;
+  let values: Settings = {};
+  for (const { source, settings } of layers) {
+    if (!keys.some((key) => settings[key] !== undefined) || (from?.enforced && !source.enforced)) {
+      continue;
+    }
+    const primary = settings[first];
+    const complete =
+      primary !== undefined &&
+      (source.kind === "preset" ||
+        typeof primary === "object" ||
+        primary === false ||
+        others.some((key) => settings[key] !== undefined));
+    if (complete) {
+      values = settings;
+    } else {
+      // A paid speed belongs to one model only, even when reading an older model-only row.
+      const { speed: _speed, ...lower } = values;
+      values = { ...(settings.model !== undefined && settings.model !== values.model ? lower : values), ...settings };
+    }
+    from = source;
+  }
+  const at = <Name extends K>(key: Name): Said<NonNullable<Settings[Name]>> | undefined => {
+    const value = values[key];
+    return value === undefined || from === undefined ? undefined : { source: from, value };
+  };
+  return { source: from, at };
+}
+
 /** What the layers say together. A new setting is a field above and its rule here. */
 export function resolve(layers: ReadonlyArray<Layer>) {
   const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
@@ -307,6 +347,10 @@ export function resolve(layers: ReadonlyArray<Layer>) {
       return value === undefined ? [] : [{ source, value }];
     });
 
+  const model = picker(layers, PICKERS.model);
+  const handover = picker(layers, PICKERS.handover);
+  const options = handover.at("handoverOptions");
+  const settle = picker(layers, PICKERS.settle);
   const backups = said("failover");
   const last = <K extends keyof Failover>(key: K): Said<NonNullable<Failover[K]>> | undefined => {
     const place = backups.findLast(({ value }) => value[key] !== undefined);
@@ -328,14 +372,15 @@ export function resolve(layers: ReadonlyArray<Layer>) {
 
   const values = {
     instructions: instructionsIn(said("instructions")),
-    model: replacing(said("model")),
-    effort: replacing(said("effort")),
+    model: model.at("model"),
+    effort: model.at("effort"),
+    speed: model.at("speed"),
     subagentModel: replacing(said("subagentModel")),
     smallModel: replacing(said("smallModel")),
     imageModel: replacing(said("imageModel")),
     failover,
-    handover: replacing(said("handover")),
-    handoverOptions: byName(said("handoverOptions")),
+    handover: handover.at("handover"),
+    handoverOptions: byName(options === undefined ? [] : [options]),
     providers: byName(said("providers")),
     // Place before place: what a narrower one says of a family counts before what a wider one says of a model.
     engines: adding(said("engines")),
@@ -345,8 +390,8 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     plugins: byName(said("plugins")),
     pluginOptions: byName(said("pluginOptions")),
     settleAfterDays: replacing(said("settleAfterDays")),
-    settleWhenDone: replacing(said("settleWhenDone")),
-    settleDoneAfterHours: replacing(said("settleDoneAfterHours")),
+    settleWhenDone: settle.at("settleWhenDone"),
+    settleDoneAfterHours: settle.at("settleDoneAfterHours"),
     level: replacing(said("level")),
     commits: byName(said("commits")),
     // Place before place: what one says of a kind counts before what a wider one says of an instance. See `levelOf`.
@@ -370,6 +415,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   return {
     ...values,
     failoverFrom,
+    pickerFrom: { model: model.source, handover: handover.source, settle: settle.source },
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
   };
@@ -384,6 +430,17 @@ export const everywhere = ({
   readonly settings: GlobalSettings;
   readonly presets: ReadonlyArray<Preset>;
 }): Resolved => resolve(layersOf(settings, undefined, [], presets));
+
+/** A profile has its own choices. Fallback models must not borrow another model's options. */
+export function defaultChoice(settings: Resolved, model: Chosen, own: Settings = {}) {
+  if (typeof model !== "string" || (model !== settings.model?.value && model !== own.model)) {
+    return { model, effort: null };
+  }
+  const complete = own.model !== undefined && (own.effort !== undefined || own.speed !== undefined);
+  const effort = own.effort ?? (complete ? null : (settings.effort?.value ?? null));
+  const speed = own.speed ?? (complete || model !== settings.model?.value ? undefined : settings.speed?.value);
+  return { model, effort, ...(speed === undefined ? {} : { speed }) };
+}
 
 /** Whether threads may use a model. A provider nobody spoke of is open to all. */
 export const allowsModel = ({ providers }: Pick<Resolved, "providers">, model: ModelId): boolean =>

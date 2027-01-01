@@ -7,9 +7,9 @@ import { LevelId } from "./LevelId.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { Policy, PolicyId, SavePolicy } from "./Policy.ts";
-import { Preset, PresetId, SavePreset, UpdatePreset } from "./Preset.ts";
+import { Preset, PresetChange, PresetId, SavePreset, UpdatePreset } from "./Preset.ts";
 import { GlobalSettings } from "./Settings.ts";
-import { GlobalSettingsChange, SettingsChange } from "./SettingsChange.ts";
+import { GlobalSettingsChange } from "./SettingsChange.ts";
 import { SayOfTools, ToolWords } from "./ToolWords.ts";
 
 const GeneralRpcs = RpcGroup.make(
@@ -47,7 +47,7 @@ const PresetRpcs = RpcGroup.make(
     error: Schema.Union([NotFound, Rejected]),
   }),
   Rpc.make("configure", {
-    payload: { presetId: PresetId, settings: SettingsChange },
+    payload: { presetId: PresetId, settings: PresetChange },
     success: Preset,
     error: NotFound,
   }),

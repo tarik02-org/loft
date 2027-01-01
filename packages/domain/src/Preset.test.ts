@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { PresetId, SavePreset } from "./Preset.ts";
+import { ModelId } from "./Model.ts";
+import { PresetChange, PresetId, SavePreset } from "./Preset.ts";
 import type { Preset } from "./Preset.ts";
 import { ProjectId } from "./Project.ts";
 import { layersOf, resolve } from "./Settings.ts";
@@ -110,5 +111,55 @@ it("rejects server-only settings and fractional priorities", () => {
   const valid = preset("Work", 1, [work], {});
   for (const change of [{ settings: { files: {} } }, { settings: { updates: {} } }, { priority: 1.1 }]) {
     expect(decode({ ...valid, ...change })._tag).toBe("None");
+  }
+});
+
+it("takes each picker from one preset, without another place supplying its options", () => {
+  const model = ModelId.make("demo/new");
+  const old = {
+    model: ModelId.make("demo/old"),
+    effort: "high",
+    speed: "fast",
+    handover: "short",
+    handoverOptions: { short: { count: 8 } },
+    settleWhenDone: true,
+    settleDoneAfterHours: 3,
+  } as const;
+  const defaults = preset("Defaults", 1, [everywhere], old, "enforced");
+  const selected = preset("Selected", 2, [work], { model, handover: "short", settleWhenDone: false }, "enforced");
+  const result = resolve(layersOf({}, zone, [], [selected, defaults]));
+  expect(result.model).toMatchObject({ value: model, source: { name: "Selected" } });
+  expect(result.effort).toBeUndefined();
+  expect(result.speed).toBeUndefined();
+  expect(result.handoverOptions.get("short")).toBeUndefined();
+  expect(result.settleDoneAfterHours).toBeUndefined();
+  const legacy = resolve(
+    layersOf(
+      old,
+      { ...zone, settings: { effort: "low", handoverOptions: { short: { count: 5 } }, settleDoneAfterHours: 0 } },
+      [],
+    ),
+  );
+  const different = resolve(layersOf(old, { ...zone, settings: { model } }, []));
+  expect(different.speed).toBeUndefined();
+  expect(legacy.model?.value).toBe(old.model);
+  expect(legacy.effort?.value).toBe("low");
+  expect(legacy.speed?.value).toBe("fast");
+  expect(legacy.handover?.value).toBe("short");
+  expect(legacy.handoverOptions.get("short")?.value).toEqual({ count: 5 });
+  expect(legacy.settleWhenDone?.value).toBe(true);
+  expect(legacy.settleDoneAfterHours?.value).toBe(0);
+});
+
+it("does not accept preset options without their picker choice", () => {
+  for (const settings of [
+    { effort: "low" },
+    { speed: "fast" },
+    { handoverOptions: { brief: {} } },
+    { handover: "record", handoverOptions: { brief: {} } },
+    { settleDoneAfterHours: 1 },
+  ]) {
+    expect(decode({ ...preset("P", 1, [], {}), settings })._tag).toBe("None");
+    expect(Schema.decodeUnknownOption(PresetChange)(settings)._tag).toBe("None");
   }
 });

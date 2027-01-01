@@ -5,7 +5,7 @@ import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { ModelSettings } from "./ModelSettings.ts";
 import { MachineSettings } from "./Retention.ts";
-import { Failover, Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
+import { Failover, PICKERS, Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
 import { UpdateSettings } from "./Update.ts";
 
 // What a person has changed of settings, and nothing of what they only saw: others may have changed that meanwhile.
@@ -45,7 +45,6 @@ const named = {
       delaySeconds: said(Failover.fields.delaySeconds),
     } satisfies Record<keyof Failover, unknown>),
   ),
-  handoverOptions: saidOfNames(fields.handoverOptions),
   providers: saidOfNames(fields.providers),
   engines: saidOfNames(fields.engines),
   modelSettings: Schema.optionalKey(Schema.Record(fields.modelSettings.schema.key, Schema.NullOr(modelChange))),
@@ -99,10 +98,12 @@ const changes = Schema.Struct({
   instructions: said(fields.instructions),
   model: said(fields.model),
   effort: said(fields.effort),
+  speed: said(fields.speed),
   subagentModel: said(fields.subagentModel),
   smallModel: said(fields.smallModel),
   imageModel: said(fields.imageModel),
   handover: said(fields.handover),
+  handoverOptions: said(fields.handoverOptions),
   restrictions: said(fields.restrictions),
   limits: said(fields.limits),
   settleAfterDays: said(fields.settleAfterDays),
@@ -233,10 +234,23 @@ function changedModels(from: Settings["modelSettings"] = {}, change: SettingsCha
   return replaced(from, Object.fromEntries(edits));
 }
 
+/** An edit or reset replaces the entire choice, including the fields that did not change. */
+function wholePickers(delta: Values, wanted: Values) {
+  const result = { ...delta };
+  for (const keys of Object.values(PICKERS)) {
+    if (keys.some((key) => Object.hasOwn(delta, key))) {
+      for (const key of keys) {
+        result[key] = wanted[key] ?? null;
+      }
+    }
+  }
+  return result;
+}
+
 /** What a person has changed who was shown some settings and wants others. */
 export function changeOf(shown: GlobalSettings, wanted: GlobalSettings): GlobalSettingsChange {
   const before: Values = shown;
-  const change = Object.entries(differing(shown, wanted)).flatMap(([key, value]) => {
+  const change = Object.entries(wholePickers(differing(shown, wanted), wanted)).flatMap(([key, value]) => {
     if (!isNamed(key)) {
       return [[key, value]];
     }
@@ -253,7 +267,7 @@ export function changeOf(shown: GlobalSettings, wanted: GlobalSettings): GlobalS
 /** The settings after a change. A place that says nothing about a setting has no key for it. */
 export function changedBy(settings: GlobalSettings, change: GlobalSettingsChange): GlobalSettings {
   const before: Values = settings;
-  const next = Object.entries(change).map(([key, value]) => {
+  const next = Object.entries(wholePickers(change, change)).map(([key, value]) => {
     if (!isNamed(key) || value === null) {
       return [key, value];
     }

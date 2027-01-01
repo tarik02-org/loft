@@ -147,13 +147,13 @@ layer(
     }),
   );
 
-  it.effect("enforces the chosen way's options without enforcing the way", () =>
+  it.effect("enforces the chosen way and its options together", () =>
     Effect.gen(function* () {
       const way = "tiny/words";
       const { option, text } = yield* switching(
         { handover: "record" },
         { handover: { way, options: { count: 4 } } },
-        { handoverOptions: { [way]: { count: 3 } } },
+        { handover: way, handoverOptions: { [way]: { count: 3 } } },
       );
 
       expect(option).toMatchObject({ id: way, options: { count: 3 }, tokens: 3 });

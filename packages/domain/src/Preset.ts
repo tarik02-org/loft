@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { Holding } from "./Policy.ts";
 import { PlaceSettings } from "./Settings.ts";
+import { SettingsChange } from "./SettingsChange.ts";
 
 export const PresetId = Schema.String.pipe(Schema.brand("PresetId"));
 export type PresetId = typeof PresetId.Type;
@@ -15,8 +16,19 @@ export const UpdatePreset = Schema.Struct({
 });
 export type UpdatePreset = typeof UpdatePreset.Type;
 
-export const SavePreset = Schema.Struct({ ...UpdatePreset.fields, settings: PlaceSettings });
+const complete = Schema.makeFilter<SettingsChange>((change) => {
+  if ((change.effort != null || change.speed != null) && typeof change.model !== "string") {
+    return "Choose a model with its effort and speed";
+  }
+  if (Object.keys(change.handoverOptions ?? {}).some((way) => way !== change.handover)) {
+    return "Choose the handoff with its options";
+  }
+  return change.settleDoneAfterHours == null || change.settleWhenDone === true || "Choose when to settle";
+});
+
+export const PresetChange = SettingsChange.check(complete);
+export const SavePreset = Schema.Struct({ ...UpdatePreset.fields, settings: PlaceSettings.check(complete) });
 export type SavePreset = typeof SavePreset.Type;
 
-export const Preset = Schema.Struct({ id: PresetId, ...SavePreset.fields });
+export const Preset = Schema.Struct({ id: PresetId, ...UpdatePreset.fields, settings: PlaceSettings });
 export type Preset = typeof Preset.Type;
