@@ -66,7 +66,7 @@ Say what the profile is for. Agents read that when they choose one for a subagen
 
 ## If a provider can’t answer
 
-In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Choose another profile in a numbered row to swap their places. Reset a setting to use what the place above says.
+In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
 
 Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it tries the next available profile. The thread stays on that profile. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
 

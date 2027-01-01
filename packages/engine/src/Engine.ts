@@ -39,6 +39,17 @@ export interface Used {
 /** Read only a leading status. A number further on can be in a rejected prompt, or how many tokens it took. */
 const STATUS = /^(?:(?:HTTP(?:\/\d(?:\.\d)?)?|(?:API )?Error|Status)[: ]+)?(\d{3})\b/i;
 
+const BY_STATUS: Readonly<Partial<Record<number, Thread.FailureKind>>> = {
+  400: "prompt",
+  401: "auth",
+  402: "quota",
+  403: "auth",
+  408: "transient",
+  422: "prompt",
+  429: "rate_limit",
+  529: "overloaded",
+};
+
 const kindOf = (
   error: string,
   status: number | undefined,
@@ -61,22 +72,14 @@ const kindOf = (
     return "quota";
   }
   const code = status ?? Number(STATUS.exec(error)?.[1]);
-  if (code === 400 || code === 422) {
-    return "prompt";
-  }
-  if (code === 401 || code === 403 || /\bauth_unavailable\b/i.test(error)) {
+  const kind = BY_STATUS[code];
+  if (kind !== "prompt" && /\bauth_unavailable\b/i.test(error)) {
     return "auth";
   }
-  if (code === 402) {
-    return "quota";
+  if (kind !== undefined) {
+    return kind;
   }
-  if (code === 429) {
-    return "rate_limit";
-  }
-  if (code === 529) {
-    return "overloaded";
-  }
-  if (code === 408 || (code >= 500 && code < 600)) {
+  if (code >= 500 && code < 600) {
     return "transient";
   }
   if (hint !== undefined) {
