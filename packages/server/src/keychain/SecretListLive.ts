@@ -1,6 +1,5 @@
 import { query } from "@loft/database/statements";
 import { rows } from "@loft/database/Store";
-import { STORES } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
@@ -105,7 +104,6 @@ export const makeSecretList = Effect.fn("makeSecretList")(function* () {
         `),
       );
       return {
-        stores: STORES,
         secrets: compared([
           ...(yield* credentialsFound(opened, {
             used,

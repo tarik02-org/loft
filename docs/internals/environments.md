@@ -122,9 +122,9 @@ The program in `crates/microsandbox` runs sandboxes on a person's server with [m
 - **Before Windows ends the session**, it asks each window. The program has a hidden one, and stops the machines when it's asked.
 - **Before macOS ends the session**, it sends each process a signal. The program stops the machines when it gets one, unless another process holds the lock on the file `replacing`: then a newer version takes its place, and the machines go on. If a machine gets the signal first, it ends at once, and what its system hasn't written to the disk yet is lost.
 - **Loft fetches `msb` and `libkrunfw`** from microsandbox's release, checks them, and passes them on. They aren't in Loft's own files, as `libkrunfw` contains a Linux kernel under the GPL.
-- **Its version** is that of the Loft it was built with. An older one works as long as both speak the same `PROTOCOL`.
+- **Its version** is that of the Loft it was built with. A matching `PROTOCOL` alone does not guarantee [compatibility](releasing.md#client-compatibility).
 - **Sizes change while a sandbox runs**, as each is started with room for all that its server has: empty places for processors and memory, which cost almost nothing. On Windows only for processors, as memory would be reserved at once. Below what it was started with, and for one from before, it's started anew. `sizes/<name>` says what each was started with, and what one that sleeps gets as it wakes.
-- **What each takes of the disk** is said with each list: a few files per machine are asked for their size, and none is read. An older program doesn't say it.
+- **What each takes of the disk** is said with each list: a few files per machine are asked for their size, and none is read.
 - **Access to a private registry** is only in memory while the machine is made. Logins of the server's own user are never used.
 
 It signs in and renews its key like [Loft Link](loft-link.md#how-it-calls).

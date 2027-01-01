@@ -15,7 +15,6 @@ import type { ProgramCall } from "@loft/plugin/server/Programs";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
 import { Updatables, UpdateFailed } from "@loft/plugin/server/Updatables";
 import { STATUSES } from "@loft/plugin/statuses";
-import { compat } from "@loft/utils/Compat";
 import * as Iso from "@loft/utils/Iso";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -98,16 +97,6 @@ const roomIn = ({ keepsRoom, roomBelowGb, roomUntilGb }: Most): SaidRoom => ({
   belowGb: roomBelowGb,
   untilGb: roomUntilGb,
 });
-/** One from before there were others does not say it. */
-const systemOf = compat(
-  {
-    since: "2026-12-31",
-    kind: "rpc",
-    description: "Only Linux programs could connect before they reported the system",
-    removeWhen: "All supported sandbox programs report their system",
-  },
-  ({ system }: Pick<Program, "system">) => system ?? "linux",
-);
 const namedBy = ({ id, name, ...most }: Pick<StoredProgram, "id" | "name" | keyof Most>) => ({
   id: ProviderId.make(`${PLUGIN}:${id}`),
   name: `microsandbox on ${name}`,
@@ -150,9 +139,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   /** Those that answer. Of two connections of one, as while Loft is updated, the newer. */
   const here = new Map<
     ProviderId,
-    Pick<Program, "arch" | "system" | "hasRuntime" | "version" | "updates" | "notUpdated" | "usual"> & {
+    Pick<Program, "arch" | "system" | "hasRuntime" | "version" | "resizes" | "updates" | "notUpdated" | "usual"> & {
       readonly client: ProgramClient;
-      readonly resizes: boolean;
       readonly removed: Deferred.Deferred<void>;
       readonly newKey: Effect.Effect<void, MachineProblem | RpcClientError>;
     }
@@ -284,7 +272,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         const unfitting = isKnown ? yield* letIn({ ...hello, invitation: null }) : undefined;
         if (unfitting !== undefined) {
           const named = namedBy(unfitting);
-          systems.set(named.id, systemOf(hello));
+          systems.set(named.id, hello.system);
           unfit.add(named.id);
           yield* show(providerAway(named, whyUnfit(unfitting)));
           yield* liveness.down(named.id, "Its program does not fit this Loft");
@@ -309,9 +297,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       }
       const named = namedBy(row);
       const removed = yield* Deferred.make<void>();
-      const resizes = hello.resizes === true;
       yield* client.welcome();
-      systems.set(named.id, systemOf(hello));
+      systems.set(named.id, hello.system);
       // Before Loft asks it for a sandbox.
       if ((hello.usual ?? null) !== null) {
         yield* client.limits(togetherOf(row));
@@ -328,12 +315,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       yield* Effect.acquireRelease(
         Effect.all([
           Effect.sync(() => {
-            here.set(named.id, { ...hello, client, resizes, removed, newKey });
+            here.set(named.id, { ...hello, client, removed, newKey });
             unfit.delete(named.id);
           }),
           // Its program may be a newer one by now.
           updatables.changed,
-          show(providerBy(named, { client, resizes }, tell(STATUSES))),
+          show(providerBy(named, { client, resizes: hello.resizes }, tell(STATUSES))),
           liveness.up(named.id),
           tell(TOPICS.servers),
         ]),
@@ -353,7 +340,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           }),
       );
       // Beside all else: its machines do not wait for that.
-      yield* (isRenewed ? client.keyTaken({ key }) : hello.wantsNewKey === true ? newKey : Effect.void).pipe(
+      yield* (isRenewed ? client.keyTaken({ key }) : hello.wantsNewKey ? newKey : Effect.void).pipe(
         Effect.ignore({ log: true }),
         Effect.forkScoped,
       );
@@ -389,7 +376,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     if (now === undefined || problem !== null || now.hasRuntime) {
       return { problem: now === undefined ? null : problem, comes: null };
     }
-    const trouble = runtimes.troubleOf(`${systemOf(now)}-${now.arch}`);
+    const trouble = runtimes.troubleOf(`${now.system}-${now.arch}`);
     return trouble === undefined
       ? { problem: null, comes: `Gets microsandbox ${runtimes.version}` }
       : {
@@ -492,7 +479,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const before = here.get(id);
       const signed =
         before?.updates === true
-          ? yield* programs.signed(PROGRAM, { system: systemOf(before), arch: before.arch })
+          ? yield* programs.signed(PROGRAM, { system: before.system, arch: before.arch })
           : undefined;
       if (before === undefined || signed === undefined) {
         return undefined;

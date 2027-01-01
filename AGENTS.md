@@ -11,7 +11,7 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 - **The cause, not the symptom.** A test or a lint rule in your way is usually right.
 - **A library** before a parser, protocol, client or command line of your own.
 - **Security is clear borders and rules.** Plugins are trusted, and rare attacks get no guards of their own.
-- **Nightlies upgrade directly.** Keep published databases readable, including saved JSON and unfinished work. [Migrations in `master` never change](docs/internals/database.md#migrations). For an older writer or cached page, [mark the boundary adapter and say when it can go](docs/internals/database.md#boundary-compatibility-shims). Leave protocol and plugin contract numbers alone.
+- **Nightlies upgrade directly.** Keep published databases readable, including saved JSON and unfinished work. [Migrations in `master` never change](docs/internals/database.md#migrations). For an older writer, [mark the boundary adapter and say when it can go](docs/internals/database.md#boundary-compatibility-shims). Follow the [client policy](docs/internals/releasing.md#client-compatibility). Leave protocol and plugin contract numbers alone.
 
 ## Code
 

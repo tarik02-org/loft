@@ -108,14 +108,12 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       yield* link.isSignIn === true ? openLast : page.open({ offered: link.host, next: link });
       return;
     }
-    for (const { window, origin, isFollowing, goesOn } of (yield* apps.all)
+    for (const { window, origin, isFollowing } of (yield* apps.all)
       .filter((app) => app.server === server)
       .toReversed()) {
       if (isApp(yield* window.address)) {
         yield* window.bringUp;
-        yield* isFollowing && (link.isSignIn !== true || goesOn)
-          ? window.tell(Go, link.path)
-          : window.load(`${origin}${link.path}`);
+        yield* isFollowing ? window.tell(Go, link.path) : window.load(`${origin}${link.path}`);
         return;
       }
     }
@@ -169,10 +167,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         OtherServer: () => page.open(),
         Licenses: () => licenses.open,
         // In the browser of the person, who may be signed in there already, and has their passwords.
-        SignInAt: ({ address, goesOn = false }) =>
-          isSignInPage(address)
-            ? Effect.andThen(apps.goOn(sender.contents, goesOn), system.openOutside(address))
-            : Effect.void,
+        SignInAt: ({ address }) => (isSignInPage(address) ? system.openOutside(address) : Effect.void),
         Told: ({ all: told }) =>
           told === null ? endNotices(from.window) : notices.tell(from.server, told, heedingOf(from)),
         Notify: ({ one }) => notices.show(one, heedingOf(from)),

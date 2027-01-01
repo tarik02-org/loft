@@ -216,8 +216,6 @@ it.live("signs in at a service in the system's browser, and finishes in the page
         "outside https://git.example/login",
       ]);
       expect(addresses(electron)).toEqual([HOME]);
-      // The page goes to other links by itself, and this one is of the server.
-      yield* electron.say(FOLLOWS, "true", app);
       yield* electron.tellApp(AppEvent.LinkOpened({ url: "loft://loft.example.com/sign-in/service?code=c&state=s" }));
       yield* shown(electron, ([at]) => at === `${HOME}/api/connections/callback?code=c&state=s`);
       // Nobody has begun one at a server that this shell does not know, so the code is not kept for it.
@@ -238,7 +236,7 @@ it.live("hands the way back to a page that goes on with it by itself, which stay
       const app = from(electron, `${HOME}/`);
       yield* electron.say(FOLLOWS, "true", app);
       const address = "https://git.example/login";
-      yield* electron.say(TELL, JSON.stringify({ _tag: "SignInAt", address, goesOn: true }), app);
+      yield* electron.say(TELL, JSON.stringify({ _tag: "SignInAt", address }), app);
       yield* electron.tellApp(AppEvent.LinkOpened({ url: "loft://loft.example.com/sign-in/service?code=c&state=s" }));
       const told = `${GO} "/api/connections/callback?code=c&state=s"`;
       yield* waitUntil("the page to be told", (is: boolean) => is)(Effect.sync(() => electron.noted.includes(told)));

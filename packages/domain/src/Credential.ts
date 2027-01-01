@@ -1,4 +1,3 @@
-import { compat } from "@loft/utils/Compat";
 import * as Schema from "effect/Schema";
 
 import { Site } from "./Site.ts";
@@ -14,19 +13,6 @@ export const StoreName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-
 );
 export type StoreName = typeof StoreName.Type;
 export const OWN_STORE = StoreName.make("loft");
-/**
- * What a list of the stores answers, which is only Loft's own. Nothing here asks for them, but a page of a version before does as it
- * opens, and breaks without them. A browser may open one that it has kept while the server gets a newer version.
- */
-export const STORES: ReadonlyArray<StoreName> = compat(
-  {
-    since: "2026-12-31",
-    kind: "rpc",
-    description: "SecretList.stores keeps cached pages working; current pages use Keychain.stores",
-    removeWhen: "All supported pages can open without SecretList.stores, including after an offline restart",
-  },
-  [OWN_STORE],
-);
 
 export const credentialRefOf = (name: string): CredentialRef => CredentialRef.make(`${OWN_STORE}/${name}`);
 /** What it is called where all are of Loft's own store. Of another one it is all of it, which no credential is called. */
