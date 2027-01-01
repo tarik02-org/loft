@@ -2,6 +2,7 @@ import { SquareIcon } from "lucide-react";
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { OutlineBar } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
 import { FoldChevron } from "@loft/ui/FoldChevron";
 import { ElapsedTime, Shimmer } from "@loft/ui/parts";
@@ -18,7 +19,7 @@ import { useViewHere } from "#/components/view/viewHere.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { RowIcon } from "@loft/ui/RowIcon";
 import { LogRow } from "@loft/ui/LogRow";
-import { useStop } from "@loft/client/queries/threads";
+import { useRetryNow, useStop } from "@loft/client/queries/threads";
 import { useThreadId, useWholeWork } from "@loft/client/thread/longParts";
 
 import type { RowOf, Work } from "@loft/client/timeline/row";
@@ -197,6 +198,7 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
       <div className="flex items-end gap-2">
         {line}
         {button}
+        {row.retry !== undefined && <Retrying key={row.retry.id} {...row.retry} />}
       </div>
     </Tip>
   );
@@ -220,13 +222,106 @@ function StopSummingUp() {
   );
 }
 
+const ARRIVES = "transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none";
+
+function Placeholder({ isJustAsked = false }: { readonly isJustAsked?: boolean }) {
+  return (
+    <span role="status" className={cn("flex min-h-7 min-w-0 items-center ps-1", ARRIVES, isJustAsked && "delay-300")}>
+      <span className="sr-only">Thinking</span>
+      <OutlineBar letters={20} className="breathes" />
+    </span>
+  );
+}
+
+type Retry = NonNullable<RowOf<"thinking">["retry"]>;
+
+function Retrying({ id, until, children }: Retry & { readonly children?: ReactNode }) {
+  const retry = useRetryNow(useThreadId());
+  const [seconds, setSeconds] = useState(0);
+
+  // A shared second tick can be almost a second behind a short deadline.
+  useLayoutEffect(() => {
+    let timer: number | undefined;
+    const tick = () => {
+      const left = until - Date.now();
+      const remaining = Math.ceil(left / 1000);
+      setSeconds(remaining);
+      if (remaining > 0) {
+        timer = window.setTimeout(tick, left - (remaining - 1) * 1000);
+      }
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [until]);
+
+  if (seconds <= 0) {
+    return children;
+  }
+
+  return (
+    <span
+      className={cn("flex min-h-7 items-center gap-1 ps-1 whitespace-nowrap text-sm text-muted-foreground", ARRIVES)}
+    >
+      <span className="tabular-nums">
+        <span role="status">Retrying</span>
+        <span role="timer">{` in ${seconds}s`}</span>
+      </span>
+      <span aria-hidden>·</span>
+      <Button
+        size="xs"
+        variant="ghost"
+        className="px-1 sm:text-sm"
+        disabled={retry.isPending}
+        onClick={() => {
+          if (until > Date.now()) {
+            retry.mutate(id, { failed: "Couldn't retry now" });
+          }
+        }}
+      >
+        Retry now
+      </Button>
+    </span>
+  );
+}
+
 export function Thinking({ row }: { readonly row: RowOf<"thinking"> }) {
   const { toggle } = useContext(TimelineContext).open;
-  // Only as it comes: what said so before the message goes on to say it.
-  const [isSoft] = useState(row.isJustAsked === true);
-  const label = <Activity label={row.label} icon={row.icon} shimmer="row" />;
-  const activity = isSoft ? <div className="thinking-comes">{label}</div> : label;
-  const { groupId, since, thought, isToStop = false } = row;
+  const { groupId, since, thought, retry, isToStop = false } = row;
+
+  if (retry !== undefined || row.icon === "brain") {
+    const status =
+      retry === undefined ? (
+        <Placeholder isJustAsked={row.isJustAsked === true} />
+      ) : (
+        <Retrying key={retry.id} {...retry}>
+          <Placeholder />
+        </Retrying>
+      );
+
+    if (groupId === undefined) {
+      return status;
+    }
+
+    return (
+      <>
+        {thought !== undefined && !row.expanded && <LastThought thought={thought} />}
+        <div className="flex min-h-7 items-center gap-2">
+          {status}
+          <button
+            type="button"
+            className={cn(LIVE_BUTTON, "w-fit items-center gap-1 text-xs text-muted-foreground")}
+            aria-expanded={row.expanded}
+            onClick={() => toggle(groupId)}
+          >
+            {Plural.count(row.holds.length, "step")}
+            <FoldChevron isOpen={row.expanded} className="size-3" />
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const activity = <Activity label={row.label} icon={row.icon} shimmer="row" />;
   const time = since !== undefined && (
     <span className="shrink-0 text-xs text-muted-foreground">
       <ElapsedTime since={since} format={Elapsed.bySecond} />

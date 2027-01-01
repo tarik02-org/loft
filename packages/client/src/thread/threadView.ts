@@ -105,6 +105,9 @@ const upTo = (turns: ReadonlyArray<LoadedTurn>, position: number): ReadonlyArray
         )
         .filter(({ items }) => items.length > 0);
 
+export const withoutRetry = (live: Thread.Live): Thread.Live =>
+  live.retry === undefined ? live : Struct.omit(live, ["retry"]);
+
 export function advance(view: ThreadView, event: Thread.ThreadEvent): ThreadView {
   switch (event._tag) {
     case "Turns": {
@@ -113,7 +116,7 @@ export function advance(view: ThreadView, event: Thread.ThreadEvent): ThreadView
       // sent as a connection broke off may come again, and ends nothing.
       const isNew = (tag: Thread.ItemContent["_tag"]) =>
         event.turns.some(({ items }) => items.some(({ position, content }) => position > last && content._tag === tag));
-      const live = isNew("Assistant") ? { ...view.live, partial: null } : view.live;
+      const live = isNew("Assistant") ? { ...withoutRetry(view.live), partial: null } : view.live;
       const gaps = view.gaps.flatMap((gap) =>
         gap.after >= event.after ? [] : [gap.upTo > event.after ? { ...gap, upTo: event.after } : gap],
       );
@@ -135,7 +138,8 @@ export function advance(view: ThreadView, event: Thread.ThreadEvent): ThreadView
     case "State": {
       const { isKept: _isKept, ...now } = view;
       const { state, waiting = EMPTY.waiting } = event;
-      return { ...now, state, waiting: Equal.equals(view.waiting, waiting) ? view.waiting : waiting };
+      const live = state === "running" ? view.live : withoutRetry(view.live);
+      return { ...now, state, live, waiting: Equal.equals(view.waiting, waiting) ? view.waiting : waiting };
     }
   }
 }

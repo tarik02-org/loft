@@ -534,7 +534,11 @@ const RowPlace = memo(function RowPlace({
     if (from === undefined ? arrives : isOther) {
       // What goes on now only says something else then, and is there all the time.
       easeHeight(place, from?.height ?? 0, {
-        fades: row.kind !== "user" && (!goesOnNow(row) || from === undefined),
+        fades:
+          row.kind !== "user" &&
+          (!goesOnNow(row) ||
+            from === undefined ||
+            (from.row.kind === "thinking" && from.row.icon === "brain" && row.kind === "work-live")),
         isByItself: true,
       });
     }

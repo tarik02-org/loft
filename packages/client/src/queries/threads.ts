@@ -158,6 +158,9 @@ export const useDecideFailover = (id: Thread.ThreadId, pendingId: string) =>
     reads: [threadRow(id)],
   });
 
+export const useRetryNow = (threadId: Thread.ThreadId) =>
+  useChange((id: string) => loft["threads.retryNow"]({ threadId, id }), { reads: [] });
+
 export const useStop = (threadId: Thread.ThreadId) =>
   useChange<void, void>(() => loft["threads.stop"]({ threadId }), { reads: [threadRow(threadId)] });
 
