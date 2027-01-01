@@ -73,7 +73,9 @@ You also find it in the menu of a step: **Always show Git commands**, for exampl
 
 Commands can print in color. To see plain text instead, turn off **Settings → Appearance → Colored command output**. The agent always reads plain text.
 
-**It holds for all threads.** **Settings → Thread view** has the same, with a picture of a thread. There you also choose how answers and questions look, and the picture shows it:
+In **Settings → Thread view**, choose a view for **Everywhere** or a zone. In **Project settings → Thread view**, choose one for just that project and the projects inside it. Changes beside a thread apply everywhere unless the view comes from a zone or a project. Then they stay in the project.
+
+In **Everywhere** you also choose how answers and questions look. The picture shows it:
 
 - **Answers** come **by word**, **by paragraph** or **whole**. By paragraph, points of a list and rows of a table come one at a time, and long code in parts.
 - **Questions** of an agent are there **one at a time** or **all at once**, unless the agent says how.

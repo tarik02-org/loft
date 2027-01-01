@@ -77,8 +77,9 @@ export const threadStoresContract = <E>(
         const startedBy = { threadId: starter, callId: CallId.make("call"), isAwaited: true };
         const setup = { profile: "Careful", compactAt: null, maxSteps: 3, handover: "one/way", options: {} };
         const id = yield* add({ title: "Winds", effort: "low", setup, startedBy });
-        const settings = { settings: { eventWakesPerMinute: 3 }, until: 1_000 };
+        const settings = { settings: { eventWakesPerMinute: 3, isQuiet: true }, until: 1_000 };
         yield* store.setSettings(id, settings);
+        yield* store.setQuiet(id, true);
         yield* store.setUnread(id, true);
         const shown = yield* store.get(id);
         expect(shown).toMatchObject({
@@ -99,6 +100,7 @@ export const threadStoresContract = <E>(
         const later = yield* store.get(id);
         expect(later?.title).toBe("Tides");
         expect(later?.settings).toBeUndefined();
+        expect(later?.isQuiet).toBe(true);
         expect((yield* store.some([id, NOBODY])).map((one) => one.id)).toEqual([id]);
         expect(yield* store.get(NOBODY)).toBeUndefined();
         expect(yield* store.get(ThreadId.make("no ID"))).toBeUndefined();

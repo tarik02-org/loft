@@ -28,6 +28,8 @@ const Remote = Schema.String.check(
   ),
 );
 
+export const NO_APPROVER = "nobody";
+
 /** A model that makes images, by its ID, which has a slash, or none at all. */
 export const NO_IMAGES = "nothing";
 export const ImageMaker = Schema.Union([Schema.Literal(NO_IMAGES), ModelId.check(Schema.isNonEmpty())]);
@@ -107,17 +109,10 @@ export const Settings = Schema.Struct({
   template: Schema.optionalKey(TemplateId),
   /** What the work is about. Agents are told of them, and nothing is cloned by itself. */
   repositories: Schema.optionalKey(Schema.Array(Remote)),
-  /** Only what is said for everywhere counts. */
-  files: Schema.optionalKey(FileSettings),
-  /** Of Loft itself, so only what is said for everywhere counts too. */
-  updates: Schema.optionalKey(UpdateSettings),
-  /**
-   * The plugin that decides before the person is asked, by its ID, or `nobody`. The first that there is without it. Only
-   * what is said for everywhere counts.
-   */
+  /** The plugin that decides before the person is asked, by its ID, or `nobody`. The first there is without it. */
   approver: Schema.optionalKey(Schema.String),
   /**
-   * What it may allow, and what it has to ask about, in the person's own words. Unlike `approver` each place has its own.
+   * What it may allow, and what it has to ask about, in the person's own words.
    * Agents must never get a way to change it: it gives leave.
    */
   approverInstructions: Schema.optionalKey(Schema.NonEmptyString),
@@ -126,7 +121,7 @@ export const Settings = Schema.Struct({
    * something else, or it waits for as long as it takes. Neither of them allows anything.
    */
   unanswered: Schema.optionalKey(Unanswered),
-  /** What of an agent's work threads show: `docs/internals/interface.md`. Only what is said for everywhere counts. */
+  /** What of an agent's work threads show: `docs/internals/interface.md`. */
   view: Schema.optionalKey(SaidView),
   /** How the blocks beside a thread are arranged: `docs/internals/interface.md`. */
   glance: Schema.optionalKey(Arrangement),
@@ -135,6 +130,22 @@ export const Settings = Schema.Struct({
 });
 export type Settings = typeof Settings.Type;
 
+/** A write must not silently drop fields. Old project and zone rows are read with `Settings` instead. */
+export const onlyGlobal = {
+  files: Schema.optionalKey(Schema.Never),
+  updates: Schema.optionalKey(Schema.Never),
+};
+export const PlaceSettings = Schema.Struct({ ...Settings.fields, ...onlyGlobal }).pipe(Schema.decodeTo(Settings));
+export type PlaceSettings = typeof PlaceSettings.Type;
+
+/** Everywhere also holds settings of Loft itself. These never enter the cascade. */
+export const GlobalSettings = Schema.Struct({
+  ...Settings.fields,
+  files: Schema.optionalKey(FileSettings),
+  updates: Schema.optionalKey(UpdateSettings),
+});
+export type GlobalSettings = typeof GlobalSettings.Type;
+
 /**
  * What one thread may say for itself. Another setting is a field here once all who ask for it know the thread, and so ask
  * `Projects.settingsOf`: to those that know only the project a thread says nothing.
@@ -142,6 +153,7 @@ export type Settings = typeof Settings.Type;
 export const ThreadSettings = Schema.Struct({
   eventWakesPerMinute: Settings.fields.eventWakesPerMinute,
   eventWakesPerHour: Settings.fields.eventWakesPerHour,
+  isQuiet: Settings.fields.isQuiet,
 });
 export type ThreadSettings = typeof ThreadSettings.Type;
 
@@ -165,14 +177,14 @@ export const sourceName = ({ kind, name }: Source): string => (kind === "global"
 
 export interface Layer {
   readonly source: Source;
-  readonly settings: Settings;
+  readonly settings: PlaceSettings;
 }
 
 /** A place that has settings. */
 interface Place {
   readonly id: string;
   readonly name: string;
-  readonly settings: Settings;
+  readonly settings: PlaceSettings;
 }
 
 /**
@@ -180,7 +192,7 @@ interface Place {
  * see `lineTo`.
  */
 export function layersOf(
-  global: Settings,
+  { files: _files, updates: _updates, ...global }: GlobalSettings,
   zone: Place | undefined,
   projects: ReadonlyArray<Place>,
 ): ReadonlyArray<Layer> {
@@ -270,8 +282,6 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     machines: byName(said("machines")),
     template: replacing(said("template")),
     repositories: adding(said("repositories")),
-    files: byName(said("files")),
-    updates: byName(said("updates")),
     approver: replacing(said("approver")),
     approverInstructions: adding(said("approverInstructions")),
     unanswered: replacing(said("unanswered")),

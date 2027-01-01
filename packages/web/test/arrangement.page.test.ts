@@ -81,14 +81,18 @@ const resize = (api: DockviewApi, { width, height }: typeof WIDE) => {
   dockOf(api).fit();
 };
 
-function openDock({ size = WIDE, layout }: { readonly size?: typeof WIDE; readonly layout?: Layout } = {}) {
+function openDock({
+  size = WIDE,
+  layout,
+  panels,
+}: { readonly panels?: () => Panels; readonly size?: typeof WIDE; readonly layout?: Layout } = {}) {
   const element = document.createElement("div");
   document.body.append(element);
   const api = createDockview(element, {
     disableAutoResizing: true,
     createComponent: () => ({ element: document.createElement("div"), init: () => undefined }),
   });
-  const dock = makeArrangement(api);
+  const dock = makeArrangement(api, panels);
   arrangements.set(api, dock);
   if (layout !== undefined) {
     dock.restore(layout);
@@ -317,6 +321,22 @@ describe("what an agent opens", () => {
       Effect.runPromise,
     );
     expect(moved).toEqual(["[thread-1]", "[context-1]"]);
+  });
+
+  it("uses each dock's own current settings for offered tabs and placement", () => {
+    let panels: Panels = { isQuiet: true };
+    const { api } = openDock({ panels: () => panels });
+    const other = openDock().api;
+    open(api, "thread-1");
+    open(other, "thread-2");
+    offer(api, tabOf("context-1"));
+    offer(other, tabOf("context-1"));
+    expect(strips(api)).toEqual(["[thread-1]"]);
+    expect(strips(other)).toEqual(["[thread-2] context-1"]);
+
+    panels = { kinds: { context: { area: "main", comesUp: "front" } } };
+    open(api, "context-1");
+    expect(strips(api)).toEqual(["thread-1 [context-1]"]);
   });
 
   it("comes up as the settings say, and never before what the person is in", () => {

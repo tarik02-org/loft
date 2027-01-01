@@ -5,7 +5,7 @@ import type * as Level from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
 import type * as Policy from "@loft/domain/Policy";
 import type * as Settings from "@loft/domain/Settings";
-import type { SettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
+import type { GlobalSettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
 import type { SayOfTools, ToolWords } from "@loft/domain/ToolWords";
 import type * as Zone from "@loft/domain/Zone";
 import * as Context from "effect/Context";
@@ -24,9 +24,9 @@ export class Catalog extends Context.Service<
     readonly updateZone: (id: Zone.ZoneId, change: ZoneChange) => Effect.Effect<Zone.Zone, NotFound | Rejected>;
     /** Refused while something is in it. */
     readonly removeZone: (id: Zone.ZoneId) => Effect.Effect<void, Rejected>;
-    readonly settings: Effect.Effect<Settings.Settings>;
+    readonly settings: Effect.Effect<Settings.GlobalSettings>;
     /** Only what the change speaks of. */
-    readonly changeSettings: (change: SettingsChange) => Effect.Effect<void>;
+    readonly changeSettings: (change: GlobalSettingsChange) => Effect.Effect<void>;
     /** Without levels. Every call of an agent reads them, and the levels too. */
     readonly policies: Effect.Effect<ReadonlyArray<Policy.Policy>>;
     readonly createPolicy: (

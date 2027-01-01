@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import { readBy } from "@loft/utils/answering";
 import { useProjects, useSettings, useTemplates, useZones } from "@loft/client/queries/lists";
 import { useConfigureProject, useEnterZone, useEquip, useUpdateProject } from "@loft/client/queries/projects";
-import { GLANCE } from "@loft/domain/Glance";
 import type * as Project from "@loft/domain/Project";
 import { repositoryOf } from "@loft/domain/Repository";
 import type * as Settings from "@loft/domain/Settings";
@@ -13,7 +12,6 @@ import { settingsParts } from "@loft/domain/SettingsPart";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import { isIn } from "@loft/domain/Zones";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
-import { Fold } from "@loft/ui/Fold";
 import { Things } from "@loft/ui/Things";
 import { Button } from "@loft/ui/button";
 import { FormDialog } from "@loft/ui/dialogs";
@@ -22,17 +20,13 @@ import { KeptInput } from "@loft/ui/KeptInput";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { Switch } from "@loft/ui/switch";
 
 import { EnvironmentPicker } from "#/components/equipment/EnvironmentPicker.tsx";
 import { ProjectFolders } from "#/components/folders/ProjectFolders.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
-import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
-import { useArrangement } from "@loft/client/glance/useArrangement";
 import { nameFrom } from "@loft/client/projects/branchFacts";
-import { ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
+import { ApproverSettings } from "#/components/permissions/ApproverSettings.tsx";
 import { RulesOfProject } from "#/components/permissions/RulesOfProject.tsx";
-import { useHasApprover } from "#/components/permissions/useApprovers.ts";
 import { ProjectCredentials } from "#/components/projects/ProjectCredentials.tsx";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
@@ -60,7 +54,6 @@ export const PARTS = settingsParts({
     description: "Its threads, and those of projects inside, can ask for these. No other project sees its own.",
     words: "secrets tokens passwords logins keys keychain",
   },
-  glance: { title: GLANCE, description: "Use a separate arrangement for this project and the projects inside." },
 });
 
 /** What a project says for its threads and for all inside, with where everything else is from. Each change is kept at once. */
@@ -83,16 +76,25 @@ export function ProjectSettings({
   const enter = useEnterZone(project.id);
   const equip = useEquip(project);
   const folders = useMainFolders(project);
-  const hasApprover = useHasApprover();
   const zone = zones.find(({ id }) => id === project.zoneId);
   const known = byId(projects);
   const parents = lineTo(known, project.parentId);
   // Shown as it was chosen, before the server has said that it is kept.
   const value = configure.isPending ? configure.variables.wanted : project.settings;
   const inherited = resolve(layersOf(settings, zone, parents));
-  const say = (change: Saying<Settings.Settings>) => {
-    configure.mutate({ shown: value, wanted: withSaid(value, change) }, { failed: SHOWN_HERE });
+  const editing = {
+    value,
+    kept: project.settings,
+    inherited,
+    onChange: (wanted: Settings.Settings) => {
+      configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
+    },
+    onSave: (wanted: Settings.Settings) => configure.mutateAsync({ shown: value, wanted }),
   };
+  const say = (change: Saying<Settings.Settings>) => {
+    editing.onChange(withSaid(value, change));
+  };
+
   const { template } = value;
   const usualTemplate = template ?? inherited.template?.value;
   const environmentIds = equip.isPending ? equip.variables.environmentIds : project.environmentIds;
@@ -225,16 +227,7 @@ export function ProjectSettings({
     <>
       {/* Below the level, which is the last of those. */}
       <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />
-      {hasApprover && (
-        <ApproverInstructions
-          value={value.approverInstructions}
-          kept={project.settings.approverInstructions}
-          inherited={inherited.approverInstructions}
-          onTell={(approverInstructions) =>
-            configure.mutateAsync({ shown: value, wanted: withSaid(value, { approverInstructions }) })
-          }
-        />
-      )}
+      <ApproverSettings {...editing} />
     </>
   );
   return (
@@ -246,55 +239,14 @@ export function ProjectSettings({
       {section === "general" && general}
       {children}
       {section === "environments" && environments}
-      {section === "agents" && project.isNamed && (
-        <SettingsSection title="Project" id={null}>
-          <OwnGlance project={project} />
-        </SettingsSection>
-      )}
       <SettingsFields
+        {...editing}
         section={section}
-        value={value}
-        kept={project.settings}
-        inherited={inherited}
         zoneId={zone?.id}
         projectIds={[...parents, project].map(({ id }) => id)}
-        onChange={(wanted) => {
-          configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
-        }}
-        onSave={(wanted) => configure.mutateAsync({ shown: value, wanted })}
       />
       {section === "permissions" && permissions}
     </>
-  );
-}
-
-/** Whether the blocks beside its threads are arranged for it alone, and how. */
-function OwnGlance({ project }: { readonly project: Project.Project }) {
-  const { arrangement, isOwn, from, change, giveUp } = useArrangement(project);
-  return (
-    <SettingsRow
-      {...PARTS.glance}
-      from={from}
-      control={
-        <Switch
-          aria-label={`${GLANCE} of its own`}
-          checked={isOwn}
-          onCheckedChange={(own) => {
-            if (own) {
-              change(arrangement, true);
-            } else {
-              giveUp();
-            }
-          }}
-        />
-      }
-    >
-      <Fold open={isOwn}>
-        <div className="max-w-80 pt-2">
-          <ArrangeList project={project} isPlaceShown={false} />
-        </div>
-      </Fold>
-    </SettingsRow>
   );
 }
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 const EACH = { isTogether: false, folds: false } as const;
 let settings: Settings = {};
-const app = await openApp(["tides"], (server) => {
+const app = await openApp(["tides", "pier"], (server) => {
   server.answer("settings.get", () => settings);
   server.answer("settings.change", (change) => {
     settings = changedBy(settings, change);
@@ -90,4 +90,33 @@ it("saves while active from the card", async () => {
   await app.press("While active");
   await app.button("Expand content of commands: while active");
   expect(settings.view).toEqual({ ...EACH, "content.commands": "active" });
+});
+
+it("uses a project's view for its steps without changing the global view", async () => {
+  app.say("pier", "idle", [
+    { _tag: "User", text: "How long is the pier?" },
+    says("Let me check.", [bash("measure", "cat pier.txt")]),
+    says("Thirty metres."),
+  ]);
+  const id = encodeURIComponent("project of pier");
+  window.history.pushState(null, "", `/threads/tides?projectSettings=${id}&projectPage=view`);
+  await app.press("Calm");
+  await app.until("the saved view", () => app.server.asked("projects.configure").length === 1);
+  await app.press("Close settings");
+  await app.open("pier");
+  await app.sees("Thirty metres.");
+  await app.until("the folded project view", () => app.count("cat pier.txt") === 0);
+
+  window.history.pushState(null, "", `/threads/pier?projectSettings=${id}&projectPage=view`);
+  await app.press("Full");
+  await app.until("the full view", () => app.server.asked("projects.configure").length === 2);
+  await app.press("Close settings");
+  await app.sees("cat pier.txt");
+  await choose("cat pier.txt", "View…");
+  await app.press("Reset");
+  await app.until(
+    "resetting the project view",
+    () => app.server.asked("projects.configure").at(-1)?.settings.view === null,
+  );
+  expect(settings.view).toEqual(EACH);
 });

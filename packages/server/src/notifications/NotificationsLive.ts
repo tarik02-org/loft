@@ -103,6 +103,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       return undefined;
     }
     return tellOf({
+      now: yield* Clock.currentTimeMillis,
       thread,
       parent: thread.parent === null ? undefined : yield* threads.get(thread.parent.threadId),
       settings: yield* Effect.orDie(projects.settingsOf(thread)),

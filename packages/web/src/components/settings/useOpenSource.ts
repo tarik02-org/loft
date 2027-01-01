@@ -10,7 +10,8 @@ export function useOpenSource(page: SettingsPageName = "general") {
   const openSettings = useOpenSettings();
   return ({ kind, id }: Source, row?: string) => {
     if (kind === "project" && id !== null) {
-      unheard(openProject(ProjectId.make(id), undefined, row));
+      const shared = page === "view" || page === "panels" || page === "appearance" || page === "plugins";
+      unheard(openProject(ProjectId.make(id), shared ? page : undefined, row));
     } else if (kind !== "thread") {
       openSettings(page, row, id ?? EVERYWHERE);
     }

@@ -31,7 +31,7 @@ function look(dock: Arranging, panel: IDockviewPanel) {
   dock.set({ marked: without(dock.state.marked, panel.id), waiting: without(dock.state.waiting, panel.id) });
   dock.tell();
   const arrangement = arrangementOf(dock);
-  const kind = kindOfPanel(panel);
+  const kind = kindOfPanel(dock, panel);
   const now = arrangement.groups.find(({ id }) => id === panel.group.id);
   if (!isWaiting || now === undefined || now.area === kind.area || dock.state.homes[kind.name] === now.id) {
     return;
@@ -61,7 +61,7 @@ export function follows(dock: Arranging, element: HTMLElement): () => void {
       dock.set({ cover: undefined });
       return;
     }
-    const kind = kindOfPanel(activePanel);
+    const kind = kindOfPanel(dock, activePanel);
     const wasSeen = dock.state.seen.has(activePanel.id);
     dock.set({
       cover: coverAfter(
@@ -90,7 +90,7 @@ export function follows(dock: Arranging, element: HTMLElement): () => void {
       if (from !== to) {
         showLast(dock, from);
       }
-      const kind = kindOfPanel(panel);
+      const kind = kindOfPanel(dock, panel);
       if (kind.name !== CONVERSATION && (from !== to || to.panels.length === 1)) {
         dock.set({ homes: { ...dock.state.homes, [kind.name]: to.id } });
         dock.set({ restored: withOrWithout(dock.state.restored, kind.name, kind.isMaximized) });

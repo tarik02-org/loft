@@ -42,6 +42,7 @@ const settingsWith = (settings: Settings) =>
   resolve([{ source: { kind: "global", id: null, name: "Everywhere" }, settings }]);
 /** A thread whose agent has just answered what a person wrote. */
 const done: Standing = {
+  now: 0,
   thread,
   parent: undefined,
   settings: settingsWith({}),

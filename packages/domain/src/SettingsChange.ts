@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { MachineSettings } from "./Retention.ts";
-import { Settings } from "./Settings.ts";
+import { Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
 import { UpdateSettings } from "./Update.ts";
 
 // What a person has changed of settings, and nothing of what they only saw: others may have changed that meanwhile.
@@ -50,6 +50,9 @@ const named = {
       atOnce: said(MachineSettings.fields.atOnce),
     } satisfies Record<keyof MachineSettings, unknown>),
   ),
+};
+
+const global = {
   files: Schema.optionalKey(
     Schema.Struct({
       keepDays: said(FileSettings.fields.keepDays),
@@ -68,7 +71,7 @@ const named = {
 };
 
 /** Each setting has its line here or above, or this does not compile. */
-export const SettingsChange = Schema.Struct({
+const changes = Schema.Struct({
   instructions: said(fields.instructions),
   model: said(fields.model),
   effort: said(fields.effort),
@@ -96,7 +99,15 @@ export const SettingsChange = Schema.Struct({
   panels: said(fields.panels),
   ...named,
 } satisfies Record<keyof Settings, unknown>);
+
+export const SettingsChange = Schema.Struct({ ...changes.fields, ...onlyGlobal }).pipe(Schema.decodeTo(changes));
 export type SettingsChange = typeof SettingsChange.Type;
+
+export const GlobalSettingsChange = Schema.Struct({
+  ...changes.fields,
+  ...global,
+} satisfies Record<keyof GlobalSettings, unknown>);
+export type GlobalSettingsChange = typeof GlobalSettingsChange.Type;
 
 export const ZoneChange = Schema.Struct({
   name: Schema.optionalKey(Schema.NonEmptyString),
@@ -106,7 +117,7 @@ export const ZoneChange = Schema.Struct({
 });
 export type ZoneChange = typeof ZoneChange.Type;
 
-const isNamed = (key: string): boolean => Object.hasOwn(named, key);
+const isNamed = (key: string): boolean => Object.hasOwn(named, key) || Object.hasOwn(global, key);
 
 type Values = Readonly<Record<string, unknown>>;
 const keysOf = (...all: ReadonlyArray<Values>) => new Set(all.flatMap(Object.keys));
@@ -147,7 +158,7 @@ const replaced = (before: Values, change: Values): Values =>
   Object.fromEntries(Object.entries({ ...before, ...change }).filter(([, value]) => value !== null));
 
 /** What a person has changed who was shown some settings and wants others. */
-export function changeOf(shown: Settings, wanted: Settings): SettingsChange {
+export function changeOf(shown: GlobalSettings, wanted: GlobalSettings): GlobalSettingsChange {
   const change = Object.entries(differing(shown, wanted)).flatMap(([key, value]) => {
     if (!isNamed(key)) {
       return [[key, value]];
@@ -156,11 +167,11 @@ export function changeOf(shown: Settings, wanted: Settings): SettingsChange {
     return Object.keys(names).length === 0 ? [] : [[key, names]];
   });
   // SAFETY: each key of settings has its value, or what is changed of that, as the schema above says.
-  return Object.fromEntries(change) as SettingsChange;
+  return Object.fromEntries(change) as GlobalSettingsChange;
 }
 
 /** The settings after a change. A place that says nothing about a setting has no key for it. */
-export function changedBy(settings: Settings, change: SettingsChange): Settings {
+export function changedBy(settings: GlobalSettings, change: GlobalSettingsChange): GlobalSettings {
   const before: Values = settings;
   const next = Object.entries(change).map(([key, value]) => {
     if (!isNamed(key) || value === null) {

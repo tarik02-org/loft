@@ -22,13 +22,15 @@ Places are asked from wide to narrow: everywhere, the zone, each parent, the pro
 | Equipment                         | see [Equipment](equipment.md)                              |
 | Limits and restrictions of models | those of all places count                                  |
 | Everything else                   | the narrowest one that says something wins, value by value |
-| The view of threads               | the same, and a look such as Calm says all values at once  |
+| The view, panels and Glance       | each is inherited as a whole                               |
 | Memories                          | those of all parents are seen                              |
 | Credentials                       | those of all parents and of the zone can be asked for      |
 
 **Not passed down:** threads, files, tabs, terminals, sandboxes, folders, and what was added by hand. A thread that an agent starts elsewhere is different: it has what the agent's thread has ([one work](access.md#one-work)), but for environments. Two projects in one working tree would get in each other's way, and two in one sandbox would share its memory.
 
 Every value comes with the place it is from, so the app can say it and lead there.
+
+`GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones and projects. Old rows are read with `Settings`, which drops them.
 
 **A new setting** is a field of `Settings` and its rule in `resolve`. The compiler then asks for the rest, except for the field in `SettingsFields.tsx` and the place that uses it.
 
