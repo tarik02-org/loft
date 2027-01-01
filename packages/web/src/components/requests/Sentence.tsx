@@ -1,23 +1,45 @@
 import { calledServer } from "@loft/client/connection/serverTitles";
 import { HOW_LONG } from "@loft/client/requests/longer";
 import { BUILT_IN } from "@loft/domain/Level";
-import { Select } from "@loft/ui/select";
+import type { LevelId } from "@loft/domain/LevelId";
+import { LevelIcon } from "@loft/ui/LevelIcon";
 import { Input } from "@loft/ui/input";
 import { Note } from "@loft/ui/notes";
 import type { LongerState } from "@loft/client/answering/useLonger";
 import { thingsInSentence } from "@loft/domain/accessWords";
 import { showHidden } from "@loft/domain/hiddenText";
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@loft/ui/menu";
+import {
+  Menu,
+  MenuPopup,
+  MenuGroup,
+  MenuSeparator,
+  MenuFilter,
+  MenuFilterInput,
+  MenuSearchInput,
+  MenuList,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@loft/ui/menu";
 import { Sheet, SHEET_ROW } from "@loft/ui/Sheet";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useContext, useState } from "react";
+import { Fragment, useContext, useState } from "react";
 
 import { ThumbContext } from "#/components/requests/ThumbContext.ts";
+
+const keyOf = (id: LevelId) => `level:${id}`;
+const isBuiltIn = (id: LevelId) => BUILT_IN.some((one) => one.id === id);
+
+const NONE = [] as const;
+
+type Choice<Id> = readonly [id: Id, words: string, level?: LevelId];
 
 interface PressedProps<Id extends string> {
   readonly label: string;
   readonly value: Id;
-  readonly options: ReadonlyArray<readonly [id: Id, words: string]>;
+  readonly options: ReadonlyArray<Choice<Id>>;
+  readonly groups?: ReadonlyArray<{ readonly heading: string; readonly options: ReadonlyArray<Choice<Id>> }>;
+  readonly selected?: string | undefined;
   readonly onChange: (value: Id) => void;
 }
 
@@ -26,20 +48,37 @@ const UNDERLINED = "underline decoration-muted-foreground/60 decoration-dotted u
 const PRESSED =
   "cursor-pointer rounded-sm py-1 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent max-md:py-3 pointer-coarse:py-3";
 
+const row = ([, text, level]: Choice<string>) => (
+  <span className="flex min-w-0 flex-1 items-center gap-2 wrap-anywhere">
+    {level !== undefined && <LevelIcon level={level} />}
+    {showHidden(text)}
+  </span>
+);
+
 /** Words of a sentence that can be pressed for others. They stay text, and wrap as text does. */
-function Pressed<Id extends string>({ label, value, options, onChange }: PressedProps<Id>) {
+function Pressed<Id extends string>({ label, value, options, groups = NONE, selected, onChange }: PressedProps<Id>) {
   const isByThumb = useContext(ThumbContext);
   const [isOpen, setIsOpen] = useState(false);
-  const all = options.map(([id, words]) => [id, showHidden(words)] as const);
-  const said = (all.find(([id]) => id === value)?.[1] ?? "").split(" ");
+  const [query, setQuery] = useState("");
+  const sections = [{ heading: undefined, options }, ...groups];
+  const all = sections.flatMap((section) => section.options);
+  const searchable = groups.length > 0 && all.length > 10;
+  const search = query.trim().toLowerCase();
+  const shown = sections
+    .map(({ heading, options: rows }) => ({
+      heading,
+      rows: rows.filter(([, text]) => !searchable || text.toLowerCase().includes(search)),
+    }))
+    .filter(({ rows }) => rows.length > 0);
+  const said = showHidden(selected ?? all.find(([id]) => id === value)?.[1] ?? "").split(" ");
+  const empty = shown.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No matches</p>;
   const words = (
     <>
       <span className={UNDERLINED}>
         {said.slice(0, -1).join(" ")}
         {said.length > 1 && " "}
       </span>
-      {/* The arrow does not begin a line of its own. */}
-      <span className="whitespace-nowrap">
+      <span className="inline-block max-w-full align-bottom wrap-anywhere">
         <span className={UNDERLINED}>{said.at(-1)}</span>
         <ChevronDownIcon aria-hidden className="ms-0.5 inline size-3 align-[-0.1em] text-muted-foreground" />
       </span>
@@ -50,6 +89,7 @@ function Pressed<Id extends string>({ label, value, options, onChange }: Pressed
   }
   if (isByThumb) {
     const open = () => {
+      setQuery("");
       setIsOpen(true);
     };
     return (
@@ -72,27 +112,77 @@ function Pressed<Id extends string>({ label, value, options, onChange }: Pressed
         </span>
         <Sheet open={isOpen} onOpenChange={setIsOpen} label={label}>
           <div className="px-2">
-            {all.map(([id, text]) => (
-              <button
-                key={id}
-                type="button"
-                className={SHEET_ROW}
-                onClick={() => {
-                  onChange(id);
-                  setIsOpen(false);
+            {searchable && (
+              <MenuSearchInput
+                aria-label="Search places and levels"
+                placeholder="Search places and levels"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.currentTarget.value);
                 }}
-              >
-                <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
-                {id === value && <CheckIcon />}
-              </button>
+              />
+            )}
+            {empty}
+            {shown.map(({ heading, rows }, index) => (
+              <Fragment key={heading ?? label}>
+                {index > 0 && <div className="mx-3 my-1 border-t" />}
+                {heading !== undefined && (
+                  <p className="px-3 pt-2 text-sm font-medium text-muted-foreground">{heading}</p>
+                )}
+                {rows.map((option) => (
+                  <button
+                    key={option[0]}
+                    type="button"
+                    className={SHEET_ROW}
+                    onClick={() => {
+                      onChange(option[0]);
+                      setIsOpen(false);
+                    }}
+                  >
+                    {row(option)}
+                    {option[0] === value && <CheckIcon />}
+                  </button>
+                ))}
+              </Fragment>
             ))}
           </div>
         </Sheet>
       </>
     );
   }
-  return (
-    <Menu>
+  const items = (
+    <MenuRadioGroup
+      value={value}
+      onValueChange={(next: Id) => {
+        onChange(next);
+      }}
+    >
+      {empty}
+      {shown.map(({ heading, rows }, index) => {
+        const entries = rows.map((option) => (
+          <MenuRadioItem key={option[0]} value={option[0]} closeOnClick>
+            {row(option)}
+          </MenuRadioItem>
+        ));
+        return heading === undefined ? (
+          entries
+        ) : (
+          <Fragment key={heading}>
+            {index > 0 && <MenuSeparator />}
+            <MenuGroup heading={heading}>{entries}</MenuGroup>
+          </Fragment>
+        );
+      })}
+    </MenuRadioGroup>
+  );
+  const menu = (
+    <Menu
+      onOpenChange={(open) => {
+        if (open) {
+          setQuery("");
+        }
+      }}
+    >
       <MenuTrigger
         nativeButton={false}
         aria-label={`${label}: ${said.join(" ")}`}
@@ -101,51 +191,33 @@ function Pressed<Id extends string>({ label, value, options, onChange }: Pressed
       >
         {words}
       </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuRadioGroup
-          value={value}
-          onValueChange={(next: Id) => {
-            onChange(next);
-          }}
-        >
-          {all.map(([id, text]) => (
-            <MenuRadioItem key={id} value={id} closeOnClick>
-              {text}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+      <MenuPopup align="start" className={groups.length > 0 ? "w-60" : undefined}>
+        {searchable ? (
+          <>
+            <MenuFilterInput aria-label="Search places and levels" placeholder="Search places and levels" />
+            <MenuList>{items}</MenuList>
+          </>
+        ) : (
+          items
+        )}
       </MenuPopup>
     </Menu>
   );
+  return searchable ? (
+    <MenuFilter filter={null} autoHighlight="always" value={query} onValueChange={setQuery}>
+      {menu}
+    </MenuFilter>
+  ) : (
+    menu
+  );
 }
-
-const ADD_LEVEL = ["level", "Add to permission level…"] as const;
 
 type SentenceProps = LongerState["sentence"];
 
-function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
+function RuleDetails({ verb, value, onChange, issue }: SentenceProps) {
   const { level } = value;
-  const options = levels.map(
-    ({ id, name }) => [id, BUILT_IN.some((one) => one.id === id) ? `Copy ${name}` : showHidden(name)] as const,
-  );
-
   return (
     <div className="mt-2 grid gap-2">
-      <Select
-        aria-label="Permission level"
-        value={level?.source.id ?? null}
-        says={level === undefined ? "Choose a level" : undefined}
-        options={options}
-        onChange={(id) => {
-          const source = levels.find((one) => one.id === id);
-          if (source !== undefined) {
-            onChange({
-              ...value,
-              level: BUILT_IN.some((one) => one.id === id) ? { source, copy: "" } : { source },
-            });
-          }
-        }}
-      />
       {level?.copy !== undefined && (
         <Input
           aria-label="Name of copy"
@@ -167,12 +239,11 @@ function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
       ) : (
         level !== undefined && (
           <Note tone="warning">
-            This permanent rule applies to every thread that uses{" "}
-            {level.copy === undefined ? showHidden(level.source.name) : "the new level"}.
-            {level.copy !== undefined && " This thread won’t switch to the copy."}
+            Permanent for every thread using this level.
+            {level.copy !== undefined && " No thread switches to the copy."}
             {level.source.id === "colleague" &&
               " The copy asks before creating sandboxes unless this rule decides that."}
-            {verb === "Allow" && " Other rules may still take precedence."}
+            {verb === "Allow" && " Stricter rules still apply."}
           </Note>
         )
       )}
@@ -183,10 +254,35 @@ function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
 /** What is said for longer, where and for how long, in one sentence. */
 export function Sentence(props: SentenceProps) {
   const { verb, steps, places, value, onChange, levels } = props;
-  const add = levels.length === 0 ? [] : [ADD_LEVEL];
-  const { step, place, howLong } = value;
+  const { step, place, howLong, level } = value;
   const isOnlyTurn = places.length === 0;
   const isLevel = !isOnlyTurn && place === "level";
+
+  const groups =
+    levels.length === 0
+      ? []
+      : [
+          {
+            heading: "Permission levels",
+            options: levels.filter(({ id }) => !isBuiltIn(id)).map(({ id, name }) => [keyOf(id), name, id] as const),
+          },
+          {
+            heading: "Built-in levels",
+            options: levels
+              .filter(({ id }) => isBuiltIn(id))
+              .map(({ id, name }) => [keyOf(id), `Copy ${name}…`, id] as const),
+          },
+        ];
+
+  const choose = (next: string) => {
+    const source = levels.find(({ id }) => keyOf(id) === next);
+    if (source === undefined) {
+      onChange({ step, howLong: howLong === "turn" ? "today" : howLong, place: next });
+      return;
+    }
+    onChange({ step, howLong, place: "level", level: isBuiltIn(source.id) ? { source, copy: "" } : { source } });
+  };
+
   return (
     <>
       <p className="text-sm leading-7 wrap-anywhere max-md:text-base max-md:leading-9">
@@ -200,15 +296,21 @@ export function Sentence(props: SentenceProps) {
           }}
         />{" "}
         {/* A turn is somewhere already. */}
-        {!isOnlyTurn && howLong !== "turn" && (
+        {!isOnlyTurn && (isLevel || howLong !== "turn") && (
           <>
             <Pressed
               label="Where"
-              value={place}
-              options={[...places.map(({ id, words }) => [id, words] as const), ...add]}
-              onChange={(next) => {
-                onChange({ step, howLong, place: next });
-              }}
+              value={level === undefined ? place : keyOf(level.source.id)}
+              selected={
+                level === undefined
+                  ? undefined
+                  : level.copy === undefined
+                    ? `on ${level.source.name}`
+                    : `on a copy of ${level.source.name}`
+              }
+              options={places.map(({ id, words }) => [id, words] as const)}
+              groups={groups}
+              onChange={choose}
             />{" "}
           </>
         )}
@@ -216,20 +318,20 @@ export function Sentence(props: SentenceProps) {
           <Pressed
             label="How long"
             value={howLong}
-            options={
-              isOnlyTurn
-                ? HOW_LONG.filter(([id]) => id === "turn")
-                : howLong === "turn"
-                  ? [...HOW_LONG, ...add]
-                  : HOW_LONG
-            }
+            options={isOnlyTurn ? HOW_LONG.filter(([id]) => id === "turn") : HOW_LONG}
+            groups={!isOnlyTurn && howLong === "turn" ? groups : []}
             onChange={(next) => {
-              onChange(next === "level" ? { step, place: next, howLong: "good" } : { ...value, howLong: next });
+              const duration = HOW_LONG.find(([id]) => id === next);
+              if (duration !== undefined) {
+                onChange({ ...value, howLong: duration[0] });
+              } else {
+                choose(next);
+              }
             }}
           />
         )}
       </p>
-      {isLevel && <ChooseLevel {...props} />}
+      {isLevel && <RuleDetails {...props} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { agent, allHere, calls, openApp, saidNext, user } from "./app.ts";
 
+import { MadeLevelId } from "@loft/domain/LevelId";
 import { RequestId } from "@loft/domain/Request";
 import type { Action } from "@loft/domain/Access";
 import { CallId } from "@loft/domain/CallId";
@@ -14,35 +15,48 @@ import { Refused } from "./standInServer.ts";
 
 // What a person does in a conversation, in the whole app.
 
+const development = {
+  id: MadeLevelId.make("12345678-4321-4987-8234-123456789012"),
+  name: "Development",
+  lines: [],
+  replacedBy: null,
+};
+
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp([
-    "sent",
-    "broken off",
-    "without a connection",
-    "refused",
-    "allowed",
-    "allowed by keys",
-    "allowed for longer",
-    "never at all",
-    "new level",
-    "always asked",
-    "declined",
-    "allowed by itself",
-    "allowed for another",
-    "allowed by what is set",
-    "asked elsewhere",
-    "not that",
-    "taken back",
-    "left open",
-    "asked",
-    "left to it",
-    "secret",
-    "waited for",
-    "cut off",
-    "on a host",
-    "on another host",
-  ]);
+  app = await openApp(
+    [
+      "sent",
+      "broken off",
+      "without a connection",
+      "refused",
+      "allowed",
+      "allowed by keys",
+      "allowed for longer",
+      "never at all",
+      "new level",
+      "existing level",
+      "always asked",
+      "declined",
+      "allowed by itself",
+      "allowed for another",
+      "allowed by what is set",
+      "asked elsewhere",
+      "not that",
+      "taken back",
+      "left open",
+      "asked",
+      "left to it",
+      "secret",
+      "waited for",
+      "cut off",
+      "on a host",
+      "on another host",
+    ],
+    (server) => {
+      server.answer("levels.list", () => [development]);
+    },
+  );
 });
 beforeEach(() => {
   app.server.answer("threads.send", app.take);
@@ -162,24 +176,30 @@ it("allows by a number and Enter, but not while the message field has the focus"
   expect(answersTo("allowed by keys").map(({ answer }) => answer)).toEqual([{ _tag: "Approved" }]);
 });
 
-const selectLevel = async (label: string) => {
-  const copy = () => allHere("[role=option]").find((item) => item.textContent === label);
-  await app.until(label, () => copy() !== undefined);
-  flushSync(() => {
-    copy()?.click();
+it("allows on a level straight from the list of places", async () => {
+  await asks("existing level", { _tag: "Approval", action, asked: askedBy });
+  await app.press("For longer…");
+  await say("Where: in existing level", "Development");
+  await app.button("Where: on Development");
+  expect(allHere('[aria-label^="How long:"], [aria-label="Name of copy"]')).toHaveLength(0);
+  expect(answersTo("existing level")).toHaveLength(0);
+  await app.press("Allow");
+  await app.sees("by you");
+  expect(answersTo("existing level")[0]?.level).toEqual({
+    source: development,
+    things: [{ _tag: "Tool", tool: "harbor/publish" }],
   });
-};
+});
 
 it("declines and puts Never on a copy of Standard, not in the answer", async () => {
   await asks("new level", { _tag: "Approval", action, asked: askedBy });
   await app.press("Decline…");
   await app.fill("What to do instead", "Only tell me");
   await app.press("For longer…");
-  await say("Where: in new level", "Add to permission level…");
+  await say("Where: in new level", "Copy Standard…");
   expect(allHere('[aria-label^="How long:"]')).toHaveLength(0);
 
-  await app.press("Permission level");
-  await selectLevel("Copy Standard");
+  await app.button("Where: on a copy of Standard");
   expect((await app.button("Decline")).matches(":disabled")).toBe(true);
   const field = await app.fill("Name of copy", "Careful");
   expect(app.key("Enter", { on: field })).toBe(true);

@@ -36,7 +36,7 @@ Even with Full access, it asks before it sends something in your name, unless yo
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
 - **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
-Under **For longer…**, choose **Add to permission level…** instead of a place to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, name a copy. Nothing switches to it, and your defaults stay the same.
+Under **For longer…**, choose a name under **Permission levels** in the list of places to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, choose **Copy** and name the copy. Nothing switches to it, and your defaults stay the same.
 
 For answers saved to a place, the thread shows what was allowed, by whom and for how long. Revoke them there or under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
 
