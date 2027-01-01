@@ -85,9 +85,9 @@ export const useProjects = () => useSuspenseQuery(queries.projects).data;
 export const useGroups = () => groupsAmong(useProjects(), useThreads(), useOlder());
 /** Those that a person may want something in: they have named also what has a single thread so far. */
 export const useProjectsToPick = () => {
-  const groups = useGroups();
+  const groups = new Set(useGroups());
   return useProjects()
-    .filter((one) => one.isNamed || groups.includes(one))
+    .filter((one) => one.isNamed || groups.has(one))
     .toSorted((one, other) => one.name.localeCompare(other.name));
 };
 export const useOlder = () => useSuspenseQuery(queries.older).data;

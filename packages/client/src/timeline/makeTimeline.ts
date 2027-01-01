@@ -84,10 +84,13 @@ interface Drawn {
  * in which nothing has changed is the same object.
  */
 export function makeTimeline() {
+  // A quiet turn may ask for the first time on a later draw.
+  let open: TimelineInput["expanded"];
   let drawn = new Map<string, Drawn>();
   /** Of quiet turns, which are made anew each time. */
   let news = new Map<string, Row>();
   return (input: TimelineInput): ReadonlyArray<Row> => {
+    open = input.expanded;
     const around = surroundings(input);
     const callOf = callIn(input.turns);
     const next = new Map<string, Drawn>();
@@ -131,7 +134,7 @@ export function makeTimeline() {
       const asked = new Map<string, boolean>();
       const expanded = {
         has: (name: string) => {
-          const isOpen = input.expanded.has(name);
+          const isOpen = open.has(name);
           asked.set(name, isOpen);
           return isOpen;
         },

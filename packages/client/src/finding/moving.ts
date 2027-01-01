@@ -1,12 +1,12 @@
 import type * as Project from "@loft/domain/Project";
 import type { KeptFor, MovePreview } from "@loft/domain/ProjectMove";
-import { insideOf } from "@loft/domain/projectTree";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useState } from "react";
 
 import { keptInWords, listed } from "#/projects/keptInWords.ts";
 import { useProjects, useProjectsToPick } from "#/queries/lists.ts";
 import { useMovePreviews, useMoveProjects } from "#/queries/projects.ts";
+import type { MoveTo } from "#/queries/projects.ts";
 
 /**
  * Choosing what projects are to be inside of, of which none is inside of another, with what that would change.
@@ -18,16 +18,23 @@ export function useMoving(moved: ReadonlyArray<Project.Project>, wanted?: Projec
   const [first] = moved;
   /** Where all of them are already; nothing if they are in several places. */
   const parentId = moved.every((one) => one.parentId === first?.parentId) ? first?.parentId : undefined;
-  const [to, setTo] = useState<{ readonly parentId: Project.ProjectId | null; readonly name?: string } | undefined>(
-    wanted === undefined ? undefined : { parentId: wanted },
-  );
+  const [to, setTo] = useState<MoveTo | undefined>(wanted === undefined ? undefined : { parentId: wanted });
+
   // A new one says nothing itself, so what changes is as it is right in what that is inside of.
   const target = to?.parentId;
   const move = useMoveProjects(ids);
-  const previews = useMovePreviews(ids, target ?? null, target !== undefined);
-  const known = useProjectsToPick();
-  const inside = new Set([...ids, ...ids.flatMap((id) => insideOf(projects, id).map((one) => one.id))]);
+  const previews = useMovePreviews(target === undefined ? [] : ids, target ?? null);
   const refused = previews.find(({ data }) => (data?.problem ?? null) !== null)?.data?.problem ?? null;
+
+  const known = useProjectsToPick();
+  const children = Map.groupBy(projects, (one) => one.parentId);
+  const inside = new Set(ids);
+  for (const id of inside) {
+    for (const child of children.get(id) ?? []) {
+      inside.add(child.id);
+    }
+  }
+
   return {
     title: `Move ${moved.length === 1 ? `“${first?.name}”` : `${moved.length} rows`} into a project`,
     isAtTheTop: parentId === null,
@@ -51,7 +58,7 @@ export function useMoving(moved: ReadonlyArray<Project.Project>, wanted?: Projec
       previews.find(({ error }) => error !== null)?.error ??
       move.error ??
       (refused === null ? null : { message: refused }),
-    isKnown: previews.every(({ data }) => data?.problem === null),
+    isKnown: target !== undefined && previews.every(({ data }) => data?.problem === null),
     isMoving: move.isPending,
     move: (onMoved: () => void) => {
       if (to !== undefined) {
@@ -67,11 +74,6 @@ export const staysBehind = (kept: ReadonlyArray<KeptFor>): string => {
   return parts.length === 0 ? "" : ` Left behind: ${listed(parts)}.`;
 };
 
-export const changesNothing = ({ comes, goes, kept, credentials, zone }: MovePreview): boolean =>
-  comes.length +
-    goes.length +
-    credentials.comes.length +
-    credentials.goes.length +
-    kept.comes.length +
-    kept.goes.length ===
-    0 && zone.from === zone.to;
+export const changesNothing = (preview: MovePreview): boolean =>
+  preview.zone.from === preview.zone.to &&
+  [preview, preview.credentials, preview.kept].every(({ comes, goes }) => comes.length === 0 && goes.length === 0);

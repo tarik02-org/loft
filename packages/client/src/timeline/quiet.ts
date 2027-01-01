@@ -10,11 +10,11 @@ import * as RowId from "#/timeline/rowId.ts";
 export interface QuietTurn {
   readonly kind: "quiet";
   /** What the agent did, all of it in sight, and none where it only looked. */
-  readonly rows: ReadonlyArray<Row>;
+  readonly rows: () => ReadonlyArray<Row>;
   /** The IDs of what is in them. */
   readonly holds: ReadonlyArray<string>;
   /** As any other turn, for one that nothing in sight has woken; none where only a silence did, and nothing came of it. */
-  readonly usual: ReadonlyArray<Row>;
+  readonly usual: () => ReadonlyArray<Row>;
 }
 
 const isNews = (row: Row | QuietTurn): row is News =>
@@ -29,13 +29,13 @@ interface OfOne {
 
 function rowsOfOne({ all, steps }: OfOne, expanded: Expanded, hasEvents: boolean): ReadonlyArray<Row> {
   const [first, ...later] = all;
-  const did = steps.flatMap((step) => (step.did === undefined || step.did.rows.length === 0 ? [] : [step.did]));
+  const held = steps.flatMap(({ did }) => did?.holds ?? []);
   const isAlone = later.length === 0;
   const isOpen = all.some(({ id }) => expanded.has(id));
   if (!hasEvents && !isOpen) {
     return [];
   }
-  if (isAlone && did.length === 0) {
+  if (isAlone && held.length === 0) {
     return [first];
   }
   const news: Row = {
@@ -43,17 +43,21 @@ function rowsOfOne({ all, steps }: OfOne, expanded: Expanded, hasEvents: boolean
     id: RowId.news(first.id),
     all,
     expanded: isOpen,
-    holds: [...all.map(({ id }) => id), ...did.flatMap(({ holds }) => holds)],
+    holds: [...all.map(({ id }) => id), ...held],
     opens: first.id,
   };
   // Those that no plugin tells of say all of it themselves.
+  let previous: News | undefined;
   const told = (row: News): ReadonlyArray<Row> => {
-    const before = all[all.indexOf(row) - 1];
+    const before = previous;
+    previous = row;
     return row.kind === "plugin"
       ? [{ kind: "told", id: row.id, of: row, before: before?.kind === "plugin" ? before : undefined, isAlone }]
       : [];
   };
-  return isOpen ? [news, ...steps.flatMap((step) => [...step.came.flatMap(told), ...(step.did?.rows ?? [])])] : [news];
+  return isOpen
+    ? [news, ...steps.flatMap((step) => [...step.came.flatMap(told), ...(step.did?.rows() ?? [])])]
+    : [news];
 }
 
 /**
@@ -104,7 +108,7 @@ export function withQuiet(
     }
     came = [];
     if (last === undefined) {
-      all.push(...row.usual);
+      all.push(...row.usual());
       continue;
     }
     // What woke it last has what it did, and nothing new may have: then it goes on with that.

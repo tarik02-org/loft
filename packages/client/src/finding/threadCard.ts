@@ -21,9 +21,10 @@ import type { KnownEnvironment } from "#/equipment/environments.ts";
 import { withWords, wordsOf } from "#/equipment/ofThread.ts";
 import { usePluginActions } from "#/plugins/plugins.ts";
 import { awaitsWords, MARK_WORDS } from "#/projects/markWords.ts";
-import { byPress, markOfThread, pathOf, standingOf } from "#/projects/threadList.ts";
+import { byPress, withHelpers, pathOf } from "#/projects/threadList.ts";
 import type { Mark } from "#/projects/threadList.ts";
 import { useTitleOf } from "#/queries/broughtThreads.ts";
+import { useStanding } from "#/queries/together.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 import {
   useComputers,
@@ -31,9 +32,7 @@ import {
   useGroups,
   useMachines,
   useProjects,
-  useRequests,
   useThreads,
-  useWaits,
   useZones,
 } from "#/queries/lists.ts";
 import { asked as titleOf } from "#/requests/requests.ts";
@@ -269,7 +268,8 @@ interface FactsOfThread {
   /** What it works for, if it is a subagent. */
   readonly parent: string | undefined;
   readonly environments: ReadonlyArray<KnownEnvironment>;
-  readonly subagents: ReadonlyArray<Pick<Thread.Thread, "state">>;
+  readonly below: number;
+  readonly running: number;
   readonly card: ThreadCard | undefined;
 }
 
@@ -279,10 +279,10 @@ export function ownFacts({
   starter,
   parent,
   environments,
-  subagents,
+  below,
+  running,
   card,
 }: FactsOfThread): ReadonlyArray<FactGroup> {
-  const busy = subagents.filter(({ state }) => state === "running").length;
   return [
     {
       order: 100,
@@ -304,9 +304,7 @@ export function ownFacts({
       order: 500,
       ids: [],
       facts:
-        busy === 0
-          ? []
-          : [{ id: "subagents", sign: "subagents", text: `${busy} of ${subagents.length} subagents at work` }],
+        running === 0 ? [] : [{ id: "subagents", sign: "subagents", text: `${running} of ${below} subagents at work` }],
     },
     { order: 600, ids: ["context"], facts: card && contextFact(card.usage) },
     { order: 700, ids: ["cost"], facts: card && costFact(card.usage) },
@@ -338,12 +336,6 @@ export function countingIn(state: State | "project", groups: ReadonlyArray<FactG
     : [...wanted.slice(0, MOST_COUNTING - 1), ...context];
 }
 
-/** All who work for a thread, and for them. */
-const below = (subagents: ReadonlyArray<Thread.Thread>, id: Thread.ThreadId): ReadonlyArray<Thread.Thread> =>
-  subagents
-    .filter(({ parent }) => parent?.threadId === id)
-    .flatMap((thread) => [thread].concat(below(subagents, thread.id)));
-
 /** The environments of a thread, or of a project, as far as they are known. */
 function useEnvironmentsIn(project: Project | undefined, thread: Thread.Thread | undefined) {
   const environments = useEnvironments();
@@ -367,39 +359,28 @@ export function useCardOfThread(
   thread: Thread.Thread,
   { now, isOpen }: { readonly now: number; readonly isOpen: boolean },
 ) {
-  const threads = useThreads();
   const projects = useProjects();
-  const requests = useRequests();
-  const waits = useWaits();
   const actions = usePluginActions();
   const groups = useGroups();
   const card = useThreadCard(thread.id, thread.state === "running");
   const project = projects.find(({ id }) => id === thread.projectId);
   const environments = useEnvironmentsIn(project, thread);
-  const standing = standingOf(threads, requests, waits);
-  const own = markOfThread(standing, thread, isOpen);
-  const subagents = below(standing.subagents, thread.id);
-  const worksBelow = subagents.some(({ state }) => state === "running");
-  // A subagent that needs the person holds up the thread that it works for.
-  const asking = [thread, ...subagents].find(({ id }) => standing.waiting.includes(id));
-  const mark = asking === undefined ? own : "needsYou";
-  const about = asking ?? thread;
+  const standing = useStanding();
+  const status = withHelpers(standing, thread, isOpen);
+  const family = standing.facts[thread.id];
+  const leadsTo = family?.needs ?? thread.id;
   return {
     ...cardIn({
       thread,
-      mark,
-      worksBelow,
-      requests: requests.filter(({ threadId }) => threadId === about.id),
-      awaited: standing.awaited[thread.id] ?? [],
+      ...status,
+      requests: standing.asked.get(leadsTo) ?? [],
       card,
       actions,
       now,
     }),
-    mark,
-    worksBelow,
-    awaited: standing.awaited[thread.id] ?? [],
+    ...status,
     /** Where the person sees all of it: a subagent that asks has a page of its own. */
-    leadsTo: about.id,
+    leadsTo,
     isKnown: card !== undefined,
     project,
     awake: awakeIn(environments),
@@ -413,7 +394,8 @@ export function useCardOfThread(
       starter: useTitleOf(thread.startedBy?.threadId),
       parent: useTitleOf(thread.parent?.threadId),
       environments,
-      subagents,
+      running: family?.running ?? 0,
+      below: family?.below ?? 0,
       card,
     }),
   };
@@ -426,32 +408,20 @@ export function useCardOfProject(project: Project) {
   const threads = useThreads();
   const projects = useProjects();
   const zones = useZones();
-  const requests = useRequests();
-  const waits = useWaits();
   const environments = useEnvironmentsIn(project, undefined);
-  const standing = standingOf(threads, requests, waits);
+  const standing = useStanding();
   const within = new Set([project.id, ...insideOf(projects, project.id).map(({ id }) => id)]);
   const all = threads
     .filter(({ projectId, parent, closedAt }) => within.has(projectId) && parent === null && closedAt === null)
     .map((thread) => {
-      const helpers = below(standing.subagents, thread.id);
-      return {
-        thread,
-        mark: helpers.some(({ id }) => standing.waiting.includes(id))
-          ? ("needsYou" as const)
-          : markOfThread(standing, thread),
-        worksBelow: helpers.some(({ state }) => state === "running"),
-        awaited: standing.awaited[thread.id] ?? [],
-      };
-    });
-  const busy = all
-    .filter(({ mark }) => mark !== undefined)
-    .toSorted((one, other) => byPress({ ...one, press: one.mark }, { ...other, press: other.mark }));
-  const atRest = all
-    .filter(({ mark }) => mark === undefined)
-    .toSorted((one, other) => other.thread.updatedAt - one.thread.updatedAt);
-  const [first, ...others] = busy;
-  const lead = first ?? atRest[0];
+      const { mark, worksBelow, awaited } = withHelpers(standing, thread);
+      return { thread, mark, worksBelow, awaited };
+    })
+    .toSorted((one, other) =>
+      byPress({ thread: one.thread, press: one.mark }, { thread: other.thread, press: other.mark }),
+    );
+  const [lead, ...rest] = all;
+  const others = rest.filter(({ mark }) => mark !== undefined);
   // That a project is where every new one is says nothing.
   const zone = zones.find(({ id, isUsual }) => id === project.zoneId && !isUsual);
   return {

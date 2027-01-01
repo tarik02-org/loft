@@ -1,3 +1,4 @@
+import type { Request } from "@loft/domain/Request";
 import type { Machine } from "@loft/domain/Machine";
 import { templateUpdate } from "@loft/domain/templateUpdate";
 import type { TemplateUpdate } from "@loft/domain/templateUpdate";
@@ -11,7 +12,7 @@ import type { ProjectId } from "@loft/domain/Project";
 
 import { queryClient } from "#/connection/client.ts";
 import { shownPlaces } from "#/projects/places.ts";
-import { branchOf } from "#/projects/threadList.ts";
+import { branchOf, everyBranch, standingOf, treesOf } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 import { attachedIn, environmentIn } from "#/equipment/environments.ts";
 import {
@@ -41,6 +42,29 @@ export const useConfigured = () => ({
   zones: useZones(),
   projects: useProjects(),
 });
+
+/** Search hits and open cards share the same snapshot of these three lists. */
+const standings = new WeakMap<
+  ReturnType<typeof useThreads>,
+  {
+    readonly requests: ReturnType<typeof useRequests>;
+    readonly waits: ReturnType<typeof useWaits>;
+    readonly standing: ReturnType<typeof standingOf<Request>>;
+  }
+>();
+
+export function useStanding(): ReturnType<typeof standingOf<Request>> {
+  const threads = useThreads();
+  const requests = useRequests();
+  const waits = useWaits();
+  const known = standings.get(threads);
+  if (known?.requests === requests && known.waits === waits) {
+    return known.standing;
+  }
+  const standing = standingOf(threads, requests, waits);
+  standings.set(threads, { requests, waits, standing });
+  return standing;
+}
 
 /** What projects are listed by, as in the sidebar. */
 export const useWorkLists = () => ({
@@ -145,6 +169,18 @@ export const knownNow = () => ({
   equipment: queryClient.getQueryData(queries.equipment.queryKey) ?? [],
 });
 
-/** The same of a project, for who asks in an event. */
-export const branchNow = (id: ProjectId): Branch | undefined =>
-  branchOf({ ...knownNow(), places: shownPlaces.getState().places }, id, Date.now());
+const workNow = () => ({ ...knownNow(), places: shownPlaces.getState().places });
+
+/** A project as it is now, for who asks in an event. */
+export const branchNow = (id: ProjectId): Branch | undefined => branchOf(workNow(), id, Date.now());
+
+/** The entire branches behind a selection, including what the list left out. */
+export function branchesNow(shown: ReadonlyArray<Branch>): ReadonlyArray<Branch> {
+  if (shown.length === 0) {
+    return shown;
+  }
+
+  const { open, done } = treesOf(workNow(), Date.now());
+  const all = new Map(everyBranch([...open, ...done]).map((one) => [one.project.id, one]));
+  return shown.map((one) => all.get(one.project.id) ?? one);
+}
