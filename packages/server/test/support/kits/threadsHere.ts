@@ -141,6 +141,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       forget: () => {},
     }),
     Layer.mock(MarkStore, {
+      going: (id) => Effect.sync(() => ({ mark: marks.get(id) ?? null, isRunning: turns.get(id) === "running" })),
       of: ({ threadId }) => Effect.sync(() => marks.get(threadId) ?? null),
       join: ({ threadId }, mark) =>
         Effect.sync(() => void marks.set(threadId, joined([marks.get(threadId) ?? null, mark]))),
