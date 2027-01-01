@@ -93,6 +93,7 @@ const count = counting("ratelimit", () => "API");
 
 export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const http = HttpClient.tap(yield* HttpClient.HttpClient, count);
+  const { marks, checks } = makeMarks(http);
 
   /** Runs what asks GitLab, as whom the host says. */
   const asking = ({ address, token }: Host) =>
@@ -196,8 +197,16 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
         ),
       review: (at, said) => asking(at)(review(at, said)),
       pull: (at) => asking(at)(readPull(at)),
-      marks: makeMarks(http),
-      mine: (host) => asking(host)(readMine),
+      marks,
+      mine: Effect.fnUntraced(function* (host: Host) {
+        const list = yield* asking(host)(readMine);
+        const results = yield* Effect.orElseSucceed(checks(host, list.items), () => undefined);
+        const items = list.items.map((item, index) => {
+          const checked = results?.[index];
+          return checked === undefined ? item : { ...item, checked };
+        });
+        return { ...list, items };
+      }),
       files: (at) => asking(at)(readFiles(at)),
       commit: (at) => asking(at)(readCommit(at)),
       file: (at) =>

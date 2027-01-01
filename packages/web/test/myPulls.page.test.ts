@@ -40,7 +40,7 @@ const pull = (accountId: AccountId, repository: string, number: number, why: MyP
   title: `Change ${number}`,
   author: null,
   updatedAt: number,
-  state: "open",
+  state: why === "own" ? "draft" : "open",
   head: null,
   labels: [],
   merging: "unknown",
@@ -184,15 +184,31 @@ const showZone = async (zone: string) => {
 };
 
 const ALL = [
-  ["Waiting for you", "acme/app 2"],
-  ["Yours", "acme/app 4", "sea/web 3, Thread: charts"],
+  ["Needs you", "acme/app 2"],
+  ["In progress", "acme/app 4", "sea/web 3, Thread: charts"],
   ["Others", "acme/app 1"],
 ];
+
+const heading = () => document.querySelector<HTMLButtonElement>('main section[aria-label="In progress"] h2 button');
+
+it("counts the matching rows even while a group is folded", async () => {
+  expect(heading()?.textContent).toContain("2");
+  flushSync(() => heading()?.click());
+  await shows(["Needs you", "acme/app 2"], ["In progress"], ["Others", "acme/app 1"]);
+  expect(heading()?.getAttribute("aria-expanded")).toBe("false");
+  await choose("Repository", "sea/web");
+  await shows(["In progress"]);
+  expect(heading()?.textContent).toContain("1");
+  flushSync(() => heading()?.click());
+  await shows(["In progress", "sea/web 3, Thread: charts"]);
+  await choose("Repository", "All repositories");
+  await shows(...ALL);
+});
 
 it("has them by what waits for the person, and fewer for some accounts or repositories", async () => {
   await shows(...ALL);
   await choose("Repository", "sea/web");
-  await shows(["Yours", "sea/web 3, Thread: charts"]);
+  await shows(["In progress", "sea/web 3, Thread: charts"]);
   await choose("Repository", "acme/app");
   await shows(...ALL);
   await choose("Repository", "acme/app");
@@ -200,7 +216,7 @@ it("has them by what waits for the person, and fewer for some accounts or reposi
   await shows();
   expect(document.querySelector("main")?.textContent).toContain("No results");
   await choose("Repository", "All repositories");
-  await shows(["Yours", "acme/app 4"]);
+  await shows(["In progress", "acme/app 4"]);
   await app.press("Remove filter Account: bot on forge.example");
   await shows(...ALL);
 });
@@ -224,14 +240,14 @@ const press = (key: string) => {
 
 it("finds by words at once and orders each group, without asking a host", async () => {
   write("sea chang");
-  await shows(["Yours", "sea/web 3, Thread: charts"]);
+  await shows(["In progress", "sea/web 3, Thread: charts"]);
   write("app#1");
   await shows(["Others", "acme/app 1"]);
   await app.press("Clear search");
   await choose("Order", "Least recently updated");
   await shows(
-    ["Waiting for you", "acme/app 2"],
-    ["Yours", "sea/web 3, Thread: charts", "acme/app 4"],
+    ["Needs you", "acme/app 2"],
+    ["In progress", "sea/web 3, Thread: charts", "acme/app 4"],
     ["Others", "acme/app 1"],
   );
   await choose("Order", "Recently updated");
@@ -269,12 +285,12 @@ it("goes on to the host with Enter alone, and has there only what the list does 
   await app.until("another search", () => lookedFor.length === 2);
   // Another filter is another search, and nobody has asked for that yet.
   await app.press("Remove filter Checks: Failed");
-  await shows(["Waiting for you", "acme/app 2"], ["Yours", "sea/web 3, Thread: charts"], ["Others", "acme/app 1"]);
+  await shows(["Needs you", "acme/app 2"], ["In progress", "sea/web 3, Thread: charts"], ["Others", "acme/app 1"]);
   expect(lookedFor).toHaveLength(2);
   press("Enter");
   await shows(
-    ["Waiting for you", "acme/app 2"],
-    ["Yours", "sea/web 3, Thread: charts"],
+    ["Needs you", "acme/app 2"],
+    ["In progress", "sea/web 3, Thread: charts"],
     ["Others", "acme/app 1"],
     ["Found on hosts", "sea/web 90"],
   );
@@ -305,10 +321,10 @@ it("is gone through with the keys: into the field, down the rows, and back", asy
 
 it("has only those of the zone that is shown, and stays at the page as another one is", async () => {
   await showZone("work");
-  await shows(["Yours", "acme/app 4"]);
+  await shows(["In progress", "acme/app 4"]);
   expect(field("Account")).toBeNull();
   await showZone("personal");
-  await shows(["Waiting for you", "acme/app 2"], ["Yours", "sea/web 3, Thread: charts"], ["Others", "acme/app 1"]);
+  await shows(["Needs you", "acme/app 2"], ["In progress", "sea/web 3, Thread: charts"], ["Others", "acme/app 1"]);
   expect(window.location.pathname).toBe("/tabs/coding/mine");
 });
 

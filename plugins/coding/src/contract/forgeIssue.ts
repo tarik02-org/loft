@@ -24,7 +24,11 @@ export const IssueItem = Schema.Struct({
 export type IssueItem = typeof IssueItem.Type;
 
 /** An open one in a list over everything, as somebody has to do with it: it is assigned to them, or they made it. */
-export const MyIssue = Schema.Struct({ ...IssueItem.fields, why: Schema.Literals(["assigned", "own"]) });
+export const MyIssue = Schema.Struct({
+  ...IssueItem.fields,
+  hasOpenPull: Schema.optionalKey(Schema.Boolean),
+  why: Schema.Literals(["assigned", "own"]),
+});
 export type MyIssue = typeof MyIssue.Type;
 
 /** Lists and tabs have both. */

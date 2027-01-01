@@ -4,17 +4,13 @@ import type { ReactNode } from "react";
 
 import { useLookAtMyIssues, useMyIssues, useOverview } from "../client/coding.ts";
 import { ISSUE_FACETS } from "../client/facets.ts";
+import { issueGroup } from "../client/groups.ts";
 import { ITEM } from "../client/tabs.ts";
 import { shortNameOf } from "../contract/Forge.ts";
 import type { MyIssue } from "../contract/Forge.ts";
 import { mentionOf } from "../mention.ts";
 import { MyList } from "./MyList.tsx";
 import { lookOf } from "./presentation.tsx";
-
-const SECTIONS = [
-  { why: "assigned", title: "Assigned to you" },
-  { why: "own", title: "Created by you" },
-] as const satisfies ReadonlyArray<{ readonly why: MyIssue["why"]; readonly title: string }>;
 
 const detailOf = ({ why, author, assignees = [] }: MyIssue): string | undefined =>
   why === "assigned"
@@ -42,7 +38,8 @@ export function MyIssues({ title }: { readonly title: ReactNode }) {
       areInProjects={forges.some(
         ({ kind, issuesIn }) => issuesIn === "project" && accounts.some((account) => account.kind === kind),
       )}
-      sections={SECTIONS}
+      sections={{ attention: "Assigned to you or needs triage", active: "In progress", rest: "Backlog" }}
+      groupOf={issueGroup}
       facets={ISSUE_FACETS}
       rowOf={(issue) => {
         const { ref, state, status, priority } = issue;

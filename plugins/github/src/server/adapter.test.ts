@@ -1001,7 +1001,29 @@ it.live("lists what the person has to do with: what asks for a review, their own
         return { total_count: 1, incomplete_results: !isAsked, items: [isAsked ? found(1, "bob") : found(2, "eve")] };
       },
       "POST api.github.com/graphql": {
-        data: { viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } } },
+        data: {
+          viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } },
+          repository: {
+            pullRequest: {
+              stack: { number: 8, size: 2 },
+              stackEntry: { position: 2 },
+              statusCheckRollup: { state: "PENDING" },
+              mergeable: "UNKNOWN",
+              mergeStateStatus: "UNKNOWN",
+            },
+            pullRequest_2: {
+              stack: null,
+              stackEntry: null,
+              statusCheckRollup: { state: "SUCCESS" },
+              mergeable: "MERGEABLE",
+              mergeStateStatus: "CLEAN",
+            },
+          },
+          repository_0: {
+            pullRequest: { stack: null, stackEntry: null, ...own },
+            pullRequest_1: { stack: null, stackEntry: null, ...quiet },
+          },
+        },
       },
     });
     const { items: mine, isPartial } = yield* adapter.code.mine(HOST);
@@ -1013,13 +1035,14 @@ it.live("lists what the person has to do with: what asks for a review, their own
       ["acme/web", 4, "own", "mine"],
       ["acme/app", 2, "other", null],
     ]);
-    // What a search does not say is not there, and is not the same as that there is none.
+    // A single follow-up fills in the checks and stacks that search leaves out.
     expect(mine.map(({ checked, reviewed, merging }) => [checked, reviewed, merging])).toEqual([
-      [undefined, undefined, "unknown"],
+      ["pending", undefined, "unknown"],
       ["failing", "changesRequested", "blocked"],
       [null, null, "possible"],
-      [undefined, undefined, "unknown"],
+      ["passing", undefined, "possible"],
     ]);
+    expect(mine[0]?.stack).toEqual({ id: 8, size: 2, position: 2 });
     expect(mine[1]?.labels).toEqual([{ name: "bug", color: "#ff0000" }]);
     expect(asked.flatMap(({ query }) => query["q"] ?? []).every((words) => words.includes("is:open"))).toBe(true);
   }),
@@ -1063,6 +1086,9 @@ const foundIssue = (number: number, login: string, repository: string) => ({
 it.live("lists open issues wherever they are: those assigned to the person, and the others that they made", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
+      "POST api.github.com/graphql": {
+        data: { repository: { issue: { closedByPullRequestsReferences: { edges: [{ node: { number: 3 } }] } } } },
+      },
       "GET api.github.com/search/issues": (url: URL) => {
         const isAssigned = url.searchParams.get("q")?.includes(" assignee:@me") === true;
         return {
@@ -1073,6 +1099,7 @@ it.live("lists open issues wherever they are: those assigned to the person, and 
       },
     });
     const { items, isPartial } = yield* adapter.issues.mine(HOST);
+    expect(items[1]?.hasOpenPull).toBe(true);
     expect(items.map(({ repository, number, why }) => [repository, number, why])).toEqual([
       ["acme/app", 1, "assigned"],
       ["sea/web", 2, "own"],

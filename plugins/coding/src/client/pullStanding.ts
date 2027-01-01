@@ -6,8 +6,16 @@ interface Standing {
   readonly tone: "bad" | "good" | "open" | "plain";
 }
 
+export const isReady = ({ state, merging, checked }: Pick<MyPull, "state" | "merging" | "checked">) =>
+  state === "open" && merging === "possible" && checked === "passing";
+
 /** In few words, how one of them stands: what one has to act on before what is well. Nothing where there is no more to say. */
-export function standingOf({ state, merging, checked, why }: MyPull): Standing | undefined {
+export function standingOf(pull: MyPull): Standing | undefined {
+  const { state, merging, checked, why } = pull;
+
+  if (why === "asked") {
+    return { says: "Review requested", tone: "open" };
+  }
   if (merging === "conflicts") {
     return { says: "Conflicts", tone: "bad" };
   }
@@ -17,11 +25,8 @@ export function standingOf({ state, merging, checked, why }: MyPull): Standing |
   if (state === "draft") {
     return { says: "Draft", tone: "plain" };
   }
-  if (why === "asked") {
-    return { says: "Review requested", tone: "open" };
-  }
   if (checked === "pending") {
     return { says: "Checks running", tone: "plain" };
   }
-  return merging === "possible" ? { says: "Ready to merge", tone: "good" } : undefined;
+  return isReady(pull) ? { says: "Ready to merge", tone: "good" } : undefined;
 }
