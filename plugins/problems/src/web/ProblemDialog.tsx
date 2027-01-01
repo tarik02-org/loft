@@ -2,17 +2,20 @@ import { useGoTo } from "@loft/plugin/client/GoTo";
 import { useThread } from "@loft/plugin/client/known";
 import { useStart } from "@loft/plugin/client/start";
 import { Button } from "@loft/ui/button";
-import { FORM_WIDTH, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
+import { ConfirmDialog, DialogPresence, FORM_WIDTH, Modal, ModalForm, ModalView } from "@loft/ui/dialogs";
 import { Labeled, OneOf, text } from "@loft/ui/fields";
 import { State } from "@loft/ui/notes";
 import { Timestamp } from "@loft/ui/parts";
 import { Textarea } from "@loft/ui/textarea";
 import * as Plural from "@loft/utils/Plural";
+import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { LONGEST_ANSWER } from "../Problem.ts";
-import type { Problem, ProblemId, ProblemState, Report } from "../Problem.ts";
-import { useAnswer, useProblem } from "../client/problems.ts";
+import type { Problem, ProblemId, ProblemState, Report, ReportId } from "../Problem.ts";
+import { useAnswer, useDeleteReport, useProblem } from "../client/problems.ts";
+import { Comments } from "./Comments.tsx";
+import { ProblemDetails } from "./ProblemDetails.tsx";
 import { SEVERITIES, STATES } from "./words.ts";
 
 interface ProblemDialogProps {
@@ -56,10 +59,14 @@ interface AnsweringProps extends Pick<ProblemDialogProps, "onBegin"> {
 function Answering({ problem, onBegin, onClose }: AnsweringProps) {
   const { id: problemId, title, waiting, workThreadId, reports } = problem;
   const answer = useAnswer();
+  const remove = useDeleteReport();
+  const [deleting, setDeleting] = useState<ReportId>();
   const [state, setState] = useState(problem.state);
+
   return (
     <ModalForm
       title={title}
+      action="Save answer"
       refusal={
         workThreadId === null && (
           <Button variant="ghost-muted" onClick={onBegin}>
@@ -71,6 +78,8 @@ function Answering({ problem, onBegin, onClose }: AnsweringProps) {
       onCancel={onClose}
       onSubmit={(form) => answer.run({ problemId, state, answer: text(form, "answer") })}
     >
+      <ProblemDetails problem={problem} />
+
       <Labeled
         label={problem.isByAgent ? "Answer" : "Your answer"}
         hint={[
@@ -89,12 +98,34 @@ function Answering({ problem, onBegin, onClose }: AnsweringProps) {
       </Labeled>
       <OneOf label="Status" options={CHOICES} value={state} onChange={setState} />
       {workThreadId !== null && <WorkedOn threadId={workThreadId} onLeave={onClose} />}
+
+      <Comments problem={problem} onLeave={onClose} />
+
       <section aria-label="Reports" className="grid min-w-0 gap-2">
         <h3 className="font-medium">{Plural.count(reports.length, "report")}</h3>
         {reports.toReversed().map((report) => (
-          <ReportCard key={report.id} report={report} onLeave={onClose} />
+          <ReportCard
+            key={report.id}
+            report={report}
+            onLeave={onClose}
+            onDelete={reports.length > 1 ? setDeleting : undefined}
+          />
         ))}
       </section>
+
+      <DialogPresence>
+        {deleting === undefined ? undefined : (
+          <ConfirmDialog
+            title="Delete this report?"
+            description="The problem and its other reports will stay. This can't be undone."
+            action="Delete"
+            onConfirm={() => remove.run({ problemId, reportId: deleting })}
+            onClose={() => {
+              setDeleting(undefined);
+            }}
+          />
+        )}
+      </DialogPresence>
     </ModalForm>
   );
 }
@@ -132,11 +163,12 @@ function WorkedOn({ threadId, onLeave }: WorkedOnProps) {
 
 interface ReportCardProps {
   readonly report: Report;
+  readonly onDelete: ((reportId: ReportId) => void) | undefined;
   readonly onLeave: () => void;
 }
 
 /** What one thread said. All of it is an agent's, so it is plain text. */
-function ReportCard({ report, onLeave }: ReportCardProps) {
+function ReportCard({ report, onLeave, onDelete }: ReportCardProps) {
   const { severity, threadId, place, wanted, happened, instead, wouldHelp, at } = report;
   const { thread, isAsked } = useThread(threadId);
   const goTo = useGoTo();
@@ -182,7 +214,22 @@ function ReportCard({ report, onLeave }: ReportCardProps) {
             ),
         )}
       </dl>
-      <p className="text-xs wrap-anywhere text-faint-foreground">{factsOf(report)}</p>
+      <footer className="flex min-w-0 items-center justify-between gap-2">
+        <p className="min-w-0 text-xs wrap-anywhere text-faint-foreground">{factsOf(report)}</p>
+        {onDelete !== undefined && (
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label="Delete report"
+            title="Delete report"
+            onClick={() => {
+              onDelete(report.id);
+            }}
+          >
+            <Trash2Icon />
+          </Button>
+        )}
+      </footer>
     </article>
   );
 }

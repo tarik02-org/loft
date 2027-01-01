@@ -67,3 +67,33 @@ export function useBegin() {
     }) => client.begin(begun),
   );
 }
+
+export function useUpdate() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.update>[0]) => client.update(input));
+}
+
+export function useComment() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.comment>[0]) => client.comment(input));
+}
+
+export function useEditComment() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.editComment>[0]) => client.editComment(input));
+}
+
+export function useDeleteComment() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.deleteComment>[0]) => client.deleteComment(input));
+}
+
+export function useDeleteReport() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.deleteReport>[0]) => client.deleteReport(input));
+}
+
+export function useDeleteProblem() {
+  const client = useClient();
+  return usePluginChange(PROBLEMS, (input: Parameters<typeof client.deleteProblem>[0]) => client.deleteProblem(input));
+}

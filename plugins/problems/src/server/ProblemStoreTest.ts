@@ -1,24 +1,15 @@
-import type { ThreadId } from "@loft/domain/Thread";
-import type { ZoneId } from "@loft/domain/Zone";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { ProblemId, ProblemState } from "../Problem.ts";
-import { ProblemStore } from "./ProblemStore.ts";
-import type { KeptProblem, KeptReport, Wanted } from "./ProblemStore.ts";
+import type { CommentId, ProblemComment, ProblemId } from "../Problem.ts";
+import { ProblemStore, withSeverity } from "./ProblemStore.ts";
+import type { KeptProblem, KeptReport, ProblemRow } from "./ProblemStore.ts";
 
-interface Row {
-  readonly id: ProblemId;
-  readonly zoneId: ZoneId;
-  readonly title: string;
-  readonly state: ProblemState;
-  readonly answer: string | null;
-  readonly isByAgent: boolean;
-  readonly wanted: Wanted | null;
-  readonly workThreadId: ThreadId | null;
+interface Row extends Omit<ProblemRow, "firstAt" | "lastAt" | "reports" | "comments"> {
   readonly begunAs: string | undefined;
 }
+
 interface ReportRow {
   readonly problemId: ProblemId;
   readonly callId: string;
@@ -30,14 +21,15 @@ interface ReportRow {
 /** `ProblemStore` in memory. */
 export const ProblemStoreTest = Layer.sync(ProblemStore, () => {
   const problems = new Map<ProblemId, Row>();
+  const comments = new Map<CommentId, { problemId: ProblemId; comment: ProblemComment }>();
   let reports: ReadonlyArray<ReportRow> = [];
   let count = 0;
 
-  const change = (id: ProblemId, changed: Partial<Row>) =>
+  const change = (id: ProblemId, changed: (before: Row) => Partial<Row>) =>
     Effect.sync(() => {
       const before = problems.get(id);
       if (before !== undefined) {
-        problems.set(id, { ...before, ...changed });
+        problems.set(id, { ...before, ...changed(before) });
       }
     });
   const kept = (): ReadonlyArray<KeptProblem> =>
@@ -50,12 +42,13 @@ export const ProblemStoreTest = Layer.sync(ProblemStore, () => {
           : [
               {
                 nth: last.nth,
-                problem: {
+                problem: withSeverity({
                   ...row,
+                  comments: [...comments.values()].filter((one) => one.problemId === row.id).map((one) => one.comment),
                   firstAt: first.report.at,
                   lastAt: last.report.at,
                   reports: own.map(({ report }) => report),
-                },
+                }),
               },
             ];
       })
@@ -85,6 +78,8 @@ export const ProblemStoreTest = Layer.sync(ProblemStore, () => {
           id,
           zoneId,
           title,
+          severity: null,
+          links: [],
           state: "open",
           answer: null,
           isByAgent: false,
@@ -114,24 +109,81 @@ export const ProblemStoreTest = Layer.sync(ProblemStore, () => {
             : one,
         );
       }),
-    move: (id, into) =>
-      Effect.sync(() => {
-        reports = reports.map((one) => (one.report.id === id ? { ...one, problemId: into } : one));
-        for (const problemId of problems.keys()) {
-          if (!reports.some((one) => one.problemId === problemId)) {
-            problems.delete(problemId);
-          }
+    update: (id, { addLink, removeLink, ...fields }) =>
+      change(id, ({ links }) => {
+        const next = new Set(links);
+        if (addLink !== undefined) {
+          next.add(addLink);
+        }
+        if (removeLink !== undefined) {
+          next.delete(removeLink);
+        }
+        return { ...fields, links: [...next] };
+      }),
+    comment: (problemId, note) =>
+      Effect.map(Clock.currentTimeMillis, (time) => {
+        if (!comments.has(note.id)) {
+          comments.set(note.id, { problemId, comment: { ...note, createdAt: time, updatedAt: time } });
         }
       }),
-    answer: (id, answered) => change(id, answered),
-    want: (id, wanted) => change(id, { wanted }),
+    editComment: (problemId, commentId, text) =>
+      Effect.map(Clock.currentTimeMillis, (updatedAt) => {
+        const row = comments.get(commentId);
+        if (row?.problemId === problemId) {
+          row.comment = { ...row.comment, text, updatedAt };
+        }
+      }),
+    deleteComment: (id, commentId) =>
+      Effect.sync(() => {
+        if (comments.get(commentId)?.problemId === id) {
+          comments.delete(commentId);
+        }
+      }),
+    deleteReport: (id, reportId) =>
+      Effect.sync(() => {
+        reports = reports.filter((one) => one.problemId !== id || one.report.id !== reportId);
+      }),
+    deleteProblem: (id) =>
+      Effect.sync(() => {
+        problems.delete(id);
+        for (const [key, row] of comments) {
+          if (row.problemId === id) {
+            comments.delete(key);
+          }
+        }
+        reports = reports.filter((one) => one.problemId !== id);
+      }),
+    move: (id, into) =>
+      Effect.sync(() => {
+        const moved = reports.find((one) => one.report.id === id);
+        const from = moved === undefined ? undefined : problems.get(moved.problemId);
+        const to = problems.get(into);
+        if (from === undefined || to === undefined) {
+          return;
+        }
+        reports = reports.map((one) => (one.report.id === id ? { ...one, problemId: into } : one));
+        if (!reports.some((one) => one.problemId === from.id)) {
+          problems.set(into, {
+            ...to,
+            links: [...new Set([...to.links, ...from.links])],
+          });
+          for (const row of comments.values()) {
+            if (row.problemId === from.id) {
+              row.problemId = into;
+            }
+          }
+          problems.delete(from.id);
+        }
+      }),
+    answer: (id, answered) => change(id, () => answered),
+    want: (id, wanted) => change(id, () => ({ wanted })),
     wantsIn: (id) =>
       Effect.sync(() =>
         kept().flatMap(({ wanted, reports: own }) =>
           wanted !== null && own.some((one) => one.id === wanted.by && one.threadId === id) ? [wanted] : [],
         ),
       ),
-    begun: (id, workThreadId, begunAs) => change(id, { workThreadId, begunAs }),
+    begun: (id, workThreadId, begunAs) => change(id, () => ({ workThreadId, begunAs })),
     begunBy: (newId) =>
       Effect.sync(() => [...problems.values()].find(({ begunAs }) => begunAs === newId)?.workThreadId ?? undefined),
   };

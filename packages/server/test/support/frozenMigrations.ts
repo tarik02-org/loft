@@ -64,6 +64,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "portal/0001_Tables": "c13163dc988f",
   "problems/0001_Tables": "82a93a3d5ffc",
   "problems/0002_AnsweredByAgents": "925bb1b0642e",
+  "problems/0003_CommentsAndEdits": "d2cd2faaf5e7",
   "s3/0001_Connections": "e624793e4148",
   "slack/0001_Tables": "2d517e85844c",
   "ssh/0001_Tables": "e702e29f428d",

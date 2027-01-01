@@ -10,9 +10,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
-import { Report, ReportId } from "../Problem.ts";
-import { KeptProblem, ProblemStore, Wanted } from "./ProblemStore.ts";
+import { ProblemId, Report, ReportId } from "../Problem.ts";
+import { ProblemRow, ProblemStore, Wanted, withSeverity } from "./ProblemStore.ts";
 
+const asSources = rows(Schema.Struct({ id: ProblemId, last: Schema.Boolean }));
 const asReportIds = rows(Schema.Struct({ id: ReportId }));
 const asKept = rows(Schema.Struct({ projectId: ProjectId, zoneId: ZoneId, count: Schema.Int }));
 const asCounts = rows(Schema.Struct({ count: Schema.Int }));
@@ -26,11 +27,19 @@ const encodeEnvironments = Schema.encodeSync(Schema.fromJsonString(environments)
 
 export const makeProblemStore = Effect.fn("makeProblemStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("plugin_problems.problems", KeptProblem);
+  const fitting = (yield* makeFitting)("plugin_problems.problems", ProblemRow);
 
   const problems = (condition: Statement.Fragment) =>
     sql`
       SELECT p.id::text, p.zone_id::text AS "zoneId", p.title, p.state, p.answer, p.by_agent AS "isByAgent",
+        p.severity, to_json(p.links) AS links,
+        coalesce((
+          SELECT json_agg(json_build_object(
+            'id', c.id, 'text', c.text, 'byAgent', c.by_agent, 'threadId', c.thread_id,
+            'createdAt', ${millisOf(sql, "c.created_at")}, 'updatedAt', ${millisOf(sql, "c.updated_at")}
+          ) ORDER BY c.created_at, c.id)
+          FROM plugin_problems.comments c WHERE c.problem_id = p.id
+        ), '[]') AS comments,
         CASE WHEN p.wanted_by IS NOT NULL
           THEN json_build_object('by', p.wanted_by, 'since', ${millisOf(sql, "p.wanted_at")}) END AS wanted,
         p.work_thread_id::text AS "workThreadId", ${millisOf(sql, "r.first_at")} AS "firstAt",
@@ -46,7 +55,10 @@ export const makeProblemStore = Effect.fn("makeProblemStore")(function* () {
         FROM plugin_problems.reports o WHERE o.problem_id = p.id
       ) r ON r.reports IS NOT NULL
       WHERE ${condition} ORDER BY r.last_at DESC, p.id
-    `.pipe(fitting);
+    `.pipe(
+      fitting,
+      Effect.map((all) => all.map(withSeverity)),
+    );
 
   return ProblemStore.of({
     all: (zoneId) => problems(zoneId === undefined ? sql`true` : sql`p.zone_id = ${uuid(zoneId)}`),
@@ -97,13 +109,62 @@ export const makeProblemStore = Effect.fn("makeProblemStore")(function* () {
         WHERE id = ${uuid(id)}
       `;
     }),
-    move: Effect.fn("ProblemStore.move")(function* (id, into) {
-      yield* sql`UPDATE plugin_problems.reports SET problem_id = ${uuid(into)} WHERE id = ${uuid(id)}`;
+    update: Effect.fn("ProblemStore.update")(function* (
+      id,
+      { title = null, severity = null, addLink = null, removeLink = null },
+    ) {
       yield* sql`
-        DELETE FROM plugin_problems.problems p
-        WHERE NOT EXISTS (SELECT 1 FROM plugin_problems.reports r WHERE r.problem_id = p.id)
+        UPDATE plugin_problems.problems SET title = coalesce(${title}, title), severity = coalesce(${severity}, severity),
+          links = array_remove(CASE WHEN ${addLink}::text IS NULL OR ${addLink} = ANY(links)
+            THEN links ELSE array_append(links, ${addLink}) END, ${removeLink})
+        WHERE id = ${uuid(id)}
       `;
     }),
+    comment: Effect.fn("ProblemStore.comment")(function* (id, comment) {
+      const time = yield* now;
+      yield* sql`
+        INSERT INTO plugin_problems.comments (problem_id, id, text, by_agent, thread_id, created_at, updated_at)
+        VALUES (${id}, ${comment.id}, ${comment.text}, ${comment.byAgent}, ${comment.threadId},
+          ${time}, ${time})
+        ON CONFLICT DO NOTHING
+      `;
+    }),
+    editComment: Effect.fn("ProblemStore.editComment")(function* (id, commentId, text) {
+      yield* sql`
+        UPDATE plugin_problems.comments SET text = ${text}, updated_at = ${yield* now}
+        WHERE problem_id = ${uuid(id)} AND id = ${uuid(commentId)}
+      `;
+    }),
+    deleteComment: Effect.fn("ProblemStore.deleteComment")(function* (id, commentId) {
+      yield* sql`DELETE FROM plugin_problems.comments WHERE problem_id = ${uuid(id)} AND id = ${uuid(commentId)}`;
+    }),
+    deleteReport: Effect.fn("ProblemStore.deleteReport")(function* (id, reportId) {
+      yield* sql`DELETE FROM plugin_problems.reports WHERE problem_id = ${uuid(id)} AND id = ${uuid(reportId)}`;
+    }),
+    deleteProblem: Effect.fn("ProblemStore.deleteProblem")(function* (id) {
+      yield* sql`DELETE FROM plugin_problems.problems WHERE id = ${uuid(id)}`;
+    }),
+    move: Effect.fn("ProblemStore.move")(function* (id, into) {
+      const [from] = yield* sql`
+        UPDATE plugin_problems.reports r SET problem_id = ${uuid(into)}
+        FROM plugin_problems.problems p
+        WHERE r.id = ${uuid(id)} AND p.id = r.problem_id AND p.id <> ${uuid(into)}
+        RETURNING p.id::text, NOT EXISTS (
+          SELECT 1 FROM plugin_problems.reports o WHERE o.problem_id = p.id AND o.id <> r.id
+        ) AS last
+      `.pipe(asSources);
+      if (from?.last !== true) {
+        return;
+      }
+
+      yield* sql`
+        UPDATE plugin_problems.problems p SET links = p.links || ARRAY(
+          SELECT link FROM unnest(source.links) link WHERE NOT link = ANY(p.links)
+        ) FROM plugin_problems.problems source WHERE p.id = ${uuid(into)} AND source.id = ${uuid(from.id)}
+      `;
+      yield* sql`UPDATE plugin_problems.comments SET problem_id = ${uuid(into)} WHERE problem_id = ${uuid(from.id)}`;
+      yield* sql`DELETE FROM plugin_problems.problems WHERE id = ${uuid(from.id)}`;
+    }, sql.withTransaction),
     answer: Effect.fn("ProblemStore.answer")(function* (id, { state, answer, isByAgent }) {
       yield* sql`
         UPDATE plugin_problems.problems SET state = ${state}, answer = ${answer}, by_agent = ${isByAgent}

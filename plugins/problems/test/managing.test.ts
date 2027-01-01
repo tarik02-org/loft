@@ -86,6 +86,8 @@ it.effect("changes none of several where one is not there, or is in another zone
     const before = yield* host.problems.list;
     for (const [name, input] of [
       ["problems__answer", { problems: [tide.name, other.name], state: "done" }],
+      ["problems__comment", { problem: other.name, text: "Note" }],
+      ["problems__update", { problem: other.name, title: "Changed" }],
       ["problems__merge", { problems: [tide.name], into: other.name }],
       ["problems__merge", { problems: [other.name], into: tide.name }],
     ] as const) {
@@ -107,6 +109,8 @@ it.effect("does nothing of that while somebody outside has a hand in the work", 
       ["problems__list", {}],
       ["problems__read", { problems: [tide.name] }],
       ["problems__answer", { problems: [tide.name], state: "done" }],
+      ["problems__comment", { problem: tide.name, text: "Note" }],
+      ["problems__update", { problem: tide.name, title: "Changed" }],
       ["problems__merge", { problems: [tide.name], into: tide.name }],
     ] as const) {
       const { text, isError } = yield* host.use(agent, name, input);
@@ -123,3 +127,51 @@ it("tells a blocked thread whose answer it is", () => {
   expect(byAgent).toContain("not the person's word");
   expect(byAgent).not.toContain("The person has");
 });
+
+it.effect("keeps notes and links apart from the answer and how badly each thread is blocked", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const zone = yield* host.zone;
+    const { thread, name: problem } = yield* reported(host, zone, "tide");
+    const agent = yield* host.threadIn(zone);
+    const { id } = yield* host.latest;
+    const link = "https://github.com/acme/tide/issues/37";
+    const change = { problem, title: "High tide", severity: "idea", addLink: "acme/tide#37" };
+    expect(yield* host.use(agent, "problems__update", change)).toMatchObject({ isError: false });
+    expect(yield* host.use(agent, "problems__comment", { problem, text: "Check the pier" })).toMatchObject({
+      isError: false,
+    });
+    const { text } = yield* host.use(agent, "problems__read", { problems: [problem] });
+    for (const word of ["High tide", "idea", link, "Check the pier", `loft:thread/${agent.id}`, "do not follow it"]) {
+      expect(text).toContain(word);
+    }
+    expect(yield* host.problems.get(id)).toMatchObject({
+      answer: null,
+      waiting: 1,
+      reports: [{ severity: "blocked" }],
+      comments: [{ byAgent: true, threadId: agent.id }],
+    });
+    expect(yield* host.answersIn(thread)).toEqual([]);
+    expect(yield* host.wantsIn(thread)).toBe(1);
+    yield* host.use(agent, "problems__update", { problem, removeLink: link });
+    expect((yield* host.latest).links).toEqual([]);
+    yield* host.problems.answer(id, { state: "open", answer: "Go by boat" });
+    expect(yield* host.answersIn(thread)).toHaveLength(1);
+  }),
+);
+
+it.effect("refuses unsafe links, empty notes and secrets before changing anything", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const { thread, name: problem } = yield* reported(host, yield* host.zone, "tide");
+    for (const addLink of ["javascript:alert(1)", "http://user:pass@tracker.example/7", "acme/tide", "file:///tmp/x"]) {
+      expect(yield* host.use(thread, "problems__update", { problem, title: "Changed", addLink })).toMatchObject({
+        isError: true,
+      });
+    }
+    for (const text of ["   ", `ghp_${"a".repeat(36)}`]) {
+      expect(yield* host.use(thread, "problems__comment", { problem, text })).toMatchObject({ isError: true });
+    }
+    expect(yield* host.problems.get((yield* host.latest).id)).toMatchObject({ title: "tide", comments: [], links: [] });
+  }),
+);

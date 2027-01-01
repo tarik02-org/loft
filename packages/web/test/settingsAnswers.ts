@@ -217,6 +217,7 @@ export const known = [
       id: "5d0c7a1e-2f0b-4c57-9a43-0a4b6f0d1c11",
       zoneId: "zone",
       title: "A sandbox has too little memory",
+      links: [],
       state: "open",
       answer: null,
       isByAgent: false,
