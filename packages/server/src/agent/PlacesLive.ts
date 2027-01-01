@@ -210,6 +210,14 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
         const run = (within?: ReadonlyArray<string>) =>
           terminals.run({ ...command, cwd, shell: shellPath, thread, callId, environment, output, resumes, within });
         const { within, reason } = yield* prepare(cwd, alreadyBegun);
+        if (command.operation !== undefined) {
+          if (reason !== undefined) {
+            return yield* Tool.failed(`Cannot isolate the command: ${reason}`);
+          }
+          if (within !== undefined && Object.keys(command.given.env).length > 0) {
+            return yield* Tool.failed("An isolated terminal cannot override the launcher's environment.");
+          }
+        }
         if (yield* InSandbox) {
           return yield* leavingNothing(run(within));
         }

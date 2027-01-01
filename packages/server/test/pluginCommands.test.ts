@@ -43,6 +43,7 @@ const probe = ServerPlugin.make({
           pipeline: Schema.optionalKey(Schema.Boolean),
           durable: Schema.optionalKey(Schema.Boolean),
           input: Schema.optionalKey(Schema.String),
+          twice: Schema.optionalKey(Schema.Boolean),
           dialogue: Schema.optionalKey(Schema.Boolean),
           word: Schema.optionalKey(Schema.String),
           credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
@@ -51,6 +52,7 @@ const probe = ServerPlugin.make({
         mayRepeat: true,
         run: Effect.fnUntraced(function* ({
           input,
+          twice,
           dialogue,
           command,
           word = "",
@@ -74,7 +76,10 @@ const probe = ServerPlugin.make({
                         extendEnv: true,
                       }),
                 });
-          const program = pipeline ? single.pipe(ChildProcess.pipeTo(ChildProcess.make("tr", ["a-z", "A-Z"]))) : single;
+          const next = options.credentials
+            ? ChildProcess.make("bash", ["-c", 'test "$(cat)" = "$TOKEN" && echo matched'])
+            : ChildProcess.make("tr", ["a-z", "A-Z"]);
+          const program = pipeline ? single.pipe(ChildProcess.pipeTo(next)) : single;
           if (durable) {
             const result = yield* commands.startOrAttach(program, options);
             return `kept ${result.exitCode}:${result.output.trim()}`;
@@ -102,6 +107,9 @@ const probe = ServerPlugin.make({
             );
             return stdout.length > 1000 ? `read ${stdout.length}` : `${code}:${stdout}:${stderr}`;
           }).pipe(Effect.provideService(ChildProcessSpawner, spawner), Effect.scoped, Effect.mapError(Tool.toFailure));
+          if (twice) {
+            yield* run;
+          }
           return yield* timeout === undefined
             ? run
             : Effect.timeoutOrElse(run, { duration: `${timeout} seconds`, orElse: () => Tool.failed("timed out") });
@@ -157,6 +165,7 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       yield* (yield* Folders).add(projectId, { environmentId: env.id, path: env.cwd }, "person");
       yield* (yield* Threads).update(id, { level: "read" });
 
+      expect(yield* ask(id, tool, { command: "echo ok", input: "" })).toContain("isolated");
       expect(yield* ask(id, tool, { command: "printf seen > temporary && cat temporary" })).toBe("0:seen:");
       expect(yield* (yield* FileSystem.FileSystem).exists(`${env.cwd}/temporary`)).toBe(false);
     }),
@@ -181,17 +190,19 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       const env = yield* environment(zoneId);
       yield* zoneSays(zoneId, ofOwn("commands", "always", env.name));
       const { id } = yield* thread([env]);
-      yield* start(id, call(tool, { command: "touch unwanted", cwd: env.cwd }));
+      yield* start(id, call(tool, { twice: true, command: "echo once >> log", cwd: env.cwd }));
+      const first = yield* Effect.fromNullishOr((yield* askedBy(id))[0]);
+      yield* (yield* Requests).answer(first.id, { _tag: "Approved" });
       const request = yield* Effect.fromNullishOr((yield* askedBy(id))[0]);
       expect(request.ask).toMatchObject({
-        action: { kind: "command.run", target: env.name, detail: expect.stringContaining("touch unwanted") },
+        action: { kind: "command.run", target: env.name, detail: expect.stringContaining("echo once >> log") },
       });
       yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
       expect(resultOf(yield* settled(id, 0))).toMatchObject({
         isError: true,
         text: expect.stringContaining("command.run"),
       });
-      expect(yield* (yield* FileSystem.FileSystem).exists(`${env.cwd}/unwanted`)).toBe(false);
+      expect(yield* (yield* FileSystem.FileSystem).readFileString(`${env.cwd}/log`)).toBe("once\n");
     }),
   );
 
@@ -210,6 +221,9 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       expect(
         yield* ask(id, tool, { credentials: { TOKEN: ref }, command: 'printf %s "$TOKEN"; printf %s "$TOKEN" >&2' }),
       ).toBe("0:*************:*************");
+      expect(yield* ask(id, tool, { credentials: { TOKEN: ref }, pipeline: true, command: 'printf %s "$TOKEN"' })).toBe(
+        "0:matched\n:",
+      );
       expect(yield* ask(id, tool, { command: "printf '%060000d' 1" })).toBe("read 60000");
       expect(yield* ask(id, tool, { command: "sleep 60", timeout: 1 })).toContain("timed out");
     }),

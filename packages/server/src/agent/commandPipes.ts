@@ -80,6 +80,7 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
   start: Parameters<typeof open>[1],
   hidden: ReadonlyArray<string>,
   options: {
+    readonly isIntermediate: boolean;
     readonly inheritEnv: boolean;
     readonly stdin: ChildProcess.CommandInput;
     readonly endOnDone: boolean;
@@ -88,8 +89,10 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
   },
 ) {
   const failure = yield* Deferred.make<never, Failure>();
-  const out = yield* pipe(hidden, options.stdout, failure);
-  const err = yield* pipe(hidden, options.stderr, failure);
+  const channel = (option: ChildProcess.CommandOutput) =>
+    pipe(options.isIntermediate && !Sink.isSink(option) ? [] : hidden, option, failure);
+  const out = yield* channel(options.stdout);
+  const err = yield* channel(options.stderr);
   const problem = (error: { readonly message: string }) => failed(maskText(hidden, error.message));
   const program = yield* open(
     environment,

@@ -91,7 +91,7 @@ const count = Effect.fnUntraced(function* () {
 - Use `streamLines` or `streamString` for long output. With a handle, read both pipes as the program runs, or ignore unused output. The daemon can't wait for the reader: a full queue fails the process instead of dropping bytes. Closing the scope, also on `Effect.timeout` or cancellation, stops its process groups. They don't survive a disconnect.
 - `stdin` accepts a byte stream, `stdout` and `stderr` accept sinks. Pipe `stdout`, `stderr` or `all` to `stdin`. `env` replaces the environment's variables unless `extendEnv: true`. Pass literal arguments; to run a script, name the shell explicitly, as in `ChildProcess.make("bash", ["-c", "git status | head -20"])`.
 - `pid` is the remote process ID reported by the daemon, which can be a wrapper. Use `exitCode` and `kill()`; the transport can't report signals or implement `exitStatus`, individual signals, `unref`, detached processes, host descriptors or additional file descriptors.
-- Loft checks the whole pipeline separately from the tool, even for a `read` tool. Give credential names with `{ at, credentials: { TOKEN: "loft/token" } }`. They apply to every stage and are masked in output. Never put secrets in `env`, arguments or scripts: those are shown for approval. `Redacted` values and signing keys aren't accepted here.
+- Loft checks the whole pipeline separately from the tool, even for a `read` tool. Give credential names with `{ at, credentials: { TOKEN: "loft/token" } }`. They apply to every stage and are masked in plugin-visible output, not on private pipes between programs. When Loft needs an OS sandbox, both APIs reject environment overrides, including credentials, to protect the sandbox launcher. Never put secrets in `env`, arguments or scripts: those are shown for approval. `Redacted` values and signing keys aren't accepted here.
 
 **A command that survives a restart.** Use a kept terminal instead of a scoped process. The thread and call ID identify one operation. Loft runs the tool again, so do no other work that can't be repeated. The same call with the same command and environment follows the terminal or reads its result, never starts a second command.
 
@@ -100,6 +100,7 @@ const build = PluginTool.make({
   name: "build",
   category: "write",
   mayRepeat: true,
+  leavable: true,
   description: "Build the project.",
   input: Schema.Struct({ at: Schema.optionalKey(Schema.String) }),
   run: Effect.fnUntraced(function* ({ at }) {
@@ -109,6 +110,8 @@ const build = PluginTool.make({
   }),
 });
 ```
+
+Set `leavable: true` for long builds. Otherwise the ordinary 11-minute tool limit still applies even with a longer command timeout.
 
 The terminal streams to the call and returns the end of its combined output, not separate pipes. It takes one program with literal arguments and optional `cwd`, run through Bash. Pass `credentials` or `timeoutSeconds` beside `at`. Pipelines, live streams, sinks and other process options are refused before launch.
 

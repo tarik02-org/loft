@@ -121,6 +121,7 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
     // A call has one approval slot per target. Serialize checks, not processes.
     const checking = Semaphore.makeUnsafe(1);
     let kept = false;
+    let execution = 0;
 
     const bind = Effect.fnUntraced(function* ({ at, credentials = {} }: Options) {
       const place = yield* named(id.threadId, at, true);
@@ -143,6 +144,7 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
           const detail = JsonText.of({
             environment: environment.id,
             durable,
+            ...(durable ? {} : { execution: ++execution }),
             credentials: wanted,
             ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
             stages: stages.map(({ cwd, stdin, stdout, stderr, ...rest }) => ({
@@ -194,10 +196,25 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
         const hidden = hiddenIn(given);
         const env = Record.map(given.env, Redacted.value);
 
+        const prepared = yield* Effect.forEach(
+          stages,
+          Effect.fnUntraced(function* (part) {
+            const within = yield* Effect.provideService(target.prepare(part.cwd), InSandbox, inSandbox);
+            if (
+              within.length > 0 &&
+              (!part.inheritEnv || Object.keys(part.env).length > 0 || Object.keys(env).length > 0)
+            ) {
+              return yield* Tool.failed(
+                "An isolated command cannot override the launcher's environment. Set variables inside the program instead.",
+              );
+            }
+            return { part, within };
+          }),
+        );
+
         const handles: Array<Spawner.ChildProcessHandle> = [];
         let input: Spawner.ChildProcessHandle["stdout"] | undefined;
-        for (const part of stages) {
-          const within = yield* Effect.provideService(target.prepare(part.cwd), InSandbox, inSandbox);
+        for (const { part, within } of prepared) {
           const start = {
             cwd: target.folder(part.cwd),
             argv: [...within, ...part.argv],
@@ -205,6 +222,7 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
           };
           const handle = yield* openPipes(programs.open, environment, start, hidden, {
             ...part,
+            isIntermediate: part.from !== undefined,
             stdin: input ?? part.stdin,
             stdout: part.from === "stderr" ? "ignore" : part.stdout,
             stderr: part.from === "stdout" ? "ignore" : part.stderr,
