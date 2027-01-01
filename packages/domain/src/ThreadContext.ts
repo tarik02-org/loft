@@ -1,7 +1,11 @@
 import * as Schema from "effect/Schema";
 
 import { ItemPlace } from "./Search.ts";
-import { ThreadId, ToolCall } from "./Thread.ts";
+import { BranchId, ThreadId, ToolCall } from "./Thread.ts";
+
+/** Choosing another branch changes the context even when the thread has no new items. */
+export const ContextRevision = Schema.Struct({ branchId: BranchId, position: Schema.Int });
+export type ContextRevision = typeof ContextRevision.Type;
 
 /** Whose words a part is made of: Loft's, a plugin's, a server's, or a place's where a person wrote them. */
 export const PartSource = Schema.Struct({

@@ -1,7 +1,14 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { NotFound } from "@loft/domain/error";
 import type { ThreadId } from "@loft/domain/Thread";
-import type { MorePieces, PartName, PieceName, PieceText, ThreadContext } from "@loft/domain/ThreadContext";
+import type {
+  ContextRevision,
+  MorePieces,
+  PartName,
+  PieceName,
+  PieceText,
+  ThreadContext,
+} from "@loft/domain/ThreadContext";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -71,8 +78,8 @@ export class Contexts extends Context.Service<
     /** A session took up another one at a position, with all that it was told until then. */
     readonly inherited: (inherited: Inherited) => Effect.Effect<void>;
     readonly thread: (id: ThreadId) => Effect.Effect<ThreadContext, NotFound>;
-    /** The last position of a thread, now and whenever it is another one, for who looks at its context. */
-    readonly follow: (id: ThreadId) => Stream.Stream<number, NotFound>;
+    /** The branch and last position, now and whenever either changes. */
+    readonly follow: (id: ThreadId) => Stream.Stream<ContextRevision, NotFound>;
     readonly text: (name: PartName) => Effect.Effect<string, NotFound>;
     /** What the conversation is made of, one by one: all of it first, and then what comes, for as long as somebody looks. */
     readonly pieces: (id: ThreadId, options: { readonly withSummedUp: boolean }) => Stream.Stream<MorePieces, NotFound>;

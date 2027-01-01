@@ -259,6 +259,7 @@ export const ThreadStoreTest = Layer.unwrap(
 
       setTitle: (id, title) => set(id, () => ({ title })),
       setUnread: (id, unread) => set(id, () => ({ unread })),
+      lockFailovers: () => Effect.void,
       setPendingFailover: (id, pendingFailover) => set(id, () => ({ pendingFailover })),
       resetFailovers: ({ provider, model }, until) =>
         Effect.sync(() => {
@@ -267,7 +268,7 @@ export const ThreadStoreTest = Layer.unwrap(
             if (
               pending !== null &&
               partsOf(pending.model).provider === provider &&
-              (model === null || pending.model === model)
+              (model === null ? pending.reason === "auth" : pending.reason !== "auth" && pending.model === model)
             ) {
               threads.set(id, { ...row, pendingFailover: { ...pending, until } });
             }

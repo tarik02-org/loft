@@ -8,7 +8,7 @@ import type { Profile } from "@loft/domain/Profile";
 import type { Resolved } from "@loft/domain/Settings";
 import { contextsOf } from "@loft/domain/howModelsWork";
 import type { workFor } from "@loft/domain/howModelsWork";
-import { allowedIn, eachModel, routesFor, sameAs } from "@loft/domain/whoRuns";
+import { allowedIn, modelCatalog, routesFor, sameAs } from "@loft/domain/whoRuns";
 import { usePreferenceSet } from "@loft/plugin/client/view";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useState } from "react";
@@ -179,17 +179,18 @@ export function usePicking({
     onChange,
   });
   /** Each once, as it is run where nobody chooses. */
-  const models = eachModel(settings, offered).map(([first]) => first);
-  const providersOf = (model: Model) => new Set(sameAs(offered, model.id).map(({ provider }) => provider));
+  const { routes, same } = modelCatalog(settings, offered);
+  const models = routes.map(([first]) => first);
+  const providersOf = (model: Model) => new Set(same(model.id).map(({ provider }) => provider));
   const able = [...new Set(ways.map(({ engine }) => engine))];
   const through = [...new Set(ways.filter(({ engine }) => engine === agent).map(({ provider }) => provider))];
   const running = agents && profile === undefined ? current : undefined;
   // A thread may have one that may not run it any more, or none that is there.
   const isAgentAsked = able.length > 1 || missed !== undefined || agent !== able[0];
   const favorites = usePreferenceSet("models/favorites");
-  const isFavorite = (model: Model) => sameAs(offered, model.id).some(({ id }) => favorites.has(id));
+  const isFavorite = (model: Model) => same(model.id).some(({ id }) => favorites.has(id));
   const toggleFavorite = (model: Model) => {
-    const starredAs = sameAs(offered, model.id).filter(({ id }) => favorites.has(id));
+    const starredAs = same(model.id).filter(({ id }) => favorites.has(id));
     for (const id of new Set((starredAs.length > 0 ? starredAs : [model]).map((one) => one.id))) {
       favorites.toggle(id);
     }

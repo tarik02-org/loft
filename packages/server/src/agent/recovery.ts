@@ -170,6 +170,10 @@ export const makeRecovery = Effect.fnUntraced(function* ({
       if (turn.items.some(({ messageId }) => messageId !== null && !session.held.has(messageId))) {
         yield* throughOutages(engineSessions.tellAgain(sessionId));
       }
+      const end = record([{ _tag: "Ended", state: "stopped" }]);
+      if (Deferred.isDoneUnsafe(stopped)) {
+        return yield* end;
+      }
       yield* Effect.raceFirst(
         recover({
           turn,
@@ -180,7 +184,7 @@ export const makeRecovery = Effect.fnUntraced(function* ({
           ask: (restart, key) =>
             throughOutages(Effect.orDie(threads.enqueue(threadId, { source: "restart", restart, key }))),
         }),
-        Effect.andThen(Deferred.await(stopped), record([{ _tag: "Ended", state: "stopped" }])),
+        Effect.andThen(Deferred.await(stopped), end),
       );
     }).pipe(
       Effect.ensuring(

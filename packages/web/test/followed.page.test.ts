@@ -2,15 +2,16 @@ import { agent, allHere, openApp, user } from "./app.ts";
 
 import type { ThreadNews } from "@loft/domain/LivePiece";
 import { USUAL } from "@loft/domain/Theme";
+import { BranchId } from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
-import { says } from "@loft/client/testing/turns";
-import { beforeAll, expect, it } from "vite-plus/test";
+import { itemAt, says, turnOf, userAt } from "@loft/client/testing/turns";
+import { beforeAll, expect, it, vi } from "vite-plus/test";
 
 // Who follows a thread hears all of it once, whatever becomes of the connection, and only for as long as it is shown or
 // was a moment ago.
 
 const MANY = Array.from({ length: 20 }, (_, index) => `buoy ${index + 1}`);
-const NAMES = ["broken", "ended", "missed", "tides", "harbour", ...MANY];
+const NAMES = ["long", "broken", "ended", "missed", "tides", "harbour", ...MANY];
 
 type App = Awaited<ReturnType<typeof openApp>>;
 let app: App;
@@ -121,3 +122,67 @@ it("follows no more than the last few of those that were opened and left", async
   await app.until("one less, as none is shown", () => app.server.followers("threads.events") === 3);
   expect(MANY.slice(-3).map(followers)).toEqual([1, 1, 1]);
 }, 60_000);
+
+it("draws and copies the stored end of a long answer after reconnecting", async () => {
+  const name = "long";
+  const prefix = "x".repeat(4100);
+  const answer = `${prefix} tide 2`;
+  app.say(name, "running", [user("Which tide?")]);
+  await app.open(name);
+  await app.until("the page to follow it", () => followers(name) === 1);
+  speaks(name, `${prefix} tide 1`);
+  await seesAtTheEnd("tide 1");
+
+  const turn = (position: number, question: string) =>
+    turnOf(
+      [
+        userAt(position, question),
+        {
+          ...itemAt(position + 1, says(prefix.slice(0, 1000))),
+          parts: [{ path: "/text", mediaType: "text/plain", size: answer.length, count: null }],
+        },
+      ],
+      { ordinal: position === 1 ? 1 : 2 },
+    );
+  app.server.answer("threads.events", () => [
+    {
+      _tag: "Turns",
+      branchId: BranchId.make(`${name} 1`),
+      after: 0,
+      turns: [turn(1, "Which tide?"), turn(3, "And then?")],
+    },
+    { _tag: "State", state: "idle", waiting: [] },
+    { _tag: "Live", live: { partial: null, tools: [] } },
+  ]);
+  app.server.answer("threads.content", ({ position }) => ({
+    mediaType: "text/plain",
+    text: position === 2 ? `${prefix} tide 1` : answer,
+  }));
+  app.server.withhold("threads.content");
+  app.server.lose();
+  await seesAtTheEnd("And then?");
+  expect(shown().includes("tide 1")).toBe(false);
+
+  class Copy {
+    readonly blob: Promise<Blob>;
+    constructor(data: { readonly "text/plain": Promise<Blob> }) {
+      this.blob = data["text/plain"];
+    }
+  }
+
+  vi.stubGlobal("ClipboardItem", Copy);
+  const copied: Array<string> = [];
+  const write = async ([item]: ReadonlyArray<Copy>) => {
+    const blob = await item?.blob;
+    if (blob !== undefined) {
+      copied.push(await blob.text());
+    }
+  };
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+
+  await app.press("Copy message");
+  app.server.giveNow("threads.content");
+  await seesAtTheEnd("tide 2");
+  await app.until("the answer on the clipboard", () => copied.length > 0);
+  expect(copied).toEqual([answer]);
+});

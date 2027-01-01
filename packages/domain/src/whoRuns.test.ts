@@ -6,7 +6,16 @@ import { expect, it } from "vite-plus/test";
 
 import { layersOf, resolve } from "./Settings.ts";
 import type { Resolved, Settings } from "./Settings.ts";
-import { allowedIn, enginesFor, hindranceOf, missedFor, routesFor } from "./whoRuns.ts";
+import {
+  allowedIn,
+  eachModel,
+  enginesFor,
+  hindranceOf,
+  missedFor,
+  modelCatalog,
+  routesFor,
+  sameAs,
+} from "./whoRuns.ts";
 import { ZoneId } from "./Zone.ts";
 import { onlyIn } from "./Zones.ts";
 
@@ -239,4 +248,36 @@ it("takes away what is of a provider that is not for the zone, and says so befor
     source: { kind: "zone", id: "work", name: "Work" },
   });
   expect(hindranceOf(later, models, { model: OPUS, engine: PI })).toBeUndefined();
+});
+
+it("offers the same ordered routes in a catalog as for a single model, even when harnesses disagree", () => {
+  const offered = [
+    ...SHARED,
+    { id: VIA_CPA, engine: OTHER, made: "another" },
+    { id: VIA_ANT, engine: OTHER, zones: onlyIn(ZoneId.make("home")) },
+    { id: DIRECT, engine: PI, made: FAST },
+  ];
+  const settings = at({ ...through("ant"), restrictions: [never(VIA_CPA, on(PI))] });
+  const expected = [VIA_CPA, FAST, VIA_CPA, VIA_ANT].map((id) => routesFor(settings, offered, id));
+  expect(eachModel(settings, offered)).toEqual(expected);
+  const catalog = modelCatalog(settings, offered);
+  for (const id of [VIA_CPA, VIA_ANT, FAST, DIRECT]) {
+    expect(catalog.same(id)).toEqual(sameAs(offered, id));
+  }
+});
+
+it("does not search the whole catalog for each model", () => {
+  let reads = 0;
+  const models = Array.from({ length: 500 }, (_, index) => {
+    const id = ModelId.make(`own/model-${index}`);
+    return {
+      engine: PI,
+      get id() {
+        reads++;
+        return id;
+      },
+    };
+  });
+  expect(eachModel(at({}), models)).toHaveLength(models.length);
+  expect(reads).toBeLessThan(30 * models.length);
 });

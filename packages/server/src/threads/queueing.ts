@@ -63,7 +63,11 @@ export const makeQueueing = Effect.gen(function* () {
       yield* checkThread(yield* meta(id));
       return yield* ask(store.leaveQueue(id, "running"));
     }, transaction),
-    dropQueued: Effect.fn("Threads.dropQueued")(function* (id, why) {
+    dropQueued: Effect.fn("Threads.dropQueued")(function* ({ id, startedBy }, why) {
+      // Take the locks in the same order as beginQueued.
+      if (startedBy !== null) {
+        yield* turn(startedBy.threadId);
+      }
       if (!(yield* ask(store.leaveQueue(id, "idle")))) {
         return false;
       }

@@ -53,7 +53,7 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
 }) {
   const parent = yield* Effect.scope;
   const turn = yield* Semaphore.make(1);
-  const installed = new Map(atFirst.map((plugin) => [plugin.id, plugin]));
+  let installed = new Map(atFirst.map((plugin) => [plugin.id, plugin]));
   let wanted: ReadonlySet<PluginId> = new Set();
   /** In the order in which they started, so each is after those that it needs. */
   const started = new Map<PluginId, Started>();
@@ -190,14 +190,17 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
   return {
     infos,
     /** Starts and stops plugins until those run that are `wanted`. One that broke before is tried only if it is `again`. */
-    want: Effect.fn("runPlugins.want")((ids: ReadonlySet<PluginId>, again?: PluginId) =>
+    want: Effect.fn("runPlugins.want")((ids: ReadonlySet<PluginId>, again?: PluginId, plugins?: ReadonlyArray<Half>) =>
       change(() => {
-        wanted = ids;
+        // Replace the whole set before settling: a retry compares against what actually started.
+        const next = plugins === undefined ? installed : new Map(plugins.map((plugin) => [plugin.id, plugin]));
         for (const id of broken.keys()) {
-          if (!ids.has(id) || id === again) {
+          if (!ids.has(id) || id === again || next.get(id) !== installed.get(id)) {
             broken.delete(id);
           }
         }
+        installed = next;
+        wanted = ids;
       }),
     ),
     /** Adds one, or has it take the place of that with its ID. It starts anew then with those that need it, and no other. */

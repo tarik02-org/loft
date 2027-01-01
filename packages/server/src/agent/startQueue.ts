@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 
 import { Access } from "../access/Access.ts";
 import { Changes } from "../changes/Changes.ts";
-import type { QueuedThread, ThreadMeta } from "../history/ThreadStore.ts";
+import type { QueuedThread } from "../history/ThreadStore.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -49,16 +49,6 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   const subagents = yield* Subagents;
   const threads = yield* Threads;
   const { topics } = yield* Changes;
-
-  /** Whoever asked hears of it first: a server that stops in between finds the thread still waiting. */
-  const drop = Effect.fnUntraced(function* (
-    thread: ThreadMeta,
-    report: Pick<Thread.ReportItem, "state" | "text">,
-    why?: string,
-  ) {
-    yield* subagents.neverBegan(thread, report);
-    return yield* threads.dropQueued(thread.id, why);
-  });
 
   /** Why one may not begin any more, by what is said now. */
   const refusalOf = Effect.fnUntraced(function* ({ projectId, askedBy, callId, by }: QueuedThread) {
@@ -103,7 +93,11 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
       const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       yield* thread === undefined
         ? Effect.void
-        : drop(thread, { state: "failed", text: `It did not begin. ${begun.toAgent}` }, begun.toPerson);
+        : subagents.cancelStart(
+            thread,
+            { state: "failed", text: `It did not begin. ${begun.toAgent}` },
+            begun.toPerson,
+          );
     }
     return true;
   });
@@ -161,7 +155,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
       const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       return (
         thread?.queuedAt !== undefined &&
-        (yield* drop(thread, { state: "stopped", text: "It was stopped before it began." }))
+        (yield* subagents.cancelStart(thread, { state: "stopped", text: "It was stopped before it began." }))
       );
     }),
   };

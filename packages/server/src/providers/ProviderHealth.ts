@@ -27,12 +27,14 @@ export type Reservation =
     };
 
 export interface Health {
-  readonly blocked: (model: ModelId) => Effect.Effect<ProviderIssue | undefined>;
+  readonly blocked: (model: ModelId) => Effect.Effect<Issue | undefined>;
+  readonly current: (key: HealthKey) => Effect.Effect<ProviderIssue | undefined>;
   readonly answered: (id: ThreadId) => Effect.Effect<void>;
   readonly reserve: (model: ModelId, id: ThreadId) => Effect.Effect<Reservation, never, Scope.Scope>;
   readonly list: Effect.Effect<ReadonlyArray<ProviderIssue>>;
-  readonly restore: (pending: PendingFailover) => Effect.Effect<void>;
+  readonly restore: (pending: PendingFailover) => Effect.Effect<ProviderIssue | undefined>;
   readonly reset: (key: HealthKey) => Effect.Effect<void>;
+  readonly resetIfCurrent: (issue: ProviderIssue) => Effect.Effect<void>;
 }
 
 interface Circuit {
@@ -71,28 +73,45 @@ const make = (): Health => {
   const restore = ({ model, reason, until }: PendingFailover) =>
     Effect.map(Clock.currentTimeMillis, (now) => {
       const { provider } = partsOf(model);
-      if (!isProviderFailure(reason) || auth.has(provider) || (until !== null && until <= now)) {
+      if (!isProviderFailure(reason) || (reason === "auth" && until !== null)) {
         return;
       }
       if (reason === "auth") {
-        auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
-      } else if (!models.has(model)) {
-        models.set(model, {
-          active: 0,
-          probing: undefined,
-          issue: { provider, model, reason, failures: 1, state: "cooling", until },
-        });
+        if (!auth.has(provider)) {
+          auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
+        }
+        return auth.get(provider);
       }
+      if (until === null || until <= now) {
+        return;
+      }
+      const circuit = models.get(model) ?? { active: 0, probing: undefined, issue: undefined };
+      if (circuit.issue === undefined || (circuit.issue.until ?? 0) < until) {
+        // A live request can still fail, but a successful probe predates the restored limit.
+        circuit.probing = undefined;
+        circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };
+        models.set(model, circuit);
+      }
+      return circuit.issue;
     });
 
-  const reset = ({ provider, model }: HealthKey) =>
+  const lookup = ({ provider, model }: HealthKey) =>
+    model === null ? auth.get(provider) : partsOf(model).provider === provider ? models.get(model)?.issue : undefined;
+  const current = (key: HealthKey) => Effect.sync(() => lookup(key));
+
+  const reset = (key: HealthKey, expected?: ProviderIssue) =>
     Effect.sync(() => {
+      if (expected !== undefined && lookup(key) !== expected) {
+        return;
+      }
+      const { provider, model } = key;
       if (model === null) {
         auth.delete(provider);
       } else if (partsOf(model).provider === provider) {
         models.delete(model);
       }
     });
+  const resetIfCurrent = (issue: ProviderIssue) => reset(issue, issue);
 
   const blocking = (model: ModelId, now: number) => {
     const broken = auth.get(partsOf(model).provider);
@@ -165,12 +184,12 @@ const make = (): Health => {
         if (reason === "auth") {
           const broken: ProviderIssue = { provider, model: null, reason, failures, state: "auth_broken", until: null };
           auth.set(provider, broken);
-          // Ignore late answers with the old credentials, but keep other models' cooldowns.
+          // Ignore late answers with the old credentials, but keep active cooldowns.
           for (const [id, other] of models) {
             if (partsOf(id).provider !== provider) {
               continue;
             }
-            if (id === model || other.issue === undefined) {
+            if (other.issue === undefined || (id === model && (other.issue.until ?? 0) <= time)) {
               models.delete(id);
             } else {
               models.set(id, { active: 0, probing: undefined, issue: other.issue });
@@ -194,7 +213,7 @@ const make = (): Health => {
       (attempt) => (attempt._tag === "Reserved" ? attempt.release : Effect.void),
     );
 
-  return { blocked, reserve, list, reset, answered, restore };
+  return { blocked, current, reserve, list, reset, resetIfCurrent, answered, restore };
 };
 
 export class ProviderHealth extends Context.Service<ProviderHealth, Health>()("@loft/server/providers/ProviderHealth") {

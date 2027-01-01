@@ -167,6 +167,7 @@ export const makeModelsHere = Effect.gen(function* () {
       get: (id) => (id === THREAD ? threadNow : Effect.undefined),
       meta: (id) => (id === THREAD ? threadNow : Effect.undefined),
       takePositions: () => Effect.succeed(0),
+      lockFailovers: () => Effect.void,
       choiceOf: () => Effect.sync(() => ({ choice: thread.choice, insteadOf: thread.insteadOf })),
       choose: (_id, choice) =>
         Effect.sync(() => {
