@@ -1,0 +1,26 @@
+diff --git a/build/index.d.ts b/build/index.d.ts
+index f652d37f93129844e162023fa8108404c1ee582c..c8739281b7b9164c31b38aeedc0878f5e265c5cb 100644
+--- a/build/index.d.ts
++++ b/build/index.d.ts
+@@ -760 +760 @@
+-export declare const diAsnSignatureFormatter = "crypto.signatureFormatter";
++export declare const diAsnSignatureFormatter = "x509.v3.crypto.signatureFormatter";
+@@ -811 +811 @@
+-export declare const diAlgorithm = "crypto.algorithm";
++export declare const diAlgorithm = "x509.v3.crypto.algorithm";
+@@ -831 +831 @@
+-export declare const diAlgorithmProvider = "crypto.algorithmProvider";
++export declare const diAlgorithmProvider = "x509.v3.crypto.algorithmProvider";
+diff --git a/build/index.js b/build/index.js
+index e1660a15290073aa2e2bf4374be3a1bdd0108c6c..111cb2dbd7ccb55dbf66ffa66b668f8dcbc117cd 100644
+--- a/build/index.js
++++ b/build/index.js
+@@ -159 +159 @@
+-const diAlgorithm = "crypto.algorithm";
++const diAlgorithm = "x509.v3.crypto.algorithm";
+@@ -189 +189 @@
+-const diAlgorithmProvider = "crypto.algorithmProvider";
++const diAlgorithmProvider = "x509.v3.crypto.algorithmProvider";
+@@ -3118 +3118 @@
+-const diAsnSignatureFormatter = "crypto.signatureFormatter";
++const diAsnSignatureFormatter = "x509.v3.crypto.signatureFormatter";

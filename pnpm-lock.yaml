@@ -331,7 +331,7 @@ catalogs:
       specifier: ^3.3.0
       version: 3.3.0
     '@peculiar/x509':
-      specifier: ^3.0.0
+      specifier: 3.1.1
       version: 3.1.1
     '@pierre/diffs':
       specifier: ^1.7.3
@@ -638,6 +638,7 @@ overrides:
 patchedDependencies:
   '@dnd-kit/core@6.3.1': 9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e
   '@earendil-works/pi-env@1.11.0': 861d26d375fbe37c0582ba9e916b4dde5f17cb6ca6766c4f9551de64ed6d2bbb
+  '@peculiar/x509@3.1.1': c36f0273b8ef159f9ba4b037e845eb0f96fa777e049cc57121fcee058cc26419
   just-bash@3.6.5: 5d918ce3c4bb4e873d83f16a77df429919c796648b1bc0201913219a656dd2c8
 
 importers:
@@ -1285,7 +1286,7 @@ importers:
         version: 3.3.0(asn1js@4.1.0)
       '@peculiar/x509':
         specifier: 'catalog:'
-        version: 3.1.1(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+        version: 3.1.1(patch_hash=c36f0273b8ef159f9ba4b037e845eb0f96fa777e049cc57121fcee058cc26419)(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 14.2.1
@@ -9178,7 +9179,7 @@ snapshots:
       tslib: 2.9.1
       tsyringe: 4.10.0
 
-  '@peculiar/x509@3.1.1(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/x509@3.1.1(patch_hash=c36f0273b8ef159f9ba4b037e845eb0f96fa777e049cc57121fcee058cc26419)(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
       '@peculiar/asn1-cms': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       '@peculiar/asn1-csr': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)

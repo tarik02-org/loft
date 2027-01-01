@@ -100,7 +100,7 @@ catalog:
   "@base-ui/react": ^1.9.0
   "@peculiar/asn1-schema": ^3.3.0
   asn1js: ^4.0.0
-  "@peculiar/x509": ^3.0.0
+  "@peculiar/x509": 3.1.1
   # that one asks for it, and leaves it to whoever loads it
   reflect-metadata: ^0.2.2
   "@pierre/diffs": ^1.7.3
@@ -235,4 +235,6 @@ patchedDependencies:
   "@dnd-kit/core@6.3.1": patches/@dnd-kit__core@6.3.1.patch
   # pi-env's --token is a sync line, not authentication. Only a shell's startup output needs a random delimiter.
   "@earendil-works/pi-env@1.11.0": patches/@earendil-works__pi-env@1.11.0.patch
+  # SimpleWebAuthn still loads x509 2. Sharing tsyringe keys mixes incompatible ASN.1 schemas.
+  "@peculiar/x509@3.1.1": patches/@peculiar__x509@3.1.1.patch
   just-bash@3.6.5: patches/just-bash@3.6.5.patch
