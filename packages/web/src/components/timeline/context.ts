@@ -21,6 +21,8 @@ export interface TimelineActions {
   readonly goToCall: (callId: CallId) => void;
   /** Shows the files of the project, where a command without a terminal has worked. */
   readonly openFiles: () => void;
+  /** Shows the project's diff tab, where a plugin knows what has changed. */
+  readonly openChanges: (() => void) | undefined;
   readonly openThread: (id: Thread.ThreadId) => void;
   /** Goes to the end, and follows it from then on. */
   readonly toEnd: () => void;
@@ -48,6 +50,7 @@ export const TimelineContext = createContext<TimelineActions>({
   openTerminal: () => undefined,
   goToCall: () => undefined,
   openFiles: () => undefined,
+  openChanges: undefined,
   openThread: () => undefined,
   toEnd: () => undefined,
   cite: () => undefined,

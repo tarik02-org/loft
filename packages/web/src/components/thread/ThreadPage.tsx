@@ -260,6 +260,7 @@ function Page({ thread, project, words }: PageProps) {
       goToCall(thread.id, open.view.getState().turns, callId);
     },
     openFiles: opening.openFiles,
+    openChanges: opening.openChanges,
     openThread: opening.openThread,
     toEnd: () => timeline.current?.toEnd(),
     cite,
