@@ -16,7 +16,10 @@ export const useSaveLevel = () =>
       level === undefined
         ? loft["levels.create"]({ ...wanted, ...preferences })
         : loft["levels.update"]({ levelId: level.id, ...wanted }),
-    { reads: [KEYS.levels, KEYS.settings] },
+    {
+      reads: (_, { hideOriginal, makeDefault }) =>
+        hideOriginal !== undefined || makeDefault ? [KEYS.levels, KEYS.settings] : [KEYS.levels],
+    },
   );
 
 export const useRemoveLevel = () =>

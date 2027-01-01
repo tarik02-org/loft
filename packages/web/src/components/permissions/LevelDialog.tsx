@@ -48,6 +48,7 @@ export function LevelDialog({ level, like, onClose }: LevelDialogProps) {
       <Override from={from}>
         <SwitchField
           label={like ? "Make copy the default" : "Default for new threads"}
+          hint={like && isUsual && !from?.enforced ? "Threads using the global default switch to the copy." : undefined}
           checked={from?.enforced ? wasUsual : isUsual}
           onChange={setIsUsual}
         />

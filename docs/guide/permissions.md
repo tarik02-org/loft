@@ -28,7 +28,7 @@ You can choose another default in **Settings → Permissions**, also for a zone.
 
 In **Settings → Permissions → Levels**, drag a level or use **Move up** and **Move down** in its menu. **Hide from pickers** takes a level out of the lists, including when you answer a request. It doesn't change any permissions or the default. Threads keep their level. Under **Hidden**, choose **Show in pickers** to bring it back, even if you've hidden every level.
 
-Built-in levels can't be edited. When you copy a level, you can hide the original and make the copy the default for new threads. Neither happens unless you choose it.
+Built-in levels can't be edited. When you copy a level, you can hide the original and make the copy the global default. Neither happens unless you choose it. Changing the default also affects existing threads that inherit it.
 
 On every level except Full access, Loft also asks before it uses an SSH key on a host it doesn't know, even if you've allowed the key elsewhere.
 
@@ -40,7 +40,7 @@ Even with Full access, it asks before it sends something in your name, unless yo
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
 - **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
-Under **For longer…**, choose a name under **Permission levels** in the list of places to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, choose **Copy** and name the copy. Existing threads keep their level. You can hide the original or make the copy the default for new threads.
+Under **For longer…**, choose a name under **Permission levels** in the list of places to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, choose **Copy** and name the copy. You can hide the original or make the copy the global default. Threads that use that default switch to the copy.
 
 For answers saved to a place, the thread shows what was allowed, by whom and for how long. Revoke them there or under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
 

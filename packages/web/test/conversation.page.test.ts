@@ -185,6 +185,7 @@ const say = async (said: string, instead: string, search?: string) => {
 
 it("allows by a number and Enter, but not while the message field has the focus", async () => {
   await asks("allowed by keys", { _tag: "Approval", action, asked: askedBy });
+  const reads = app.server.asked("settings.get").length;
   await app.sees("“Careful” asks before tools that write");
   app.focusMessage();
   expect(app.key("1")).toBe(false);
@@ -195,6 +196,7 @@ it("allows by a number and Enter, but not while the message field has the focus"
   expect(app.key("Enter")).toBe(true);
   await app.sees("by you");
   expect(answersTo("allowed by keys").map(({ answer }) => answer)).toEqual([{ _tag: "Approved" }]);
+  expect(app.server.asked("settings.get")).toHaveLength(reads);
 });
 
 it("allows on a level straight from the list of places", async () => {
@@ -204,6 +206,10 @@ it("allows on a level straight from the list of places", async () => {
   await app.button("Where: on Development access");
   expect(allHere('[aria-label^="How long:"], [aria-label="Name of copy"]')).toHaveLength(0);
   expect(answersTo("existing level")).toHaveLength(0);
+  app.server.answer("settings.get", () => ({ hiddenLevels: [development.id, "ask"], level: "read" }));
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.button("Model: Echo, permission level Read only");
+  expect((await app.button("Allow")).matches(":disabled")).toBe(false);
   await app.press("Allow");
   await app.sees("by you");
   expect(answersTo("existing level")[0]?.level).toEqual({
@@ -234,6 +240,7 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
   }
 
+  expect(document.body.textContent).toContain("Threads using the global default switch to the copy.");
   await app.press("Decline");
   await app.sees("Not allowed");
 

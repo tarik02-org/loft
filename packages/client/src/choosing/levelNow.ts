@@ -96,6 +96,7 @@ export function useLevelNow({ own, above, turn }: Pick<LevelChoice, "own" | "abo
   const isSaid = limit !== undefined || limiters.some(({ isLifted }) => isLifted);
   const others = turn !== undefined && isSaid ? othersOf(limit, limiters, turn) : undefined;
   return {
+    made,
     visible,
     inherited,
     chosen,

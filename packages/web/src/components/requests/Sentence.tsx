@@ -260,7 +260,10 @@ function RuleDetails({ verb, value, onChange, issue, canMakeDefault }: SentenceP
         level !== undefined && (
           <Note tone="warning">
             Permanent for every thread using this level.
-            {level.copy !== undefined && " No existing thread switches to the copy."}
+            {level.copy !== undefined &&
+              (canMakeDefault && level.makeDefault
+                ? " Threads using the global default switch to the copy."
+                : " No existing thread switches to the copy.")}
             {level.source.id === "colleague" &&
               " The copy asks before creating sandboxes unless this rule decides that."}
             {verb === "Allow" && " Other rules may still take precedence."}

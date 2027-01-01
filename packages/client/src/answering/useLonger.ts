@@ -1,5 +1,5 @@
 import type { Longer } from "@loft/domain/ByHand";
-import { problemWithLevel } from "@loft/domain/Level";
+import { choosable, problemWithLevel } from "@loft/domain/Level";
 import type { LevelChoice } from "@loft/domain/Level";
 import { visibleLevels } from "@loft/domain/LevelList";
 import { byId, lineTo } from "@loft/domain/projectTree";
@@ -81,10 +81,10 @@ export function useLonger(
     if (level === undefined) {
       return undefined;
     }
-    if (!levels.some((current) => Equal.equals(current, level.source))) {
+    if (asked?.chains === undefined || !choosable(made).some((current) => Equal.equals(current, level.source))) {
       return "The level changed. Choose a level again.";
     }
-    return problemWithLevel(level.source, level.things, verb, asked?.chains ?? []);
+    return problemWithLevel(level.source, level.things, verb, asked.chains);
   };
   const issue = problem();
 
