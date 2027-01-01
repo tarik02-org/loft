@@ -1,26 +1,26 @@
 // @module-tag database
 /* oxlint-disable effecttsgo/unstable-api-usage -- Test the Effect Cluster runner protocol. */
-import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
-import * as ConfigProvider from "effect/ConfigProvider";
-import * as Layer from "effect/Layer";
-import * as Context from "effect/Context";
-import * as RunnerAddress from "effect/cluster/RunnerAddress";
-import * as Runners from "effect/cluster/Runners";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { expect, layer } from "@effect/vitest";
+import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import * as Entity from "effect/cluster/Entity";
+import * as RunnerAddress from "effect/cluster/RunnerAddress";
+import * as Runners from "effect/cluster/Runners";
+import * as Sharding from "effect/cluster/Sharding";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Rpc from "effect/rpc/Rpc";
 import * as Socket from "effect/socket/Socket";
+import * as SocketServer from "effect/socket/SocketServer";
 
 import { tlsFiles } from "../../test/support/clusterTls.ts";
-import { freePort } from "../../test/support/localServer.ts";
-import * as Deferred from "effect/Deferred";
-import * as Rpc from "effect/rpc/Rpc";
-import * as Entity from "effect/cluster/Entity";
-import * as Sharding from "effect/cluster/Sharding";
-import * as SocketServer from "effect/socket/SocketServer";
 import { joiningRunner } from "../../test/support/joiningRunner.ts";
+import { freePort } from "../../test/support/localServer.ts";
 import { makeServer, transport, transportWith } from "./transport.ts";
 
 layer(NodeServices.layer, { excludeTestServices: true })((it) => {
@@ -38,6 +38,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       const address = { host: "127.0.0.1", port: yield* freePort };
       const ca = trusted.cert;
       const server = yield* makeServer(address, { ca, ...trusted });
+
       yield* server
         .run((socket) =>
           Effect.scoped(
@@ -51,7 +52,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         .pipe(Effect.forkScoped);
 
       const accepted = Effect.fnUntraced(
-        function* (client: typeof trusted | undefined) {
+        function* (client: { readonly cert: string; readonly key: string } | undefined) {
           const socket = yield* NodeSocket.makeTls({ ...address, ca, ...client });
           const read = yield* Socket.readerBytes(socket);
           yield* (yield* socket.writer).write("hello");
@@ -93,7 +94,7 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
       const { before, after } = yield* joiningRunner(id, loseReply);
       const owner = Entity.make("LoftMicrosandbox", [Rpc.make("run")]);
       const first = Context.get(yield* before, Sharding.Sharding);
-      yield* first.registerEntity(owner, Effect.succeed(owner.of({ run: () => Effect.die("wrong owner") })));
+      yield* first.registerEntity(owner, Effect.succeed(owner.of({ run: () => expect.unreachable("wrong owner") })));
       const second: Sharding.Sharding["Service"] = Context.get(yield* after, Sharding.Sharding);
       let calls = 0;
       yield* second.registerEntity(
@@ -119,6 +120,7 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
       });
     }),
   );
+
   it.effect("pings the other runner over mutual TLS", () =>
     Effect.gen(function* () {
       const files = yield* tlsFiles;
@@ -138,6 +140,7 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
           runners: Context.get(services, Runners.Runners),
         };
       });
+
       const first = yield* start();
       const second = yield* start();
       yield* first.runners.ping(second.address);

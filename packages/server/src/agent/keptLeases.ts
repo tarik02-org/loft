@@ -1,3 +1,4 @@
+import type { Stored } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import type { LeaseLost } from "@loft/engine/Engine";
 import * as Deferred from "effect/Deferred";
@@ -13,7 +14,13 @@ import { acquireLease, heldElsewhere } from "./threadLease.ts";
 const LOOK_AGAIN = 10_000;
 
 /** That of a thread, for all in this process that work for it. */
-export type KeptLease = Effect.Success<ReturnType<typeof acquireLease>>;
+export interface KeptLease {
+  /** Refuses once another process runs the thread. */
+  readonly check: Effect.Effect<void, LeaseLost>;
+  /** Fails once that is known. */
+  readonly gone: Deferred.Deferred<never, LeaseLost>;
+  readonly guarded: <A>(write: Stored<A>) => Effect.Effect<A, LeaseLost>;
+}
 
 /** The leases that this server has, and what it knows of those of others. */
 export const makeKeptLeases = Effect.gen(function* () {

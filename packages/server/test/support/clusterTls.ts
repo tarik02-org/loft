@@ -1,4 +1,5 @@
 import "reflect-metadata";
+
 import { PemConverter, SubjectAlternativeNameExtension, X509CertificateGenerator } from "@peculiar/x509";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -25,5 +26,6 @@ export const tlsFiles = Effect.gen(function* () {
 
   yield* fs.writeFileString(cert, certificate.toString("pem"));
   yield* fs.writeFileString(key, PemConverter.encode(pkcs8, "PRIVATE KEY"), { mode: 0o600 });
+
   return { LOFT_CLUSTER_CA: cert, LOFT_CLUSTER_CERT: cert, LOFT_CLUSTER_KEY: key };
 });

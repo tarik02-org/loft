@@ -1,15 +1,15 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import { expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as MessageStorage from "effect/cluster/MessageStorage";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as RunnerHealth from "effect/cluster/RunnerHealth";
-import * as RunnerStorage from "effect/cluster/RunnerStorage";
 import * as Runners from "effect/cluster/Runners";
+import * as RunnerStorage from "effect/cluster/RunnerStorage";
 import * as Sharding from "effect/cluster/Sharding";
 import * as ShardingConfig from "effect/cluster/ShardingConfig";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Contacts } from "../src/server/Contacts.ts";
@@ -37,6 +37,7 @@ it.effect("only one server asks services whose accounts they are", () =>
         joinByAddress: Effect.void,
         forgetUnkept: Effect.void,
       });
+
       yield* Layer.build(rounds.pipe(Layer.provide([runner, contacts]))).pipe(Effect.provideContext(storage));
     }
 

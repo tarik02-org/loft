@@ -12,26 +12,31 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
-import { joiningRunner } from "./support/joiningRunner.ts";
-import { added, MicrosandboxHere, programHere, wordOf } from "./support/kits/microsandboxHere.ts";
+import { joiningRunner, type RunnerServices } from "./support/joiningRunner.ts";
 import { endMachines } from "./support/kits/machinery.ts";
+import { added, MicrosandboxHere, programHere, wordOf } from "./support/kits/microsandboxHere.ts";
 
 endMachines();
 
 layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true })((it) => {
-  const start = Effect.fnUntraced(function* (startRunner: Effect.Success<ReturnType<typeof joiningRunner>>["before"]) {
-    const services = yield* startRunner;
+  const start = Effect.fnUntraced(function* (services: RunnerServices) {
     return yield* Layer.build(Layer.fresh(MicrosandboxHere)).pipe(
       Effect.provideContext(services),
       Effect.provideService(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
     );
   });
+
   it.effect("refuses an old sandbox invitation after the shard returns", () =>
     Effect.gen(function* () {
       const { before, after } = yield* joiningRunner("servers");
-      const first = yield* start(before);
+      const first = yield* Effect.flatMap(before, start);
       const invitation = yield* wordOf.pipe(Effect.provideContext(first));
-      yield* Effect.scoped(Effect.flatMap(start(after), (other) => Context.get(other, Servers).uninvite));
+      yield* Effect.scoped(
+        after.pipe(
+          Effect.flatMap(start),
+          Effect.flatMap((other) => Context.get(other, Servers).uninvite),
+        ),
+      );
       yield* before;
       const program = yield* programHere.pipe(Effect.provideContext(first));
       const reply = yield* program.stay({ invitation }).pipe(Effect.provideContext(first));
@@ -42,9 +47,9 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
   it.effect("runs programs from both runners on a sandbox server that called only one", () =>
     Effect.gen(function* () {
       const { before, after } = yield* joiningRunner("servers");
-      const first = yield* start(before);
+      const first = yield* Effect.flatMap(before, start);
       expect(yield* Context.get(first, Servers).list).toEqual([]);
-      const second = yield* start(after);
+      const second = yield* Effect.flatMap(after, start);
 
       const { id, first: session } = yield* added.pipe(Effect.provideContext(first));
       const label = EnvironmentId.make("harbour");
@@ -72,11 +77,13 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
           },
           stderr: () => {},
         });
+
         yield* program.write(new Uint8Array([0, 255, 1]));
         yield* program.closeInput;
         expect(yield* program.exited).toBe(0);
         expect(received).toEqual([0, 255, 1]);
       }
+
       yield* session.gone;
     }),
   );

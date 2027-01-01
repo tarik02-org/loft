@@ -2,19 +2,20 @@
 // @module-tag database
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it } from "@effect/vitest";
 import { databaseNow } from "@loft/database/time";
 import { fromPieces } from "@loft/domain/LivePiece";
 import { ModelId } from "@loft/domain/Model";
-import type { ThreadId } from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
+import type { ThreadId } from "@loft/domain/Thread";
 import { onlyIn } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Latch from "effect/Latch";
+import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
-import { expect, it } from "@effect/vitest";
 
 import { tlsFiles } from "./support/clusterTls.ts";
 import { freePort } from "./support/localServer.ts";
@@ -52,6 +53,7 @@ it.live.skipIf(process.platform !== "linux")(
 
       const zones = onlyIn(...(yield* b.loft["zones.list"]()).map(({ id }) => id));
       const local = yield* localAs(b.loft, { name: "studio", zones });
+
       const begin = Effect.fnUntraced(function* (server: Process, text: string) {
         return (yield* server.loft["threads.start"]({
           place: { parentId: null, environmentIds: [local.id] },
@@ -165,7 +167,7 @@ it.live.skipIf(process.platform !== "linux")(
         Stream.tap(() => watching.open),
         Stream.drop(1),
         Stream.filter((batch) =>
-          batch.some((news) => typeof news !== "string" && news.topic === "threads" && news.ids.includes(threadId)),
+          batch.some((news) => !Predicate.isString(news) && news.topic === "threads" && news.ids.includes(threadId)),
         ),
         Stream.runHead,
         Effect.flatMap(Effect.fromOption),
@@ -183,11 +185,13 @@ it.live.skipIf(process.platform !== "linux")(
       yield* Fiber.join(told);
       expect(yield* holder(threadId)).toBe(owner);
       yield* a.loft["threads.stop"]({ threadId });
+
       yield* idle(a, threadId);
       const stopped = yield* a.items(threadId);
       expect(stopped.at(-1)?.content).toMatchObject({ _tag: "Assistant", stopped: true });
 
       yield* a.loft["threads.goOn"]({ threadId });
+
       yield* idle(a, threadId);
       const continued = yield* a.items(threadId);
       expect(continued.length).toBeGreaterThan(stopped.length);
@@ -211,6 +215,7 @@ it.live.skipIf(process.platform !== "linux")(
           );
           const items = yield* a.items(threadId);
           expect(items.at(-1)?.content).toMatchObject({ _tag: "Failure" });
+
           return items;
         }),
       );
@@ -226,12 +231,14 @@ it.live.skipIf(process.platform !== "linux")(
       expect(yield* leaseOf(threadId)).toEqual({ holder: successor, epoch: String(BigInt(previous.epoch) + 1n) });
       expect(yield* b.items(threadId)).toEqual(interrupted);
       yield* b.loft["threads.goOn"]({ threadId });
+
       yield* idle(a, threadId);
 
       const log = `${b.dir}/started`;
       const go = `${b.dir}/go`;
       const command = `echo begun >> ${log}; ${untilMade(go)}; echo finished`;
       yield* send(a, work, call("bash", { command, background: true }));
+
       yield* linesIn(log, 1);
       yield* idle(a, work);
       expect(yield* holder(work)).toBe(owner);

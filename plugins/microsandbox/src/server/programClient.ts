@@ -1,5 +1,3 @@
-import type * as Rpc from "effect/rpc/Rpc";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type * as Stream from "effect/Stream";
 import * as Deferred from "effect/Deferred";
@@ -9,6 +7,7 @@ import * as Schedule from "effect/Schedule";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Socket from "effect/socket/Socket";
 
+import type { MachineProblem } from "../ProgramRpcs.ts";
 import { ProgramRpcs } from "../ProgramRpcs.ts";
 import { layerMessagePack } from "./messagePack.ts";
 
@@ -45,12 +44,18 @@ export const MachineRpcs = ProgramRpcs.omit(
   "leave",
   "limits",
 );
-type Calls = RpcGroup.Rpcs<typeof MachineRpcs>;
+
+type Request = "create" | "wake" | "sleep" | "resize" | "destroy" | "list" | "vitals" | "send" | "end" | "taken";
+
+type Reading = "run" | "connect" | "reach";
+
 export type MachineClient = {
-  readonly [Call in Calls as Call["_tag"]]: Rpc.Success<Call> extends Stream.Stream<infer A, infer E>
-    ? (
-        payload: Rpc.Payload<Call>,
-        options: { readonly streamBufferSize: number },
-      ) => Stream.Stream<A, E | RpcClientError>
-    : (payload: Rpc.Payload<Call>) => Effect.Effect<Rpc.Success<Call>, Rpc.Error<Call> | RpcClientError>;
+  readonly [Call in Request]: (
+    payload: Parameters<ProgramClient[Call]>[0],
+  ) => Effect.Effect<Effect.Success<ReturnType<ProgramClient[Call]>>, RpcClientError | MachineProblem>;
+} & {
+  readonly [Call in Reading]: (
+    payload: Parameters<ProgramClient[Call]>[0],
+    options: { readonly streamBufferSize: number },
+  ) => Stream.Stream<Stream.Success<ReturnType<ProgramClient[Call]>>, RpcClientError | MachineProblem>;
 };

@@ -2,14 +2,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
+import { PersistenceError } from "effect/cluster/ClusterError";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as RunnerHealth from "effect/cluster/RunnerHealth";
 import * as Runners from "effect/cluster/Runners";
-import * as ShardingConfig from "effect/cluster/ShardingConfig";
-import { PersistenceError } from "effect/cluster/ClusterError";
 import * as RunnerServer from "effect/cluster/RunnerServer";
 import * as Sharding from "effect/cluster/Sharding";
-import * as RpcServer from "effect/rpc/RpcServer";
+import * as ShardingConfig from "effect/cluster/ShardingConfig";
 import * as SqlMessageStorage from "effect/cluster/SqlMessageStorage";
 import * as SqlRunnerStorage from "effect/cluster/SqlRunnerStorage";
 import * as Config from "effect/Config";
@@ -19,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
 import * as Socket from "effect/socket/Socket";
 import * as SocketServer from "effect/socket/SocketServer";
 
@@ -49,6 +49,7 @@ const clientProtocol = (credentials: Credentials) =>
             openTimeout: 1000,
             timeout: 5500,
           });
+
           return yield* RpcClient.makeProtocolSocket().pipe(
             Effect.provideService(Socket.Socket, socket),
             Effect.provideService(RpcSerialization.RpcSerialization, serialization),
@@ -69,12 +70,13 @@ const sharding = Sharding.layer.pipe(
       if (entityType !== "LoftComputerLinks" && entityType !== "LoftMicrosandbox") {
         return send;
       }
+
       return Effect.catchTag(send, "RunnerUnavailable", (cause) => Effect.fail(new PersistenceError({ cause })));
     },
   })),
 );
 
-export const transportWith = (listen: typeof makeServer) =>
+export const transportWith = (listen = makeServer) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const host = yield* Config.NonEmptyString("LOFT_CLUSTER_HOST");

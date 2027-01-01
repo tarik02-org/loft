@@ -31,12 +31,14 @@ it.effect("shares one probe across connections and rolls a reset back with the w
     const second = yield* start;
     const attempt = yield* first.reserve(model, id);
     if (attempt._tag !== "Reserved") {
-      return yield* Effect.die("Expected a reservation");
+      return expect.unreachable("Expected a reservation");
     }
+
     yield* attempt.failed("overloaded", { retryAfter: 60_000 });
     expect(yield* second.blocked(model)).toMatchObject({ reason: "overloaded" });
 
     expect(yield* first.blocked(model)).toMatchObject({ state: "cooling" });
+
     yield* sql`UPDATE provider_health SET circuits = jsonb_set(circuits, '{0,issue,until}', '0')`;
 
     const race = yield* Effect.all([first.reserve(model, id), second.reserve(model, id)], { concurrency: 2 });
@@ -45,10 +47,11 @@ it.effect("shares one probe across connections and rolls a reset back with the w
     const successor = yield* start;
     expect(yield* successor.blocked(model)).toMatchObject({ state: "half_open" });
     expect(yield* successor.reserve(model, id)).toMatchObject({ _tag: "Blocked", previousOwner: true });
+
     yield* sql`UPDATE provider_health SET circuits = jsonb_set(circuits, '{0,active,0,expires}', '0')`;
     const replacement = yield* successor.reserve(model, id);
     if (replacement._tag !== "Reserved") {
-      return yield* Effect.die("Expected a replacement probe");
+      return expect.unreachable("Expected a replacement probe");
     }
     for (const probe of probes) {
       expect(yield* probe.failed("auth")).toBeUndefined();
@@ -69,11 +72,13 @@ it.effect("shares one probe across connections and rolls a reset back with the w
       trace: [],
       blocked: true,
     });
+
     const reset = Effect.gen(function* () {
       yield* store.lockFailovers(key.provider);
       yield* store.resetFailovers(key, 100);
       return yield* second.resetWithWaits(key);
     });
+
     const wait = Effect.map(store.workOf(id), (work) => work.pendingFailover?.until);
     const changed = yield* Deferred.make<void>();
     const checked = yield* Deferred.make<void>();
@@ -93,11 +98,14 @@ it.effect("shares one probe across connections and rolls a reset back with the w
       yield* Deferred.await(changed);
       expect(yield* wait).toBe(until);
       expect(yield* first.blocked(model)).toMatchObject({ failures: 2 });
+
       yield* Deferred.succeed(checked, undefined);
     });
+
     yield* Effect.all([rollback, observe], { concurrency: 2 });
     expect(yield* wait).toBe(until);
     expect(yield* second.blocked(model)).toMatchObject({ failures: 2 });
+
     yield* Effect.flatten(sql.withTransaction(reset));
     expect(yield* wait).toBe(100);
     expect(yield* first.list).toEqual([]);

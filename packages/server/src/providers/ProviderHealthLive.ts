@@ -1,3 +1,4 @@
+import { inserted } from "@loft/database/statements";
 import { makeAtomically, orDieAway, rows } from "@loft/database/Store";
 import { databaseNow } from "@loft/database/time";
 import { partsOf } from "@loft/domain/Model";
@@ -6,11 +7,11 @@ import { isProviderFailure, ProviderIssue } from "@loft/domain/ProviderHealth";
 import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { FailureKind, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { clustered } from "../cluster/config.ts";
@@ -22,6 +23,7 @@ const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timin
   if (Number.isFinite(told) && told > now) {
     return told;
   }
+
   const minutes = failures === 1 ? 5 : failures === 2 ? 15 : 30;
   return now + Duration.toMillis(Duration.minutes(minutes));
 };
@@ -29,7 +31,12 @@ const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timin
 const at = (issue: Issue, now: number): Issue =>
   issue.until !== null && issue.until <= now ? { ...issue, state: "half_open" } : issue;
 
-const Attempt = Schema.Struct({ id: Schema.String, owner: Schema.String, expires: Schema.Finite });
+class Attempt extends Schema.Class<Attempt, { readonly brand: unique symbol }>("Attempt")({
+  id: Schema.String,
+  owner: Schema.String,
+  expires: Schema.Finite,
+}) {}
+
 const CircuitRow = Schema.Union([
   Schema.TaggedStruct("Provider", { issue: ProviderIssue }),
   Schema.TaggedStruct("Model", {
@@ -40,10 +47,11 @@ const CircuitRow = Schema.Union([
   }),
 ]);
 const stateRows = rows(Schema.Struct({ circuits: Schema.Array(CircuitRow), now: Schema.Finite }));
+
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(CircuitRow)));
 
 interface Circuit {
-  active: Array<typeof Attempt.Type>;
+  active: Array<Attempt>;
   probing: string | null;
   issue: Issue | null;
 }
@@ -66,20 +74,19 @@ class State {
     if (broken !== undefined || circuit === undefined || circuit.issue === null) {
       return broken;
     }
+
     const issue = at(circuit.issue, now);
     return issue.state === "half_open" && circuit.probing === null ? undefined : issue;
   }
 
   snapshot() {
-    const all: Array<typeof CircuitRow.Type> = [];
-    for (const issue of this.auth.values()) {
-      all.push({ _tag: "Provider", issue });
-    }
+    const all = Array.from(this.auth.values(), (issue) => CircuitRow.make({ _tag: "Provider", issue }));
     for (const [model, circuit] of this.models) {
       if (circuit.active.length > 0 || circuit.issue !== null) {
         all.push({ _tag: "Model", model, ...circuit });
       }
     }
+
     return all;
   }
 }
@@ -89,16 +96,20 @@ type Access = <A>(update: (state: State, now: number, expires: number) => A, rea
 const database = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const transaction = yield* makeAtomically;
+
   const access: Access = (update, readOnly = false) =>
     Effect.gen(function* () {
       if (!readOnly) {
         yield* sql`SELECT 1 FROM provider_health WHERE singleton FOR UPDATE`;
       }
-      const [row] = yield* stateRows(sql`SELECT circuits, (extract(epoch FROM ${databaseNow}) * 1000)::float8 AS now
-      FROM provider_health WHERE singleton`);
-      if (!row) {
-        return yield* Effect.die(new Error("Missing provider health row"));
-      }
+
+      const row = yield* inserted(
+        stateRows(sql`
+          SELECT circuits, (extract(epoch FROM ${databaseNow}) * 1000)::float8 AS now
+          FROM provider_health WHERE singleton
+        `),
+      );
+
       const state = new State();
       for (const entry of row.circuits) {
         if (entry._tag === "Provider") {
@@ -109,19 +120,26 @@ const database = Effect.gen(function* () {
           state.models.set(model, { active: live, probing: live.length === 0 ? null : probing, issue });
         }
       }
+
       const result = update(state, Math.floor(row.now), row.now + 60_000);
       if (!readOnly) {
         const json = yield* Effect.orDie(encode(state.snapshot()));
-        yield* sql`UPDATE provider_health SET circuits = ${json}::text::jsonb WHERE singleton AND circuits <> ${json}::text::jsonb`;
+        yield* sql`
+          UPDATE provider_health SET circuits = ${json}::text::jsonb
+          WHERE singleton AND circuits <> ${json}::text::jsonb
+        `;
       }
+
       return result;
     }).pipe(transaction, orDieAway);
+
   return access;
 });
 
 const make = (shared?: Access): Health => {
   const owner = SecureRandom.uuidV4Unsafe();
   const local = new State();
+
   const access: Access = shared ?? ((update) => Effect.map(Clock.currentTimeMillis, (now) => update(local, now, 0)));
   const list = access(
     (state, now) => state.snapshot().flatMap(({ issue }) => (issue === null ? [] : [at(issue, now)])),
@@ -140,17 +158,20 @@ const make = (shared?: Access): Health => {
         if (!state.auth.has(provider)) {
           state.auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
         }
+
         return state.auth.get(provider);
       }
       if (until === null || until <= now) {
         return;
       }
+
       const circuit = state.models.get(model) ?? { active: [], probing: null, issue: null };
       if ((circuit.issue?.until ?? 0) < until) {
         circuit.probing = null;
         circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };
         state.models.set(model, circuit);
       }
+
       return circuit.issue ?? undefined;
     });
 
@@ -159,6 +180,7 @@ const make = (shared?: Access): Health => {
       if (expected !== undefined && state.lookup(key) !== expected) {
         return;
       }
+
       const { provider, model } = key;
       if (model === null) {
         state.auth.delete(provider);
@@ -198,7 +220,7 @@ const make = (shared?: Access): Health => {
           ? previous
           : { active: [], probing: previous?.issue ? thread : null, issue: previous?.issue ?? null };
       state.models.set(model, circuit);
-      circuit.active.push({ id, owner, expires });
+      circuit.active.push(new Attempt({ id, owner, expires }));
 
       const finish = (models: State["models"]) => {
         const found = models.get(model);
@@ -210,6 +232,7 @@ const make = (shared?: Access): Health => {
         if (found.active.length === 0) {
           found.probing = null;
         }
+
         return { found, probe };
       };
 
@@ -225,11 +248,13 @@ const make = (shared?: Access): Health => {
         if (!isProviderFailure(reason)) {
           return Effect.as(release, undefined);
         }
+
         return access(({ models, auth }, time) => {
           const done = finish(models);
           if (!done) {
             return;
           }
+
           const { found } = done;
           const { provider } = partsOf(model);
           const failures = (found.issue?.failures ?? 0) + 1;
@@ -253,8 +278,10 @@ const make = (shared?: Access): Health => {
                 models.set(name, { active: [], probing: null, issue: other.issue });
               }
             }
+
             return broken;
           }
+
           const until = Math.max(found.issue?.until ?? 0, deadline(time, failures, timing));
           const limit = reason === "rate_limit" && timing.resetsAt !== undefined ? { resetsAt: timing.resetsAt } : {};
           found.probing = null;
@@ -276,9 +303,10 @@ const make = (shared?: Access): Health => {
         if (!circuit || !circuit.active.some((one) => one.id === id)) {
           return false;
         }
-        circuit.active = circuit.active.map((one) => (one.id === id ? { id, owner, expires } : one));
+        circuit.active = circuit.active.map((one) => (one.id === id ? new Attempt({ id, owner, expires }) : one));
         return true;
       });
+
       yield* Effect.gen(function* () {
         do {
           yield* Effect.sleep("15 seconds");
@@ -288,6 +316,7 @@ const make = (shared?: Access): Health => {
         Effect.forkScoped,
       );
     }
+
     return result;
   });
 

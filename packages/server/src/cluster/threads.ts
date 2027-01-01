@@ -1,14 +1,14 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster entities. */
 import { Live, ThreadId } from "@loft/domain/Thread";
 import * as Cause from "effect/Cause";
+import * as Entity from "effect/cluster/Entity";
+import * as Sharding from "effect/cluster/Sharding";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Rpc from "effect/rpc/Rpc";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import * as Entity from "effect/cluster/Entity";
-import * as Sharding from "effect/cluster/Sharding";
-import * as Rpc from "effect/rpc/Rpc";
 
 const failures = ["MailboxFull", "AlreadyProcessingMessage", "PersistenceError", "EntityNotAssignedToRunner"] as const;
 
@@ -24,6 +24,7 @@ export const routeWake = Effect.fn("routeWake")(function* (local: (id: ThreadId)
   if (Option.isNone(cluster)) {
     return local;
   }
+
   const sharding = cluster.value;
   const scope = yield* Effect.scope;
   yield* sharding.registerEntity(
@@ -56,11 +57,13 @@ export const threadOutput = Effect.gen(function* () {
   if (Option.isNone(cluster)) {
     return undefined;
   }
+
   const sharding = cluster.value;
   yield* sharding.registerEntity(
     Output,
     Effect.gen(function* () {
       const latest = yield* PubSub.sliding<Live>({ capacity: 1, replay: 1 });
+
       return Output.of({
         publish: ({ payload }) => Effect.asVoid(PubSub.publish(latest, payload)),
         follow: () => Stream.fromPubSub(latest),

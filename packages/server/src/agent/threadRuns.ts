@@ -4,19 +4,20 @@ import type { ModelId } from "@loft/domain/Model";
 import { failoverAt } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { LeaseLost } from "@loft/engine/Engine";
+import * as ErrorText from "@loft/utils/ErrorText";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as References from "effect/References";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 
 import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
@@ -116,10 +117,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   }, Effect.scoped);
 
   /** Whether the session of a run that failed is as good as before, with all that goes on there. */
-  const staysOpen = Effect.fnUntraced(function* (
-    id: Thread.ThreadId,
-    error: { readonly _tag: string } & Partial<Record<"cause", unknown>>,
-  ) {
+  const staysOpen = Effect.fnUntraced(function* (id: Thread.ThreadId, error: { readonly _tag: string }) {
     // The one that took its place is as good as any. A lost lease retires only its own session.
     if (error._tag === "SessionReplaced" || error._tag === "LeaseLost") {
       return true;
@@ -302,7 +300,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           (error) => {
             return Effect.logError("A run broke", { error }).pipe(
               Effect.andThen(lease.check),
-              Effect.andThen(sayBroke(id, error, lease)),
+              Effect.andThen(sayBroke(id, ErrorText.of(ErrorText.causesOf(error).at(-1) ?? error), lease)),
               Effect.andThen(throughOutages(giveUp(id, lease))),
             );
           },

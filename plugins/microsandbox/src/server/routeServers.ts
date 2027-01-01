@@ -1,10 +1,16 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
-import { ProviderId } from "@loft/domain/Template";
 import { Rejected } from "@loft/domain/error";
+import { ProviderId } from "@loft/domain/Template";
 import { Vitals } from "@loft/domain/Vitals";
 import { ProgramHost, runnerFailures } from "@loft/plugin/server/Programs";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import * as Cause from "effect/Cause";
+import type {
+  AlreadyProcessingMessage,
+  EntityNotAssignedToRunner,
+  MailboxFull,
+  PersistenceError,
+} from "effect/cluster/ClusterError";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as Context from "effect/Context";
@@ -14,6 +20,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Rpc from "effect/rpc/Rpc";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
@@ -33,10 +40,17 @@ import { Servers } from "./Servers.ts";
 
 const session = { channel: Schema.String };
 const provider = { providerId: ProviderId };
+
+class Mirrored extends Schema.Class<Mirrored, { readonly brand: unique symbol }>("Mirrored")({
+  server: Server,
+  resizes: Schema.Boolean,
+}) {}
+
 const Snapshot = Schema.Struct({
   runner: Schema.String,
-  servers: Schema.Array(Schema.Struct({ server: Server, resizes: Schema.Boolean })),
+  servers: Schema.Array(Mirrored),
 });
+
 const Routes = Entity.fromRpcGroup(
   "LoftMicrosandbox",
   MachineRpcs.omit("taken", "vitals")
@@ -70,67 +84,91 @@ class Registration extends Context.Service<Registration, { current: Local | unde
 ) {}
 
 const gone = () => new MachineProblem({ reason: "Unavailable", detail: "The sandbox server is not connected" });
-const failed = (error: MachineProblem | RpcClientError) =>
-  error._tag === "MachineProblem" ? error : Object.assign(gone(), { cause: error });
-const broken = (cause: unknown) =>
+
+type Failure = MailboxFull | AlreadyProcessingMessage | PersistenceError | EntityNotAssignedToRunner;
+
+const disconnected = (cause: RpcClientError) => Object.assign(gone(), { cause });
+
+const broken = (cause: Failure) =>
   new RpcClientError({ reason: new RpcClientDefect({ message: "The connection to the sandbox server ended", cause }) });
-const refusal = (cause: unknown) =>
+
+const refusal = (cause: Failure) =>
   Effect.fail(Object.assign(new Rejected({ reason: "Unavailable", detail: "The server isn't responding" }), { cause }));
 
+const askRunner = <A>(call: Effect.Effect<A, Failure | MachineProblem>) =>
+  call.pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(broken(cause))));
+
+const readRunner = <A>(call: Stream.Stream<A, Failure | MachineProblem>) =>
+  call.pipe(Stream.catchTag(runnerFailures, (cause) => Stream.fail(broken(cause))));
+
 const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Service"], holder: Registration["Service"]) {
-  const local = () => {
-    const active = holder.current;
-    if (active === undefined) {
-      throw new Error("Loft Microsandbox is turned off");
-    }
-    return active;
-  };
+  const enabled = Effect.suspend(() =>
+    holder.current === undefined
+      ? Effect.fail(new Rejected({ reason: "TurnedOff", detail: "Loft Microsandbox is turned off" }))
+      : Effect.succeed(holder.current.servers),
+  );
+
+  const updating = (id: ProviderId) => holder.current?.servers.updating(id) ?? Effect.undefined;
+
   const channels = new Map<
     string,
     { incoming: Queue.Queue<Uint8Array, Cause.Done>; ending: Deferred.Deferred<void> }
   >();
   const machine = (headers: Readonly<Record<string, string>>) =>
     Effect.suspend(() => {
-      const found = local().here.get(ProviderId.make(headers["x-loft-provider"] ?? ""));
+      const found = holder.current?.here.get(ProviderId.make(headers["x-loft-provider"] ?? ""));
       return found === undefined ? Effect.fail(gone()) : Effect.succeed(found.client);
     });
+
   const ask = <A>(
     headers: Readonly<Record<string, string>>,
     call: (client: MachineClient) => Effect.Effect<A, MachineProblem | RpcClientError>,
-  ) => Effect.mapError(Effect.flatMap(machine(headers), call), failed);
+  ) =>
+    Effect.flatMap(machine(headers), call).pipe(
+      Effect.catchTag("RpcClientError", (cause) => Effect.fail(disconnected(cause))),
+    );
+
   const read = <A>(
     headers: Readonly<Record<string, string>>,
     call: (client: MachineClient) => Stream.Stream<A, MachineProblem | RpcClientError>,
-  ) => Stream.mapError(Stream.unwrap(Effect.map(machine(headers), call)), failed);
+  ) =>
+    Stream.unwrap(Effect.map(machine(headers), call)).pipe(
+      Stream.catchTag("RpcClientError", (cause) => Stream.fail(disconnected(cause))),
+    );
 
   yield* cluster.registerEntity(
     Routes,
     Effect.as(
       Effect.addFinalizer(() => holder.current?.servers.uninvite ?? Effect.void),
       Routes.of({
-        servers: () => local().servers.list,
-        statuses: () => local().servers.statuses,
-        invite: () => local().servers.invite,
-        uninvite: () => local().servers.uninvite,
-        calledBy: ({ payload }) => local().servers.calledBy(payload),
-        newKey: ({ payload }) => local().servers.newKey(payload.providerId),
-        limit: ({ payload }) => local().servers.limit(payload.providerId, payload),
-        remove: ({ payload }) => local().servers.remove(payload.providerId),
-        updating: ({ payload }) =>
-          Effect.map(local().servers.updating(payload.providerId), (update) => update !== undefined),
+        servers: () => holder.current?.servers.list ?? Effect.succeed([]),
+        statuses: () => holder.current?.servers.statuses ?? Effect.succeed([]),
+        invite: () => Effect.flatMap(enabled, (servers) => servers.invite),
+        uninvite: () => holder.current?.servers.uninvite ?? Effect.void,
+        calledBy: ({ payload }) => holder.current?.servers.calledBy(payload) ?? Effect.undefined,
+        newKey: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.newKey(payload.providerId)),
+        limit: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.limit(payload.providerId, payload)),
+        remove: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.remove(payload.providerId)),
+        updating: ({ payload }) => Effect.map(updating(payload.providerId), (update) => update !== undefined),
         install: ({ payload }) =>
-          Effect.flatMap(local().servers.updating(payload.providerId), (update) =>
+          Effect.flatMap(updating(payload.providerId), (update) =>
             update === undefined
               ? Effect.fail(new UpdateFailed({ detail: "The server is no longer connected" }))
               : update(() => Effect.void),
           ),
         watch: () => {
-          const { runner, servers, changes, here, stopped } = local();
+          if (holder.current === undefined) {
+            return Stream.empty;
+          }
+
+          const { runner, servers, changes, here, stopped } = holder.current;
           return SubscriptionRef.changes(changes).pipe(
             Stream.mapEffect(() =>
               Effect.map(servers.list, (all) => ({
                 runner,
-                servers: all.map((server) => ({ server, resizes: here.get(server.providerId)?.resizes === true })),
+                servers: all.map(
+                  (server) => new Mirrored({ server, resizes: here.get(server.providerId)?.resizes === true }),
+                ),
               })),
             ),
             Stream.interruptWhen(Deferred.await(stopped)),
@@ -139,7 +177,11 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
         hear: ({ payload: { channel, ...call } }) =>
           Stream.unwrap(
             Effect.gen(function* () {
-              const { servers, stopped } = local();
+              if (holder.current === undefined) {
+                return Stream.empty;
+              }
+
+              const { servers, stopped } = holder.current;
 
               const incoming = yield* Queue.bounded<Uint8Array, Cause.Done>(16);
               const outgoing = yield* Queue.bounded<Uint8Array, Cause.Done>(16);
@@ -157,13 +199,14 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
                 Effect.asVoid(
                   Socket.isCloseEvent(frame)
                     ? Queue.end(outgoing)
-                    : Queue.offer(outgoing, typeof frame === "string" ? new TextEncoder().encode(frame) : frame),
+                    : Queue.offer(outgoing, Predicate.isString(frame) ? new TextEncoder().encode(frame) : frame),
                 );
               const socket = Socket.make({
                 reader: Effect.succeed({
-                  pull: Effect.mapError(
-                    Queue.takeAll(incoming),
-                    (cause) => new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) }),
+                  pull: Queue.takeAll(incoming).pipe(
+                    Effect.catchTag("Done", (cause) =>
+                      Effect.fail(new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) })),
+                    ),
                   ),
                   upgrade: Socket.SocketUpgradeError.unsupported,
                 }),
@@ -172,6 +215,7 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
                   writeAll: (frames) => Effect.forEach(frames, send, { discard: true }),
                 }),
               });
+
               return Stream.interruptWhen(
                 Stream.fromQueue(outgoing),
                 Effect.raceFirst(
@@ -225,6 +269,7 @@ export const routeServers = Effect.fn("routeServers")(function* (
   if (Option.isNone(cluster) || host === undefined) {
     return servers;
   }
+
   const random = yield* SecureRandom.SecureRandom;
   const runner = yield* random.uuidV4();
   const stopped = yield* Deferred.make<void>();
@@ -234,6 +279,7 @@ export const routeServers = Effect.fn("routeServers")(function* (
     yield* Scope.provide(register(cluster.value, holder), host.scope);
     host.registrations = Context.add(host.registrations, Registration, holder);
   }
+
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       holder.current = { servers, here, runner, changes, stopped };
@@ -246,12 +292,6 @@ export const routeServers = Effect.fn("routeServers")(function* (
   );
   const route = (yield* cluster.value.makeClient(Routes))("servers");
 
-  type Failure = Effect.Error<ReturnType<typeof route.servers>>;
-  const ask = <A>(call: Effect.Effect<A, Failure | MachineProblem>) =>
-    call.pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(broken(cause))));
-  const read = <A>(call: Stream.Stream<A, Failure | MachineProblem>) =>
-    call.pipe(Stream.catchTag(runnerFailures, (cause) => Stream.fail(broken(cause))));
-
   // Stream numbers are unique only on the runner that issued them.
   const named = <A extends { readonly stream: StreamId }>(payload: A) => ({
     ...payload,
@@ -262,23 +302,23 @@ export const routeServers = Effect.fn("routeServers")(function* (
     const options = { headers: { "x-loft-provider": providerId } };
     const reading = { ...options, ...AS_IT_COMES };
     return {
-      create: (payload) => ask(route.create(payload, options)),
-      wake: (payload) => ask(route.wake(payload, options)),
-      sleep: (payload) => ask(route.sleep(payload, options)),
-      resize: (payload) => ask(route.resize(payload, options)),
-      destroy: (payload) => ask(route.destroy(payload, options)),
-      list: () => ask(route.list(undefined, options)),
-      vitals: () => Effect.mapError(route.vitals(undefined, options), broken),
-      run: (payload) => read(route.run(named(payload), reading)),
-      connect: (payload) => read(route.connect(named(payload), reading)),
-      reach: (payload) => read(route.reach(named(payload), reading)),
-      send: (payload) => ask(route.send(named(payload), options)),
-      end: (payload) => ask(route.end(named(payload), options)),
-      taken: (payload) => Effect.mapError(route.taken(named(payload), options), broken),
+      create: (payload) => askRunner(route.create(payload, options)),
+      wake: (payload) => askRunner(route.wake(payload, options)),
+      sleep: (payload) => askRunner(route.sleep(payload, options)),
+      resize: (payload) => askRunner(route.resize(payload, options)),
+      destroy: (payload) => askRunner(route.destroy(payload, options)),
+      list: () => askRunner(route.list(undefined, options)),
+      vitals: () => askRunner(route.vitals(undefined, options)),
+      run: (payload) => readRunner(route.run(named(payload), reading)),
+      connect: (payload) => readRunner(route.connect(named(payload), reading)),
+      reach: (payload) => readRunner(route.reach(named(payload), reading)),
+      send: (payload) => askRunner(route.send(named(payload), options)),
+      end: (payload) => askRunner(route.end(named(payload), options)),
+      taken: (payload) => askRunner(route.taken(named(payload), options)),
     };
   };
 
-  const mirrored = new Map<ProviderId, (typeof Snapshot.Type)["servers"][number]>();
+  const mirrored = new Map<ProviderId, Mirrored>();
   yield* route.watch().pipe(
     Stream.runForEach(
       Effect.fnUntraced(function* (snapshot) {

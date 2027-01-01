@@ -1,12 +1,19 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import { Computer, Invitation, WaitingComputer } from "@loft/domain/Computer";
+import type { Environment } from "@loft/domain/Environment";
 import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { Vitals } from "@loft/domain/Vitals";
 import { HostClosed, PortClosed, PortLost } from "@loft/plugin/server/PortConnection";
-import { runnerFailures } from "@loft/plugin/server/Programs";
 import type { PortConnection } from "@loft/plugin/server/PortConnection";
+import { runnerFailures } from "@loft/plugin/server/Programs";
 import * as Cause from "effect/Cause";
+import type {
+  AlreadyProcessingMessage,
+  EntityNotAssignedToRunner,
+  MailboxFull,
+  PersistenceError,
+} from "effect/cluster/ClusterError";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -15,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Pull from "effect/Pull";
 import * as Queue from "effect/Queue";
 import * as Rpc from "effect/rpc/Rpc";
@@ -30,7 +38,11 @@ import { MachineClosed, unavailable } from "./failures.ts";
 import { RunningWord } from "./linkWords.ts";
 import type { OpenComputers } from "./openComputers.ts";
 
+type RunnerFailure = MailboxFull | AlreadyProcessingMessage | PersistenceError | EntityNotAssignedToRunner;
+
+type Named = Pick<Environment, "id" | "name">;
 const Named = Schema.Struct({ id: EnvironmentId, name: Schema.String });
+
 const idFields = { id: EnvironmentId };
 const keyFields = { key: Schema.String };
 const sessionFields = { session: Schema.String };
@@ -41,7 +53,8 @@ const TextFrame = Schema.Struct({ text: Schema.String }).pipe(
   }),
 );
 const Frame = Schema.Union([TextFrame, Schema.Uint8Array]);
-type Frame = typeof Frame.Type;
+
+type Frame = string | Uint8Array;
 const bytesFields = Schema.NullOr(Schema.Uint8Array);
 const portFields = { ...sessionFields, environment: Named, port: Schema.Int };
 
@@ -72,6 +85,7 @@ const Links = Entity.make("LoftComputerLinks", [
   Rpc.make("serve", {
     payload: { ...sessionFields, origin: Schema.String, pin: Schema.NullOr(Schema.String), address: Schema.String },
     success: Frame,
+    error: Socket.SocketError,
     stream: true,
   }),
   Rpc.make("open", {
@@ -98,12 +112,29 @@ const Links = Entity.make("LoftComputerLinks", [
   }),
 ]);
 
-const isEnvironmentUnavailable = Schema.is(EnvironmentUnavailable);
+const socketFailure = (cause: Cause.Done | RunnerFailure | PortLost) =>
+  Effect.fail(new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) }));
 
-const socketError = (cause: unknown) => new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) });
-const lost = (cause: unknown) => new PortLost({ cause });
-const broken = (environment: typeof Named.Type, cause: unknown) =>
+const lost = (cause: RunnerFailure | Cause.Done | EnvironmentUnavailable | HostClosed | PortClosed) =>
+  Effect.fail(new PortLost({ cause }));
+
+const broken = (environment: Named, cause: RunnerFailure | PortLost | Cause.Done) =>
   unavailable(environment, "Unreachable", "the connection to Loft Link was lost", cause);
+
+const ask = <A>(environment: Named, call: Effect.Effect<A, EnvironmentUnavailable | RunnerFailure>) =>
+  call.pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(broken(environment, cause))));
+
+type PortFailure = EnvironmentUnavailable | PortLost | RunnerFailure | HostClosed | PortClosed;
+
+const portOutput = (pull: Pull.Pull<readonly [Uint8Array | null, ...(Uint8Array | null)[]], PortFailure>) =>
+  Stream.fromPull(
+    Effect.succeed(
+      pull.pipe(
+        Effect.catchTag([...runnerFailures, "Done", "EnvironmentUnavailable", "HostClosed", "PortClosed"], lost),
+        Effect.flatMap(([frame]) => (frame === null ? Effect.fail(Cause.Done()) : Effect.succeed([frame] as const))),
+      ),
+    ),
+  );
 
 export const routeComputers = Effect.fn("routeComputers")(function* (
   local: ComputerLinks["Service"],
@@ -133,7 +164,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   const forward = Effect.fnUntraced(function* (name: string, connection: PortConnection) {
     const incoming = yield* input(name);
     const failed = Stream.fromQueue(incoming).pipe(
-      Stream.filter((frame): frame is Uint8Array => typeof frame !== "string"),
+      Stream.filter(Predicate.isUint8Array),
       Stream.run(connection.input),
       Effect.andThen(Effect.never),
     );
@@ -188,7 +219,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
             const outgoing = yield* Queue.bounded<Frame, Cause.Done>(16);
             const socket = Socket.make({
               reader: Effect.succeed({
-                pull: Effect.mapError(Queue.takeAll(incoming), socketError),
+                pull: Effect.catchTag(Queue.takeAll(incoming), "Done", socketFailure),
                 upgrade: Socket.SocketUpgradeError.unsupported,
               }),
               writer: Effect.succeed({
@@ -197,10 +228,8 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
                 writeAll: (frames) => Effect.asVoid(Queue.offerAll(outgoing, frames)),
               }),
             });
-            return Stream.interruptWhen(
-              Stream.fromQueue(outgoing),
-              Effect.scoped(local.serve({ ...call, socket })).pipe(Effect.orDie),
-            );
+
+            return Stream.interruptWhen(Stream.fromQueue(outgoing), Effect.scoped(local.serve({ ...call, socket })));
           }),
         ),
       open: ({ payload: { session, environment, token, beside } }) =>
@@ -228,7 +257,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
             );
             yield* Stream.runForEach(Stream.fromQueue(incoming), (frame) =>
               Effect.sync(() => {
-                if (typeof frame !== "string") {
+                if (Predicate.isUint8Array(frame)) {
                   transport.write(frame);
                 }
               }),
@@ -255,37 +284,30 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     disableFatalDefects: true,
     maxIdleTime: Duration.infinity,
   });
+
   yield* Layer.build(owner).pipe(provide);
   const client = (yield* Links.client.pipe(provide))("computers");
   const run = Effect.runPromiseWith(yield* Effect.context());
 
-  type Failure = Effect.Error<ReturnType<typeof client.list>>;
-  const ask = <A>(environment: typeof Named.Type, call: Effect.Effect<A, EnvironmentUnavailable | Failure>) =>
-    call.pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(broken(environment, cause))));
   const write = (session: string, frames: readonly [Uint8Array, ...Uint8Array[]] | null) =>
-    client.write({ session, frames }).pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(lost(cause))));
+    client.write({ session, frames }).pipe(Effect.catchTag(runnerFailures, lost));
 
   const connect = Effect.fnUntraced(function* <E extends HostClosed | PortClosed>(
-    environment: typeof Named.Type,
-    call: (session: string) => Stream.Stream<Uint8Array | null, EnvironmentUnavailable | PortLost | Failure | E>,
+    environment: Named,
+    call: (session: string) => Stream.Stream<Uint8Array | null, EnvironmentUnavailable | PortLost | RunnerFailure | E>,
   ) {
     const session = yield* random.uuidV4();
-    const pull = yield* Stream.toPull(
-      Stream.rechunk(call(session).pipe(Stream.catchTag(runnerFailures, (cause) => Stream.fail(lost(cause)))), 1),
-    );
+    const pull = yield* Stream.toPull(Stream.rechunk(call(session), 1));
     yield* pull.pipe(
-      Effect.mapError((error) =>
-        Cause.isDone(error) || error._tag === "PortLost" ? broken(environment, error) : error,
+      Effect.catchIf(
+        (cause): cause is RunnerFailure | PortLost | Cause.Done =>
+          Cause.isDone(cause) || cause._tag === "PortLost" || runnerFailures.some((tag) => tag === cause._tag),
+        (cause) => Effect.fail(broken(environment, cause)),
       ),
     );
+
     const connection: PortConnection = {
-      output: Stream.fromPull(
-        Effect.succeed(
-          Effect.flatMap(Effect.mapError(pull, lost), ([frame]) =>
-            frame === null ? Effect.fail(Cause.Done()) : Effect.succeed([frame] as const),
-          ),
-        ),
-      ),
+      output: portOutput(pull),
       input: Sink.forEachArray((frames: readonly [Uint8Array, ...Uint8Array[]]) => write(session, frames)).pipe(
         Sink.mapEffect(() => write(session, null)),
       ),
@@ -294,7 +316,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   });
 
   const daemon = Effect.fnUntraced(function* (
-    environment: typeof Named.Type,
+    environment: Named,
     token: string,
     beside: boolean,
     events: TransportEvents,
@@ -304,15 +326,17 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
       const session = yield* random.uuidV4();
       const writes = yield* Queue.unbounded<Uint8Array>();
       const pull = yield* Stream.toPull(Stream.rechunk(client.open({ session, environment, token, beside }), 1));
+
+      const closed = (cause: RunnerFailure | Cause.Done | PortLost | EnvironmentUnavailable) =>
+        new MachineClosed(cause._tag === "EnvironmentUnavailable" ? cause : broken(environment, cause));
       yield* pull.pipe(
-        Effect.mapError(
-          (error) => new MachineClosed(isEnvironmentUnavailable(error) ? error : broken(environment, error)),
-        ),
+        Effect.catchTag([...runnerFailures, "Done", "EnvironmentUnavailable"], (cause) => Effect.fail(closed(cause))),
       );
+
       const reading = Effect.gen(function* () {
         for (;;) {
           const [frame] = yield* pull;
-          if (typeof frame === "string") {
+          if (Predicate.isString(frame)) {
             return frame;
           }
           if (frame !== null) {
@@ -320,12 +344,16 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
           }
         }
       });
+
       const writing = Queue.takeAll(writes).pipe(
         Effect.flatMap((frames) => client.write({ session, frames })),
         Effect.forever,
       );
+
       yield* Effect.raceFirst(reading, writing).pipe(
-        Effect.catch((error) => Effect.succeed(new MachineClosed(broken(environment, error)))),
+        Effect.catchTag([...runnerFailures, "Done", "PortLost", "EnvironmentUnavailable"], (cause) =>
+          Effect.succeed(closed(cause)),
+        ),
         Effect.tap((reason) => Effect.sync(() => events.end(reason))),
         Effect.forkScoped,
       );
@@ -376,14 +404,17 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
       const output = yield* Stream.toPull(client.serve({ session, ...call }));
       const relay = output.pipe(
         Pull.catchDone(() => Effect.succeed(null)),
-        Effect.mapError(socketError),
+        Effect.catchTag(runnerFailures, socketFailure),
         Effect.flatMap((frames) => (frames === null ? Effect.succeed(false) : Effect.as(writeAll(frames), true))),
       );
       if (!(yield* relay)) {
         return;
       }
+
       const read = pull.pipe(
-        Effect.flatMap((frames) => Effect.mapError(client.write({ session, frames }), socketError)),
+        Effect.flatMap((frames) =>
+          Effect.catchTag(client.write({ session, frames }), [...runnerFailures, "PortLost"], socketFailure),
+        ),
         Effect.forever,
       );
       yield* Effect.raceFirst(

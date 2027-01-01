@@ -9,7 +9,7 @@ import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
-import { joiningRunner } from "../../test/support/joiningRunner.ts";
+import { joiningRunner, type RunnerServices } from "../../test/support/joiningRunner.ts";
 import { threadOutput } from "./threads.ts";
 
 layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true })((it) => {
@@ -19,10 +19,11 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
       Effect.gen(function* () {
         const id = ThreadId.make("one");
         const { before, after } = yield* joiningRunner(id);
-        const start = Effect.fnUntraced(function* (runner: typeof before) {
-          return yield* threadOutput.pipe(Effect.provideContext(yield* runner), Effect.flatMap(Effect.fromNullishOr));
+        const start = Effect.fnUntraced(function* (services: RunnerServices) {
+          return yield* threadOutput.pipe(Effect.provideContext(services), Effect.flatMap(Effect.fromNullishOr));
         });
-        const first = yield* start(before);
+
+        const first = yield* Effect.flatMap(before, start);
         const opened = yield* Latch.make();
         const frames = yield* first.follow(id).pipe(
           Stream.map((live) => live.startingSince),
@@ -32,8 +33,9 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
           Effect.forkChild,
         );
         yield* first.publish(id, { partial: null, tools: [], startingSince: 1 });
+
         yield* opened.await;
-        const second = yield* start(after);
+        const second = yield* Effect.flatMap(after, start);
         yield* second.publish(id, { partial: null, tools: [], startingSince: 2 });
         expect(yield* Fiber.join(frames)).toEqual([1, 2]);
       }),

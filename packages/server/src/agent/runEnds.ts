@@ -1,16 +1,15 @@
 import { ask } from "@loft/database/Store";
-import type { LeaseLost } from "@loft/engine/Engine";
-import * as ErrorText from "@loft/utils/ErrorText";
 import type * as Thread from "@loft/domain/Thread";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 
-import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import type { EngineMissing } from "../engines/EngineSessions.ts";
 import { Subscriptions } from "../events/Subscriptions.ts";
 import { History } from "../history/History.ts";
 import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import type { KeptLease } from "./keptLeases.ts";
@@ -35,6 +34,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
 
   const sayState = (id: Thread.ThreadId, state: Thread.ThreadState) =>
     Effect.andThen(events.publish({ _tag: "State", threadId: id, state }), liveThreads.works(id, state === "running"));
+
   const setState = (id: Thread.ThreadId, state: Thread.ThreadState, lease: Writer) =>
     Effect.andThen(lease.guarded(threads.setState(id, state)), sayState(id, state));
 
@@ -49,6 +49,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
       yield* subscriptions.ended(thread, hasFailed);
     }
   });
+
   /**
    * The same for those at rest that have still to answer somebody: what they waited for may be gone without having woken
    * them, or take too long.
@@ -68,6 +69,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
       );
     }
   });
+
   const giveUp = Effect.fnUntraced(function* (id: Thread.ThreadId, lease: Writer) {
     // Another run may do better, and says how it ended.
     if (!isWorking(id)) {
@@ -78,6 +80,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
       yield* setState(id, "failed", lease);
     }
   });
+
   /** Answers whether there is nothing left to do for a run. */
   const end = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed", lease: Writer) {
     // A later run took a message this one did not see, and says how it ended.
@@ -107,12 +110,12 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
 
   /** The thread says why, as its person may not see the log. What broke the run may refuse this too. */
   const sayBroke = Effect.fnUntraced(
-    function* (id: Thread.ThreadId, error: unknown, lease: Writer) {
+    function* (id: Thread.ThreadId, detail: string, lease: Writer) {
       if (!isWorking(id)) {
         yield* lease.guarded(
           history.note(id, {
             _tag: "Failure",
-            text: `Loft itself broke here, not the agent: ${hide(ErrorText.of(ErrorText.causesOf(error).at(-1) ?? error))}`,
+            text: `Loft itself broke here, not the agent: ${hide(detail)}`,
           }),
         );
       }
