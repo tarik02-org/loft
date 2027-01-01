@@ -74,7 +74,7 @@ let waiting: ReadonlyArray<{ readonly id: number; readonly name: string; readonl
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["behind", "wait", "branch", "comment", "files", "fork"], (server) => {
+  app = await openApp(["behind", "wait", "branch", "comment", "files", "fork", "versions"], (server) => {
     server.answer("plugins.watch", () => [[coding]]);
     server.answerFor("coding", CodingRpcs, {
       hosts: () => [[forge]],
@@ -281,4 +281,49 @@ it("lets the workflows of a fork run that wait for a person", async () => {
   await app.press("Let it run");
   await app.until("the run", () => told.length > 0);
   expect(told).toEqual([["approveRuns", [5]]]);
+});
+
+it("compares the previous visit, one push, or two heads without confusing their files", async () => {
+  const ref = pullOf(7).ref;
+  const asked: Array<unknown> = [];
+  app.server.answerFor("coding", CodingRpcs, {
+    pushes: () => [
+      { before: "aaaaaaa", after: "c0ffee1", title: "First", at: 1 },
+      { before: "c0ffee1", after: "bbbbbbb", title: "Force push", at: 2 },
+      { before: "bbbbbbb", after: "c0ffee3", title: "Last", at: 3 },
+    ],
+    compare: (request) => {
+      asked.push(request);
+      return { files: [], isCut: true };
+    },
+  });
+  await show("versions", pullOf(7));
+  await app.press("Code 2");
+  await app.sees("No files are changed");
+  await app.press("Overview");
+  change(7, { commit: "c0ffee3", files: 3 });
+  await app.press("More");
+  await app.press("Refresh");
+  await app.until("the next version", () => buttons().includes("Code 3"));
+  app.key("Escape");
+  await app.press("Code 3");
+  await app.press("Changes from All changes");
+  await app.press("Since I last looked");
+  await app.sees("There are more files");
+  expect(asked.at(-1)).toEqual({ ref, range: { before: "c0ffee1", after: "c0ffee3" } });
+
+  await app.press("Changes from Since I last looked");
+  await app.touch("Force push");
+  await app.until("the force push", () => asked.length === 2);
+  expect(asked.at(-1)).toEqual({ ref, range: { before: "c0ffee1", after: "bbbbbbb" } });
+
+  await app.touch("Changes from");
+  await app.press("Compare two pushes");
+  await app.touch("Last");
+  await app.touch("Force push");
+  await app.until("the two heads in push order", () => asked.length === 3);
+  expect(asked.at(-1)).toEqual({ ref, range: { before: "bbbbbbb", after: "c0ffee3" } });
+  await app.touch("Changes from");
+  await app.press("All changes");
+  await app.misses("There are more files");
 });

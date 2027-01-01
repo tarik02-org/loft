@@ -55,6 +55,8 @@ export {
 export {
   CodePlace,
   Commit,
+  CommitRange,
+  Comparison,
   FileRef,
   HeadBranch,
   Layer,
@@ -66,6 +68,7 @@ export {
   PullItem,
   PullState,
   PullTerms,
+  Push,
   Seen,
   SeenFile,
   Stack,

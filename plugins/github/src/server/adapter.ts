@@ -9,7 +9,7 @@ import * as Repos from "@distilled.cloud/github/repos";
 import * as Search from "@distilled.cloud/github/search";
 import * as Users from "@distilled.cloud/github/users";
 import { ServiceId } from "@loft/domain/Connection";
-import type { ForgeAdapter, Host } from "@loft/plugin-coding/contract/Adapters";
+import type { ForgeAdapter, Host, PullRequests } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeKind, personNamed, splitMessage } from "@loft/plugin-coding/contract/Forge";
 import type { AsSeen, Forge } from "@loft/plugin-coding/contract/Forge";
 import {
@@ -34,6 +34,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { updateIssue, updatePull } from "./change.ts";
 import { deleteBranch, headBranch, restoreBranch, revert, updateBranch } from "./branches.ts";
 import { editComment, readReactions, removeComment, setReaction } from "./comments.ts";
+import { compare } from "./compare.ts";
 import { conditional } from "./conditional.ts";
 import { makeEvents } from "./events.ts";
 import { findAll, findWanted, findIssues, findPulls, searching, unlessSpent } from "./found.ts";
@@ -42,6 +43,7 @@ import { commentOf, fileOf, isOwnServer, isUser, issueOf, itemOf, namedOf, perso
 import { makeMerge, mergeLater, tellingMerges } from "./merge.ts";
 import { readMine, readMyIssues } from "./mine.ts";
 import { readPull } from "./pull.ts";
+import { readPushes } from "./pushes.ts";
 import { makeQuota } from "./quota.ts";
 import { placesOfPicture } from "./pictures.ts";
 import { repos } from "./repos.ts";
@@ -109,6 +111,22 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
       own: Layer.merge(credentials({ token, apiBaseUrl: apiOf(address) }), GraphQLLive),
       retry: Retry.Retry,
     });
+
+  // Its blob is the very file that the changes are of, whatever was pushed since.
+  const readFile: PullRequests["file"] = ({ blob, ...at }) => {
+    const { owner, repo } = placeOf(at);
+    const there = UrlPath.make`${UrlPath.raw(apiOf(at.address))}/repos/${owner}/${repo}`;
+    const place =
+      blob === undefined
+        ? UrlPath.make`${UrlPath.raw(there)}/contents/${UrlPath.segments(at.path)}?ref=${at.commit}`
+        : UrlPath.make`${UrlPath.raw(there)}/git/blobs/${blob}`;
+    return wholeFrom({
+      http: reading,
+      name: "GitHub",
+      token: at.token,
+      at: HttpClientRequest.setHeader(HttpClientRequest.get(place), "accept", "application/vnd.github.raw+json"),
+    });
+  };
 
   const search = Effect.fn("GitHub.searchPeople")(function* (host: Host, words: string) {
     yield* searching(quota, host);
@@ -238,6 +256,8 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           Effect.map((files) => files.map(fileOf)),
           asking(at),
         ),
+      pushes: (at) => asking(at)(readPushes(at, apiOf(at.address), quota)),
+      compare: (at, range) => asking(at)(compare(at, range, readFile)),
       commit: (at) =>
         Repos.getCommit({ ...placeOf(at), ref: at.commit }).pipe(
           Effect.map(
@@ -255,21 +275,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           ),
           asking(at),
         ),
-      // Its blob is the very file that the changes are of, whatever was pushed since.
-      file: ({ blob, ...at }) => {
-        const { owner, repo } = placeOf(at);
-        const there = UrlPath.make`${UrlPath.raw(apiOf(at.address))}/repos/${owner}/${repo}`;
-        const place =
-          blob === undefined
-            ? UrlPath.make`${UrlPath.raw(there)}/contents/${UrlPath.segments(at.path)}?ref=${at.commit}`
-            : UrlPath.make`${UrlPath.raw(there)}/git/blobs/${blob}`;
-        return wholeFrom({
-          http: reading,
-          name: "GitHub",
-          token: at.token,
-          at: HttpClientRequest.setHeader(HttpClientRequest.get(place), "accept", "application/vnd.github.raw+json"),
-        });
-      },
+      file: readFile,
       checkLog: (at, check, wanted) => {
         const { owner, repo } = placeOf(at);
         return logOf({

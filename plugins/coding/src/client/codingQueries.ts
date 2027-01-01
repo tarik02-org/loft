@@ -8,6 +8,7 @@ import { ForgeProblem } from "../contract/Forge.ts";
 import type {
   Access,
   AccountId,
+  CommitRange,
   CommitRef,
   FileRef,
   ForgeKind,
@@ -50,6 +51,27 @@ export function usePull(ref: ItemRef, shown: boolean) {
     enabled: shown,
     refetchInterval: ({ state: { data } }) =>
       data?.checks.some(({ state }) => state === "pending") === true ? SOON : LATER,
+  });
+}
+
+export function usePushes({ ref, commit }: Pull, isOpen: boolean) {
+  const { client } = useCoding();
+  return useQuery({
+    queryKey: [ALL, "pushes", ref, commit],
+    queryFn: asking(() => client.pushes(ref)),
+    enabled: isOpen,
+    retry: false,
+  });
+}
+
+export function useComparison(ref: ItemRef, range: CommitRange | undefined, shown: boolean) {
+  const { client } = useCoding();
+  return useQuery({
+    queryKey: [ALL, "compare", ref, range],
+    queryFn: range === undefined ? skipToken : asking(() => client.compare({ ref, range })),
+    enabled: shown && range !== undefined,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 
