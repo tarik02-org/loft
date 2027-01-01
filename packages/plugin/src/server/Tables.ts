@@ -15,6 +15,11 @@ export type Migrations = Parameters<typeof Migrator.fromRecord>[0];
 export interface Tables {
   readonly migrations: Migrations;
   /**
+   * Migrations after which an older version of this plugin cannot work any more. They only run when no other server
+   * works on the database.
+   */
+  readonly takingAway?: ReadonlyArray<string>;
+  /**
    * When one of these changes, the app reads again what it asked for with a query key that begins with the plugin's ID and
    * the topic.
    */
