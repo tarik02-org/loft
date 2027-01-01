@@ -28,7 +28,13 @@ export const standOfThread = (branch: Branch, thread: Thread.Thread, at: Whereab
 /** The most pressing of all threads in one. */
 export const standIn = (branch: Branch, at: Whereabouts, now: number): Stand | undefined =>
   firstToSay([
-    ...[...branch.threads, ...branch.settled].map((thread) => standOfThread(branch, thread, at)),
+    ...branch.threads.map((thread) => standOfThread(branch, thread, at)),
+    ...branch.settled.map((thread) => {
+      const { id, state } = thread;
+      const facts = branch.facts[id];
+      const live = state === "running" || facts?.needs || facts?.running || branch.awaited[id];
+      return live || !branch.isProject ? standOfThread(branch, thread, at) : undefined;
+    }),
     isBack(branch.project, now) ? standOf({ isBack: true }) : undefined,
   ]);
 const isQuietSettled = (branch: Branch, now: number): boolean =>

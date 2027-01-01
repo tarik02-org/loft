@@ -21,7 +21,7 @@ export const waits = Waits.addMade(
           threadId,
           id,
           name: nameOf(ref),
-          kind: passive ? ("notify" as const) : ("work" as const),
+          kind: passive ? ("notify" as const) : ("watch" as const),
           since,
         }));
       }),

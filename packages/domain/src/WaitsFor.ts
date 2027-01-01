@@ -37,7 +37,7 @@ export const WaitsFor = Schema.Union([
     plugin: PluginId,
     /** The plugin's own name for it. */
     id: Schema.String,
-    kind: Schema.Literals(["work", "listens", "notify", "repeats"]),
+    kind: Schema.Literals(["work", "listens", "watch", "notify", "repeats"]),
   }),
 ]);
 export type WaitsFor = typeof WaitsFor.Type;
@@ -52,8 +52,9 @@ export type ThreadWaits = typeof ThreadWaits.Type;
  * - `repeats`: it comes again and again, whatever the agent is done with.
  */
 type WaitKind = "work" | "listens" | "repeats";
+const pluginKinds = { work: "work", listens: "listens", repeats: "repeats", watch: "work", notify: "listens" } as const;
 export const kindOfWait = (one: WaitsFor): WaitKind =>
-  one._tag === "OfPlugin" ? (one.kind === "notify" ? "listens" : one.kind) : one._tag === "Event" ? "listens" : "work";
+  one._tag === "OfPlugin" ? pluginKinds[one.kind] : one._tag === "Event" ? "listens" : "work";
 
 /** Whether it comes to a thread from outside of what its agent does, or at a time: none of that wakes one that is put away. */
 const isLeftOutside = ({ _tag }: WaitsFor): boolean => _tag === "Event" || _tag === "Messages" || _tag === "OfPlugin";

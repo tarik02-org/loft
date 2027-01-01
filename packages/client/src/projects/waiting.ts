@@ -7,7 +7,7 @@ import { needsPerson } from "#/timeline/awaited.ts";
 /** A thread whose agent does nothing until the person has answered. */
 export interface Waiting {
   readonly thread: Thread;
-  /** What it asks; nothing where a command waits for what the person types. */
+  /** What it asks; nothing where blocked or a command waits for what the person types. */
   readonly request: Request | undefined;
 }
 
@@ -26,6 +26,8 @@ export const waitingIn = ({
   threads
     .flatMap((thread): ReadonlyArray<Waiting> => {
       const request = requests.find((one) => one.threadId === thread.id && isAwaited(one));
-      return request === undefined && !needsPerson(thread) ? [] : [{ thread, request }];
+      return request === undefined && !needsPerson(thread) && !(thread.closedAt === null && thread.result === "blocked")
+        ? []
+        : [{ thread, request }];
     })
     .toSorted((one, other) => sinceWhen(one) - sinceWhen(other));

@@ -7,6 +7,7 @@ import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
+import { waitingIn } from "#/projects/waiting.ts";
 import { leadOfRow, nameOf, standAmong, standIn } from "#/projects/listed.ts";
 import { isFailedWorking, standOf, standWords, whileUnsure } from "#/projects/standing.ts";
 import { treesOf } from "#/projects/threadList.ts";
@@ -191,7 +192,7 @@ it("keeps news separate from work, even across a project", () => {
     _tag: "OfPlugin",
     plugin: PluginId.make("coding"),
     id: "pull",
-    kind: "work",
+    kind: "watch",
     since: 1,
     name: "acme/shop#42",
   } as const;
@@ -201,4 +202,11 @@ it("keeps news separate from work, even across a project", () => {
   expect(standIn(shopWith({ ...plan, result: "blocked" }), {}, 1)?.state).toBe("needsYou");
   expect(standIn(shopWith({ ...plan, result: "stopped" }), {}, 1)?.state).toBe("stopped");
   expect(says({ result: "done", listening: "hears" })).toBe("finished");
+});
+
+it("lists a blocker until settled, without hiding ongoing work", () => {
+  const blocked = thread("map", "shop", { result: "blocked" });
+  const settled = { ...blocked, closedAt: 1 };
+  expect(standIn(shopWith(settled, thread("plan", "shop", { state: "running" })), {}, 1)?.state).toBe("working");
+  expect(waitingIn({ threads: [blocked, settled], requests: [] })).toEqual([{ thread: blocked, request: undefined }]);
 });

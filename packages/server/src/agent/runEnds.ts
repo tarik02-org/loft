@@ -42,10 +42,11 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     }
     const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
-    if (yield* subagents.report(thread, hasFailed)) {
+    const answered = yield* subagents.report(thread, hasFailed);
+    if (answered) {
       yield* subscriptions.ended(thread, hasFailed);
     }
-    return thread;
+    return { thread, answered };
   });
   /**
    * The same for those at rest that have still to answer somebody: what they waited for may be gone without having woken
@@ -89,7 +90,12 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
       const word = finishedIn([last, ...(yield* history.itemsAfter(thread.id, last.position))]);
       return word?.state === "blocked" || word?.state === "done" ? word.state : undefined;
     }
-    return isStillAtWork(yield* waits.of(thread.id)) ? undefined : ("done" as const);
+    return yield* waits.of(thread.id).pipe(
+      Effect.map((all) => (isStillAtWork(all) ? undefined : ("done" as const))),
+      Effect.catchDefect((defect) =>
+        Effect.as(Effect.logWarning("Could not check for unfinished work", { threadId: thread.id, defect }), undefined),
+      ),
+    );
   });
 
   /** Answers whether there is nothing left to do for a run. */
@@ -102,8 +108,8 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     if ((yield* pending(inbox, id)).some(beginsTurn)) {
       return false;
     }
-    const thread = yield* report(id, state);
-    const result = yield* resultOf(thread, ended);
+    const { thread, answered } = yield* report(id, state);
+    const result = !answered && ended === "done" ? undefined : yield* resultOf(thread, ended);
     const isAtRest = yield* threads.rest(id, state, () => isWorking(id), result);
     if (isAtRest) {
       yield* sayState(id, state);

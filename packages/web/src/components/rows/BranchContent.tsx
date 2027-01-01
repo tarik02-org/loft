@@ -48,22 +48,18 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
         )
       )}
 
-      {surface === "mobile" &&
-        shown !== undefined &&
-        shown.state !== "idle" &&
-        shown.state !== "working" &&
-        shown.state !== "finished" && (
-          <span
-            className={cn(
-              "min-w-0 truncate",
-              isFailedWorking(shown) || shown.state === "failed"
-                ? "text-destructive-foreground"
-                : shown.state === "needsYou" && "text-warning-foreground",
-            )}
-          >
-            {standWords(shown, now)}
-          </span>
-        )}
+      {surface === "mobile" && shown !== undefined && !["idle", "working", "finished"].includes(shown.state) && (
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            isFailedWorking(shown) || shown.state === "failed"
+              ? "text-destructive-foreground"
+              : shown.state === "needsYou" && "text-warning-foreground",
+          )}
+        >
+          {standWords(shown, now)}
+        </span>
+      )}
     </>
   );
 

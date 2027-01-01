@@ -142,8 +142,6 @@ yield * threads.add(threadId, [{ key: "pad-2:2026-12-28", item: NOTICE.make(data
 
 How it looks is up to the [web half](app.md#items-and-calls).
 
-`Waits` distinguishes `work` (for example checks needed before an answer) from `notify` (news that wakes the agent without delaying an answer). A `listens` subscription can still hold up an answer, unlike `notify` or `repeats`.
-
 ## Begin work
 
 `Work` has an agent do something when nobody asks:
@@ -161,7 +159,7 @@ Within a transaction of your plugin, `begin` and `send` are part of it.
 
 **At a time:** `makeDueRows` of `@loft/database/dueRows` handles each row of a table when its time comes, once, even with two servers or after a restart.
 
-**`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows that the thread isn't done yet.
+**`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows whether to wait for it. `watch` is work (such as CI) that stops holding up an answer on Stop. `notify` wakes the thread without holding up an answer.
 
 **`Threads.some`** reads a batch of threads by ID, including finished subagents that are no longer in the app. It skips those that are gone.
 

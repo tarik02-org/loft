@@ -237,7 +237,7 @@ export class Threads extends Context.Service<
     readonly finishFailover: (
       id: Thread.ThreadId,
       pendingId: string,
-    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | NextAttempt, NotFound>;
+    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | "stopped" | NextAttempt, NotFound>;
     readonly cancelFailover: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     readonly resetHealth: (key: HealthKey) => Effect.Effect<void>;
     /** Has what the thread was given run it again, if it is time for that and no turn goes on. */
