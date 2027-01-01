@@ -100,7 +100,7 @@ it.effect("gives a turn that goes on what comes meanwhile, which counts as no wa
     const key = { key: "one", same: "one", subscriptionId: null, isTold: false, ceiling: null };
     yield* here.happenings.add({ ...key, threadId: two, happening });
     yield* server.lookAgain;
-    yield* server.threads.pending(two).pipe(waitUntil("both to be told", (all) => all.length === 2));
+    yield* server.pending(two).pipe(waitUntil("both to be told", (all) => all.length === 2));
     expect(yield* server.takes(two)).toEqual(["during", "Wake"]);
     yield* server.rests(two);
     yield* server.tell(one, two, "after");
@@ -237,13 +237,13 @@ it.effect("tells what a program outside has a hand in apart from the rest, in a 
     }
     yield* heldBack(server, two, 3);
     yield* startedAfter(server, two, "61 seconds");
-    const waiting = yield* server.threads.pending(two);
+    const waiting = yield* server.pending(two);
     expect(waiting.map(({ message, isThrottled }) => [message, isThrottled])).toMatchObject([
       [{ text: "own" }, false],
       [{ text: "theirs" }, true],
     ]);
     const [first] = waiting;
-    const along = yield* server.threads.toldWith(first?.id ?? "");
+    const along = yield* server.inbox.toldWith(first?.id ?? "");
     expect(along.map(({ message }) => message)).toMatchObject([{ text: "own too" }]);
   }),
 );

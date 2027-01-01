@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import type { Line } from "@loft/domain/Permission";
 import { mentionHref } from "@loft/domain/Mention";
 import { ASK_TOOL } from "@loft/domain/OwnTool";
@@ -9,6 +10,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { Requests } from "../src/access/Requests.ts";
 import { answerRequest } from "../src/actions/answerRequest.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { automating, WITH_AUTOMATIONS } from "./support/kits/automationKit.ts";
@@ -19,7 +21,7 @@ import { call, resultOf, texts } from "./support/plain.ts";
 import { asked, YES } from "./support/kits/memoryKit.ts";
 import { accessWith, PROGRAMS, reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
 import type { Access as Outsider } from "./support/kits/outsideAccess.ts";
-import { linkTo } from "./support/threads.ts";
+import { itemsOf, lastPosition, linkTo } from "./support/threads.ts";
 import { ofOwn, ofSet, zoneSays } from "./support/policies.ts";
 
 const WORDS = "a lighthouse nobody knows";
@@ -34,7 +36,7 @@ const harbour = Effect.fnUntraced(function* (...lines: ReadonlyArray<Line>) {
   return { env, here, there, hold };
 });
 const titlesIn = Effect.fnUntraced(function* ({ projectId }: Pick<Thread.Thread, "projectId">) {
-  return (yield* (yield* Threads).list).filter((one) => one.projectId === projectId).map(({ title }) => title);
+  return (yield* ask((yield* ThreadStore).list)).filter((one) => one.projectId === projectId).map(({ title }) => title);
 });
 
 const VALUE = "tide-9f8c7b6a5d4e";
@@ -77,7 +79,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
         yield* having("start_thread", { title: "Smuggled", task: "Look around", project }),
         yield* having("stop_thread", { thread: link }),
       ];
-      const said = texts(yield* (yield* Threads).itemsAfter(there.id, 0)).join("\n");
+      const said = texts(yield* itemsOf(there.id)).join("\n");
       const seen = { there, found, read, done, said, titles: yield* titlesIn(there) };
       expect(seen.found).not.toContain(seen.there.id);
       expect(seen.read.join("\n")).not.toContain(WORDS);
@@ -122,7 +124,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
     text: string,
     answer: Answer | "always",
   ) {
-    const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+    const position = yield* lastPosition(id);
     yield* who === "person" ? start(id, text) : write(who, id, text);
     const request = yield* asked({ id });
     yield* (yield* Requests).answer(request.id, answer === "always" ? yield* approved(request) : answer);
@@ -134,7 +136,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
       const { env, here } = yield* harbour(ofOwn("credentials.use", "allow"));
       yield* give(here.id, "deploy-key");
       const who = yield* reaching([here]);
-      const position = (yield* (yield* Threads).itemsAfter(here.id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(here.id);
       yield* write(who, here.id, using("deploy-key", env.cwd));
       const request = yield* asked(here);
       // Nor does a program answer that.
@@ -185,7 +187,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
       const programs = yield* Effect.forEach(
         asking,
         Effect.fnUntraced(function* (text) {
-          const position = (yield* (yield* Threads).itemsAfter(here.id, 0)).at(-1)?.position ?? 0;
+          const position = yield* lastPosition(here.id);
           yield* write(who, here.id, text);
           const request = yield* asked(here);
           yield* (yield* Requests).answer(request.id, NO);

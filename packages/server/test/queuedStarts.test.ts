@@ -1,6 +1,5 @@
 // @module-tag database
 import { stays, waitUntil } from "@loft/domain/testing/waiting";
-import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { expect, layer } from "@effect/vitest";
@@ -14,11 +13,10 @@ import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts"
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
-import { projectIn } from "./support/threads.ts";
+import { projectIn, startedBy } from "./support/threads.ts";
 
 // That agents of a real server wait for their turn, and begin: the rules of that are in `startQueue.test.ts`.
 
-const startedBy = (id: ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
 /** An agent of which one may be at work, and a folder where those that it starts write that they have begun. */
 const dispatcher = Effect.gen(function* () {
   const { id: zoneId } = yield* zone;

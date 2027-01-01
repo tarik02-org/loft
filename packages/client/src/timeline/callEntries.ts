@@ -110,6 +110,7 @@ export function makeCallEntries(
           call,
           index,
           result,
+          sgr: tool?.sgr,
           callLink: result?.callLink ?? tool?.callLink,
           answer: answer?.item,
           output: tool?.output ?? "",

@@ -24,6 +24,7 @@ import { forFile } from "./support/forFile.ts";
 import { call, make, resultOf, untilMade } from "./support/plain.ts";
 import { turnOnClaude, CLAUDE } from "./support/kits/claude.ts";
 import { EVERYTHING } from "./support/policies.ts";
+import { childrenOf } from "./support/threads.ts";
 
 /** In place of Anthropic. */
 const api = await forFile(makeStandIn());
@@ -47,7 +48,7 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
     /** An idle thread of the engine. */
     const talk = Effect.fnUntraced(function* (environments: ReadonlyArray<Environment.Environment>) {
       const zoneId = namedIn(environments[0]?.zones ?? NO_ZONE)[0];
-      const created = yield* (yield* Threads).start({
+      const created = yield* (yield* Threads).start("user", {
         place: {
           parentId: null,
           environmentIds: environments.map(({ id }) => id),
@@ -95,7 +96,6 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
     it.effect("keeps to the most subagents at once when a script starts many", () =>
       onServer(
         Effect.gen(function* () {
-          const threads = yield* Threads;
           const env = yield* environment((yield* zone).id);
           const { id } = yield* talk([env]);
           const code = `
@@ -104,7 +104,7 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
         return all.filter(({ status }) => status === "rejected").length;
       `;
           const result = resultOf(yield* say(id, script(code)));
-          const children = yield* threads.children(id);
+          const children = yield* childrenOf(id);
           yield* make(`${env.cwd}/go`);
           yield* quiet(id, 5);
           const started = children.length;
@@ -141,7 +141,7 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
           const { url } = yield* startOutside(() => modern(() => makeWorkshopServer(workshop)).serve);
           const { zoneId, project } = yield* zoned(...EVERYTHING);
           const { name } = yield* added(url, [zoneId]);
-          const { id } = yield* (yield* Threads).start({
+          const { id } = yield* (yield* Threads).start("user", {
             place: { projectId: project.id, environmentIds: [] },
             ...CLAUDE,
             effort: null,

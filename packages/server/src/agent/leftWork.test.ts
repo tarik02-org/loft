@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { Changes } from "../changes/Changes.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { StoppingLive } from "../site/Stopping.ts";
-import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftWork } from "./leftWork.ts";
@@ -28,7 +28,7 @@ it.effect("remembers a failed attempt only while the same epoch is left behind",
       Effect.provide(
         Layer.mergeAll(
           Layer.mock(Changes, { server: "here" }),
-          Layer.mock(Threads, { leftBehind: () => Effect.sync(() => left) }),
+          Layer.mock(ThreadStore, { leftBehind: () => Effect.sync(() => left) }),
           Layer.mock(AgentSessions, {}),
           Layer.mock(LeftCalls, { toolFor: () => expect.unreachable(), unknown: Effect.succeed(new Set<ThreadId>()) }),
           StoppingLive,

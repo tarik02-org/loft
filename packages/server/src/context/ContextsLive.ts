@@ -15,12 +15,12 @@ import { Attachments } from "../files/Attachments.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { History } from "../history/History.ts";
 import type { PluginNews } from "../history/History.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { textOf } from "../history/parts.ts";
 import { boundaryOf } from "../history/render/message.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import type { Session } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import { ContextStore } from "./ContextStore.ts";
 import { ContextStoreLive } from "./ContextStoreLive.ts";
@@ -54,7 +54,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* () {
   const { threads: changed } = yield* Changes;
   const written = makeBoard<ReadonlySet<ThreadId> | "all">();
   yield* changed.pipe(Stream.runForEach(written.tell), Effect.forkScoped);
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const attachments = yield* Attachments;
 
   /** Of a session, by what its branch shows. */

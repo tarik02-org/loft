@@ -1,9 +1,11 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { ModelId } from "@loft/domain/Model";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -60,7 +62,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
       const env = yield* environment(zoneId);
-      const created = yield* (yield* Threads).start({
+      const created = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [], zoneId },
         model: ModelId.make("demo/echo"),
         effort: null,
@@ -86,7 +88,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const projects = yield* Projects;
       const threads = yield* Threads;
       const first = yield* thread();
-      const second = yield* threads.start({
+      const second = yield* threads.start("user", {
         place: { projectId: first.projectId },
         model: ModelId.make("demo/echo"),
         effort: "low",
@@ -97,7 +99,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const same = second.projectId === first.projectId;
       const away = done.settled;
       const back = (yield* projects.get(first.projectId)).settled;
-      const threadsKept = (yield* threads.list).filter(({ projectId }) => projectId === first.projectId).length;
+      const threadsKept = (yield* ask((yield* ThreadStore).list)).filter(
+        ({ projectId }) => projectId === first.projectId,
+      ).length;
       expect({ same, away, back, threadsKept }).toEqual({ same: true, away: true, back: null, threadsKept: 2 });
     }),
   );

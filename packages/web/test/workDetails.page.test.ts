@@ -3,6 +3,7 @@ import type * as Schema from "effect/Schema";
 import { CallId } from "@loft/domain/CallId";
 import * as Thread from "@loft/domain/Thread";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { ViewsContext } from "@loft/plugin/host/clientContexts";
 import { createElement } from "react";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { rangesWithin } from "@loft/ui/findRanges";
@@ -10,6 +11,7 @@ import * as Effect from "effect/Effect";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 import { queryClient, setSignedIn } from "@loft/client/connection/client";
+import { views } from "./keptViews.ts";
 import { WorkDetails } from "../src/components/timeline/WorkDetails.tsx";
 import { ThreadIdContext } from "@loft/client/thread/longParts";
 
@@ -43,7 +45,11 @@ function shown(name: string, given: Schema.JsonObject, said: Said, isBrief = fal
       createElement(
         ThreadIdContext,
         { value: Thread.ThreadId.make("00000000-0000-4000-8000-000000000001") },
-        createElement(WorkDetails, { work }),
+        createElement(
+          ViewsContext,
+          { value: { place: views(), person: views(), tab: "one", path: [] } },
+          createElement(WorkDetails, { work }),
+        ),
       ),
     ),
   );

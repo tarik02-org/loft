@@ -23,6 +23,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, linesIn, resultOf, untilMade } from "./support/plain.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
+import { lastPosition, startedBy } from "./support/threads.ts";
 
 /** The home folder of this machine for its programs: nothing in a folder for temporary files is work. */
 const HOME = await forFile(
@@ -109,9 +110,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         const begin = (path: string) =>
           use(here, "start_project", { name: "Tides", task: "hello", folders: [{ at: env.name, path }], wait: false });
         const refused = yield* begin(`${root}/nowhere`);
-        const before = yield* (yield* Threads).startedBy(here.id);
+        const before = yield* startedBy(here.id);
         yield* begin(site);
-        const [started] = yield* (yield* Threads).startedBy(here.id);
+        const [started] = yield* startedBy(here.id);
         expect(refused).toContain(`There is no folder ${root}/nowhere at ${env.name}.`);
         expect(before).toEqual([]);
         expect(yield* listed((yield* Effect.fromNullishOr(started)).projectId)).toEqual([`${site} main`]);
@@ -126,7 +127,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* add(here.projectId, env, site);
       const other = yield* add(here.projectId, env, api);
       yield* say(here.id, "hello");
-      const position = (yield* (yield* Threads).itemsAfter(here.id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(here.id);
       const code = `
         const first = await tools.bash({ command: ${JSON.stringify(waiting)} });
         const second = await tools.bash({ command: "pwd" });
@@ -277,7 +278,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const first = yield* toldAt;
       yield* say(here.id, "again");
       const second = yield* toldAt;
-      const child = yield* (yield* Threads).start({
+      const child = yield* (yield* Threads).start("user", {
         place: { parentId: here.projectId, environmentIds: [env.id] },
         model: ModelId.make("demo/echo"),
         effort: null,

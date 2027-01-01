@@ -5,10 +5,10 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { References } from "../src/references/References.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { say } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 import {
   apply,
   created,
@@ -128,7 +128,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
         "word",
         "Decision after the comparison of both package managers: “pnpm” is faster",
       );
-      const messages = (yield* (yield* Threads).itemsAfter(at.id, 0)).filter(({ content }) => content._tag === "User");
+      const messages = (yield* itemsOf(at.id)).filter(({ content }) => content._tag === "User");
       const outcome = { invented, word, asked: messages.at(-2)?.position };
       expect(outcome.invented).toMatchObject({
         text: "User: “always use yarn”",

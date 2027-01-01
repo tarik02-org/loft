@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import { withLineComments } from "@loft/domain/LineComment";
 import type * as Thread from "@loft/domain/Thread";
@@ -20,6 +21,7 @@ import type { PlaceFiles } from "../files/PlaceFiles.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
 import { limitingIn } from "../history/Mark.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import type { Plugins } from "../plugins/Plugins.ts";
 import type { Projects } from "../projects/Projects.ts";
 import type { References } from "../references/References.ts";
@@ -58,6 +60,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
 }: OpenOptions) {
   const liveThreads = yield* LiveThreads;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const history = yield* History;
   const folders = yield* Folders;
   const engineSessions = yield* EngineSessions;
@@ -117,7 +120,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
         },
       };
       const turn = yield* history.openTurn(id);
-      const waiting = yield* threads.pending(id);
+      const waiting = yield* pending(inbox, id);
       const told = turn?.items ?? [];
       const begun: ReadonlySet<CallId> = new Set(
         told.flatMap(({ content }) =>
@@ -170,7 +173,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       placed,
     }).pipe(Effect.provideContext(services));
     yield* bench.connect({ offer: session.offer, context });
-    for (const waiting of yield* threads.pending(id)) {
+    for (const waiting of yield* pending(inbox, id)) {
       if (session.held.has(waiting.id)) {
         yield* calls.heard(waiting);
       }
@@ -179,7 +182,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       Effect.provideContext(services),
     );
     for (const messageId of session.held) {
-      yield* threads.delivered(messageId);
+      yield* ask(inbox.setDelivered(messageId));
     }
 
     const {
@@ -222,7 +225,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       hurry,
       stop: Effect.gen(function* () {
         // The message that it is made for waits then, and goes with the next one.
-        yield* isSummingUp ? threads.hold(id) : Effect.void;
+        yield* isSummingUp ? ask(inbox.hold(id)) : Effect.void;
         yield* stopRecovery;
         yield* Effect.raceFirst(session.stop, over);
         // What was told with a message that was not read was not read either.

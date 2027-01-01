@@ -13,11 +13,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { beforeEach, expect, layer } from "@effect/vitest";
 
-import { Threads } from "../src/threads/Threads.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { say, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 import { use } from "./support/tools.ts";
 
 // What a message brings with it: who wrote it somewhere else, and whom it names.
@@ -102,10 +102,9 @@ layer(LoftTest({ plugins: [harbourPlugin, pierPlugin, has.plugin] }), {
   it.effect("says who wrote a message in a service, as that service knows them, and that it gives them no rights", () =>
     Effect.gen(function* () {
       const work = yield* has.services;
-      const threads = yield* Threads;
       const { id } = yield* thread();
       yield* work.send(id, "1", { text: `Can it go out? Ask ${NILS}`, standing: null, writer: ANNA });
-      const items = yield* threads.itemsAfter(id, 0).pipe(
+      const items = yield* itemsOf(id).pipe(
         waitUntil("the answer to what Anna wrote", (all) => {
           const from = all.findIndex(written);
           return from !== -1 && all.slice(from).some(({ content }) => content._tag === "Assistant");

@@ -10,10 +10,9 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, programEnd, reportsIn, resultOf } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { itemsOf, linkTo, startedBy } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
-const startedBy = (id: Thread.ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
 const atRest = (id: Thread.ThreadId) =>
   Effect.flatMap(Threads, ({ get }) => get(id)).pipe(
     waitUntil(`thread ${id} at rest`, ({ state }) => state !== "running"),

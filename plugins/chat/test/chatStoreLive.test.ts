@@ -18,7 +18,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ChatStore, ChatStoreLive } from "../src/server/ChatStore.ts";
 import { migrations } from "../src/server/migrations.ts";
 import { makeKnown } from "../src/server/outcomes.ts";
-import { ChatGround, chatStoreContract, newConnection, tied, written } from "./chatStoreContract.ts";
+import { ChatGround, chatStoreContract, markIn, newConnection, tied, written } from "./chatStoreContract.ts";
 
 const asIds = rows(Schema.Struct({ id: ThreadId }));
 const asProjects = rows(Schema.Struct({ id: ProjectId }));
@@ -34,10 +34,7 @@ const Tables = Layer.effectDiscard(
       )
     `;
     yield* sql`CREATE SCHEMA plugin_chat`;
-    yield* migrations["0001_Tables"];
-    yield* migrations["0002_Reports"];
-    yield* migrations["0003_Lines"];
-    yield* migrations["0004_Unread"];
+    yield* Effect.all(Object.values(migrations), { discard: true });
   }),
 );
 
@@ -170,6 +167,28 @@ layer(Stored)("the tables of the chat", (it) => {
       yield* Fiber.join(first);
       expect(seen).toEqual({ first: true, second: false });
       expect(yield* messages.lock(row)).toBe(true);
+    }),
+  );
+
+  it.effect("leave an empty forward when its source tie goes", () =>
+    Effect.gen(function* () {
+      const { replies } = yield* ChatStore;
+      const sql = yield* SqlClient.SqlClient;
+      const pier = yield* tied("pier");
+      const dock = yield* tied("dock", { connectionId: pier.connectionId });
+      const mark = yield* markIn(pier.id, "one");
+      yield* replies.add({
+        threadId: dock.threadId,
+        tieId: dock.id,
+        place: dock.place,
+        position: 1,
+        nth: 0,
+        state: "waiting",
+        text: "",
+        forwards: [mark],
+      });
+      yield* sql`DELETE FROM plugin_chat.ties WHERE id = ${pier.id}`;
+      expect(yield* replies.pending(dock.threadId)).toMatchObject([{ forwards: [] }]);
     }),
   );
 

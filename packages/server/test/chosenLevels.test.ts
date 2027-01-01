@@ -21,7 +21,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 // What becomes of the level that a person has chosen for a thread by hand, as the agents of others write there. Which
 // level holds a call is in `ceilingsOver.test.ts`.
@@ -237,7 +237,7 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       ] as const) {
         yield* say(from.id, call(tool, { [title]: tool, task: "hello", level: "Full access" }));
       }
-      const begun = [...(yield* threads.startedBy(from.id)), ...(yield* threads.children(from.id))];
+      const begun = [...(yield* startedBy(from.id)), ...(yield* childrenOf(from.id))];
       expect(begun.map(({ level, levelChosenAt }) => [level, levelChosenAt])).toEqual([
         ["full", undefined],
         ["full", undefined],
@@ -251,10 +251,9 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
 
   it.effect("limits a thread that an agent has started until the person chooses for it", () =>
     Effect.gen(function* () {
-      const threads = yield* Threads;
       const from = yield* thread();
       yield* say(from.id, call("start_thread", { title: "Pier", task: "hello", wait: false }));
-      const [begun] = yield* threads.startedBy(from.id);
+      const [begun] = yield* startedBy(from.id);
       const { id } = yield* Effect.fromNullishOr(begun);
       yield* settled(id, 0);
       yield* choose(id, "full");

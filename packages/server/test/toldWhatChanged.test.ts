@@ -9,6 +9,7 @@ import { afterEach, expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { deleteProject } from "../src/actions/deleteProject.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { account, codingApp, untilSome, working } from "./support/kits/forgeKit.ts";
@@ -16,6 +17,7 @@ import { quiet, say, start, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, resultOf, texts, untilMade } from "./support/plain.ts";
 import { ofOwn, ofSet } from "./support/policies.ts";
+import { startedBy } from "./support/threads.ts";
 
 afterEach(resetForge);
 
@@ -43,7 +45,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
       const begin = Effect.fnUntraced(function* (name: string, task = "Answer with done") {
         const environments = [environment?.name];
         yield* say(id, call("start_project", { name, task, environments, wait: false }));
-        const all = yield* threads.startedBy(id);
+        const all = yield* startedBy(id);
         return yield* Effect.fromNullishOr(all.find(({ title }) => title === name));
       });
       const atWork = `$ echo on >> ${cwd}/log; ${untilMade(`${cwd}/never`)}`;
@@ -114,9 +116,9 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
 
       /** Has the agent be handed a message while it still speaks, and stops it before it takes that. */
       const stoppedAfter = Effect.fnUntraced(function* (change: Effect.Effect<unknown>) {
-        const handedOver = threads
-          .pending(id)
-          .pipe(waitUntil("the message to be handed over", (all) => all.length === 0));
+        const handedOver = pending(yield* ThreadInbox, id).pipe(
+          waitUntil("the message to be handed over", (all) => all.length === 0),
+        );
         yield* start(id, `= ${"Still at it. ".repeat(1000)}`);
         yield* handedOver;
         yield* change;

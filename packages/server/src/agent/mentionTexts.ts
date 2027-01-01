@@ -8,7 +8,7 @@ import { inLine, setOff } from "@loft/domain/setOff";
 import * as Iso from "@loft/utils/Iso";
 import * as TerminalText from "@loft/utils/TerminalText";
 
-import type { ReadingOf } from "../history/ItemKinds.ts";
+import type { ReadingOf } from "../registry/PluginRegistry.ts";
 import { aroundText, itemsRead } from "./readAround.ts";
 import { threadText, wholeAt } from "./threadText.ts";
 

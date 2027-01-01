@@ -49,8 +49,8 @@
   },
   "dependencies": {
     "@sindresorhus/slugify": "catalog:",
-    "effect": "catalog:",
-    "strip-ansi": "catalog:"
+    "ansi-regex": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

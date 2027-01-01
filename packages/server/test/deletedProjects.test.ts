@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -8,6 +9,7 @@ import { now } from "@loft/database/time";
 import { deleteProject } from "../src/actions/deleteProject.ts";
 import { forgetDeleted } from "../src/actions/ForgetDeletedLive.ts";
 import { Subscriptions } from "../src/events/Subscriptions.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Search } from "../src/search/Search.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -37,7 +39,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a deleted
       const seen = Effect.gen(function* () {
         return {
           project: (yield* projects.list).some((one) => one.id === projectId),
-          thread: (yield* threads.list).some((one) => one.id === id),
+          thread: (yield* ask((yield* ThreadStore).list)).some((one) => one.id === id),
           byId: (yield* Effect.exit(threads.get(id)))._tag,
           found: yield* found,
         };

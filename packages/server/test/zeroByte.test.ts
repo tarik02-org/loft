@@ -3,10 +3,10 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { Search } from "../src/search/Search.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { environment, quiet, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, reportsIn, resultOf } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const found = (words: string, id: string) =>
   Effect.gen(function* () {
@@ -52,7 +52,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { id } = yield* thread([yield* environment((yield* zone).id)]);
       yield* say(id, call("bash", { command: "echo a\0b" }));
-      const result = resultOf(yield* (yield* Threads).itemsAfter(id, 0));
+      const result = resultOf(yield* itemsOf(id));
       expect(result).toMatchObject({ isError: true, text: expect.stringContaining("zero byte") });
     }),
   );

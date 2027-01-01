@@ -432,6 +432,9 @@ catalogs:
     age-encryption:
       specifier: ^0.4.0
       version: 0.4.0
+    ansi-regex:
+      specifier: ^6.6.0
+      version: 6.6.0
     binary-extensions:
       specifier: ^3.2.0
       version: 3.2.0
@@ -567,9 +570,6 @@ catalogs:
     ssh2:
       specifier: ^2.0.0
       version: 2.0.0
-    strip-ansi:
-      specifier: ^8.0.0
-      version: 8.0.0
     tailwind-merge:
       specifier: ^3.4.0
       version: 3.7.3
@@ -1445,12 +1445,12 @@ importers:
       '@sindresorhus/slugify':
         specifier: 'catalog:'
         version: 4.0.1
+      ansi-regex:
+        specifier: 'catalog:'
+        version: 6.6.0
       effect:
         specifier: 'catalog:'
         version: 4.2.2
-      strip-ansi:
-        specifier: 'catalog:'
-        version: 8.0.0
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
@@ -7302,10 +7302,6 @@ packages:
     resolution: {integrity: sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==}
     engines: {node: '>=8'}
 
-  strip-ansi@8.0.0:
-    resolution: {integrity: sha512-HL8cqzg8I2iYft531b/tX01rPHMOyugY6ho03UonjC60n/muvilCNmjAFurGHNuXRHec/ZTWA1Dxh/1hSs6LVQ==}
-    engines: {node: '>=22'}
-
   strip-json-comments@2.0.1:
     resolution: {integrity: sha512-4gB8na07fecVVkOI6Rs4e7T6NOTki5EmL7TUduTs6bu3EdnSycntVJ4re8kgZA+wx9IueI2Y11bfbgwtzuE0KQ==}
     engines: {node: '>=0.10.0'}
@@ -12211,10 +12207,6 @@ snapshots:
   strip-ansi@6.0.1:
     dependencies:
       ansi-regex: 5.0.1
-
-  strip-ansi@8.0.0:
-    dependencies:
-      ansi-regex: 6.6.0
 
   strip-json-comments@2.0.1:
     optional: true

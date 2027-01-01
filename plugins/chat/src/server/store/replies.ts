@@ -106,8 +106,9 @@ export const makeReplies = Effect.gen(function* () {
   /** Of the messages that a reply passes on, in their order. */
   const ofForwarded = (one: Statement.Fragment) => sql`(
     SELECT coalesce(json_agg(${one} ORDER BY f.nth), '[]')
-    FROM jsonb_array_elements_text(r.forwards) WITH ORDINALITY AS f(id, nth)
-      JOIN plugin_chat.marks m ON m.id = f.id::bigint JOIN plugin_chat.ties t ON t.id = m.tie_id
+    FROM plugin_chat.reply_forwards f JOIN plugin_chat.marks m ON m.id = f.mark_id
+      JOIN plugin_chat.ties t ON t.id = m.tie_id
+    WHERE f.reply_id = r.id
   )`;
   /** Whether the person sees it there, also while more of it is to come. */
   const isThere = sql`(r.state = 'sent' OR (r.state = 'writing' AND r.posted <> '[]')) AND r.reaction IS NULL`;

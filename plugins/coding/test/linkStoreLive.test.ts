@@ -65,13 +65,29 @@ layer(Links)("the table of links", (it) => {
     }),
   );
 
-  it.effect("has a link once where two add it at the same moment", () =>
+  it.effect("refuses a second spelling even when written directly", () =>
+    Effect.gen(function* () {
+      const { id } = yield* linked();
+      const sql = yield* SqlClient.SqlClient;
+      const added = yield* sql`
+        INSERT INTO plugin_coding.links (thread_id, account_id, address, repository, kind, number, by, created_at, stirred_at)
+        SELECT thread_id, account_id, address, upper(repository), kind, number, by, created_at, stirred_at
+        FROM plugin_coding.links WHERE id = ${id} ON CONFLICT DO NOTHING RETURNING id
+      `;
+      expect(added).toEqual([]);
+    }),
+  );
+
+  it.effect("has a link once when accounts add it at the same moment with different spellings", () =>
     Effect.gen(function* () {
       const [store, ground] = [yield* LinkStore, yield* LinkGround];
       const { id } = yield* ground.thread();
       const ref = pullOf(yield* ground.account());
-      yield* Effect.all([store.add(id, ref, "agent"), store.add(id, ref, "branch")], { concurrency: 2 });
-      expect(yield* store.list({ threadId: id })).toHaveLength(1);
+      const other = { ...ref, accountId: yield* ground.account(), repository: "Acme/App" };
+      yield* Effect.all([store.add(id, ref, "agent"), store.add(id, ref, "watch"), store.add(id, other, "branch")], {
+        concurrency: 3,
+      });
+      expect(yield* store.list({ threadId: id })).toMatchObject([{ isOwn: true }]);
     }),
   );
 
