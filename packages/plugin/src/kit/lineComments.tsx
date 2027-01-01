@@ -70,7 +70,10 @@ export function useCommenting({
   onReveal,
   onMissing,
   saying,
-}: CommentingOptions): { readonly commenting: Commenting; readonly notice: string | undefined } {
+}: CommentingOptions): {
+  readonly commenting: Commenting;
+  readonly notice: { readonly text: string; readonly dismiss: () => void } | undefined;
+} {
   const { comments: lineComments, wanted: wantedLines } = useLines();
   /** There the message is on another page, and nobody would see what is in it. */
   const staysHere = useIsPhone() && saying !== undefined;
@@ -164,7 +167,7 @@ export function useCommenting({
   };
   const byKey = new Map(all.map((one) => [one.key, one]));
   return {
-    notice,
+    notice: notice === undefined ? undefined : { text: notice, dismiss: () => setNotice(undefined) },
     commenting: {
       all,
       selection,
