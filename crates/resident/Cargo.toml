@@ -15,7 +15,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "std"] }
 tokio = { version = "1", default-features = false, features = ["net", "process", "time"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = [
@@ -32,7 +32,7 @@ plist = "1.11"
 rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
-sysinfo = { version = "0.39", default-features = false, features = ["disk"] }
+sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }

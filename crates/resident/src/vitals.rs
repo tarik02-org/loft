@@ -63,37 +63,46 @@ pub fn home() -> Option<Named> {
 /// How much memory there is, in bytes.
 pub fn memory() -> u64 {
     let ram = MemoryRefreshKind::nothing().with_ram();
-    System::new_with_specifics(RefreshKind::nothing().with_memory(ram)).total_memory()
+    System::new_with_specifics(RefreshKind::nothing().with_memory(ram)).map_or(0, |system| system.total_memory())
 }
 
 /// It takes as long as it takes to see what the processor does.
 pub async fn measure(folders: Vec<Named>) -> Vitals {
-    let of_processor = CpuRefreshKind::nothing().with_cpu_usage();
+    let of_processor = CpuRefreshKind::nothing().with_usage();
     let mut system = System::new_with_specifics(
         RefreshKind::nothing()
             .with_cpu(of_processor)
             .with_memory(MemoryRefreshKind::nothing().with_ram()),
-    );
-    tokio::time::sleep(MINIMUM_CPU_UPDATE_INTERVAL * 2).await;
-    system.refresh_cpu_specifics(of_processor);
-    let load = System::load_average();
+    )
+    .ok();
+    if let Some(system) = &mut system {
+        tokio::time::sleep(MINIMUM_CPU_UPDATE_INTERVAL * 2).await;
+        system.refresh_cpu_specifics(of_processor);
+    }
+    let system = system.as_ref();
     Vitals {
-        system: System::long_os_version().unwrap_or_else(|| std::env::consts::OS.into()),
-        started_at: Some(System::boot_time())
+        system: System::long_os_version().unwrap_or_else(|_| std::env::consts::OS.into()),
+        started_at: System::boot_time()
+            .ok()
             .filter(|seconds| *seconds > 0)
             .map(|seconds| seconds * 1000),
         processor: Processor {
-            used: f64::from(system.global_cpu_usage() / 100.0).clamp(0.0, 1.0),
-            threads: u32::try_from(system.cpus().len()).unwrap_or(u32::MAX),
+            used: system.map_or(0.0, |system| {
+                f64::from(system.global_cpu_usage() / 100.0).clamp(0.0, 1.0)
+            }),
+            threads: u32::try_from(system.map_or(0, |system| system.cpus().len())).unwrap_or(u32::MAX),
         },
-        load: (!cfg!(windows)).then_some(Load {
-            one: load.one,
-            five: load.five,
-            fifteen: load.fifteen,
-        }),
+        load: (!cfg!(windows))
+            .then(System::load_average)
+            .and_then(Result::ok)
+            .map(|load| Load {
+                one: load.one,
+                five: load.five,
+                fifteen: load.fifteen,
+            }),
         memory: Memory {
-            used: system.used_memory(),
-            size: system.total_memory(),
+            used: system.map_or(0, System::used_memory),
+            size: system.map_or(0, System::total_memory),
         },
         disks: disks(folders),
     }
@@ -139,7 +148,8 @@ fn room(path: &Path) -> Option<(u64, u64, u64)> {
 
 #[cfg(windows)]
 fn room(path: &Path) -> Option<(PathBuf, u64, u64)> {
-    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
+    let disks =
+        sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage()).ok()?;
     let of_path = disks.iter().filter(|disk| path.starts_with(disk.mount_point()));
     // A volume may be in a folder of another one.
     let disk = of_path.max_by_key(|disk| disk.mount_point().components().count())?;
