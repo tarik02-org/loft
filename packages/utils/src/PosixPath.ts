@@ -45,3 +45,6 @@ export const join = (folder: string, path: string): string =>
 /** Whether something is a folder or in it. */
 export const isWithin = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
+
+/** Where a copy of a file goes, if only its folder was said. */
+export const inFolder = (to: string, from: string): string => (to.endsWith("/") ? `${to}${name(from)}` : to);
