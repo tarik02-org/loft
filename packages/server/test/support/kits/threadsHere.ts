@@ -50,6 +50,7 @@ import type { AddThread } from "../../../src/history/ThreadStore.ts";
 import { ThreadStoreTest } from "../../../src/history/ThreadStoreTest.ts";
 import { Profiles } from "../../../src/profiles/Profiles.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
+import { ProviderHealth } from "../../../src/providers/ProviderHealth.ts";
 import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import { HappeningStore } from "../../../src/threads/HappeningStore.ts";
 import { HappeningStoreTest } from "../../../src/threads/HappeningStoreTest.ts";
@@ -101,6 +102,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
   ];
 
   const around = Layer.mergeAll(
+    ProviderHealth.layer,
     Layer.succeedContext(stores),
     GoingCallsLive,
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),

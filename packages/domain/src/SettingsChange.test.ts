@@ -103,3 +103,9 @@ it("changes one number for environments or files, and leaves the others as someb
   expect(decodeChange(encodeChange(mine))).toEqual(mine);
   expect(changedBy({ files: { keepDays: 7 } }, { files: { keepDays: null } })).toEqual({});
 });
+
+it("removes inherited backups without overwriting a concurrent change to the limit", () => {
+  const change = decodeChange(encodeChange(changeOf({}, { failover: { profiles: [] } })));
+  const settings = { failover: { maxFailoversPerTurn: 1 } };
+  expect(changedBy(settings, change)).toEqual({ failover: { profiles: [], maxFailoversPerTurn: 1 } });
+});

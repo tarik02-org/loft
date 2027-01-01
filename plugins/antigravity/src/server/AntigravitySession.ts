@@ -130,7 +130,13 @@ const outputIn = ({ rawOutput }: CallUpdate): string =>
 
 const cancel = (run: Run) => run.tell("session/cancel", { sessionId: run.there });
 const failed = (reason: string): Ending => ({ _tag: "Ended", state: "failed", reason });
-const failedBy = ({ reason }: Unreached): Ending => ({ _tag: "Ended", state: "failed", reason, isUnable: true });
+const failedBy = ({ reason }: Unreached): Ending => ({
+  _tag: "Ended",
+  state: "failed",
+  reason,
+  failureKind: "transient",
+  isUnable: true,
+});
 
 /**
  * An agent in Antigravity. It has a process of its own there, which ends with Loft's connection: an answer that is cut off
@@ -699,7 +705,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
       onSome: ({ stopReason }) => stopReason,
     });
     if (isStopping && reason === "cancelled") {
-      return { _tag: "Ended", state: "stopped" };
+      return { _tag: "Ended", state: "stopped", failureKind: "cancelled" };
     }
     if (trouble !== undefined) {
       return { _tag: "Ended", state: "failed", ...failureOf(trouble, host, clock.currentTimeMillisUnsafe()) };
@@ -810,7 +816,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
       case "StopLate":
         if (isStopping && isAtWork && step.prompt === prompt) {
           yield* flush;
-          yield* sink.record([{ _tag: "Ended", state: "stopped", ...paid() }]);
+          yield* sink.record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled", ...paid() }]);
           yield* throughOutages(rows.done(taken));
           // Its process goes with it.
           yield* closeRun;
@@ -858,7 +864,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
   const engineSession: EngineSession = {
     held: new Set([...unsure.messages.filter((one) => has.has(one)), ...held]),
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
-      const wanted = Struct.omit(given, ["hasNext"]);
+      const wanted = Struct.omit(given, ["managesRetries"]);
       if (settings !== undefined && Equal.equals(settings, wanted)) {
         return "now";
       }

@@ -14,12 +14,13 @@ import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { installedPlugins } from "./support/installed.ts";
+import { ProviderHealth } from "../src/providers/ProviderHealth.ts";
 import { Providers } from "../src/providers/Providers.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { say, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { CLAUDE, turnOnClaude } from "./support/kits/claude.ts";
-import { PI, provide, startWith } from "./support/kits/modelKit.ts";
+import { PI, profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { TITLE } from "./support/fakes/modelApis.ts";
 import { configure } from "./support/saidSettings.ts";
 
@@ -53,6 +54,67 @@ const twoProviders = Effect.fnUntraced(function* (own: OwnModel = {}) {
 
 // That an agent goes on so with all that it has done. What comes next, and when it goes back, is in `fallingBack.test.ts`.
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it) => {
+  it.effect("retries a disconnect once, keeps the backup and skips the cooling model in another thread", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { first, second, projectId } = yield* twoProviders();
+        const backup = yield* profile({ model: second.model(OPUS) });
+        yield* configure(projectId, { settings: { failover: { profiles: [backup.id] } } });
+        first.apis.closing = { after: 0, status: 503, body: '{"error":{"message":"Unavailable"}}' };
+        second.apis.callsNothing = true;
+        const { id } = yield* startWith(first.model(OPUS), "ship", { projectId });
+        expect(first.apis.asked).toHaveLength(2);
+        expect(yield* get(id)).toMatchObject({ state: "idle", profile: { id: backup.id } });
+        yield* say(id, "next");
+        const other = yield* startWith(first.model(OPUS), "boat", { projectId });
+        expect(yield* get(other.id)).toMatchObject({ state: "idle", profile: { id: backup.id } });
+        expect(second.apis.asked).toHaveLength(3);
+        expect(first.apis.asked).toHaveLength(2);
+      }),
+    ),
+  );
+
+  it.effect("holds the message until reset if an account is broken and no backup can run", () =>
+    onServer(
+      Effect.gen(function* () {
+        const api = yield* provide({ [OPUS]: {} });
+        api.apis.callsNothing = true;
+        api.apis.failing.push({ status: 401, body: '{"error":{"message":"Unauthorized"}}' });
+        const model = api.model(OPUS);
+        yield* startWith(model);
+        const { id } = yield* startWith(model, "ship");
+        expect(yield* get(id)).toMatchObject({ state: "failed", held: 1 });
+        expect(api.apis.asked).toHaveLength(1);
+        yield* (yield* ProviderHealth).reset({ provider: api.name, model: null });
+        yield* say(id, "go on");
+        expect(yield* get(id)).toMatchObject({ state: "idle" });
+        expect(api.apis.asked.at(-1)?.text).toContain("ship");
+      }),
+    ),
+  );
+
+  it.effect("stops at the cap and says which profiles failed and why", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { first, second, projectId } = yield* twoProviders();
+        const third = yield* provide({ [OPUS]: {} });
+        const a = yield* profile({ model: first.model(OPUS) });
+        const b = yield* profile({ model: second.model(OPUS) });
+        const c = yield* profile({ model: third.model(OPUS) });
+        yield* configure(projectId, { settings: { failover: { profiles: [b.id, c.id], maxFailoversPerTurn: 1 } } });
+        first.apis.closing = { after: 0, ...limit(Date.now() + HOUR) };
+        second.apis.closing = { after: 0, status: 401, body: '{"error":{"message":"Unauthorized"}}' };
+        const { id, items } = yield* startWith({ profile: a.id }, "ship", { projectId });
+        expect(yield* get(id)).toMatchObject({ state: "failed", profile: { id: b.id } });
+        expect(items.at(-1)?.content).toMatchObject({
+          _tag: "Failure",
+          text: expect.stringContaining(`${a.name}: rate limit → ${b.name}: auth`),
+        });
+        expect(third.apis.asked).toHaveLength(0);
+      }),
+    ),
+  );
+
   it.effect("goes on with the next provider after some steps, and back once the limit is over", () =>
     onServer(
       Effect.gen(function* () {
@@ -83,6 +145,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         first.apis.callsNothing = true;
         const before = first.apis.asked.length;
         yield* later(id);
+        yield* (yield* ProviderHealth).reset({ provider: first.name, model: first.model(OPUS) });
         yield* say(id, "and then");
         const back = yield* get(id);
         expect(back.model).toBe(first.model(OPUS));

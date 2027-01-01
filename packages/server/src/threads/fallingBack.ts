@@ -1,6 +1,7 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { Model } from "@loft/domain/Model";
 import type { Chosen, ProfileId } from "@loft/domain/Profile";
+import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type { Resolved } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { MESSAGE_KINDS } from "@loft/domain/Thread";
@@ -16,6 +17,7 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import type { KeptInstead, ThreadChoice } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { Projects } from "../projects/Projects.ts";
+import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
@@ -48,6 +50,7 @@ export const makeFallingBack = Effect.gen(function* () {
   const history = yield* History;
   const profiles = yield* Profiles;
   const projects = yield* Projects;
+  const health = yield* ProviderHealth;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { meta, turn } = yield* makeOneThread;
   const { post } = yield* makePosting;
@@ -92,55 +95,102 @@ export const makeFallingBack = Effect.gen(function* () {
     known: Known,
   ) {
     const { settings, models } = known;
-    const order = yield* orderFrom(insteadOf?.choice ?? choice, known);
-    const unique = order.filter((one, at) => order.findIndex((other) => isSame(one, other)) === at);
-    return unique
-      .slice(unique.findIndex((one) => isSame(one, choice)) + 1)
-      .find(
-        (one) =>
-          !isSame(one, choice) &&
-          models.some(({ id, engine }) => id === one.model && engine === one.engine) &&
-          hindranceOf(settings, models, one) === undefined,
-      );
+    const { profiles: backups, allowHarnessSwitch } = settings.failover;
+    const running = choice.engine ?? (yield* engines.offering(settings, choice.model));
+    const order =
+      backups.length === 0
+        ? yield* orderFrom(insteadOf?.choice ?? choice, known)
+        : yield* Effect.forEach(backups, (profile) =>
+            profiles
+              .choose({ profile }, { settings, effort: null })
+              .pipe(Effect.catchTag("NotFound", () => Effect.undefined)),
+          );
+    const start = backups.length === 0 ? order.findIndex((one) => one !== undefined && isSame(one, choice)) + 1 : 0;
+    for (const one of order.slice(start)) {
+      if (
+        one !== undefined &&
+        !isSame(one, choice) &&
+        (allowHarnessSwitch || one.engine === running) &&
+        models.some(({ id, engine }) => id === one.model && engine === one.engine) &&
+        hindranceOf(settings, models, one) === undefined &&
+        (yield* health.blocked(one.model)) === undefined
+      ) {
+        return one;
+      }
+    }
+    return undefined;
   });
 
-  const hasNext: Threads["Service"]["hasNext"] = Effect.fn("Threads.hasNext")(function* (thread, known) {
-    const { model, engine, insteadOf, profile } = thread;
-    // Each message asks this, and mostly it is known without a trip to the database.
-    if (insteadOf === undefined && (profile === undefined || profile.id === null)) {
-      return namedRoutes(known.settings, known.models, model).some((one) => one.id !== model || one.engine !== engine);
-    }
-    if (insteadOf === undefined && (yield* profiles.list).find(({ id }) => id === profile?.id)?.next === undefined) {
-      return false;
-    }
-    const now = yield* ask(store.choiceOf(thread.id));
-    return now !== undefined && (yield* nextFor(now, known)) !== undefined;
-  });
-
-  const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (id, isAtWork) {
-    yield* turn(id);
-    const thread = yield* meta(id);
+  const lastFailure = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     const [last] = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 1 });
     const failure = last?.content;
+    return failure?._tag === "Assistant" || failure?._tag === "Failure" ? failure : undefined;
+  });
+
+  const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (
+    id,
+    isAtWork,
+    { model, reservation, retried, trace },
+  ) {
+    yield* turn(id);
+    const thread = yield* meta(id);
     const now = yield* ask(store.choiceOf(id));
-    const hasFailed = failure?._tag === "Assistant" || failure?._tag === "Failure";
-    if (isAtWork() || now === undefined || !hasFailed || failure.isUnable !== true) {
-      return false;
+    if (isAtWork() || now === undefined || now.choice.model !== model) {
+      return "end" as const;
     }
+
+    const blocked = reservation._tag === "Blocked";
+    const failure = blocked ? undefined : yield* lastFailure(id);
+    const kind = blocked
+      ? reservation.issue.reason
+      : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
+    const label = now.choice.setup?.profile ?? model;
+    const reason = `${label}: ${kind?.replaceAll("_", " ") ?? "failed"}${retried ? " (retried)" : ""}`;
+    const exhausted = history.note(id, {
+      _tag: "Failure",
+      text: `Couldn't continue. ${[...trace, reason].join(" → ")}. Check Settings → Models.`,
+      ...(failure?.limit === undefined ? {} : { limit: failure.limit }),
+    });
+    if (!isProviderFailure(kind)) {
+      if (trace.length > 0 && kind !== "cancelled") {
+        yield* exhausted;
+      }
+      return "end" as const;
+    }
+
+    if (!blocked && kind === "transient" && !retried && (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")) {
+      yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
+      return "retry" as const;
+    }
+    const issue = blocked
+      ? reservation.issue
+      : yield* reservation.failed(kind, { retryAfter: failure?.retryAfter, resetsAt: failure?.limit?.resetsAt });
     const { settings } = yield* projects.equipped(thread.projectId);
-    const next = yield* nextFor(now, { settings, models: yield* engines.models });
+    const next =
+      trace.length >= settings.failover.maxFailoversPerTurn
+        ? undefined
+        : yield* nextFor(now, { settings, models: yield* engines.models });
     if (next === undefined) {
-      return false;
+      if (blocked || retried || trace.length > 0 || settings.failover.profiles.length > 0) {
+        yield* exhausted;
+      }
+      return "end" as const;
     }
-    const why = failure._tag === "Failure" ? failure.text : (failure.error ?? "");
-    const until =
-      failure.limit === undefined ? (yield* Clock.currentTimeMillis) + A_WHILE : failure.limit.resetsAt + AFTER_RESET;
-    yield* ask(store.standIn(id, next, now.insteadOf ?? { choice: now.choice, why, until }));
-    // The agent keeps all that it has done, and hears that it was cut off.
-    yield* Effect.orDie(
-      post(thread, { source: "restart", restart: { calls: [], said: [], insteadOf: now.choice.model } }),
-    );
-    return true;
+
+    if (next.profileId !== null) {
+      yield* ask(store.choose(id, next));
+    } else {
+      const why = failure?._tag === "Failure" ? failure.text : (failure?.error ?? reason);
+      const until =
+        failure?.limit === undefined
+          ? (issue?.until ?? (yield* Clock.currentTimeMillis) + A_WHILE)
+          : failure.limit.resetsAt + AFTER_RESET;
+      yield* ask(store.standIn(id, next, now.insteadOf ?? { choice: now.choice, why, until }));
+    }
+    if (!blocked) {
+      yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], insteadOf: model } }));
+    }
+    return { model: next.model, reason };
   }, transaction);
 
   const goBack: Threads["Service"]["goBack"] = Effect.fn("Threads.goBack")(function* (id) {
@@ -160,10 +210,13 @@ export const makeFallingBack = Effect.gen(function* () {
         : yield* profiles
             .choose({ profile: choice.profileId }, { settings, effort: null })
             .pipe(Effect.catchTag("NotFound", () => Effect.succeed({ ...choice, profileId: null })));
-    if (hindranceOf(settings, yield* engines.models, own) === undefined) {
+    if (
+      (yield* health.blocked(own.model)) === undefined &&
+      hindranceOf(settings, yield* engines.models, own) === undefined
+    ) {
       yield* ask(store.choose(id, own));
     }
   }, transaction);
 
-  return { hasNext, fallBack, goBack };
+  return { fallBack, goBack };
 });

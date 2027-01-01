@@ -1,17 +1,20 @@
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import type * as Thread from "@loft/domain/Thread";
+import { providerFailure } from "@loft/engine/Engine";
 
 import type { Trouble } from "./api.ts";
 
 const AUTH = "provider.auth";
 const LIMIT = "provider.rate-limit";
-/** Those that say of the service that it cannot now, and not of what it was asked. */
-const isUnable = ({ type, status, message }: Trouble): boolean =>
-  type === AUTH ||
-  type === LIMIT ||
-  type === "provider.transport" ||
-  status === 402 ||
-  (status !== undefined && status >= 500) ||
-  hasNothingLeft(message);
+
+const KINDS = new Map<string, Thread.FailureKind>([
+  [AUTH, "auth"],
+  [LIMIT, "rate_limit"],
+  ["provider.transport", "transient"],
+  ["provider.context-overflow", "context_length"],
+  ["aborted", "cancelled"],
+  ["tool", "tool"],
+]);
 
 /** Why a turn failed, for a person. `now` is when that was. */
 export const failureOf = (trouble: Trouble | undefined, host: string, now: number) => {
@@ -19,22 +22,29 @@ export const failureOf = (trouble: Trouble | undefined, host: string, now: numbe
     return { reason: "The agent broke." };
   }
   const { type, message, retryAfterMs } = trouble;
-  const unable = isUnable(trouble) ? ({ isUnable: true } as const) : {};
-  if (type === AUTH) {
+  const failure = providerFailure(message, trouble.status, KINDS.get(type));
+  const details =
+    retryAfterMs === undefined || retryAfterMs < 0
+      ? failure
+      : {
+          ...failure,
+          retryAfter: retryAfterMs,
+          ...(failure.failureKind === "rate_limit" ? { limit: { resetsAt: now + retryAfterMs } } : {}),
+        };
+  if (failure.failureKind === "auth") {
     return {
       reason: `The service does not accept the sign-in of OpenCode on ${host}. How to sign in is in Settings, under Providers.`,
-      ...unable,
+      ...details,
     };
   }
-  if (type === LIMIT) {
+  if (failure.failureKind === "rate_limit") {
     return {
       reason: `The limit of the account is reached: ${message}`,
-      ...unable,
-      ...(retryAfterMs === undefined ? {} : { limit: { resetsAt: now + retryAfterMs } }),
+      ...details,
     };
   }
   if (type === "provider.transport") {
-    return { reason: `The service can't be reached: ${message}`, ...unable };
+    return { reason: `The service can't be reached: ${message}`, ...details };
   }
-  return { reason: hasNothingLeft(message) ? nothingLeft(message) : `The service refused: ${message}`, ...unable };
+  return { reason: hasNothingLeft(message) ? nothingLeft(message) : `The service refused: ${message}`, ...details };
 };

@@ -10,6 +10,7 @@ import { expect, layer } from "@effect/vitest";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { History } from "../src/history/History.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
+import { ProviderHealth } from "../src/providers/ProviderHealth.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Resumes } from "../src/threads/Resumes.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -54,13 +55,17 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
       Effect.gen(function* () {
         const threads = yield* Threads;
         const resumes = yield* Resumes;
-        const { id, resetsAt, apis, position } = yield* limited;
+        const { id, resetsAt, apis, position, profile: saved } = yield* limited;
         const unasked = yield* dueAt(resetsAt + HOUR);
         yield* resumes.set(id);
         const at = (yield* resumesAt(id)) ?? 0;
         const onTheSecond = yield* dueAt(resetsAt);
         // As two servers do.
         const due = yield* Effect.all([dueAt(at), dueAt(at)], { concurrency: 2 });
+        // The server's own clock, unlike the scheduler's, is still before the reset.
+        const health = yield* ProviderHealth;
+        const issue = yield* Effect.fromNullishOr(yield* health.blocked(saved.model));
+        yield* health.reset(issue);
         apis.failing.push(refusal(resetsAt + 5 * HOUR));
         yield* (yield* AgentRunner).wake(id);
         const items = yield* settled(id, position);

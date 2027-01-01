@@ -17,12 +17,15 @@ import {
   SaveModel,
   SaveProvider,
 } from "./Provider.ts";
+import { HealthKey, ProviderIssue } from "./ProviderHealth.ts";
 import { Zones } from "./Zones.ts";
 
 const one = { name: ProviderName };
 
 export class ProviderRpcs extends RpcGroup.make(
   Rpc.make("list", { success: Schema.Array(Provider) }),
+  Rpc.make("health", { success: Schema.Array(ProviderIssue) }),
+  Rpc.make("resetHealth", { payload: HealthKey.fields }),
   Rpc.make("presets", { success: Schema.Array(ProviderPreset) }),
   /** Adds one or changes it. */
   Rpc.make("save", {

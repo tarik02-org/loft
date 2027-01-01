@@ -276,7 +276,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [found] = yield* sql`
         SELECT ${isUnfinished} AS "isUnfinished",
           o.state = 'running' AND o.resume_at IS NULL AND o.wakes_at IS NULL AS "isShown",
-          o.instead_of IS NOT NULL AS "standsIn",
+          o.instead_of IS NOT NULL AS "standsIn", o.model,
           EXISTS (
             SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
           ) AS "hasAnswered"

@@ -77,7 +77,13 @@ const joined = (seed: string | undefined, messages: ReadonlyArray<KeptMessage>) 
   files: messages.flatMap(({ content }) => content.files.map((file) => ({ ...file }))),
 });
 
-const failedBy = ({ reason }: Unreached): Ending => ({ _tag: "Ended", state: "failed", reason, isUnable: true });
+const failedBy = ({ reason }: Unreached): Ending => ({
+  _tag: "Ended",
+  state: "failed",
+  reason,
+  failureKind: "transient",
+  isUnable: true,
+});
 
 const resultItem = ({ callId, name, output, isError }: LateResult): EngineEvent => ({
   _tag: "Item",
@@ -262,7 +268,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       return { _tag: "Ended", state: "done" };
     }
     return end.outcome === "interrupted" && isStopping
-      ? { _tag: "Ended", state: "stopped" }
+      ? { _tag: "Ended", state: "stopped", failureKind: "cancelled" }
       : { _tag: "Ended", state: "failed", ...failureOf(end.trouble, host, clock.currentTimeMillisUnsafe()) };
   };
   const rest = Effect.suspend(() => {
@@ -664,7 +670,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       case "StopLate":
         if (isStopping && isAtWork) {
           yield* calls.clear;
-          yield* record([{ _tag: "Ended", state: "stopped" }]);
+          yield* record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled" }]);
           // What it still does is not this session's any more.
           yield* breakWith("stop", new Error("OpenCode does not stop"));
         }
@@ -718,7 +724,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
   const engineSession: EngineSession = {
     held: new Set([...unsure.messages.filter((one) => has.has(one)), ...held]),
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
-      const wanted = Struct.omit(given, ["hasNext"]);
+      const wanted = Struct.omit(given, ["managesRetries"]);
       if (settings !== undefined && Equal.equals(settings, wanted)) {
         return "now";
       }

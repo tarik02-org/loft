@@ -1,0 +1,151 @@
+import { expect, it } from "@effect/vitest";
+import { modelIdOf } from "@loft/domain/Model";
+import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+
+import { ProviderHealth } from "./ProviderHealth.ts";
+
+const MODEL = modelIdOf("north", "a/b");
+const OTHER = modelIdOf("north", "other");
+
+const take = Effect.fnUntraced(function* (model = MODEL) {
+  const health = yield* ProviderHealth;
+  const attempt = yield* health.reserve(model);
+  if (attempt._tag === "Blocked") {
+    return yield* Effect.die("Expected a reservation");
+  }
+  return attempt;
+});
+
+it.effect("lets only one thread probe after the provider's deadline and forgets the failure on success", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    yield* TestClock.setTime(1_000);
+    const first = yield* take();
+    const issue = yield* first.failed("rate_limit", { retryAfter: 500 });
+    expect(issue).toEqual({
+      provider: "north",
+      model: MODEL,
+      state: "cooling",
+      reason: "rate_limit",
+      until: 1_500,
+      failures: 1,
+    });
+    expect(yield* health.reserve(MODEL)).toEqual({ _tag: "Blocked", issue });
+    expect(yield* health.blocked(OTHER)).toBeUndefined();
+
+    yield* TestClock.setTime(1_500);
+    expect(yield* health.list).toEqual([{ ...issue, state: "half_open" }]);
+    expect(yield* health.blocked(MODEL)).toBeUndefined();
+    const attempts = yield* Effect.all([health.reserve(MODEL), health.reserve(MODEL)], { concurrency: 2 });
+    expect(yield* health.blocked(MODEL)).toMatchObject({ state: "half_open" });
+    const probes = attempts.filter((a) => a._tag === "Reserved");
+    expect(probes).toHaveLength(1);
+    for (const probe of probes) {
+      yield* probe.healthy;
+    }
+    expect(yield* health.list).toEqual([]);
+    const next = yield* take();
+    expect((yield* next.failed("overloaded"))?.failures).toBe(1);
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("releases an interrupted probe without treating it as recovery", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const first = yield* take();
+    yield* first.failed("quota", { resetsAt: 12_345 });
+    expect(yield* health.blocked(MODEL)).toMatchObject({ until: 12_345 });
+    yield* TestClock.setTime(12_345);
+    const taken = yield* Deferred.make<void>();
+    const fiber = yield* Effect.forkChild(
+      Effect.gen(function* () {
+        yield* take();
+        yield* Deferred.succeed(taken, undefined);
+        return yield* Effect.never;
+      }).pipe(Effect.scoped),
+      { startImmediately: true },
+    );
+    yield* Deferred.await(taken);
+    expect(yield* health.blocked(MODEL)).toMatchObject({ state: "half_open" });
+    yield* Fiber.interrupt(fiber);
+    expect(yield* health.list).toMatchObject([{ state: "half_open", failures: 1 }]);
+    expect(yield* health.blocked(MODEL)).toBeUndefined();
+    const next = yield* take();
+    yield* next.healthy;
+    expect(yield* health.list).toEqual([]);
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("backs off after failed probes and caps the wait at half an hour", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    for (const [i, minutes] of [5, 15, 30, 30].entries()) {
+      const attempt = yield* take();
+      const now = yield* Clock.currentTimeMillis;
+      const until = now + Duration.toMillis(Duration.minutes(minutes));
+      yield* attempt.failed("transient");
+      expect(yield* health.blocked(MODEL)).toMatchObject({ state: "cooling", failures: i + 1, until });
+      yield* TestClock.setTime(until);
+    }
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("keeps auth failures across models until reset, without blocking another provider", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const first = yield* take();
+    yield* first.failed("auth");
+    yield* TestClock.adjust("2 days");
+    const key = { provider: "north", model: null };
+    expect(yield* health.blocked(OTHER)).toMatchObject({ ...key, state: "auth_broken", reason: "auth", until: null });
+    expect(yield* health.blocked(modelIdOf("south", "a/b"))).toBeUndefined();
+    yield* health.reset(key);
+    expect(yield* health.list).toEqual([]);
+    expect(yield* health.blocked(MODEL)).toBeUndefined();
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("ignores a late success after failure and a late failure after manual reset", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const first = yield* take();
+    const second = yield* take();
+    const third = yield* take();
+    yield* first.failed("overloaded");
+    yield* second.healthy;
+    expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "overloaded" });
+    yield* health.reset({ provider: "north", model: MODEL });
+    yield* third.failed("quota");
+    expect(yield* health.list).toEqual([]);
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("never opens the circuit for rejected requests, tools, compaction or stops", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    for (const kind of ["prompt", "tool", "context_length", "cancelled"] as const) {
+      const attempt = yield* take();
+      expect(yield* attempt.failed(kind)).toBeUndefined();
+    }
+    expect(yield* health.list).toEqual([]);
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("a provider sign-in reset does not erase another model's rate limit", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const first = yield* take();
+    const issue = yield* first.failed("rate_limit");
+    const second = yield* take(OTHER);
+    yield* second.failed("auth");
+    expect(yield* health.blocked(MODEL)).toMatchObject({ state: "auth_broken" });
+    yield* health.reset({ provider: "north", model: null });
+    expect(yield* health.blocked(MODEL)).toEqual(issue);
+    expect(yield* health.blocked(OTHER)).toBeUndefined();
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);

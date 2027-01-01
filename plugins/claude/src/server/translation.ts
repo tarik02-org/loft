@@ -6,7 +6,7 @@ import type { Answered } from "@loft/engine/Tool";
 
 import type { Account } from "./Place.ts";
 import { makeAnswerBuffer } from "./answerBuffer.ts";
-import { isUnable, reasonOf } from "./failures.ts";
+import { failureOf, reasonOf } from "./failures.ts";
 import type { Trouble } from "./failures.ts";
 import { keptIn } from "./said.ts";
 import type { Assistant, Compacted, Counted, Kept, Result, Said, Streamed, User } from "./said.ts";
@@ -193,10 +193,15 @@ export const makeTranslation = ({
     const told = [...itemsOf(answer.finish(isStopped)), ...notRun(isStopped)];
     const isFailed = result.subtype !== "success" || result.is_error;
     const state = isStopped ? "stopped" : isFailed ? "failed" : "done";
+    const failure = failureOf(result, trouble);
     const limit =
-      trouble?.kind === "rate_limit" && resetsAt !== undefined ? { limit: { resetsAt: resetsAt * 1000 } } : {};
-    const unable = isUnable(trouble) ? ({ isUnable: true } as const) : {};
-    const reason = state === "failed" ? { reason: reasonOf(result, trouble, account), ...limit, ...unable } : {};
+      failure.failureKind === "rate_limit" && resetsAt !== undefined ? { limit: { resetsAt: resetsAt * 1000 } } : {};
+    const reason =
+      state === "failed"
+        ? { reason: reasonOf(result, trouble, account), ...limit, ...failure }
+        : isStopped
+          ? { failureKind: "cancelled" as const }
+          : {};
     trouble = undefined;
     resetsAt = undefined;
     ledger.turnEnded();

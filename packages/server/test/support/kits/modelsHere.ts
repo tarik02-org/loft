@@ -37,6 +37,7 @@ import { profileStoreTest } from "../../../src/profiles/ProfileStoreTest.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Harnesses } from "../../../src/providers/Harnesses.ts";
 import type { OfferedHarness } from "../../../src/providers/Harnesses.ts";
+import { ProviderHealth } from "../../../src/providers/ProviderHealth.ts";
 import { Providers } from "../../../src/providers/Providers.ts";
 import { makeFallingBack } from "../../../src/threads/fallingBack.ts";
 import { Mentioned } from "../../../src/threads/Mentioned.ts";
@@ -136,6 +137,7 @@ export const makeModelsHere = Effect.gen(function* () {
 
   const around = Layer.mergeAll(
     WithoutDatabase,
+    ProviderHealth.layer,
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     Layer.mock(Providers, {
       variables: [],
@@ -180,6 +182,7 @@ export const makeModelsHere = Effect.gen(function* () {
     }),
     Layer.mock(Threads, { setup: () => Effect.sync(() => thread.choice.setup) }),
     Layer.mock(History, {
+      note: () => Effect.void,
       lastTurn: () => Effect.sync(() => thread.lastTurn),
       itemsBefore: () =>
         Effect.sync(() => (thread.last === undefined ? [] : [{ position: 1, createdAt: 0, content: thread.last }])),
@@ -205,6 +208,7 @@ export const makeModelsHere = Effect.gen(function* () {
     threadNow,
     settings,
     context,
+    health: Context.get(context, ProviderHealth),
     engines: Context.get(context, Engines),
     profiles: Context.get(context, Profiles),
     fallingBack: yield* Effect.provideContext(makeFallingBack, context),

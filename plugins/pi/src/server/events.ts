@@ -38,7 +38,7 @@ const assistantItem = (
     part.type === "toolCall" ? [{ callId: CallId.make(part.id), name: part.name, arguments: part.arguments }] : [],
   ),
   ...(message.stopReason === "aborted"
-    ? { error: null, stopped: true }
+    ? { error: null, stopped: true, failureKind: "cancelled" }
     : message.errorMessage === undefined
       ? { error: null }
       : {
@@ -96,7 +96,7 @@ export interface Counting {
   /** What summaries took since this was asked last. */
   readonly summed: () => Used | undefined;
   /** What an error tells of the provider. */
-  readonly failing?: (error: string) => Pick<Thread.AssistantItem, "isUnable" | "limit">;
+  readonly failing?: (error: string) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter">;
 }
 
 /** One of Pi's entries as Loft is told of it; nothing for those only Pi needs, such as changes of the prompt. */
@@ -153,10 +153,13 @@ const endOf = (settled: ReadonlyArray<Input>): EngineEvent | undefined => {
   if (unanswered === undefined) {
     return settled.some(({ status }) => status === "done") ? { _tag: "Ended", state: "done" } : undefined;
   }
+  if (unanswered.reason === "aborted") {
+    return { _tag: "Ended", state: "stopped", failureKind: "cancelled" };
+  }
   const reason = REASONS[unanswered.reason ?? ""];
   return {
     _tag: "Ended",
-    state: unanswered.reason === "aborted" ? "stopped" : "failed",
+    state: "failed",
     ...(reason === undefined ? {} : { reason }),
   };
 };

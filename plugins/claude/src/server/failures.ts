@@ -1,6 +1,7 @@
 import type { SDKAssistantMessageError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
-
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import type * as Thread from "@loft/domain/Thread";
+import { providerFailure } from "@loft/engine/Engine";
 
 import type { Account } from "./Place.ts";
 import type { Result } from "./said.ts";
@@ -67,22 +68,47 @@ const WORDS_OF_ACCOUNT: Readonly<Record<string, ((trouble: Trouble, account: Acc
 };
 const isKnown = (kind: string): kind is SDKAssistantMessageError => Object.hasOwn(WORDS, kind);
 
-/** Those that say of the provider that it cannot now, and not of what it was asked. */
-const UNABLE: ReadonlySet<string> = new Set([
-  "authentication_failed",
-  "oauth_org_not_allowed",
-  "account_on_hold",
-  "verification_required",
-  "cloud_credential_error",
-  "billing_error",
-  "rate_limit",
-  "overloaded",
-  "server_error",
-] satisfies ReadonlyArray<SDKAssistantMessageError>);
-export const isUnable = (trouble: Trouble | undefined): boolean =>
-  trouble !== undefined && (UNABLE.has(trouble.kind) || hasNothingLeft(trouble.detail));
+const KINDS: Readonly<Record<SDKAssistantMessageError, Thread.FailureKind | undefined>> = {
+  authentication_failed: "auth",
+  oauth_org_not_allowed: "auth",
+  account_on_hold: "auth",
+  verification_required: "auth",
+  cloud_credential_error: "auth",
+  billing_error: "quota",
+  rate_limit: "rate_limit",
+  overloaded: "overloaded",
+  server_error: "transient",
+  invalid_request: "prompt",
+  max_output_tokens: "prompt",
+  model_not_found: undefined,
+  unknown: undefined,
+};
 
 const TOO_LONG: TerminalReason = "prompt_too_long";
+
+export const failureOf = (
+  {
+    subtype,
+    terminal_reason: reason,
+    api_error_status: status,
+  }: Pick<Result, "subtype" | "terminal_reason" | "api_error_status">,
+  trouble: Trouble | undefined,
+): Pick<Thread.AssistantItem, "failureKind" | "isUnable"> => {
+  if (subtype === "error_max_turns" || subtype === "error_max_budget_usd") {
+    return {};
+  }
+  if (reason === TOO_LONG) {
+    return { failureKind: "context_length" };
+  }
+  if (reason === "aborted_streaming" || reason === "aborted_tools") {
+    return { failureKind: "cancelled" };
+  }
+  if (reason === "malformed_tool_use_exhausted" || reason === "tool_deferred_unavailable") {
+    return { failureKind: "tool" };
+  }
+  const hint = trouble !== undefined && isKnown(trouble.kind) ? KINDS[trouble.kind] : undefined;
+  return providerFailure(trouble?.detail ?? "", trouble?.status ?? status ?? undefined, hint);
+};
 
 const troubleWith = (trouble: Trouble, reason: string | undefined, account: Account | undefined): string =>
   reason === TOO_LONG

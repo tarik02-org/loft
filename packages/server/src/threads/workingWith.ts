@@ -50,7 +50,5 @@ export const workingWith = Effect.fn("workingWith")(function* ({
     settings,
     setup,
     engine: running === undefined ? undefined : (yield* engines.find(running))?.engine,
-    /** What that was found in. */
-    known: { settings: said, models },
   };
 });

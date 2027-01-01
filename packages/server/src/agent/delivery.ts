@@ -123,10 +123,10 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       made: yield* describeMade(projectId, equipped).pipe(Effect.provideContext(services)),
       computers: yield* describeComputers(equipped.environments).pipe(Effect.provideContext(services)),
     });
-    const { settings, setup, known } = yield* Effect.provideContext(workingWith(thread), services);
+    const { settings, setup } = yield* Effect.provideContext(workingWith(thread), services);
     const applied = yield* session.configure({
       ...settings,
-      hasNext: yield* threads.hasNext(thread, known),
+      managesRetries: true,
       instructions: instructionsOf(parts),
     });
     // One that works goes on as it is, and so does what steers it.

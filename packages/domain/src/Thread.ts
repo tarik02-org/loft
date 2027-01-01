@@ -476,8 +476,24 @@ export const Limit = Schema.Struct({
 });
 export type Limit = typeof Limit.Type;
 
+export const FailureKind = Schema.Literals([
+  "transient",
+  "rate_limit",
+  "overloaded",
+  "quota",
+  "auth",
+  "prompt",
+  "context_length",
+  "cancelled",
+  "tool",
+]);
+export type FailureKind = typeof FailureKind.Type;
+
 /** Of an error. */
 const failing = {
+  failureKind: Schema.optionalKey(FailureKind),
+  /** How long the provider asks to wait, in milliseconds. */
+  retryAfter: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Set where it is that a limit is reached. */
   limit: Schema.optionalKey(Limit),
   /**
@@ -642,7 +658,7 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   /** A parent that asks its subagent to continue waits for a new answer. */
   by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
   /** Set when asked to go on: how its last run ended. */
-  after: Schema.optionalKey(Schema.Literals(["failed", "stopped"])),
+  after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });
