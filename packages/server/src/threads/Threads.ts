@@ -354,7 +354,11 @@ export class Threads extends Context.Service<
      * Lets go of the messages that wait, or without any asks the agent to go on with what it did last. One that waits for
      * its turn begins, however many are at work.
      */
-    readonly goOn: (id: Thread.ThreadId, newId?: string) => Effect.Effect<void, NotFound | Rejected>;
+    readonly goOn: (
+      id: Thread.ThreadId,
+      newId?: string,
+      parent?: { readonly threadId: Thread.ThreadId; readonly script: CallId | undefined },
+    ) => Effect.Effect<void, NotFound | Rejected>;
     /** How the thread's profile has it work; `null` with a plain model. */
     readonly setup: (id: Thread.ThreadId) => Effect.Effect<Setup | null>;
   }

@@ -660,6 +660,13 @@ export const threadStoresContract = <E>(
         const settled = yield* send(id, question(asker, "one more"));
         yield* inbox.settle(settled);
         expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: settled, isOpen: false, report: null });
+
+        const restart = { _tag: "Restart", calls: [], said: [], after: "failed" } as const;
+        const continued = yield* send(id, { ...restart, by: { threadId: asker, isAwaited: true } });
+        yield* send(id, restart);
+
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: continued, isOpen: true, report: null });
+        expect(yield* inbox.unanswered(id)).toMatchObject([{ id: continued, askedBy: asker }]);
       }),
     );
 

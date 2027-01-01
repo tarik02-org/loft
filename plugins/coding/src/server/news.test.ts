@@ -70,6 +70,18 @@ it("tells of a check that failed at once, and names it", () => {
   ]);
 });
 
+it.each(["pending", "waiting"] as const)("tells once when the last %s check ends after a failure", (state) => {
+  const done = { checks: [check("test", "failure"), check("build", "success")] };
+  const waiting = { checks: [check("test", "failure"), check("build", state)] };
+
+  expect(told({ checks: FAILED }, waiting, done, done)).toEqual([
+    undefined,
+    undefined,
+    expect.objectContaining({ happened: ["checks finished with failures"], failed: [{ check: "test", name: "test" }] }),
+    undefined,
+  ]);
+});
+
 it("does not announce skipped jobs as passing before the tests arrive", () => {
   const skipped = { checks: [check("release", "skipped"), check("publish", "skipped")] };
   const passed = { checks: [...skipped.checks, check("test", "success")] };

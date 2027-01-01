@@ -279,9 +279,12 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
         SELECT m.id::text, r.message AS report,
           r.id IS NULL AND (m.asked_by IS NOT NULL OR m.message->'by' IS NULL) AS "isOpen"
         FROM thread_inbox m LEFT JOIN thread_inbox r ON r.thread_id = ${by} AND r.key = ${reportKey("")}::text || m.id
-        WHERE m.thread_id = ${uuid(id)} AND m.message->>'_tag' = 'User' AND m.message->>'from' = 'agent' AND (
-          (m.message->'by'->>'threadId' = ${by} AND (m.message->'by'->>'isAwaited')::boolean)
-          OR (${isTasked}::boolean AND m.message->'by' IS NULL)
+        WHERE m.thread_id = ${uuid(id)} AND (
+          (${isTasked}::boolean AND ${isAgentTask(sql, sql`m.message`)})
+          OR (
+            (m.message->>'_tag' = 'Restart' OR m.message->>'from' = 'agent')
+            AND m.message->'by'->>'threadId' = ${by} AND (m.message->'by'->>'isAwaited')::boolean
+          )
         )
         ORDER BY m.seq DESC LIMIT 1
       `.pipe(
@@ -341,7 +344,10 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
       more: { readonly ceiling: Mark | null; readonly script?: CallId | undefined; readonly isThrottled?: boolean },
     ) {
       const json = storableJson(yield* Effect.orDie(encodeMessage(message)));
-      const asker = message._tag === "User" && message.by?.isAwaited === true ? message.by.threadId : null;
+      const asker =
+        (message._tag === "User" || message._tag === "Restart") && message.by?.isAwaited === true
+          ? message.by.threadId
+          : null;
       const added = yield* sql`
         INSERT INTO thread_inbox (thread_id, message, key, asked_by, script, throttled, ceiling, created_at) VALUES (
           ${id}, ${json}::text::jsonb, ${key}, ${asker}::uuid, ${more.script ?? null}, ${more.isThrottled === true},
