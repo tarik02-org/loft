@@ -4,7 +4,7 @@ import type * as Terminal from "@loft/domain/Terminal";
 import { TerminalId } from "@loft/domain/Terminal";
 import { factsOf } from "@loft/domain/ToolFacts";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
-import { CallSilences, toFailure, ToolFailure } from "@loft/engine/Tool";
+import { LONGEST_OUTPUT, CallSilences, toFailure, ToolFailure } from "@loft/engine/Tool";
 import type { Question } from "@loft/engine/Tool";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as TerminalText from "@loft/utils/TerminalText";
@@ -57,7 +57,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       projectId: thread.projectId,
       threadId: thread.id,
       callId,
-      title: command,
+      title: options.operation ?? command,
       // Kept as it runs: it may be started only after a restart.
       command: run,
       // Bash starts what stands before it.
@@ -72,12 +72,18 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
     const terminal = yield* store
       .ofCall(thread.id, callId)
       .pipe(asked, orDieAway, Effect.flatMap(Effect.fromNullishOr), Effect.orDie);
+    if (
+      options.operation !== undefined &&
+      (terminal.title !== options.operation || terminal.environmentId !== environment.id)
+    ) {
+      return yield* new ToolFailure({ message: "This call already has a different command or environment." });
+    }
     const { id } = terminal;
     const plain = TerminalText.make(withoutLogins);
     let text = "";
     const unfinished = () => withoutLogins(plain.unfinished());
     const add = (more: string) => {
-      text += more;
+      text = options.operation === undefined ? text + more : Excerpt.end(text + more, LONGEST_OUTPUT);
       options.output(more, unfinished, plain.colors);
     };
     const failure = (reason: string, facts: ToolFacts = {}, reader = plain, printed = text) =>

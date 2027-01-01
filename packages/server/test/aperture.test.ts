@@ -89,8 +89,8 @@ layer(LoftTest({ plugins: [aperturePlugin, app.plugin], clock: hastened("5 secon
         inputSchema: { type: "object", properties: { tab: { type: ["integer", "string"] } } },
       });
       const { offer } = yield* makeThreadPlugins({ id, projectId, parent: null }, Effect.void, () => ({
-        run: () => Effect.die("unused"),
-        shell: () => Effect.die("unused"),
+        spawner: () => Effect.die("unused"),
+        startOrAttach: () => Effect.die("unused"),
       }));
       const before = yield* offer;
       const script = call("codemode", {

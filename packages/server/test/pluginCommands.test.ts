@@ -7,6 +7,10 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import { Tools } from "@loft/plugin/server/Tools";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Tool from "@loft/engine/Tool";
+import * as ChildProcess from "effect/process/ChildProcess";
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import { expect, layer } from "@effect/vitest";
 
@@ -17,7 +21,7 @@ import { Folders } from "../src/folders/Folders.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { askedBy, environment, thread, zone, start, settled } from "./support/loft/acting.ts";
-import { LoftTest } from "./support/loft/loftTest.ts";
+import { LoftTest, LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { FREE_CREDENTIALS, ofOwn, zoneSays } from "./support/policies.ts";
 import { ask } from "./support/tools.ts";
 
@@ -36,16 +40,71 @@ const probe = ServerPlugin.make({
           at: Schema.optionalKey(Schema.String),
           cwd: Schema.optionalKey(Schema.String),
           command: Schema.optionalKey(Schema.String),
+          pipeline: Schema.optionalKey(Schema.Boolean),
+          durable: Schema.optionalKey(Schema.Boolean),
+          input: Schema.optionalKey(Schema.String),
+          dialogue: Schema.optionalKey(Schema.Boolean),
           word: Schema.optionalKey(Schema.String),
           credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
           timeout: Schema.optionalKey(Schema.Finite),
         }),
-        run: Effect.fnUntraced(function* ({ command, word = "", ...options }) {
+        mayRepeat: true,
+        run: Effect.fnUntraced(function* ({
+          input,
+          dialogue,
+          command,
+          word = "",
+          pipeline,
+          durable,
+          cwd,
+          timeout,
+          ...options
+        }) {
           const commands = yield* Commands;
-          const result = yield* command === undefined
-            ? commands.run({ ...options, argv: ["printf", "%s", word] })
-            : commands.shell({ ...options, command });
-          return result.isCut ? `cut ${result.stdout.length}` : `${result.exitCode}:${result.stdout}:${result.stderr}`;
+          const single =
+            command === undefined
+              ? ChildProcess.make("printf", ["%s", word], { cwd })
+              : ChildProcess.make("bash", ["-c", command], {
+                  cwd,
+                  ...(input === undefined
+                    ? {}
+                    : {
+                        stdin: Stream.make(new TextEncoder().encode(input)),
+                        env: { GREETING: "hello" },
+                        extendEnv: true,
+                      }),
+                });
+          const program = pipeline ? single.pipe(ChildProcess.pipeTo(ChildProcess.make("tr", ["a-z", "A-Z"]))) : single;
+          if (durable) {
+            const result = yield* commands.startOrAttach(program, options);
+            return `kept ${result.exitCode}:${result.output.trim()}`;
+          }
+          const spawner = yield* commands.spawner(options);
+          if (input !== undefined) {
+            return yield* spawner.lines(program).pipe(
+              Effect.map((lines) => lines.join(" ")),
+              Effect.mapError(Tool.toFailure),
+            );
+          }
+          const run = Effect.gen(function* () {
+            const handle = yield* program;
+            if (dialogue) {
+              const prompt = yield* Stream.mkString(Stream.decodeText(Stream.take(handle.stderr, 1)));
+              yield* Stream.run(Stream.make(new TextEncoder().encode(`${prompt}!`)), handle.stdin);
+            }
+            const [stdout, stderr, code] = yield* Effect.all(
+              [
+                Stream.mkString(Stream.decodeText(handle.stdout)),
+                Stream.mkString(Stream.decodeText(handle.stderr)),
+                handle.exitCode,
+              ],
+              { concurrency: "unbounded" },
+            );
+            return stdout.length > 1000 ? `read ${stdout.length}` : `${code}:${stdout}:${stderr}`;
+          }).pipe(Effect.provideService(ChildProcessSpawner, spawner), Effect.scoped, Effect.mapError(Tool.toFailure));
+          return yield* timeout === undefined
+            ? run
+            : Effect.timeoutOrElse(run, { duration: `${timeout} seconds`, orElse: () => Tool.failed("timed out") });
         }),
       }),
     ],
@@ -69,10 +128,25 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
         yield* ask(id, tool, { at: env.name, cwd: env.cwd, command: 'printf %s "$PWD"; printf error >&2; exit 7' }),
       ).toBe(`7:${env.cwd}:error`);
 
+      expect(yield* ask(id, tool, { word: "many words", pipeline: true })).toBe("0:MANY WORDS:");
       const other = yield* environment(zoneId);
       expect(yield* ask((yield* thread([other])).id, tool, { at: env.name, word })).toContain("not attached");
       expect(yield* ask((yield* thread([other, env])).id, tool, { word })).toContain("Say where");
       expect(yield* ask(id, tool, { at: "workspace", word })).toContain("not attached");
+    }),
+  );
+
+  it.effect("feeds a live stdin and applies remote env before collecting lines", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      const { id } = yield* thread([env]);
+      expect(yield* ask(id, tool, { dialogue: true, timeout: 5, command: "printf ready >&2; cat" })).toBe("0:ready!:");
+      const command = 'read -r name; echo "$GREETING"; echo "$name"';
+      expect(yield* ask(id, tool, { input: "from stdin\n", command, pipeline: true })).toBe("HELLO FROM STDIN");
+      expect(yield* ask(id, tool, { input: "no", command: "touch unwanted", cwd: env.cwd, durable: true })).toContain(
+        "only cwd",
+      );
+      expect(yield* (yield* FileSystem.FileSystem).exists(`${env.cwd}/unwanted`)).toBe(false);
     }),
   );
 
@@ -121,7 +195,7 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
     }),
   );
 
-  it.effect("masks credential values in both streams, bounds output and stops late programs", () =>
+  it.effect("masks credential values in both streams, streams output and stops late programs", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
       yield* zoneSays(zoneId, ...FREE_CREDENTIALS);
@@ -136,8 +210,42 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       expect(
         yield* ask(id, tool, { credentials: { TOKEN: ref }, command: 'printf %s "$TOKEN"; printf %s "$TOKEN" >&2' }),
       ).toBe("0:*************:*************");
-      expect(yield* ask(id, tool, { command: "printf '%060000d' 1" })).toBe("cut 48000");
+      expect(yield* ask(id, tool, { command: "printf '%060000d' 1" })).toBe("read 60000");
       expect(yield* ask(id, tool, { command: "sleep 60", timeout: 1 })).toContain("timed out");
+    }),
+  );
+});
+
+layer(LoftThatStops({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("reattaches to the same terminal across a restart and gives the plugin its output", () =>
+    Effect.gen(function* () {
+      const job = yield* onServer(
+        Effect.gen(function* () {
+          const env = yield* environment((yield* zone).id);
+          const { id } = yield* thread([env]);
+          const file = `${env.cwd}/log`;
+          const done = `${env.cwd}/done`;
+          const command = "echo once >> log; echo before; while [ ! -e done ]; do sleep 0.1; done; echo after";
+          expect(yield* ask(id, tool, { durable: true, pipeline: true, command, cwd: env.cwd })).toContain("single");
+          expect(yield* (yield* FileSystem.FileSystem).exists(file)).toBe(false);
+          yield* start(id, call(tool, { durable: true, command, cwd: env.cwd }));
+          yield* linesIn(file, 1);
+          return { id, file, done };
+        }),
+      );
+      yield* restart({ plugins: [probe] });
+      const { id: threadId, file: log, done: finish } = job;
+      yield* onServer(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(finish, "done");
+          const results = (yield* settled(threadId, 0)).flatMap(({ content }) =>
+            content._tag === "ToolResult" ? [content.text] : [],
+          );
+          expect(results.at(-1)).toBe("kept 0:before\nafter");
+          expect(yield* fs.readFileString(log)).toBe("once\n");
+        }),
+      );
     }),
   );
 });

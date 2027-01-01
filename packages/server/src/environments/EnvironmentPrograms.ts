@@ -55,11 +55,15 @@ export class EnvironmentPrograms extends Context.Service<
       start: ProgramStart,
       on: OnPrinted,
       options?: StartOptions,
-    ) => Effect.Effect<Program<Environment.EnvironmentUnavailable>, Environment.EnvironmentUnavailable, Scope.Scope>;
+    ) => Effect.Effect<
+      Program<Environment.EnvironmentUnavailable> & { readonly pid: number; readonly kill: Effect.Effect<void> },
+      Environment.EnvironmentUnavailable,
+      Scope.Scope
+    >;
     /** The same with a command, which Bash runs. */
     readonly openCommand: (
       environment: Environment.Environment,
-      start: Omit<ProgramStart, "argv"> & { readonly command: string; readonly within?: ReadonlyArray<string> },
+      start: Omit<ProgramStart, "argv"> & { readonly command: string },
       on: OnPrinted,
     ) => Effect.Effect<Program<Environment.EnvironmentUnavailable>, Environment.EnvironmentUnavailable, Scope.Scope>;
   }

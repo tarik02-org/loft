@@ -63,7 +63,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
     yield* mustBeUsed(plugin, name);
     const { asks, shows } = tool;
     const mayRepeat = tool.category === "read" || tool.mayRepeat === true;
-    const { input, letter } = yield* sending.begin(call, given, {
+    const { input, letter, state } = yield* sending.begin(call, given, {
       target: `${set}/${tool.name}`,
       category: tool.category,
       mayBeUsual: tool.mayBeUsual,
@@ -82,7 +82,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
     yield* calls.sent(id);
     const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, {
       ...calling,
-      commands: commands(id),
+      commands: commands(id, call, mayRepeat, state.isLost),
     });
     yield* sending.answered(call, Tool.outputOf(output).text);
     return output;

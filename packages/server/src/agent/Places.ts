@@ -16,6 +16,8 @@ import type { NewLink } from "../files/Attachments.ts";
 import type { CommandEnd } from "../scripts/commandAnswer.ts";
 
 export interface Command {
+  /** The approved operation a plugin must name again to follow this terminal. */
+  readonly operation?: string;
   readonly command: string;
   readonly cwd?: string | undefined;
   /** As the agent names it. Without it, Bash. */
