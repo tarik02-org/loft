@@ -61,6 +61,7 @@ const played = (options: {
     settled: note("settled"),
     sumUpFirst: note("summed up"),
     givenBack: new Set(),
+    deliveredInstructions: new Map(),
     submit: (message) =>
       Effect.sync(() => {
         done.push("submitted");
@@ -69,7 +70,12 @@ const played = (options: {
       }),
     context: {
       instructed: () => Effect.void,
-      news: () => Effect.succeed({ text: beside.context, told: note(`told ${beside.context ?? "nothing"}`) }),
+      news: () =>
+        Effect.succeed({
+          text: beside.context,
+          instructions: undefined,
+          told: note(`told ${beside.context ?? "nothing"}`),
+        }),
     },
   };
   return { session, done, texts, submitted };

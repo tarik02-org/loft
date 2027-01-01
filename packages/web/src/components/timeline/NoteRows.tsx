@@ -2,7 +2,7 @@ import { RECORD } from "@loft/domain/Handover";
 import { useEngineNames } from "@loft/client/queries/engineNames";
 import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
 import type * as Thread from "@loft/domain/Thread";
-import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, InfoIcon, Minimize2Icon } from "lucide-react";
+import { ArrowRightIcon, CircleAlertIcon, CircleStopIcon, FileTextIcon, InfoIcon, Minimize2Icon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
 
@@ -133,10 +133,16 @@ export function Note({ row: { id, at, label, text, item, choice, expanded } }: {
       />
     );
   }
-  // A summary, what a plugin told the agent, or why something else goes on.
+  // A summary, updated instructions, what a plugin told the agent, or why something else goes on.
   const isReason = item.content._tag === "Assistant" || item.content._tag === "Failure";
   const isHeard = item.content._tag === "User" && (item.content.before ?? []).length > 0;
-  const Icon = isReason ? ArrowRightIcon : item.content._tag === "User" ? InfoIcon : Minimize2Icon;
+  const Icon = isReason
+    ? ArrowRightIcon
+    : item.content._tag === "Instructions"
+      ? FileTextIcon
+      : item.content._tag === "User"
+        ? InfoIcon
+        : Minimize2Icon;
   const icon = <Icon aria-hidden className="size-4 text-icon-muted" />;
   const whole = changes?.whole?.position === item.position ? changes.whole : undefined;
   return (

@@ -32,7 +32,7 @@ import { storeContents } from "../history/store.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import type { Inherited, News, Tools } from "./Contexts.ts";
-import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT, RECORDED } from "./part.ts";
+import { INSTRUCTIONS_CONTEXT_ID, INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT, RECORDED } from "./part.ts";
 import type { LeftOut, Part } from "./part.ts";
 import { isFromEngine, piecesOf, readPiece, sharesOf, wholeSize } from "./pieces.ts";
 
@@ -426,6 +426,27 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
   return Contexts.of({
     instructed: (sessionId, parts) => write(store.replace(sessionId, "instructions", parts)),
     instructions: (sessionId) => ask(store.instructions(sessionId)),
+    knownInstructions: Effect.fn("Contexts.knownInstructions")(function* (id) {
+      yield* lastOf(id);
+      const branchId = yield* history.branch(id);
+      const { sessionId, summary: summedAt, first } = yield* lastKnowing(branchId);
+      if (sessionId === undefined) {
+        return undefined;
+      }
+
+      const prompt = yield* ask(store.instructions(sessionId));
+      if (prompt === undefined) {
+        return undefined;
+      }
+
+      const told = yield* ask(store.toldFrom(sessionId, summedAt > 0 ? first : 0));
+      const entry = told.find((one) => one.id === INSTRUCTIONS_CONTEXT_ID);
+      return {
+        prompt,
+        known: entry?.known ?? undefined,
+        isForgotten: entry?.isSummedUp === true,
+      };
+    }),
     equipped: (sessionId, tools) => write(store.replace(sessionId, "tools", tools)),
     began: (sessionId, part) => write(store.add(sessionId, "beginning", [part])),
     beginning: Effect.fn("Contexts.beginning")(function* (sessionId, id = RECORDED) {

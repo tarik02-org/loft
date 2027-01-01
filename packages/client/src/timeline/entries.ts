@@ -219,6 +219,9 @@ export function shownTurn(
       case "Compaction":
         note("Context compacted", content.summary);
         break;
+      case "Instructions":
+        note(content.cleared ? "Instructions cleared" : "Instructions updated", content.text);
+        break;
       case "Handover":
         note([plainHandover(content), ...cameTo(content)].join(" · "));
         break;

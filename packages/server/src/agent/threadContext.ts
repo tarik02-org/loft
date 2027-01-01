@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 
 import { Contexts } from "../context/Contexts.ts";
 import type { Known, News, Tools } from "../context/Contexts.ts";
-import { instructionsOf, LOFT } from "../context/part.ts";
+import { INSTRUCTIONS_CONTEXT_ID, instructionsOf, LOFT } from "../context/part.ts";
 import type { LeftOut, Part } from "../context/part.ts";
 import { isOfCalledSkill } from "./calledSkills.ts";
 import type { PlacedContexts } from "./placedContexts.ts";
@@ -268,18 +268,37 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
         const last = changes.get(id);
         return Effect.map(
           tellSince({ known: last?.known, isForgotten: last?.isForgotten === true }),
-          ({ text, known }): Part => ({
-            id,
-            source: LOFT,
-            title,
-            text: text.trim() === "" ? "" : `# ${title}\n\n${text.trim()}`,
-            known,
-          }),
+          ({ text, known }): { readonly part: Part; readonly rawText: string } => {
+            const trimmed = text.trim();
+            return {
+              part: {
+                id,
+                source: LOFT,
+                title,
+                text: trimmed === "" ? "" : `# ${title}\n\n${trimmed}`,
+                known,
+              },
+              rawText: trimmed,
+            };
+          },
         );
       });
-      const changedContext = ownContext.filter(
-        (one) => one.text !== "" || !Equal.equals(changes.get(one.id)?.known, one.known),
+      const updatedInstructions = ownContext.find(
+        ({ part: { id }, rawText }) => id === INSTRUCTIONS_CONTEXT_ID && rawText !== "",
       );
+      const instructions: Thread.InstructionsItem | undefined =
+        updatedInstructions === undefined
+          ? undefined
+          : {
+              _tag: "Instructions",
+              text: updatedInstructions.rawText,
+              ...(Array.isArray(updatedInstructions.part.known) && updatedInstructions.part.known.length === 0
+                ? { cleared: true as const }
+                : {}),
+            };
+      const changedContext = ownContext
+        .map(({ part }) => part)
+        .filter((one) => one.text !== "" || !Equal.equals(changes.get(one.id)?.known, one.known));
       const since = yield* askChanges(changes);
       const changed = since.filter(isPart);
       const isOfChanges = ({ id }: Pick<Part, "id">) =>
@@ -317,6 +336,7 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
       const isNothing = news.told.length + gone.length + news.leftOut.length === 0;
       return {
         text: text === "" ? undefined : text,
+        instructions,
         told:
           isNothing && !hadLeftOut
             ? Effect.void

@@ -81,6 +81,8 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
   readonly lastCall: () => KeptCall | undefined;
   /** The messages that the engine had and gave back, until they are handed over again. */
   readonly givenBack: Set<string>;
+  /** Updated instructions submitted with a message, recorded as a note once the engine takes it. */
+  readonly deliveredInstructions: Map<string, Thread.InstructionsItem>;
   /** Held by who hands messages over to it, or prepares it. */
   readonly delivering: Semaphore.Semaphore;
 }

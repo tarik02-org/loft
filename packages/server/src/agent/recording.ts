@@ -242,14 +242,27 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
       scripts,
       calls,
       givenBack,
-    }: { readonly scripts: Scripts; readonly calls: Bench; readonly givenBack: Set<string> },
+      deliveredInstructions,
+    }: {
+      readonly scripts: Scripts;
+      readonly calls: Bench;
+      readonly givenBack: Set<string>;
+      readonly deliveredInstructions: Map<string, Thread.InstructionsItem>;
+    },
   ) => {
     const { id } = thread;
     return Effect.fnUntraced(function* (told: ReadonlyArray<EngineEvent>) {
+      const notes = new Map<string, ReadonlyArray<Thread.NoteItem>>();
       for (const event of told) {
         if (event._tag === "GivenBack") {
           // Before it is written: whoever hands it over just now writes that the engine has it, and looks here after that.
           givenBack.add(event.messageId);
+          deliveredInstructions.delete(event.messageId);
+        } else if (event._tag === "Taken") {
+          const updated = deliveredInstructions.get(event.messageId);
+          if (updated !== undefined) {
+            notes.set(event.messageId, [updated]);
+          }
         }
       }
       const whole: Array<EngineEvent> = [];
@@ -278,7 +291,10 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
               : yield* withQuotations(thread, content),
         });
       }
-      yield* history.record(sessionId, whole);
+      yield* history.record(sessionId, whole, notes.size === 0 ? undefined : notes);
+      for (const messageId of notes.keys()) {
+        deliveredInstructions.delete(messageId);
+      }
       calls.follow(whole);
     });
   };

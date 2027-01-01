@@ -144,6 +144,14 @@ export const PieceText = Schema.Struct({
 });
 export type PieceText = typeof PieceText.Type;
 
+/** Updated custom instructions waiting to be delivered on the next turn. */
+export const PendingInstructions = Schema.Struct({
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.Boolean,
+});
+export type PendingInstructions = typeof PendingInstructions.Type;
+
 /** What the agent of a thread was given, as it was given. */
 export const ThreadContext = Schema.Struct({
   /** Nothing of the first two places until a message was sent to it. */
@@ -151,6 +159,8 @@ export const ThreadContext = Schema.Struct({
   conversation: Schema.Array(ConversationShare),
   /** How many messages and answers the summary stands for; 0 without one. */
   summedUp: Schema.Int,
+  /** Updated custom instructions waiting for the next turn, or `null` when up to date. */
+  pendingInstructions: Schema.NullOr(PendingInstructions),
 });
 export type ThreadContext = typeof ThreadContext.Type;
 

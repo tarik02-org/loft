@@ -118,6 +118,7 @@ it("is as large as the conversation is, with what is counted to it and was not s
       { kind: "answer", count: 2, size: 122 },
     ],
     summedUp: 4,
+    pendingInstructions: null,
   }).find(({ name }) => name === "Messages");
   const entries = withParts(entriesOf(pieces), conversation?.rows ?? []);
   expect(titles(entries)).toEqual(["Record", "Summary", "hello", "Weather", "hi", "there"]);

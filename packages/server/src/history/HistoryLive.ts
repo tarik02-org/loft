@@ -194,8 +194,8 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     }, ask),
     // Pi has much to store that is nothing to the history. In its transaction this has a savepoint, as it starts again by
     // itself there.
-    record: Effect.fn("History.record")((id, events) =>
-      events.length === 0 ? Effect.void : record(id, events).pipe(partOf(atomically), ask),
+    record: Effect.fn("History.record")((id, events, afterTaken) =>
+      events.length === 0 ? Effect.void : record(id, events, afterTaken).pipe(partOf(atomically), ask),
     ),
     giveUp: (id) => ask(Effect.flatMap(current(id), turns.giveUp)),
     note: Effect.fn("History.note")(

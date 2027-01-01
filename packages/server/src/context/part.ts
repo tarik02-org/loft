@@ -28,6 +28,7 @@ export const MISSED = "loft/missed";
 /** What custom instructions and their precedence note stand under in a session's prompt. */
 export const INSTRUCTIONS_ORDER = "loft/order";
 export const INSTRUCTIONS_PREFIX = "instructions/";
+export const INSTRUCTIONS_CONTEXT_ID = "loft/instructions";
 export const isInstructionPart = ({ id }: Pick<Part, "id">): boolean =>
   id === INSTRUCTIONS_ORDER || id.startsWith(INSTRUCTIONS_PREFIX);
 

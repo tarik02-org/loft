@@ -1,17 +1,22 @@
+import type { NotFound } from "@loft/domain/error";
 import type { ProjectId } from "@loft/domain/Project";
 import { Source } from "@loft/domain/Settings";
 import type { Said } from "@loft/domain/Settings";
+import type { ThreadId } from "@loft/domain/Thread";
+import type { PendingInstructions } from "@loft/domain/ThreadContext";
 import type { Changed, ToldLast } from "@loft/plugin/server/Told";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { INSTRUCTIONS_PREFIX } from "../context/part.ts";
+import { Contexts } from "../context/Contexts.ts";
+import { INSTRUCTIONS_CONTEXT_ID, INSTRUCTIONS_PREFIX } from "../context/part.ts";
 import type { Part } from "../context/part.ts";
 import { Projects } from "../projects/Projects.ts";
+import { Threads } from "../threads/Threads.ts";
 
-export const INSTRUCTIONS_CONTEXT_ID = "loft/instructions";
+export { INSTRUCTIONS_CONTEXT_ID };
 
 /** One place's instructions, identified without its display name so renames alone do not re-send them. */
 export const KnownInstruction = Schema.Struct({
@@ -102,3 +107,25 @@ export const instructionsSince = (projectId: ProjectId, promptParts: () => Reado
         return instructionsNews(instructions, { ...last, prompt });
       }),
   }));
+
+/** Pending instruction update waiting to be delivered on a thread's next turn, or `null` when up to date. */
+export const pendingInstructionsOf: (
+  threadId: ThreadId,
+) => Effect.Effect<PendingInstructions | null, NotFound, Contexts | Projects | Threads> = Effect.fn(
+  "instructionsSince.pending",
+)(function* (threadId) {
+  const contexts = yield* Contexts;
+  const known = yield* contexts.knownInstructions(threadId);
+  if (known === undefined) {
+    return null;
+  }
+
+  const thread = yield* (yield* Threads).get(threadId);
+  const { instructions } = yield* Effect.orDie((yield* Projects).settingsIn(thread.projectId));
+  const { text } = instructionsNews(instructions, {
+    known: known.known,
+    isForgotten: known.isForgotten,
+    prompt: knownInstructionsFromParts(known.prompt),
+  });
+  return text === "" ? null : { text, cleared: instructions.length === 0 };
+});
