@@ -16,6 +16,7 @@ import { pluginsByEffect } from "./pluginsByEffect.ts";
 import { runsByName } from "./runsByName.ts";
 import { schemaOnce } from "./schemaOnce.ts";
 import { sdkInItsPlace } from "./sdkInItsPlace.ts";
+import { sharedIntervals } from "./sharedIntervals.ts";
 import { typedRows, wholeIds } from "./statements.ts";
 import { statusesByMatch } from "./statusesByMatch.ts";
 import { suppressionSaysWhy } from "./suppressionSaysWhy.ts";
@@ -44,6 +45,7 @@ export default definePlugin({
     "runs-by-name": runsByName,
     "schema-once": schemaOnce,
     "sdk-in-its-place": sdkInItsPlace,
+    "shared-intervals": sharedIntervals,
     "statuses-by-match": statusesByMatch,
     "suppression-says-why": suppressionSaysWhy,
     "tests-are-effects": testsAreEffects,
