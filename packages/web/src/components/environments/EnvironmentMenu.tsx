@@ -17,6 +17,7 @@ import {
   ArchiveIcon,
   LayoutTemplateIcon,
   MoonIcon,
+  PencilIcon,
   PinIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
@@ -28,6 +29,7 @@ import { useContext, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { ProjectContext } from "#/components/dock/DockContext.tsx";
+import { RenameDialog } from "#/components/environments/RenameDialog.tsx";
 import { RenewDialog } from "#/components/environments/RenewDialog.tsx";
 import { SizeDialog } from "#/components/environments/SizeDialog.tsx";
 
@@ -87,6 +89,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   const [removing, setRemoving] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [renewing, setRenewing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const newer = useTemplateUpdate(machine);
   const provider = useEnvironmentProviders().find(({ id }) => id === machine.spec.provider);
   const links = useLinksTo(removing ? environmentId : undefined);
@@ -160,6 +163,14 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
         setResizing(true);
       },
     },
+    environment !== undefined &&
+      wanted !== "deleted" && {
+        label: "Rename…",
+        icon: PencilIcon,
+        onSelect: () => {
+          setRenaming(true);
+        },
+      },
     ways.canTerminal && {
       label: "Terminal",
       icon: SquareTerminalIcon,
@@ -232,6 +243,13 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
             machine={machine}
             onClose={() => {
               setResizing(false);
+            }}
+          />
+        ) : renaming && environment !== undefined ? (
+          <RenameDialog
+            environment={environment}
+            onClose={() => {
+              setRenaming(false);
             }}
           />
         ) : undefined}

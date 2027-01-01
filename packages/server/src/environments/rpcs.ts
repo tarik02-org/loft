@@ -60,7 +60,8 @@ export const environmentRpcs = EnvironmentRpcs.toLayer(
                   ),
                 ),
       "environments.update": Effect.fnUntraced(function* ({ environmentId, ...environment }) {
-        const { target } = yield* store.environment(environmentId);
+        const existing = yield* store.environment(environmentId);
+        const { target } = existing;
         if (templateOf(target) !== templateOf(environment.target)) {
           return yield* new Rejected({
             reason: "Invalid",
@@ -78,9 +79,19 @@ export const environmentRpcs = EnvironmentRpcs.toLayer(
         }
         // One that follows something goes on to do so, and while the plugin is off what is known of it stays.
         const isFollowing = target._tag === "Ssh" && target.follows !== undefined;
-        const wanted = isFollowing ? target : yield* resolved(environment.target);
+        const wanted: Target =
+          target._tag === "Made"
+            ? {
+                ...target,
+                ...(existing.name !== environment.name || target.isNamed === true ? { isNamed: true as const } : {}),
+              }
+            : isFollowing
+              ? target
+              : yield* resolved(environment.target);
         const updated = yield* store.updateEnvironment(environmentId, { ...environment, target: wanted });
-        yield* reach.forget(updated.id);
+        if (target._tag !== "Made") {
+          yield* reach.forget(updated.id);
+        }
         return updated;
       }),
       "environments.remove": Effect.fnUntraced(function* ({ environmentId }) {

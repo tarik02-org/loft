@@ -57,12 +57,18 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
       loft["environments.update"]({ environmentId, ...saved, target: { _tag: "Local" } }),
     );
     const renamed = yield* loft["environments.update"]({ environmentId, ...saved, name: "builder" });
+    const duplicate = yield* Effect.flip(
+      loft["machines.create"]({ templateId: template.id, projectId: null, name: "builder" }),
+    );
     yield* loft["machines.update"]({ environmentId, wanted: "cold" });
     const asleep = yield* until("cold");
     const looked = yield* Effect.flip(loft["environments.status"]({ environmentId }));
     yield* loft["environments.remove"]({ environmentId });
     yield* until();
     const left = [yield* loft["machines.list"](), yield* loft["environments.list"]()];
+    const named = yield* loft["machines.create"]({ templateId: template.id, projectId: null, name: "custom-box" });
+    yield* loft["environments.remove"]({ environmentId: named.id });
+    yield* until();
     const again = yield* loft["environments.create"]({
       name: "builder",
       target: { _tag: "Ssh", host: "nimbus" },
@@ -76,13 +82,22 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
     expect(wrong.text).toContain("image");
     expect(small).toMatchObject({ _tag: "Rejected", detail: expect.stringContaining("less memory than it has") });
     expect(made.name).toMatch(/^node-[0-9a-f]{4}$/);
+    expect(made.target).toEqual({ _tag: "Made", templateId: template.id });
     // Nobody's thread would take it along.
     expect(awake).toMatchObject({ state: "hot", wanted: "hot", kept: true, keepsPrograms: true });
     expect(other).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
-    expect(renamed).toMatchObject({ name: "builder" });
+    expect(renamed).toMatchObject({
+      name: "builder",
+      target: { _tag: "Made", templateId: template.id, isNamed: true },
+    });
+    expect(duplicate).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
     expect(asleep).toMatchObject({ state: "cold", next: { state: "archived" } });
     expect(looked).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Asleep" });
     expect(left).toEqual([[], []]);
+    expect(named).toMatchObject({
+      name: "custom-box",
+      target: { _tag: "Made", templateId: template.id, isNamed: true },
+    });
     // The name is free again.
     expect(again).toMatchObject({ name: "builder" });
   }),

@@ -265,7 +265,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   );
 
   const create = Effect.fn("Machines.create")(function* (
-    { templateId, projectId, threadId }: Machine.NewMachine,
+    { templateId, projectId, threadId, name: wantedName }: Machine.NewMachine,
     by?: MachineCall,
     newId?: string,
   ) {
@@ -284,11 +284,19 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         return yield* new Rejected({ reason: "OutsideZone", detail: `${name} isn't available in this zone` });
       }
       yield* limits.checkLimit((yield* limits.settingsOf({ projectId, zones, spec })).atOnce);
-      const created = yield* Effect.gen(function* () {
-        const suffix = (yield* random.uuidV4()).slice(0, 4);
-        const target = { _tag: "Made", templateId } as const;
-        return yield* catalog.createEnvironment({ name: `${name}-${suffix}`, target, zones }, newId);
-      }).pipe(Effect.retry({ times: 5, while: (error) => error._tag === "Rejected" && error.reason === "NameTaken" }));
+      const created =
+        wantedName === undefined
+          ? yield* Effect.gen(function* () {
+              const suffix = (yield* random.uuidV4()).slice(0, 4);
+              const target = { _tag: "Made", templateId } as const;
+              return yield* catalog.createEnvironment({ name: `${name}-${suffix}`, target, zones }, newId);
+            }).pipe(
+              Effect.retry({ times: 5, while: (error) => error._tag === "Rejected" && error.reason === "NameTaken" }),
+            )
+          : yield* catalog.createEnvironment(
+              { name: wantedName, target: { _tag: "Made", templateId, isNamed: true }, zones },
+              newId,
+            );
       yield* store.add({ id: created.id, spec, projectId, kept: projectId === null, by });
       if (projectId !== null) {
         yield* projects.bring(projectId, {

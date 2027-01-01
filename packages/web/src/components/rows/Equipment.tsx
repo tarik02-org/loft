@@ -81,17 +81,23 @@ interface ResolvedPlaces {
 const ENV_AND_MACHINES = [queries.environments, queries.machines] as const;
 const ALL_ENV_SOURCES = [queries.threads, queries.projects, queries.environments, queries.machines] as const;
 
-function resolvePlaces(
+export function resolvePlaces(
   environmentIds: ReadonlyArray<EnvironmentId>,
   environments: ReadonlyArray<EnvRecord>,
   machines: ReadonlyArray<Machine>,
 ): ResolvedPlaces {
   const places = environments
     .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
-    .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
+    .map(({ id, name, target }) => ({
+      name,
+      isNamed: target._tag !== "Made" || target.isNamed === true,
+      spec: machines.find(({ environmentId }) => environmentId === id)?.spec,
+    }));
 
-  const names = places.flatMap(({ name, spec }) => (spec === undefined ? [name] : []));
-  const sandboxes = places.flatMap(({ name, spec }) => (spec === undefined ? [] : [{ name, ...spec }]));
+  const names = places.flatMap(({ name, isNamed, spec }) => (spec === undefined || isNamed ? [name] : []));
+  const sandboxes = places.flatMap(({ name, isNamed, spec }) =>
+    spec === undefined || isNamed ? [] : [{ name, ...spec }],
+  );
   return { names, sandboxes };
 }
 

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId } from "./Environment.ts";
+import { EnvironmentId, EnvironmentName } from "./Environment.ts";
 import { CopyRule } from "./FileSettings.ts";
 import { ShownRoom } from "./Room.ts";
 import { MachineSize, MachineSpec, MostSize, ProviderId, TemplateId } from "./Template.ts";
@@ -129,6 +129,8 @@ export const NewMachine = Schema.Struct({
   projectId: Schema.NullOr(ProjectId),
   /** For that thread of the project and its subagents alone. */
   threadId: Schema.optionalKey(ThreadId),
+  /** A name of its own; without one it gets `<template>-<hex>`. */
+  name: Schema.optionalKey(EnvironmentName),
 });
 export type NewMachine = typeof NewMachine.Type;
 
