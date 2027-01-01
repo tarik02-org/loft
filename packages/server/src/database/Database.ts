@@ -59,7 +59,8 @@ import AppliedUpgrades from "./migrations/0032_AppliedUpgrades.ts";
 import MachineCreations from "./migrations/0033_MachineCreations.ts";
 import PendingFailover from "./migrations/0034_PendingFailover.ts";
 import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
-import TurnFiles from "./migrations/0036_TurnFiles.ts";
+import InboxInstructions from "./migrations/0036_InboxInstructions.ts";
+import TurnFiles from "./migrations/0037_TurnFiles.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -97,7 +98,8 @@ export const migrations = {
   "0033_MachineCreations": MachineCreations,
   "0034_PendingFailover": PendingFailover,
   "0035_ProfileTargets": ProfileTargets,
-  "0036_TurnFiles": TurnFiles,
+  "0036_InboxInstructions": InboxInstructions,
+  "0037_TurnFiles": TurnFiles,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

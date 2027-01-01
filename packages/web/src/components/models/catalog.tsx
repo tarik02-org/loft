@@ -2,6 +2,7 @@ import type { LevelChoice } from "@loft/client/choosing/levelNow";
 import type { ModelOption, useModelOptions } from "@loft/client/choosing/modelOptions";
 import { FAVORITES, PROFILES } from "@loft/client/choosing/picking";
 import type { Opened, Picked, usePicking } from "@loft/client/choosing/picking";
+import { useEngineNames } from "@loft/client/queries/engineNames";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Model } from "@loft/domain/Model";
 import type { LimitOf } from "@loft/plugin/client/ModelLimits";
@@ -93,7 +94,8 @@ interface Catalog {
   readonly models?: ReadonlyArray<Model>;
 }
 
-export function modelRows({ picking, current, limitOf, isPhone = false, models = picking.inGroup }: Catalog) {
+export function useModelRows({ picking, current, limitOf, isPhone = false, models = picking.inGroup }: Catalog) {
+  const engineName = useEngineNames();
   const { isChosen, modelOf, shownProfiles, pick, isFavorite, toggleFavorite, severalProviders, providersOf } = picking;
 
   const profiles = shownProfiles.map((profile) => {
@@ -101,6 +103,7 @@ export function modelRows({ picking, current, limitOf, isPhone = false, models =
     return {
       _tag: "Profile" as const,
       item: profile,
+      name: profile.name,
       about: [targetSummary(profile), route?.name ?? profile.model].filter(Boolean).join(" · "),
       route,
       mark: (
@@ -118,6 +121,8 @@ export function modelRows({ picking, current, limitOf, isPhone = false, models =
   const rows = (picking.isProfiles ? [] : models).map((model) => {
     const selected = isChosen(model);
     const route = selected && current !== undefined ? current : model;
+    const shared = picking.showEngine(route);
+    const harness = shared ? engineName(route.engine) : undefined;
     const provider = isPhone ? route.provider : model.provider;
     const limit = limitOf(model.id);
     const favorite = isFavorite(model);
@@ -152,7 +157,19 @@ export function modelRows({ picking, current, limitOf, isPhone = false, models =
       limit,
       used,
       provider: severalProviders && providersOf(model).size === 1 ? provider : undefined,
-      mark: <MakerMark vendor={model.vendor} className={isPhone ? "size-5" : undefined} />,
+      harness,
+      name: (
+        <>
+          {model.name}
+          {shared && <span className="sr-only"> via {harness}</span>}
+        </>
+      ),
+      mark: (
+        <>
+          <MakerMark vendor={model.vendor} className={isPhone ? "size-5" : undefined} />
+          {shared && <EngineMark engine={route.engine} />}
+        </>
+      ),
       star: isPhone ? (
         <button
           type="button"

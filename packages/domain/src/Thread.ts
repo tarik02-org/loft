@@ -758,8 +758,16 @@ export const FailureItem = Schema.TaggedStruct("Failure", {
   ...failing,
 });
 
+/** Updated custom instructions were delivered to the agent in `<context>`. */
+export const InstructionsItem = Schema.TaggedStruct("Instructions", {
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.optionalKey(Schema.Literal(true)),
+});
+export type InstructionsItem = typeof InstructionsItem.Type;
+
 /** What Loft itself says of a thread. */
-export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem]);
+export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem, InstructionsItem]);
 export type NoteItem = typeof NoteItem.Type;
 export const NOTE_KINDS: ReadonlyArray<NoteItem["_tag"]> = NoteItem.members.map(
   ({ fields }) => fields._tag.schema.literal,

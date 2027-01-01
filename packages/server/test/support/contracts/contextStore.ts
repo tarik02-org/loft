@@ -1,5 +1,6 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { INSTRUCTIONS_CONTEXT_ID } from "@loft/domain/ThreadContext";
 import { expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -302,6 +303,37 @@ export const contextStoreContract = <E, R>(
           id: messageId,
         });
         expect(yield* store.messageAt(thread.id, thread.branchId, answer)).toMatchObject({ before: first, id: null });
+      }),
+    );
+
+    it.effect("reads just the knowledge of one part across compaction", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const pos1 = yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(
+          sessionId,
+          news({
+            told: [
+              {
+                id: INSTRUCTIONS_CONTEXT_ID,
+                source: LOFT,
+                title: "Instructions",
+                text: "# Instructions\n\nRule 1.",
+                known: [{ kind: "project", id: "p", value: "Rule 1." }],
+              },
+              { id: "other/part", source: LOFT, title: "Other", text: "Unrelated text", known: { v: 1 } },
+            ],
+          }),
+        );
+
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, 0)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: false,
+        });
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, pos1 + 1)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: true,
+        });
       }),
     );
   });

@@ -257,6 +257,10 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       const { _tag, text, limit, isFailover } = content;
       return { _tag, text, ...(limit === undefined ? {} : { limit }), ...(isFailover ? { isFailover } : {}) };
     }
+    case "Instructions": {
+      const { _tag, cleared } = content;
+      return { _tag, text: "", ...(cleared ? { cleared } : {}) };
+    }
     case "Plugin": {
       const { _tag, kind, version } = content;
       return { _tag, kind, version, data: null, text: "" };

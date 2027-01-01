@@ -5,7 +5,7 @@ import { missedFor } from "@loft/domain/whoRuns";
 
 import { useLevelNow } from "#/choosing/levelNow.ts";
 import type { LevelChoice } from "#/choosing/levelNow.ts";
-import { waysOf } from "#/choosing/picking.ts";
+import { sharedModels, waysOf } from "#/choosing/picking.ts";
 import type { Picked } from "#/choosing/picking.ts";
 import { EFFORTS, SPEEDS } from "#/models/efforts.ts";
 import { modelFor } from "#/models/modelChoice.ts";
@@ -54,10 +54,11 @@ export function useModelNow({
   // They come later than the page, which does not wait for them. Until then none is missed, and none is named.
   const isKnown = running.length > 0;
   const missed = current === undefined || !isKnown ? undefined : missedFor(settings, running, current);
+  const isShared = sharedModels(settings, models);
   const isPlain = agents && profile === undefined && current !== undefined;
   // Also the usual one, where another could be meant.
   const showsAgent =
-    isPlain && isKnown && (missed !== undefined || ways.some(({ engine }) => engine !== agent) || ways.length === 0);
+    isPlain && isKnown && (missed !== undefined || isShared(current) || current.engine !== agent || ways.length === 0);
   const showsProvider =
     isPlain && current.provider !== (ways.find(({ engine }) => engine === agent) ?? ways[0])?.provider;
   /** By hand; without a word it is as settings say. */
@@ -82,17 +83,17 @@ export function useModelNow({
       : undefined;
   /** All that the marks say too. */
   const words = [
-    name,
+    showsAgent && agent !== undefined ? `${name} via ${engineName(agent)}` : name,
     ...(profile === undefined || current === undefined ? [] : [current.name]),
     ...(isEffortShown ? [`${EFFORTS[effort]} reasoning`] : []),
     ...(speed === "normal" ? [] : [SPEEDS[speed]]),
     ...(contextShown === undefined ? [] : [`${contextShown} of context`]),
-    ...(showsAgent && agent !== undefined ? [`on ${engineName(agent)}`] : []),
     ...(showsProvider ? [`through ${current.provider}`] : []),
     ...(insteadOf === undefined ? [] : [`instead of ${insteadOf}`]),
     ...(level === undefined ? [] : [`permission level ${levelNow.others?.words ?? levelNow.chosen.name}`]),
   ].filter((word) => word !== undefined);
   const picked: Picked = {
+    isShared,
     models,
     profiles,
     profile,

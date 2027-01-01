@@ -1,15 +1,23 @@
 import { agent, allHere, oneHere, openApp, user } from "./app.ts";
 
-import { citedBelow } from "@loft/domain/Mention";
+import { AttachmentId } from "@loft/domain/Attachment";
+import { citedBelow, renderMention } from "@loft/domain/Mention";
 import { comparable, quotedIn } from "@loft/domain/quotes";
 import { fragmentId } from "@loft/domain/Reference";
 import { ThreadId } from "@loft/domain/Thread";
+import type { TiptapEditorHTMLElement } from "@tiptap/core";
 import { expect, it } from "vite-plus/test";
 
 const TEXT =
   "> Asked yesterday\n\n**1.** Yours to decide:\n\n1. Keep the **old** pier:\n\n   - Paint it\n   - Close it\n2. Move the lamp\n   - Paint it";
 
-const app = await openApp(["harbour", "idle", "running"], (server) => {
+const app = await openApp(["harbour", "idle", "running", "reply", "away"], (server) => {
+  server.answer("files.again", () => [
+    { id: AttachmentId.make("copy"), name: "plan.txt", mimeType: "text/plain", size: 1 },
+  ]);
+  server.answer("files.states", ({ ids }) =>
+    ids.map((id) => ({ id, state: "Here" as const, size: 1, link: null, path: null })),
+  );
   server.answer("references.read", ({ threadId, position, path, start, end }) => ({
     reference: { threadId, position, path, start, end, words: TEXT.slice(start, end), who: "agent", at: 0 },
     place: { _tag: "Text", position },
@@ -82,4 +90,48 @@ it.each(["idle", "running"] as const)("keeps the caret after sending a reply whi
   app.typeAtCaret("Or blue");
   await app.sees(state === "running" ? "Waits" : "Thinking");
   expect(app.written()).toBe("Or blue");
+});
+
+const changeTabs = async () => {
+  const previous = document.activeElement;
+  await app.open("away");
+  await app.until(
+    "the other editor",
+    () => document.activeElement?.getAttribute("aria-label") === "Message" && document.activeElement !== previous,
+  );
+  const other = document.activeElement;
+
+  await app.open("reply");
+  await app.until(
+    "the returning editor",
+    () => document.activeElement?.matches("[contenteditable=true]") === true && document.activeElement !== other,
+  );
+};
+
+it("returns to the caret in a quotation's comment after changing tabs", async () => {
+  app.say("reply", "idle", [user("What is left?"), agent(TEXT)]);
+  await app.open("reply");
+  await app.sees("Move the lamp");
+  await replyTo(items()[4]);
+
+  const comment: TiptapEditorHTMLElement = await app.fill("Comment on: Paint it", "In red");
+  comment.editor?.commands.setTextSelection(4);
+  expect(document.getSelection()?.anchorOffset).toBe(3);
+
+  await changeTabs();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Comment on: Paint it");
+  expect(document.getSelection()?.anchorOffset).toBe(3);
+
+  const thread = renderMention({ kind: "thread", id: "away", label: "away" });
+  const file = renderMention({ kind: "attachment", id: "plan", label: "plan.txt" });
+  const message: TiptapEditorHTMLElement = await app.fill("Message", `${thread} ${file} paint it blue`);
+  await app.until("both mentions", () => message.querySelectorAll(".react-renderer").length === 2);
+
+  const end = (message.editor?.state.doc.content.size ?? 0) - 1;
+  message.editor?.commands.setTextSelection({ from: end - "it blue".length, to: end - " blue".length });
+  expect(document.getSelection()?.toString()).toBe("it");
+
+  await changeTabs();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Message");
+  expect(document.getSelection()?.toString()).toBe("it");
 });
