@@ -39,7 +39,7 @@ import { EngineMark, ProviderMark, SpeedMark } from "#/components/models/marks.t
 import { ModelSheet } from "#/components/phone/ModelSheet.tsx";
 import { useConversation } from "#/dock/panel.ts";
 
-import { ModelRail, modelRows, optionRows } from "./catalog.tsx";
+import { ModelRail, useModelRows, optionRows } from "./catalog.tsx";
 import type { MarkedOption, ModelListProps } from "./catalog.tsx";
 
 const ROW =
@@ -231,6 +231,7 @@ function ModelList({ picked, opened, level: ofThread, limitOf, footer, onClose }
   const options = useModelOptions(picked, picking);
   const { through, running, isAgentAsked, vendors } = picking;
   const { query, setQuery, older, setOlder, visit, isProfiles, folds, shown } = picking;
+  const rows = useModelRows({ picking, current, limitOf });
   const visible = new Set(shown);
 
   const profileFacts = (one: Profile, model: Model | undefined): ReadonlyArray<Fact> => {
@@ -298,13 +299,16 @@ function ModelList({ picked, opened, level: ofThread, limitOf, footer, onClose }
               </span>
             </label>
             <SearchRows aria-label="Models" className="min-h-0 flex-1 overflow-y-auto p-1">
-              {modelRows({ picking, current, limitOf }).map((choice) => {
+              {rows.map((choice) => {
                 const { item, isChosen, mark, pick } = choice;
                 const id = rowOf(item);
                 const isProfile = choice._tag === "Profile";
                 const facts = isProfile
                   ? profileFacts(choice.item, choice.route)
-                  : withLimits(factsOf(choice.route), limitOf, choice.route);
+                  : [
+                      ...(choice.harness === undefined ? [] : [{ label: "Harness", value: choice.harness }]),
+                      ...withLimits(factsOf(choice.route), limitOf, choice.route),
+                    ];
                 const row = (
                   <Tip key={id} isBesideList side="left" says={<Facts facts={facts} />}>
                     <SearchRow
@@ -320,7 +324,7 @@ function ModelList({ picked, opened, level: ofThread, limitOf, footer, onClose }
                       }}
                     >
                       {mark}
-                      <span className={cn("min-w-0 truncate", isProfile && "shrink-0")}>{item.name}</span>
+                      <span className={cn("min-w-0 truncate", isProfile && "shrink-0")}>{choice.name}</span>
                       {isProfile && choice.speed}
                       {isChosen && <CheckIcon aria-hidden className="size-3.5 shrink-0" />}
                       {isProfile ? (
