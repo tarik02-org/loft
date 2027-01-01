@@ -1,7 +1,8 @@
 import type { Source } from "@loft/domain/Settings";
 import type { Answering } from "@loft/utils/answering";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { CopyIcon, EllipsisIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { useSorted } from "#/motion/dragging.tsx";
+import { GripVerticalIcon, CopyIcon, EllipsisIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useContext, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
@@ -72,6 +73,7 @@ export interface ThingsProps<Thing> {
   /** How it does: a `State`. */
   readonly state?: (thing: Thing) => ReactNode;
   /** What is done with it again and again, such as a switch. All else is in its menu. */
+  readonly isSortable?: boolean;
   readonly control?: (thing: Thing) => ReactNode;
   readonly entries?: (thing: Thing) => ReadonlyArray<MenuEntry>;
   /** In place of the button with the menu, for one that has a menu of its own. */
@@ -157,6 +159,7 @@ export function Things<Thing>({
   detail,
   from,
   state,
+  isSortable,
   control,
   entries,
   menu,
@@ -307,7 +310,7 @@ export function Things<Thing>({
         {listed.map((thing, index) => {
           const [key, name] = [keyOf(thing), nameOf(thing)];
           const inset = isWithin?.(thing) === true && (foldOf === undefined ? "ps-6 sm:ps-8" : "ps-12 sm:ps-14");
-          const draw = () => {
+          const draw = (handle?: ReactNode) => {
             const fold = foldOf?.(thing);
             const does = dialog === undefined ? "nothing" : (opens?.(thing) ?? "change");
             const openIt =
@@ -367,6 +370,7 @@ export function Things<Thing>({
                   isExpanded={fold === undefined ? undefined : fold.isOpen || isSearched}
                   control={
                     <>
+                      {handle}
                       {control?.(thing)}
                       {menu?.(thing) ?? (
                         <MenuButton
@@ -393,7 +397,7 @@ export function Things<Thing>({
               watch={watch}
               className={cn(inset)}
             >
-              {draw}
+              {isSortable && !isSearched ? () => <SortableThing id={key}>{draw}</SortableThing> : draw}
             </NearRow>
           );
         })}
@@ -436,5 +440,23 @@ export function Things<Thing>({
             )))}
       </DialogPresence>
     </>
+  );
+}
+
+function SortableThing({ id, children }: { readonly id: string; readonly children: (handle: ReactNode) => ReactNode }) {
+  const { setItem, style, setHandle, listeners } = useSorted(id);
+  return (
+    <div ref={setItem} style={style}>
+      {children(
+        <span
+          aria-hidden="true"
+          ref={setHandle}
+          {...listeners}
+          className="flex size-7 cursor-grab items-center justify-center text-muted-foreground"
+        >
+          <GripVerticalIcon className="size-4" />
+        </span>,
+      )}
+    </div>
   );
 }

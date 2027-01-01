@@ -138,7 +138,7 @@ function open(
         credentials={kit}
         projects={[]}
         zones={[]}
-        levels={[]}
+        levels={{ made: [], visible: [] }}
         models={[]}
         threads={[]}
         older={{ inProjects: [], bring: () => Promise.resolve(), bringOf: () => Promise.resolve() }}

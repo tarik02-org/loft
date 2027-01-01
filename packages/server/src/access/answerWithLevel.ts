@@ -16,7 +16,7 @@ const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, 
 export const answerWithLevel = Effect.fn("answerWithLevel")(function* (
   id: RequestId,
   answer: Answer,
-  { source, things, copy }: LevelChoice,
+  { source, things, copy, ...preferences }: LevelChoice,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const requests = yield* Requests;
@@ -65,9 +65,12 @@ export const answerWithLevel = Effect.fn("answerWithLevel")(function* (
     if (!name || BUILT_IN.some((level) => level.name === name)) {
       return yield* invalid("Name the new level.");
     }
-    yield* catalog.createLevel({ name, lines });
+    if (preferences.hideOriginal !== undefined && preferences.hideOriginal !== source.id) {
+      return yield* invalid("Only the original level can be hidden.");
+    }
+    yield* catalog.createLevel({ name, lines, ...preferences });
   } else {
-    if (copy !== undefined) {
+    if (copy !== undefined || preferences.hideOriginal !== undefined || preferences.makeDefault) {
       return yield* invalid("Only built-in levels need a copy.");
     }
     yield* catalog.updateLevel(current.id, { name: current.name, lines });

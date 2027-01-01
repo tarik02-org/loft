@@ -1,5 +1,6 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { InstanceRef } from "@loft/domain/Equipment";
+import { visibleLevels } from "@loft/domain/LevelList";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import type { TurnedOff } from "@loft/domain/TurnedOff";
@@ -81,7 +82,7 @@ export function useGivenToPlugins() {
       older: { inProjects: older, bring: bringThreads, bringOf },
       projects,
       zones,
-      levels,
+      levels: { made: levels, visible: visibleLevels(levels, lists.settings) },
       models,
       environments,
       connections,

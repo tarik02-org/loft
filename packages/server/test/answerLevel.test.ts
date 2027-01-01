@@ -69,7 +69,7 @@ it.live("copies a built-in level only once for competing answers", () =>
   Effect.gen(function* () {
     const source = levelNamed([], "colleague");
     const { requestId, open } = yield* asking(source);
-    const level = { source, copy: "Tea time", things };
+    const level = { source, copy: "Tea time", things, hideOriginal: source.id, makeDefault: true };
 
     const results = yield* Effect.forEach(
       [approve, decline],
@@ -82,6 +82,10 @@ it.live("copies a built-in level only once for competing answers", () =>
     expect((yield* open)[0]?.answer).toEqual(allowed ? approve : decline);
     const copies = (yield* owner["levels.list"]()).filter((one) => one.name === level.copy);
     expect(copies).toHaveLength(1);
+    expect(yield* owner["settings.get"]()).toMatchObject({
+      level: copies[0]?.id,
+      hiddenLevels: expect.arrayContaining([source.id]),
+    });
     expect(
       yield* Effect.flip(
         owner["requests.answer"]({
@@ -108,6 +112,7 @@ it.live("keeps the question open for a stale or unoffered choice", () =>
     const conflict = yield* owner["levels.create"]({ name: "Denied", lines: [{ thing: projects, word: "never" }] });
 
     for (const level of [
+      { source: standard, copy: "Wrong source", things, hideOriginal: "ask" },
       { source: duplicate, things },
       { source: conflict, things },
       { source, things: [projects, projects] },
@@ -179,6 +184,14 @@ it.live("rolls back the new rule if the answer does not fit the question", () =>
     const source = yield* owner["levels.create"]({ name: "Letters", lines: [] });
     const { requestId, open } = yield* asking(source);
     const answer = { ...approve, letter: "Send this instead" };
+    const before = yield* owner["settings.get"]();
+    const level = { source: standard, copy: "Letters copy", things, hideOriginal: standard.id, makeDefault: true };
+
+    expect(yield* Effect.flip(owner["requests.answer"]({ requestId, answer, level }))).toMatchObject({
+      _tag: "Rejected",
+    });
+    expect(yield* owner["settings.get"]()).toEqual(before);
+    expect((yield* owner["levels.list"]()).some(({ name }) => name === level.copy)).toBe(false);
 
     expect(
       yield* Effect.flip(owner["requests.answer"]({ requestId, answer, level: { source, things } })),
@@ -218,5 +231,25 @@ it.live("does not overwrite a concurrent edit from a second request", () =>
       lines: (firstWon ? specific : things).map((thing) => ({ thing, word: "allow" })),
     });
     yield* owner["requests.answer"]({ requestId: pending.requestId, answer: decline });
+  }),
+);
+
+it.live("merges copy preferences without losing another hidden level or its order", () =>
+  Effect.gen(function* () {
+    yield* owner["settings.change"]({ levelOrder: ["work", "ask"], hiddenLevels: ["ask"] });
+    const source = yield* owner["levels.create"]({ name: "Draft", lines: [] });
+    const copy = yield* owner["levels.create"]({
+      name: "Final",
+      lines: [],
+      hideOriginal: source.id,
+      makeDefault: true,
+    });
+    yield* owner["levels.create"]({ name: "Another", lines: [], hideOriginal: source.id });
+
+    expect(yield* owner["settings.get"]()).toMatchObject({
+      levelOrder: ["work", "ask"],
+      hiddenLevels: ["ask", source.id],
+      level: copy.id,
+    });
   }),
 );

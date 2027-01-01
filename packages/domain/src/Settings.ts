@@ -148,6 +148,8 @@ export type Settings = typeof Settings.Type;
 
 /** A write must not silently drop fields. Old project and zone rows are read with `Settings` instead. */
 export const onlyGlobal = {
+  levelOrder: Schema.optionalKey(Schema.Never),
+  hiddenLevels: Schema.optionalKey(Schema.Never),
   files: Schema.optionalKey(Schema.Never),
   updates: Schema.optionalKey(Schema.Never),
 };
@@ -157,6 +159,8 @@ export type PlaceSettings = typeof PlaceSettings.Type;
 /** Everywhere also holds settings of Loft itself. These never enter the cascade. */
 export const GlobalSettings = Schema.Struct({
   ...Settings.fields,
+  levelOrder: Schema.optionalKey(Schema.UniqueArray(LevelId)),
+  hiddenLevels: Schema.optionalKey(Schema.UniqueArray(LevelId)),
   files: Schema.optionalKey(FileSettings),
   updates: Schema.optionalKey(UpdateSettings),
 });
@@ -210,7 +214,7 @@ interface Place {
  * see `lineTo`.
  */
 export function layersOf(
-  { files: _files, updates: _updates, ...global }: GlobalSettings,
+  { files: _files, updates: _updates, levelOrder: _levelOrder, hiddenLevels: _hiddenLevels, ...global }: GlobalSettings,
   zone: Place | undefined,
   projects: ReadonlyArray<Place>,
   presets: ReadonlyArray<Preset> = [],
