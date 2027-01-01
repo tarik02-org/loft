@@ -12,12 +12,12 @@ import { cameTo, choiceLabel, chosenAnew, couldNot, plainHandover } from "#/time
 import { outcomeLabel } from "#/timeline/outcomes.ts";
 import * as RowId from "#/timeline/rowId.ts";
 import type { Around } from "#/timeline/surroundings.ts";
-import { callLabel } from "#/timeline/toolLabels.ts";
+import { rowCallLabel } from "#/timeline/toolLabels.ts";
 import { callsIn } from "#/timeline/turnIndex.ts";
 
 export const callIn = (turns: ReadonlyArray<Thread.Turn>) => (id: CallId) => callsIn(turns).latest.get(id);
 
-const labelOf = (call: Thread.ToolCall) => callLabel({ call, status: "done" });
+const labelOf = (call: Thread.ToolCall) => rowCallLabel({ call, status: "done" });
 /** Whether another call has begun since that is called just as this one that has ended. */
 const isCalledAgain = (
   { callId }: Thread.OutcomeItem,

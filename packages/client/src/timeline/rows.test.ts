@@ -235,14 +235,17 @@ it("suppresses adjacent outcome rows right after their own bash and codemode cal
   }
 });
 
-it("names a detached script without repeating its body and puts its state first", () => {
+it("shows the state only for the latest of two scripts with the same compact label", () => {
   const command = "python - <<'PY'\nprint('sample')\nPY\npnpm test";
   const turn = turnOf([
     userAt(1, "check"),
     itemAt(2, says("", [bash("c1", command)])),
     leftResult(3, "c1"),
-    itemAt(4, says("Started in background.")),
-    outcome(5, "c1", "failed"),
+    itemAt(4, says("", [bash("c2", command.replace("sample", "other"))])),
+    leftResult(5, "c2"),
+    outcome(6, "c1", "done"),
+    itemAt(7, says("Started in background.")),
+    outcome(8, "c2", "failed"),
   ]);
   const rows = timelineRows(inputOf([turn]));
   expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Failed · python …"]);
