@@ -23,6 +23,12 @@ const RULES = [
 
 type Rule = (typeof RULES)[number][0];
 type Exception = NonNullable<UpdateSettings["exceptions"]>[string];
+
+type Editing =
+  | { readonly _tag: "Default" }
+  | { readonly _tag: "Add"; readonly id: string; readonly choices: ReadonlyArray<readonly [string, string]> }
+  | { readonly _tag: "Edit"; readonly id: string; readonly before: Exception };
+
 const label = (value: Exception) =>
   value === "manual" ? "Manual only" : value === "immediate" || value === 0 ? "No wait" : Plural.count(value, "day");
 
@@ -48,7 +54,7 @@ const Days = ({ days }: { readonly days: number }) => (
 
 export function ReleaseAge({ part, updates, things, onSave }: ReleaseAgeProps) {
   const { minimumReleaseAgeDays: days = DEFAULT_RELEASE_AGE_DAYS, exceptions = {} } = updates;
-  const [editing, setEditing] = useState<string>();
+  const [editing, setEditing] = useState<Editing>();
   const close = () => setEditing(undefined);
   const names = new Map<string, string>(
     things
@@ -61,18 +67,19 @@ export function ReleaseAge({ part, updates, things, onSave }: ReleaseAgeProps) {
   const available = [...names].filter(([id]) => exceptions[id] === undefined);
   const first = available[0]?.[0];
   const [rule, setRule] = useState<Rule>("manual");
-  const edit = (id: string) => {
-    const value = exceptions[id];
-    setRule(typeof value === "number" ? "custom" : (value ?? "manual"));
-    setEditing(id);
+
+  const edit = (choice: Exclude<Editing, { _tag: "Default" }>) => {
+    const value = choice._tag === "Edit" ? choice.before : "manual";
+    setRule(typeof value === "number" ? "custom" : value);
+    setEditing(choice);
   };
-  const before = editing === undefined ? undefined : exceptions[editing];
+
   return (
     <SettingsSection
       {...part}
       action={
         first !== undefined && (
-          <Button variant="outline" size="xs" onClick={() => edit(first)}>
+          <Button variant="outline" size="xs" onClick={() => edit({ _tag: "Add", id: first, choices: available })}>
             Add exception
           </Button>
         )
@@ -83,13 +90,19 @@ export function ReleaseAge({ part, updates, things, onSave }: ReleaseAgeProps) {
         title="Minimum release age"
         description="Security updates and releases without a date skip the wait."
         state={label(days)}
-        onOpen={() => setEditing("")}
+        onOpen={() => setEditing({ _tag: "Default" })}
       />
       {Object.entries(exceptions).map(([id, value]) => (
-        <SettingsRow key={id} id={null} title={names.get(id) ?? id} state={label(value)} onOpen={() => edit(id)} />
+        <SettingsRow
+          key={id}
+          id={null}
+          title={names.get(id) ?? id}
+          state={label(value)}
+          onOpen={() => edit({ _tag: "Edit", id, before: value })}
+        />
       ))}
       <DialogPresence>
-        {editing === "" ? (
+        {editing?._tag === "Default" ? (
           <FormDialog
             title="Minimum release age"
             onClose={close}
@@ -99,34 +112,41 @@ export function ReleaseAge({ part, updates, things, onSave }: ReleaseAgeProps) {
           </FormDialog>
         ) : editing !== undefined ? (
           <FormDialog
-            title={before === undefined ? "Add exception" : "Edit exception"}
+            title={editing._tag === "Add" ? "Add exception" : "Edit exception"}
             onClose={close}
             onSubmit={(form) => {
               const next = { ...exceptions };
               if (rule === "default") {
-                delete next[editing];
+                delete next[editing.id];
               } else {
-                next[editing] = rule === "custom" ? Number(text(form, "days")) : rule;
+                next[editing.id] = rule === "custom" ? Number(text(form, "days")) : rule;
               }
               return answerOf(() => onSave({ exceptions: next }));
             }}
           >
-            {before === undefined ? (
+            {editing._tag === "Add" ? (
               <Labeled label="Item">
-                <Select aria-label="Item" options={available} value={editing} onChange={setEditing} />
+                <Select
+                  aria-label="Item"
+                  options={editing.choices}
+                  value={editing.id}
+                  onChange={(id) => setEditing({ ...editing, id })}
+                />
               </Labeled>
             ) : (
-              <p className="break-words text-sm">{names.get(editing) ?? editing}</p>
+              <p className="break-words text-sm">{names.get(editing.id) ?? editing.id}</p>
             )}
             <Labeled label="Automatic updates" hint="Changing the wait doesn't turn on automatic updates.">
               <Select
                 aria-label="Automatic updates"
-                options={RULES.filter(([key]) => before !== undefined || key !== "default")}
+                options={RULES.filter(([key]) => editing._tag === "Edit" || key !== "default")}
                 value={rule}
                 onChange={setRule}
               />
             </Labeled>
-            {rule === "custom" && <Days days={typeof before === "number" ? before : days} />}
+            {rule === "custom" && (
+              <Days days={editing._tag === "Edit" && typeof editing.before === "number" ? editing.before : days} />
+            )}
           </FormDialog>
         ) : undefined}
       </DialogPresence>

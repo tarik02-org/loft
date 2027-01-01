@@ -342,3 +342,20 @@ it("bypasses the release wait without interrupting agents", async () => {
   await app.until("the early update", () => app.server.asked("updates.start").some(({ id }) => id === LOFT));
   expect(app.server.asked("updates.start").at(-1)).toEqual({ id: LOFT, isNow: false });
 });
+
+it("keeps the Add exception dialog and its item while the new rule is being saved", async () => {
+  await show();
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("the items", () => page().includes("1 up to date"));
+  await press("button", "Add exception");
+  app.server.withhold("settings.change");
+  try {
+    await press("button", "Save");
+    await app.until("the pin shown on the page", () => row("part:age")?.includes("Manual only") === true);
+    expect(app.server.asked("settings.change").at(-1)).toEqual({ updates: { exceptions: { [LOFT]: "manual" } } });
+    expect(document.querySelector("[role=combobox][aria-label=Item]")?.textContent).toContain("Loft");
+    expect(page()).not.toContain("Edit exception");
+  } finally {
+    app.server.giveNow("settings.change");
+  }
+});
