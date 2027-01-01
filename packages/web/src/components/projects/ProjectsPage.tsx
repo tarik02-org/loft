@@ -55,6 +55,7 @@ import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
 import { PARTS } from "#/components/projects/parts.ts";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { ProjectRows, visibleBranchesIn } from "#/components/projects/ProjectRows.tsx";
 import type { TreeFold } from "#/components/projects/ProjectRows.tsx";
 import { DoneButton, ProjectTree } from "#/components/projects/ProjectTree.tsx";
@@ -93,6 +94,7 @@ const toggleIn = (list: ReadonlyArray<ProjectId>, id: ProjectId): ReadonlyArray<
 function Projects({ after }: { readonly after?: React.ReactNode }) {
   const now = useNow();
   const ask = useAsk();
+  const newProject = useNewProject();
   const removeProjects = useDelete();
   const { settle } = useListDoings();
   const shown = useContext(ShownThing);
@@ -194,7 +196,7 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
       size="sm"
       variant="outline"
       onClick={() => {
-        ask({ kind: "new", parentId: null });
+        newProject();
       }}
     >
       <PlusIcon />

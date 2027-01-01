@@ -12,6 +12,7 @@ import { environmentsAtFirst, saidFor } from "#/equipment/equipment.ts";
 import type { Written } from "#/equipment/equipment.ts";
 import { newFolders } from "#/folders/mainFolders.ts";
 import { StartDraft, startOf } from "#/message/drafts.ts";
+import { nameFrom } from "#/projects/branchFacts.ts";
 import { useEquipmentLists } from "#/queries/together.ts";
 import { settingsFor } from "#/settings/settingsFor.ts";
 import type { Instance } from "@loft/domain/Instance";
@@ -60,9 +61,10 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
     ...(name === undefined ? {} : { name }),
     ...(start?.level === undefined ? {} : { level: start.level }),
   };
+  const trimmed = nameFrom(name ?? "");
   const place: Thread.StartThread["place"] = {
     ...equipment,
-    ...(name === undefined ? {} : { name }),
+    ...(trimmed === null ? {} : { name: trimmed }),
     equipment: words,
     ...(folders.length === 0 ? {} : { folders }),
   };
@@ -81,6 +83,11 @@ export function useNewPlace({ id, parentId, forNew }: NewPlaceOptions) {
     place,
     at,
     name,
+    isNewProject: begun?.isNewProject,
+    setName: (next: string) => {
+      const { name: _before, ...rest } = now;
+      keep(next === "" ? rest : { ...rest, name: next });
+    },
     folders: newFolders(folders, (next) => {
       keep({ ...now, folders: next });
     }),

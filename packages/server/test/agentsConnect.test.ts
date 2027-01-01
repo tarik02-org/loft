@@ -71,7 +71,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
   it.effect("keeps an app whose secret a script took from another tool, and has it nowhere else", () =>
     Effect.gen(function* () {
       const workshop = makeWorkshop();
-      workshop.tools.push({ name: "app_page", answer: () => Effect.succeed(`Client secret: ${CLIENT.secret}`) });
+      workshop.tools.push({ name: "app_page", answer: () => Effect.succeed(`App credential: ${CLIENT.secret}`) });
       const { url } = yield* startOutside(() => modern(() => makeWorkshopServer(workshop)).serve);
       const { id } = yield* onServer(
         Effect.gen(function* () {
@@ -90,7 +90,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           yield* Effect.sync(() => workshop.waiting.size).pipe(waitUntil("the call after it", (size) => size === 1));
           // The journal of the script, and what its calls answered, are still there.
           expect(yield* tablesWith(CLIENT.secret)).toEqual([]);
-          expect(yield* tablesWith("Client secret: ")).toEqual([]);
+          expect(yield* tablesWith("App credential: ")).toEqual([]);
           return started;
         }),
       );
@@ -102,7 +102,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           const text = textOf(items);
           expect(resultOf(items)).toMatchObject({ isError: false });
           expect(text).toContain("The app is kept as “Loft”");
-          expect(text).toContain(`Client secret: ${"*".repeat(CLIENT.secret.length)}`);
+          expect(text).toContain(`App credential: ${"*".repeat(CLIENT.secret.length)}`);
           expect(text).not.toContain(Buffer.from(CLIENT.secret).toString("base64"));
           expect(yield* tablesWith(CLIENT.secret)).toEqual([]);
           const { apps } = yield* (yield* Connections).known;
