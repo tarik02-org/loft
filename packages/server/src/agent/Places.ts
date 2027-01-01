@@ -1,3 +1,4 @@
+import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type { CallId } from "@loft/domain/CallId";
 import type { CopyRule } from "@loft/domain/FileSettings";
 import type { CredentialWay } from "@loft/domain/Machine";
@@ -15,6 +16,8 @@ import type { NewLink } from "../files/Attachments.ts";
 import type { CommandEnd } from "../scripts/commandAnswer.ts";
 
 export interface Command {
+  /** The approved operation a plugin must name again to follow this terminal. */
+  readonly operation?: string;
   readonly command: string;
   readonly cwd?: string | undefined;
   /** As the agent names it. Without it, Bash. */
@@ -37,6 +40,16 @@ export const MAX_COPIED = 1000;
 /** Where a call of an agent works: an environment, or what the project keeps on the server. */
 export interface Place {
   readonly name: string;
+  /** Only attached environments have programs with separate pipes. */
+  readonly programs?: {
+    readonly environment: Environment;
+    readonly wake: Effect.Effect<void, EnvironmentUnavailable, Scope.Scope>;
+    readonly folder: (cwd: string | undefined) => string;
+    readonly prepare: (
+      cwd: string | undefined,
+      changesEnv: boolean,
+    ) => Effect.Effect<ReadonlyArray<string>, Tool.ToolFailure>;
+  };
   /** Whether it is somebody's own computer, or the one that the server runs on: there is far more there than a project. */
   readonly isWholeComputer: boolean;
   /** Fails with the reason where nothing can be done there whatever anybody allows, such as where it is turned off. */

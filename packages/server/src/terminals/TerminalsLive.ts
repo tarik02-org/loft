@@ -36,6 +36,7 @@ const shown = ({
   cwd: _cwd,
   command: _command,
   keptId: _keptId,
+  operation: _operation,
   sealed: _sealed,
   isLog: _isLog,
   shell: _shell,

@@ -6,6 +6,8 @@ import type { ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 
+import type { AccessCall } from "../access/Access.ts";
+import type { Place } from "./Places.ts";
 import { Access } from "../access/Access.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Places } from "./Places.ts";
@@ -60,6 +62,16 @@ const deedsOf = (name: string, given: unknown): ReadonlyArray<Deed> | undefined 
   }
   return undefined;
 };
+
+export const checkDeed = (access: Access["Service"], id: AccessCall, place: Place, deed: Deed) =>
+  access.check(id, {
+    kind: deed.kind,
+    target: place.name,
+    detail: deed.detail,
+    about: deed.about,
+    place: { isWholeComputer: place.isWholeComputer },
+  });
+
 /**
  * What holds each of Loft's own back. `deeds` must say what they do, or are not run: one whose arguments nobody can read
  * would pass unseen. The others ask by themselves, or stay in the thread.
@@ -154,13 +166,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* (threadId: ThreadI
         let isInSandbox = false;
         for (const { deed, place } of placed) {
           at = deed.at === undefined ? place.name : at;
-          const { inSandbox = false } = yield* access.check(id, {
-            kind: deed.kind,
-            target: place.name,
-            detail: deed.detail,
-            about: deed.about,
-            place: { isWholeComputer: place.isWholeComputer },
-          });
+          const { inSandbox = false } = yield* checkDeed(access, id, place, deed);
           isInSandbox ||= inSandbox;
         }
         // Where it named no place, the usual one may be another by the time that somebody has allowed it.

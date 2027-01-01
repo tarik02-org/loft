@@ -12,12 +12,17 @@ import WITH_END_MARK from "./withEndMark.sh" with { type: "text" };
 const markOf = (nonce: string) => `\u001B]loft-end;${nonce};`;
 
 /** Runs the program so that `makeEndFinder` with the same nonce tells its end. For systems with a POSIX shell. */
-export const withEndMark = (nonce: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => [
+export const withEndMark = (
+  nonce: string,
+  argv: ReadonlyArray<string>,
+  reportExecFailure = false,
+): ReadonlyArray<string> => [
   "sh",
   "-c",
   WITH_END_MARK,
   "sh",
   markOf(nonce),
+  reportExecFailure ? "exec" : "exit",
   ...argv,
 ];
 
@@ -31,7 +36,7 @@ export const makeEndFinder = (
   nonce: string,
   on: {
     readonly output: (bytes: Uint8Array, offset: number) => void;
-    readonly end: (exitCode: number) => void;
+    readonly end: (exitCode: number, failedToExec: boolean) => void;
   },
 ) => {
   const mark = new TextEncoder().encode(markOf(nonce));
@@ -62,7 +67,8 @@ export const makeEndFinder = (
     const end = held.indexOf(BEL, mark.length);
     if (end !== -1) {
       isOver = true;
-      on.end(Number(new TextDecoder().decode(held.subarray(mark.length, end))));
+      const status = new TextDecoder().decode(held.subarray(mark.length, end));
+      on.end(Number(status), status.startsWith("+"));
     }
   };
 };
