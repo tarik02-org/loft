@@ -51,6 +51,7 @@
         "effect",
         "@effect/**",
         "@aperture-browser/**",
+        "@distilled.cloud/s3",
         "@earendil-works/**",
         "quickjs-wasi",
         "tsrs",
@@ -67,7 +68,7 @@
       "groupName": "reviewed pins and patches",
       "dependencyDashboardApproval": true,
       "prBodyNotes": [
-        "Check the pins in `pnpm-workspace.yaml`: keep Effect and chat, Pi and QuickJS, Aperture and its server, and Vite Plus and its core compatible. Test desktop packaging and existing databases for Electron and database updates.",
+        "Check the pins in `pnpm-workspace.yaml`: keep Effect and chat, Pi and QuickJS, Aperture and its server, and Vite Plus and its core compatible. Review the S3 release candidate before changing it. Test desktop packaging and existing databases for Electron and database updates.",
         "Reapply or remove the versioned patches for @dnd-kit/core, @earendil-works/pi-env and just-bash. Check `patchedDependencies` and the lockfile."
       ]
     },
