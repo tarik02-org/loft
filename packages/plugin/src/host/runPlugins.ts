@@ -25,7 +25,7 @@ interface Started {
   readonly services: Context.Context<never>;
 }
 
-const detailOf = (cause: Cause.Cause<never>): string => {
+const detailOf = (cause: Cause.Cause<unknown>): string => {
   const error = Cause.squash(cause);
   return ErrorText.of(error);
 };
@@ -34,7 +34,7 @@ const detailOf = (cause: Cause.Cause<never>): string => {
  * Runs plugins in a host, each on its own: one that breaks as it starts takes nothing down but those that need it.
  * All stop with the scope.
  */
-export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends Plugin = Plugin>({
+export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends Plugin = Plugin, PrepareError = never>({
   plugins: atFirst,
   hostOf,
   prepare = () => Effect.void,
@@ -44,8 +44,8 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
   readonly plugins: ReadonlyArray<Half>;
   /** What the host has for a plugin. It is asked anew each time that the plugin starts. */
   readonly hostOf: (plugin: Half) => Context.Context<Host>;
-  /** What has to be there before the layer of a plugin is built. The plugin breaks if this does. */
-  readonly prepare?: (plugin: Half) => Effect.Effect<void, never, Host | Scope.Scope>;
+  /** What has to be there before the layer of a plugin is built. Typed failures propagate; defects mark the plugin broken. */
+  readonly prepare?: (plugin: Half) => Effect.Effect<void, PrepareError, Host | Scope.Scope>;
   /** Looks at what a plugin has added once it has started. It breaks if this does. */
   readonly check?: (plugin: Plugin) => Effect.Effect<void>;
   /** Waits until a plugin that is to stop can. */
@@ -128,6 +128,10 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
     );
     if (Exit.isFailure(exit)) {
       yield* Scope.close(scope, exit);
+      const failure = Cause.findErrorOption(exit.cause);
+      if (Option.isSome(failure)) {
+        return yield* Effect.fail(failure.value);
+      }
       broken.set(id, detailOf(exit.cause));
       yield* Effect.logError("A plugin did not start", { plugin: id }, exit.cause);
       return;
@@ -172,8 +176,7 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
     for (let plugin = next(); plugin !== undefined; plugin = next()) {
       yield* start(plugin);
     }
-    yield* tell;
-  });
+  }).pipe(Effect.ensuring(tell));
 
   /** One change after another. It goes on to its end, also when whoever wanted it is gone. */
   const change = (apply: () => void) =>

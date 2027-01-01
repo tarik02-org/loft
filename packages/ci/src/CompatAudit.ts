@@ -2,6 +2,9 @@ import type { CompatKind } from "@loft/utils/Compat";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import ts from "typescript";
+
+const COMPAT_MODULE = "@loft/utils/Compat";
 
 const VALID_KINDS: ReadonlySet<string> = new Set<CompatKind>(["store", "rpc", "router", "schema", "upgrade"]);
 
@@ -77,377 +80,229 @@ const CompatAuditReportSchema = Schema.Struct({
 
 export const encodeAuditReportJson = Schema.encodeEffect(Schema.fromJsonString(CompatAuditReportSchema, { space: 2 }));
 
-const lineAt = (source: string, index: number): number => source.slice(0, index).split("\n").length;
+const lineOf = (sourceFile: ts.SourceFile, node: ts.Node): number =>
+  sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
 
-/** Advances past whitespace and JS comments starting at `pos`. */
-const skipTrivia = (source: string, start: number): number => {
-  let pos = start;
-  while (pos < source.length) {
-    const ch = source[pos];
-    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
-      pos += 1;
-      continue;
-    }
-    if (ch === "/" && source[pos + 1] === "/") {
-      const end = source.indexOf("\n", pos + 2);
-      pos = end === -1 ? source.length : end + 1;
-      continue;
-    }
-    if (ch === "/" && source[pos + 1] === "*") {
-      const end = source.indexOf("*/", pos + 2);
-      pos = end === -1 ? source.length : end + 2;
-      continue;
-    }
-    break;
+const scriptKindOf = (file: string): ts.ScriptKind => (file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+/** Unwraps parenthesized / `as` / `satisfies` wrappers around a literal expression. */
+const unwrapExpression = (expr: ts.Expression): ts.Expression => {
+  let current = expr;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression;
   }
-  return pos;
+  return current;
 };
 
-/** Reads a JS string literal (`'...'`, `"..."`, or plain `` `...` `` without interpolation). */
-const readStringLiteral = (source: string, start: number): { readonly value: string; readonly end: number } | null => {
-  const quote = source[start];
-  if (quote !== '"' && quote !== "'" && quote !== "`") {
-    return null;
+const staticStringOf = (expr: ts.Expression): string | undefined => {
+  const inner = unwrapExpression(expr);
+  if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) {
+    return inner.text;
   }
-
-  let value = "";
-  let pos = start + 1;
-  while (pos < source.length) {
-    const ch = source[pos];
-    if (ch === "\\") {
-      const next = source[pos + 1];
-      if (next === undefined) {
-        return null;
-      }
-      if (next === "n") {
-        value += "\n";
-      } else if (next === "r") {
-        value += "\r";
-      } else if (next === "t") {
-        value += "\t";
-      } else {
-        value += next;
-      }
-      pos += 2;
-      continue;
-    }
-    if (quote === "`" && ch === "$" && source[pos + 1] === "{") {
-      return null;
-    }
-    if (ch === quote) {
-      return { value, end: pos + 1 };
-    }
-    value += ch;
-    pos += 1;
-  }
-  return null;
+  return undefined;
 };
 
-/** Skips a balanced expression inside an object literal until the next top-level `,` or `}`. */
-const skipValue = (source: string, start: number): number => {
-  let pos = start;
-  let depth = 0;
-  while (pos < source.length) {
-    pos = skipTrivia(source, pos);
-    const ch = source[pos];
-    if (ch === undefined) {
-      return pos;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      const str = readStringLiteral(source, pos);
-      pos = str === null ? pos + 1 : str.end;
-      continue;
-    }
-    if (ch === "{" || ch === "(" || ch === "[") {
-      depth += 1;
-      pos += 1;
-      continue;
-    }
-    if (ch === "}" || ch === ")" || ch === "]") {
-      if (depth === 0) {
-        return pos;
-      }
-      depth -= 1;
-      pos += 1;
-      continue;
-    }
-    if (ch === "," && depth === 0) {
-      return pos;
-    }
-    pos += 1;
+const propertyNameOf = (name: ts.PropertyName): string | undefined => {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
+    return name.text;
   }
-  return pos;
+  return undefined;
 };
 
-/** Parses top-level string-valued properties of an object literal starting at `{`. */
-const readStringProperties = (
-  source: string,
-  openBrace: number,
-): ReadonlyArray<{ readonly key: string; readonly value: string; readonly line: number }> | null => {
-  if (source[openBrace] !== "{") {
-    return null;
-  }
+interface CompatBindings {
+  readonly direct: ReadonlySet<string>;
+  readonly namespaces: ReadonlySet<string>;
+}
 
-  const properties: Array<{ readonly key: string; readonly value: string; readonly line: number }> = [];
-  let pos = openBrace + 1;
+/** Collects local value identifiers bound to `compat` from `@loft/utils/Compat`. */
+const compatBindingsIn = (sourceFile: ts.SourceFile): CompatBindings => {
+  const direct = new Set<string>();
+  const namespaces = new Set<string>();
 
-  while (pos < source.length) {
-    pos = skipTrivia(source, pos);
-    if (source[pos] === "}") {
-      return properties;
-    }
-
-    const keyPos = pos;
-    let key: string | null = null;
-    if (source[pos] === '"' || source[pos] === "'" || source[pos] === "`") {
-      const str = readStringLiteral(source, pos);
-      if (str === null) {
-        return null;
-      }
-      key = str.value;
-      pos = str.end;
-    } else {
-      const match = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/u.exec(source.slice(pos));
-      if (match === null) {
-        return null;
-      }
-      key = match[0];
-      pos += match[0].length;
-    }
-
-    pos = skipTrivia(source, pos);
-    if (source[pos] !== ":") {
-      return null;
-    }
-    pos = skipTrivia(source, pos + 1);
-
-    const str = readStringLiteral(source, pos);
-    if (str !== null) {
-      properties.push({ key, value: str.value, line: lineAt(source, keyPos) });
-      pos = str.end;
-    } else {
-      pos = skipValue(source, pos);
-    }
-
-    pos = skipTrivia(source, pos);
-    if (source[pos] === ",") {
-      pos += 1;
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) {
       continue;
     }
-    if (source[pos] === "}") {
-      return properties;
+    if (stmt.moduleSpecifier.text !== COMPAT_MODULE) {
+      continue;
     }
-    return null;
+
+    const clause = stmt.importClause;
+    if (clause === undefined || clause.isTypeOnly || clause.namedBindings === undefined) {
+      continue;
+    }
+
+    if (ts.isNamespaceImport(clause.namedBindings)) {
+      namespaces.add(clause.namedBindings.name.text);
+      continue;
+    }
+
+    for (const element of clause.namedBindings.elements) {
+      if (element.isTypeOnly) {
+        continue;
+      }
+      const imported = element.propertyName?.text ?? element.name.text;
+      if (imported === "compat") {
+        direct.add(element.name.text);
+      }
+    }
   }
 
-  return null;
+  return { direct, namespaces };
 };
 
-const blankSpan = (text: string): string => text.replaceAll(/[^\n]/g, " ");
-
-/** Strips JS line and block comments while preserving string literals and UTF-16 offsets. */
-const stripComments = (source: string): string => {
-  const parts: Array<string> = [];
-  let keptFrom = 0;
-  let pos = 0;
-
-  while (pos < source.length) {
-    const ch = source[pos];
-    if (ch === "/" && source[pos + 1] === "/") {
-      const end = source.indexOf("\n", pos + 2);
-      const stop = end === -1 ? source.length : end;
-      parts.push(source.slice(keptFrom, pos), " ".repeat(stop - pos));
-      keptFrom = stop;
-      pos = stop;
-      continue;
-    }
-    if (ch === "/" && source[pos + 1] === "*") {
-      const end = source.indexOf("*/", pos + 2);
-      const stop = end === -1 ? source.length : end + 2;
-      parts.push(source.slice(keptFrom, pos), blankSpan(source.slice(pos, stop)));
-      keptFrom = stop;
-      pos = stop;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      const quote = ch;
-      let i = pos + 1;
-      while (i < source.length) {
-        if (source[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (source[i] === quote) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      pos = i;
-      continue;
-    }
-    pos += 1;
+const isCompatCallee = (expr: ts.Expression, bindings: CompatBindings): boolean => {
+  if (ts.isIdentifier(expr)) {
+    return bindings.direct.has(expr.text);
   }
-
-  parts.push(source.slice(keptFrom));
-  return parts.join("");
+  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
+    return bindings.namespaces.has(expr.expression.text) && expr.name.text === "compat";
+  }
+  return false;
 };
 
-/** Finds local identifiers bound to `compat` imported from `@loft/utils/Compat`. */
-const compatCalleesIn = (source: string): ReadonlyArray<string> => {
-  const callees: Array<string> = [];
-  const withoutComments = stripComments(source);
-  const importPattern = /\bimport\s+(?!type\b)([^'"`]+?)\s+from\s+["']@loft\/utils\/Compat["']/g;
-
-  for (const match of withoutComments.matchAll(importPattern)) {
-    const clause = match[1] ?? "";
-    const namespaceMatch = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(clause);
-    if (namespaceMatch?.[1] !== undefined) {
-      callees.push(`${namespaceMatch[1]}.compat`);
-    }
-
-    const namedMatch = /\{([\s\S]*?)\}/.exec(clause);
-    if (namedMatch?.[1] !== undefined) {
-      for (const spec of namedMatch[1].split(",")) {
-        const cleaned = spec.trim();
-        if (cleaned === "" || cleaned.startsWith("type ")) {
-          continue;
-        }
-        const aliasMatch = /^compat(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(cleaned);
-        if (aliasMatch !== null) {
-          callees.push(aliasMatch[1] ?? "compat");
-        }
-      }
-    }
-  }
-
-  return callees;
-};
-
-const escapeRegex = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-
-/** Computes code regions outside comments and string literals while preserving UTF-16 offsets. */
-const codeMask = (source: string): string => {
-  const parts: Array<string> = [];
-  let keptFrom = 0;
-  let pos = 0;
-
-  while (pos < source.length) {
-    const ch = source[pos];
-    if (ch === "/" && source[pos + 1] === "/") {
-      const end = source.indexOf("\n", pos + 2);
-      const stop = end === -1 ? source.length : end;
-      parts.push(source.slice(keptFrom, pos), " ".repeat(stop - pos));
-      keptFrom = stop;
-      pos = stop;
-      continue;
-    }
-    if (ch === "/" && source[pos + 1] === "*") {
-      const end = source.indexOf("*/", pos + 2);
-      const stop = end === -1 ? source.length : end + 2;
-      parts.push(source.slice(keptFrom, pos), blankSpan(source.slice(pos, stop)));
-      keptFrom = stop;
-      pos = stop;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      const quote = ch;
-      let i = pos + 1;
-      while (i < source.length) {
-        if (source[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (source[i] === quote) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      parts.push(source.slice(keptFrom, pos), blankSpan(source.slice(pos, i)));
-      keptFrom = i;
-      pos = i;
-      continue;
-    }
-    pos += 1;
-  }
-
-  parts.push(source.slice(keptFrom));
-  return parts.join("");
-};
-
-/** Extracts all `compat(...)` shim annotations from a source file. */
+/** Extracts all `compat(...)` shim annotations from a TypeScript source file via the TS AST. */
 export const extractCompatEntries = (
   file: string,
   source: string,
 ): { readonly shims: ReadonlyArray<AuditedCompatShim>; readonly warnings: ReadonlyArray<CompatAuditWarning> } => {
-  const callees = compatCalleesIn(source);
-  if (callees.length === 0) {
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
+  const bindings = compatBindingsIn(sourceFile);
+  if (bindings.direct.size === 0 && bindings.namespaces.size === 0) {
     return { shims: [], warnings: [] };
   }
 
-  const masked = codeMask(source);
-  const pattern = new RegExp(`(?<![.\\w$])(?:${callees.map(escapeRegex).join("|")})\\s*\\(`, "g");
   const shims: Array<AuditedCompatShim> = [];
   const warnings: Array<CompatAuditWarning> = [];
 
-  for (const match of masked.matchAll(pattern)) {
-    const start = match.index;
-    const line = lineAt(source, start);
-    const openArg = skipTrivia(source, start + match[0].length);
-    const props = readStringProperties(source, openArg);
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && isCompatCallee(node.expression, bindings)) {
+      const line = lineOf(sourceFile, node);
+      const firstArg = node.arguments[0];
+      const metaExpr = firstArg === undefined ? undefined : unwrapExpression(firstArg);
 
-    if (props === null) {
-      warnings.push({ file, line, message: "Could not statically read compat(...) metadata object literal" });
-      continue;
+      if (metaExpr === undefined || !ts.isObjectLiteralExpression(metaExpr)) {
+        warnings.push({ file, line, message: "Could not statically read compat(...) metadata object literal" });
+      } else {
+        const values = new Map<string, string>();
+        for (const prop of metaExpr.properties) {
+          if (!ts.isPropertyAssignment(prop)) {
+            continue;
+          }
+          const key = propertyNameOf(prop.name);
+          const value = staticStringOf(prop.initializer);
+          if (key !== undefined && value !== undefined) {
+            values.set(key, value);
+          }
+        }
+
+        const since = values.get("since");
+        const kind = values.get("kind");
+        const description = values.get("description");
+        const removeWhen = values.get("removeWhen");
+
+        if (since === undefined || kind === undefined || description === undefined || !VALID_KINDS.has(kind)) {
+          warnings.push({
+            file,
+            line,
+            message: "compat(...) call is missing static literal `since`, `kind`, or `description`",
+          });
+        } else {
+          shims.push({
+            file,
+            line,
+            since,
+            // SAFETY: verified against `VALID_KINDS` directly above.
+            kind: kind as CompatKind,
+            description,
+            ...(removeWhen === undefined ? {} : { removeWhen }),
+          });
+        }
+      }
     }
 
-    const byKey = new Map(props.map(({ key, value }) => [key, value]));
-    const since = byKey.get("since");
-    const kind = byKey.get("kind");
-    const description = byKey.get("description");
-    const removeWhen = byKey.get("removeWhen");
+    ts.forEachChild(node, visit);
+  };
 
-    if (since === undefined || kind === undefined || description === undefined || !VALID_KINDS.has(kind)) {
+  visit(sourceFile);
+  return { shims, warnings };
+};
+
+/** Extracts `UNUSED_SINCE` entries from `packages/server/test/addingMigrations.test.ts` via the TS AST. */
+export const extractUnusedSince = (
+  source: string,
+  file = ADDING_MIGRATIONS_PATH,
+): { readonly entries: ReadonlyArray<AuditedUnusedSince>; readonly warnings: ReadonlyArray<CompatAuditWarning> } => {
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  let declaration: ts.VariableDeclaration | undefined;
+
+  const find = (node: ts.Node) => {
+    if (declaration !== undefined) {
+      return;
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "UNUSED_SINCE") {
+      declaration = node;
+      return;
+    }
+    ts.forEachChild(node, find);
+  };
+
+  find(sourceFile);
+
+  if (declaration === undefined) {
+    return {
+      entries: [],
+      warnings: [{ file, line: 1, message: "Could not find `UNUSED_SINCE` declaration" }],
+    };
+  }
+
+  const init = declaration.initializer === undefined ? undefined : unwrapExpression(declaration.initializer);
+  if (init === undefined || !ts.isObjectLiteralExpression(init)) {
+    return {
+      entries: [],
+      warnings: [
+        {
+          file,
+          line: lineOf(sourceFile, declaration),
+          message: "Could not statically read `UNUSED_SINCE` object literal initializer",
+        },
+      ],
+    };
+  }
+
+  const entries: Array<AuditedUnusedSince> = [];
+  const warnings: Array<CompatAuditWarning> = [];
+
+  for (const prop of init.properties) {
+    if (!ts.isPropertyAssignment(prop)) {
       warnings.push({
         file,
-        line,
-        message: "compat(...) call is missing static literal `since`, `kind`, or `description`",
+        line: lineOf(sourceFile, prop),
+        message: "Non-static entry in `UNUSED_SINCE` could not be audited",
       });
       continue;
     }
 
-    shims.push({
-      file,
-      line,
-      since,
-      // SAFETY: verified against `VALID_KINDS` directly above.
-      kind: kind as CompatKind,
-      description,
-      ...(removeWhen === undefined ? {} : { removeWhen }),
-    });
+    const target = propertyNameOf(prop.name);
+    const since = staticStringOf(prop.initializer);
+    if (target === undefined || since === undefined) {
+      warnings.push({
+        file,
+        line: lineOf(sourceFile, prop),
+        message: "Entry in `UNUSED_SINCE` is not a static string pair",
+      });
+      continue;
+    }
+
+    entries.push({ file, line: lineOf(sourceFile, prop), target, since });
   }
 
-  return { shims, warnings };
-};
-
-/** Extracts `UNUSED_SINCE` entries from `packages/server/test/addingMigrations.test.ts`. */
-export const extractUnusedSince = (
-  source: string,
-  file = ADDING_MIGRATIONS_PATH,
-): ReadonlyArray<AuditedUnusedSince> => {
-  const match = /\bconst\s+UNUSED_SINCE\b[^=]*=\s*\{/.exec(source);
-  if (match === null) {
-    return [];
-  }
-
-  const openBrace = match.index + match[0].length - 1;
-  const props = readStringProperties(source, openBrace);
-  if (props === null) {
-    return [];
-  }
-
-  return props.map(({ key, value, line }) => ({ file, line, target: key, since: value }));
+  return { entries, warnings };
 };
 
 /** Formats the age of a `since` version or ISO date relative to `todayMs`. */
@@ -484,19 +339,19 @@ export const auditCompat = Effect.fn("CompatAudit.auditCompat")(function* (root:
     files,
     (file) =>
       Effect.map(fs.readFileString(`${prefix}${file}`), (source) =>
-        source.includes("@loft/utils/Compat") ? extractCompatEntries(file, source) : { shims: [], warnings: [] },
+        source.includes(COMPAT_MODULE) ? extractCompatEntries(file, source) : { shims: [], warnings: [] },
       ),
     { concurrency: 32 },
   );
 
-  const addingMigrationsText = yield* fs
-    .readFileString(`${prefix}${ADDING_MIGRATIONS_PATH}`)
-    .pipe(Effect.orElseSucceed(() => ""));
+  // Let missing/unreadable file errors propagate instead of silently reporting zero entries.
+  const addingMigrationsText = yield* fs.readFileString(`${prefix}${ADDING_MIGRATIONS_PATH}`);
+  const unused = extractUnusedSince(addingMigrationsText);
 
   return {
     shims: scanned.flatMap(({ shims }) => shims),
-    unusedSince: extractUnusedSince(addingMigrationsText),
-    warnings: scanned.flatMap(({ warnings }) => warnings),
+    unusedSince: unused.entries,
+    warnings: [...scanned.flatMap(({ warnings }) => warnings), ...unused.warnings],
   } satisfies CompatAuditReport;
 });
 

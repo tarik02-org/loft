@@ -1,6 +1,7 @@
 // @module-tag database
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { NotAlone } from "@loft/database/migrating";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { DuplicateUpgrade, listAppliedUpgrades, runUpgrades } from "@loft/database/upgrades";
 import { PluginId } from "@loft/domain/Plugin";
@@ -29,6 +30,9 @@ import { SessionStoreLive } from "../src/history/SessionStoreLive.ts";
 import { NotificationStoreLive } from "../src/notifications/NotificationStoreLive.ts";
 import { erase } from "../src/plugins/erase.ts";
 import { makePluginHost } from "../src/plugins/pluginHost.ts";
+import { makePlugins } from "../src/plugins/PluginsLive.ts";
+import { PluginStoreLive } from "../src/plugins/PluginStoreLive.ts";
+import { AllUpdatesLive } from "../src/updates/AllUpdatesLive.ts";
 import { OPEN_HOOKS } from "../src/site/openRoutes.ts";
 import { TerminalStoreLive } from "../src/terminals/TerminalStoreLive.ts";
 import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
@@ -36,16 +40,21 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
 const PluginHostStores = Layer.mergeAll(
+  AllUpdatesLive,
   FetchHttpClient.layer,
   HappeningStoreLive,
   InstanceNamesLive,
   ItemStoreLive,
   NotificationStoreLive,
+  PluginStoreLive,
   SessionStoreLive,
   TerminalStoreLive,
 );
 
 const PluginHostTest = Layer.provideMerge(PluginHostStores, LoftTest({ plugins: [] }));
+
+const startPlugins = (plugins: ReadonlyArray<ServerPlugin.ServerPlugin>) =>
+  Effect.scoped(makePlugins(plugins, OPEN_HOOKS).pipe(Effect.provide(Layer.fresh(AllUpdatesLive))));
 
 const withUpgradesTable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -262,6 +271,45 @@ it.live("detects other servers accurately with ChangesLive on PostgreSQL", () =>
   ),
 );
 
+it.live("awaits ownListeners before counting pg_stat_activity and never subtracts a fluctuating listener", () =>
+  Effect.gen(function* () {
+    const otherScope = yield* Scope.make();
+    yield* Scope.provide(listenTo(CHANNEL), otherScope);
+
+    // Simulate a listener that is not yet active on the first observation (0 -> 1) or drops mid-check (1 -> 0).
+    let risingCalls = 0;
+    const risingOwn = Effect.sync(() => {
+      risingCalls += 1;
+      return risingCalls === 1 ? 0 : 1;
+    });
+    expect(yield* isAloneBeside(risingOwn)).toBe(false);
+
+    let droppingCalls = 0;
+    const droppingOwn = Effect.sync(() => {
+      droppingCalls += 1;
+      return droppingCalls === 1 ? 1 : 0;
+    });
+    expect(yield* isAloneBeside(droppingOwn)).toBe(false);
+
+    // A listener that only finishes establishing when `own` is awaited must be counted in pg_stat_activity too.
+    const ownScope = yield* Scope.make();
+    const ctx = yield* Effect.context<SqlClient.SqlClient>();
+    let established = false;
+    const establishesOnAwait: Effect.Effect<number> = Effect.gen(function* () {
+      if (!established) {
+        yield* Scope.provide(listenTo(CHANNEL), ownScope).pipe(Effect.provideContext(ctx), Effect.orDie);
+        established = true;
+      }
+      return 1;
+    });
+    expect(yield* isAloneBeside(establishesOnAwait)).toBe(false);
+
+    yield* Scope.close(otherScope, Exit.void);
+    expect(yield* isAloneBeside(establishesOnAwait)).toBe(true);
+    yield* Scope.close(ownScope, Exit.void);
+  }).pipe(Effect.scoped, Effect.provide(MigratedDatabase)),
+);
+
 it.live("blocks plugin takingAway migrations when not alone, runs them when alone, and runs plugin upgrades", () =>
   Effect.gen(function* () {
     const id = PluginId.make("sample-taking");
@@ -339,15 +387,11 @@ it.live("blocks plugin takingAway migrations when not alone, runs them when alon
     const afterV1 = (yield* SubscriptionRef.get(runner.infos)).find((one) => one.id === id);
     expect(afterV1?.state).toEqual({ _tag: "Running" });
 
-    // Upgrade to v2 while another server is active (!isAlone): takingAway migration must fail cleanly.
+    // Upgrade to v2 while another server is active (!isAlone): NotAlone propagates without marking the plugin Broken.
     current = [v2];
-    yield* runner.install(v2);
-
-    const blocked = (yield* SubscriptionRef.get(runner.infos)).find((one) => one.id === id);
-    expect(blocked?.state._tag).toBe("Broken");
-    if (blocked?.state._tag === "Broken") {
-      expect(blocked.state.detail).toContain("Another server works on this database");
-    }
+    const blockedError = yield* Effect.flip(runner.install(v2));
+    expect(blockedError).toBeInstanceOf(NotAlone);
+    expect(blockedError.message).toContain("Another server works on this database");
 
     const sql = yield* SqlClient.SqlClient;
     const colsWhileBlocked = yield* sql<{ column_name: string }>`
@@ -359,9 +403,9 @@ it.live("blocks plugin takingAway migrations when not alone, runs them when alon
     expect(upgradeRuns).toBe(0);
     expect(cleanupRuns).toBe(0);
 
-    // Once alone, retry: takingAway migration, plugin upgrade (with Keychain), and cleanup all succeed.
+    // Once alone, want retries cleanly without needing an explicit "again" reset: migration + upgrades succeed.
     aloneNow = true;
-    yield* runner.want(new Set([id]), id);
+    yield* runner.want(new Set([id]));
 
     const runningV2 = (yield* SubscriptionRef.get(runner.infos)).find((one) => one.id === id);
     expect(runningV2?.state).toEqual({ _tag: "Running" });
@@ -392,6 +436,64 @@ it.live("blocks plugin takingAway migrations when not alone, runs them when alon
     const remaining = (yield* listAppliedUpgrades).map(({ id: rowId }) => rowId);
     expect(remaining).toContain("core:core-keep");
     expect(remaining.some((rowId) => rowId.startsWith(`plugin:${id}:`))).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(PluginHostTest)),
+);
+
+it.live("propagates NotAlone out of makePlugins on initial startup so the launcher retries after handover", () =>
+  Effect.gen(function* () {
+    const id = PluginId.make("sample-rolling");
+    const v1Migrations = {
+      "0001_Init": Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`CREATE TABLE plugin_sample_rolling.rows (id text PRIMARY KEY, obsolete text)`,
+      ),
+    };
+    const v1 = ServerPlugin.make({
+      id,
+      name: "Sample Rolling",
+      description: "Test plugin",
+      tables: { migrations: v1Migrations },
+      layer: Layer.empty,
+    });
+    const v2 = ServerPlugin.make({
+      id,
+      name: "Sample Rolling",
+      description: "Test plugin",
+      tables: {
+        migrations: {
+          ...v1Migrations,
+          "0002_DropObsolete": Effect.flatMap(
+            SqlClient.SqlClient,
+            (sql) => sql`ALTER TABLE plugin_sample_rolling.rows DROP COLUMN obsolete`,
+          ),
+        },
+        takingAway: ["0002_DropObsolete"],
+      },
+      layer: Layer.empty,
+    });
+
+    // Boot v1 first so the plugin schema exists.
+    yield* startPlugins([v1]);
+
+    // Simulate another server listening on the database when the replacement starts with v2.
+    const otherServer = yield* Scope.make();
+    yield* Scope.provide(listenTo(CHANNEL), otherServer);
+
+    const startupError = yield* Effect.flip(startPlugins([v2]));
+    expect(startupError).toBeInstanceOf(NotAlone);
+    expect(startupError.message).toContain("0002_DropObsolete");
+
+    // Once the older server disconnects, starting v2 succeeds cleanly.
+    yield* Scope.close(otherServer, Exit.void);
+    yield* startPlugins([v2]);
+
+    const sql = yield* SqlClient.SqlClient;
+    const cols = yield* sql<{ column_name: string }>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'plugin_sample_rolling' AND table_name = 'rows'
+      ORDER BY column_name
+    `;
+    expect(cols.map(({ column_name }) => column_name)).toEqual(["id"]);
   }).pipe(Effect.scoped, Effect.provide(PluginHostTest)),
 );
 

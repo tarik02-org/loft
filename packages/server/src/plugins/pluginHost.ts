@@ -249,7 +249,13 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
           yield* runMigrations(table, unwatched(schema, tables.migrations), {
             takingAway: tables.takingAway ?? [],
             isAlone: alone,
-          }).pipe(Effect.orDie, Effect.provideService(SqlClient.SqlClient, sql));
+          }).pipe(
+            Effect.catchIf(
+              (error) => error._tag !== "NotAlone",
+              (error) => Effect.die(error),
+            ),
+            Effect.provideService(SqlClient.SqlClient, sql),
+          );
           yield* changes.watch(id, tables.topics ?? {});
         }
         if (upgrades !== undefined && upgrades.length > 0) {

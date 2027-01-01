@@ -113,7 +113,12 @@ const listening = listeningTo(CHANNEL);
 export const isAlone = Effect.map(listening, (count) => count === 0);
 /** Whether no other server works on this database, accounting for listeners this server holds itself. */
 export const isAloneBeside = (own: Effect.Effect<number>) =>
-  Effect.zipWith(listening, own, (count, self) => count <= self);
+  Effect.gen(function* () {
+    const before = yield* own;
+    const count = yield* listening;
+    const after = yield* own;
+    return count <= Math.min(before, after);
+  });
 /** For a server that stops: whether there is another one that does not. */
 export const hasAnother = Effect.gen(function* () {
   // Itself at least, which may not have said so yet.
