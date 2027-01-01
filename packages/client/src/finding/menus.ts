@@ -238,7 +238,7 @@ function useThreadActions<Icon>(
         },
       },
       beside && {
-        label: "Give it its own files…",
+        label: "Make a project",
         icon: icons.newInside,
         onSelect: () => {
           // Known before the dialog opens, so that nothing moves in it.
@@ -247,7 +247,7 @@ function useThreadActions<Icon>(
               Effect.map((preview) => {
                 ask({ kind: "makeProject", thread, preview });
               }),
-              orTell("Couldn't check whether the thread can have its own files"),
+              orTell("Couldn't check whether the thread can become a project"),
             ),
           );
         },

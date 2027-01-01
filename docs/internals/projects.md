@@ -52,7 +52,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 
 ## A thread becomes a project
 
-**Give it its own files** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
+**Make a project** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
 
 | What                                                                                                                | Becomes of it                                            |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -68,7 +68,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 - **Environments** go only to threads of the same project. So before the thread leaves, it gets those that it had from the thread that began it, and those that it began get what they had from it, each as a word of its own.
 - **A sandbox still belongs to the old project**, and goes when that is deleted for good. The dialog says so.
 - **Others who write in the thread** reached all of the old project through it, and reach only the new one from then on. The person reaches as much as before.
-- **It's refused while an agent works**, the thread's own or a subagent's. Sessions have tools that are bound to the project, so they are closed first, also on another server. Calls that go on beside the agent are cut off and taken up again in the new project, the same way as after a restart. Meanwhile, this server holds the threads' leases, so nobody takes them up too early.
+- **Agents at work pause as for a [restart](harnesses.md)**, subagents too. The server holds their leases, closes sessions and benches with tools bound to the old project, then copies the files. New messages wait. Unfinished turns and calls go on in the new project, or in the old one if the change fails. A call that must end here, a thread still at work on another server or a new subagent that wasn't paused prevents the change.
 - **There's no way back**, as two sets of files would have to become one.
 
 `previewMove` has no part in it: nothing that it compares can differ.

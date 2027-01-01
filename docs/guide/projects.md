@@ -17,7 +17,7 @@ Choose **New project** on **Projects**, or **New project in it…** in a project
 
 **To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
 
-**Give it its own files…**, in a thread's menu, takes one of several threads out of the files they share. It's then a row of its own, below the project. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't undo it.
+**Make a project** in a thread's menu turns one of several threads into a project inside the current one. It gets its own row and a copy of the files. You can give it its own instructions, equipment and settings. The thread keeps its history, link and place in a chat. Its subagents, events and automations come along. If the agent or any subagent is working, it pauses after its current step and resumes in the new project. You can't undo this.
 
 ## Settings and instructions
 

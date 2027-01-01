@@ -20,7 +20,7 @@ export class AgentRunner extends Context.Service<
     readonly forget: (ids: ReadonlyArray<Thread.ThreadId>) => Effect.Effect<void>;
     /**
      * Changes what these threads work with while nothing of them is open, here or on another server, so that all of it
-     * goes on by what is so then. Refused where that cannot be. Whether their agents rest is for `change` to see.
+     * goes on by what is so then. Refused where that cannot be. Agents at work pause as for a restart.
      */
     readonly whileClosed: <A, E, R>(
       ids: ReadonlyArray<Thread.ThreadId>,
