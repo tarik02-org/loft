@@ -224,17 +224,20 @@ export const repoTools = Tools.addMade(
             ...Repository,
             address: Schema.NonEmptyString.annotate({ description: "As the text has it" }),
           }),
-          run: Effect.fnUntraced(function* ({ repository, account, address }) {
-            const { name, type, bytes } = yield* using(
-              meant.picture(address, { repository, account }),
-              ({ accountId, repository: found }) =>
-                pictures({ accountId, repository: found, address }, { most: LARGEST_READ }),
-            );
-            const image = { mimeType: type, bytes: yield* Stream.mkUint8Array(bytes) };
-            return isImage(image)
-              ? { text: name, images: [image] }
-              : yield* refused(`${name} is ${type}, which you cannot be shown.`);
-          }, Effect.mapError(Tool.toFailure)),
+          run: Effect.fnUntraced(
+            function* ({ repository, account, address }) {
+              const { name, type, bytes } = yield* using(
+                meant.picture(address, { repository, account }),
+                ({ accountId, repository: found }) =>
+                  pictures({ accountId, repository: found, address }, { most: LARGEST_READ }),
+              );
+              const image = { mimeType: type, bytes: yield* Stream.mkUint8Array(bytes) };
+              return isImage(image)
+                ? { text: name, images: [image] }
+                : yield* refused(`${name} is ${type}, which you cannot be shown.`);
+            },
+            Effect.catchTag("ForgeProblem", Tool.toFailure),
+          ),
         }),
         tool({
           name: "list_releases",

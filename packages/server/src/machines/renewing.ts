@@ -26,7 +26,11 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
   const providerOf = ({ provider }: MachineSpec) =>
-    Effect.mapError(providers.get(provider), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
+    Effect.catchTag(
+      providers.get(provider),
+      "ProviderError",
+      ({ detail }) => new Rejected({ reason: "Unavailable", detail }),
+    );
 
   return Effect.fn("Machines.renewing")(function* (
     record: MachineRecord,

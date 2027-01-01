@@ -97,7 +97,7 @@ export const holdKey = Effect.fn("holdKey")(
         ),
       ),
       Effect.forever,
-      Effect.catch(({ message }) => Deferred.fail(over, broken(message))),
+      Effect.catchTag("SocketError", ({ message }) => Deferred.fail(over, broken(message))),
       Effect.forkScoped,
     );
     const ask = Effect.fnUntraced(function* <A>(read: Reads<A>, method: string, params: Schema.Json) {

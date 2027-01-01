@@ -134,7 +134,11 @@ const aborted = (signal: AbortSignal) =>
 export const toSdk =
   <R>(services: Context.Context<R>) =>
   <A>(effect: Effect.Effect<A, McpError, R>, signal?: AbortSignal | null): Promise<A> => {
-    const carrying = Effect.mapError(effect, (error) => new Carried({ error }));
+    const carrying = Effect.catchTag(
+      effect,
+      ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+      (error) => Effect.fail(new Carried({ error })),
+    );
     return Effect.runPromiseWith(services)(
       signal instanceof AbortSignal ? Effect.raceFirst(carrying, aborted(signal)) : carrying,
     );

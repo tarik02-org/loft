@@ -139,7 +139,9 @@ export const makeTerminalTools = Effect.fn("makeTerminalTools")(function* (threa
       readOnly: true,
       run: Effect.fnUntraced(function* ({ terminal }) {
         const one = yield* meant(terminal);
-        return answerOf(yield* Effect.mapError(see(yield* driven(one)), failureOf));
+        return answerOf(
+          yield* Effect.catchTag(see(yield* driven(one)), ["NotFound", "EnvironmentUnavailable"], failureOf),
+        );
       }),
     }),
     Tool.own({
@@ -167,7 +169,7 @@ export const makeTerminalTools = Effect.fn("makeTerminalTools")(function* (threa
           );
         }
         const one = yield* meant(terminal);
-        const environment = yield* Effect.mapError(catalog.environment(one.environmentId), Tool.toFailure);
+        const environment = yield* Effect.catchTag(catalog.environment(one.environmentId), "NotFound", Tool.toFailure);
         const place = yield* named(threadId, environment.name);
         yield* place.canBeUsed;
         const { inSandbox = false } = yield* access.check(
@@ -196,7 +198,11 @@ export const makeTerminalTools = Effect.fn("makeTerminalTools")(function* (threa
           );
         }
         const within = Duration.seconds(Math.min(LONGEST_WAIT, Math.max(0, wait)));
-        const came = yield* Effect.mapError(type(yield* driven(one), steps, within), failureOf);
+        const came = yield* Effect.catchTag(
+          type(yield* driven(one), steps, within),
+          ["NotFound", "EnvironmentUnavailable"],
+          failureOf,
+        );
         if (came._tag === "Stopped") {
           return yield* Tool.refused(
             `${came.typed.length === 0 ? "Nothing was typed" : `Only this was typed: ${typedWords(came.typed)}. The rest was not`}: the terminal does not show what is typed now, as where a password is asked for. That is for the person alone, who can type it there: tell them what asks for it, and go on once it is done.`,

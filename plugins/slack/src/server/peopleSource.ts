@@ -87,7 +87,7 @@ export const peopleSource = People.addMade(
                 ({ reason }) => reason._tag === "NotFound",
                 () => Effect.undefined,
               ),
-              Effect.mapError(problemOf),
+              Effect.catchTag("ChatError", problemOf),
             )
           : undefined;
       }),

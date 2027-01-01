@@ -199,7 +199,8 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
       return;
     }
     yield* running.readOptions(options).pipe(
-      Effect.mapError(
+      Effect.catchTag(
+        "SchemaError",
         ({ message }) =>
           new Rejected({
             reason: "Invalid",

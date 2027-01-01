@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import { ABOUT, Bucket, S3 } from "../Bucket.ts";
+import { withoutKey } from "./refusal.ts";
 import { signedAs } from "./signedAs.ts";
 import type { Operation } from "./signedAs.ts";
 
@@ -24,16 +25,18 @@ const bucketStore = (
     if (username === null) {
       return yield* unavailable("Its credential isn't a login with an access key ID and a secret access key");
     }
+    const key = { username, token };
     return yield* operation.pipe(
-      signedAs(http, { endpoint, region }, { username, token }),
-      Effect.mapError((error) =>
-        error._tag === "NoSuchKey"
-          ? new BlobProblem({ reason: "Missing", detail: "The file isn't in the bucket" })
-          : unavailable(
-              `The bucket ${bucket} can't be used: ${error.message === "" ? error._tag : error.message}`,
-              error,
-            ),
-      ),
+      signedAs(http, { endpoint, region }, key),
+      // BOUNDARY: Each S3 operation has a different SDK error union; storage distinguishes only missing keys from unavailability.
+      Effect.mapError((error) => {
+        if (error._tag === "NoSuchKey") {
+          return new BlobProblem({ reason: "Missing", detail: "The file isn't in the bucket" });
+        }
+        // The raw response may repeat the access key, even in the cause kept for the log.
+        const cause = { _tag: withoutKey(error._tag, key), message: withoutKey(error.message, key) };
+        return unavailable(`The bucket ${bucket} can't be used: ${cause.message || cause._tag}`, cause);
+      }),
     );
   });
   const object = (name: string) => ({ Bucket: bucket, Key: `${prefix}${name}` });
@@ -45,6 +48,7 @@ const bucketStore = (
       if (Body === undefined) {
         return new Uint8Array();
       }
+      // BOUNDARY: The SDK body stream fails with untagged Error after a successful GET.
       return yield* Effect.mapError(Stream.mkUint8Array(Body), (error) =>
         unavailable(`${bucket} stopped responding`, error),
       );

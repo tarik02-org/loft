@@ -36,7 +36,9 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
     if (credential === null) {
       return yield* unavailable(`${name} has no credential`);
     }
-    const value = yield* Effect.mapError(credentials.read(credential), (error) => unavailable(error.message, error));
+    const value = yield* Effect.catchTag(credentials.read(credential), ["NotFound", "StoreUnavailable"], (error) =>
+      unavailable(error.message, error),
+    );
     if (!isTellable(value)) {
       return yield* unavailable(`${credential} can't be used to sign in`);
     }
@@ -90,7 +92,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
           );
         }
       },
-      Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })),
+      Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: "Unavailable", detail })),
     ),
     areThere: Effect.fnUntraced(function* (ids) {
       const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));

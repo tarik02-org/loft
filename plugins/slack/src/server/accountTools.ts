@@ -98,7 +98,7 @@ const NOT_DIRECT =
 const failing = <A extends Schema.Json, R>(run: Effect.Effect<A, SlackProblem, R>) =>
   run.pipe(
     Effect.map((value) => ({ value, text: wordsOf(value, false) })),
-    Effect.mapError(Tool.toFailure),
+    Effect.catchTag("SlackProblem", Tool.toFailure),
   );
 
 /** One place there, and whose eyes it is seen with. */
@@ -321,7 +321,9 @@ export const accountTools = Layer.unwrap(
                         ...(handle === undefined ? {} : { handle }),
                       })),
                     })),
-                    Effect.catch(({ detail }) => Effect.succeed({ channels, ...more, people: [], problem: detail })),
+                    Effect.catchTag("SlackProblem", ({ detail }) =>
+                      Effect.succeed({ channels, ...more, people: [], problem: detail }),
+                    ),
                   );
                 }),
               ),
@@ -384,7 +386,7 @@ export const accountTools = Layer.unwrap(
                         "Somebody else has a hand in this, and only your person may have something sent as them. Say in your answer what you would send.",
                       ),
                     )
-                  : Effect.map(Effect.mapError(letterOf(input), Tool.toFailure), (letter) => [letter]),
+                  : Effect.map(Effect.catchTag(letterOf(input), "SlackProblem", Tool.toFailure), (letter) => [letter]),
             },
             run: ({ text, ...input }, { letter }) =>
               failing(
@@ -398,7 +400,7 @@ export const accountTools = Layer.unwrap(
                   const id = yield* ask(store.begin({ teamId: there.teamId, channel }));
                   const ts = yield* there.send(channel, thread, said).pipe(
                     Effect.tapError(({ isUncertain }) => (isUncertain ? Effect.void : ask(store.forget(id)))),
-                    Effect.mapError(({ isUncertain, detail }) =>
+                    Effect.catchTag("NotSent", ({ isUncertain, detail }) =>
                       refused(
                         isUncertain
                           ? `Nobody knows whether it was sent: ${detail}. Do not send it again before you have looked there`
@@ -408,6 +410,7 @@ export const accountTools = Layer.unwrap(
                   );
                   // It is there, whatever becomes of this: an agent that heard of a failure would send it again.
                   yield* throughOutages(store.done(id, ts)).pipe(
+                    // BOUNDARY: Slack already sent the message; even a bookkeeping defect must not invite a second send.
                     Effect.catchCause((cause) =>
                       Effect.logWarning("What was sent in Slack was not written down", { error: cause }),
                     ),

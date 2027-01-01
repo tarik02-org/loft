@@ -252,12 +252,15 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     shown.delete(id);
     yield* scope === undefined ? Effect.void : Scope.close(scope, Exit.void);
   });
+
+  const noteLeft = (id: string) => Effect.catchTag(store.left(id), "SqlError", (error) => Effect.logDebug(error));
+
   /** Waits until its row is gone, whichever server was asked for that. */
   const isRemoved = (id: string) =>
-    ask(store.has(id)).pipe(
+    store.has(id).pipe(
       Effect.map((isThere) => !isThere),
       // Without the database nobody knows, and what runs there goes on.
-      Effect.catchCause(() => Effect.succeed(false)),
+      Effect.catchTag("SqlError", () => Effect.succeed(false)),
       Effect.delay(LOOKS),
       Effect.repeat({ until: (isGone) => isGone }),
     );
@@ -336,7 +339,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
               return;
             }
             here.delete(named.id);
-            yield* Effect.ignoreCause(ask(store.left(row.id)), { log: "Debug" });
+            yield* noteLeft(row.id);
             // Its limits may be others by now.
             const now = (yield* known).find(({ id }) => id === row.id) ?? row;
             yield* show(providerAway(namedBy(now), whyAway(now)));
@@ -350,12 +353,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         Effect.forkScoped,
       );
       // A Loft that is killed could not say otherwise since when it is away.
-      yield* ask(store.left(row.id)).pipe(
-        Effect.ignoreCause({ log: "Debug" }),
-        Effect.delay(NOTED),
-        Effect.forever,
-        Effect.forkScoped,
-      );
+      yield* noteLeft(row.id).pipe(Effect.delay(NOTED), Effect.forever, Effect.forkScoped);
       yield* ending.pipe(Effect.andThen(client.another()), Effect.ignore, Effect.forkScoped);
       const sentAway = Effect.gen(function* () {
         yield* Effect.raceFirst(Deferred.await(removed), isRemoved(row.id));
@@ -469,14 +467,16 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       }
       return yield* called.newKey.pipe(
         Effect.timeout(PATIENCE),
-        // One from before there was this does not know what is asked of it.
-        Effect.catchCause(() =>
-          Effect.fail(
-            new Rejected({
-              reason: "Unavailable",
-              detail: "It did not make another key. If its program is an older one, run the command there again",
-            }),
-          ),
+        // BOUNDARY: older RPC peers send a defect for an unknown method. No failed key exchange may expose its payload.
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.fail(
+                new Rejected({
+                  reason: "Unavailable",
+                  detail: "It did not make another key. If its program is an older one, run the command there again",
+                }),
+              ),
         ),
       );
     }),

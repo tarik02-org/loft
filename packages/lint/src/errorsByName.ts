@@ -1,51 +1,205 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
 
+import { reasons } from "./reasons.ts";
 import { fileOf, isForTests } from "./imports.ts";
 
-const MODULES = new Set(["Effect", "Stream"]);
+const BROAD = /^(Effect|Stream)\.(mapError|mapErrorCause|catch|catchCause|ignoreCause)$/;
+const LOSS = /^(Effect|Stream)\.(ignore|option|orDie)$/;
+const key = (node: ESTree.Node): string | undefined =>
+  node.type === "Identifier"
+    ? node.name
+    : node.type === "Literal" && typeof node.value === "string"
+      ? node.value
+      : undefined;
 
-const isMapError = ({ callee }: ESTree.CallExpression): boolean =>
-  callee.type === "MemberExpression" &&
-  callee.object.type === "Identifier" &&
-  MODULES.has(callee.object.name) &&
-  callee.property.type === "Identifier" &&
-  callee.property.name === "mapError";
+const inputOf = (node: ESTree.Node): ESTree.Node | undefined => {
+  const parent = node.parent;
+  if (parent?.type !== "CallExpression") {
+    return undefined;
+  }
+  if (parent.callee === node) {
+    return parent.arguments[0];
+  }
+  const index = parent.arguments.findIndex((argument) => argument === node);
+  if (parent.callee.type === "MemberExpression" && key(parent.callee.property) === "pipe") {
+    return index === 0 ? parent.callee.object : parent.arguments[index - 1];
+  }
+  return key(parent.callee) === "pipe" ? parent.arguments[index - 1] : undefined;
+};
 
-const takesNothing = (node: ESTree.Node | null | undefined): boolean =>
-  (node?.type === "ArrowFunctionExpression" ||
-    node?.type === "FunctionExpression" ||
-    node?.type === "FunctionDeclaration") &&
-  node.params.length === 0;
-
-/**
- * `Effect.mapError(() => new Gone())` says the same of any error, also of one that comes into the channel later and means
- * something else: a server that is away was told as a folder that is not there. `catchTag` names the error that is meant,
- * and lets the others through to where the types ask for them. One that reads the error may still be `mapError`.
- */
 export const errorsByName = defineRule({
   create(context) {
     if (isForTests(fileOf(context))) {
       return {};
     }
-    /** The function that a name of this module stands for. */
-    const meantBy = ({ range: [from] }: ESTree.Node): ESTree.Node | null | undefined => {
-      const defined = context.sourceCode.scopeManager.scopes
-        .flatMap(({ references }) => references)
-        .find(({ identifier }) => identifier.range[0] === from)?.resolved?.defs[0]?.node;
-      return defined?.type === "VariableDeclarator" ? defined.init : defined;
+    const source = context.sourceCode;
+    if (
+      !/\b(mapError|mapErrorCause|catch|catchIf|catchCauseIf|catchCause|ignoreCause|option|ignore|orDie|fail)\b/.test(
+        source.text,
+      )
+    ) {
+      return {};
+    }
+
+    const references = source.scopeManager.scopes.flatMap((scope) => scope.references).filter((ref) => ref.isRead());
+    const bindings = new Map(references.map((ref) => [ref.identifier.range[0], ref.resolved]));
+    const boundaries = reasons(context).boundary;
+
+    /** Follow the actual binding, including destructured operators, not a local with the same spelling. */
+    const origin = (node: ESTree.Node, seen = new Set<ESTree.Node>()): string | undefined => {
+      if (seen.has(node)) {
+        return undefined;
+      }
+      seen.add(node);
+      if (
+        node.type === "TSAsExpression" ||
+        node.type === "TSNonNullExpression" ||
+        node.type === "TSSatisfiesExpression"
+      ) {
+        return origin(node.expression, seen);
+      }
+      if (node.type === "MemberExpression") {
+        const root = origin(node.object, seen);
+        if (root === undefined || (node.computed && node.property.type !== "Literal")) {
+          return undefined;
+        }
+        return root === "effect" ? key(node.property) : `${root}.${key(node.property)}`;
+      }
+      if (node.type !== "Identifier") {
+        return undefined;
+      }
+      const def = bindings.get(node.range[0])?.defs[0];
+      if (!def) {
+        return node.name === "Effect" || node.name === "Stream" ? node.name : undefined;
+      }
+      const value = def.node;
+      if (value.type === "ImportNamespaceSpecifier" || value.type === "ImportSpecifier") {
+        if (value.parent.type !== "ImportDeclaration") {
+          return undefined;
+        }
+        const from = value.parent.source.value;
+        if (typeof from !== "string" || !/^effect(?:\/(Effect|Stream))?$/.test(from)) {
+          return undefined;
+        }
+        const module = from.split("/")[1];
+        if (value.type === "ImportNamespaceSpecifier") {
+          return module ?? "effect";
+        }
+        return module ? `${module}.${key(value.imported)}` : key(value.imported);
+      }
+      if (value.type !== "VariableDeclarator" || !value.init) {
+        return undefined;
+      }
+      const root = origin(value.init, seen);
+      if (!root || value.id.type !== "ObjectPattern") {
+        return root;
+      }
+      for (const prop of value.id.properties) {
+        if (prop.type === "Property" && prop.value.range[0] === def.name.range[0]) {
+          return `${root}.${key(prop.key)}`;
+        }
+      }
+      return undefined;
     };
-    return {
-      CallExpression(node) {
-        const by = node.arguments.at(-1);
-        if (by !== undefined && isMapError(node) && takesNothing(by.type === "Identifier" ? meantBy(by) : by)) {
+
+    const discards = (node: ESTree.Node, seen = new Set<ESTree.Node>()): boolean => {
+      if (seen.has(node)) {
+        return false;
+      }
+      seen.add(node);
+      if (node.type === "Identifier") {
+        const defined = bindings.get(node.range[0])?.defs[0]?.node;
+        const target = defined?.type === "VariableDeclarator" ? defined.init : defined;
+        return !!target && discards(target, seen);
+      }
+      if (
+        node.type !== "ArrowFunctionExpression" &&
+        node.type !== "FunctionExpression" &&
+        node.type !== "FunctionDeclaration"
+      ) {
+        return false;
+      }
+      const first = node.params[0];
+      return (
+        !first ||
+        !references.some((ref) => {
+          const at = ref.resolved?.defs[0]?.name.range[0];
+          return at !== undefined && first.range[0] <= at && at < first.range[1] && ref.isRead();
+        })
+      );
+    };
+
+    const check = (node: ESTree.Node) => {
+      const parent = node.parent;
+      if (parent?.type === "VariableDeclarator" && parent.init === node && parent.id.type === "Identifier") {
+        return;
+      }
+      if (node.type === "Identifier" && !bindings.has(node.range[0])) {
+        return;
+      }
+      const name = origin(node);
+      if (!name) {
+        return;
+      }
+      const call = parent?.type === "CallExpression" && parent.callee === node ? parent : undefined;
+      if (BROAD.test(name)) {
+        const handler = call?.arguments.at(-1);
+        if (name.endsWith(".mapError") && handler && discards(handler)) {
+          context.report({ node, message: "This loses the error. Catch the one you mean with catchTag." });
+        } else if (!boundaries.has(node.loc.start.line)) {
           context.report({
             node,
-            message:
-              "This says the same of every error, also of those that come later. Name the one that is meant, with `catchTag`.",
+            message: `${name} takes every failure, including future ones. Catch by tag, or say why the whole channel is meant with // BOUNDARY: on the line above.`,
           });
         }
-      },
+        return;
+      }
+      if (call && /^(Effect|Stream)\.fail$/.test(name)) {
+        const reason = call.arguments[0];
+        if ((reason?.type === "NewExpression" || reason?.type === "CallExpression") && key(reason.callee) === "Error") {
+          context.report({ node, message: "Give failures a tagged error, not a plain Error." });
+        }
+      }
+      if (call && /^(Effect|Stream)\.catch(Cause)?If$/.test(name)) {
+        const predicate = call.arguments.at(-2);
+        if (
+          predicate?.type === "ArrowFunctionExpression" &&
+          predicate.body.type === "Literal" &&
+          predicate.body.value === true
+        ) {
+          context.report({
+            node,
+            message: "An unconditional predicate catches every failure. Name the ones you mean.",
+          });
+        }
+      }
+      if (!LOSS.test(name)) {
+        return;
+      }
+      const inner = inputOf(node);
+      if (inner?.type !== "CallExpression") {
+        return;
+      }
+      const operation = origin(inner.callee);
+      if (/^(Effect|Stream)\.(fail|failCause)$/.test(operation ?? "")) {
+        context.report({
+          node,
+          message: "Handle this failure instead of immediately dropping it or making it a defect.",
+        });
+      } else if (
+        !boundaries.has(node.loc.start.line) &&
+        (operation === "Effect.tryPromise" ||
+          (inner.callee.type === "MemberExpression" && /^(client|route|rpc)$/.test(key(inner.callee.object) ?? "")))
+      ) {
+        context.report({
+          node,
+          message:
+            "Handle the remote failure, or explain why this call may lose it with // BOUNDARY: on the line above.",
+        });
+      }
     };
+
+    return { MemberExpression: check, Identifier: check };
   },
 });

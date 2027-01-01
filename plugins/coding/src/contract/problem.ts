@@ -106,5 +106,6 @@ export const answered =
   <A, E extends Failed, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, ForgeProblem, R> =>
     effect.pipe(
       Effect.timeout(PATIENCE),
+      // BOUNDARY: Host adapters supply different error tags; normalize every host failure and timeout to the shared forge contract.
       Effect.mapError((error) => (isForgeProblem(error) ? error : problemOf(host, error))),
     );

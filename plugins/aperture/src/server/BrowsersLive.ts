@@ -90,7 +90,7 @@ export const makeBrowsers = Effect.fn("makeBrowsers")(function* () {
             .ask(serverId, () => Sessions.get({ params: { id: sessionId } }))
             .pipe(
               Effect.map((session) => [{ id: browser, state: stateOf(session) }]),
-              Effect.catch((problem) =>
+              Effect.catchTag("ApertureProblem", (problem) =>
                 Effect.succeed(isMissing(problem) ? [{ id: browser, state: "gone" as const }] : []),
               ),
             ),

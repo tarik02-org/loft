@@ -35,8 +35,9 @@ const encode = Schema.encodeEffect(Brought);
 
 type Unwritten = Effect.Error<ReturnType<FileSystem.FileSystem["makeDirectory"]>>;
 export const unwritten = <A, R>(effect: Effect.Effect<A, Unwritten, R>) =>
-  Effect.mapError(
+  Effect.catchTag(
     effect,
+    "PlatformError",
     ({ message }) => new Rejected({ reason: "Unavailable", detail: `Couldn't save the build: ${message}` }),
   );
 

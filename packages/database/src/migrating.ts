@@ -126,6 +126,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* <E>(
     }
     for (const { id, name, key } of lacking) {
       yield* (migrations[key] ?? Effect.void).pipe(
+        // BOUNDARY: Migrations may fail with any E; the runner must identify the failed migration and retain its cause.
         Effect.mapError((cause): Migrator.MigrationError =>
           // One that refuses says why.
           cause instanceof Migrator.MigrationError

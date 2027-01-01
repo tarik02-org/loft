@@ -282,6 +282,7 @@ export const SkillsLive = Layer.effect(
         yield* own.checkDue;
       }
     }).pipe(
+      // BOUNDARY: A failed background check is logged and must not stop later checks for skill updates.
       Effect.catchCause((cause) => Effect.logError("Newer versions of skills were not looked for", cause)),
       Effect.repeat(Schedule.spaced(Duration.hours(1))),
       Effect.forkScoped,

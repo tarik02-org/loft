@@ -66,7 +66,7 @@ export const makeSearch = Effect.gen(function* () {
         "SchemaError",
         () => new Rejected({ reason: "Invalid", detail: "`wanted` is `{ search, account }`, both texts" }),
       );
-      const { id } = yield* Effect.mapError(meant.host("searches", account), toRejected);
+      const { id } = yield* Effect.catchTag(meant.host("searches", account), "ForgeProblem", toRejected);
       return { accountId: id, query: search };
     }),
     describe: Effect.fnUntraced(function* ({ accountId, query }) {
@@ -86,8 +86,9 @@ export const makeSearch = Effect.gen(function* () {
         });
       }
       const forge = (yield* forges.adapters).get(account.kind)?.forge;
-      const found = yield* Effect.mapError(
+      const found = yield* Effect.catchTag(
         accounts.askSearches(accountId, (searches, host) => searches.all(host, query)),
+        "ForgeProblem",
         toRejected,
       );
       return found.map((one) => thingOf(account, forge, one));

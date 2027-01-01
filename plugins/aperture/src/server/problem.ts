@@ -57,5 +57,6 @@ export const answered =
   <A, E extends Failed, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, ApertureProblem, R> =>
     effect.pipe(
       Effect.timeout(patience),
+      // BOUNDARY: Each Aperture endpoint has a different error union; problemOf translates every response and timeout for callers.
       Effect.mapError((error) => problemOf(address, error)),
     );

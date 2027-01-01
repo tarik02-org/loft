@@ -206,7 +206,8 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       }
       yield* sql`DELETE FROM zones WHERE id = ${uuid(id)}`.pipe(
         rejectable,
-        Effect.mapError(
+        Effect.catchTag(
+          "Rejected",
           ({ reason }) =>
             new Rejected({
               reason,
@@ -398,7 +399,8 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       }).pipe(
         sql.withTransaction,
         rejectable,
-        Effect.mapError(
+        Effect.catchTag(
+          "Rejected",
           ({ reason }) =>
             new Rejected({
               reason,

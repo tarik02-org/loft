@@ -29,7 +29,7 @@ const REASONS: Readonly<Record<string, S3Refusal["reason"]>> = {
 };
 
 /** Some services repeat in an error what they were sent, and so who signed it. */
-const withoutKey = (text: string, { username, token }: AccessKey): string =>
+export const withoutKey = (text: string, { username, token }: AccessKey): string =>
   [Redacted.value(token), username].reduce((rest, part) => (part === "" ? rest : rest.replaceAll(part, "•••")), text);
 
 /** What a service said no with, in words. `what` was asked for there. */

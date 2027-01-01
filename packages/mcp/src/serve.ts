@@ -145,7 +145,7 @@ export const makeServing = Effect.fn("makeServing")(function* <Who>(served: McpS
       const authInfo = { token: "", clientId, scopes: [] };
       return sent(yield* Effect.interruptible(Effect.tryPromise(() => handler.fetch(request, { authInfo }))));
     },
-    Effect.catch((error) =>
+    Effect.catchTag(["RequestParseError", "RouteNotFound", "InternalError", "UnknownError"], (error) =>
       Effect.as(
         Effect.logWarning("A request of an MCP client could not be answered", { error }),
         HttpServerResponse.empty({ status: 400 }),

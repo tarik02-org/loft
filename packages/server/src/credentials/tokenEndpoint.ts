@@ -41,8 +41,9 @@ export class ServiceAway extends Schema.TaggedError<ServiceAway>()("ServiceAway"
 
 /** As a service is asked about a sign-in. */
 export const askService = (address: string, request: HttpClientRequest.HttpClientRequest) =>
-  Effect.mapError(
+  Effect.catchTag(
     askOnce(request, PATIENCE),
+    "NotAnswered",
     ({ why }) =>
       new ServiceAway({
         address,

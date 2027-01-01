@@ -14,7 +14,7 @@ export const unavailable = (
   cause?: unknown,
 ): EnvironmentUnavailable => {
   const failure = new EnvironmentUnavailable({ environment: name, reason, detail });
-  return cause === undefined ? failure : Object.assign(failure, { cause });
+  return cause === undefined ? failure : Object.defineProperty(failure, "cause", { value: cause, enumerable: false });
 };
 
 /** For what goes wrong with a sentence of its own, and says all that there is to know. */
@@ -61,14 +61,10 @@ const reasonOf = ({ target }: Pick<Environment, "target">, error: unknown): Reas
 /** What Pi's library says of what was asked over a connection that Loft closed itself, as it puts a sandbox to sleep. */
 const CLOSED = "Connection closed";
 export const wasClosed = (error: EnvironmentUnavailable): boolean =>
-  "cause" in error &&
-  error.cause instanceof RemoteError &&
-  !isConnectionLost(error.cause) &&
-  error.cause.message === CLOSED;
+  error.cause instanceof RemoteError && !isConnectionLost(error.cause) && error.cause.message === CLOSED;
 
 /** Whether the connection went while something was asked over it: nobody knows then whether that was done. */
-export const wasCut = (error: EnvironmentUnavailable): boolean =>
-  wasClosed(error) || ("cause" in error && isConnectionLost(error.cause));
+export const wasCut = (error: EnvironmentUnavailable): boolean => wasClosed(error) || isConnectionLost(error.cause);
 
 /** For what Pi's library fails with. */
 export const unconnected =

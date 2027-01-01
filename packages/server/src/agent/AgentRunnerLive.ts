@@ -149,6 +149,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
       ),
     );
   yield* Effect.flatMap(orders.asked, Effect.forEach(obeyAll, { discard: true })).pipe(
+    // BOUNDARY: One failed poll must not stop the background worker from taking later orders.
     Effect.ignoreCause({ log: "Debug" }),
     Effect.repeat(Schedule.spaced(LOOK_FOR_ORDERS)),
     Effect.forkScoped,

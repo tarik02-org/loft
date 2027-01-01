@@ -90,7 +90,12 @@ export const makePortSockets = Effect.gen(function* () {
       Effect.sync(() => {
         socket.destroy(error);
       });
-    yield* Stream.fromQueue(written).pipe(Stream.run(connection.input), Effect.catch(lose), Effect.forkIn(own));
+    yield* Stream.fromQueue(written).pipe(
+      Stream.run(connection.input),
+      // BOUNDARY: Any write failure of the supplied transport must destroy the Node socket with its original error.
+      Effect.catch(lose),
+      Effect.forkIn(own),
+    );
     yield* connection.output.pipe(
       Stream.runForEach(socket.hand),
       Effect.andThen(
@@ -98,6 +103,7 @@ export const makePortSockets = Effect.gen(function* () {
           socket.push(null);
         }),
       ),
+      // BOUNDARY: Any read failure of the supplied transport must destroy the Node socket with its original error.
       Effect.catch(lose),
       Effect.forkIn(own),
     );

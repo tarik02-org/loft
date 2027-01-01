@@ -36,7 +36,7 @@ const bytesOf = (response: HttpClientResponse.HttpClientResponse, whose: string)
   HttpClientResponse.matchStatus(response, {
     200: ({ stream }) =>
       stream.pipe(
-        Stream.mapError(({ message }) => unavailable(message)),
+        Stream.catchTag("HttpClientError", ({ message }) => Stream.fail(unavailable(message))),
         Stream.limitBytes(LARGEST, () => Stream.fail(unavailable("The file is too large"))),
         Stream.mkUint8Array,
       ),

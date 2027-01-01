@@ -162,7 +162,7 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
   const ask = Effect.fnUntraced(function* (operation: string, request: HttpClientRequest.HttpClientRequest) {
     const response = yield* client
       .execute(request)
-      .pipe(Effect.mapError((cause) => new ApiFailed({ operation, cause })));
+      .pipe(Effect.catchTag("HttpClientError", (cause) => new ApiFailed({ operation, cause })));
     return yield* HttpClientResponse.matchStatus(response, {
       "2xx": (answer) => Effect.succeed(answer),
       "3xx": (answer) => Effect.succeed(answer),
@@ -180,8 +180,9 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
   ): Effect.Effect<S["Type"], ApiFailed, S["DecodingServices"]> =>
     ask(operation, request).pipe(
       Effect.flatMap((response) =>
-        Effect.mapError(
+        Effect.catchTag(
           HttpClientResponse.schemaBodyJson(schema)(response),
+          ["HttpClientError", "SchemaError"],
           (cause) => new ApiFailed({ operation, cause }),
         ),
       ),
@@ -289,7 +290,9 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
         response.stream.pipe(
           Stream.decodeText(),
           Stream.pipeThroughChannel(Sse.decode()),
-          Stream.mapError((cause) => new ApiFailed({ operation: "listen", cause })),
+          Stream.catchTag(["HttpClientError", "Retry", "SseError"], (cause) =>
+            Stream.fail(new ApiFailed({ operation: "listen", cause })),
+          ),
           Stream.flatMap(({ data }) =>
             Option.match(decodeEvent(data), { onNone: () => Stream.empty, onSome: Stream.succeed }),
           ),

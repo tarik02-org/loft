@@ -53,7 +53,9 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
 
   /** Whether this server holds the tunnel of a browser now, and goes on to. */
   const isMine = (id: BrowserId) => ask(store.holdTunnel(id, me, LEASE));
-  const letGo = (id: BrowserId) => ask(store.letTunnelGo(id, me));
+
+  // Even if the lease has to expire by itself, the local waiters must be released.
+  const letGo = (id: BrowserId) => Effect.catchTag(store.letTunnelGo(id, me), "SqlError", () => Effect.void);
 
   /** One that a person attached may have a tunnel of theirs, which ours would end: only once it is to reach something. */
   const hasUse = Effect.fnUntraced(function* ({ id, isMade, projectId }: Browser) {
@@ -115,7 +117,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
         Effect.catchDefect((defect) => Effect.logError("A tunnel to a browser was not held", { browser: id, defect })),
         Effect.ensuring(
           Effect.andThen(
-            letGo(id).pipe(Effect.ignoreCause),
+            letGo(id),
             Effect.sync(() => {
               // Whoever still waits need not: the browser sleeps, or another server has it.
               Deferred.doneUnsafe(held.ready, Effect.void);

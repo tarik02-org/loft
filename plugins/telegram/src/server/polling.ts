@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { PLUGIN } from "../Bot.ts";
 import type { AskTelegram, BotAccount, Telegram } from "./telegram.ts";
-import { webhookOf, whoIsBot } from "./telegram.ts";
+import { unreadable, webhookOf, whoIsBot } from "./telegram.ts";
 import { isConflict, sentElsewhere, troubleOf } from "./trouble.ts";
 import type { Trouble } from "./trouble.ts";
 import { albumsIn, HEARD, Update } from "./updates.ts";
@@ -71,7 +71,7 @@ export const listenByPolling = Effect.fnUntraced(function* <R>({
         { retry: false },
       )
       .pipe(Effect.timeoutOrElse({ duration: SILENT_AFTER, orElse: silent }));
-    return yield* Effect.orDie(decodeUpdates(answer));
+    return yield* Effect.catchTag(decodeUpdates(answer), "SchemaError", () => unreadable("getUpdates"));
   });
 
   const round = Effect.gen(function* () {

@@ -90,9 +90,12 @@ export const makeSshVisits = Effect.fn("makeSshVisits")(function* () {
       yield* environment.target._tag === "Made" && !isAwake ? line.say(`Waking ${environment.name}…`) : Effect.void;
       // It is there once this returns, and from then on by what is said each time.
       yield* Effect.scoped(machines.use(environment));
-      yield* machines
-        .touch(environment)
-        .pipe(Effect.repeat(Schedule.spaced(BEAT)), Effect.ignoreCause({ log: "Debug" }), Effect.forkScoped);
+      yield* (
+        machines
+          .touch(environment)
+          // BOUNDARY: A failed keepalive is logged separately from the result of the SSH session.
+          .pipe(Effect.repeat(Schedule.spaced(BEAT)), Effect.ignoreCause({ log: "Debug" }), Effect.forkScoped)
+      );
       yield* visited({ environmentId: environment.id, access: who.name });
 
       const program = yield* brought.in(environment, line.say(`Bringing ssh to ${environment.name}…`));

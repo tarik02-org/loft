@@ -46,7 +46,7 @@ export const makeTus = Effect.fn("makeTus")(function* () {
     runHere(
       effect.pipe(
         Effect.tapDefect((defect) => Effect.logError("An upload to a host failed", { error: defect })),
-        Effect.mapError((error) => ("status_code" in error ? error : refuse(502, error.message))),
+        Effect.catchTag(["HostProblem", "HostUntrusted"], ({ message }) => Effect.fail(refuse(502, message))),
       ),
     );
   const find = Effect.fnUntraced(function* (id: string) {

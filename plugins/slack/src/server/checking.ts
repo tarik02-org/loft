@@ -58,7 +58,7 @@ const readToken = Effect.fnUntraced(function* (ref: CredentialRef) {
   const { read } = yield* Keychain;
   return yield* read(ref).pipe(
     Effect.map(({ token }) => token),
-    Effect.mapError(({ message }) => problem(message)),
+    Effect.catchTag("CredentialMissing", ({ message }) => problem(message)),
   );
 });
 
@@ -163,7 +163,7 @@ export const checkApp = Effect.fnUntraced(function* (ref: CredentialRef) {
   const http = yield* SlackHttp;
   yield* openSocket(token).pipe(
     Effect.provideService(HttpClient.HttpClient, http),
-    Effect.mapError((error) => {
+    Effect.catchTag("ChatError", (error) => {
       const { detail = "" } = error.reason;
       if (detail === "not_allowed_token_type") {
         return problem("This is no app-level token. It begins with xapp-.");

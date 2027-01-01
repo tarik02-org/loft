@@ -61,8 +61,9 @@ export const makeDirectory = Effect.fnUntraced(function* ({
     const all: Array<Known> = [];
     let cursor = "";
     for (let page = 0; page < PAGES; page += 1) {
-      const answer = yield* Effect.mapError(
+      const answer = yield* Effect.catchTag(
         api.call("users.list", { limit: PAGE, ...(cursor === "" ? {} : { cursor }) }),
+        "ChatError",
         problemOf,
       );
       const { members, response_metadata: more } = yield* Effect.catchTag(

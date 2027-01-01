@@ -8,6 +8,7 @@ import { ItemContent } from "@loft/domain/Thread";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { createContext, useContext, useEffect, useMemo } from "react";
 
@@ -32,7 +33,7 @@ const partQuery = (threadId: Thread.ThreadId, position: number, path: string) =>
     staleTime: ({ state }) => (state.dataUpdatedAt === SEEN ? 0 : Infinity),
     gcTime: Infinity,
     // Until there is a connection again, or its row would stay as it is. What the thread does not show is not there.
-    retry: (_failures, error) => !("_tag" in error && error._tag === "NotFound"),
+    retry: (_failures, error) => !Predicate.isTagged(error, "NotFound"),
     retryDelay: 1000,
   });
 

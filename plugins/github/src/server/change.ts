@@ -38,7 +38,7 @@ const makeSteps = () => {
     isWanted
       ? step.pipe(
           answered("GitHub"),
-          Effect.mapError((problem) =>
+          Effect.catchTag("ForgeProblem", (problem) =>
             done.length === 0
               ? problem
               : new ForgeProblem({

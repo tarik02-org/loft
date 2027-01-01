@@ -29,6 +29,7 @@ export const useThreadRequests = (threadId: Thread.ThreadId): ReadonlyArray<Requ
 
 /** Ends once those of a thread are here as they are now, or cannot be had. */
 export const readRequests = (threadId: Thread.ThreadId): Effect.Effect<void> =>
+  // BOUNDARY: Opening a thread waits for this attempt, not for success. React Query keeps the error.
   Effect.ignore(Effect.tryPromise(() => queryClient.fetchQuery(ofThread(threadId))));
 
 export interface GivenAnswer {

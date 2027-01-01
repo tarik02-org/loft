@@ -354,7 +354,8 @@ export const tools = Tools.addMade(
               { at, path },
               {
                 size: facts.size,
-                read: (offset, length) => Stream.mapError(readFrom(offset, length), Tool.toFailure),
+                read: (offset, length) =>
+                  Stream.catchTag(readFrom(offset, length), "S3Refusal", (error) => Stream.fail(Tool.toFailure(error))),
               },
               callId,
             );

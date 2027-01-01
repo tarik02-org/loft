@@ -54,9 +54,10 @@ export const storageKind = <Settings>({ id, name, settings, open }: StorageKindO
     id,
     open: (said, signIn) =>
       read(said).pipe(
-        Effect.mapError(
-          (cause) =>
+        Effect.catchTag("SchemaError", (cause) =>
+          Effect.fail(
             new BlobProblem({ reason: "Unavailable", detail: `These settings aren't valid for ${name}`, cause }),
+          ),
         ),
         Effect.map((one) => open(one, signIn)),
       ),

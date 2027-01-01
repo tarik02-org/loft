@@ -65,8 +65,8 @@ export const make = Effect.fn("Registry.make")(function* () {
       http.execute,
       Effect.flatMap(readToken),
       Effect.map((body) => body.token),
-      Effect.mapError(
-        (cause) => new RegistryError({ reference: `${host}/${image}`, description: cause.message, cause }),
+      Effect.catchTag(["HttpClientError", "SchemaError"], (cause) =>
+        Effect.fail(new RegistryError({ reference: `${host}/${image}`, description: cause.message, cause })),
       ),
     ),
   );
@@ -79,9 +79,10 @@ export const make = Effect.fn("Registry.make")(function* () {
           HttpClientRequest.accept(manifestTypes),
           http.execute,
           Effect.flatMap(readManifest),
-          Effect.mapError(
-            (cause) =>
+          Effect.catchTag(["HttpClientError", "SchemaError"], (cause) =>
+            Effect.fail(
               new RegistryError({ reference: `${host}/${image}@${digest}`, description: cause.message, cause }),
+            ),
           ),
         ),
       ),

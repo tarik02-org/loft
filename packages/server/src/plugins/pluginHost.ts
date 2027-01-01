@@ -138,7 +138,11 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(ProjectFiles, yield* makePluginFiles()),
     Context.add(Terminals, {
       open: (terminal) =>
-        Effect.mapError(terminals.openOwn(terminal), ({ detail }) => new TerminalNotOpened({ detail })),
+        Effect.catchTag(
+          terminals.openOwn(terminal),
+          "EnvironmentUnavailable",
+          ({ detail }) => new TerminalNotOpened({ detail }),
+        ),
       get: terminals.own,
       close: terminals.closeOwn,
     }),

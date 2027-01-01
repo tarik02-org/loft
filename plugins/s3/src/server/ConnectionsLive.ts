@@ -76,6 +76,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
       const key = { username, token };
       return yield* operation.pipe(
         signedAs(http, service, key),
+        // BOUNDARY: All SDK operations must redact the signing credentials before exposing any of their distinct errors.
         Effect.mapError((error) => refusalOf(error, { name, what, key })),
       );
     });

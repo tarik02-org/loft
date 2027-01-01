@@ -99,6 +99,7 @@ export const makeRunController = Effect.fnUntraced(function* ({
       state.isOutdated = false;
       const fiber = yield* start(state.settings, state.turn === "goesOn").pipe(
         Effect.tapCause((cause) => breakWith(new EngineFailed({ operation: "start", cause }))),
+        // BOUNDARY: breakWith reports the entire startup fiber failure to the session before this fork ends.
         Effect.ignoreCause,
         Effect.forkIn(scope),
       );

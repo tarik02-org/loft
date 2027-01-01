@@ -31,12 +31,13 @@ import { Projects } from "../projects/Projects.ts";
 
 const unreadable = ({ message }: { readonly message: string }) => new FileUnreadable({ detail: message });
 
-const failing = <E extends { readonly message: string }>({
+const failing = ({
   size,
   read,
-}: ByteSource.ByteSource<E>): ByteSource.ByteSource<Tool.ToolFailure> => ({
+}: ByteSource.ByteSource<FileProblem | FileFailed>): ByteSource.ByteSource<Tool.ToolFailure> => ({
   size,
-  read: (offset, length) => Stream.mapError(read(offset, length), Tool.toFailure),
+  read: (offset, length) =>
+    Stream.catchTag(read(offset, length), ["FileProblem", "FileFailed"], (error) => Stream.fail(Tool.toFailure(error))),
 });
 
 /** What plugins do with the files of a project. */
@@ -82,7 +83,7 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
       );
     }
     if (environment !== undefined) {
-      yield* Effect.mapError(mayBeUsed(environment), Tool.toFailure);
+      yield* Effect.catchTag(mayBeUsed(environment), "EnvironmentUnavailable", Tool.toFailure);
     }
     yield* access.check(
       { threadId, callId },
@@ -102,7 +103,7 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
     path: string,
   ) {
     const waits = yield* Tool.CallWaits;
-    yield* Effect.mapError(waits(machines.use(environment)), Tool.toFailure);
+    yield* Effect.catchTag(waits(machines.use(environment)), "EnvironmentUnavailable", Tool.toFailure);
     const from = yield* folders.beginOf({ id: threadId, projectId }, environment);
     return from === undefined ? path : meantFrom(from.path, path);
   });
@@ -113,11 +114,12 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
       const { projectId } = caller;
       if (environment === undefined) {
         const kept = workspacePath(path);
-        yield* Effect.mapError(files.stat(projectId, kept), Tool.toFailure);
+        yield* Effect.catchTag(files.stat(projectId, kept), "FileProblem", Tool.toFailure);
         return { place: null, path: kept };
       }
-      const found = yield* Effect.mapError(
+      const found = yield* Effect.catchTag(
         places.addressOf(projectId, environment, yield* meantIn(caller, environment, path)),
+        "EnvironmentUnavailable",
         Tool.toFailure,
       );
       return found ?? (yield* Tool.failed(`${path} is in no folder of this project, and not in the home folder there`));
@@ -138,7 +140,11 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
       const { environment, ...caller } = yield* placeFor("file.write", file, callId);
       if (environment !== undefined) {
         const path = yield* meantIn(caller, environment, file.path);
-        return yield* Effect.mapError(there.writeFile(environment, path, content), Tool.toFailure);
+        return yield* Effect.catchTag(
+          there.writeFile(environment, path, content),
+          ["ToolFailure", "EnvironmentUnavailable", "FileFailed"],
+          Tool.toFailure,
+        );
       }
       if (content.size > MAX_FILE_SIZE) {
         return yield* Tool.failed(`\`${WORKSPACE}\` takes files of up to ${FileSize.say(MAX_FILE_SIZE)}`);
@@ -150,7 +156,7 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
         .pipe(
           Effect.andThen(files.write(caller.projectId, path, bytes)),
           Effect.asVoid,
-          Effect.mapError(Tool.toFailure),
+          Effect.catchTag("FileProblem", Tool.toFailure),
         );
     }, Effect.scoped),
     stat: (id, file) =>

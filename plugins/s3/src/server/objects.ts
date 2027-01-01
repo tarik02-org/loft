@@ -53,6 +53,7 @@ export const sourceOf = (
               key,
             ),
             ({ Body = Stream.empty }) =>
+              // BOUNDARY: The SDK body stream reports interrupted reads as untagged Error.
               Stream.mapError(
                 Body,
                 (cause) =>

@@ -99,7 +99,11 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
       return yield* new Rejected({ reason: "Invalid", detail: `The header ${unknown.name} needs a value` });
     }
     const unavailable = ({ detail }: ProviderProblem) => new Provider.ProviderUnavailable({ provider: name, detail });
-    const key = yield* Effect.mapError(keys.choose(input.key, before?.credential ?? null), unavailable);
+    const key = yield* Effect.catchTag(
+      keys.choose(input.key, before?.credential ?? null),
+      "ProviderProblem",
+      unavailable,
+    );
     const baseUrl = input.baseUrl.replace(/\/+$/, "");
     if (!URL.canParse(baseUrl)) {
       return yield* new Rejected({ reason: "Invalid", detail: `${baseUrl} isn't an address` });

@@ -114,14 +114,14 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
       keep: Effect.fn("Work.keep")(function* ({ bytes, ...file }) {
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, null)
-          .pipe(Effect.mapError(notStored(file.name)));
+          .pipe(Effect.catchTag(["FileTooLarge", "BlobProblem"], notStored(file.name)));
         return id;
       }),
       put: Effect.fn("Work.put")(function* (call, { bytes, ...file }) {
         const { projectId } = yield* threads.meta(call.threadId);
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, projectId, call)
-          .pipe(Effect.mapError(notStored(file.name)));
+          .pipe(Effect.catchTag(["FileTooLarge", "BlobProblem"], notStored(file.name)));
         return pathsOf(yield* attachments.list(projectId)).get(id) ?? file.name;
       }),
       environmentsFor: Effect.fn("Work.environmentsFor")(function* (id) {

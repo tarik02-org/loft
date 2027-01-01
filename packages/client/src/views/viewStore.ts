@@ -106,7 +106,7 @@ export function makeViewStore<Owner>(owner: Owner, server: ViewServer<Owner>, on
         }
         return false;
       }),
-      // A project that is gone keeps nothing.
+      // BOUNDARY: The owner supplies an open set of save errors; only a missing project makes retry pointless.
       Effect.catch((error) => Effect.succeed(error._tag !== "NotFound")),
     );
   };

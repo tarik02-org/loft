@@ -94,7 +94,7 @@ export const makePeopleSource = Effect.fn("makePeopleSource")(function* (forge: 
       ? yield* new PeopleProblem({ detail: "The account was removed" })
       : yield* placeOf(people, account).pipe(
           Effect.flatMap((place) => use(place, account)),
-          Effect.mapError(({ detail }) => new PeopleProblem({ detail })),
+          Effect.catchTag("ForgeProblem", ({ detail }) => new PeopleProblem({ detail })),
         );
   });
 

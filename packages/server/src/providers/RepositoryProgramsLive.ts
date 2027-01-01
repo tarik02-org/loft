@@ -94,7 +94,7 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
     const hash = sha256.create();
     yield* Stream.runForEach(fs.stream(program), (some) => Effect.sync(() => hash.update(some)));
     return {
-      bytes: Stream.mapError(fs.stream(program), (error) => failed(ErrorText.of(error))),
+      bytes: Stream.catchTag(fs.stream(program), "PlatformError", (error) => Stream.fail(failed(ErrorText.of(error)))),
       size: Number((yield* fs.stat(program)).size),
       sha256: Hex.encode(hash.digest()),
     };

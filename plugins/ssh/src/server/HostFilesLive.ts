@@ -3,6 +3,7 @@ import type { Folder } from "@loft/domain/FilePlace";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import type { Stats } from "ssh2";
 
@@ -50,6 +51,16 @@ const readText = (bytes: Uint8Array): string | undefined => {
   }
 };
 
+export const replaceExisting = Effect.fnUntraced(function* (
+  sftp: Pick<Sftp, "setMode" | "renameOver">,
+  from: string,
+  to: string,
+  mode: number,
+) {
+  yield* sftp.setMode(from, mode & 0o7777);
+  return yield* sftp.renameOver(from, to);
+});
+
 export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
   const connections = yield* Connections;
 
@@ -70,8 +81,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
     Effect.flatMap(sftpTo(id), ({ sftp, user }) =>
       Effect.catchIf(
         ask(sftp),
-        (error): error is SftpRefusal =>
-          typeof error === "object" && error !== null && "_tag" in error && error._tag === "SftpRefusal",
+        (error): error is SftpRefusal => Predicate.isTagged(error, "SftpRefusal"),
         (refusal) => Effect.fail(refused(user, path)(refusal)),
       ),
     ).pipe(Effect.scoped);
@@ -140,12 +150,16 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
     open: Effect.fn("HostFiles.open")(function* (id, path) {
       const { sftp, user } = yield* sftpTo(id);
       const say = refused(user, path);
-      const stats = yield* Effect.mapError(sftp.stat(path), say);
+      const stats = yield* Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) => Effect.fail(say(error)));
       if (stats.isDirectory()) {
         return yield* new HostProblem({ detail: `${path} is a folder` });
       }
       return {
-        source: { size: stats.size, read: (from, length) => Stream.mapError(sftp.read(path, from, length), say) },
+        source: {
+          size: stats.size,
+          read: (from, length) =>
+            Stream.catchTag(sftp.read(path, from, length), "SftpRefusal", (error) => Stream.fail(say(error))),
+        },
         modifiedAt: stats.mtime * 1000,
       };
     }),
@@ -200,10 +214,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
           if (before === undefined) {
             return yield* sftp.rename(from, to);
           }
-          yield* Effect.ignore(sftp.setMode(from, before.mode & 0o7777));
-          return yield* Effect.catch(sftp.renameOver(from, to), () =>
-            Effect.andThen(sftp.removeFile(to), sftp.rename(from, to)),
-          );
+          return yield* replaceExisting(sftp, from, to, before.mode);
         }),
       ),
     ),

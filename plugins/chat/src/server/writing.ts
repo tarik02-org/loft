@@ -73,7 +73,9 @@ const fromSource = <A, E, R>(read: Effect.Effect<A, E | Unread, R>) =>
   Effect.retry(read, { while: (error) => isUnread(error) && error.mayCome, schedule: PATIENCE });
 /** Within one connection, the place that it goes to is away with it, and so that is what is waited for. */
 const readFrom = <A, R>(source: ChatConnection, to: ChatConnection, read: Effect.Effect<A, ChatError, R>) =>
-  source.id === to.id ? read : Effect.mapError(read, ({ retry }) => new Unread({ mayCome: retry !== "denied" }));
+  source.id === to.id
+    ? read
+    : Effect.catchTag(read, "ChatError", ({ retry }) => new Unread({ mayCome: retry !== "denied" }));
 
 /** Whether the service may take it later. */
 const isForLater = (error: ChatError | ChatMarkdown.ChatMarkdownError): boolean => {
@@ -94,7 +96,7 @@ const react = ({ id, place }: Reply, { connection }: Line, mark: Mark, reaction:
     Effect.tapError((error) =>
       Effect.logWarning("A reaction did not get to its chat", { table: "replies", row: id, error }),
     ),
-    Effect.catch((error) => Effect.succeed<Outcome>(isForLater(error) ? "waiting" : "failed")),
+    Effect.catchTag("ChatError", (error) => Effect.succeed<Outcome>(isForLater(error) ? "waiting" : "failed")),
   );
 
 /** Writes replies to places, and remembers of each place whether it has refused one. */
@@ -271,7 +273,7 @@ export const makeWriting = Effect.fn("makeWriting")(function* (
         Effect.tapError((error) =>
           Effect.logWarning("A message was not forwarded", { table: "replies", row: id, error }),
         ),
-        Effect.catch((error) =>
+        Effect.catchTag(["ChatError", "ChatMarkdownError", "Unread"], (error) =>
           error._tag === "Unread" ? Effect.succeed<Outcome>("unread") : isNotTaken(tie, isForLater(error)),
         ),
       );

@@ -100,8 +100,9 @@ export const makeCredentialTool = Effect.fnUntraced(function* ({
       const ref = whose === "project" ? refInProject(name, project.id) : CredentialRef.make(`${store}/${name}`);
       const newId = yield* Effect.provideService(newIdFor(threadId, callId), Digest.Digest, digest);
       if ((yield* credentials.madeAs(newId)) === ref) {
-        return yield* Effect.flatMap(Effect.mapError(credentials.current(ref), Tool.toFailure), (value) =>
-          answerFor(ref, value),
+        return yield* Effect.flatMap(
+          Effect.catchTag(credentials.current(ref), ["NotFound", "StoreUnavailable", "NoToken"], Tool.toFailure),
+          (value) => answerFor(ref, value),
         );
       }
       if ((yield* places.all).some((one) => one.ref === ref)) {
@@ -125,10 +126,10 @@ export const makeCredentialTool = Effect.fnUntraced(function* ({
       );
       const input: NewValue =
         username !== undefined ? { _tag: "NewLogin", username } : { _tag: kind === "ssh_key" ? "NewSsh" : "NewSecret" };
-      const value = yield* Effect.mapError(valueOf(ref, input), Tool.toFailure);
+      const value = yield* Effect.catchTag(valueOf(ref, input), "Rejected", Tool.toFailure);
       const kept = place === undefined ? undefined : yield* toKeep({ ref, title: description || name }, value);
       yield* place === undefined || kept === undefined
-        ? Effect.mapError(
+        ? Effect.catchTag(
             credentials.create(
               {
                 ref,
@@ -145,6 +146,7 @@ export const makeCredentialTool = Effect.fnUntraced(function* ({
               },
               value,
             ),
+            ["NotFound", "Rejected"],
             Tool.toFailure,
           )
         : whenOpen(

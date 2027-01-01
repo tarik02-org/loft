@@ -232,7 +232,7 @@ export const webRoutes = Layer.unwrap(
         vary: isByAccept ? "Accept, Accept-Encoding" : "Accept-Encoding",
         "content-security-policy": DOCS_POLICY,
       });
-    }).pipe(Effect.catch(HttpServerRespondable.toResponse));
+    }).pipe(Effect.catchTag("HttpServerError", HttpServerRespondable.toResponse));
     const docsRoutes = HttpRouter.addAll([
       HttpRouter.route("GET", "/docs", docs),
       HttpRouter.route("GET", "/docs/*", docs),
@@ -255,7 +255,7 @@ export const webRoutes = Layer.unwrap(
         const { own, kept, page: html, encodedPages, policy } = yield* shown;
         const from = (files: typeof own) => smallest(files, url, headers["accept-encoding"]);
         // Where the kept ones cannot be read, there are none.
-        const ofOthers = Effect.catch(from(kept), () => partOfPlugins(url));
+        const ofOthers = Effect.catchTag(from(kept), "HttpServerError", () => partOfPlugins(url));
         const asksForPage = headers["accept"]?.includes("text/html") === true;
         // Whether a browser has the page is not for its file to say.
         const whole = Effect.provideService(
@@ -288,7 +288,7 @@ export const webRoutes = Layer.unwrap(
           ...GUARDED,
           ...(isPage && apps.name() !== undefined ? { [APP_BUILD]: "agent" } : {}),
         });
-      }).pipe(Effect.catch(HttpServerRespondable.toResponse)),
+      }).pipe(Effect.catchTag("HttpServerError", HttpServerRespondable.toResponse)),
     );
     return Layer.merge(docsRoutes, appRoute);
   }),

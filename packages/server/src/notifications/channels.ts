@@ -163,8 +163,9 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
       if (channel === undefined) {
         return yield* new NotFound({ entity: "Plugin", id });
       }
-      yield* Effect.mapError(
+      yield* Effect.catchTag(
         tellApart(id, channel, { title: "Loft", body: "Notifications work here", url: home }),
+        "NotTold",
         ({ detail }) => new Rejected({ reason: "Unavailable", detail }),
       );
     }),

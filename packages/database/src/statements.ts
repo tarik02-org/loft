@@ -131,30 +131,30 @@ export const passingOver =
 export const rejectable = <A, E, R>(
   effect: Effect.Effect<A, E | SqlError.SqlError, R>,
 ): Effect.Effect<A, Exclude<E, SqlError.SqlError> | Rejected, R> =>
-  Effect.catch(effect, (error): Effect.Effect<never, Exclude<E, SqlError.SqlError> | Rejected> => {
-    if (!SqlError.isSqlError(error)) {
-      // SAFETY: what is not a `SqlError` is one of the others.
-      return Effect.fail(error as Exclude<E, SqlError.SqlError>);
-    }
-    switch (error.reason._tag) {
-      case "UniqueViolation":
-        return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
-      case "ConstraintError":
-        return Effect.fail(
-          new Rejected({ reason: "InUse", detail: "Something still uses this, or it uses something that is gone" }),
-        );
-      case "ConnectionError":
-      case "AuthenticationError":
-      case "AuthorizationError":
-      case "SqlSyntaxError":
-      case "DeadlockError":
-      case "SerializationError":
-      case "LockTimeoutError":
-      case "StatementTimeoutError":
-      case "UnknownError":
-        return Effect.die(error);
-    }
-  });
+  Effect.catchIf<A, E | SqlError.SqlError, R, SqlError.SqlError, never, Rejected, never>(
+    effect,
+    SqlError.isSqlError,
+    (error) => {
+      switch (error.reason._tag) {
+        case "UniqueViolation":
+          return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
+        case "ConstraintError":
+          return Effect.fail(
+            new Rejected({ reason: "InUse", detail: "Something still uses this, or it uses something that is gone" }),
+          );
+        case "ConnectionError":
+        case "AuthenticationError":
+        case "AuthorizationError":
+        case "SqlSyntaxError":
+        case "DeadlockError":
+        case "SerializationError":
+        case "LockTimeoutError":
+        case "StatementTimeoutError":
+        case "UnknownError":
+          return Effect.die(error);
+      }
+    },
+  );
 
 /**
  * Takes the values out of what the database says as it fails, such as the row that broke a rule or the parameters of

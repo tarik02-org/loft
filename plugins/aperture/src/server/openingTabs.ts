@@ -30,7 +30,10 @@ export const makeOpeningTabs = Effect.fn("makeOpeningTabs")(function* ({ look, c
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
 
   const openIn = (routes: SessionRoutes, url: string, phone = false) =>
-    openTab(routes, url, { keepOpen: true, ...(phone ? { phone } : {}) }).pipe(withHttp, Effect.mapError(refused));
+    openTab(routes, url, { keepOpen: true, ...(phone ? { phone } : {}) }).pipe(
+      withHttp,
+      Effect.catchTag("ToolFailure", refused),
+    );
 
   /** A person who goes to a port of an environment opens it by that. Its page says itself what is in the way. */
   const ready = Effect.fnUntraced(

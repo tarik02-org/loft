@@ -52,7 +52,7 @@ export const makeResizing = Effect.fn("makeResizing")(function* ({ alone, stir }
     if (size.diskGb < before.diskGb) {
       return yield* invalid(`A disk can't be made smaller, and this one has ${before.diskGb} GB`);
     }
-    const cost = yield* Effect.mapError(resize(ref, change, "ask"), refused);
+    const cost = yield* Effect.catchTag(resize(ref, change, "ask"), "ProviderError", refused);
     if (may === "ask" || (cost === "restart" && may === "live")) {
       return cost;
     }
@@ -65,7 +65,7 @@ export const makeResizing = Effect.fn("makeResizing")(function* ({ alone, stir }
           yield* records.change(id, () => ({ leaving: "stopping" }));
           yield* connections.forget(id);
         }
-        const paid = yield* Effect.mapError(resize(ref, change, may), refused);
+        const paid = yield* Effect.catchTag(resize(ref, change, may), "ProviderError", refused);
         yield* records.change(id, (now) => ({
           ...sized(now, change),
           ...(isEnding ? { leaving: null, lastActiveAt: "now" as const } : {}),

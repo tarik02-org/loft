@@ -93,7 +93,10 @@ export const makeService = <StartError, StartNeeds>(
               unpack: (to) =>
                 unpackBundle(Stream.succeed(NodeBinary.bytesOf("bundle.zip")), to).pipe(
                   Effect.provideContext(files),
-                  Effect.mapError(({ message }) => new ServiceProblem({ words: `Couldn't unpack Loft: ${message}` })),
+                  Effect.catchTag(
+                    ["ZipError", "PlatformError"],
+                    ({ message }) => new ServiceProblem({ words: `Couldn't unpack Loft: ${message}` }),
+                  ),
                 ),
             }),
           ),
@@ -109,6 +112,7 @@ export const makeService = <StartError, StartNeeds>(
   ) =>
     doing.pipe(
       Effect.provide(layer),
+      // BOUNDARY: Every CLI failure must be printed in the requested format before exiting with status 1.
       Effect.catch((error: { readonly message: string; readonly command?: string }) =>
         Effect.andThen(
           say(

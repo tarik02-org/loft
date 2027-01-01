@@ -32,26 +32,29 @@ export const folderStore = (fs: FileSystem.FileSystem, root: string): BlobStore 
         yield* fs.writeFile(file, bytes, { mode: 0o600 });
         yield* fs.rename(file, at(name));
       },
-      Effect.mapError(problem),
+      Effect.catchTag("PlatformError", problem),
       // The system goes on with a write that nobody waits for any more, and whoever gave it up and removed it would find
       // it there again.
       Effect.uninterruptible,
     ),
-    get: (name) => Effect.mapError(fs.readFile(at(name)), problem),
-    list: Effect.fn("folderStore.list")(function* (folder) {
-      if (!(yield* fs.exists(at(folder)))) {
-        return [];
-      }
-      const entries = yield* fs.readDirectory(at(folder), { recursive: true });
-      const files = yield* Effect.filter(entries, (entry) =>
-        Effect.map(fs.stat(at(`${folder}${entry}`)), ({ type }) => type === "File"),
-      );
-      // Windows has its own sign between folders, and names have ours.
-      return files.map((entry) => `${folder}${entry.replaceAll("\\", "/")}`);
-    }, Effect.mapError(problem)),
+    get: (name) => Effect.catchTag(fs.readFile(at(name)), "PlatformError", problem),
+    list: Effect.fn("folderStore.list")(
+      function* (folder) {
+        if (!(yield* fs.exists(at(folder)))) {
+          return [];
+        }
+        const entries = yield* fs.readDirectory(at(folder), { recursive: true });
+        const files = yield* Effect.filter(entries, (entry) =>
+          Effect.map(fs.stat(at(`${folder}${entry}`)), ({ type }) => type === "File"),
+        );
+        // Windows has its own sign between folders, and names have ours.
+        return files.map((entry) => `${folder}${entry.replaceAll("\\", "/")}`);
+      },
+      Effect.catchTag("PlatformError", problem),
+    ),
     remove: (name) =>
       Effect.flatMap(unfinished(name), (files) =>
         Effect.forEach([at(name), ...files], (file) => fs.remove(file, { force: true }), { discard: true }),
-      ).pipe(Effect.mapError(problem)),
+      ).pipe(Effect.catchTag("PlatformError", problem)),
   };
 };

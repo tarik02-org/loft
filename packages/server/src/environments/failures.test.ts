@@ -74,6 +74,7 @@ const encodeUnavailable = Schema.encodeSync(EnvironmentUnavailable);
 it("has what it came of for the log, and not for the app", () => {
   const failure = unconnected(far)(notStarted("ssh is not there"));
   expect(ErrorText.causesOf(failure).map(({ name }) => name)).toEqual(["EnvironmentUnavailable", "RemoteError"]);
+  expect(JSON.stringify(failure)).not.toContain('"cause"');
   expect(encodeUnavailable(failure)).toEqual({
     _tag: "EnvironmentUnavailable",
     environment: "box",

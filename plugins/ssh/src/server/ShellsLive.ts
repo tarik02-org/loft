@@ -35,8 +35,13 @@ export const makeShells = Effect.fn("makeShells")(function* () {
     const way = yield* hosts.wayTo(id);
     const unknown = way.findIndex(({ key }) => key === null);
     // Nobody has to sign in anywhere to see that of the first one.
-    if (unknown > 0 && (yield* Effect.exit(hosts.untrusted(id, false)))._tag === "Failure") {
-      return way;
+    if (unknown > 0) {
+      const needsTerminal = yield* Effect.catchTag(Effect.as(hosts.untrusted(id, false), false), "HostProblem", () =>
+        Effect.succeed(true),
+      );
+      if (needsTerminal) {
+        return way;
+      }
     }
     return yield* hosts.mustBeTrusted(id);
   });

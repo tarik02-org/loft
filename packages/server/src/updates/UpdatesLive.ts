@@ -111,7 +111,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     problem = null;
     yield* start(found.version);
   }).pipe(
-    Effect.mapError(
+    Effect.catchTag(
+      ["PlatformError", "SetupFailed"],
       ({ message }) =>
         new Rejected({
           reason: "Unavailable",
@@ -160,7 +161,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       }
       logged = null;
     },
-    Effect.catch(({ message }) =>
+    Effect.catchTag("Rejected", ({ message }) =>
       Effect.suspend(() => {
         const isNew = message !== logged;
         problem = message;
@@ -209,7 +210,9 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         }
         yield* fs
           .makeDirectory(folder, { recursive: true })
-          .pipe(Effect.mapError(({ message }) => new Rejected({ reason: "Unavailable", detail: message })));
+          .pipe(
+            Effect.catchTag("PlatformError", ({ message }) => new Rejected({ reason: "Unavailable", detail: message })),
+          );
         problem = null;
         yield* start(version);
       },

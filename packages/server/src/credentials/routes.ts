@@ -16,7 +16,7 @@ export const finishAtService = Effect.fnUntraced(function* (callback: URLSearchP
   if (end === "done" && ref !== null && mcpServer !== undefined) {
     const { signInWith } = yield* makeMcpKeeper();
     // The account is there whatever becomes of the server, which says itself how it does.
-    yield* Effect.catch(signInWith(mcpServer, ref), (error) =>
+    yield* Effect.catchTag(signInWith(mcpServer, ref), ["NotFound", "Rejected"], (error) =>
       Effect.logWarning("An MCP server is not signed in with the new account", { server: mcpServer.name, error }),
     );
   }

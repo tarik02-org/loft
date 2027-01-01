@@ -156,15 +156,16 @@ export const sftpOf = (sftp: SFTPWrapper) => {
       }),
     /** Over what is there, at once. Only OpenSSH has it. */
     renameOver: (from: string, to: string) =>
-      Effect.try({
-        try: () =>
-          asked<void>((answer) => {
-            sftp.ext_openssh_rename(from, to, (error) => {
-              answer(error, undefined);
-            });
-          }),
-        catch: (cause) => refusalOf(cause instanceof Error ? cause : new Error("it cannot")),
-      }).pipe(Effect.flatten),
+      asked<void>((answer) => {
+        // ssh2 throws synchronously if the host lacks posix-rename.
+        try {
+          sftp.ext_openssh_rename(from, to, (error) => {
+            answer(error, undefined);
+          });
+        } catch (cause) {
+          answer(cause instanceof Error ? cause : new Error("Cannot replace the file"), undefined);
+        }
+      }),
     setMode: (path: string, mode: number) =>
       asked<void>((answer) => {
         sftp.chmod(path, mode, (error) => {

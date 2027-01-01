@@ -23,6 +23,7 @@ import { suppressionSaysWhy } from "./suppressionSaysWhy.ts";
 import { testsAreEffects } from "./testsAreEffects.ts";
 import { testsWait } from "./testsWait.ts";
 import { timeFromClock } from "./timeFromClock.ts";
+import { typedBoundaries } from "./typedBoundaries.ts";
 import { uiByItself } from "./uiByItself.ts";
 import { voidOfPromises } from "./voidOfPromises.ts";
 
@@ -52,6 +53,7 @@ export default definePlugin({
     "tests-wait": testsWait,
     "time-from-clock": timeFromClock,
     "typed-rows": typedRows,
+    "typed-boundaries": typedBoundaries,
     "ui-by-itself": uiByItself,
     "void-of-promises": voidOfPromises,
     "whole-ids": wholeIds,

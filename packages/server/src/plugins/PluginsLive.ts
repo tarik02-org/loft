@@ -129,7 +129,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     along.all,
     ({ id }) =>
       Effect.flatMap(along.fileOf(id), (file) => (file === undefined ? Effect.void : found.bring(file))).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag(["NotFound", "Rejected"], (error) =>
           Effect.logWarning("A newer version that came along was not taken", { plugin: id, error }),
         ),
       ),

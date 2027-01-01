@@ -78,7 +78,7 @@ export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: Threa
         );
       },
       Effect.scoped,
-      Effect.mapError(Tool.toFailure),
+      Effect.catchTag(["ToolFailure", "PlatformError", "TarError"], Tool.toFailure),
     );
 
   return Tool.own({
@@ -109,7 +109,11 @@ export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: Threa
         }
         const where = yield* named(threadId, at);
         yield* where.canBeUsed;
-        return yield* Effect.mapError(builds.bring(place, what, unpack(where, from)), Tool.toFailure);
+        return yield* Effect.catchTag(
+          builds.bring(place, what, unpack(where, from)),
+          ["Rejected", "ToolFailure"],
+          Tool.toFailure,
+        );
       });
       const build = yield* brought;
       const { isApp } = build;
@@ -122,7 +126,7 @@ export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: Threa
       if (!(yield* builds.wasRun(build))) {
         const { version, source, migrations } = build;
         const resumes = yield* Tool.CallResumes;
-        yield* Effect.mapError(missing(migrations), Tool.toFailure).pipe(
+        yield* Effect.catchTag(missing(migrations), ["MigrationError", "SqlError"], Tool.toFailure).pipe(
           Effect.flatMap((lacking) =>
             access.check(place, {
               ...asOwn("run_build", what),
@@ -134,7 +138,7 @@ export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: Threa
         );
       }
       // Another version may have been started meanwhile, and what nobody needed was tidied away with that.
-      const failure = yield* Effect.mapError(builds.run(yield* brought), Tool.toFailure);
+      const failure = yield* Effect.catchTag(builds.run(yield* brought), "Rejected", Tool.toFailure);
       if (isApp) {
         return `Loft shows your build of the app now, on all devices, until another version of Loft starts. Pages that are open offer to load it. If it stays blank, ${site.home}${BACK_PATH} leads the person back.`;
       }

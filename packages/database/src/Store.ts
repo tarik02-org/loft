@@ -103,18 +103,17 @@ export const millisOf = (sql: SqlClient.SqlClient, time: string | Statement.Frag
  * defect. Within a transaction nothing becomes of either yet: the outermost one gets it.
  */
 export const asked = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
+  effect: Effect.Effect<A, E | SqlError.SqlError, R>,
 ): Effect.Effect<A, Exclude<E, SqlError.SqlError> | DatabaseAway, R> =>
-  Effect.catch(effect, (error): Effect.Effect<never, Exclude<E, SqlError.SqlError> | DatabaseAway> => {
-    if (!SqlError.isSqlError(error)) {
-      // SAFETY: what is not a `SqlError` is one of the others.
-      return Effect.fail(error as Exclude<E, SqlError.SqlError>);
-    }
-    return Effect.gen(function* () {
-      const mayWorkLater = isOutage(error) && !(yield* InTransaction);
-      return yield* mayWorkLater ? new DatabaseAway({ cause: error }) : Effect.die(error);
-    });
-  });
+  Effect.catchIf<A, E | SqlError.SqlError, R, SqlError.SqlError, never, DatabaseAway, never>(
+    effect,
+    SqlError.isSqlError,
+    (error) =>
+      Effect.gen(function* () {
+        const mayWorkLater = isOutage(error) && !(yield* InTransaction);
+        return yield* mayWorkLater ? new DatabaseAway({ cause: error }) : Effect.die(error);
+      }),
+  );
 
 /**
  * What several stores do together: all of it or nothing, and again from the start if others were in the way. It may run
@@ -131,13 +130,10 @@ export const makeAtomically = Effect.map(
  * For a service whose callers can do nothing about it: it goes by them as a defect, by which `throughOutages` still
  * knows it.
  */
-export const orDieAway = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, Exclude<E, DatabaseAway>, R> =>
-  Effect.catch(effect, (error): Effect.Effect<never, Exclude<E, DatabaseAway>> =>
-    isDatabaseAway(error)
-      ? Effect.die(error)
-      : // SAFETY: what is not a `DatabaseAway` is one of the others.
-        Effect.fail(error as Exclude<E, DatabaseAway>),
-  );
+export const orDieAway = <A, E, R>(
+  effect: Effect.Effect<A, E | DatabaseAway, R>,
+): Effect.Effect<A, Exclude<E, DatabaseAway>, R> =>
+  Effect.catchIf<A, E | DatabaseAway, R, DatabaseAway, never, never, never>(effect, isDatabaseAway, Effect.die);
 
 /** The two in one, for a single question of such a service. */
 export const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) => orDieAway(asked(effect));

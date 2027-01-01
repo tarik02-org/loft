@@ -241,7 +241,7 @@ export const makeGitTools = Effect.fn("makeGitTools")(function* () {
               )
               .pipe(
                 Stream.runDrain,
-                Effect.mapError((problem) =>
+                Effect.catchTag(["CloneProblem", "NotFound", "EnvironmentUnavailable"], (problem) =>
                   problem._tag === "CloneProblem"
                     ? new ForgeProblem({
                         reason: problem.reason === "NotFound" ? "Missing" : "Refused",

@@ -78,8 +78,9 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
     if (kept === undefined) {
       return yield* new Rejected({ reason: "Invalid", detail: `${place.title} keeps no credential of this kind` });
     }
-    yield* Effect.mapError(
+    yield* Effect.catchTag(
       place.writing.add(kept),
+      "PlaceClosed",
       ({ message }) => new Rejected({ reason: "Unavailable", detail: message }),
     );
     return ref;

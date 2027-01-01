@@ -23,6 +23,7 @@ const accepted = <A, E>(effect: Effect.Effect<A, E>) =>
     Effect.tapCause((cause) =>
       Effect.logWarning("A channel has another ID, and Loft did not take that", { error: cause }),
     ),
+    // BOUNDARY: Only acknowledge a completed channel move; even a store defect must leave it available for redelivery.
     Effect.catchCause(() => Effect.fail(new NotAccepted({}))),
   );
 

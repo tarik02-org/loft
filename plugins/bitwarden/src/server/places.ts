@@ -31,7 +31,7 @@ const CHOICES = Lasting.literals.map((id) => {
 });
 
 const closed = <A>(effect: Effect.Effect<A, VaultProblem>) =>
-  Effect.mapError(effect, ({ detail, isLocked = false }) => new PlaceClosed({ detail, isLocked }));
+  Effect.catchTag(effect, "VaultProblem", ({ detail, isLocked = false }) => new PlaceClosed({ detail, isLocked }));
 
 /** Each vault as a place for passwords. */
 export class VaultPlaces extends Context.Service<

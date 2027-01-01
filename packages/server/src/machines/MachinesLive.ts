@@ -131,7 +131,11 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
 
   /** For a person, or an agent: that it is away is nothing they did wrong. */
   const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">, wait = true) =>
-    Effect.mapError(providers.get(provider, { wait }), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
+    Effect.catchTag(
+      providers.get(provider, { wait }),
+      "ProviderError",
+      ({ detail }) => new Rejected({ reason: "Unavailable", detail }),
+    );
   /** What agents were refused that this server knows to wait, so that not each use of a machine asks for it. */
   const waiting = new Map(
     (yield* orDieAway(asked(store.waits)))

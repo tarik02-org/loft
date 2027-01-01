@@ -77,7 +77,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       const ask = (request: HttpClientRequest.HttpClientRequest) =>
         http
           .execute(sign(request))
-          .pipe(Effect.mapError(({ message }) => unavailable(`Couldn't reach ${host}: ${message}`)));
+          .pipe(Effect.catchTag("HttpClientError", ({ message }) => unavailable(`Couldn't reach ${host}: ${message}`)));
       const strange = ({ status }: HttpClientResponse.HttpClientResponse) =>
         Effect.fail(unavailable(`${host} answered ${status}`));
       const isThere = HttpClientResponse.matchStatus({
@@ -111,13 +111,17 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       yield* isThere(answer);
       let release: typeof Release.Type | undefined;
       if (source._tag === "Nightly") {
-        const all = yield* HttpClientResponse.schemaBodyJson(Nightlies)(answer).pipe(Effect.mapError(saidElse));
+        const all = yield* HttpClientResponse.schemaBodyJson(Nightlies)(answer).pipe(
+          Effect.catchTag(["SchemaError", "HttpClientError"], saidElse),
+        );
         [release] = publishedNightlies(all);
         if (release === undefined) {
           return yield* unavailable("GitHub has no nightly release");
         }
       } else if (source._tag === "Stable") {
-        release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(Effect.mapError(saidElse));
+        release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(
+          Effect.catchTag(["SchemaError", "HttpClientError"], saidElse),
+        );
       }
       const requestOf = (name: string) =>
         release === undefined
@@ -125,7 +129,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
           : addressIn(release, name);
       const about = release === undefined ? answer : yield* Effect.flatMap(requestOf(ABOUT), ask);
       yield* isThere(about);
-      const said = new Uint8Array(yield* Effect.mapError(about.arrayBuffer, saidElse));
+      const said = new Uint8Array(yield* Effect.catchTag(about.arrayBuffer, "HttpClientError", saidElse));
       if (keys !== undefined) {
         const isNamed = release === undefined || release.assets.some(({ name }) => name === SIGNATURE);
         const signature = isNamed
@@ -133,7 +137,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
               Effect.flatMap(ask),
               Effect.flatMap(
                 HttpClientResponse.matchStatus({
-                  200: ({ text }) => Effect.mapError(text, saidElse),
+                  200: ({ text }) => Effect.catchTag(text, "HttpClientError", saidElse),
                   404: () => Effect.undefined,
                   orElse: strange,
                 }),
@@ -148,8 +152,9 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
           return yield* unavailable("The newest version isn't signed by Loft, so it wasn't installed");
         }
       }
-      const { file, publishedAt, security, ...released } = yield* Effect.mapError(
+      const { file, publishedAt, security, ...released } = yield* Effect.catchTag(
         decodeReleased(new TextDecoder().decode(said)),
+        "SchemaError",
         saidElse,
       );
       const request = yield* requestOf(file);

@@ -133,7 +133,7 @@ export const makeBundling = Effect.fn("makeBundling")(function* ({ connections, 
           : Effect.asVoid(ask(store.bundles.end(bundle.connectionId, bundle))),
       );
     return bring(connection, bundle).pipe(
-      Effect.catch((error) => later({ error })),
+      Effect.catchTag(["ChatError", "NotFound", "Rejected"], (error) => later({ error })),
       Effect.catchDefect((defect) => later({ defect })),
     );
   };

@@ -189,7 +189,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
       asked.set(keyOf(clientId, message.id), one);
       return isBehind
         ? Effect.void
-        : Effect.catch(protocol.send(clientId, request, transferables), (error) => {
+        : Effect.catchTag(protocol.send(clientId, request, transferables), "RpcClientError", (error) => {
             one.where = "waiting";
             return Effect.asVoid(Queue.offer(losses, error));
           });

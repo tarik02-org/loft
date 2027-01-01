@@ -1,4 +1,5 @@
 import * as JsonText from "@loft/utils/JsonText";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -33,9 +34,9 @@ const [opened, openAgain] = Effect.runSync(
  */
 const attempt = <A, E>(use: (keeping: Keeping) => Effect.Effect<A, E>, otherwise: A): Effect.Effect<A> =>
   Effect.flatMap(opened, use).pipe(
-    // Where a browser has none at all, that is no error but a defect.
     Effect.tapCause(() => openAgain),
-    Effect.catchCause(() => Effect.succeed(otherwise)),
+    // BOUNDARY: A browser may deny storage by a defect or a typed error; either means an empty cache until reopened.
+    Effect.catchCause((cause) => (Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.succeed(otherwise))),
   );
 
 /**
@@ -90,23 +91,27 @@ export const kindOf = <Schemed extends Schema.Codec<unknown, unknown>>(
   type Value = Schemed["Type"];
   const text = Schema.fromJsonString(Schema.toCodecJson(schema));
   const decode = Schema.decodeUnknownOption(text);
-  const encode = Schema.encodeSync(text);
+  const encode = Schema.encodeEffect(text);
   let named: string | undefined;
   const at = (key: string) => {
     named ??= `${name} ${(Hash.string(JsonText.of(Schema.toRepresentation(schema))) >>> 0).toString(36)}`;
     return { kind: named, key };
   };
   const setParts: Kind<Value>["setParts"] = (key, changed) =>
-    Effect.sync(
-      () => new Map(Array.from(changed, ([part, value]) => [part, value === undefined ? undefined : encode(value)])),
-    ).pipe(
+    Effect.gen(function* () {
+      const texts = new Map<string, string | undefined>();
+      for (const [part, value] of changed) {
+        texts.set(part, value === undefined ? undefined : yield* encode(value));
+      }
+      return texts;
+    }).pipe(
       // Asked here, where all writes go through: what is on its way as somebody signs out, or is told only then, as when the
       // page goes, would else be written after all was forgotten. What `write` has begun by then `clear` looks after.
       Effect.flatMap((texts) =>
         attempt(({ write }) => (isSignedOut() ? Effect.void : write(at(key), texts)), undefined),
       ),
       // One that does not fit its schema stops nobody who writes beside it, and says nothing about the storage.
-      Effect.ignoreCause,
+      Effect.catchTag("SchemaError", () => Effect.void),
     );
   const parts: Kind<Value>["parts"] = (key, names) =>
     Effect.gen(function* () {

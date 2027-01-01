@@ -48,7 +48,7 @@ export const makeTus = Effect.fn("makeTus")(function* (path: string) {
     runHere(
       effect.pipe(
         Effect.tapDefect((defect) => Effect.logError("An upload failed", { error: defect })),
-        Effect.catch(answerTo),
+        Effect.catchTag(["NotFound", "BlobProblem", "UploadMoved"], answerTo),
       ),
     );
   const datastore = Object.assign(new DataStore(), {

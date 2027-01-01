@@ -159,7 +159,10 @@ export const makeServerSession = Effect.fn("makeServerSession")(function* ({
     const broken = yield* Deferred.make<never, McpError>();
     yield* connection.events.types.pipe(
       Effect.repeat(Schedule.spaced(PROBE)),
-      Effect.catch((error) => Deferred.fail(broken, error)),
+      Effect.catchTag(
+        ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+        (error) => Deferred.fail(broken, error),
+      ),
       Effect.forkScoped,
     );
     const listeners = new Map<
@@ -213,7 +216,9 @@ export const makeServerSession = Effect.fn("makeServerSession")(function* ({
           const until = yield* SubscriptionRef.make(subscription.until.at);
           const fiber = yield* listen(subscription, connection, webhook, until).pipe(
             Effect.delay(webhooks.askAgain(subscription.id) ? CATCH_UP_MS : 0),
-            Effect.catch((error) => Effect.asVoid(Deferred.fail(broken, error))),
+            Effect.catchTag(["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpStoreFailed"], (error) =>
+              Effect.asVoid(Deferred.fail(broken, error)),
+            ),
             Effect.forkScoped,
           );
           listeners.set(subscription.id, { fiber, webhook, until });

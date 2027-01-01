@@ -72,7 +72,9 @@ export const makePictures = Effect.gen(function* () {
         orElse: () => undefined,
       }),
       bytes: response.stream.pipe(
-        Stream.mapError(({ message }) => new ForgeProblem({ reason: "Unavailable", detail: message })),
+        Stream.catchTag("HttpClientError", ({ message }) =>
+          Stream.fail(new ForgeProblem({ reason: "Unavailable", detail: message })),
+        ),
         Stream.limitBytes(most, () => Stream.fail(tooLarge())),
       ),
     };

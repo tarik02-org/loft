@@ -269,6 +269,7 @@ const SESSION_HEADER = "mcp-session-id";
 
 /** Nobody reads the rest of it. */
 const discard = (response: Response) =>
+  // BOUNDARY: Cancelling an unread body must not block token renewal or hide the refusal.
   Effect.ignore(Effect.tryPromise(() => response.body?.cancel() ?? Promise.resolve()));
 
 /** Adds what the server wants to be sent, and makes a refusal of it one of our errors. */
@@ -402,10 +403,8 @@ export const connectProgram = Effect.fn("connectProgram")(function* (options: Mc
   return yield* once("auto").pipe(
     // Some of before 2026 end at the first word that they do not know, and that is the one by which newer ones are told.
     Effect.catchIf(hasEnded, () => once("legacy")),
-    Effect.mapError((error) =>
-      error._tag === "McpUnreachable" && error.reason === "Ended"
-        ? new McpUnreachable({ reason: "Closed", detail: error.detail })
-        : error,
+    Effect.catchTag("McpUnreachable", (error) =>
+      Effect.fail(error.reason === "Ended" ? new McpUnreachable({ reason: "Closed", detail: error.detail }) : error),
     ),
   );
 });

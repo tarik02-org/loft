@@ -153,6 +153,9 @@ export class EnvironmentUnavailable extends Schema.TaggedError<EnvironmentUnavai
   ]),
   detail: Schema.String,
 }) {
+  /** Local diagnostics only, never part of the schema. */
+  declare readonly cause?: unknown;
+
   override get message(): string {
     return `Environment ${this.environment} is unavailable: ${this.detail}`;
   }

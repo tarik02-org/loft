@@ -144,11 +144,24 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: Si
         return "done" as const;
       }).pipe(
         // The browser is in the middle of a redirect, so whatever went wrong, it has to be led back to the app.
-        Effect.catch((error) =>
-          Effect.as(
-            Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
-            error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
-          ),
+        Effect.catchTag(
+          [
+            "NotFound",
+            "SchemaError",
+            "McpUnreachable",
+            "McpSignInNeeded",
+            "McpProtocolBroken",
+            "McpRefused",
+            "McpUnsupported",
+            "McpStoreFailed",
+            "McpSignInFailed",
+            "SealBroken",
+          ],
+          (error) =>
+            Effect.as(
+              Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
+              error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
+            ),
         ),
       );
       return { end, name };
