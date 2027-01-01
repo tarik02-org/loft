@@ -101,6 +101,12 @@ GitHub sometimes doesn't finish a search, and no host lists more than 50 of a ki
 
 To have an agent work on one, mention it with `@` in a message or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
 
+## Thread links and watches
+
+Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent.
+
+**Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, ask the agent in that thread to watch it.
+
 ## Pictures from agents
 
 An agent can put screenshots into what it writes: a description, a comment or a review, for example light and dark side by side in a table. It takes them from the workspace or an environment. If Loft asks you first, you see the pictures and where they go. In a public repository, everybody can see them.
