@@ -6,7 +6,15 @@ import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment"
 import { Vitals } from "@loft/domain/Vitals";
 import { HostClosed, PortClosed, PortLost } from "@loft/plugin/server/PortConnection";
 import type { PortConnection } from "@loft/plugin/server/PortConnection";
-import { makeRelaySessions, remote, required, runnerFailures, type RunnerFailure } from "@loft/plugin/server/Programs";
+import {
+  makeRelaySessions,
+  makeRelayQueue,
+  relayFrameBytes,
+  remote,
+  required,
+  runnerFailures,
+  type RunnerFailure,
+} from "@loft/plugin/server/Programs";
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
@@ -20,7 +28,6 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Queue from "effect/Queue";
 import * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -32,7 +39,7 @@ import * as Stream from "effect/Stream";
 
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { MachineClosed, MachineCut, unavailable } from "./failures.ts";
-import { linkMailbox, writeToLink } from "./linkMailbox.ts";
+import { relayMailbox, makeRelayWriter, writeToLink } from "./linkMailbox.ts";
 import { RunningWord } from "./linkWords.ts";
 import type { OpenComputers } from "./openComputers.ts";
 
@@ -135,31 +142,34 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   const provide = Effect.provideService(Sharding.Sharding, cluster.value);
   const handlers = Effect.gen(function* () {
     yield* Effect.addFinalizer(() => local.uninvite);
-    const sessions = yield* makeRelaySessions<string, Frame, Batch, PortLost>(new PortLost({}));
+    const sessions = yield* makeRelaySessions<string, Frame, Batch, PortLost>(new PortLost({}), {
+      output: relayFrameBytes,
+      input: (frames) => (frames === null ? 0 : frames.reduce((bytes, frame) => bytes + relayFrameBytes(frame), 0)),
+    });
 
     const forward = <E>(session: string, connect: Effect.Effect<PortConnection, E, Scope.Scope>) =>
       sessions.start(
         session,
         Effect.gen(function* () {
           const connection = yield* connect;
-          const incoming = yield* Effect.acquireRelease(Queue.bounded<Uint8Array, Cause.Done>(16), Queue.shutdown);
+          const incoming = yield* makeRelayQueue<Uint8Array>(16);
           const flushed = yield* Deferred.make<void, PortLost>();
-          yield* Stream.fromQueue(incoming).pipe(
+          yield* Stream.fromPull(Effect.succeed(incoming.takeAll)).pipe(
             Stream.run(connection.input),
             Effect.tap(() => Deferred.succeed(flushed, undefined)),
             Effect.tapError((cause) => Deferred.fail(flushed, cause)),
-            Effect.ensuring(Queue.shutdown(incoming)),
+            Effect.ensuring(incoming.shutdown),
             Effect.forkScoped,
           );
 
           const send = Effect.fnUntraced(function* (frames: Batch) {
             if (frames === null) {
               // EOF acknowledges the flush through the port's credit window, not just queue admission.
-              yield* Queue.end(incoming);
+              yield* incoming.end;
               return yield* Deferred.await(flushed);
             }
             for (const frame of frames) {
-              if (!Predicate.isUint8Array(frame) || !(yield* Queue.offer(incoming, frame))) {
+              if (!Predicate.isUint8Array(frame) || !(yield* incoming.offer(frame))) {
                 return yield* new PortLost({});
               }
             }
@@ -195,27 +205,25 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
         sessions.start(
           session,
           Effect.gen(function* () {
-            const incoming = yield* Effect.acquireRelease(Queue.bounded<Frame, Cause.Done>(16), Queue.shutdown);
-            const outgoing = yield* Queue.bounded<Frame, Cause.Done>(16);
+            const incoming = yield* makeRelayQueue<Frame>(16);
+            const outgoing = yield* makeRelayWriter;
             const socket = Socket.make({
               reader: Effect.succeed({
-                pull: Effect.catchTag(Queue.takeAll(incoming), "Done", socketFailure),
+                pull: Effect.catchTag(incoming.takeAll, "Done", socketFailure),
                 upgrade: Socket.SocketUpgradeError.unsupported,
               }),
-              writer: Effect.succeed({
-                write: (frame) =>
-                  Effect.asVoid(Socket.isCloseEvent(frame) ? Queue.end(outgoing) : Queue.offer(outgoing, frame)),
-                writeAll: (frames) => Effect.asVoid(Queue.offerAll(outgoing, frames)),
-              }),
+              writer: Effect.succeed(outgoing.writer),
             });
 
-            const output = Stream.interruptWhen(
-              Stream.fromQueue(outgoing),
-              Effect.scoped(local.serve({ ...call, socket })),
-            );
+            const output = Stream.interruptWhen(outgoing.output, Effect.scoped(local.serve({ ...call, socket })));
             const send = Effect.fnUntraced(function* (frames: Batch) {
-              if (frames === null || (yield* Queue.offerAll(incoming, frames)).length !== 0) {
+              if (frames === null) {
                 return yield* new PortLost({});
+              }
+              for (const frame of frames) {
+                if (!(yield* incoming.offer(frame))) {
+                  return yield* new PortLost({});
+                }
               }
             });
             return {
@@ -228,7 +236,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
         sessions.start(
           session,
           Effect.gen(function* () {
-            const outgoing = yield* linkMailbox<Frame, EnvironmentUnavailable>(
+            const outgoing = yield* relayMailbox<Frame, EnvironmentUnavailable>(
               unavailable(environment, "Unreachable", "Loft could not read from the computer fast enough"),
             );
 
@@ -261,7 +269,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
               }
             });
 
-            const frames = Stream.fromQueue(outgoing.queue).pipe(
+            const frames = Stream.fromPull(Effect.succeed(outgoing.takeAll)).pipe(
               Stream.takeUntil(Predicate.isString),
               Stream.interruptWhen(outgoing.overflow),
             );
@@ -374,7 +382,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
 
     return yield* Effect.gen(function* () {
       const { session, send, pull } = yield* channel();
-      const writes = yield* linkMailbox<Uint8Array, EnvironmentUnavailable>(
+      const writes = yield* relayMailbox<Uint8Array, EnvironmentUnavailable>(
         unavailable(environment, "Unreachable", "Loft could not write to the computer fast enough"),
       );
       const why = (cause: RunnerFailure | Cause.Done | PortLost | EnvironmentUnavailable) =>
@@ -397,7 +405,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
         }
       });
 
-      const writing = Queue.takeAll(writes.queue).pipe(Effect.flatMap(send), Effect.forever);
+      const writing = writes.takeAll.pipe(Effect.flatMap(send), Effect.forever);
 
       let closing = false;
       const worker = yield* Effect.raceAllFirst([writes.overflow, reading, writing]).pipe(
