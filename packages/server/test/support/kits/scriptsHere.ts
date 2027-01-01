@@ -77,6 +77,7 @@ export const makeScriptsHere = Effect.gen(function* () {
     yield* Layer.build(Layer.mergeAll(scriptJournalTest(new Set([threadId])), QuickJsVmLive, WithoutDatabase)),
   );
   const handed: Array<Emitted> = [];
+  const messages: Array<string> = [];
 
   /** `isLeft`: the agent has gone on without the script, and so is handed what that gives out. */
   const server = Effect.fnUntraced(function* ({
@@ -101,6 +102,7 @@ export const makeScriptsHere = Effect.gen(function* () {
           }
           return isLeft;
         }),
+      say: (_id, text) => Effect.sync(() => void messages.push(text)),
       handedOut: Effect.void,
     }).pipe(Effect.provideContext(context));
     return {
@@ -108,11 +110,11 @@ export const makeScriptsHere = Effect.gen(function* () {
       ended: (callId = "call") => scripts.ended(CallId.make(callId)),
       printed,
       /** Has the agent run it. The same call again goes on with it. */
-      run: (code: string, callId = "call") =>
+      run: (code: string, callId = "call", background = false) =>
         Effect.forkIn(
           Effect.exit(
             scripts.tool.run(
-              { code },
+              { code, background },
               {
                 callId: CallId.make(callId),
                 inScript: false,
@@ -134,7 +136,7 @@ export const makeScriptsHere = Effect.gen(function* () {
       }),
     };
   });
-  return { ...world, threadId, server, handed, journal: Context.get(context, ScriptJournal) };
+  return { ...world, threadId, server, handed, messages, journal: Context.get(context, ScriptJournal) };
 });
 
 /** What the agent is told in the end, and whether that is an error. */

@@ -41,10 +41,17 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
   const accounts = yield* Accounts;
   const store = yield* LinkStore;
   const mine = yield* Mine;
-  const { leave, allowedFor, pullOf, marksOf, inTurn, inTurnToMerge, look, lookEverywhere, link } =
+  const { leave, allowedFor, pullOf, marksOf, inTurn, inTurnToMerge, look, lookEverywhere, link, waits } =
     yield* makeRefreshing();
   const finding = yield* makeFinding({ onFound: (ref) => look(ref) });
-  const { pullLinked, shown, reconsider } = yield* makeRounds({ finding, look, marksOf, leave, allowedFor });
+  const { pullLinked, shown, reconsider } = yield* makeRounds({
+    finding,
+    look,
+    marksOf,
+    leave,
+    allowedFor,
+    scripts: waits.links,
+  });
 
   const stir = Effect.fnUntraced(function* (of: Parameters<LinkStore["Service"]["stir"]>[0]) {
     yield* ask(store.stir(of, yield* Clock.currentTimeMillis));
@@ -94,7 +101,11 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       }
       return shownAs(linked);
     }),
-    remove: (id) => Effect.andThen(ask(store.hide(id)), reconsider),
+    remove: (id) => ask(store.hide(id)).pipe(Effect.andThen(waits.changed(id)), Effect.andThen(reconsider)),
+    waitForPull: Effect.fn("Links.waitForPull")(function* (threadId, ref) {
+      const linked = yield* link(threadId, ref, "watch");
+      return yield* waits.wait(linked, reconsider);
+    }),
     watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on) {
       yield* ask(store.watch(id, isWatched, note, on));
       if (isWatched) {
@@ -228,6 +239,12 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
     merge: Effect.fn("Links.merge")(function* (ref, { method, commit, isReady = false }, threadId) {
       const merged = yield* Effect.gen(function* () {
         const { methods, commit: last, stack, state } = yield* pullOf(ref, threadId);
+        if (commit !== undefined && commit !== last) {
+          return yield* new ForgeProblem({
+            reason: "Changed",
+            detail: "The last commit changed. Check the pull request again.",
+          });
+        }
         const chosen = method ?? methods[0];
         if (chosen === undefined || !methods.includes(chosen)) {
           return yield* new ForgeProblem({

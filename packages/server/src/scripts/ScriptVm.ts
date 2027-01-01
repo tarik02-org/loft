@@ -46,6 +46,8 @@ export type Heard =
 export const API = "api";
 /** That of the one that hands out a result: `[value, { wake }]`. */
 export const EMIT = "emit";
+export const SAY = "say";
+export const DONE = "done";
 /** A call that can be stopped: `[tag, tool, input, deadline]`, where the last one is a time or `null`. */
 export const STOPPABLE = "stoppable";
 /** Stops the one with a tag: `[tag]`. It is a call too, so a script that runs again stops the same one again. */

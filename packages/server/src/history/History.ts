@@ -109,7 +109,10 @@ export class History extends Context.Service<
     /** Ends the turn that goes on, if one does, as nobody will. */
     readonly giveUp: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** Writes what Loft itself or a plugin has to say. */
-    readonly note: (id: Thread.ThreadId, note: Thread.NoteItem | Thread.PluginItem) => Effect.Effect<void>;
+    readonly note: (
+      id: Thread.ThreadId,
+      note: Thread.NoteItem | Thread.PluginItem | Thread.AssistantItem,
+    ) => Effect.Effect<void>;
     /** What plugins put into what a thread shows after a position, oldest first. */
     readonly putAfter: (id: Thread.ThreadId, position: number) => Effect.Effect<ReadonlyArray<PluginNews>>;
     /** Whole items after a position, oldest first. */

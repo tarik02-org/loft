@@ -28,7 +28,8 @@ export class ScriptJournal extends Context.Service<
   {
     /** Begins a script, or answers with what there is of it. */
     readonly open: (id: ScriptId, start: ScriptStart) => Stored<ScriptRecord | undefined>;
-    readonly made: (id: ScriptId, calls: ReadonlyArray<MadeCall>) => Stored<void>;
+    /** Numbers written for the first time, so that a retried transaction posts no message twice. */
+    readonly made: (id: ScriptId, calls: ReadonlyArray<MadeCall>) => Stored<ReadonlySet<number>>;
     /** `after` is how many it has got before. */
     readonly answered: (id: ScriptId, answers: ReadonlyArray<CallAnswer>, after: number) => Stored<void>;
     /** Nothing for a call that is no script. */

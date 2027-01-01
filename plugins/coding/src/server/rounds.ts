@@ -42,6 +42,7 @@ const NOT_KEPT = "Loft could not keep what the host said of it";
 const keyOf = (ref: ItemRef) => itemKey(ref.accountId, ref);
 
 interface RoundsOptions {
+  readonly scripts: () => ReadonlyArray<WatchedLink>;
   readonly allowedFor: (link: WatchedLink) => Effect.Effect<boolean>;
   readonly finding: Pick<Finding, "find" | "findIssuesOfPulls">;
   /** Looks how something is, by what `marksOf` has for it. */
@@ -147,7 +148,8 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
     const quiet = yield* accounts.resting;
     yield* Effect.forEach(quiet, ({ id, detail }) => ask(store.rest(id, detail)), { discard: true });
     const putAway = yield* threads.putAway(yield* ask(store.threads));
-    const watched = yield* ask(store.watched(undefined));
+    const scripts = options.scripts();
+    const watched = [...(yield* ask(store.watched(undefined))), ...scripts];
     const waited = watched.filter(({ threadId }) => !putAway.has(threadId));
     const fresh = yield* listen(waited, new Set(quiet.map(({ id }) => id)));
     const back = waited.filter(({ id }) => resting.has(id));
@@ -157,6 +159,7 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
       store.due({
         at: yield* Clock.currentTimeMillis,
         isShown: viewers > 0,
+        scripts: scripts.map(({ id }) => id),
         resting: quiet.map(({ id }) => id),
         putAway,
         pace: PACE,

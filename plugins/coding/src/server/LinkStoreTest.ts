@@ -115,13 +115,13 @@ export const LinkStoreTest = Layer.effect(
         Effect.map(isMeant({ ref }), (isIt) =>
           shown([...rows.values()].filter((row) => isIt(row) && row.ref.accountId === ref.accountId)),
         ),
-      due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) =>
+      due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) =>
         Effect.sync(() => {
           return shown(
             [...rows.values()].filter((row) => {
               const { lookedAt, stirredAt, seen } = row;
               const by = putAway.get(row.threadId);
-              const isWaited = row.isWatched && by === undefined;
+              const isWaited = (row.isWatched || scripts.includes(row.id)) && by === undefined;
               const isSeen = by !== "project" || lookedAt === null || lookedAt < stirredAt;
               const rarely =
                 seen?.isRunning === true

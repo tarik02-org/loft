@@ -108,8 +108,10 @@ export const makeLeftCallWrites = Effect.gen(function* () {
               ...(ending?._tag === "Later" ? { stopped: true as const } : {}),
               left: "goesOn",
             });
-            // What a script had printed until it was stopped has it too.
-            const handed = (yield* threads.untoldOf(threadId, callId)).filter((said) => !text.includes(said));
+            // A quiet end sends no outcome now. Leave pending emits for the waker instead.
+            const handed = isQuiet
+              ? []
+              : (yield* threads.untoldOf(threadId, callId)).filter((said) => !text.includes(said));
             const outcome: Omit<Thread.OutcomeItem, "_tag"> = {
               callId,
               call: nameOfLeft(n),

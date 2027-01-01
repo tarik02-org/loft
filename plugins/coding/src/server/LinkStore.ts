@@ -124,6 +124,7 @@ export class LinkStore extends Context.Service<
     readonly due: (wanted: {
       readonly at: number;
       readonly isShown: boolean;
+      readonly scripts?: ReadonlyArray<LinkId>;
       /** Accounts that are not to be asked now. */
       readonly resting: ReadonlyArray<AccountId>;
       readonly putAway: ReadonlyMap<ThreadId, PutAwayBy>;
