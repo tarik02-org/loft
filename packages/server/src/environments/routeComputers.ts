@@ -11,6 +11,7 @@ import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -29,7 +30,7 @@ import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 
 import { ComputerLinks } from "./ComputerLinks.ts";
-import { MachineClosed, unavailable } from "./failures.ts";
+import { MachineClosed, MachineCut, unavailable } from "./failures.ts";
 import { linkMailbox, writeToLink } from "./linkMailbox.ts";
 import { RunningWord } from "./linkWords.ts";
 import type { OpenComputers } from "./openComputers.ts";
@@ -144,14 +145,24 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
 
   const random = yield* SecureRandom.SecureRandom;
   const provide = Effect.provideService(Sharding.Sharding, cluster.value);
-  const inputs = new Map<string, Queue.Queue<Frame, Cause.Done>>();
-  const input = Effect.fnUntraced(function* (name: string) {
+  const inputs = new Map<
+    string,
+    {
+      readonly queue: Queue.Queue<Frame, Cause.Done>;
+      readonly flushed: Deferred.Deferred<void, PortLost> | undefined;
+    }
+  >();
+
+  const input = Effect.fnUntraced(function* (name: string, flushed?: Deferred.Deferred<void, PortLost>) {
     const queue = yield* Queue.bounded<Frame, Cause.Done>(16);
     yield* Effect.acquireRelease(
-      Effect.sync(() => inputs.set(name, queue)),
+      Effect.sync(() => inputs.set(name, { queue, flushed })),
       () =>
         Effect.sync(() => {
           inputs.delete(name);
+          if (flushed !== undefined) {
+            Deferred.doneUnsafe(flushed, Effect.fail(new PortLost({})));
+          }
           Queue.shutdownUnsafe(queue);
         }),
     );
@@ -160,11 +171,14 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   });
 
   const forward = Effect.fnUntraced(function* (name: string, connection: PortConnection) {
-    const incoming = yield* input(name);
+    const flushed = yield* Deferred.make<void, PortLost>();
+    const incoming = yield* input(name, flushed);
 
     const failed = Stream.fromQueue(incoming).pipe(
       Stream.filter(Predicate.isUint8Array),
       Stream.run(connection.input),
+      Effect.tap(() => Deferred.succeed(flushed, undefined)),
+      Effect.tapError((cause) => Deferred.fail(flushed, cause)),
       Effect.andThen(Effect.never),
     );
 
@@ -199,13 +213,18 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
       traceless: ({ payload }) => local.traceless(payload),
       write: ({ payload: { session, frames } }) =>
         Effect.gen(function* () {
-          const queue = inputs.get(session);
-          if (queue === undefined) {
+          const current = inputs.get(session);
+          if (current === undefined) {
             return yield* new PortLost({});
           }
 
+          const { queue, flushed } = current;
           if (frames === null) {
-            return yield* Effect.asVoid(Queue.end(queue));
+            // Ending the queue alone does not wait for the sink to send bytes held back by port credits.
+            if (flushed === undefined || !(yield* Queue.end(queue))) {
+              return yield* new PortLost({});
+            }
+            return yield* Deferred.await(flushed);
           }
 
           for (const frame of frames) {
@@ -345,11 +364,13 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
         Stream.rechunk(remoteStream("computer.open", client.open({ session, environment, token, beside })), 1),
       );
 
-      const closed = (cause: RunnerFailure | Cause.Done | PortLost | EnvironmentUnavailable) =>
-        new MachineClosed(cause._tag === "EnvironmentUnavailable" ? cause : broken(environment, cause));
+      const why = (cause: RunnerFailure | Cause.Done | PortLost | EnvironmentUnavailable) =>
+        cause._tag === "EnvironmentUnavailable" ? cause : broken(environment, cause);
 
       yield* pull.pipe(
-        Effect.catchTag([...runnerFailures, "Done", "EnvironmentUnavailable"], (cause) => Effect.fail(closed(cause))),
+        Effect.catchTag([...runnerFailures, "Done", "EnvironmentUnavailable"], (cause) =>
+          Effect.fail(new MachineClosed(why(cause))),
+        ),
       );
 
       const reading = Effect.gen(function* () {
@@ -372,13 +393,17 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
       let closing = false;
       const worker = yield* Effect.raceAllFirst([writes.overflow, reading, writing]).pipe(
         Effect.catchTag([...runnerFailures, "Done", "PortLost", "EnvironmentUnavailable"], (cause) =>
-          Effect.succeed(closed(cause)),
+          Effect.succeed(new MachineCut(why(cause))),
         ),
         // A runner can interrupt its stream without sending a final frame. Pi still needs an end.
         Effect.onExit((exit) =>
           Effect.sync(() => {
             if (!closing) {
-              events.end(Exit.isSuccess(exit) ? exit.value : closed(new PortLost({ cause: exit.cause })));
+              events.end(
+                Exit.isSuccess(exit)
+                  ? exit.value
+                  : new MachineCut(broken(environment, new PortLost({ cause: exit.cause }))),
+              );
             }
           }),
         ),

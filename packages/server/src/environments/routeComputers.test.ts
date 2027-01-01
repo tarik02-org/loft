@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { EnvironmentId } from "@loft/domain/Environment";
+import { PortLost } from "@loft/plugin/server/PortConnection";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -13,7 +14,7 @@ import * as Stream from "effect/Stream";
 import { joiningRunner, type RunnerServices } from "../../test/support/joiningRunner.ts";
 import { makeComputerInvitation } from "./computerInvitation.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
-import { MachineClosed } from "./failures.ts";
+import { unconnected, wasCut } from "./failures.ts";
 import { routeComputers } from "./routeComputers.ts";
 
 const computer = { id: EnvironmentId.make("harbour"), name: "harbour" };
@@ -70,7 +71,12 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
                 {
                   data: () => {},
                   end: (reason) => {
-                    Deferred.doneUnsafe(ended, Effect.succeed(reason instanceof MachineClosed));
+                    Deferred.doneUnsafe(
+                      ended,
+                      Effect.succeed(
+                        wasCut(unconnected({ name: computer.name, target: { _tag: "Computer" } })(reason)),
+                      ),
+                    );
                   },
                   log: () => {},
                 },
@@ -123,6 +129,37 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
         );
         yield* before;
         expect((yield* links.invitation)._tag).toBe("None");
+      }),
+    );
+
+    it.effect("reports a failed upload even when the port has already ended its output", () =>
+      Effect.gen(function* () {
+        const { before, after } = yield* joiningRunner("computers");
+        const local = yield* ComputerLinks.pipe(
+          Effect.provide(
+            Layer.mock(ComputerLinks, {
+              uninvite: Effect.void,
+              transport: () => expect.unreachable("unrouted daemon"),
+              connect: () =>
+                Effect.succeed({
+                  output: Stream.empty,
+                  input: Sink.collect<Uint8Array>().pipe(
+                    Sink.mapEffect(() => Effect.fail(new PortLost({ cause: "could not flush" }))),
+                  ),
+                }),
+            }),
+          ),
+        );
+        const start = (services: RunnerServices) =>
+          routeComputers(local, { open: () => expect.unreachable("unused") }).pipe(Effect.provideContext(services));
+
+        const links = yield* start(yield* before);
+        yield* start(yield* after);
+        const port = yield* links.connect(computer, 80);
+        yield* Stream.runDrain(port.output);
+
+        const result = yield* Effect.flip(Stream.run(Stream.make(new Uint8Array([42])), port.input));
+        expect(result._tag).toBe("PortLost");
       }),
     );
 
