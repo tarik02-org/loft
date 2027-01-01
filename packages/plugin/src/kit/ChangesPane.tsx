@@ -10,7 +10,7 @@ import { ChangesOutline } from "@loft/ui/Outline";
 import { Said } from "@loft/ui/parts";
 import { cn } from "@loft/ui/utils";
 import * as Plural from "@loft/utils/Plural";
-import { EllipsisIcon, FolderTreeIcon, ListTreeIcon } from "lucide-react";
+import { EllipsisIcon, FolderTreeIcon, ListTreeIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -125,9 +125,18 @@ export function ChangesPane(props: ChangesPaneProps) {
             {notice !== undefined && (
               <div
                 role="status"
-                className="max-w-full rounded-xl border border-edge bg-popover px-3 py-1 text-center text-xs wrap-anywhere shadow-sm"
+                className="flex max-w-full items-center gap-1 rounded-xl border border-edge bg-popover ps-3 pe-1 py-1 text-center text-xs shadow-sm"
               >
-                {notice}
+                <span className="min-w-0 wrap-anywhere">{notice.text}</span>
+                <Button
+                  aria-label="Dismiss notice"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  className="pointer-events-auto"
+                  onClick={notice.dismiss}
+                >
+                  <XIcon />
+                </Button>
               </div>
             )}
             {news !== undefined && (
