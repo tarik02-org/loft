@@ -14,6 +14,7 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { nearlyUsed } from "./LimitsOfModels.tsx";
 import { EngineMark, ProfileSpeed, ProviderMark, speedMarks } from "./marks.tsx";
+import { targetSummary } from "./targetSummary.ts";
 
 type Picking = ReturnType<typeof usePicking>;
 
@@ -100,7 +101,7 @@ export function modelRows({ picking, current, limitOf, isPhone = false, models =
     return {
       _tag: "Profile" as const,
       item: profile,
-      about: route?.name ?? profile.model,
+      about: [targetSummary(profile), route?.name ?? profile.model].filter(Boolean).join(" · "),
       route,
       mark: (
         <SlidersHorizontalIcon

@@ -108,25 +108,41 @@ export const planIn = Effect.fn("Nightly.planIn")(function* (cwd: string) {
 
 export const plan = planIn(".");
 
+const CONVENTIONAL = /^(feat|fix|perf|chore|docs|ci|refactor|test|build|style|revert)(?:\([^)]+\))?!?: (.*)$/i;
+const HIGHLIGHTS_PER_GROUP = 4;
+
+const classifyCommit = (subject: string): readonly ["Changes" | "Fixes" | "Other", string] => {
+  const match = CONVENTIONAL.exec(subject);
+  if (match !== null) {
+    const [, rawKind = "", title = subject] = match;
+    const kind = rawKind.toLowerCase();
+    const group = kind === "fix" ? "Fixes" : kind === "feat" || kind === "perf" ? "Changes" : "Other";
+    return [group, title];
+  }
+  return [/^fix\b/i.test(subject) ? "Fixes" : "Changes", subject];
+};
+
 export const notes = (lines: ReadonlyArray<string>) => {
-  const groups: Record<"Features" | "Fixes" | "Other", Array<string>> = { Features: [], Fixes: [], Other: [] };
+  const groups: Record<"Changes" | "Fixes" | "Other", Array<string>> = { Changes: [], Fixes: [], Other: [] };
+
   for (const line of lines) {
     const subject = line.slice(line.indexOf(" ") + 1);
-    const [, kind, title] = /^(\w+)(?:\([^)]+\))?!?: (.*)$/.exec(subject) ?? [];
-    const group = kind === "feat" ? "Features" : kind === "fix" ? "Fixes" : "Other";
-    groups[group].push(title ?? subject);
+    const [group, title] = classifyCommit(subject);
+    groups[group].push(title);
   }
+
   const highlights = Object.entries(groups).flatMap(([name, subjects]) =>
-    subjects.length === 0 || (name === "Other" && groups.Features.length + groups.Fixes.length > 0)
+    subjects.length === 0 || (name === "Other" && groups.Changes.length + groups.Fixes.length > 0)
       ? []
       : [
           `### ${name}`,
           subjects
-            .slice(0, 4)
+            .slice(0, HIGHLIGHTS_PER_GROUP)
             .map((title) => `- ${title}`)
             .join("\n"),
         ],
   );
+
   return [
     ...highlights,
     "<details><summary>Full changelog</summary>",

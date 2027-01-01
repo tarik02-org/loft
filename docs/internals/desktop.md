@@ -83,7 +83,7 @@ If the server speaks no TLS at all, the person is warned. The shell then has to 
 
 ## The title bar
 
-The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
+The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. Installed web apps use the same path via `display_override` in `manifest.webmanifest` and `env(titlebar-area-*)` before script runs. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
 
 All of the top moves the window, except for what can be pressed there. Three things are easy to get wrong, all in `packages/ui/src/styles/title-bar.css`:
 

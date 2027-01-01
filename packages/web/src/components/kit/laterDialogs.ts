@@ -35,3 +35,6 @@ export const UnsavedDialog = dialogLater(() =>
 export const TrustNamed = dialogLater(() =>
   import("#/components/environments/TrustNamed.tsx").then((part) => part.TrustNamed),
 );
+export const AddPluginDialog = dialogLater(() =>
+  import("#/components/settings/AddPluginDialog.tsx").then((part) => part.AddPluginDialog),
+);

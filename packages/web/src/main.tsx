@@ -86,6 +86,9 @@ if (container !== null) {
   }
   tellOfMissing();
   runtime.runFork(followUpgrades);
+  if (window.loftShell !== undefined) {
+    document.documentElement.setAttribute("data-shell", "");
+  }
   followTitleBar();
   followKeyboard();
   holdZoom();

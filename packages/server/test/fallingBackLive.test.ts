@@ -55,6 +55,69 @@ const twoProviders = Effect.fnUntraced(function* (own: OwnModel = {}) {
 
 // That an agent goes on so with all that it has done. What comes next, and when it goes back, is in `fallingBack.test.ts`.
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it) => {
+  it.effect("keeps heavy and cheap profiles on their own targets in one project", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { projectId } = yield* thread();
+        const models = { heavy: {}, cheap: {} };
+        const first = yield* provide(models);
+        const second = yield* provide(models);
+        const third = yield* provide(models);
+        const shared = yield* provide({ spare: {} });
+        const backup = yield* profile({ model: shared.model("spare") });
+        yield* configure(projectId, { settings: { failover: { profiles: [backup.id] } } });
+        first.apis.closing = { after: 0, ...limit(Date.now() + HOUR) };
+        second.apis.closing = { after: 0, ...limit(Date.now() + HOUR) };
+        third.apis.callsNothing = true;
+        shared.apis.callsNothing = true;
+
+        for (const model of ["heavy", "cheap"]) {
+          const pool = yield* profile({
+            name: model,
+            model: first.model(model),
+            targets: [second.model(model), third.model(model)],
+          });
+          const { id } = yield* startWith({ profile: pool.id }, "ship", { projectId });
+          expect(yield* get(id)).toMatchObject({ state: "idle", model: third.model(model), profile: { id: pool.id } });
+        }
+        expect(second.apis.asked.map(({ model }) => model)).toEqual(["heavy", "cheap"]);
+        expect(shared.apis.asked).toHaveLength(0);
+      }),
+    ),
+  );
+
+  it.effect("balances new threads and keeps their routes across turns and 503 and 429 switches", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { first, second, projectId } = yield* twoProviders();
+        const third = yield* provide({ [OPUS]: {} });
+        for (const provider of [first, second, third]) {
+          provider.apis.callsNothing = true;
+        }
+        const pool = yield* profile({
+          model: first.model(OPUS),
+          targets: [second.model(OPUS), third.model(OPUS)],
+          strategy: "balance",
+        });
+        const begin = startWith({ profile: pool.id }, "ship", { projectId });
+        const a = yield* begin;
+        const b = yield* begin;
+        expect([a.model, b.model]).toEqual([first.model(OPUS), second.model(OPUS)]);
+        yield* say(a.id, "next");
+        expect(first.apis.asked).toHaveLength(2);
+
+        first.apis.closing = { after: 0, status: 503, body: '{"error":{"message":"Unavailable"}}' };
+        second.apis.closing = { after: 0, ...limit(Date.now() + HOUR) };
+        yield* say(a.id, "again");
+        expect(yield* get(a.id)).toMatchObject({ state: "idle", model: third.model(OPUS), profile: { id: pool.id } });
+        expect((yield* begin).model).toBe(third.model(OPUS));
+        yield* (yield* ProviderHealth).reset({ provider: first.name, model: first.model(OPUS) });
+        yield* say(a.id, "still here");
+        expect(third.apis.asked).toHaveLength(3);
+      }),
+    ),
+  );
+
   it.effect("retries a disconnect once, keeps the backup and skips the cooling model in another thread", () =>
     onServer(
       Effect.gen(function* () {

@@ -375,7 +375,7 @@ function Overview({ pull, editing, titleRef, scroll }: OverviewProps) {
         <Speakers of={ref} />
       </Facts>
       <div className="max-w-5xl min-w-0 space-y-4 px-4 pt-3 pb-6">
-        {pull.stack !== undefined && <StackRows of={ref} stack={pull.stack} />}
+        {pull.stack !== undefined && <StackRows of={ref} stack={pull.stack} mayMerge={mayManage} />}
         <Obstacles pull={pull} />
         {editing.edit === undefined && <Description text={body} />}
         <Conversation

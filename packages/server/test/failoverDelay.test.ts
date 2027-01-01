@@ -14,16 +14,17 @@ import { configure } from "./support/saidSettings.ts";
 const rested = (id: ThreadId) =>
   Effect.flatMap(Threads, ({ get }) => get(id)).pipe(waitUntil("the thread at rest", (one) => one.state !== "running"));
 
-const countdown = Effect.fnUntraced(function* (delaySeconds = 60, blocked = false) {
+const countdown = Effect.fnUntraced(function* (delaySeconds = 60, blocked = false, inPool = false) {
   const first = yield* provide({ opus: {} });
   const second = yield* provide({ opus: {} });
   const backup = yield* profile({ model: second.model("opus") });
+  const pool = yield* profile({ model: first.model("opus"), targets: [second.model("opus")] });
   first.apis.callsNothing = true;
   second.apis.callsNothing = true;
   const threads = yield* Threads;
   const { id, projectId } = yield* threads.start("user", {
     place: { parentId: null, environmentIds: [] },
-    model: first.model("opus"),
+    model: inPool ? { profile: pool.id } : first.model("opus"),
     title: "At the pier",
     effort: null,
     message: { text: "how high?", attachmentIds: [] },
@@ -41,13 +42,34 @@ const countdown = Effect.fnUntraced(function* (delaySeconds = 60, blocked = fals
   const shown = yield* threads
     .get(id)
     .pipe(waitUntil("a choice or an answer", (one) => one.pendingFailover !== undefined || one.state !== "running"));
-  expect(shown.pendingFailover).toMatchObject({ name: backup.name, phase: "countdown", blocked });
+  expect(shown.pendingFailover).toMatchObject({
+    name: inPool ? second.model("opus") : backup.name,
+    phase: "countdown",
+    blocked,
+  });
   const pending = yield* Effect.fromNullishOr(shown.pendingFailover);
   expect(second.apis.asked).toHaveLength(0);
-  return { id, first, second, backup, pending };
+  return { id, first, second, backup, pending, pool };
 });
 
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect.each(["switch", "wait", "stop"] as const)("offers the profile target before the place: %s", (decision) =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, first, second, pending, pool } = yield* countdown(60, false, true);
+        const threads = yield* Threads;
+        expect(pending.profileId).toBe(pool.id);
+        yield* threads.decideFailover(id, pending.id, decision);
+        if (decision === "wait") {
+          yield* threads.resetHealth({ provider: first.name, model: null });
+        }
+        expect(yield* rested(id)).toMatchObject({ model: decision === "switch" ? pending.target : pending.model });
+        expect(second.apis.asked).toHaveLength(decision === "switch" ? 1 : 0);
+        expect(first.apis.asked).toHaveLength(decision === "wait" ? 2 : 1);
+      }),
+    ),
+  );
+
   it.effect("keeps the original deadline across a restart and switches once on request", () =>
     Effect.gen(function* () {
       const { id, pending, second, backup } = yield* onServer(countdown());

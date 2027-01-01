@@ -123,8 +123,8 @@ function Workspace({ route, ...selection }: WorkspaceProps) {
           className="flex w-52 shrink-0 flex-col border-e bg-sidebar/40 lg:w-60 max-md:w-full max-md:border-e-0"
         >
           <header
-            ref={(element) => (element === null ? undefined : besideButtons(element))}
-            className="flex min-h-12 items-center justify-between gap-2 border-b px-3 pt-(--room-above) ps-[max(--spacing(3),var(--room-start,0px)+--spacing(1))] max-md:min-h-(--strip-height)"
+            ref={besideButtons}
+            className="flex min-h-12 items-center justify-between gap-2 border-b pt-[calc(--spacing(1.5)+var(--room-above,0px))] pb-1.5 ps-[max(--spacing(3),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(3)+var(--room-end,0px))] max-md:min-h-(--strip-height) max-md:py-0"
           >
             <h1 className="text-sm font-semibold max-md:text-base">Connections</h1>
             <AddTo {...selection} label="Add" />
