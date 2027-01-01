@@ -292,6 +292,7 @@ export const notificationStoreContract = <E>(where: Layer.Layer<NotificationStor
         // That somebody has seen it since does not make it any longer ago.
         yield* store.tell(one, NEWS, { isMany: false, isSeen: true });
         expect(yield* store.lately(three, HOUR / 2)).toEqual({ count: 2, many: 1 });
+        expect(yield* store.recent(HOUR / 2)).toHaveLength(3);
         yield* later(HOUR);
         expect(yield* store.lately(three, HOUR / 2)).toEqual({ count: 0, many: 0 });
       }),

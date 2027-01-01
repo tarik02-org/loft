@@ -204,10 +204,12 @@ it.effect("does not count threads from other projects where the channel is off",
     const { here, server, has, tries } = yield* desk;
     yield* server.setChannel(TIDE, "all");
     const privateProject = { notificationChannels: [] };
+    const excluded = [];
     for (let i = 0; i < 9; i++) {
-      yield* here.thread(`Private ${i}`, { projectSettings: privateProject });
+      excluded.push((yield* here.thread(`Private ${i}`, { projectSettings: privateProject })).id);
     }
     yield* here.later("5 seconds");
+    yield* server.seen(excluded);
     const thread = yield* here.thread("The cellar", { projectSettings: { notificationChannels: [TIDE] } });
     expect(yield* has(1)).toEqual([["message 1", "The cellar", "Finished"]]);
     expect(tries[0]?.isQuiet).toBe(false);

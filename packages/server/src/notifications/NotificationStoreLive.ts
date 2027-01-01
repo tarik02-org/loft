@@ -217,6 +217,8 @@ export const makeNotificationStore = Effect.fn("makeNotificationStore")(function
           FROM told WHERE told_at > ${time} - ${lasting(within)} AND thread_id <> ${uuid(id)}
         `.pipe(asCounts, inserted),
       ),
+    recent: (within) =>
+      Effect.flatMap(now, (time) => fittingTold(toldRows(sql`n.told_at > ${time} - ${lasting(within)}`))),
     standing: fittingTold(toldRows(sql`NOT n.is_over`)),
 
     queue: Effect.fn("NotificationStore.queue")(function* ({

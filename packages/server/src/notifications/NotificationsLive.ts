@@ -126,11 +126,11 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
 
   const groupedOn = yield* makeGroupedOn;
   const individual = Effect.fnUntraced(function* (id: ThreadId) {
-    const standing = (yield* store.standing).filter((one) => one.threadId !== id);
+    const recent = (yield* store.recent(FLOOD.within)).filter((one) => one.threadId !== id);
     const single = [];
     for (const channel of yield* store.channels) {
-      const visible = yield* groupedOn(channel.id, standing);
-      if (visible.length < standing.length && visible.length < FLOOD.threads) {
+      const visible = yield* groupedOn(channel.id, recent);
+      if (visible.length < FLOOD.threads) {
         single.push(channel.id);
       }
     }

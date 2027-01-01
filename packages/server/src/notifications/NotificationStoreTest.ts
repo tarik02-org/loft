@@ -258,6 +258,7 @@ export const notificationStoreTest = ({ threads, sessions, notices, sends }: Not
           const others = [...told.values()].filter(({ threadId, toldAt }) => threadId !== id && toldAt > at - within);
           return { count: others.length, many: others.filter(({ isMany }) => isMany).length };
         }),
+      recent: (within) => Effect.map(now, (at) => [...told.values()].filter(({ toldAt }) => toldAt > at - within)),
       standing: Effect.sync(standing),
 
       queue: ({ tag, toldId, isQuiet, kind, channels: active = "all", individual }) =>

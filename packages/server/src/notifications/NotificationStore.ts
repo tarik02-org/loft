@@ -150,6 +150,7 @@ export class NotificationStore extends Context.Service<
     readonly end: (id: ThreadId) => Stored<void>;
     /** Of how many other threads something was told lately, and whether that was of many together. */
     readonly lately: (id: ThreadId, within: number) => Stored<{ readonly count: number; readonly many: number }>;
+    readonly recent: (within: number) => Stored<ReadonlyArray<StoredTold>>;
     /** What holds of what was told, the newest first. */
     readonly standing: Stored<ReadonlyArray<StoredTold>>;
 
