@@ -278,7 +278,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
   const listen = Effect.fnUntraced(function* (call: MarkedPlace, recipient = false, start?: StartingIn) {
     const places = yield* placesOf(call.threadId, start);
     const toolWords = yield* catalog.toolWords;
-    const held = yield* ceilings.levels(call);
+    const held = yield* ceilings.levels(call, start?.projectId);
     // Incoming work can outlive every temporary restriction of the recipient.
     let levels: typeof held = recipient ? [held[0]] : held;
     if (start !== undefined) {
@@ -730,7 +730,9 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     escalation: Effect.fn("Access.escalation")(function* (call, target) {
       const sender = yield* (yield* listen(call)).authority;
       const recipient = yield* (
-        "id" in target ? yield* listen({ threadId: target.id }, true) : yield* listen(call, false, target)
+        "id" in target
+          ? yield* listen({ threadId: target.id }, target.queued !== true)
+          : yield* listen(call, false, target)
       ).authority;
       const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
         rules,

@@ -147,7 +147,7 @@ export class Access extends Context.Service<
     readonly checkAll: (call: AccessCall, actions: ReadonlyArray<Intended>) => Effect.Effect<Leave, Tool.ToolFailure>;
     readonly escalation: (
       call: AccessCall,
-      target: Pick<Thread.Thread, "id"> | StartingIn,
+      target: { readonly id: Thread.ThreadId; readonly queued?: true } | StartingIn,
     ) => Effect.Effect<{ readonly lowering: Lowering | undefined; readonly fingerprint: string }>;
     /** Evaluates an action, a key use, or a credential policy without asking anybody. */
     readonly evaluate: (call: AccessCall, subject: Subject) => Effect.Effect<Evaluated>;

@@ -69,7 +69,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
       const isReported = mark?.some(({ isReport }) => isReport === true) === true;
       return isReported || people.length < outsiders.length ? [] : people;
     }),
-    levels: Effect.fn("Ceilings.levels")(function* (place) {
+    levels: Effect.fn("Ceilings.levels")(function* (place, destination) {
       const thread = yield* Effect.orDie(threads.meta(place.threadId));
       const settings = yield* Effect.orDie(projects.settingsOf(thread));
       const mark = yield* ask(marks.of(place));
@@ -78,7 +78,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
       const limits = yield* limitsIn(outsiders.filter(({ person }) => person === undefined));
       const line = lineTo<ProjectId, Project>(
         byId(outsiders.length === 0 ? [] : yield* projects.list),
-        thread.projectId,
+        destination ?? thread.projectId,
       );
       const own = levelNamed(made, levelIn(settings));
       const others: Array<Held> = [

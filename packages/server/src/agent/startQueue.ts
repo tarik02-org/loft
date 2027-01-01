@@ -83,7 +83,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
         return forbidden(send.refusal ?? "Sending work to this project needs permission again.");
       }
     }
-    if (by === "thread.start" && (yield* access.escalation(call, { id })).lowering !== undefined) {
+    if (by === "thread.start" && (yield* access.escalation(call, { id, queued: true })).lowering !== undefined) {
       const permission = yield* access.evaluate(call, {
         _tag: "Action",
         action: { kind: "thread.escalate", target: destination.id, detail: "" },

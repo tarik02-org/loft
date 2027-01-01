@@ -137,7 +137,11 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
         ...(at === undefined ? [] : [sql`until_at = ${timeOf(at)}`]),
       ];
       const found = yield* sql`
-        UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active' RETURNING id
+        UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active'
+          AND (server <> ${LOFT} OR call_id IS NOT NULL OR (
+            (until_events IS NULL OR events + ${moreEvents ?? 0}::integer <= until_events)
+            AND (until_at IS NULL OR ${at === undefined ? sql`TRUE` : sql`${timeOf(at)} <= until_at`})
+          )) RETURNING id
       `;
       return found.length > 0;
     }),

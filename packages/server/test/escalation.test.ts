@@ -41,6 +41,22 @@ it.effect("compares both directions of incomparable levels and what the recipien
   }),
 );
 
+it.effect("applies outside grants at the new project rather than reusing those at the source", () =>
+  Effect.gen(function* () {
+    const here = yield* makeAccessHere();
+    const [a, b] = [yield* here.project(), yield* here.project()];
+    const threadId = yield* here.thread(a);
+    const party = yield* here.outsider([
+      { level: "colleague", reach: { _tag: "Projects", projectIds: [a] } },
+      { level: "work", reach: { _tag: "Projects", projectIds: [b] } },
+    ]);
+    yield* here.isWrittenTo(threadId, party);
+    const call = { threadId, callId: yield* here.call };
+    expect((yield* here.access.escalation(call, { projectId: a, level: undefined })).lowering).toBeUndefined();
+    expect((yield* here.access.escalation(call, { projectId: b, level: undefined })).lowering).toBeDefined();
+  }),
+);
+
 it.effect("compares a plugin's own default against an explicit restriction for its whole category", () =>
   Effect.gen(function* () {
     const here = yield* makeAccessHere();

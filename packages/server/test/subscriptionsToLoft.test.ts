@@ -83,7 +83,8 @@ it.effect("agent subscriptions only hear family, even inside a project or after 
     expect(dataOf(yield* untold(one.id))).toEqual([]);
     const listener = yield* inside;
     expect(yield* Effect.isFailure(server.subscribe(listener.id, direct, CallId.make("later")))).toBe(true);
-    yield* server.subscribe(listener.id, direct);
+    const made = yield* server.subscribe(listener.id, { ...direct, until: { events: 1, at: null } });
+    expect(yield* Effect.isFailure(server.change(made.id, { moreEvents: 10 }, CallId.make("extend")))).toBe(true);
     yield* server.ended(two, false);
     expect(dataOf(yield* untold(listener.id))).toMatchObject([{ thread: linkTo(two) }]);
   }),

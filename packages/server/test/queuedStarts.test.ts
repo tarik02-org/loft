@@ -17,6 +17,7 @@ import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts"
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
+import { configure } from "./support/saidSettings.ts";
 import { projectIn, startedBy } from "./support/threads.ts";
 
 // That agents of a real server wait for their turn, and begin: the rules of that are in `startQueue.test.ts`.
@@ -48,6 +49,25 @@ const begunIn = (log: string) =>
   );
 
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })("what agents start", (it) => {
+  it.effect("keeps the queued task's actual delegation ceiling under a higher project default", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { asker, project, named, cwd, log } = yield* dispatcher;
+        yield* configure(asker.projectId, { settings: { level: "full" } });
+        yield* (yield* Threads).update(asker.id, { level: "work" });
+        yield* project("one", untilMade(`${cwd}/go`));
+        yield* linesIn(log, 1);
+        yield* say(asker.id, call("start_thread", { title: "two", task: "test" }));
+        const two = yield* named("two");
+        expect(two.queuedAt).toBeDefined();
+        yield* make(`${cwd}/go`);
+        expect(reportsIn(yield* quiet(asker.id, 2))).toContainEqual(
+          expect.objectContaining({ threadId: two.id, state: "done" }),
+        );
+      }),
+    ),
+  );
+
   it.effect("refuses work that would gain permissions in another project while queued", () =>
     onServer(
       Effect.gen(function* () {

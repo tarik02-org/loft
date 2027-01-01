@@ -1,3 +1,4 @@
+import type { ProjectId } from "@loft/domain/Project";
 import type { Held } from "@loft/domain/Level";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -32,7 +33,10 @@ export class Ceilings extends Context.Service<
     /** Over what was begun with a mark. */
     readonly under: (mark: Mark | null) => Effect.Effect<Ceiling | undefined>;
     /** The levels that hold a call: that of its thread first, then those of all others who have a hand in it. */
-    readonly levels: (place: MarkedPlace) => Effect.Effect<readonly [Held, ...ReadonlyArray<Held>]>;
+    readonly levels: (
+      place: MarkedPlace,
+      destination?: ProjectId,
+    ) => Effect.Effect<readonly [Held, ...ReadonlyArray<Held>]>;
     /** Whether all who stand behind a call stand behind what was begun with a mark too, so that it is theirs to end. */
     readonly hadMade: (place: MarkedPlace, made: Mark | null) => Effect.Effect<boolean>;
     /**
