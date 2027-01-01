@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.title == null && 'noop' || 'check' }}
   cancel-in-progress: true
 
 jobs:
