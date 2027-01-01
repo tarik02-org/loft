@@ -21,6 +21,11 @@ holds("typed-boundaries", typedBoundaries, {
     ["packages/server/src/a.test.ts", "const stub = data as unknown as Service;"],
   ],
   refused: [
+    [
+      FILE,
+      'import { tryPromise as ask } from "effect/Effect"; ask({try: request, catch: cause => cause as ToolFailure})',
+    ],
+
     [FILE, "Effect.tryPromise({try: request, catch: (cause) => cause as ToolFailure});"],
     [FILE, "const input: unknown = read(); const alias = input; use(alias as Job);"],
     [FILE, "try { run() } catch (problem) { use(problem as Job) }"],

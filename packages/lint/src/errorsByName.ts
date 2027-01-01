@@ -28,16 +28,6 @@ const inputOf = (node: ESTree.Node): ESTree.Node | undefined => {
   return key(parent.callee) === "pipe" ? parent.arguments[index - 1] : undefined;
 };
 
-/** The last argument of these overloads catches every tag the cases did not name. */
-const hasFallback = (name: string, call: ESTree.CallExpression): boolean => {
-  const [first] = call.arguments;
-  const n = call.arguments.length;
-  if (name === "Effect.catchTag") {
-    return n === 4 || (n === 3 && (first?.type === "Literal" || first?.type === "ArrayExpression"));
-  }
-  return name === "Effect.catchTags" && (n === 3 || (n === 2 && first?.type === "ObjectExpression"));
-};
-
 export const errorsByName = defineRule({
   create(context) {
     if (isForTests(fileOf(context))) {
@@ -140,6 +130,18 @@ export const errorsByName = defineRule({
       );
     };
 
+    /** The last argument of these overloads catches every tag the cases did not name. */
+    const hasFallback = (name: string, call: ESTree.CallExpression): boolean => {
+      const [given] = call.arguments;
+      const def = given?.type === "Identifier" ? bindings.get(given.range[0])?.defs[0]?.node : undefined;
+      const first = def?.type === "VariableDeclarator" ? def.init : given;
+      const n = call.arguments.length;
+      if (/^(Effect|Stream)\.catchTag$/.test(name)) {
+        return n === 4 || (n === 3 && (first?.type === "Literal" || first?.type === "ArrayExpression"));
+      }
+      return /^(Effect|Stream)\.catchTags$/.test(name) && (n === 3 || (n === 2 && first?.type === "ObjectExpression"));
+    };
+
     const check = (node: ESTree.Node) => {
       const parent = node.parent;
       if (
@@ -215,6 +217,23 @@ export const errorsByName = defineRule({
       }
     };
 
-    return { MemberExpression: check, Identifier: check };
+    return {
+      MemberExpression: check,
+      Identifier: check,
+      ExportNamedDeclaration(node) {
+        const from = node.source?.value;
+        if (from !== "effect/Effect" && from !== "effect/Stream") {
+          return;
+        }
+        for (const spec of node.specifiers) {
+          if (BROAD.test(`${from.slice(7)}.${key(spec.local)}`)) {
+            context.report({
+              node: spec,
+              message: "Keep the original Effect operator visible where failures are handled.",
+            });
+          }
+        }
+      },
+    };
   },
 });

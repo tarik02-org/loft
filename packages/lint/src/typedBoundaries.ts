@@ -81,8 +81,19 @@ export const typedBoundaries = defineRule({
         return false;
       }
       const call = prop.parent.parent;
+      if (call?.type !== "CallExpression") {
+        return false;
+      }
+      if (call.callee.type === "Identifier") {
+        const spec = bindings.get(call.callee.range[0])?.defs[0]?.node;
+        return (
+          spec?.type === "ImportSpecifier" &&
+          spec.parent.type === "ImportDeclaration" &&
+          spec.parent.source.value === "effect/Effect" &&
+          (named(spec.imported, false, "try") || named(spec.imported, false, "tryPromise"))
+        );
+      }
       return (
-        call?.type === "CallExpression" &&
         call.callee.type === "MemberExpression" &&
         (named(call.callee.property, call.callee.computed, "tryPromise") ||
           named(call.callee.property, call.callee.computed, "try"))
