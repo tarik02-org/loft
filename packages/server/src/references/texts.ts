@@ -104,6 +104,7 @@ export function textsOf({ position, content }: Pick<Thread.Item, "position" | "c
     case "Choice":
     case "Environment":
     case "Handover":
+    case "Instructions":
       return [];
   }
 }

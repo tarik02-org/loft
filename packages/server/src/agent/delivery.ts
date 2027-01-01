@@ -312,6 +312,10 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       }
       if (text !== "") {
         session.givenBack.delete(messageId);
+        // Taken may arrive during submit, or after the server has restarted.
+        if (context?.instructions !== undefined || waiting.hasInstructions) {
+          yield* ask(inbox.setInstructions(messageId, context?.instructions ?? null));
+        }
         yield* session.submit({
           id: messageId,
           text,

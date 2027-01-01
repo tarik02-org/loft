@@ -1,10 +1,10 @@
 import { loft } from "@loft/client/connection/rpc";
-import { useContextPart, useThreadContext } from "@loft/client/queries/context";
+import { usePendingInstructions, useContextPart, useThreadContext } from "@loft/client/queries/context";
 import { useFollowed } from "@loft/client/queries/followed";
 import { useThreadUsage } from "@loft/client/queries/usage";
 import type * as Thread from "@loft/domain/Thread";
-import { ToolListJson } from "@loft/domain/ThreadContext";
-import type { ContextPart } from "@loft/domain/ThreadContext";
+import { INSTRUCTIONS_CONTEXT_ID, ToolListJson, tokensIn } from "@loft/domain/ThreadContext";
+import type { ContextPart, PendingInstructions } from "@loft/domain/ThreadContext";
 import type { ThreadUsage } from "@loft/domain/Usage";
 import { usePaneSize, useView, useViewSet } from "@loft/plugin/client/view";
 import { Highlighted } from "@loft/ui/Highlighted";
@@ -127,7 +127,8 @@ function stateOf({ problem, state, size }: ContextPart): ReactNode {
   ) : undefined;
 }
 
-const canRead = ({ part, kind }: ContextRow) => kind !== undefined || (part !== undefined && part.size > 0);
+const canRead = ({ part, kind, pending }: ContextRow) =>
+  kind !== undefined || pending !== undefined || (part !== undefined && part.size > 0);
 
 interface RowProps {
   readonly row: ContextRow;
@@ -141,10 +142,12 @@ const PRESSED =
 const LOOK = "grid min-h-8 w-full grid-cols-[minmax(0,1fr)_auto_2.25rem] items-baseline gap-x-2 rounded-lg px-2 py-1.5";
 
 function Row({ row, whole, isOpen, onOpen }: RowProps) {
-  const { title, tokens = 0, isCounted, part } = row;
+  const { title, tokens = 0, isCounted, part, pending } = row;
   // Of what the thread shows itself it is only how many there are.
-  const [count, detail] = part === undefined ? [row.detail] : [undefined, row.detail];
-  const state = part === undefined ? undefined : stateOf(part);
+  const [count, detail] = part === undefined && pending === undefined ? [row.detail] : [undefined, row.detail];
+  const state =
+    pending !== undefined ? <State tone="quiet">{detail}</State> : part === undefined ? undefined : stateOf(part);
+  const shownDetail = pending === undefined ? detail : undefined;
   const line = (
     <>
       <Tip says={title} whenCut>
@@ -159,9 +162,9 @@ function Row({ row, whole, isOpen, onOpen }: RowProps) {
       <span className="text-end text-xs text-muted-foreground tabular-nums">
         {isCounted && tokens > 0 && shareLabel(tokens, whole)}
       </span>
-      {(detail !== undefined || state !== undefined) && (
+      {(shownDetail !== undefined || state !== undefined) && (
         <span className="col-span-full flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-          {detail !== undefined && <span className="min-w-0 truncate">{detail}</span>}
+          {shownDetail !== undefined && <span className="min-w-0 truncate">{shownDetail}</span>}
           {state}
         </span>
       )}
@@ -256,6 +259,29 @@ function PartView({ threadId, row: { title, detail, tokens = 0 }, part, onBack }
   );
 }
 
+function PendingInstructionsView({
+  pending,
+  onBack,
+}: {
+  readonly pending: PendingInstructions;
+  readonly onBack: () => void;
+}) {
+  return (
+    <>
+      <PaneHead
+        title={pending.cleared ? "Instructions cleared" : "Instructions updated"}
+        detail="Will apply on the next turn"
+        size={aboutTokens(tokensIn(pending.text))}
+        text={pending.text}
+        back={{ label: "Back to all parts", onBack }}
+      />
+      <div className="min-h-0 flex-1 overflow-auto overscroll-y-contain p-3">
+        <Words>{pending.text}</Words>
+      </div>
+    </>
+  );
+}
+
 interface ContextPanelProps {
   readonly threadId: Thread.ThreadId;
   /** Whether it is in sight: it follows the thread only then. */
@@ -283,6 +309,11 @@ export function ContextPanel({ threadId, shown }: ContextPanelProps) {
     isShown: shown,
   });
   const { data: context, error } = useThreadContext(threadId, last);
+  const delivered = context?.parts.find(({ id, place }) => place === "message" && id === INSTRUCTIONS_CONTEXT_ID);
+  const pending = usePendingInstructions(
+    threadId,
+    shown && context !== undefined ? [context.summedUp, delivered?.toldAt ?? 0] : undefined,
+  );
   const usage = useThreadUsage(threadId, last === undefined ? undefined : [last]) ?? { context: null, window: null };
   const [chosen, setChosen] = useView("open", Opened, null);
   const size = usePaneSize("context");
@@ -296,7 +327,7 @@ export function ContextPanel({ threadId, shown }: ContextPanelProps) {
   if (context === undefined) {
     return <ContextOutline />;
   }
-  const groups = groupsOf(context);
+  const groups = groupsOf(context, pending);
   const estimated = groups.reduce((sum, { tokens }) => sum + tokens, 0);
   const readable = groups.flatMap(({ rows }) => rows).filter(canRead);
   const said = chosen === CONVERSATION || isKind(chosen) ? chosen : undefined;
@@ -363,7 +394,7 @@ export function ContextPanel({ threadId, shown }: ContextPanelProps) {
             ))}
           </nav>
         </SidePane>
-        {(said !== undefined || open?.part !== undefined) && (
+        {(said !== undefined || open?.part !== undefined || open?.pending !== undefined) && (
           <section
             key={said ?? open?.key}
             aria-label={said === undefined ? open?.title : "Thread"}
@@ -380,6 +411,8 @@ export function ContextPanel({ threadId, shown }: ContextPanelProps) {
                 onOpen={setChosen}
                 onBack={onBack}
               />
+            ) : open?.pending !== undefined ? (
+              <PendingInstructionsView pending={open.pending} onBack={onBack} />
             ) : open?.part?.place === "summary" ? (
               <SummaryView
                 threadId={threadId}

@@ -36,6 +36,13 @@ export interface Inherited {
   readonly position: number;
 }
 
+/** What a thread's active session knows about its custom instructions. */
+export interface KnownSessionInstructions {
+  readonly prompt: ReadonlyArray<Part>;
+  readonly known: Schema.Json | undefined;
+  readonly isForgotten: boolean;
+}
+
 /**
  * What sessions of engines were told beside the conversation: `docs/internals/context.md`. It is written as it is told,
  * so that a person sees what an agent was given, and not what it would be given now.
@@ -47,6 +54,8 @@ export class Contexts extends Context.Service<
     readonly instructed: (sessionId: EngineSessionId, parts: ReadonlyArray<Part | LeftOut>) => Effect.Effect<void>;
     /** Custom instruction parts already standing in this session's prompt; nothing if never instructed yet. */
     readonly instructions: (sessionId: EngineSessionId) => Effect.Effect<ReadonlyArray<Part> | undefined>;
+    /** What the thread's active session knows of its custom instructions; nothing if no session was instructed yet. */
+    readonly knownInstructions: (id: ThreadId) => Effect.Effect<KnownSessionInstructions | undefined, NotFound>;
     /** These are all its tools from now on. */
     readonly equipped: (sessionId: EngineSessionId, tools: ReadonlyArray<Tools>) => Effect.Effect<void>;
     /** It begins with this in place of the conversation. */
