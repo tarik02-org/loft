@@ -69,7 +69,13 @@ export class Links extends Context.Service<
     >;
     readonly remove: (id: LinkId) => Effect.Effect<void>;
     /** Whether the thread is woken when something happens, with a note of what it wants to do then. */
-    readonly watch: (id: LinkId, isWatched: boolean, note?: string, on?: WatchEvents) => Effect.Effect<void>;
+    readonly watch: (
+      id: LinkId,
+      isWatched: boolean,
+      note?: string,
+      on?: WatchEvents,
+      passive?: boolean,
+    ) => Effect.Effect<void>;
     /** Writes a comment. Threads that watch are not told of it: it is their own, or the person's here. */
     readonly say: (ref: ItemRef, said: Said, threadId?: ThreadId) => Effect.Effect<Comment, ForgeProblem>;
     /**

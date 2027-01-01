@@ -103,7 +103,7 @@ To have an agent work on one, mention it with `@` in a message or paste its link
 
 ## Thread links and watches
 
-Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent.
+Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent. A watch usually means the agent needs the news to finish its work. Ask it to keep a passive watch instead if you only want it woken later, for example after a merge.
 
 **Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, ask the agent in that thread to watch it.
 

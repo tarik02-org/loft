@@ -173,6 +173,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const stopped = yield* rested(id);
         expect(stopped.pendingFailover).toBeUndefined();
         expect(stopped.model).toBe(pending.model);
+        expect(stopped.result).toBe("stopped");
         expect(second.apis.asked).toHaveLength(0);
       }),
     ),

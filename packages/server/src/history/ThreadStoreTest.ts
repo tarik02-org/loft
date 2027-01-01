@@ -13,6 +13,7 @@ import type { KeptInstead, ThreadChoice } from "./ThreadStore.ts";
 const NEW = {
   state: "idle",
   unread: false,
+  result: null,
   isQuiet: false,
   parent: null,
   forkedFrom: null,
@@ -171,7 +172,7 @@ export const ThreadStoreTest = Layer.unwrap(
           .toSorted((one, other) => one.queuedAt - other.queuedAt)
           .map(({ queuedAt: _at, ...one }) => one),
       ),
-      queue: (id, by) => set(id, (_, now) => ({ state: "idle", queuedAt: now, queuedFor: by })),
+      queue: (id, by) => set(id, (_, now) => ({ result: null, state: "idle", queuedAt: now, queuedFor: by })),
       leaveQueue: (id, state) =>
         Effect.map(Clock.currentTimeMillis, (now) => {
           const left = change(
@@ -282,9 +283,10 @@ export const ThreadStoreTest = Layer.unwrap(
             ? { closedAt: closedAt ?? now, isKeptOpen: false, resumesAt: null }
             : { closedAt: null, isKeptOpen: true, reopenedAt: now },
         ),
-      setState: (id, state) =>
+      setState: (id, state, result) =>
         set(id, ({ isWoken, updatedAt, closedAt, parent, unread, state: before }, now) => ({
           state,
+          result: result ?? null,
           resumesAt: null,
           wakesAt: null,
           isWoken: isWoken && state === "running",
@@ -303,6 +305,7 @@ export const ThreadStoreTest = Layer.unwrap(
           const isPersons = by === "person";
           const isWoken = !isPersons && by !== "message" && (before || (by === "woke" && state !== "running"));
           return {
+            result: null,
             state: queuedAt === null || isPersons ? "running" : state,
             ...(isPersons ? { queuedAt: null, queuedFor: null } : { queuedAt, queuedFor }),
             resumesAt: null,

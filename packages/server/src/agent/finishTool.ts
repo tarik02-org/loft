@@ -27,7 +27,7 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
   return Tool.own({
     name: FINISH_TOOL,
     description:
-      "Ends your work, with the answer for the agent that gave it to you: it reads nothing else, so put all it asked for there. Not while something is still to come that you wait for: then only end your turn.",
+      "Ends your work, with the answer for the agent that gave it to you: it reads nothing else, so put all it asked for there. Not while something is still to come that you wait for: then only end your turn. For later notifications, renew a pull or issue watch with passive: true before finishing.",
     input: Schema.Struct({
       status: Schema.Literals(["completed", "blocked"]).annotate({
         description: "`blocked` if you cannot go on without something: say in the answer what that is",
@@ -47,7 +47,7 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
       // If it was refused one, it is done without, and could not end that wait itself.
       yield* machines.needsNone(thread.id);
       const [first] = status === "completed" ? yield* ask(inbox.unanswered(thread.id)) : [];
-      const holds = first === undefined ? [] : (yield* holdsOf(thread, { isStopped: false }))(first);
+      const holds = status === "blocked" ? [] : (yield* holdsOf(thread, { isStopped: false }))(first ?? { at: 0 });
       const waits: string[] = [];
       let hasBackground = false;
       for (const one of holds) {

@@ -76,6 +76,8 @@ export const makeQueueing = Effect.gen(function* () {
         yield* history.note(id, { _tag: "Failure", text: why });
         yield* ask(store.setState(id, "failed"));
         yield* ask(store.setUnread(id, true));
+      } else {
+        yield* ask(store.setState(id, "idle", "stopped"));
       }
       return true;
     }, transaction),

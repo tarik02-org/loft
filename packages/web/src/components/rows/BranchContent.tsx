@@ -1,6 +1,6 @@
 import { useIsUnsure } from "@loft/client/connection/connection";
 import { aloneIn, nameOf } from "@loft/client/projects/listed";
-import { isFailedWorking, isPressing, standWords, whileUnsure } from "@loft/client/projects/standing";
+import { isFailedWorking, standWords, whileUnsure } from "@loft/client/projects/standing";
 import type { Stand } from "@loft/client/projects/standing";
 import { pathOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
@@ -48,11 +48,11 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
         )
       )}
 
-      {surface === "mobile" && shown !== undefined && shown.state !== "working" && shown.state !== "finished" && (
+      {surface === "mobile" && shown !== undefined && !["idle", "working", "finished"].includes(shown.state) && (
         <span
           className={cn(
             "min-w-0 truncate",
-            isFailedWorking(shown)
+            isFailedWorking(shown) || shown.state === "failed"
               ? "text-destructive-foreground"
               : shown.state === "needsYou" && "text-warning-foreground",
           )}
@@ -70,7 +70,7 @@ export function BranchContent({ surface, branch, stand, now, isApart, isSnoozed 
       title={nameOf(branch)}
       speaksFor={thread?.id}
       isProject={branch.isProject}
-      isPressing={isPressing(stand)}
+      isPressing={stand?.unread === true || stand?.isBack === true}
       status={
         (shown !== undefined ||
           (layout.top.includes("status") && layout.top.some((token) => itemId(token) === "title"))) && (

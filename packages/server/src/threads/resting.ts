@@ -113,11 +113,12 @@ export const makeResting = Effect.gen(function* () {
     id: Thread.ThreadId,
     state: "idle" | "failed",
     woken: ProjectId | undefined,
+    result?: Thread.Thread["result"],
   ) {
     if (woken !== undefined && state === "idle" && (yield* hasNothingToTell(id))) {
       return yield* ask(store.endQuietly(id));
     }
-    yield* ask(store.setState(id, state));
+    yield* ask(store.setState(id, state, result));
     if (woken !== undefined) {
       yield* projects.reopen(woken);
     }
@@ -178,7 +179,7 @@ export const makeResting = Effect.gen(function* () {
       return isChanged;
     }, transaction),
     goOn,
-    rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false) {
+    rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false, result) {
       // Whoever stores a message writes the thread's row too, and so comes before this or after it.
       const woken = yield* ask(store.holdWoken(id));
       if (isAtWork()) {
@@ -199,7 +200,7 @@ export const makeResting = Effect.gen(function* () {
           }),
         { discard: true },
       );
-      yield* comeToRest(id, state, woken);
+      yield* comeToRest(id, state, woken, result);
       return true;
     }, transaction),
   } satisfies Pick<Threads["Service"], "change" | "goOn" | "lift" | "rest" | "setState" | "takeOut" | "waiting">;
