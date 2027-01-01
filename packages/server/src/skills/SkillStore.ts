@@ -1,3 +1,5 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
+import type { NotFound } from "@loft/domain/error";
 import type { PluginId } from "@loft/domain/Plugin";
 import * as Skill from "@loft/domain/Skill";
 import * as Context from "effect/Context";
@@ -32,7 +34,7 @@ export class SkillStore extends Context.Service<
       { readonly skills: ReadonlyArray<Skill.Skill>; readonly files: ReadonlyArray<StoredFile> },
       SqlError.SqlError
     >;
-    /** Without broken ones, as agents of all threads have these. */
+    /** Without broken ones. */
     readonly list: Effect.Effect<ReadonlyArray<Skill.Skill>, SqlError.SqlError>;
     /** Those that are looked for with a credential, also broken ones. */
     readonly credentialUsers: Effect.Effect<ReadonlyArray<Omit<CredentialUser, "zones">>, SqlError.SqlError>;
@@ -45,6 +47,7 @@ export class SkillStore extends Context.Service<
     /** All files of the version in use. */
     readonly contents: (name: Skill.SkillName) => Effect.Effect<ReadonlyArray<Content>, SqlError.SqlError>;
 
+    readonly setScope: (name: Skill.SkillName, scope: EntityScope) => Effect.Effect<void, SqlError.SqlError | NotFound>;
     readonly add: (
       name: Skill.SkillName,
       source: Skill.SkillSource,

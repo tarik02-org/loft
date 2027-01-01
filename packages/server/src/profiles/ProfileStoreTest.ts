@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { StoredSpeed } from "../history/StoredSpeed.ts";
+import { overlap } from "./places.ts";
 import type { ProfileQueries } from "./ProfilesLive.ts";
 
 const ProfileJson = Schema.fromJsonString(Schema.Struct({ ...Profile.fields, speed: StoredSpeed }));
@@ -12,10 +13,17 @@ const [encode, decode] = [Schema.encodeSync(ProfileJson), Schema.decodeSync(Prof
 const lower = ({ name }: Pick<Profile, "name">) => name.toLowerCase();
 
 /** `ProfileQueries` in memory. It has none that cannot be read. */
-export const profileStoreTest = (profiles = new Map<string, Profile>()): ProfileQueries => {
+export const profileStoreTest = (
+  profiles = new Map<string, Profile>(),
+  projects: Parameters<typeof overlap>[2] = new Map(),
+): ProfileQueries => {
   const write = (id: ProfileId, input: SaveProfile) =>
     Effect.suspend(() => {
-      if ([...profiles.values()].some((one) => one.id !== id && lower(one) === lower(input))) {
+      if (
+        [...profiles.values()].some(
+          (one) => one.id !== id && lower(one) === lower(input) && overlap(one, input, projects),
+        )
+      ) {
         return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
       }
       profiles.set(id, decode(encode({ ...input, id })));

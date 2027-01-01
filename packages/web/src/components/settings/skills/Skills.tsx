@@ -1,9 +1,10 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { calledServer } from "@loft/client/connection/serverTitles";
 import * as Effect from "effect/Effect";
 import { levelsOf, saidOf } from "@loft/client/equipment/equipment";
 import { useSkills } from "@loft/client/queries/lists";
 import { useGeneralSettings } from "@loft/client/queries/settings";
-import { useCheckSkill, useRemoveSkill } from "@loft/client/queries/skills";
+import { useCheckSkill, useRemoveSkill, useSetSkillScope } from "@loft/client/queries/skills";
 import { useEquipmentLists } from "@loft/client/queries/together";
 import { SKILL, refOf } from "@loft/domain/Equipment";
 import type { Level } from "@loft/domain/Equipment";
@@ -15,13 +16,14 @@ import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useFormDrafts } from "@loft/plugin/kit/FormDraft";
 import { Things } from "@loft/ui/Things";
 import { Button } from "@loft/ui/button";
-import { DialogPresence } from "@loft/ui/dialogs";
+import { DialogPresence, Modal, ModalForm } from "@loft/ui/dialogs";
 import { fromOrReset, OpenSource, Override, SectionSource } from "@loft/ui/settingsLayout";
 import { Note } from "@loft/ui/notes";
 import * as Plural from "@loft/utils/Plural";
-import { BookOpenTextIcon, ListChecksIcon, RefreshCwIcon } from "lucide-react";
+import { BookOpenTextIcon, ListChecksIcon, RefreshCwIcon, MapPinIcon } from "lucide-react";
 import { useState } from "react";
 
+import { EntityScopeField, useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
@@ -40,6 +42,8 @@ function Skills() {
   const { shown: settings, local, change } = useGeneralSettings();
   const lists = { ...useEquipmentLists(), settings };
   const skills = useSkills();
+  const [moving, setMoving] = useState<Skill>();
+  const scopeLabel = useScopeLabel();
   const openSource = useOpenSource();
   const check = useCheckSkill();
   const remove = useRemoveSkill();
@@ -92,7 +96,7 @@ function Skills() {
               }
         }
         detail={(row) =>
-          [row._tag === "Source" ? describeGroup(row) : row.detail, ...row.elsewhere]
+          [row._tag === "Source" ? describeGroup(row) : `${scopeLabel(row.skill)} · ${row.detail}`, ...row.elsewhere]
             .filter((part) => part !== "")
             .join(" · ")
         }
@@ -144,6 +148,13 @@ function Skills() {
         entries={(row) => {
           const [first] = skillsOf(row);
           return [
+            row._tag === "Skill" && {
+              label: "Change availability…",
+              icon: MapPinIcon,
+              onSelect: () => {
+                setMoving(row.skill);
+              },
+            },
             row._tag === "Source" && {
               label: "Choose skills…",
               icon: ListChecksIcon,
@@ -191,6 +202,9 @@ function Skills() {
         }}
       />
       <DialogPresence>
+        {moving === undefined ? undefined : <Availability skill={moving} onClose={() => setMoving(undefined)} />}
+      </DialogPresence>
+      <DialogPresence>
         {choosing === undefined ? undefined : (
           <SourceDialog
             key={choosing.group.key}
@@ -203,6 +217,26 @@ function Skills() {
         )}
       </DialogPresence>
     </>
+  );
+}
+
+function Availability({ skill, onClose }: { readonly skill: Skill; readonly onClose: () => void }) {
+  const [scope, setScope] = useState<EntityScope>(() =>
+    skill.projectId === undefined ? { zones: skill.zones ?? ALL_ZONES } : { projectId: skill.projectId },
+  );
+  const change = useSetSkillScope(skill.name);
+  return (
+    <Modal onClose={onClose}>
+      <ModalForm
+        title={`Change availability of ${skill.name}`}
+        action="Save"
+        onSubmit={() => change.run(scope)}
+        onSaved={onClose}
+        onCancel={onClose}
+      >
+        <EntityScopeField value={scope} onChange={setScope} />
+      </ModalForm>
+    </Modal>
   );
 }
 

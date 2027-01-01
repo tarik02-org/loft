@@ -7,7 +7,7 @@ import { parseMentionHref } from "@loft/domain/Mention";
 import type { Project } from "@loft/domain/Project";
 import { repositoriesIn } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
-import { eachModel, profilesWith } from "@loft/domain/whoRuns";
+import { byProfileName, eachModel, profilesWith } from "@loft/domain/whoRuns";
 import * as Tool from "@loft/engine/Tool";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -96,7 +96,7 @@ export const makeStarting = Effect.gen(function* () {
       settings,
       models,
       engines: yield* engines.list,
-      profiles: profilesWith(models, yield* profiles.list),
+      profiles: byProfileName(settings, profilesWith(settings, models, yield* profiles.list)),
       // Once a person writes there, nothing else holds what was started.
       levels: choosable(yield* catalog.levels).filter((level) => held.every((one) => isWithin(level, one))),
     };

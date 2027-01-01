@@ -292,6 +292,7 @@ export const notificationStoreContract = <E>(where: Layer.Layer<NotificationStor
         // That somebody has seen it since does not make it any longer ago.
         yield* store.tell(one, NEWS, { isMany: false, isSeen: true });
         expect(yield* store.lately(three, HOUR / 2)).toEqual({ count: 2, many: 1 });
+        expect(yield* store.recent(HOUR / 2)).toHaveLength(3);
         yield* later(HOUR);
         expect(yield* store.lately(three, HOUR / 2)).toEqual({ count: 0, many: 0 });
       }),
@@ -379,6 +380,30 @@ export const notificationStoreContract = <E>(where: Layer.Layer<NotificationStor
         expect(yield* store.channels).toEqual([{ id: TIDE, tells: "all", toldAt: expect.any(Number) }]);
         yield* store.setChannel(TIDE, null);
         expect(yield* store.channels).toEqual([]);
+      }),
+    );
+
+    it.effect("queues only selected channels without excluding browsers", () =>
+      Effect.gen(function* () {
+        const store = yield* NotificationStore;
+        yield* alone;
+        yield* channelAlone();
+        const other = ChannelId.make("other");
+        yield* store.setChannel(other, "all");
+        const tag = yield* rested;
+        const toldId = yield* store.tell(tag, NEWS, { ...TOLD, isMany: true });
+        yield* store.queue({
+          tag: MANY,
+          toldId,
+          isQuiet: true,
+          kind: NEWS.kind,
+          channels: [TIDE],
+          individual: { threadId: tag, channels: [TIDE] },
+        });
+        const { sends, channelSends } = yield* store.all;
+        yield* store.setChannel(other, null);
+        expect(sends).toMatchObject([{ tag: MANY, isQuiet: true }]);
+        expect(channelSends).toMatchObject([{ channel: TIDE, tag, isQuiet: false }]);
       }),
     );
 

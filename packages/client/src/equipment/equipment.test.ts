@@ -105,6 +105,9 @@ it("takes into another zone only what is in that too", () => {
     ref: InstanceRef.make(ref),
   }));
   expect(saidFor(known, home, words).map(({ ref }) => ref)).toEqual(["mcp/letters", "skill/forms"]);
+  const scoped = { equipment: [instance("skill/forms", null, { projectId: site })] };
+  expect(saidFor(scoped, home, words, [site]).map(({ ref }) => ref)).toEqual(["skill/forms"]);
+  expect(saidFor(scoped, home, words, [])).toEqual([]);
 });
 
 const configured = (id: string, level?: Level) => ({
@@ -126,6 +129,9 @@ it("says where something is On, by the places that differ from those around them
     ],
   };
   expect(whereItIs(all, instance("mcp/tracker", [work]))).toBe("Off · On demand in zone work · On in project site");
+  expect(whereItIs(all, instance("mcp/tracker", null, { projectId: ProjectId.make("app") }))).not.toContain(
+    "project site",
+  );
   expect(whereItIs(all, instance("mcp/letters", [home]))).toBe("Off");
 });
 

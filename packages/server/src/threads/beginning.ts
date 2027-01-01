@@ -42,7 +42,7 @@ export const makeBeginning = Effect.gen(function* () {
     const known = yield* instancesOf(instances, [...isHere.keys()]);
     return yield* projects.create({
       ...place,
-      instances: known.map(({ ref, zones }) => ({ ref, zones, isHere: isHere.get(ref) === true })),
+      instances: known.map((instance) => Object.assign({}, instance, { isHere: isHere.get(instance.ref) === true })),
     });
   });
 

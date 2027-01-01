@@ -67,10 +67,12 @@ it("keeps a legacy fallback when adding a model, moving it first and balancing n
   await app.button("Save");
   expect(oneHere('[aria-label="Target order"]')?.textContent).toContain("Reader");
 
+  await app.press("One project");
   await app.fill("Hard problems, expensive", "Hard problems");
   await app.press("Save");
   await app.until("updated purpose", () => careful.purpose === "Hard problems");
   expect(careful.next).toEqual({ profile: reader.id });
+  expect(careful.projectId).toBeDefined();
   expect(careful.targets).toBeUndefined();
 
   await app.press("Careful");

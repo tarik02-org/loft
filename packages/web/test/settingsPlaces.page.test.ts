@@ -22,6 +22,7 @@ const quiet = { id: "quiet", name: "Safety", holds: [{ _tag: "Zone", zoneId: WOR
 const app = await openApp(["Tidewatch"], (server) => {
   server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("harnesses.kinds", () => []);
+  server.answer("notifications.channels", () => []);
   server.answer("providers.imageModels", () => []);
   server.answer("handover.ways", () => []);
   server.answer("settings.get", () => everywhere);

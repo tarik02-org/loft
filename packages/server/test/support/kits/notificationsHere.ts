@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Requests } from "../../../src/access/Requests.ts";
+import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { History } from "../../../src/history/History.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
@@ -40,7 +41,10 @@ import { Waiting } from "../../../src/threads/Waiting.ts";
 import { startPushService } from "../fakes/pushService.ts";
 import { SecretsHere } from "./credentialsHere.ts";
 
-type Known = Omit<Standing, "now" | "parent" | "settings"> & { readonly isBroken?: boolean };
+type Known = Omit<Standing, "now" | "parent" | "settings"> & {
+  readonly isBroken?: boolean;
+  readonly projectSettings?: Settings;
+};
 
 const saidAt = (position: number): Item => ({ position, createdAt: 0, content: { _tag: "User", text: "Go on" } });
 /** One that a person wrote to, with the message at this position. */
@@ -70,6 +74,7 @@ export const makeNotificationsHere = Effect.gen(function* () {
   const Around = Layer.mergeAll(
     Layer.succeed(NotificationStore, store),
     Layer.mock(ThreadStore, {
+      some: (ids) => Effect.sync(() => ids.flatMap((id) => known.get(id)?.thread ?? [])),
       get: (id) =>
         Effect.suspend(() =>
           known.get(id)?.isBroken === true
@@ -92,10 +97,16 @@ export const makeNotificationsHere = Effect.gen(function* () {
       heardInLastTurn: (id) => of(id, ({ heard }) => heard),
       isForPerson: (id) => of(id, ({ isForPerson }) => isForPerson),
     }),
+    Layer.mock(Catalog, { defaults: Effect.sync(() => ({ settings, presets: [] })) }),
     Layer.mock(Projects, {
       settingsOf: (thread) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
-          resolve([...layersOf(settings, undefined, []), ...layerOfThread(thread, now)]),
+          resolve([
+            ...layersOf(settings, undefined, [
+              { id: thread.projectId, name: thread.title, settings: known.get(thread.id)?.projectSettings ?? {} },
+            ]),
+            ...layerOfThread(thread, now),
+          ]),
         ),
     }),
     Layer.mock(Requests, { ofThread: (id) => of(id, ({ requests }) => requests) }),
