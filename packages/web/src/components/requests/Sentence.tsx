@@ -22,6 +22,7 @@ import {
   MenuTrigger,
 } from "@loft/ui/menu";
 import { Sheet, SHEET_ROW } from "@loft/ui/Sheet";
+import * as SearchWords from "@loft/utils/SearchWords";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { Fragment, useContext, useState } from "react";
 
@@ -63,11 +64,11 @@ function Pressed<Id extends string>({ label, value, options, groups = NONE, sele
   const sections = [{ heading: undefined, options }, ...groups];
   const all = sections.flatMap((section) => section.options);
   const searchable = groups.length > 0 && all.length > 10;
-  const search = query.trim().toLowerCase();
+  const search = SearchWords.of(query);
   const shown = sections
     .map(({ heading, options: rows }) => ({
       heading,
-      rows: rows.filter(([, text]) => !searchable || text.toLowerCase().includes(search)),
+      rows: rows.filter(([, text]) => !searchable || SearchWords.areIn(text, search)),
     }))
     .filter(({ rows }) => rows.length > 0);
   const said = showHidden(selected ?? all.find(([id]) => id === value)?.[1] ?? "").split(" ");
@@ -243,7 +244,7 @@ function RuleDetails({ verb, value, onChange, issue }: SentenceProps) {
             {level.copy !== undefined && " No thread switches to the copy."}
             {level.source.id === "colleague" &&
               " The copy asks before creating sandboxes unless this rule decides that."}
-            {verb === "Allow" && " Stricter rules still apply."}
+            {verb === "Allow" && " Other rules may still take precedence."}
           </Note>
         )
       )}

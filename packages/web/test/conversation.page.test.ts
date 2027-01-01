@@ -17,7 +17,7 @@ import { Refused } from "./standInServer.ts";
 
 const development = {
   id: MadeLevelId.make("12345678-4321-4987-8234-123456789012"),
-  name: "Development",
+  name: "Development access",
   lines: [],
   replacedBy: null,
 };
@@ -54,7 +54,15 @@ beforeAll(async () => {
       "on another host",
     ],
     (server) => {
-      server.answer("levels.list", () => [development]);
+      server.answer("levels.list", () => [
+        development,
+        ...[1, 2, 3].map((n) => ({
+          lines: [],
+          replacedBy: null,
+          id: MadeLevelId.make(`12345678-4321-4987-8234-12345678902${n}`),
+          name: `Level ${n}`,
+        })),
+      ]);
     },
   );
 });
@@ -152,8 +160,12 @@ it("allows something once", async () => {
 });
 
 /** Chooses something else in the sentence of a card. */
-const say = async (said: string, instead: string) => {
+const say = async (said: string, instead: string, search?: string) => {
   await app.press(said);
+  if (search !== undefined) {
+    await app.fill("Search places and levels", search);
+    await app.misses("Copy Standard…");
+  }
   const item = () =>
     [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((one) => one.textContent === instead);
   await app.until(instead, () => item() !== undefined);
@@ -179,8 +191,8 @@ it("allows by a number and Enter, but not while the message field has the focus"
 it("allows on a level straight from the list of places", async () => {
   await asks("existing level", { _tag: "Approval", action, asked: askedBy });
   await app.press("For longer…");
-  await say("Where: in existing level", "Development");
-  await app.button("Where: on Development");
+  await say("Where: in existing level", "Development access", "dev access");
+  await app.button("Where: on Development access");
   expect(allHere('[aria-label^="How long:"], [aria-label="Name of copy"]')).toHaveLength(0);
   expect(answersTo("existing level")).toHaveLength(0);
   await app.press("Allow");
