@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { makeMask, maskText } from "./mask.ts";
+import { makeLiveMask, makeMask, maskText } from "./mask.ts";
 
 const TOKEN = "ghp_Abc/12+34?xyzQ";
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -19,6 +19,13 @@ const printed = (values: ReadonlyArray<string>, pieces: ReadonlyArray<string>) =
 };
 const textOf = (chunks: ReturnType<typeof printed>) =>
   new TextDecoder().decode(Uint8Array.from(chunks.flatMap((chunk) => [...chunk.bytes])));
+
+it("answers a live protocol immediately and masks a token across replies", () => {
+  const mask = makeLiveMask(["yellow-token"]);
+  expect(mask(bytes("ready\n"))).toEqual(bytes("read*\n"));
+  expect(mask(bytes("ellow-token!"))).toEqual(bytes("***********!"));
+  expect(mask(bytes("y" + "\n".repeat(65536)))).toBeUndefined();
+});
 
 it("hides a value wherever its output is split, and keeps every other byte in its place", () => {
   const text = `before ${TOKEN} after ghp_Abc/12 end`;

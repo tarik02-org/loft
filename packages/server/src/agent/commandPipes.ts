@@ -14,7 +14,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
 import type { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
-import { makeMask, maskText } from "../secrets/mask.ts";
+import { makeLiveMask, maskText } from "../secrets/mask.ts";
 
 type Failure = Effect.Error<Spawner.ChildProcessHandle["exitCode"]>;
 
@@ -24,7 +24,7 @@ const unsupported = (description: string, cause?: ToolFailure) =>
 
 const systemError = (
   method: "spawn" | "wake" | "exitCode" | "read" | "write",
-  _tag: "PermissionDenied" | "WouldBlock" | "BadResource",
+  _tag: "NotFound" | "PermissionDenied" | "WouldBlock" | "BadResource",
   description: string,
   cause?: ToolFailure | EnvironmentUnavailable,
 ) =>
@@ -59,6 +59,8 @@ export const disconnected =
     );
   };
 
+const MAX_BYTES = 8 * 1024 * 1024;
+
 // The daemon pushes bytes without backpressure. Fail rather than lose part of a protocol or keep an unlimited backlog.
 const pipe = Effect.fnUntraced(function* (
   hidden: ReadonlyArray<string>,
@@ -66,23 +68,19 @@ const pipe = Effect.fnUntraced(function* (
   failure: Deferred.Deferred<never, Failure>,
 ) {
   const queue = yield* Queue.bounded<Uint8Array, Failure | Cause.Done>(128);
-  const mask = makeMask(hidden);
-  let offset = 0;
+  const mask = hidden.length === 0 ? undefined : makeLiveMask(hidden);
   let buffered = 0;
-  const offer = (bytes: Uint8Array) => {
-    if (Deferred.isDoneUnsafe(failure)) {
+  const take = (bytes: Uint8Array) => {
+    if (option === "ignore" || Deferred.isDoneUnsafe(failure)) {
       return;
     }
     buffered += bytes.byteLength;
-    if (buffered > 8 * 1024 * 1024 || !Queue.offerUnsafe(queue, bytes)) {
+    const masked = buffered > MAX_BYTES ? undefined : mask === undefined ? bytes : mask(bytes);
+    if (masked === undefined || !Queue.offerUnsafe(queue, masked)) {
       Deferred.doneUnsafe(
         failure,
         Effect.fail(
-          systemError(
-            "read",
-            "WouldBlock",
-            "Output buffer full. Read both streams while the program runs or ignore unused output.",
-          ),
+          systemError("read", "WouldBlock", "Output or masking buffer full. Read both pipes or ignore unused output."),
         ),
       );
     }
@@ -94,23 +92,7 @@ const pipe = Effect.fnUntraced(function* (
   });
   return {
     stream: Sink.isSink(option) ? Stream.transduce(raw, option) : raw,
-    take: (bytes: Uint8Array) => {
-      if (option === "ignore") {
-        return;
-      }
-      if (hidden.length === 0) {
-        return offer(bytes);
-      }
-      for (const chunk of mask.push({ bytes, offset })) {
-        offer(chunk.bytes);
-      }
-      offset += bytes.length;
-    },
-    flush: () => {
-      for (const chunk of mask.end()) {
-        offer(chunk.bytes);
-      }
-    },
+    take,
     end: (exit: Exit.Exit<number, Failure>) => {
       if (Exit.isFailure(exit)) {
         Queue.failCauseUnsafe(queue, exit.cause);
@@ -145,9 +127,26 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
     environment,
     start,
     { stdout: out.take, stderr: err.take },
-    { inheritEnv: options.inheritEnv },
+    {
+      inheritEnv: options.inheritEnv,
+      onExecFailure: (code) => {
+        Deferred.doneUnsafe(
+          failure,
+          Effect.fail(
+            systemError(
+              "spawn",
+              code === 127 ? "NotFound" : "PermissionDenied",
+              "The environment could not execute the program.",
+            ),
+          ),
+        );
+      },
+    },
   ).pipe(Effect.catchTag("EnvironmentUnavailable", disconnected("spawn", hidden)));
 
+  // pi-env acknowledges queueing, not consumption. A slow reader cannot return any of this budget.
+  let remaining = MAX_BYTES;
+  let writes = 0;
   let closed = options.stdin === "ignore";
   const close = Effect.suspend(() => {
     if (closed) {
@@ -157,11 +156,23 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
     return program.closeInput;
   });
   const stdin = Sink.forEach((bytes: Uint8Array) =>
-    Effect.suspend(() =>
-      closed
-        ? Effect.fail(systemError("write", "BadResource", "The program no longer accepts input."))
-        : program.write(bytes),
-    ),
+    Effect.suspend(() => {
+      if (closed) {
+        return Effect.fail(systemError("write", "BadResource", "The program no longer accepts input."));
+      }
+      if (bytes.length === 0) {
+        return Effect.void;
+      }
+      remaining -= bytes.byteLength;
+      if (remaining < 0 || ++writes > 8192) {
+        const limit = Effect.fail(
+          systemError("write", "WouldBlock", "Stdin exceeds the unacknowledged input limit (8 MiB or 8192 writes)."),
+        );
+        Deferred.doneUnsafe(failure, limit);
+        return limit;
+      }
+      return program.write(bytes);
+    }),
   ).pipe(Sink.ensuring(options.endOnDone ? close : Effect.void));
   if (options.stdin === "ignore") {
     yield* program.closeInput;
@@ -176,12 +187,11 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
 
   const wait = program.exited.pipe(Effect.catchTag("EnvironmentUnavailable", disconnected("exitCode", hidden)));
   const ended = yield* Effect.raceFirst(wait, Deferred.await(failure)).pipe(
-    Effect.flatMap((code) => {
-      out.flush();
-      err.flush();
-      // Output may have overflowed synchronously, even before the daemon returned its handle.
-      return Deferred.isDoneUnsafe(failure) ? Deferred.await(failure) : Effect.succeed(code);
-    }),
+    // Output may have overflowed synchronously, even before the daemon returned its handle.
+    Effect.filterOrElse(
+      () => !Deferred.isDoneUnsafe(failure),
+      () => Deferred.await(failure),
+    ),
     Effect.onExit((exit) =>
       Effect.sync(() => {
         closed = true;

@@ -27,126 +27,143 @@ import { LoftTest, LoftThatStops, onServer, restart } from "./support/loft/loftT
 import { FREE_CREDENTIALS, ofOwn, zoneSays } from "./support/policies.ts";
 import { ask } from "./support/tools.ts";
 
-const probe = ServerPlugin.make({
-  id: "probe",
-  name: "Probe",
-  description: "",
-  layer: Tools.add({
-    instructions: "",
-    tools: [
-      PluginTool.make({
-        name: "print",
-        category: "read",
-        description: "",
-        input: Schema.Struct({
-          at: Schema.optionalKey(Schema.String),
-          cwd: Schema.optionalKey(Schema.String),
-          command: Schema.optionalKey(Schema.String),
-          pipeline: Schema.optionalKey(Schema.Boolean),
-          durable: Schema.optionalKey(Schema.Boolean),
-          input: Schema.optionalKey(Schema.String),
-          twice: Schema.optionalKey(Schema.Boolean),
-          reuseScope: Schema.optionalKey(Schema.Boolean),
-          firstLine: Schema.optionalKey(Schema.Boolean),
-          dialogue: Schema.optionalKey(Schema.Boolean),
-          word: Schema.optionalKey(Schema.String),
-          credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-          timeout: Schema.optionalKey(Schema.Finite),
-        }),
-        mayRepeat: true,
-        run: Effect.fnUntraced(function* ({
-          input,
-          twice,
-          reuseScope,
-          firstLine,
-          dialogue,
-          command,
-          word = "",
-          pipeline,
-          durable,
-          cwd,
-          timeout,
-          ...options
-        }) {
-          const commands = yield* Commands;
-          const single =
-            command === undefined
-              ? ChildProcess.make("printf", ["%s", word], { cwd })
-              : ChildProcess.make("bash", ["-c", command], {
-                  cwd,
-                  ...(input === undefined
-                    ? {}
-                    : {
-                        stdin: Stream.make(new TextEncoder().encode(input)),
-                        env: { GREETING: "hello" },
-                        extendEnv: true,
-                      }),
+const makeProbe = (restarted = false) =>
+  ServerPlugin.make({
+    id: "probe",
+    name: "Probe",
+    description: "",
+    layer: Tools.add({
+      instructions: "",
+      tools: [
+        PluginTool.make({
+          name: "print",
+          category: "read",
+          description: "",
+          input: Schema.Struct({
+            at: Schema.optionalKey(Schema.String),
+            cwd: Schema.optionalKey(Schema.String),
+            command: Schema.optionalKey(Schema.String),
+            pipeline: Schema.optionalKey(Schema.Boolean),
+            durable: Schema.optionalKey(Schema.Boolean),
+            input: Schema.optionalKey(Schema.String),
+            twice: Schema.optionalKey(Schema.Boolean),
+            executable: Schema.optionalKey(Schema.String),
+            reuseScope: Schema.optionalKey(Schema.Boolean),
+            firstLine: Schema.optionalKey(Schema.Boolean),
+            dialogue: Schema.optionalKey(Schema.Boolean),
+            word: Schema.optionalKey(Schema.String),
+            credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+            timeout: Schema.optionalKey(Schema.Finite),
+          }),
+          mayRepeat: true,
+          run: Effect.fnUntraced(function* ({
+            input,
+            twice,
+            executable,
+            reuseScope,
+            firstLine,
+            dialogue,
+            command,
+            word = "",
+            pipeline,
+            durable,
+            cwd,
+            timeout,
+            ...options
+          }) {
+            const commands = yield* Commands;
+            const single =
+              command === undefined
+                ? ChildProcess.make("printf", ["%s", word], { cwd })
+                : ChildProcess.make("bash", ["-c", command], {
+                    cwd,
+                    ...(input === undefined
+                      ? {}
+                      : {
+                          stdin: Stream.make(new TextEncoder().encode(input)),
+                          env: { GREETING: "hello" },
+                          extendEnv: true,
+                        }),
+                  });
+            const next = firstLine
+              ? ChildProcess.make("head", ["-1"])
+              : options.credentials
+                ? ChildProcess.make("bash", ["-c", 'test "$(cat)" = "$TOKEN" && echo matched'])
+                : ChildProcess.make("tr", ["a-z", "A-Z"]);
+            const program = pipeline ? single.pipe(ChildProcess.pipeTo(next)) : single;
+            if (durable) {
+              const entries = Object.entries(options.credentials ?? {}).toSorted(([a], [b]) => a.localeCompare(b));
+              const credentials = Object.fromEntries(restarted ? entries : entries.toReversed());
+              const result = yield* commands.startOrAttach(program, { ...options, credentials });
+              return `kept ${result.exitCode}:${result.output.trim()}`;
+            }
+            const spawner = yield* commands.spawner(options);
+            if (executable) {
+              return yield* spawner.string(ChildProcess.make(executable, [])).pipe(Effect.mapError(Tool.toFailure));
+            }
+            if (reuseScope) {
+              return yield* Effect.gen(function* () {
+                for (let i = 0; i < 16; i++) {
+                  const handle = yield* spawner.spawn(program);
+                  yield* handle.exitCode;
+                }
+                const last = yield* spawner.spawn(program);
+                yield* last.exitCode;
+                const late = yield* Effect.match(Stream.run(Stream.make(new Uint8Array(1)), last.stdin), {
+                  onFailure: (error) => error.reason._tag,
+                  onSuccess: () => "accepted",
                 });
-          const next = firstLine
-            ? ChildProcess.make("head", ["-1"])
-            : options.credentials
-              ? ChildProcess.make("bash", ["-c", 'test "$(cat)" = "$TOKEN" && echo matched'])
-              : ChildProcess.make("tr", ["a-z", "A-Z"]);
-          const program = pipeline ? single.pipe(ChildProcess.pipeTo(next)) : single;
-          if (durable) {
-            const result = yield* commands.startOrAttach(program, options);
-            return `kept ${result.exitCode}:${result.output.trim()}`;
-          }
-          const spawner = yield* commands.spawner(options);
-          if (reuseScope) {
-            return yield* Effect.gen(function* () {
-              for (let i = 0; i < 16; i++) {
-                const handle = yield* spawner.spawn(program);
-                yield* handle.exitCode;
+                return `${yield* last.isRunning}:${late}`;
+              }).pipe(Effect.scoped, Effect.mapError(Tool.toFailure));
+            }
+            if (firstLine) {
+              return yield* spawner
+                .streamLines(program)
+                .pipe(Stream.take(1), Stream.mkString, Effect.mapError(Tool.toFailure));
+            }
+            if (input !== undefined) {
+              return yield* spawner.lines(program).pipe(
+                Effect.map((lines) => lines.join(" ")),
+                Effect.mapError(Tool.toFailure),
+              );
+            }
+            const run = Effect.gen(function* () {
+              const handle = yield* program;
+              if (dialogue) {
+                const prompt = yield* Stream.mkString(
+                  options.credentials
+                    ? Stream.take(Stream.splitLines(Stream.decodeText(handle.stderr)), 1)
+                    : Stream.decodeText(Stream.take(handle.stderr, 1)),
+                );
+                yield* Stream.run(Stream.make(new TextEncoder().encode(`${prompt}!`)), handle.stdin);
               }
-              const last = yield* spawner.spawn(program);
-              yield* last.exitCode;
-              const late = yield* Effect.match(Stream.run(Stream.make(new Uint8Array(1)), last.stdin), {
-                onFailure: (error) => error.reason._tag,
-                onSuccess: () => "accepted",
-              });
-              return `${yield* last.isRunning}:${late}`;
-            }).pipe(Effect.scoped, Effect.mapError(Tool.toFailure));
-          }
-          if (firstLine) {
-            return yield* spawner
-              .streamLines(program)
-              .pipe(Stream.take(1), Stream.mkString, Effect.mapError(Tool.toFailure));
-          }
-          if (input !== undefined) {
-            return yield* spawner.lines(program).pipe(
-              Effect.map((lines) => lines.join(" ")),
+              const [stdout, stderr, code] = yield* Effect.all(
+                [
+                  Stream.mkString(Stream.decodeText(handle.stdout)),
+                  Stream.mkString(Stream.decodeText(handle.stderr)),
+                  handle.exitCode,
+                ],
+                { concurrency: "unbounded" },
+              );
+              return stdout.length > 1000 ? `read ${stdout.length}` : `${code}:${stdout}:${stderr}`;
+            }).pipe(
+              Effect.provideService(ChildProcessSpawner, spawner),
+              Effect.scoped,
               Effect.mapError(Tool.toFailure),
             );
-          }
-          const run = Effect.gen(function* () {
-            const handle = yield* program;
-            if (dialogue) {
-              const prompt = yield* Stream.mkString(Stream.decodeText(Stream.take(handle.stderr, 1)));
-              yield* Stream.run(Stream.make(new TextEncoder().encode(`${prompt}!`)), handle.stdin);
+            if (twice) {
+              yield* run;
             }
-            const [stdout, stderr, code] = yield* Effect.all(
-              [
-                Stream.mkString(Stream.decodeText(handle.stdout)),
-                Stream.mkString(Stream.decodeText(handle.stderr)),
-                handle.exitCode,
-              ],
-              { concurrency: "unbounded" },
-            );
-            return stdout.length > 1000 ? `read ${stdout.length}` : `${code}:${stdout}:${stderr}`;
-          }).pipe(Effect.provideService(ChildProcessSpawner, spawner), Effect.scoped, Effect.mapError(Tool.toFailure));
-          if (twice) {
-            yield* run;
-          }
-          return yield* timeout === undefined
-            ? run
-            : Effect.timeoutOrElse(run, { duration: `${timeout} seconds`, orElse: () => Tool.failed("timed out") });
+            return yield* timeout === undefined
+              ? run
+              : Effect.timeoutOrElse(run, { duration: `${timeout} seconds`, orElse: () => Tool.failed("timed out") });
+          }),
         }),
-      }),
-    ],
-  }),
-});
+      ],
+    }),
+  });
 
+const probe = makeProbe();
 const tool = "probe__print";
 
 layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
@@ -158,6 +175,8 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       yield* (yield* Folders).add(projectId, { environmentId: env.id, path: env.cwd }, "person");
       expect(yield* ask(id, tool, { command: 'printf %s "$PWD"' })).toBe(`0:${env.cwd}:`);
 
+      expect(yield* ask(id, tool, { executable: "loft-nonexistent-xyz" })).toContain("NotFound");
+      expect(yield* ask(id, tool, { command: "exit 127" })).toBe("127::");
       const word = "$(echo wrong) * ' \"";
       expect(yield* ask(id, tool, { word })).toBe(`0:${word}:`);
       expect(
@@ -211,6 +230,40 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       const { id } = yield* thread([env]);
       expect(yield* ask(id, tool, { word: "", reuseScope: true })).toBe("false:BadResource");
     }),
+  );
+
+  it.effect("bounds automatic input to a stage that is not reading", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      let written = 0;
+      const handle = yield* openPipes(
+        () =>
+          Effect.succeed({
+            pid: 100,
+            write: (bytes) =>
+              Effect.sync(() => {
+                written += bytes.length;
+              }),
+            closeInput: Effect.void,
+            kill: Effect.void,
+            exited: Effect.never,
+          }),
+        env,
+        { argv: ["test"] },
+        [],
+        {
+          isIntermediate: false,
+          inheritEnv: true,
+          stdin: Stream.fromIterable(Array.from({ length: 10 }, () => new Uint8Array(1024 * 1024))),
+          endOnDone: true,
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const failure = yield* Effect.flip(handle.exitCode);
+      expect(failure.reason._tag).toBe("WouldBlock");
+      expect(written).toBeLessThanOrEqual(8 * 1024 * 1024);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("reports a saturated pipe even if the exit is already known", () =>
@@ -336,6 +389,14 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
         "0:matched\n:",
       );
       expect(yield* ask(id, tool, { command: "printf '%060000d' 1" })).toBe("read 60000");
+      expect(
+        yield* ask(id, tool, {
+          dialogue: true,
+          timeout: 2,
+          credentials: { TOKEN: ref },
+          command: "echo room >&2; cat",
+        }),
+      ).toBe("0:roo*!:");
       expect(yield* ask(id, tool, { command: "sleep 60", timeout: 1 })).toContain("timed out");
     }),
   );
@@ -346,19 +407,31 @@ layer(LoftThatStops({ plugins: [probe] }), { excludeTestServices: true, timeout:
     Effect.gen(function* () {
       const job = yield* onServer(
         Effect.gen(function* () {
-          const env = yield* environment((yield* zone).id);
+          const zoneId = (yield* zone).id;
+          yield* zoneSays(zoneId, ...FREE_CREDENTIALS);
+          const ref = yield* (yield* makeKeychain()).create({
+            store: OWN_STORE,
+            name: "token",
+            description: "",
+            zones: onlyIn(zoneId),
+            value: { _tag: "Secret", value: "synthetic-value" },
+          });
+          const env = yield* environment(zoneId);
           const { id } = yield* thread([env]);
           const file = `${env.cwd}/log`;
           const done = `${env.cwd}/done`;
           const command = "echo once >> log; echo before; while [ ! -e done ]; do sleep 0.1; done; echo after";
           expect(yield* ask(id, tool, { durable: true, pipeline: true, command, cwd: env.cwd })).toContain("single");
           expect(yield* (yield* FileSystem.FileSystem).exists(file)).toBe(false);
-          yield* start(id, call(tool, { durable: true, command, cwd: env.cwd }));
+          yield* start(
+            id,
+            call(tool, { durable: true, command, cwd: env.cwd, credentials: { LONG_TOKEN: ref, KEY: ref } }),
+          );
           yield* linesIn(file, 1);
           return { id, file, done };
         }),
       );
-      yield* restart({ plugins: [probe] });
+      yield* restart({ plugins: [makeProbe(true)] });
       const { id: threadId, file: log, done: finish } = job;
       yield* onServer(
         Effect.gen(function* () {

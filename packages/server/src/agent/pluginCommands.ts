@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import type * as ChildProcess from "effect/process/ChildProcess";
 import * as Spawner from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
@@ -142,7 +143,8 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
         return yield* Tool.failed("Name an attached environment with `at`.");
       }
       const { environment } = target;
-      const wanted = { ...credentials };
+      // A call recovered from jsonb may supply the same credentials in a different order.
+      const wanted = Object.fromEntries(Object.entries(credentials).toSorted(([a], [b]) => Order.String(a, b)));
       const authorize = Effect.fnUntraced(
         function* (command: ChildProcess.Command, durable: boolean, timeoutSeconds?: number) {
           const caller = Option.getOrUndefined(yield* Effect.serviceOption(Caller));

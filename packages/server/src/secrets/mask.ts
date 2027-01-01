@@ -198,6 +198,23 @@ const giveKnown = (before: Held, spellings: Spellings, { bytes, offset }: Chunk)
   return [rest, [...chunks, ...more]];
 };
 
+/** A live peer may wait for a reply. Cover even a possible prefix now and remember it for the next chunk. */
+export const makeLiveMask = (values: ReadonlyArray<string>) => {
+  const spellings = spelled(values);
+  let prefix = "";
+  return (bytes: Uint8Array) => {
+    const text = prefix + latin1(bytes);
+    const { open, cover } = scan({ text, hidden: [], offset: 0 }, spellings);
+    const start = prefix.length;
+    // A possible prefix followed by an unbounded run of control characters must not grow forever.
+    if (text.length - open > 65536) {
+      return undefined;
+    }
+    prefix = text.slice(open);
+    return bytes.map((byte, i) => (!isControl(byte) && (i + start >= open || cover[i + start]) ? STAR : byte));
+  };
+};
+
 /**
  * Hides values in what a terminal prints, before anyone keeps or sees it: every byte of one becomes a `*`, so offsets
  * stay those of the environment. What may be the beginning of a value is held back until more comes; it was not handed out,

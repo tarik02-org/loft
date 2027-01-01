@@ -18,6 +18,7 @@ import { meantFrom } from "./paths.ts";
 
 export interface StartOptions {
   readonly inheritEnv?: boolean;
+  readonly onExecFailure?: (code: number) => void;
   /**
    * What it prints may end with any byte, and is waited for on the other side before it says more. So nothing of that is
    * held back, as it is to find the end, and what it printed as it ended may be lost.
@@ -38,7 +39,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
     environment: Environment.Environment,
     what: ProgramStart,
     on: OnPrinted,
-    { isTalking = false, inheritEnv = true }: StartOptions = {},
+    { isTalking = false, inheritEnv = true, onExecFailure }: StartOptions = {},
   ) {
     const nonce = yield* random.uuidV4();
     const isMarked = canMark(os) && !isTalking;
@@ -49,7 +50,10 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
       }
       const find = makeEndFinder(nonce, {
         output: on[stream],
-        end: (exitCode) => {
+        end: (exitCode, failedToExec) => {
+          if (failedToExec) {
+            onExecFailure?.(exitCode);
+          }
           Deferred.doneUnsafe(ends[stream], Effect.succeed(exitCode));
         },
       });
@@ -62,7 +66,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
         try: () =>
           openProcess(connection, {
             cwd: meantFrom(home, PosixPath.expandHome(what.cwd ?? "~", home)),
-            argv: isMarked ? withEndMark(nonce, what.argv) : what.argv,
+            argv: isMarked ? withEndMark(nonce, what.argv, onExecFailure !== undefined) : what.argv,
             env: { ...what.env },
             inheritEnv,
             onStdout: reading("stdout"),
