@@ -1,5 +1,4 @@
 import { ButtonDot } from "@loft/ui/ButtonDot";
-import { Button } from "@loft/ui/button";
 import {
   Menu,
   MenuGroup,
@@ -13,19 +12,19 @@ import {
   MenuTrigger,
 } from "@loft/ui/menu";
 import { Tip } from "@loft/ui/Tip";
-import { cn } from "@loft/ui/utils";
 import {
   CheckIcon,
   ChevronDownIcon,
+  GlobeIcon,
   LaptopIcon,
   PinIcon,
   PlusIcon,
   PowerIcon,
-  RefreshCwIcon,
+  SettingsIcon,
   TerminalIcon,
-  Trash2Icon,
 } from "lucide-react";
 
+import { LocalServerDot, LocalServerState } from "#/components/frame/LocalServerState.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useZoneChoice } from "#/components/zones/useZoneChoice.ts";
 import { host } from "#/host/here.ts";
@@ -34,14 +33,6 @@ import { useDesktop } from "#/host/useDesktop.ts";
 const WORD = "truncate text-lg font-semibold tracking-tight";
 /** No zone has an ID like it. */
 const ALL = "";
-
-const LOCAL_STATE_LABEL = {
-  running: "Running",
-  stopped: "Stopped",
-  starting: "Starting",
-  failing: "Problem",
-  none: "Not installed",
-} as const;
 
 /**
  * The word at the top of the sidebar. Switches zones when several exist, and in the desktop app also switches saved
@@ -64,18 +55,7 @@ export function ZoneSwitch() {
       : currentServer.isLocal
         ? "Local"
         : (currentServer.name.split(".")[0] ?? currentServer.name);
-  const isLocalInstalled = desktop !== undefined && desktop.local.state !== "none";
   const isLocalRunning = desktop?.local.state === "running";
-  const localDotClass =
-    desktop === undefined
-      ? undefined
-      : currentServer?.isLocal
-        ? isLocalRunning
-          ? "bg-success"
-          : desktop.local.state === "failing"
-            ? "bg-destructive"
-            : "bg-muted-foreground/60"
-        : "bg-success";
 
   const label =
     zones.length > 0
@@ -90,9 +70,7 @@ export function ZoneSwitch() {
             aria-label={isAskedElsewhere ? `${label}. An agent needs you in another one` : label}
             className="relative -ms-1.5 flex min-w-0 cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-sidebar-row-active"
           >
-            {localDotClass !== undefined && (
-              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", localDotClass)} />
-            )}
+            {currentServer?.isLocal && desktop !== undefined && <LocalServerDot state={desktop.local.state} />}
             <span className={WORD}>{shown?.name ?? "Loft"}</span>
             {serverHint !== undefined && (
               <span className="hidden truncate text-xs font-normal text-sidebar-muted-foreground @min-[9rem]:inline">
@@ -157,127 +135,51 @@ export function ZoneSwitch() {
                       }
                     }}
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-1.5 shrink-0 rounded-full",
-                          server.isLocal
-                            ? isLocalRunning
-                              ? "bg-success"
-                              : desktop.local.state === "failing"
-                                ? "bg-destructive"
-                                : "bg-muted-foreground/50"
-                            : "bg-success/80",
-                        )}
-                      />
-                      <MenuItemLabel>{server.name}</MenuItemLabel>
-                      {server.isPinned && <PinIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />}
-                      {server.isCurrent && <CheckIcon aria-hidden className="ms-auto size-3.5 shrink-0 text-primary" />}
-                    </span>
+                    {server.isLocal ? <LaptopIcon aria-hidden /> : <GlobeIcon aria-hidden />}
+                    <MenuItemLabel>{server.name}</MenuItemLabel>
+                    {server.isPinned && <PinIcon aria-label="Pinned" className="size-3" />}
+                    {server.isLocal && desktop.local.isAvailable && <LocalServerState state={desktop.local.state} />}
+                    {server.isCurrent && <CheckIcon aria-label="Active" className="ms-auto" />}
                   </MenuItem>
                 ))}
+                {desktop.local.isAvailable && !desktop.servers.some((server) => server.isLocal) && (
+                  <MenuItem onClick={() => host.desktop?.localAction("open")}>
+                    <LaptopIcon aria-hidden />
+                    {desktop.local.state === "none" ? (
+                      <MenuItemLabel>Use this computer…</MenuItemLabel>
+                    ) : (
+                      <>
+                        <MenuItemLabel>This computer</MenuItemLabel>
+                        <LocalServerState state={desktop.local.state} />
+                      </>
+                    )}
+                  </MenuItem>
+                )}
                 {host.askForServer !== undefined && (
                   <MenuItem onClick={host.askForServer}>
-                    <PlusIcon aria-hidden className="me-1.5 size-3.5 text-muted-foreground" />
+                    <PlusIcon aria-hidden />
                     <MenuItemLabel>Open another server…</MenuItemLabel>
                   </MenuItem>
                 )}
               </MenuGroup>
 
-              {desktop.local.isAvailable && (
+              <MenuSeparator />
+              {desktop.local.isAvailable && desktop.local.state !== "none" && (
                 <>
-                  <MenuSeparator />
-                  <div className="mx-1 my-1 grid gap-2 rounded-md border bg-background/70 p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                        <LaptopIcon aria-hidden className="size-3.5 text-muted-foreground" />
-                        This computer
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 py-0.5 text-2xs font-medium",
-                          isLocalRunning
-                            ? "bg-success/15 text-success"
-                            : desktop.local.state === "failing"
-                              ? "bg-destructive/15 text-destructive"
-                              : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {LOCAL_STATE_LABEL[desktop.local.state]}
-                      </span>
-                    </div>
-                    {isLocalInstalled ? (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          className="flex-1"
-                          onClick={() => {
-                            host.desktop?.localAction(isLocalRunning ? "stop" : "start");
-                          }}
-                        >
-                          <PowerIcon aria-hidden className="size-3" />
-                          {isLocalRunning ? "Stop" : "Start"}
-                        </Button>
-                        {isLocalRunning && (
-                          <Tip says="Restart local server">
-                            <Button
-                              variant="outline"
-                              size="icon-xs"
-                              aria-label="Restart local server"
-                              onClick={() => {
-                                host.desktop?.localAction("restart");
-                              }}
-                            >
-                              <RefreshCwIcon className="size-3" />
-                            </Button>
-                          </Tip>
-                        )}
-                        <Tip says="Show log">
-                          <Button
-                            variant="outline"
-                            size="icon-xs"
-                            aria-label="Show local server log"
-                            onClick={() => {
-                              host.desktop?.localAction("log");
-                            }}
-                          >
-                            <TerminalIcon className="size-3" />
-                          </Button>
-                        </Tip>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => {
-                            host.desktop?.localAction("remove");
-                          }}
-                        >
-                          <Trash2Icon aria-hidden className="size-3" />
-                          Remove…
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        size="xs"
-                        onClick={() => {
-                          host.desktop?.localAction("open");
-                        }}
-                      >
-                        Use this computer…
-                      </Button>
-                    )}
-                  </div>
-                  <MenuItem
-                    onClick={() => {
-                      openSettings("desktop");
-                    }}
-                  >
-                    <MenuItemLabel>Desktop settings…</MenuItemLabel>
+                  <MenuItem onClick={() => host.desktop?.localAction(isLocalRunning ? "stop" : "start")}>
+                    <PowerIcon aria-hidden />
+                    <MenuItemLabel>{isLocalRunning ? "Stop local server" : "Start local server"}</MenuItemLabel>
+                  </MenuItem>
+                  <MenuItem onClick={() => host.desktop?.localAction("log")}>
+                    <TerminalIcon aria-hidden />
+                    <MenuItemLabel>Show log</MenuItemLabel>
                   </MenuItem>
                 </>
               )}
+              <MenuItem onClick={() => openSettings("desktop")}>
+                <SettingsIcon aria-hidden />
+                <MenuItemLabel>Desktop settings…</MenuItemLabel>
+              </MenuItem>
             </>
           )}
         </MenuPopup>

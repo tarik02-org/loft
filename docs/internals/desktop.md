@@ -55,7 +55,9 @@ The picker and local setup use a 600 × 580 window. Opening a server restores th
 
 The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view has its own partition, preload and sandbox.
 
-When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending. Inside an open Loft page, `ShellDesktop` (`heedDesktop`, `SwitchServer`, `LocalAction`, `SetAskOnLaunch`) lets the person switch servers or start, stop, restart, inspect logs for, and remove the local server from the sidebar header menu or **Settings → Desktop app**.
+When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending.
+
+The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDesktop` subscription (`heedDesktop`). Both let the person switch servers (`SwitchServer`), start or stop the local server and see its log (`LocalAction`). Only the settings offer restart, removal with confirmation by the shell, and the choice of whether to ask on launch (`SetAskOnLaunch`).
 
 ## The first start
 

@@ -1,234 +1,170 @@
 import { settingsParts } from "@loft/domain/SettingsPart";
+import type { ShellLocalServer } from "@loft/domain/Shell";
 import { Button } from "@loft/ui/button";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "@loft/ui/menu";
 import { Note } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
-import { useIsSearched } from "@loft/ui/settingsSearch";
-import { cn } from "@loft/ui/utils";
-import { LaptopIcon, PinIcon, PlusIcon, PowerIcon, RefreshCwIcon, TerminalIcon, Trash2Icon } from "lucide-react";
+import { Tip } from "@loft/ui/Tip";
+import { EllipsisIcon, GlobeIcon, LaptopIcon, PinIcon, PlusIcon, TerminalIcon, Trash2Icon } from "lucide-react";
 
+import { LocalServerState } from "#/components/frame/LocalServerState.tsx";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { host } from "#/host/here.ts";
 import { useDesktop } from "#/host/useDesktop.ts";
 
 const PARTS = settingsParts({
   local: { title: "This computer", words: "local server service start stop restart uninstall remove log" },
-  servers: { title: "Saved servers", words: "profiles switch server launch picker startup" },
+  servers: { title: "Saved servers", words: "profiles switch server launch picker startup add open" },
 });
 
-const STATE_WORDS = {
-  running: "Running",
-  stopped: "Stopped",
-  starting: "Starting…",
-  failing: "Not running",
-  none: "Not installed",
-} as const;
+function Location({ title, value }: { readonly title: string; readonly value: string | null }) {
+  if (value === null) {
+    return null;
+  }
 
-/** Desktop app settings: manage Loft on this computer, switch saved servers, and configure startup picker. */
-function DesktopSettings() {
-  const isSearched = useIsSearched();
-  const desktop = useDesktop();
+  return (
+    <>
+      <dt>{title}</dt>
+      <Tip whenCut says={value}>
+        <dd className="truncate font-mono">{value}</dd>
+      </Tip>
+    </>
+  );
+}
 
-  if (isSearched) {
+function LocalControls({ local, canOpen }: { readonly local: ShellLocalServer; readonly canOpen: boolean }) {
+  const desktop = host.desktop;
+  if (desktop === undefined) {
+    return null;
+  }
+
+  if (local.state === "none") {
     return (
-      <>
-        <SettingsSection id={null} title="This computer">
-          <SettingsRow {...PARTS.local} />
-        </SettingsSection>
-        <SettingsSection id={null} title="Saved servers">
-          <SettingsRow {...PARTS.servers} />
-        </SettingsSection>
-      </>
+      <Button size="sm" onClick={() => desktop.localAction("open")}>
+        Use this computer…
+      </Button>
     );
   }
 
-  if (desktop === undefined || host.desktop === undefined) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Desktop server settings are only available in the Loft desktop app.
-      </p>
-    );
+  const isRunning = local.state === "running";
+
+  return (
+    <>
+      {canOpen && (
+        <Button size="sm" variant="outline" onClick={() => desktop.localAction("open")}>
+          Open
+        </Button>
+      )}
+      <Button size="sm" variant="outline" onClick={() => desktop.localAction(isRunning ? "stop" : "start")}>
+        {isRunning ? "Stop" : "Start"}
+      </Button>
+      {isRunning && (
+        <Button size="sm" variant="outline" onClick={() => desktop.localAction("restart")}>
+          Restart
+        </Button>
+      )}
+      <Menu>
+        <MenuTrigger render={<Button size="icon-sm" variant="ghost-muted" aria-label="More local server actions" />}>
+          <EllipsisIcon aria-hidden />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => desktop.localAction("log")}>
+            <TerminalIcon aria-hidden />
+            <MenuItemLabel>Show log</MenuItemLabel>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem variant="destructive" onClick={() => desktop.localAction("remove")}>
+            <Trash2Icon aria-hidden />
+            <MenuItemLabel>Remove…</MenuItemLabel>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    </>
+  );
+}
+
+function DesktopSettings() {
+  const desktop = useDesktop();
+  if (desktop === undefined) {
+    return null;
   }
 
   const { local, servers, askOnLaunch } = desktop;
-  const isInstalled = local.state !== "none";
-  const isRunning = local.state === "running";
-  const currentServer = servers.find(({ isCurrent }) => isCurrent);
 
   return (
     <>
       {local.isAvailable && (
         <SettingsSection {...PARTS.local}>
-          <div className="grid gap-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <LaptopIcon aria-hidden className="size-4 text-muted-foreground" />
-                <span className="text-sm font-medium">Loft on this computer</span>
-              </div>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-xs font-medium",
-                  isRunning
-                    ? "bg-success/15 text-success"
-                    : local.state === "failing"
-                      ? "bg-destructive/15 text-destructive"
-                      : "bg-muted text-muted-foreground",
-                )}
-              >
-                {STATE_WORDS[local.state]}
-              </span>
-            </div>
-
-            {isInstalled && (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <SettingsRow
+            id={null}
+            title="Loft server"
+            icon={LaptopIcon}
+            description={<LocalServerState state={local.state} />}
+            words="version address data folder"
+            control={<LocalControls local={local} canOpen={!servers.some((server) => server.isLocal)} />}
+          >
+            {local.state !== "none" && (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground empty:hidden">
                 {local.version !== null && (
                   <>
-                    <dt className="text-muted-foreground">Version</dt>
-                    <dd className="font-mono">{local.version}</dd>
+                    <dt>Version</dt>
+                    <dd>{local.version}</dd>
                   </>
                 )}
-                {local.address !== null && (
-                  <>
-                    <dt className="text-muted-foreground">Address</dt>
-                    <dd className="font-mono">{local.address}</dd>
-                  </>
-                )}
-                {local.data !== null && (
-                  <>
-                    <dt className="text-muted-foreground">Data folder</dt>
-                    <dd className="break-all font-mono">{local.data}</dd>
-                  </>
-                )}
+                <Location title="Address" value={local.address} />
+                <Location title="Data folder" value={local.data} />
               </dl>
             )}
-
             {local.problem !== null && <Note tone="warning">{local.problem}</Note>}
-
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              {!isInstalled ? (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    host.desktop?.localAction("open");
-                  }}
-                >
-                  <LaptopIcon aria-hidden className="size-3.5" />
-                  Use this computer
-                </Button>
-              ) : (
-                <>
-                  {currentServer?.isLocal !== true && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        host.desktop?.localAction("open");
-                      }}
-                    >
-                      Open This computer
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      host.desktop?.localAction(isRunning ? "stop" : "start");
-                    }}
-                  >
-                    <PowerIcon aria-hidden className="size-3.5" />
-                    {isRunning ? "Stop" : "Start"}
-                  </Button>
-                  {isRunning && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        host.desktop?.localAction("restart");
-                      }}
-                    >
-                      <RefreshCwIcon aria-hidden className="size-3.5" />
-                      Restart
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost-muted"
-                    size="sm"
-                    onClick={() => {
-                      host.desktop?.localAction("log");
-                    }}
-                  >
-                    <TerminalIcon aria-hidden className="size-3.5" />
-                    Show log
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="ms-auto border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => {
-                      host.desktop?.localAction("remove");
-                    }}
-                  >
-                    <Trash2Icon aria-hidden className="size-3.5" />
-                    Remove…
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
+          </SettingsRow>
         </SettingsSection>
       )}
 
-      <SettingsSection {...PARTS.servers}>
+      <SettingsSection
+        {...PARTS.servers}
+        action={
+          host.askForServer !== undefined && (
+            <Button variant="outline" size="sm" onClick={host.askForServer}>
+              <PlusIcon aria-hidden />
+              Open another server…
+            </Button>
+          )
+        }
+      >
+        {servers.map((server) => (
+          <SettingsRow
+            key={server.origin}
+            id={null}
+            title={server.name}
+            icon={server.isLocal ? LaptopIcon : GlobeIcon}
+            state={
+              <>
+                {server.isPinned && <PinIcon aria-label="Pinned" className="size-3.5 text-muted-foreground" />}
+                {server.isCurrent && <span className="text-xs text-muted-foreground">Active</span>}
+              </>
+            }
+            control={
+              !server.isCurrent && (
+                <Button variant="outline" size="sm" onClick={() => host.desktop?.switchServer(server.origin)}>
+                  Switch
+                </Button>
+              )
+            }
+          />
+        ))}
         {servers.length > 1 && (
           <SettingsRow
             id="ask-on-launch"
-            title="Show server picker on launch"
-            description="Ask which server to open when starting the desktop app with several saved servers."
+            title="Ask which server to open on launch"
             control={
               <Switch
+                aria-label="Ask which server to open on launch"
                 checked={askOnLaunch}
-                onCheckedChange={(checked) => {
-                  host.desktop?.setAskOnLaunch(checked);
-                }}
+                onCheckedChange={(checked) => host.desktop?.setAskOnLaunch(checked)}
               />
             }
           />
-        )}
-        <div className="grid gap-1.5">
-          {servers.map((server) => (
-            <div
-              key={server.origin}
-              className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm font-medium">{server.name}</span>
-                {server.isPinned && <PinIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
-                {server.isCurrent && (
-                  <span className="rounded-full bg-success/15 px-1.5 py-0.5 text-2xs font-medium text-success">
-                    Active
-                  </span>
-                )}
-              </div>
-              {!server.isCurrent && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => {
-                    host.desktop?.switchServer(server.origin);
-                  }}
-                >
-                  Switch
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-        {host.askForServer !== undefined && (
-          <div>
-            <Button variant="outline" size="sm" onClick={host.askForServer}>
-              <PlusIcon aria-hidden className="size-3.5" />
-              Open another server…
-            </Button>
-          </div>
         )}
       </SettingsSection>
     </>
