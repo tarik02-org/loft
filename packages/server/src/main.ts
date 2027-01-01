@@ -39,6 +39,12 @@ const http = NodeSharedPort.createServer({ requestTimeout: 0, headersTimeout: 60
 /** So long those who still ask something have, once no agent is in the middle of a step. */
 const LAST_ANSWERS = Duration.seconds(20);
 
+class ClusterOnDesktop extends Schema.TaggedError<ClusterOnDesktop>()("ClusterOnDesktop", {}) {
+  override get message() {
+    return "LOFT_CLUSTER_PORT cannot be used with LOFT_SERVICE_DIR";
+  }
+}
+
 /** Its cause is in the log already, as JSON where that is wanted, which what `runMain` writes would not be. */
 class DidNotStart extends Schema.TaggedError<DidNotStart>()("DidNotStart", {
   /** Whether it only needs the server before it gone. */
@@ -87,7 +93,7 @@ const ServerLive = Layer.unwrap(
     if (isClustered) {
       yield* Config.Redacted("LOFT_DATABASE_URL");
       if (yield* isOnOwnComputer) {
-        return yield* Effect.fail(new Error("LOFT_CLUSTER_PORT cannot be used with LOFT_SERVICE_DIR"));
+        return yield* new ClusterOnDesktop();
       }
     }
     return served().pipe(
