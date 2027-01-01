@@ -11,8 +11,10 @@ import { withoutNothing } from "@loft/domain/quietEnd";
 import type { News, Topic } from "@loft/domain/Change";
 import type * as Thread from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -241,7 +243,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       Context.get(context, Resumes),
       Context.get(context, Subagents),
     ];
-    const lease = { guarded: ask };
+    const lease = { guarded: ask, gone: yield* Deferred.make<never, LeaseLost>() };
     const ends = yield* makeRunEnds(
       () => false,
       () => Effect.succeed(lease),

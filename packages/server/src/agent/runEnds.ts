@@ -2,6 +2,7 @@ import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import { isStillAtWork } from "@loft/domain/WaitsFor";
 import type { LeaseLost } from "@loft/engine/Engine";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
@@ -25,7 +26,7 @@ type Writer = Pick<KeptLease, "guarded">;
 /** How runs end: what the thread shows then, and who hears of it. Of several, the last one on a session says so. */
 export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
   isWorking: (id: Thread.ThreadId) => boolean,
-  leaseOf: (id: Thread.ThreadId) => Effect.Effect<Writer, LeaseLost, Scope.Scope>,
+  leaseOf: (id: Thread.ThreadId) => Effect.Effect<Pick<KeptLease, "guarded" | "gone">, LeaseLost, Scope.Scope>,
 ) {
   const liveThreads = yield* LiveThreads;
   const subagents = yield* Subagents;
@@ -50,7 +51,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     }
     const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
-    const answered = yield* subagents.report(thread, hasFailed);
+    const answered = yield* subagents.report(thread, hasFailed, lease.guarded);
     if (answered) {
       yield* subscriptions.ended(thread, hasFailed);
     }
@@ -68,7 +69,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
         const lease = yield* leaseOf(id);
         const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
         if (thread !== undefined && thread.state !== "running" && thread.queuedAt === undefined) {
-          yield* report(id, thread.state, lease);
+          yield* Effect.raceFirst(report(id, thread.state, lease), Deferred.await(lease.gone));
         }
       }).pipe(
         Effect.scoped,

@@ -118,7 +118,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   /** Whether the session of a run that failed is as good as before, with all that goes on there. */
   const staysOpen = Effect.fnUntraced(function* (id: Thread.ThreadId, error: { readonly _tag: string }) {
-    // The one that took its place is as good as any. A lost lease retires only its own session.
+    // A lost lease retires only its own session, never its replacement.
     if (error._tag === "SessionReplaced" || error._tag === "LeaseLost") {
       return true;
     }

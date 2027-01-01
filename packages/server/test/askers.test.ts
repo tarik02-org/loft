@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
 import { SubscriptionId } from "@loft/domain/Subscription";
@@ -179,7 +180,7 @@ it.effect("answers another agent only once it has read what its own subagent has
     expect(yield* rests(other)).toBe(false);
     // As where it comes after the end of a run has looked for messages.
     yield* here.waitsFor(other, { _tag: "Messages", name: "1 message", since: 0, count: 1 });
-    expect(yield* subagents.report(yield* threads.get(other), false)).toBe(false);
+    expect(yield* subagents.report(yield* threads.get(other), false, ask)).toBe(false);
     expect(yield* reports).toEqual([]);
     yield* here.waitsFor(other);
     yield* takes(other);
