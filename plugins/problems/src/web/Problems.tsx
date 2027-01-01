@@ -35,7 +35,9 @@ const IS: Readonly<Record<typeof Which.Type, (line: ProblemLine) => boolean>> = 
 };
 const NONE: ReadonlyArray<ProblemLine> = [];
 
-type Doing = { readonly what: "begin" | "join"; readonly problem: ProblemLine };
+type Doing =
+  | { readonly what: "begin"; readonly problem: Pick<ProblemLine, "id" | "title" | "zoneId"> }
+  | { readonly what: "join"; readonly problem: ProblemLine };
 
 /** What agents have reported of Loft, on a page of its own. */
 export function Problems() {
@@ -139,9 +141,9 @@ export function Problems() {
         dialog={(line, onClose) => (
           <ProblemDialog
             problemId={line?.id}
-            onBegin={() => {
+            onBegin={(problem) => {
               onClose();
-              setDoing(line && { what: "begin", problem: line });
+              setDoing({ what: "begin", problem });
             }}
             onClose={onClose}
           />

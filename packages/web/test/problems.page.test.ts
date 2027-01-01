@@ -253,3 +253,27 @@ it("keeps the last report and only deletes the whole problem after confirmation"
   await app.press("Delete");
   await app.misses("No network");
 });
+
+it("uses the new title when starting work without reopening a renamed problem", async () => {
+  await app.press("Browser won't start");
+  await app.press("Edit problem");
+  await app.fill("Title", "Browser crashed");
+  await app.press("Save");
+  await app.until("the updated title", () => words().includes("Browser crashed"));
+  await app.press("Start a project…");
+  await app.until("the task", () => words().includes("Task"));
+  const task = words();
+  await app.press("Cancel");
+  expect(task).toContain("Browser crashed");
+});
+
+it("can stay with an unsaved answer when following a comment to its thread", async () => {
+  await app.press("No sandbox");
+  const draft = await app.fill("What you changed, or what agents should do instead", "Draft");
+  inDialog("button", "harbor")?.click();
+  await app.until("the question", () => words().includes("Save what you typed?"));
+  inDialog("button", "Cancel")?.click();
+  await app.until("the answer", () => words().includes("I found a way"));
+  expect(draft.isConnected).toBe(true);
+  expect(draft.value).toBe("Draft");
+});

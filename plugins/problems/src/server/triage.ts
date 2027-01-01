@@ -21,7 +21,7 @@ export const checkedText = Effect.fnUntraced(function* (value: string) {
   return text;
 });
 
-const checkedLink = Effect.fnUntraced(function* (value: string) {
+const addressOf = Effect.fnUntraced(function* (value: string) {
   const text = yield* checkedText(value);
   const [, owner, repo, number] = /^([\w-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(text) ?? [];
   if (owner && repo && number && UrlPath.canHold(repo)) {
@@ -34,14 +34,28 @@ const checkedLink = Effect.fnUntraced(function* (value: string) {
   return url.href;
 });
 
-export const checkedUpdate = Effect.fnUntraced(function* ({ title, severity, addLink, removeLink }: ProblemUpdate) {
+const githubNumber = (url: string) => {
+  const match = /^https?:\/\/github\.com\/([^/]+\/[^/]+)\/(?:issues|pull)\/(\d+)\/?$/.exec(url);
+  return match && `${match[1]}#${match[2]}`.toLowerCase();
+};
+
+const checkedLink = Effect.fnUntraced(function* (value: string, links: ReadonlyArray<string>) {
+  const url = yield* addressOf(value);
+  const number = githubNumber(url);
+  return number === null ? url : (links.find((link) => githubNumber(link) === number) ?? url);
+});
+
+export const checkedUpdate = Effect.fnUntraced(function* (
+  { title, severity, addLink, removeLink }: ProblemUpdate,
+  links: ReadonlyArray<string>,
+) {
   if (title === undefined && severity === undefined && addLink === undefined && removeLink === undefined) {
     return yield* invalid("Choose a title, severity or link to change.");
   }
   return {
     ...(title === undefined ? {} : { title: yield* checkedText(Excerpt.line(title)) }),
     ...(severity === undefined ? {} : { severity }),
-    ...(addLink === undefined ? {} : { addLink: yield* checkedLink(addLink) }),
-    ...(removeLink === undefined ? {} : { removeLink: yield* checkedLink(removeLink) }),
+    ...(addLink === undefined ? {} : { addLink: yield* checkedLink(addLink, links) }),
+    ...(removeLink === undefined ? {} : { removeLink: yield* checkedLink(removeLink, links) }),
   };
 });

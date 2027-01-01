@@ -175,3 +175,17 @@ it.effect("refuses unsafe links, empty notes and secrets before changing anythin
     expect(yield* host.problems.get((yield* host.latest).id)).toMatchObject({ title: "tide", comments: [], links: [] });
   }),
 );
+
+it.effect("recognizes a GitHub pull request by its short name when adding and removing links", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const { thread, name: problem } = yield* reported(host, yield* host.zone, "tide");
+    const pull = "https://github.com/team/loft/pull/42";
+    for (const addLink of [pull, "team/loft#42"]) {
+      yield* host.use(thread, "problems__update", { problem, addLink });
+    }
+    expect((yield* host.latest).links).toEqual([pull]);
+    yield* host.use(thread, "problems__update", { problem, removeLink: "team/loft#42" });
+    expect((yield* host.latest).links).toEqual([]);
+  }),
+);

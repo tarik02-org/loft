@@ -6,6 +6,7 @@ import { Button, InlineButton } from "@loft/ui/button";
 import { ConfirmDialog, DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { text } from "@loft/ui/fields";
 import { Timestamp } from "@loft/ui/parts";
+import { useLeave } from "@loft/ui/unsaved";
 import { Textarea } from "@loft/ui/textarea";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -104,6 +105,7 @@ function Author({ comment: { byAgent, threadId }, onLeave }: AuthorProps) {
   const { thread } = useThread(threadId);
   const goTo = useGoTo();
   const start = useStart();
+  const leave = useLeave();
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -113,8 +115,10 @@ function Author({ comment: { byAgent, threadId }, onLeave }: AuthorProps) {
           tone="muted"
           className="min-w-0 shrink"
           onClick={() => {
-            onLeave();
-            start(goTo.thread(thread.id));
+            leave(() => {
+              onLeave();
+              start(goTo.thread(thread.id));
+            });
           }}
         >
           <span className="truncate">{thread.title}</span>

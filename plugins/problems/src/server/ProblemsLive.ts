@@ -261,8 +261,12 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
       };
     }, quietly),
     update: Effect.fn("Problems.update")(function* (id, change) {
-      const checked = yield* checkedUpdate(change);
-      yield* atomically(Effect.andThen(changing(id), store.update(id, checked)));
+      yield* atomically(
+        Effect.gen(function* () {
+          const { links } = yield* changing(id);
+          yield* store.update(id, yield* checkedUpdate(change, links));
+        }),
+      );
     }, quietly),
     comment: Effect.fn("Problems.comment")(function* (id, said, { by, newId }) {
       const text = yield* checkedText(said);

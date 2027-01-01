@@ -20,7 +20,7 @@ import { SEVERITIES, STATES } from "./words.ts";
 
 interface ProblemDialogProps {
   readonly problemId: ProblemId | undefined;
-  readonly onBegin: () => void;
+  readonly onBegin: (problem: Problem) => void;
   readonly onClose: () => void;
 }
 
@@ -69,7 +69,12 @@ function Answering({ problem, onBegin, onClose }: AnsweringProps) {
       action="Save answer"
       refusal={
         workThreadId === null && (
-          <Button variant="ghost-muted" onClick={onBegin}>
+          <Button
+            variant="ghost-muted"
+            onClick={() => {
+              onBegin(problem);
+            }}
+          >
             Start a project…
           </Button>
         )
