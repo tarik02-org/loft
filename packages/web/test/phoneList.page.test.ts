@@ -23,7 +23,9 @@ beforeAll(async () => {
 
 const title = () => document.querySelector("h1")?.textContent;
 const row = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("section a")].find(({ textContent }) => textContent.startsWith(name));
+  [...document.querySelectorAll<HTMLElement>("section a")].find(
+    ({ textContent }) => textContent.startsWith(name) || textContent.startsWith(`Unread${name}`),
+  );
 const isOpen = (name: string) => row(name) !== undefined;
 const sheet = () =>
   allHere("[role=dialog], [role=alertdialog]").findLast((one) => one.closest("[role=region]") === null) ?? null;
@@ -201,7 +203,7 @@ it("has one row for a project with several threads, which leads into it, and is 
 it("keeps one that has failed where a finger settles it", async () => {
   app.say("lights", "failed", [user("Go on.")]);
   app.know("lights", { unread: true });
-  await app.until("that it failed", () => row("lights")?.textContent.includes("the last turn failed") === true);
+  await app.until("that it failed", () => row("lights")?.textContent.includes("The last turn failed") === true);
   const before = updates().length;
   draw("lights", 260);
   await undo("Settled: lights");
