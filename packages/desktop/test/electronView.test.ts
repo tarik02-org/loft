@@ -3,10 +3,11 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import { vi } from "vite-plus/test";
+import { beforeEach, vi } from "vite-plus/test";
 
 import { Server } from "../src/address.ts";
 import { Apps } from "../src/Apps.ts";
+import { ElectronWindow } from "../src/electron/ElectronWindow.ts";
 import { ElectronWindowLive } from "../src/electron/ElectronWindowLive.ts";
 import type { Area } from "../src/Kept.ts";
 import { KeptStore } from "../src/KeptStore.ts";
@@ -35,6 +36,8 @@ class Contents extends Events {
   readonly id = ++made;
   address = "";
   isGone = false;
+  hasEdits = false;
+  isWaiting = false;
 
   setWindowOpenHandler() {}
 
@@ -47,9 +50,24 @@ class Contents extends Events {
     return this.isGone;
   }
 
-  close() {
+  getURL() {
+    return this.address;
+  }
+
+  close(options?: { waitForBeforeUnload: boolean }) {
+    if (options?.waitForBeforeUnload && this.hasEdits) {
+      this.isWaiting = true;
+      return;
+    }
     this.isGone = true;
     this.dispatchEvent(new Event("destroyed"));
+  }
+
+  beforeUnload() {
+    this.isWaiting = false;
+    if (!this.dispatchEvent(new Event("will-prevent-unload", { cancelable: true }))) {
+      this.close();
+    }
   }
 }
 
@@ -70,12 +88,45 @@ class Child {
 }
 
 const windows: Array<Host> = [];
+
+class App extends Events {
+  hasQuit = false;
+  isQuitting = false;
+  answer: "Stay" | "Leave" = "Stay";
+
+  quit() {
+    if (this.isQuitting) {
+      return;
+    }
+    this.isQuitting = true;
+    this.dispatchEvent(new Event("before-quit"));
+    for (const window of windows) {
+      if (!window.isDestroyed() && !window.close()) {
+        this.isQuitting = false;
+        return;
+      }
+    }
+    this.hasQuit = true;
+  }
+}
+
+let app = new App();
+
+beforeEach(() => {
+  windows.length = 0;
+  app = new App();
+});
+
 class Host extends Events {
   readonly children = new Set<Child>();
-  readonly contentView = {
+  isClosed = false;
+  isHidden = false;
+  animated = false;
+  readonly contentView = Object.assign(new Events(), {
+    getBounds: () => this.bounds,
     addChildView: (child: Child) => this.children.add(child),
     removeChildView: (child: Child) => this.children.delete(child),
-  };
+  });
   bounds: Area;
 
   constructor(options: Pick<Area, "width" | "height">) {
@@ -84,8 +135,21 @@ class Host extends Events {
     windows.push(this);
   }
 
+  close() {
+    if (!this.dispatchEvent(new Event("close", { cancelable: true }))) {
+      return false;
+    }
+    this.isClosed = true;
+    this.dispatchEvent(new Event("closed"));
+    return true;
+  }
+
+  hide() {
+    this.isHidden = true;
+  }
+
   isDestroyed() {
-    return false;
+    return this.isClosed;
   }
 
   isMaximized() {
@@ -96,16 +160,16 @@ class Host extends Events {
     return this.bounds;
   }
 
-  getContentBounds() {
+  getBounds() {
     return this.bounds;
   }
 
   setMinimumSize() {}
-  center() {}
 
-  setBounds(bounds: Partial<Area>) {
+  setBounds(bounds: Partial<Area>, animate = false) {
+    this.animated = animate;
     this.bounds = { ...this.bounds, ...bounds };
-    this.dispatchEvent(new Event("resize"));
+    this.contentView.dispatchEvent(new Event("bounds-changed"));
   }
 }
 
@@ -117,13 +181,20 @@ vi.mock("electron", () => ({
     return Child;
   },
   get app() {
-    return new Events();
+    return app;
   },
   get nativeTheme() {
     return new Events();
   },
-  systemPreferences: { isSwipeTrackingFromScrollEventsEnabled: () => true },
-  screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
+  dialog: { showMessageBoxSync: () => (app.answer === "Stay" ? 1 : 0) },
+  systemPreferences: {
+    isSwipeTrackingFromScrollEventsEnabled: () => true,
+    getAnimationSettings: () => ({ prefersReducedMotion: false }),
+  },
+  screen: {
+    getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getDisplayMatching: () => ({ workArea: { x: -1920, y: 20, width: 1920, height: 1060 } }),
+  },
 }));
 
 it.live("reuses the native host and fits only the current child from launcher to app to another server", () =>
@@ -161,6 +232,8 @@ it.live("reuses the native host and fits only the current child from launcher to
 
       yield* apps.openOtherServer;
       check(OWN, `${PAGES_ORIGIN}/`, picker);
+      expect(windows[0]?.bounds).toMatchObject({ x: -1260, y: 260 });
+      expect(windows[0]?.animated).toBe(process.platform === "darwin");
       expect((yield* kept.now).place).toMatchObject(resized);
       windows[0]?.setBounds({ width: 665, height: 620 });
 
@@ -171,4 +244,46 @@ it.live("reuses the native host and fits only the current child from launcher to
       expect((yield* kept.now).place).toMatchObject(resized);
     }).pipe(Effect.provide(electron.layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("resumes Quit after beforeunload, but not after Stay or an ordinary close", () =>
+  Effect.gen(function* () {
+    const service = yield* ElectronWindow;
+    yield* service.open({
+      partition: OWN,
+      width: 900,
+      height: 700,
+      isFrameless: true,
+      mayGo: () => true,
+      hear: () => Effect.void,
+      isOnlyHidden: () => true,
+      beforeLeaving: () => ({ message: "Leave?", detail: "Unsaved", leave: "Leave", stay: "Stay" }),
+    });
+    const [host] = windows;
+    const contents = host?.children.values().next().value?.webContents;
+    if (host === undefined || contents === undefined) {
+      throw new Error("Missing app window");
+    }
+
+    contents.hasEdits = true;
+    app.quit();
+    expect(contents.isWaiting).toBe(true);
+    contents.beforeUnload();
+    expect(app.hasQuit).toBe(false);
+    expect(host.isClosed).toBe(false);
+    expect(host.isHidden).toBe(false);
+
+    host.close();
+    expect(host.isHidden).toBe(true);
+    expect(app.hasQuit).toBe(false);
+
+    app.answer = "Leave";
+    app.quit();
+    expect(app.hasQuit).toBe(false);
+    expect(contents.isWaiting).toBe(true);
+    contents.beforeUnload();
+    expect(app.hasQuit).toBe(true);
+    expect(host.isClosed).toBe(true);
+    expect(contents.isGone).toBe(true);
+  }).pipe(Effect.provide(ElectronWindowLive.pipe(Layer.provide(NodeServices.layer)))),
 );

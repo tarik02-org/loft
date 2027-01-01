@@ -58,7 +58,7 @@ interface WindowHost {
 
 function fit({ window, active }: WindowHost) {
   if (active !== undefined && !window.isDestroyed() && !active.view.webContents.isDestroyed()) {
-    const { width, height } = window.getContentBounds();
+    const { width, height } = window.contentView.getBounds();
     active.view.setBounds({ x: 0, y: 0, width, height });
   }
 }
@@ -68,12 +68,21 @@ function resizeFor(window: BaseWindow, { x, y, width, height, minWidth, minHeigh
     window.unmaximize();
   }
   window.setMinimumSize(minWidth ?? 0, minHeight ?? 0);
-  if (x === undefined || y === undefined) {
-    window.setBounds({ width, height });
-    window.center();
-  } else {
-    window.setBounds({ x, y, width, height });
+  const animate = process.platform === "darwin" && !systemPreferences.getAnimationSettings().prefersReducedMotion;
+  if (x !== undefined && y !== undefined) {
+    window.setBounds({ x, y, width, height }, animate);
+    return;
   }
+  const { workArea } = screen.getDisplayMatching(window.getBounds());
+  window.setBounds(
+    {
+      x: workArea.x + Math.max(0, Math.round((workArea.width - width) / 2)),
+      y: workArea.y + Math.max(0, Math.round((workArea.height - height) / 2)),
+      width,
+      height,
+    },
+    animate,
+  );
 }
 
 export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
@@ -139,7 +148,8 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         const own = yield* Scope.fork(all);
         const window = new BaseWindow(windowOptionsOf(options));
         host = { window, isFrameless, own, active: undefined };
-        window.on("resize", () => fit(host));
+        window.contentView.on("bounds-changed", () => fit(host));
+        window.on("resized", () => fit(host));
         window.on("closed", () => {
           const last = host.active;
           host.active = undefined;
@@ -284,7 +294,12 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
               Effect.map(handle.askLeave, (may) => {
                 if (may && !isDetached && !window.isDestroyed()) {
                   going.add(window);
-                  window.close();
+                  // Cancelling close for beforeunload also cancelled Electron's quit, not just this window.
+                  if (isQuitting) {
+                    app.quit();
+                  } else {
+                    window.close();
+                  }
                 }
               }),
             );
@@ -386,14 +401,15 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         previous.detach();
         host.active = undefined;
         window.contentView.removeChildView(previous.view);
-        if (previous.preload !== options.preload) {
-          resizeFor(window, options);
-        }
       }
       host.active = { view, preload: options.preload, detach, onClosed };
       hosts.set(handle.contents, host);
       window.contentView.addChildView(view);
       fit(host);
+      if (previous !== undefined && previous.preload !== options.preload) {
+        resizeFor(window, options);
+        fit(host);
+      }
       previous?.onClosed();
       return handle;
     }),
