@@ -77,6 +77,7 @@ export {
   mergedWith,
   mergesToo,
   splitMessage,
+  stackBlocks,
   stackMergeTarget,
   unstacksToo,
 } from "./forgePull.ts";

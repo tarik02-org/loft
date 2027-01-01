@@ -187,7 +187,11 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
                 Stream.runCollect,
                 asking(at),
               ),
-      mine: (host) => Effect.andThen(searching(quota, host), asking(host)(readMyIssues)),
+      mine: (host) =>
+        searching(quota, host).pipe(
+          Effect.andThen(quota.isSpent("graphql", host.token)),
+          Effect.flatMap((spent) => asking(host)(readMyIssues(!spent))),
+        ),
       // It leaves out labels and people of who may not push, and says so with what it made.
       create: (at, { title, body, labels, assignees }) =>
         Issues.create({ ...placeOf(at), title, body, labels: [...labels], assignees: [...assignees] }).pipe(

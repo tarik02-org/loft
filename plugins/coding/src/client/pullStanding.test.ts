@@ -31,6 +31,7 @@ it("says first what somebody has to act on", () => {
 });
 
 it("says nothing of what is not known, or is held up by a rule", () => {
+  expect(says({ checked: null })).toBeUndefined();
   expect(says({ checked: null, merging: "unknown", why: "other" })).toBeUndefined();
   expect(says({ merging: "blocked" })).toBeUndefined();
 });

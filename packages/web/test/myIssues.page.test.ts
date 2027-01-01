@@ -91,7 +91,11 @@ beforeAll(async () => {
       lookAtMine: () => undefined,
       myIssues: () => ({
         accounts: [
-          said(ann.id, [issue(ann.id, "acme/app", 1, { why: "own" }), issue(ann.id, "acme/app", 3)]),
+          said(ann.id, [
+            issue(ann.id, "acme/app", 1, { why: "own" }),
+            issue(ann.id, "acme/app", 3),
+            issue(ann.id, "acme/app", 2, { why: "own", hasOpenPull: true }),
+          ]),
           said(eve.id, [issue(eve.id, "ABC", 7, { status: { name: "In review", stage: "doing" }, priority: "High" })]),
         ],
       }),
@@ -113,8 +117,9 @@ const listed = () =>
 
 it("has those of the person first, from repositories and projects, and says what a host left out", () => {
   expect(listed()).toEqual([
-    ["Assigned to you", "ABC 7", "acme/app 3"],
-    ["Created by you", "acme/app 1"],
+    ["Assigned to you or needs triage", "ABC 7", "acme/app 3"],
+    ["In progress", "acme/app 2"],
+    ["Backlog", "acme/app 1"],
   ]);
   const text = main()?.textContent ?? "";
   for (const words of ["ABC-7", "In review · High", "acme/app#1 · not assigned", "All repositories and projects"]) {

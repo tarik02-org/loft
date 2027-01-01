@@ -68,11 +68,13 @@ GitHub doesn't let you approve your own pull request, and GitLab has no request 
 
 **Wake the thread on updates**, in the menu of the pull request in Glance, lets the agent continue by itself: when checks fail or pass, on comments and reviews, and on conflicts. Agents can also choose which updates wake them. For example, ask an agent to wait until the pull request is merged or closed. It sees the other updates the next time it runs. While the thread or its project is settled, Loft doesn't ask. Once it's back, the agent hears how things are now.
 
-**Pull requests** in the sidebar, and in the bar on your phone, has all open ones you're involved in, on all accounts: those waiting for your review first, then your own, then others. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
+**Pull requests** in the sidebar, and in the bar on your phone, has all open ones you're involved in, on all accounts. **Needs you** shows requests for your review, pull requests with passing checks that can merge, and your own with failed checks or conflicts. **In progress** has drafts, running checks and work in a running thread. The rest are under **Others**. A stack stays together in the first group that matches one of its visible pull requests.
+
+Press a heading to fold the group. Its count follows your search and filters. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
 
 The number in the sidebar is how many wait for your review. While you look at the list, Loft asks your code hosts once a minute, and otherwise every 15 minutes, once for all your windows. If a host doesn't answer, you still see what it said last, and no number.
 
-**Search** at the top finds by words at once: in titles, numbers, repositories, branches, authors and labels. `/` goes to it, and the arrows go through the rows. **Filter** has all else that is known of them, such as checks, reviews, conflicts, author and label. What you choose is kept. A host may not say all of it in a list: GitHub tells how checks and reviews are only for your own. Loft then says how many it left out.
+**Search** at the top finds by words at once: in titles, numbers, repositories, branches, authors and labels. `/` goes to it, and the arrows go through the rows. **Filter** has all else that is known of them, such as checks, reviews, conflicts, author and label. What you choose is kept. A host may not say all of it in a list: GitHub lists review decisions only for your own. Loft then says how many it left out.
 
 **Enter** goes on with the same words and filters on the hosts themselves, also for what is closed or merged and what doesn't concern you. You see the 50 that were updated last for each account. Loft asks only when you press it, because GitHub takes 30 searches a minute. What a host can't search by, Loft says beside its results:
 
@@ -91,7 +93,7 @@ Pull requests on GitHub that build on each other are shown as a stack, in their 
 
 Issues of GitHub, GitLab and Jira open in tabs like pull requests. You can edit them, change labels and assignees, and close or reopen them. In Jira you do the last with the status. For Jira, sign in to Atlassian. A thread finds the issue by its key in the name of the branch, such as `ABC-12`.
 
-**Issues** in the sidebar, and in the bar on your phone, has all open ones on all accounts: those assigned to you first, then the others you created. As with pull requests, you can search them, filter them by status, label, priority or assignee, and go on with **Enter** on the hosts. You see only those of the zone that is shown. **New thread** starts one with the issue in the message, in a zone that has the account.
+**Issues** in the sidebar, and in the bar on your phone, has all open ones on all accounts: those assigned to you and those you created. Issues assigned to you or marked for triage come first. **In progress** shows those with a running thread, an open pull request or a tracker status that means work has started. The rest are in **Backlog**. As with pull requests, you can search them, filter them by status, label, priority or assignee, and go on with **Enter** on the hosts. You see only those of the zone that is shown. **New thread** starts one with the issue in the message, in a zone that has the account.
 
 GitHub sometimes doesn't finish a search, and no host lists more than 50 of a kind. The list then says which account may have more. Loft asks for issues only while you look at the list, once a minute.
 

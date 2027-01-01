@@ -6,7 +6,7 @@ import type { Checked, MyPull, Reviewed } from "@loft/plugin-coding/contract/For
 import { LISTED } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 
-import { authorOf, issueOf, labelsOf, repositoryOf, time } from "./meant.ts";
+import { authorOf, issueOf, labelsOf, placeOf, repositoryOf, time } from "./meant.ts";
 
 const readOwn = Query.fn(() =>
   GitHub.viewer()
@@ -51,7 +51,7 @@ const mergingOf = (mergeable: string, standing: string): MyPull["merging"] =>
         ? "possible"
         : "unknown";
 
-/** Only GraphQL says in a list how checks are. It can be asked for the person's own ones, but not for what a search finds. */
+/** The person’s own pull requests carry their checks even when the extra query for stacks fails. */
 const own = Effect.map(readOwn(), (pulls): Listing<UnplacedMine> => ({
   isPartial: false,
   items: pulls.map(({ isDraft, updatedAt, mergeable, standing, checks, review, labels, ...pull }): UnplacedMine => ({
@@ -110,13 +110,92 @@ const joined = <One>(all: ReadonlyArray<Listing<One>>): Listing<One> => ({
   isPartial: all.some(({ isPartial }) => isPartial),
 });
 
-/** The open issues that are assigned to the account's person, and the others that they made. */
-export const readMyIssues = Effect.map(
-  Effect.all([issues("assigned", "assignee:@me"), issues("own", "author:@me -assignee:@me")], {
-    concurrency: "unbounded",
-  }),
-  joined,
+const repositoryOfItem = (item: UnplacedMine | UnplacedMyIssue) => {
+  const { owner, repo } = placeOf(item);
+  return GitHub.repository({ owner, name: repo });
+};
+
+// One document per list. Older hosts that lack these fields still have the list itself.
+const pullDetails = Query.fn((items: ReadonlyArray<UnplacedMine>) =>
+  Object.fromEntries(
+    items.map((item, index) => {
+      const pull = repositoryOfItem(item).pullRequest({ number: item.number });
+      return [
+        index,
+        {
+          id: pull.stack.number,
+          size: pull.stack.size,
+          position: pull.stackEntry.position,
+          checks: pull.statusCheckRollup.state,
+          mergeable: pull.mergeable,
+          standing: pull.mergeStateStatus,
+        },
+      ];
+    }),
+  ),
 );
+
+const withDetails = Effect.fnUntraced(function* (list: Listing<UnplacedMine>) {
+  if (list.items.length === 0) {
+    return list;
+  }
+
+  const details = yield* Effect.orElseSucceed(pullDetails(list.items), () => undefined);
+  const items = list.items.map((item, index): UnplacedMine => {
+    const detail = details?.[index];
+    if (detail === undefined || detail.mergeable === null || detail.standing === null) {
+      return item;
+    }
+
+    const { id, size, position, checks, mergeable, standing } = detail;
+    return {
+      ...item,
+      checked: checkedAs(checks),
+      merging: mergingOf(mergeable, standing),
+      ...(id === null || size === null || position === null ? {} : { stack: { id, size, position } }),
+    };
+  });
+  return { ...list, items };
+});
+
+const closing = Query.fn((items: ReadonlyArray<UnplacedMyIssue>) =>
+  Object.fromEntries(
+    items.map((item, index) => [
+      index,
+      repositoryOfItem(item)
+        .issue({ number: item.number })
+        .closedByPullRequestsReferences({ first: 1, includeClosedPrs: false })
+        .pipe(Query.map((pull) => pull.number)),
+    ]),
+  ),
+);
+
+const withPulls = Effect.fnUntraced(function* (list: Listing<UnplacedMyIssue>, canAsk: boolean) {
+  if (!canAsk || list.items.length === 0) {
+    return list;
+  }
+
+  const details = yield* Effect.orElseSucceed(closing(list.items), () => undefined);
+  const items = list.items.map((item, index) =>
+    (details?.[index]?.length ?? 0) > 0 ? { ...item, hasOpenPull: true } : item,
+  );
+  return { ...list, items };
+});
+
+/** The open issues that are assigned to the account's person, and the others that they made. */
+export const readMyIssues = (canAsk: boolean) =>
+  Effect.map(
+    Effect.all(
+      [
+        issues("assigned", "assignee:@me"),
+        issues("own", "author:@me -assignee:@me").pipe(Effect.flatMap((list) => withPulls(list, canAsk))),
+      ],
+      {
+        concurrency: "unbounded",
+      },
+    ),
+    joined,
+  );
 
 /** The open pull requests that the account's person has to do with. */
 export const readMine = Effect.map(
@@ -124,4 +203,4 @@ export const readMine = Effect.map(
     concurrency: "unbounded",
   }),
   joined,
-);
+).pipe(Effect.flatMap(withDetails));
