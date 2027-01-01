@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
 import { makeAccessHere } from "./support/kits/accessHere.ts";
-import { ofOwn, ofTool } from "./support/policies.ts";
+import { ofOwn, ofTool, ofTools } from "./support/policies.ts";
 
 it.effect("compares both directions of incomparable levels and what the recipient's project allows", () =>
   Effect.gen(function* () {
@@ -36,6 +36,18 @@ it.effect("compares both directions of incomparable levels and what the recipien
     const same = yield* ask(from, to);
     expect(same.lowering).toBeUndefined();
     expect(same.fingerprint).not.toEqual(original.fingerprint);
+  }),
+);
+
+it.effect("compares a plugin's own default against an explicit restriction for its whole category", () =>
+  Effect.gen(function* () {
+    const here = yield* makeAccessHere();
+    const projectId = yield* here.project();
+    const threadId = yield* here.thread(projectId);
+    const recipient = yield* here.thread(yield* here.project());
+    yield* here.say({ _tag: "Project", projectId }, ofTools("dangerous", "ask"));
+    const call = { threadId, callId: yield* here.call };
+    expect((yield* here.access.escalation(call, { id: recipient })).lowering).toBeDefined();
   }),
 );
 

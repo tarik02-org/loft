@@ -55,12 +55,17 @@ export const escalationOf = (sender: Authority, recipient: Authority): Lowering 
   );
   const further = things.some((thing) =>
     chains(thing).some((chain) => {
-      const usual: ReadonlyArray<Saying> = [
-        { by: { kind: "usual", name: "" }, lines: [{ thing: chain[0], word: "ask" }] },
-      ];
-      return (
-        !isAsStrict(recipient.hear(chain).word, sender.hear(chain).word) ||
-        (thing._tag === "Tool" && !isAsStrict(recipient.hear(chain, usual).word, sender.hear(chain, usual).word))
+      const broader = (usual: ReadonlyArray<Saying>) =>
+        !isAsStrict(recipient.hear(chain, usual).word, sender.hear(chain, usual).word);
+      if (broader([])) {
+        return true;
+      }
+      if (thing._tag !== "Tool" && thing._tag !== "Tools" && thing._tag !== "Set") {
+        return false;
+      }
+      // A plugin can override the default for its category, not an explicit policy.
+      return (["allow", "ask"] as const).some((word) =>
+        broader([{ by: { kind: "usual", name: "" }, lines: [{ thing: chain[0], word }] }]),
       );
     }),
   );
