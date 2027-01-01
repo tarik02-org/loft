@@ -17,6 +17,7 @@ import * as Socket from "effect/socket/Socket";
 import * as Layer from "effect/Layer";
 
 import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
+import { makeDropConnection } from "./support/dropConnection.ts";
 import { joiningRunner, type RunnerServices } from "./support/joiningRunner.ts";
 import { endMachines } from "./support/kits/machinery.ts";
 import { added, MicrosandboxHere, programHere, wordOf } from "./support/kits/microsandboxHere.ts";
@@ -72,7 +73,8 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
 
   it.effect("runs programs from both runners on a sandbox server that called only one", () =>
     Effect.gen(function* () {
-      const { before, after } = yield* joiningRunner("servers");
+      const { drop, transport } = yield* makeDropConnection;
+      const { before, after } = yield* joiningRunner("servers", transport);
       const first = yield* Effect.flatMap(before, start);
       expect(yield* Context.get(first, Servers).list).toEqual([]);
       const plugin = yield* Scope.fork(yield* Effect.scope);
@@ -105,7 +107,11 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
           stderr: () => {},
         });
 
-        yield* program.write(new Uint8Array([0, 255, 1]));
+        yield* program.write(new Uint8Array([0, 255]));
+        if (node === first) {
+          yield* drop;
+        }
+        yield* program.write(new Uint8Array([1]));
         yield* program.closeInput;
         expect(yield* program.exited).toBe(0);
         expect(received).toEqual([0, 255, 1]);
