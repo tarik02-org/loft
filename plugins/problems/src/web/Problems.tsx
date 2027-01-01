@@ -26,7 +26,7 @@ import type { ProblemLine } from "../Problem.ts";
 import { useDeleteProblem, useProblems, useSeenProblems } from "../client/problems.ts";
 import { BeginDialog } from "./BeginDialog.tsx";
 import { JoinDialog } from "./JoinDialog.tsx";
-import { Links } from "./ProblemDetails.tsx";
+import { Links, labelOf } from "./ProblemDetails.tsx";
 import { ProblemDialog } from "./ProblemDialog.tsx";
 import { factsOf, SEVERITIES, standingOf } from "./words.ts";
 
@@ -91,7 +91,10 @@ export function Problems() {
       return true;
     }
     const { id, title, tool, answer, severity, links } = line;
-    return SearchWords.areIn([`#${id}`, title, tool, answer, SEVERITIES[severity].name, ...links].join(" "), words);
+    return SearchWords.areIn(
+      [`#${id}`, title, tool, answer, SEVERITIES[severity].name, ...links, ...links.map(labelOf)].join(" "),
+      words,
+    );
   });
   const listed = matches
     .filter(IS[filter.which])

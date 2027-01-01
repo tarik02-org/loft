@@ -34,14 +34,15 @@ const line = (name: string, more: Partial<ProblemLine> = {}): ProblemLine => ({
   count: 1,
   ...more,
 });
+const PULL = "https://github.com/team/loft/pull/42";
+
 let lines = [
   line("older"),
   line("memory", { lastAt: 2, count: 3, severity: "blocked", blocked: [ThreadId.make("harbor")] }),
-  line("linter", { title: "Build failed", state: "done", answer: "Upgrade TypeScript" }),
+  line("linter", { title: "Build failed", state: "done", answer: "Upgrade TypeScript", links: [PULL] }),
   line("sandbox", { answer: "nimbus is back", isByAgent: true }),
 ];
 
-const PULL = "https://github.com/team/loft/pull/42";
 let comments: ProblemComment[] = [
   {
     id: CommentId.make("agent"),
@@ -199,7 +200,7 @@ it("searches within the selected status and returns to the same results after re
   await app.press("Resolved 1");
   await app.press("Build failed");
   await app.press("Cancel");
-  const search = await app.fill("Search problems", "LINTER typescript");
+  const search = await app.fill("Search problems", "LINTER typescript team/loft#42");
   search.focus();
   search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   expect(document.activeElement?.textContent).toBe("Build failed");
@@ -331,4 +332,16 @@ it("can stay with an unsaved answer when following a comment to its thread", asy
   await app.until("the answer", () => words().includes("I found a way"));
   expect(draft.isConnected).toBe(true);
   expect(draft.value).toBe("Draft");
+});
+
+it("arrows wrap to the last problem in a long list", async () => {
+  await app.press("Cancel");
+  await app.until("back at the list", () => dialog() === undefined);
+  lines = [...lines, ...Array.from({ length: 60 }, (_, i) => line(`sample-${i}`))];
+  app.server.tell("changes.watch", [[PluginTopic.make("problems/problems")]]);
+  await app.button("Open 64");
+  const search = await app.fill("Search problems", "sample");
+  search.focus();
+  search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  expect(document.activeElement?.textContent).toBe("No sample-59");
 });

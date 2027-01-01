@@ -232,6 +232,9 @@ export function Things<Thing>({
   const left = all.length - listed.length;
   // The search of the settings counts what is drawn, and shows only a few anyway.
   const isLong = inside === undefined && listed.length > LONG;
+  const isCompact = compact && inside === undefined;
+  // Compact lists keep every keyboard stop, even where nothing is painted yet.
+  const deferredPaint = isLong && isCompact && "[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]";
   const watch = useWatch();
   const begun =
     inside === undefined
@@ -249,7 +252,7 @@ export function Things<Thing>({
       <SettingsSection
         id={id}
         title={title}
-        compact={compact && inside === undefined}
+        compact={isCompact}
         words={otherWords}
         description={description}
         more={learnMore}
@@ -346,11 +349,11 @@ export function Things<Thing>({
               },
             ];
             return (
-              <ContextMenu render={<div className={cn("group/thing", inset)} />} entries={menuOf}>
+              <ContextMenu render={<div className={cn("group/thing", inset, deferredPaint)} />} entries={menuOf}>
                 <SettingsRow
                   id={key}
                   title={name}
-                  compact={compact && inside === undefined}
+                  compact={isCompact}
                   icon={iconOf?.(thing)}
                   mark={fold === undefined ? markOf?.(thing) : <FoldMark isOpen={fold.isOpen || isSearched} />}
                   description={detail(thing)}
@@ -386,7 +389,7 @@ export function Things<Thing>({
               key={key}
               id={key}
               title={name}
-              isAtOnce={!isLong || index < AT_ONCE}
+              isAtOnce={isCompact || !isLong || index < AT_ONCE}
               watch={watch}
               className={cn(inset)}
             >
