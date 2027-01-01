@@ -2,6 +2,7 @@ import { WELL } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState, ConnectionStatus } from "@loft/domain/ConnectionStatus";
 import { Connections } from "@loft/plugin-chat/contract/Connections";
 import type { ChatChanges, ChatConnection } from "@loft/plugin-chat/contract/Connections";
+import { makeListener } from "@loft/plugin-chat/contract/connectionRows";
 import { putEach } from "@loft/plugin-chat/contract/putEach";
 import { whileThere } from "@loft/plugin/Others";
 import { makeLiveness } from "@loft/plugin/server/Liveness";
@@ -12,7 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import { connectionOf } from "../Bot.ts";
+import { connectionOf, PLUGIN } from "../Bot.ts";
 import type { BotId } from "../Bot.ts";
 import { makeBot } from "./bot.ts";
 import { Bots } from "./Bots.ts";
@@ -44,7 +45,7 @@ export const connections = whileThere(
     Effect.gen(function* () {
       const bots = yield* Bots;
       // Telegram refuses two at once, so the second waits. What comes twice is known again.
-      const { whileHolding } = yield* BotStore;
+      const listen = yield* makeListener(PLUGIN, yield* BotStore);
       /** Goes up whenever something else is known of one that this server hears. */
       const news = yield* SubscriptionRef.make(0);
       const liveness = makeLiveness<BotId>(SubscriptionRef.update(news, (count) => count + 1));
@@ -68,7 +69,7 @@ export const connections = whileThere(
           zoneId,
           listen: Effect.gen(function* () {
             const takers = yield* Effect.context<ChatHandler | ChatChanges | Handler>();
-            return yield* whileHolding(
+            return yield* listen(
               id,
               listenByPolling({
                 telegram,

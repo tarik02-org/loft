@@ -2,6 +2,7 @@ import { WELL, signInAgain } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState, ConnectionStatus } from "@loft/domain/ConnectionStatus";
 import { Connections } from "@loft/plugin-chat/contract/Connections";
 import type { ChatChanges, ChatConnection } from "@loft/plugin-chat/contract/Connections";
+import { makeListener } from "@loft/plugin-chat/contract/connectionRows";
 import { putEach } from "@loft/plugin-chat/contract/putEach";
 import { whileThere } from "@loft/plugin/Others";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -88,7 +89,7 @@ export const connections = whileThere(
       const keychain = yield* Keychain;
       const http = yield* SlackHttp;
       // Two at once do no harm: Slack gives each event to only one connection, and what comes twice is known again.
-      const { whileHolding } = yield* WorkspaceStore;
+      const listen = yield* makeListener(PLUGIN, yield* WorkspaceStore);
       /** Goes up whenever something else is known of one that this server hears. */
       const news = yield* SubscriptionRef.make(0);
       const isNew = SubscriptionRef.update(news, (count) => count + 1);
@@ -98,7 +99,7 @@ export const connections = whileThere(
         Effect.gen(function* () {
           const takers = yield* Effect.context<ChatHandler | ChatChanges | Handler>();
           const { id, appId, appToken } = workspace;
-          return yield* whileHolding(
+          return yield* listen(
             id,
             listenBySocket({
               appId,
