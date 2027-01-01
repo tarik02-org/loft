@@ -194,6 +194,8 @@ const AskedBy = Schema.Struct({
    * each time, whatever a person says.
    */
   steps: Schema.Array(Schema.Array(Thing)),
+  /** Includes broader rules that count but are not offered. Absent on older requests. */
+  chains: Schema.optionalKey(Schema.Array(Schema.NonEmptyArray(Thing))),
   /** Set where the thread itself may do it, and only the levels of these others have it asked, by their names. */
   because: Schema.optionalKey(Schema.Array(Schema.Struct({ threadId: Schema.NullOr(ThreadId), level: Schema.String }))),
   /** Why an approver left it to the person, in its words. */

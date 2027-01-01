@@ -1,12 +1,14 @@
 import type { Longer } from "@loft/domain/ByHand";
+import { choosable, problemWithLevel } from "@loft/domain/Level";
+import type { LevelChoice } from "@loft/domain/Level";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import type { Request } from "@loft/domain/Request";
 import { usePreference } from "@loft/plugin/client/view";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
-import type { Answering } from "#/answering/useAnswering.ts";
 import { useProjectOf } from "#/answering/useProjectOf.ts";
-import { useProjects, useZones } from "#/queries/lists.ts";
+import { useLevels, useProjects, useZones } from "#/queries/lists.ts";
 import type { Draft } from "#/requests/form.ts";
 import { HowLong, lastingFrom, placesAround } from "#/requests/longer.ts";
 
@@ -25,9 +27,15 @@ const USUAL: typeof KeptBoth.Type = {
 export type Chosen = NonNullable<Draft["longer"]>;
 
 /** What a card has for an answer that holds for longer than this once; nothing for what is asked each time. */
-export function useLonger(request: Request, { draft, change }: Pick<Answering, "draft" | "change">) {
+export function useLonger(
+  request: Request,
+  { draft, change }: { readonly draft: Draft; readonly change: (changes: Partial<Draft>) => void },
+) {
   const { ask, programs } = request;
-  const steps = ask._tag === "Approval" || ask._tag === "Install" ? (ask.asked?.steps ?? []) : [];
+  const asked = ask._tag === "Approval" || ask._tag === "Install" ? ask.asked : undefined;
+  const steps = asked?.steps ?? [];
+  const made = useLevels();
+  const levels = asked?.chains === undefined ? [] : choosable(made);
   const projects = byId(useProjects());
   const zones = useZones();
   const own = useProjectOf(request);
@@ -49,8 +57,27 @@ export function useLonger(request: Request, { draft, change }: Pick<Answering, "
     const found = places.find((one) => one.place._tag === place) ?? places[0];
     return { step: 0, place: found?.id ?? "", howLong: found === undefined ? "turn" : howLong };
   };
+
   const value = draft.longer ?? undefined;
+  const isLevel = value?.place === "level";
+  const selection = value?.level;
+  const level: LevelChoice | undefined =
+    isLevel && selection !== undefined ? { ...selection, things: steps[value.step] ?? [] } : undefined;
+  const problem = (): string | undefined => {
+    if (level === undefined) {
+      return undefined;
+    }
+    if (!levels.some((current) => Equal.equals(current, level.source))) {
+      return "The level changed. Choose a level again.";
+    }
+    return problemWithLevel(level.source, level.things, verb, asked?.chains ?? []);
+  };
+  const issue = problem();
+
   return {
+    level,
+    isBlocked:
+      isLevel && (level === undefined || level.copy?.trim() === "" || programs !== undefined || issue !== undefined),
     isOpen: value !== undefined,
     press: () => {
       change({ longer: value === undefined ? first() : null });
@@ -59,6 +86,8 @@ export function useLonger(request: Request, { draft, change }: Pick<Answering, "
     sentence: {
       verb: draft.declining ? ("Never" as const) : ("Allow" as const),
       steps,
+      levels,
+      issue,
       /** None where it can only be for this turn. */
       places,
       value: value ?? first(),
@@ -68,7 +97,7 @@ export function useLonger(request: Request, { draft, change }: Pick<Answering, "
     },
     /** What the sentence says now, and keeps it as what is offered first the next time; nothing while it is not open. */
     take: (): Longer | undefined => {
-      if (value === undefined) {
+      if (value === undefined || isLevel) {
         return undefined;
       }
       const { step, place: placeId, howLong } = value;

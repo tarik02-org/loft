@@ -1,4 +1,5 @@
 import { CredentialRef } from "@loft/domain/Credential";
+import { Level } from "@loft/domain/Level";
 import type { FormField, Question, Said } from "@loft/domain/Request";
 import { problemWithValue, saysSomething } from "@loft/domain/Request";
 import * as Schema from "effect/Schema";
@@ -91,7 +92,14 @@ export const Draft = Schema.Struct({
   chosen: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** What they choose in the sentence for longer, while that is open. */
   longer: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ step: Schema.Int, place: Schema.String, howLong: HowLong })),
+    Schema.NullOr(
+      Schema.Struct({
+        step: Schema.Int,
+        place: Schema.String,
+        howLong: HowLong,
+        level: Schema.optionalKey(Schema.Struct({ source: Level, copy: Schema.optionalKey(Schema.String) })),
+      }),
+    ),
   ),
   /** Under which name they want a new login to be kept. */
   keptAs: Schema.optionalKey(CredentialRef),

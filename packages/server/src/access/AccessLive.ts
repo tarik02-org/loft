@@ -125,6 +125,7 @@ const askedBy = (known: ReadonlyArray<Known>) => ({
   by: Arr.dedupe(known.map(({ by }) => by)),
   lines: Arr.dedupe(known.map(({ thing }) => thing)),
   steps: stepsIn(known),
+  ...(known.some(({ word }) => word === "always") ? {} : { chains: known.map(({ chain }) => chain) }),
   ...(known.every(({ because }) => because !== undefined)
     ? { because: Arr.dedupe(known.flatMap(({ because = [] }) => because)) }
     : {}),

@@ -275,7 +275,7 @@ export const saying = (word: Word, ...things: ReadonlyArray<Own | Category>): Re
   }));
 
 /** A sandbox reaches nothing of the person's, and how many are awake has a limit. */
-const FREE_SANDBOXES: Line = { thing: { _tag: "Own", what: "bring", target: everyOf(TEMPLATE) }, word: "allow" };
+export const FREE_SANDBOXES: Line = { thing: { _tag: "Own", what: "bring", target: everyOf(TEMPLATE) }, word: "allow" };
 
 /** What holds where nobody says anything. It is the farthest place, and always there. */
 export const BASICS: Saying = {
