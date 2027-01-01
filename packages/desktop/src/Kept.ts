@@ -161,7 +161,7 @@ const overlap = (from: number, length: number, otherFrom: number, otherLength: n
 
 /** Where a window goes: where it was, unless the screen that it was on is gone. */
 export function boundsFor(place: Place | null, screens: ReadonlyArray<Area>): Partial<Area> & typeof USUAL {
-  if (place === null) {
+  if (place === null || (place.width <= 360 && place.height <= 320)) {
     return USUAL;
   }
   const { x, y, width, height } = place;

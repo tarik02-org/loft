@@ -120,7 +120,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     contents = window.contents;
     openWindow = window;
     yield* apps.add({ window, server, origin, isOfApp });
-    if (reuse === undefined && isFirst && place?.isMaximized === true) {
+    if (isFirst && place?.isMaximized === true) {
       yield* window.maximize;
     }
     yield* window.load(address);

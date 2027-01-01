@@ -24,7 +24,15 @@ import type { LocalServerAnswer } from "@loft/domain/LocalServer";
 const PLACE = { x: 10, y: 20, width: 900, height: 700, isMaximized: false };
 
 /** Electron without a screen: it notes what it is told, and tells what a test has happen. */
-export const makeElectron = ({ folder, args = [] }: { readonly folder: string; readonly args?: Array<string> }) => {
+export const makeElectron = ({
+  folder,
+  args = [],
+  windowsLayer,
+}: {
+  readonly folder: string;
+  readonly args?: Array<string>;
+  readonly windowsLayer?: Layer.Layer<ElectronWindow>;
+}) => {
   const noted: Array<string> = [];
   const note = (what: string) => Effect.sync(() => void noted.push(what));
   const windows: Array<{
@@ -232,10 +240,11 @@ export const makeElectron = ({ folder, args = [] }: { readonly folder: string; r
             openFile: (path) => note(`file ${path}`),
           }),
         ),
-        Layer.succeed(
-          ElectronWindow,
-          ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
-        ),
+        windowsLayer ??
+          Layer.succeed(
+            ElectronWindow,
+            ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
+          ),
         Layer.succeed(
           ElectronSession,
           ElectronSession.of({

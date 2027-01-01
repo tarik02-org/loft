@@ -123,6 +123,10 @@ describe("where a window goes", () => {
   const beside = { x: 1512, y: 0, width: 2560, height: 1440 };
   const size = { width: 1000, height: 700 };
 
+  it("opens at app size if only the old minimum-size launcher was remembered", () => {
+    expect(boundsFor({ ...place, width: 360, height: 320 }, [laptop])).toEqual(boundsFor(null, [laptop]));
+  });
+
   it("is where it was", () => {
     expect(boundsFor(place, [laptop])).toEqual({ x: 100, y: 50, ...size });
     expect(boundsFor({ ...place, x: 2000 }, [laptop, beside])).toEqual({ x: 2000, y: 50, ...size });

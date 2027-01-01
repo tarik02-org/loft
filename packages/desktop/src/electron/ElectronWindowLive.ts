@@ -44,6 +44,7 @@ function askDialog(window: BaseWindow, { message, detail, leave, stay }: Questio
 
 interface ActiveView {
   readonly view: WebContentsView;
+  readonly preload: WindowOptions["preload"];
   readonly detach: () => void;
   readonly onClosed: () => void;
 }
@@ -53,6 +54,26 @@ interface WindowHost {
   readonly isFrameless: boolean;
   readonly own: Scope.Closeable;
   active: ActiveView | undefined;
+}
+
+function fit({ window, active }: WindowHost) {
+  if (active !== undefined && !window.isDestroyed() && !active.view.webContents.isDestroyed()) {
+    const { width, height } = window.getContentBounds();
+    active.view.setBounds({ x: 0, y: 0, width, height });
+  }
+}
+
+function resizeFor(window: BaseWindow, { x, y, width, height, minWidth, minHeight }: WindowOptions) {
+  if (window.isMaximized()) {
+    window.unmaximize();
+  }
+  window.setMinimumSize(minWidth ?? 0, minHeight ?? 0);
+  if (x === undefined || y === undefined) {
+    window.setBounds({ width, height });
+    window.center();
+  } else {
+    window.setBounds({ x, y, width, height });
+  }
 }
 
 export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
@@ -118,15 +139,12 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         const own = yield* Scope.fork(all);
         const window = new BaseWindow(windowOptionsOf(options));
         host = { window, isFrameless, own, active: undefined };
+        window.on("resize", () => fit(host));
         window.on("closed", () => {
           const last = host.active;
           host.active = undefined;
           if (last !== undefined) {
-            hosts.delete(last.view.webContents.id);
-            // Unlike BrowserWindow, BaseWindow does not automatically destroy a WebContentsView's renderer on close.
-            if (!last.view.webContents.isDestroyed()) {
-              last.view.webContents.close();
-            }
+            last.detach();
             last.onClosed();
           }
           run(Scope.close(host.own, Exit.void));
@@ -211,6 +229,10 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
             resume(Effect.succeed(true));
             return;
           }
+          if (onStay !== undefined) {
+            resume(Effect.succeed(false));
+            return;
+          }
           let settled = false;
           const finish = (allowed: boolean) => {
             if (settled) {
@@ -246,6 +268,8 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         }
       };
 
+      const closing = () =>
+        tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
       const onClose = (event: Electron.Event) => {
         if (!isQuitting && !going.has(window) && isOnlyHidden?.() === true) {
           event.preventDefault();
@@ -255,17 +279,20 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         // Honor the page's beforeunload prompt before closing a BaseWindow whose view is still active.
         if (!going.has(window) && beforeLeaving !== undefined && !webContents.isDestroyed()) {
           event.preventDefault();
-          webContents.once("destroyed", () => {
-            if (!window.isDestroyed()) {
-              going.add(window);
-              window.close();
-            }
-          });
-          webContents.close({ waitForBeforeUnload: true });
+          if (onStay === undefined) {
+            run(
+              Effect.map(handle.askLeave, (may) => {
+                if (may && !isDetached && !window.isDestroyed()) {
+                  going.add(window);
+                  window.close();
+                }
+              }),
+            );
+          }
           return;
         }
         going.add(window);
-        tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
+        closing();
       };
       const step = (way: HistoryStep | undefined) => {
         if (webContents.isDestroyed()) {
@@ -289,15 +316,20 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       window.on("app-command", onAppCommand);
 
       const detach = () => {
-        isDetached = true;
-        hosts.delete(webContents.id);
+        hosts.delete(handle.contents);
         if (!window.isDestroyed()) {
+          closing();
           window.off("close", onClose);
           window.off("swipe", onSwipe);
           window.off("app-command", onAppCommand);
         }
+        isDetached = true;
       };
       const onClosed = () => {
+        // BaseWindow does not destroy its children's renderers for us.
+        if (!webContents.isDestroyed()) {
+          webContents.close();
+        }
         run(hear(WindowEvent.Closed(), handle));
       };
 
@@ -348,19 +380,21 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         openMenuWithAlt(window, webContents);
       }
 
+      // askLeave can already have destroyed the old renderer. Never replace the native root underneath it.
       const previous = host.active;
       if (previous !== undefined) {
         previous.detach();
-      }
-      host.active = { view, detach, onClosed };
-      hosts.set(webContents.id, host);
-      window.setContentView(view);
-      if (previous !== undefined) {
-        if (!previous.view.webContents.isDestroyed()) {
-          previous.view.webContents.close();
+        host.active = undefined;
+        window.contentView.removeChildView(previous.view);
+        if (previous.preload !== options.preload) {
+          resizeFor(window, options);
         }
-        previous.onClosed();
       }
+      host.active = { view, preload: options.preload, detach, onClosed };
+      hosts.set(handle.contents, host);
+      window.contentView.addChildView(view);
+      fit(host);
+      previous?.onClosed();
       return handle;
     }),
   });

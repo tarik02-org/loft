@@ -11,7 +11,6 @@ import type { Shown } from "./contract.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
-import { boundsFor } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
@@ -85,16 +84,13 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
     }: OwnPageOptions = {}) {
       const before = yield* Ref.get(page);
       const target = reuse ?? Option.getOrUndefined(before)?.window;
-      const { place } = yield* kept.now;
-      const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
       const window = yield* windows.open({
         reuse: target,
         partition: OWN,
-        ...corner,
-        width,
-        height,
-        minWidth: 360,
-        minHeight: 320,
+        width: 600,
+        height: 580,
+        minWidth: 480,
+        minHeight: 520,
         isFrameless: true,
         preload: "pagePreload",
         mayGo: () => false,
@@ -110,9 +106,6 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       yield* Ref.update(localAttempt, ({ token }) => ({ token: token + 1, contents: undefined }));
       if (Option.isSome(before) && before.value.window !== target) {
         yield* before.value.window.close;
-      }
-      if (target === undefined && place?.isMaximized === true) {
-        yield* window.maximize;
       }
       yield* window.load(`${PAGES_ORIGIN}/`);
     }),

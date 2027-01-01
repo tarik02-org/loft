@@ -123,7 +123,7 @@ function ProfileRow({
 
   return (
     <li data-server={server} data-pinned={isPinned} className="relative list-none">
-      <div ref={setTarget} className={cn("pointer-events-none absolute inset-0", isLastPin && "bottom-[45%]")} />
+      <div ref={setTarget} className={cn("pointer-events-none absolute inset-0", isLastPin && "bottom-1/3")} />
       {isLastPin && <EndOfPinned />}
       <div
         ref={setNodeRef}
@@ -199,7 +199,7 @@ function ProfileRow({
 
 function EndOfPinned() {
   const { setNodeRef } = useDroppable({ id: END_DROP });
-  return <div ref={setNodeRef} className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%]" />;
+  return <div ref={setNodeRef} className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3" />;
 }
 
 const shift = (offset: number | undefined) => (offset === undefined ? undefined : `translateY(${offset * 100}%)`);
@@ -331,9 +331,15 @@ export function ProfilePicker({
           }
         }}
       >
-        {/* Keep both targets and the source in place until release. */}
+        {/* Reserve a heading’s height so revealing a target never moves a row under the pointer. */}
         <ul
-          className="-mx-2 min-w-0 select-none"
+          className={cn(
+            "-mx-2 min-w-0 select-none",
+            pinned.length === 0 && "-mt-4",
+            unpinned.length === 0 && "-mb-4",
+            dragged === undefined && pinned.length === 0 && "pt-13",
+            dragged === undefined && unpinned.length === 0 && "pb-13",
+          )}
           onPointerDownCapture={() => {
             wasDragged.current = false;
           }}
@@ -344,9 +350,11 @@ export function ProfilePicker({
             }
           }}
         >
-          <GroupLabel pinned empty={pinned.length === 0} />
+          {(pinned.length > 0 || dragged !== undefined) && <GroupLabel pinned empty={pinned.length === 0} />}
           {pinned.map((server) => row(server, true))}
-          <GroupLabel pinned={false} empty={unpinned.length === 0} offset={offsetOf(RECENT_DROP)} />
+          {(unpinned.length > 0 || dragged !== undefined) && (
+            <GroupLabel pinned={false} empty={unpinned.length === 0} offset={offsetOf(RECENT_DROP)} />
+          )}
           {unpinned.map((server) => row(server, false))}
         </ul>
         <Flying />

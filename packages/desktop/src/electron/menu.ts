@@ -16,10 +16,11 @@ const contentsOf = (window: Electron.BaseWindow | undefined): WebContents | unde
   if (window === undefined || window.isDestroyed()) {
     return undefined;
   }
-  if (window.contentView instanceof WebContentsView) {
-    return window.contentView.webContents;
+  if (window instanceof BrowserWindow) {
+    return window.webContents;
   }
-  return window instanceof BrowserWindow ? window.webContents : undefined;
+  const child = window.contentView.children.find((view) => view instanceof WebContentsView);
+  return child === undefined || child.webContents.isDestroyed() ? undefined : child.webContents;
 };
 
 /** The page has each key first, and the menu those that it leaves alone. */
