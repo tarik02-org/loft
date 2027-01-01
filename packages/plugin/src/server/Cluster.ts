@@ -14,7 +14,7 @@ export const singletons = Effect.gen(function* () {
   const cluster = yield* Effect.serviceOption(Sharding.Sharding);
   return <R>(name: string, work: Effect.Effect<never, never, R>, local = work) =>
     Option.isNone(cluster)
-      ? local
+      ? Effect.scoped(local)
       : cluster.value
           .registerSingleton(name, work)
           .pipe(Effect.uninterruptible, Effect.andThen(Effect.never), Effect.scoped);

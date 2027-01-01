@@ -4,6 +4,7 @@ import { ProgramHost } from "@loft/plugin/server/Programs";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 
@@ -15,17 +16,12 @@ it.effect("runs a singleton here without a runner and stops it with the listener
     const stopped = yield* Deferred.make<void>();
     const singleton = yield* Cluster.singletons;
     expect(yield* Cluster.runner).toBeUndefined();
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        yield* singleton(
-          "local",
-          Effect.andThen(Deferred.succeed(started, undefined), Effect.never).pipe(
-            Effect.ensuring(Deferred.succeed(stopped, undefined)),
-          ),
-        ).pipe(Effect.forkScoped);
-        yield* Deferred.await(started);
-      }),
+    const socket = Effect.acquireRelease(Deferred.succeed(started, undefined), () =>
+      Deferred.succeed(stopped, undefined),
     );
+    const listener = yield* singleton("local", Effect.andThen(socket, Effect.never)).pipe(Effect.forkScoped);
+    yield* Deferred.await(started);
+    yield* Fiber.interrupt(listener);
     expect(yield* Deferred.isDone(stopped)).toBe(true);
   }),
 );
