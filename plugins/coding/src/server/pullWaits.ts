@@ -4,7 +4,7 @@ import * as Queue from "effect/Queue";
 
 import type { LinkId } from "../Link.ts";
 import { isOver, itemKey } from "../contract/Forge.ts";
-import type { ItemRef } from "../contract/Forge.ts";
+import type { AccountId, ItemRef } from "../contract/Forge.ts";
 import { LinkStore } from "./LinkStore.ts";
 import type { StoredLink, WatchedLink } from "./LinkStore.ts";
 import { refused } from "./usable.ts";
@@ -19,15 +19,15 @@ export const makePullWaits = Effect.fnUntraced(function* (canRead: (row: StoredL
   const waiting = new Map<Waiting, Queue.Queue<void>>();
 
   return {
-    watched: Effect.gen(function* () {
+    watched: Effect.fnUntraced(function* (quiet: ReadonlySet<AccountId>) {
       const pending = [...waiting];
       const scripts = pending.map(([link]) => link.id);
       const watched = yield* ask(store.watched(undefined, scripts));
-      // Removing an account cascades to its links, so there may never be another refresh for them.
+      // A deleted or disabled account may never have another refresh to signal its waits.
       if (pending.length > 0) {
         const accounts = new Map(watched.map(({ id, ref }) => [id, ref.accountId]));
         for (const [link, signal] of pending) {
-          if (accounts.get(link.id) !== link.ref.accountId) {
+          if (accounts.get(link.id) !== link.ref.accountId || quiet.has(link.ref.accountId)) {
             Queue.offerUnsafe(signal, undefined);
           }
         }

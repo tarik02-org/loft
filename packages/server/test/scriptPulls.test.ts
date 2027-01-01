@@ -141,7 +141,10 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const { accounts, links } = yield* codingApp.services;
         const link = yield* Effect.fromNullishOr((yield* links.ofThread(id))[0]);
         yield* accounts.remove(link.ref.accountId);
-        expect(yield* outcomeIn(id)).toMatchObject({ state: "failed", text: expect.stringContaining("removed") });
+        expect(yield* outcomeIn(id)).toMatchObject({
+          state: "failed",
+          text: expect.stringMatching(/wait_for_pull: .*(removed|no longer available)/),
+        });
         expect(merged).toEqual([]);
       }),
     ),

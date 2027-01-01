@@ -1129,6 +1129,23 @@ it.effect("resumes a script on a host signal and drops the listener on completio
   }),
 );
 
+it.effect("ends a pending wait when Settings stops refreshes for its account", () =>
+  Effect.gen(function* () {
+    const { coding, signals } = yield* withSignals();
+    const { thread, account } = yield* coding.working();
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 91 };
+    pulls.set(91, aPull(91));
+    const waiting = yield* Effect.forkScoped(Effect.result(coding.links.waitForPull(thread.id, ref)));
+    yield* TestClock.adjust("1 second");
+    expect(signals.has(91)).toBe(true);
+    coding.turnOff(account.id);
+    yield* TestClock.adjust("10 seconds");
+    expect(signals.size).toBe(0);
+    expect(waiting.pollUnsafe()).toBeDefined();
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
+  }),
+);
+
 it.effect("looks again without advancing the polling clock and stops listening with the watch", () =>
   Effect.gen(function* () {
     const { coding, signals } = yield* withSignals();
