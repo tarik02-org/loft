@@ -7,6 +7,15 @@ import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { keptFor } from "#/queries/keptFor.ts";
 
+/** Ordinary assistant and tool output doesn't change which instructions the engine has. */
+export function instructionsRevision(turns: ReadonlyArray<Thread.Turn>): string {
+  const turn = turns.at(-1);
+  const last = turn?.items.findLast(
+    ({ content }) => content._tag === "Instructions" || content._tag === "Compaction" || content._tag === "Handover",
+  );
+  return `${turn?.first ?? 0}:${last?.position ?? 0}`;
+}
+
 /** What the agent was given, read again with each item that the thread gets. */
 export const useThreadContext = (threadId: Thread.ThreadId, last: number | undefined) =>
   useQuery({
@@ -16,6 +25,16 @@ export const useThreadContext = (threadId: Thread.ThreadId, last: number | undef
     placeholderData: keepPreviousData,
     gcTime: 0,
   });
+
+/** Updated custom instructions waiting for a thread's next turn, or `null` when up to date. */
+export const usePendingInstructions = (threadId: Thread.ThreadId, by: ReadonlyArray<string | number> | undefined) =>
+  useQuery({
+    queryKey: [...KEYS.pendingInstructions, threadId, by],
+    queryFn: () => ask(loft["context.pendingInstructions"]({ threadId })),
+    enabled: by !== undefined,
+    placeholderData: keptFor(threadId),
+    gcTime: 0,
+  }).data;
 
 /** Its text, as it was told then. What was told before is shown until the new one is here. */
 export const useContextPart = (threadId: Thread.ThreadId, { place, id, toldAt }: ContextPart) =>

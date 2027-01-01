@@ -263,15 +263,15 @@ it("says that there are new commits, and shows them only once the person wants t
   await show("files", pullOf(5));
   await app.press("Code 2");
   await app.until("the changes", () => has("No files are changed"));
-  expect(has("There are new commits")).toBe(false);
+  expect(has("New commits")).toBe(false);
   pulls.set(5, pullOf(5, { commit: "c0ffee2", files: 3 }));
   await app.press("More");
   await app.until("the menu", () => rows().length > 0);
   await app.press("Refresh");
-  await app.until("the news", () => has("There are new commits"));
+  await app.until("the news", () => has("New commits"));
   app.key("Escape");
-  await app.press("Show them");
-  await app.until("the new ones", () => !has("There are new commits"));
+  await app.press("New commits · Show");
+  await app.until("the new ones", () => !has("New commits"));
 });
 
 it("lets the workflows of a fork run that wait for a person", async () => {
