@@ -99,6 +99,7 @@ export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* ()
       yield* putWhileOpen(had, plugin, own);
       const { rename } = own;
       yield* instances.register({
+        plugin,
         list: Effect.map(listOf(plugin), (all) => all.map(({ instance }) => instance)),
         ...(rename === undefined
           ? {}

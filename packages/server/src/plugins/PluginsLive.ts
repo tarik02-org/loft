@@ -289,6 +289,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       },
       Semaphore.withPermits(inTurn, 1),
     ),
+    usedIn,
     isUsedIn: (id, projectId) => Effect.map(usedIn(projectId), (used) => used.has(id)),
     offers: Effect.fn("Plugins.offers")(function* (thread) {
       const used = yield* usedIn(thread.projectId);

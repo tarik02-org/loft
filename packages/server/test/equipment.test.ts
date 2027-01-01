@@ -159,6 +159,55 @@ layer(LoftTest({ plugins: [radioPlugin] }), { excludeTestServices: true, timeout
     }),
   );
 
+  it.effect("leaves a plugin's equipment out of the instructions and equip while agents go without it", () =>
+    Effect.gen(function* () {
+      const { id: zoneId } = yield* zone;
+      const project = yield* projectIn(zoneId, { plugins: { radio: false } });
+      const saved = yield* radio("desk", [zoneId]);
+
+      // Like a GitHub account from Coding, the kind need not name the plugin. Nor does its settings page.
+      radios.push({
+        kind: PluginId.make("station"),
+        kindName: "Station",
+        name: "coast",
+        about: "shipping forecast",
+        credential: null,
+        zones: onlyIn(zoneId),
+        problem: null,
+        row: "coast",
+        page: PluginId.make("stations"),
+      });
+      const ref = "station/coast";
+
+      const { model, lastPrompt } = yield* makeGateway;
+      const place = { parentId: project.id, environmentIds: [] };
+      yield* startWith(model, "hello", place);
+      const off = yield* lastPrompt;
+
+      const { id, projectId } = yield* thread([], project.id);
+      yield* (yield* Equipment).bring(projectId, saved, "person", id);
+      const unavailable = textOf(yield* say(id, call("radio__play", {})));
+      const present = textOf(yield* say(id, equip(saved)));
+      const demand = textOf(yield* say(id, equip(ref)));
+      const read = call("read_mention", { link: `loft:equipment/${saved}` });
+      expect(textOf(yield* say(id, read))).toContain("It is gone");
+
+      yield* (yield* Projects).configure(project.id, { plugins: { radio: true } });
+      yield* startWith(model, "hello", place);
+      const on = yield* lastPrompt;
+      const restored = textOf(yield* say(id, call("radio__play", {})));
+
+      expect(off).not.toContain(ref);
+      expect(unavailable).toContain("not available");
+      expect(present).toContain(`There is no "${saved}"`);
+      expect(demand).toContain(`There is no "${ref}"`);
+      expect(on).toContain(ref);
+      expect(restored).toBe("on desk");
+      expect(textOf(yield* say(id, read))).toContain("It is here");
+      expect(textOf(yield* say(id, equip(ref)))).toContain("Play with `radio__play`.");
+    }),
+  );
+
   it.effect("has an agent take what is on demand, and use its tools in the same turn", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
