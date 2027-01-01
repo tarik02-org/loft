@@ -69,10 +69,8 @@ export const makeHostStore = Effect.fn("makeHostStore")(function* () {
       yield* sql`UPDATE plugin_ssh.hosts SET key = ${key} WHERE id = ${uuid(id)}`;
     }),
     remove: Effect.fn("HostStore.remove")(function* (id) {
-      // Rows from before we stopped writing `jump_id` still reference this host through its foreign key.
-      yield* sql`UPDATE plugin_ssh.hosts SET jump_id = NULL WHERE jump_id = ${uuid(id)}`;
       yield* sql`DELETE FROM plugin_ssh.hosts WHERE id = ${uuid(id)}`;
-    }, sql.withTransaction),
+    }),
 
     shells: shells(sql`true`),
     shell: (id) => one(sql`id = ${uuid(id)}`),
