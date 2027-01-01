@@ -36,6 +36,9 @@ it("addresses the new offer when the first switch also fails", async () => {
 
   app.know(id, { pendingFailover: { ...offer("second"), name: "Last resort" } });
   await app.sees("Switching to Last resort in");
+  const first = await app.button("Switch now");
+  expect(first.nextElementSibling).toBe(await app.button("Wait for reset"));
+  expect(first.nextElementSibling?.nextElementSibling).toBe(await app.button("Stop thread"));
   await app.press("Switch now");
   await app.until("the second switch", () => app.server.asked("threads.decideFailover", (p) => p.id === id).length > 0);
   expect(app.server.asked("threads.decideFailover", (p) => p.id === id)).toEqual([
