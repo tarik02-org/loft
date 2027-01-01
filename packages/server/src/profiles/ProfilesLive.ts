@@ -181,7 +181,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
       }
 
       const known = { settings, models: yield* engines.models };
-      const eligible = yield* eligibility(first, known);
+      const eligible = yield* eligibility(known, starting ? undefined : first);
       const all = profile.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
       const order = poolOf(profile, all, known);
       const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));

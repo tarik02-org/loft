@@ -105,7 +105,7 @@ export const makeFallingBack = Effect.gen(function* () {
   ) {
     const { settings } = known;
     const running = choice.engine ?? (yield* engines.offering(settings, choice.model));
-    const eligible = yield* eligibility({ model: choice.model, engine: running ?? null }, known);
+    const eligible = yield* eligibility(known, { model: choice.model, engine: running ?? null });
     const all = yield* profiles.list;
     const own = insteadOf?.choice ?? choice;
     const order = yield* orderFrom(own, known, all);

@@ -281,3 +281,23 @@ it.effect("needs permission to move within a pool to a signed-in program", () =>
     expect(thread.handed).toBe(true);
   }),
 );
+
+it.effect("starts across harnesses without handing an existing thread to another account", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, settings, offers, thread } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const target = ModelId.make("signed/opus");
+    const pool = profileOf({ model: FIRST, targets: [target] });
+    const balanced = yield* profiles.create({ ...pool, strategy: "balance" });
+    const fallback = yield* profiles.create({ ...pool, name: "Fallback" });
+    const plain = { settings: yield* settings, effort: null, starting: true };
+    const start = profiles.choose({ profile: balanced.id }, plain);
+
+    thread.choice = yield* start;
+    expect(thread.choice.model).toBe(FIRST);
+    expect((yield* start).model).toBe(target);
+    expect(yield* failed(unable())).toBe(false);
+    expect((yield* profiles.choose({ profile: fallback.id }, plain)).model).toBe(target);
+    expect(thread.handed).toBe(false);
+  }),
+);

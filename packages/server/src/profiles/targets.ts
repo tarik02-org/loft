@@ -57,8 +57,8 @@ export const poolOf = (pool: Profile, all: ReadonlyArray<Profile>, { settings, m
 export const makeEligibility = Effect.gen(function* () {
   const health = yield* ProviderHealth;
   const harnesses = yield* Harnesses;
-  return Effect.fnUntraced(function* (from: Pick<ThreadChoice, "model" | "engine">, { settings, models }: Known) {
-    const harness = yield* harnesses.behind(from.model);
+  return Effect.fnUntraced(function* ({ settings, models }: Known, from?: Pick<ThreadChoice, "model" | "engine">) {
+    const harness = from === undefined ? undefined : yield* harnesses.behind(from.model);
     return Effect.fnUntraced(function* (next: ThreadChoice) {
       if (
         !models.some(({ id, engine }) => id === next.model && engine === next.engine) ||
@@ -67,7 +67,8 @@ export const makeEligibility = Effect.gen(function* () {
       ) {
         return undefined;
       }
-      const handoff = next.engine !== from.engine || (yield* harnesses.behind(next.model)) !== harness;
+      const handoff =
+        from !== undefined && (next.engine !== from.engine || (yield* harnesses.behind(next.model)) !== harness);
       return settings.failover.allowHarnessSwitch || !handoff ? { handoff } : undefined;
     });
   });
