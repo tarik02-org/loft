@@ -169,8 +169,9 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     const { engine, harness, sessionId } = planned;
 
     const contexts = yield* Effect.provideContext(Contexts, services);
+    const frozenFrom = planned.from._tag === "Resume" ? sessionId : planned.forkedFrom;
     let promptInstructions: ReadonlyArray<Part> | undefined =
-      planned.from._tag === "Resume" ? yield* contexts.instructions(sessionId) : undefined;
+      frozenFrom === undefined ? undefined : yield* contexts.instructions(frozenFrom);
 
     const rawContext = yield* makeThreadContext({
       thread,

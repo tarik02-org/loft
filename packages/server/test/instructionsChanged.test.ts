@@ -256,6 +256,37 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         const afterEdit = texts(yield* say(id, "?")).at(-1) ?? "";
         expect(afterEdit.split("Rule 3.").length - 1).toBe(1);
 
+        // Editing a message that delivered Rule B keeps Rule A in the forked system prompt and sends Rule B once in <context>.
+        const gateway = yield* makeGateway;
+        const forkProject = yield* projects.make({ name: "Forked", parentId: null, zoneId: z.id, settings: {} });
+        yield* configure(forkProject.id, { settings: { instructions: "Rule A." } });
+        const forked = yield* startWith(gateway.model, "first", { projectId: forkProject.id });
+        const initialPrompt = yield* gateway.lastPrompt;
+        expect(initialPrompt).toContain("Rule A.");
+        expect(initialPrompt).toContain("replaces any custom instructions below");
+
+        yield* configure(forkProject.id, { settings: { instructions: "Rule B." } });
+        const secondTurn = yield* say(forked.id, "second");
+        expect(yield* gateway.lastPrompt).toBe(initialPrompt);
+        expect(yield* gateway.lastMessage).toContain("Rule B.");
+
+        const secondPos = secondTurn.find(({ content }) => content._tag === "User")?.position ?? 0;
+        yield* threads.edit(forked.id, { position: secondPos, message: { text: "second edited", attachmentIds: [] } });
+        yield* runner.wake(forked.id);
+        yield* quiet(forked.id, 0);
+
+        const editedPrompt = yield* gateway.lastPrompt;
+        const editedMessage = yield* gateway.lastMessage;
+        expect(editedPrompt).toBe(initialPrompt);
+        expect(editedPrompt).toContain("Rule A.");
+        expect(editedPrompt).not.toContain("Rule B.");
+        expect(editedMessage).toContain("<context>");
+        expect(editedMessage.split("Rule B.").length - 1).toBe(1);
+
+        yield* say(forked.id, "third");
+        expect(yield* gateway.lastPrompt).toBe(initialPrompt);
+        expect(yield* gateway.lastMessage).toBe("third");
+
         // Compaction: when the <context> update was summed up, re-deliver because the system prompt still has Rule 1.
         const { model, apis } = yield* provide({ "claude-s": { window: 200_000 } });
         const { id: chosen } = yield* profile({ model: model("claude-s"), options: { keepRecentTokens: 100 } });

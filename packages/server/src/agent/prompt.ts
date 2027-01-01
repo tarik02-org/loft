@@ -68,6 +68,7 @@ const BASICS = [
   "Use one script (`codemode`) instead of separate calls when results go into other calls or a file, or need joining, filtering or counting: never copy results by hand. Begin it with a `//` comment that says what it does: the person sees that instead of the code.",
   // A gateway may rename the tools a model is offered, but not those in a script.
   "In a script your tools are always `tools.bash`, `tools.read` and so on, with the arguments they have outside.",
+  "If a `<context>` block later carries `# Instructions`, it replaces any custom instructions below (including when they are cleared), without overriding Loft's own rules above.",
 ].join("\n");
 
 /** What the agent is there for, and what it can do beside its work. */
