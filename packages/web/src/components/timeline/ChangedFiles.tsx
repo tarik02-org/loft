@@ -1,70 +1,137 @@
 import type { RowOf } from "@loft/client/timeline/row";
-import { Button } from "@loft/ui/button";
+import * as RowId from "@loft/client/timeline/rowId";
+import type { Lines } from "@loft/domain/changes";
 import { DiffStat } from "@loft/ui/DiffStat";
 import { FileName } from "@loft/ui/FileName";
 import { Fold } from "@loft/ui/Fold";
+import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Tip } from "@loft/ui/Tip";
 import * as PosixPath from "@loft/utils/PosixPath";
-import { FileIcon } from "lucide-react";
+import { FileDiffIcon } from "lucide-react";
 import { useContext, useId } from "react";
 
 import { TimelineContext } from "#/components/timeline/context.ts";
 
-/** So many are in sight. With one or two more there is no button for them. */
 const SHOWN = 6;
-const MOST_SHOWN = 8;
 
 type Files = RowOf<"changed">["files"];
 
-const FileLines = ({ files }: { readonly files: Files }) =>
-  files.map(({ path, at, added, removed }) => (
-    <li key={`${at ?? ""} ${path}`} className="flex h-7 items-center gap-2.5 px-3 max-md:h-9">
-      <FileIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
-      <Tip says={path}>
-        <span dir="ltr" className="min-w-0 flex-1 truncate">
-          <FileName file={{ name: path, ...(at === undefined ? {} : { at }) }}>{PosixPath.name(path)}</FileName>
-        </span>
-      </Tip>
-      <DiffStat added={added} removed={removed} className="text-xs" />
-    </li>
-  ));
+function Balance({ added, removed }: Lines) {
+  if (added + removed === 0) {
+    return null;
+  }
+  const share = Math.round((5 * added) / (added + removed));
+  const green = added > 0 && removed > 0 ? Math.max(1, Math.min(4, share)) : share;
+
+  return (
+    <span aria-hidden className="flex shrink-0 gap-0.5 opacity-75 @max-[19rem]:hidden">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span
+          key={i}
+          className={
+            i < green ? "size-1.5 rounded-xs bg-success-foreground" : "size-1.5 rounded-xs bg-destructive-foreground"
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+function Folder({ path }: { readonly path: string }) {
+  if (!path.includes("/")) {
+    return null;
+  }
+  const folder = PosixPath.parent(path);
+  const start = folder === "/" ? 0 : folder.lastIndexOf("/") + 1;
+
+  return (
+    <span dir="rtl" className="truncate text-xs text-faint-foreground">
+      <bdi dir="ltr">
+        <span className="@max-md:hidden">{folder.slice(0, start)}</span>
+        {folder.slice(start)}
+      </bdi>
+    </span>
+  );
+}
+
+const FileLines = ({ files }: { readonly files: Files }) => (
+  <ul>
+    {files.map(({ path, at, added, removed }) => (
+      <li key={`${at ?? ""} ${path}`} className="flex h-7 items-center gap-2 px-3 hover:bg-accent/40 max-md:h-8">
+        <Tip says={path}>
+          <span dir="ltr" className="flex min-w-0 flex-1 items-baseline gap-2">
+            <FileName
+              className="max-w-full shrink-0 truncate font-medium text-foreground"
+              file={{ name: path, ...(at === undefined ? {} : { at }) }}
+            >
+              {PosixPath.name(path)}
+            </FileName>
+            <Folder path={path} />
+          </span>
+        </Tip>
+        <DiffStat inline omitZero added={added} removed={removed} className="shrink-0 gap-2 text-xs" />
+      </li>
+    ))}
+  </ul>
+);
 
 /** What a turn has edited, file by file. */
 export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"changed"> }) {
   const { open } = useContext(TimelineContext);
   const listId = useId();
-  const isLong = files.length > MOST_SHOWN;
-  const isOpen = open.has(id);
+  const moreId = useId();
+  const expanded = !open.has(RowId.shut(id));
+  const all = open.has(id);
+  const added = files.reduce((sum, file) => sum + file.added, 0);
+  const removed = files.reduce((sum, file) => sum + file.removed, 0);
+
   return (
     <div
       role="group"
       aria-label="Edited files"
-      className="rounded-xl border bg-card py-1 text-sm transition-colors in-data-mark:bg-transparent"
+      className="@container overflow-clip rounded-xl border bg-card text-sm transition-colors in-data-mark:bg-transparent"
     >
-      <ul>
-        <FileLines files={isLong ? files.slice(0, SHOWN) : files} />
-      </ul>
-      {isLong && (
-        <>
-          <Fold open={isOpen}>
-            <ul id={listId}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={expanded ? listId : undefined}
+        className="flex min-h-10 w-full cursor-pointer items-center gap-2 bg-muted/40 px-3 font-medium hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+        onClick={() => {
+          open.toggle(RowId.shut(id));
+        }}
+      >
+        <FileDiffIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="me-auto">{files.length === 1 ? "1 file changed" : `${files.length} files changed`}</span>
+        <DiffStat inline omitZero added={added} removed={removed} className="shrink-0 gap-2 text-xs" />
+        <Balance added={added} removed={removed} />
+        <FoldChevron isOpen={expanded} className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+
+      <Fold open={expanded} id={listId}>
+        <div className="border-t py-1">
+          <FileLines files={files.slice(0, SHOWN)} />
+          {files.length > SHOWN && (
+            <Fold open={all} id={moreId}>
               <FileLines files={files.slice(SHOWN)} />
-            </ul>
-          </Fold>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            aria-expanded={isOpen}
-            aria-controls={listId}
-            className="ms-1.5"
+            </Fold>
+          )}
+        </div>
+
+        {files.length > SHOWN && (
+          <button
+            type="button"
+            aria-expanded={all}
+            aria-controls={all ? moreId : undefined}
+            className="flex h-9 w-full cursor-pointer items-center justify-center gap-1 border-t text-xs font-medium text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
             onClick={() => {
               open.toggle(id);
             }}
           >
-            {isOpen ? "Show fewer" : `Show all ${files.length}`}
-          </Button>
-        </>
-      )}
+            {all ? "Show fewer" : `Show all ${files.length} files`}
+            <FoldChevron isOpen={all} points="down" className="size-3.5" />
+          </button>
+        )}
+      </Fold>
     </div>
   );
 }
