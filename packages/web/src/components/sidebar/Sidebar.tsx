@@ -38,7 +38,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
-import { numberOf, useSteps } from "#/components/frame/steps.ts";
+import { isConnections, stepsOutOfConnections } from "#/components/phone/wayBack.ts";
+import { useSteps } from "#/components/frame/steps.ts";
 import { DragArea, DropPlace, PinnedEntry, PinnedPlace, Section, usePins } from "#/components/sidebar/SidebarDrag.tsx";
 import { DraftRow, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { AppRows } from "#/components/sidebar/AppRows.tsx";
@@ -53,9 +54,7 @@ import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
 export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
   const router = useRouter();
-  const here = useRouterState({ select: ({ location }) => location });
-  const contextual = here.pathname === "/connections" || here.pathname === "/connections/";
-  const previous = useRef<number>(undefined);
+  const contextual = useRouterState({ select: ({ location }) => isConnections(location.pathname) });
   const back = useRef<HTMLButtonElement>(null);
   const [folded, fold] = useState(false);
   const [hidden, hide] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
@@ -74,11 +73,6 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
     }
   };
   useCommands({ "sidebar.toggle": toggle });
-  useLayoutEffect(() => {
-    if (!contextual && here.search.settings === undefined && here.search.projectSettings === undefined) {
-      previous.current = numberOf(here.state);
-    }
-  }, [here, contextual]);
   useLayoutEffect(() => {
     if (contextual) {
       back.current?.focus({ preventScroll: true });
@@ -116,9 +110,9 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
             <SectionHead
               ref={back}
               onBack={() => {
-                const at = numberOf(here.state);
-                if (previous.current !== undefined && previous.current < at) {
-                  router.history.go(previous.current - at);
+                const steps = stepsOutOfConnections();
+                if (steps !== undefined) {
+                  router.history.go(steps);
                 } else {
                   router.history.push("/");
                 }

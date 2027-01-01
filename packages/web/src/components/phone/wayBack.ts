@@ -233,6 +233,10 @@ const stepsTo = (isWanted: (stop: Stop) => boolean): number | undefined => {
   return found === -1 ? undefined : found - at;
 };
 
+export const isConnections = (path: string) => path === "/connections" || path === "/connections/";
+
+export const stepsOutOfConnections = () => stepsTo((stop) => !isConnections(stop.path) && !isOfSettings(stop));
+
 /**
  * How many steps back the list is that this page was opened from; nothing where none is known. Threads that one went
  * through since are left out, and so is the page on which this one was begun. Settings lead back to whatever they were
