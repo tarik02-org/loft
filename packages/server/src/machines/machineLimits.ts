@@ -46,7 +46,7 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
    * provider is away: that time does not count.
    */
   const nextBy = Effect.fnUntraced(function* (record: MachineRecord) {
-    const provider = yield* Effect.option(providers.get(record.spec.provider));
+    const provider = yield* Effect.option(providers.get(record.spec.provider, { wait: false }));
     const settings = yield* settingsOf(record);
     return (latest: MachineRecord) => (provider._tag === "None" ? null : nextOf(latest, settings, provider.value.can));
   });

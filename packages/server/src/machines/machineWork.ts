@@ -23,7 +23,8 @@ export const isDue = (record: MachineRecord, now: number) =>
  * them would else wake at once as that comes back.
  */
 export const mayGoOn = ({ wanted }: Pick<MachineRecord, "wanted">, provider: EnvironmentProvider | undefined) =>
-  provider !== undefined && (provider.away === undefined || wanted === "deleted" || wanted === "hot");
+  provider !== undefined &&
+  (provider.away === undefined || wanted === "deleted" || (wanted === "hot" && !provider.connecting));
 
 /** Brings each machine to where it should be, by one worker at a time. */
 export const makeMachineWork = Effect.fn("makeMachineWork")(function* (steps: MachineSteps) {

@@ -72,6 +72,7 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 - **One is told every 15 seconds**, and the first one 15 seconds after a server is back. If all of them woke their sandboxes at once, the server would go down again.
 - **Whoever asked the thread for something waits along**, also if they asked after it was refused: its agent does nothing before it has the sandbox. So it isn't asked whether it is done.
 - **A thread has one such refusal**, the last that it was refused. The row goes when the agent gets it, is done or was stopped, or when the sandbox or the thread is gone.
+- **After Loft starts**, work for a recently seen Microsandbox server waits for its first connection, at most 30 seconds from when the provider registry starts. Its program waits up to 20 seconds between attempts. A known outage, a reported problem or a refused protocol gets no grace. The wait is before dispatch: no command or edit is sent again.
 - **A provider that is `away`** stays registered with the reason. Nothing but `destroy` is asked of it, and time stands still for its machines.
 
 **What is asked of many** (`machineQueue.ts`) is noted at each machine as `queued`, so it survives a restart and nobody has to stay on the page. Three are taken at a time, as an archive starts the machine first. A place is free again once the machine is where it should be or has a problem, which the rounds then try again as always.
