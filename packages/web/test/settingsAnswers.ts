@@ -226,6 +226,7 @@ export const known = [
       lastAt: TIME,
       severity: "blocked",
       tool: "change_environment",
+      blocked: [],
       count: 2,
     },
   ]),

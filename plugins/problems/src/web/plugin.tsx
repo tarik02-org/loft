@@ -1,3 +1,6 @@
+import { AT_HAND } from "@loft/domain/Thread";
+import { useProjects, useThreads } from "@loft/plugin/client/known";
+import { useNow } from "@loft/ui/useNow";
 import { onlyIn } from "@loft/domain/Zones";
 import { useIsUsableHere } from "@loft/plugin/kit/usableHere";
 import { Items, makeItemRow } from "@loft/plugin/web/Item";
@@ -10,7 +13,7 @@ import { MessageSquareWarningIcon } from "lucide-react";
 
 import { ANSWERED, isWaiting } from "../Problem.ts";
 import { problemsClient } from "../client/plugin.ts";
-import { Client, useProblems, within } from "../client/problems.ts";
+import { Client, useProblems, useSeenProblems, within } from "../client/problems.ts";
 import { STATES } from "./words.ts";
 import type { SettingsCountProps, SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
 
@@ -18,7 +21,31 @@ const Problems = later(() => import("./Problems.tsx").then((file) => file.Proble
 
 function Waiting({ children }: SettingsCountProps) {
   const isHere = useIsUsableHere();
-  const count = useProblems().data?.filter((line) => isWaiting(line) && isHere(onlyIn(line.zoneId))).length ?? 0;
+  const { data } = useProblems();
+  const seen = useSeenProblems(data);
+  const now = useNow();
+  const threads = new Map(useThreads().map((one) => [one.id, one]));
+  const projects = new Map(useProjects().map((one) => [one.id, one]));
+
+  const count =
+    data?.filter((line) => {
+      if (!isWaiting(line) || !isHere(onlyIn(line.zoneId))) {
+        return false;
+      }
+      if (seen !== null && line.firstAt > (seen[line.zoneId] ?? 0)) {
+        return true;
+      }
+
+      return line.blocked.some((id) => {
+        const thread = threads.get(id);
+        if (thread === undefined || thread.closedAt !== null || now - thread.updatedAt >= AT_HAND) {
+          return false;
+        }
+        const project = projects.get(thread.projectId);
+        return project?.zoneId === line.zoneId && project.settled !== true;
+      });
+    }).length ?? 0;
+
   return children(count === 0 ? undefined : count);
 }
 

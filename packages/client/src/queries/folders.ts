@@ -8,6 +8,7 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { useChange } from "#/queries/change.ts";
+import { onHost } from "#/queries/environments.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 
 /** The folders that a project works in. */
@@ -18,7 +19,9 @@ export const useProjectFolders = (projectId: Project.ProjectId) =>
   });
 
 export const useAddFolder = (projectId: Project.ProjectId) =>
-  useChange((folder: AddFolder) => loft["folders.add"]({ projectId, ...folder }), { reads: [KEYS.folders] });
+  useChange((folder: AddFolder) => onHost(folder.environmentId, loft["folders.add"]({ projectId, ...folder })), {
+    reads: [KEYS.folders],
+  });
 
 export const useSetMainFolder = () =>
   useChange((folderId: FolderId) => loft["folders.setMain"]({ folderId }), { reads: [KEYS.folders] });
@@ -38,14 +41,19 @@ export const useLookedInFolder = (
 ) =>
   useQuery({
     queryKey: [...KEYS.lookedInFolder, environmentId, isAwake, path],
-    queryFn: path === undefined ? skipToken : () => ask(loft["folders.lookIn"]({ environmentId, path })),
+    queryFn:
+      path === undefined
+        ? skipToken
+        : () => ask(onHost(environmentId, loft["folders.lookIn"]({ environmentId, path }))),
     placeholderData: keepPreviousData,
     // Whoever waits is to hear at once that it cannot be reached.
     retry: false,
   });
 
 export const useMakeFolder = (environmentId: Environment.EnvironmentId) =>
-  useChange((path: string) => loft["folders.make"]({ environmentId, path }), { reads: [KEYS.lookedInFolder] });
+  useChange((path: string) => onHost(environmentId, loft["folders.make"]({ environmentId, path })), {
+    reads: [KEYS.lookedInFolder],
+  });
 
 export const useRemoveFolder = () =>
   useChange((folderId: FolderId) => loft["folders.remove"]({ folderId }), { reads: [KEYS.folders] });

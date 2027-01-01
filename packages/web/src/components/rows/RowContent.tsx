@@ -78,7 +78,7 @@ export function RowContent(props: Content) {
                 !heading &&
                   layout.top[0] === "status" &&
                   layout.top.some((item) => itemId(item) === "title") &&
-                  "ps-4.5",
+                  "ps-5.5",
                 layout.keep && "min-h-lh",
                 heading ? mobile && "text-base leading-6" : [detail, "text-faint-foreground"],
               )}

@@ -58,3 +58,19 @@ it("counts what waits for the person once, and nothing while an account may have
   expect(waitingAmong([ann, { ...bot, isCurrent: false }])).toBeUndefined();
   expect(waitingAmong([])).toBeUndefined();
 });
+
+it("adds only one's own green mergeable pull requests to review requests", () => {
+  const ready = pull("ann", "acme/app", 1, { why: "own", checked: "passing", merging: "possible" });
+  expect(waitingAmong([of(HOST, [ready])])).toBe(1);
+  for (const change of [
+    { why: "other" },
+    { state: "draft" },
+    { checked: "pending" },
+    { checked: null },
+    { merging: "unknown" },
+    { merging: "blocked" },
+    { merging: "conflicts" },
+  ] as const) {
+    expect(waitingAmong([of(HOST, [{ ...ready, ...change }])])).toBe(0);
+  }
+});

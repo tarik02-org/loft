@@ -11,8 +11,10 @@ import { TabKinds } from "@loft/plugin/web/Tab";
 import type { Icon, WaitingCount } from "@loft/plugin/web/Tab";
 import * as UrlPath from "@loft/utils/UrlPath";
 import { BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import type { ComponentType } from "react";
 
-import { ConnectionsCount } from "#/components/connections/ConnectionsCount.tsx";
+import { EnvironmentMark, SandboxMark } from "#/components/frame/PageIndicators.tsx";
+import { ConnectionsMark } from "#/components/connections/ConnectionsCount.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { pageOf, pathOf } from "#/components/plugins/tabPages.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
@@ -40,6 +42,8 @@ interface Known extends PlacedRow {
   /** Whose it is; none of the app itself. */
   readonly plugin?: PluginId;
   readonly Count?: WaitingCount | undefined;
+  readonly Mark?: ComponentType | undefined;
+  readonly approvalsFor?: string | undefined;
 }
 export interface PageRow extends Known {
   readonly _tag: "Page";
@@ -72,6 +76,7 @@ const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
     _tag: "Page",
     id: "/environments",
     title: "Environments",
+    Mark: EnvironmentMark,
     icon: ServerIcon,
     order: 400,
     place: "shown",
@@ -86,13 +91,14 @@ const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
     order: 425,
     place: "shown",
     isTab: false,
-    Count: ConnectionsCount,
+    Mark: ConnectionsMark,
     link: { to: "/connections", search: toSettings(undefined, undefined, zoneId) },
   },
   {
     _tag: "Page",
     id: "/sandboxes",
     title: "Sandboxes",
+    Mark: SandboxMark,
     icon: BoxesIcon,
     order: 450,
     place: "more",
@@ -137,10 +143,23 @@ export const appRows = (contributed: ReadonlyArray<Contributed>, zoneId?: string
     const id = pathOf(address);
     return [{ _tag: "Page", id, title, icon, plugin, Count, isTab: true, link: pageOfTab(address), ...defaultOf(id) }];
   }),
-  ...addedAt(contributed, Pages, "app").map(({ plugin, thing: { title, icon, Count } }): AppRow => {
+  ...addedAt(contributed, Pages, "app").map(({ plugin, thing: { title, icon, Count, Mark, approvalsFor } }): AppRow => {
     const id = pathOfPage(plugin);
     const { order, place } = defaultOf(id);
-    return { _tag: "Page", id, title, icon, plugin, Count, isTab: false, link: pageOfPlugin(plugin), order, place };
+    return {
+      _tag: "Page",
+      id,
+      title,
+      icon,
+      plugin,
+      Count,
+      Mark,
+      approvalsFor,
+      isTab: false,
+      link: pageOfPlugin(plugin),
+      order,
+      place,
+    };
   }),
 ];
 

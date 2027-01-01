@@ -124,3 +124,27 @@ export const limitOfModel = (
     ? undefined
     : { used: each.includes(null) ? null : Math.min(...each.map((used) => used ?? 0)), lines };
 };
+
+export const NEARLY = 0.8;
+
+/** One share per provider, by its fullest quota. Even a single exhausted quota needs attention. */
+export function quotaRing(all: ReadonlyArray<ProviderLimits>, now: number) {
+  const known = all.flatMap(({ provider, accounts }) => {
+    const used = fullest(
+      accounts.flatMap(({ limits }) => limits),
+      now,
+    );
+    return used === null ? [] : [{ provider, used }];
+  });
+
+  if (known.length === 0) {
+    return undefined;
+  }
+
+  const most = Math.max(...known.map(({ used }) => used));
+  return {
+    used: known.reduce((sum, one) => sum + one.used, 0) / known.length,
+    tone: most >= 1 ? "error" : most >= NEARLY ? "warning" : "normal",
+    label: known.map(({ provider, used }) => `${provider}: ${usedWords(used)}`).join(", "),
+  };
+}

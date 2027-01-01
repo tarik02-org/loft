@@ -74,7 +74,7 @@ GitHub doesn't let you approve your own pull request, and GitLab has no request 
 
 Press a heading to fold the group. Its count follows your search and filters. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
 
-The number in the sidebar is how many wait for your review. While you look at the list, Loft asks your code hosts once a minute, and otherwise every 15 minutes, once for all your windows. If a host doesn't answer, you still see what it said last, and no number.
+The number in the sidebar is how many wait for your review or are yours to merge: not drafts, with checks passed and no obstacle to merging. While you look at the list, Loft asks your code hosts once a minute, and otherwise every 15 minutes, once for all your windows. If a host doesn't answer, you still see what it said last, and no number.
 
 **Search** at the top finds by words at once: in titles, numbers, repositories, branches, authors and labels. `/` goes to it, and the arrows go through the rows. **Filter** has all else that is known of them, such as checks, reviews, conflicts, author and label. What you choose is kept. A host may not say all of it in a list: GitHub lists review decisions only for your own. Loft then says how many it left out.
 

@@ -71,6 +71,8 @@ export class Threads extends Context.Service<
   Threads,
   {
     readonly get: (id: ThreadId) => Effect.Effect<Thread, NotFound>;
+    /** Those of these that are still there, including subagents that have finished. */
+    readonly some: (ids: ReadonlyArray<ThreadId>) => Effect.Effect<ReadonlyArray<Thread>>;
     /** Those in its zone that its agent has started, with all others in a project that it began. */
     readonly startedBy: (id: ThreadId) => Effect.Effect<ReadonlyArray<ThreadId>>;
     /**

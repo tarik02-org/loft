@@ -50,7 +50,7 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 - **They are dragged among themselves only.** Pages and projects have a `DndContext` each, so neither gets into the other. **Show more** is one of the rows in order (`SHOW_MORE`): what is put after it is behind it. Over **New** and **Search** a page goes to the top, and more than a row away from all of these nothing moves.
 - **Whatever dragging does, `rowMenu.ts` does too**, for the keyboard and for a phone, where no page is dragged. It tells a screen reader where the row is then.
 - **A row whose plugin hasn't started yet** has an outline in its place, so nothing shifts as it comes.
-- **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest.
+- **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest. The folded row sums the counts and shows the marks of the pages out of sight. It doesn't inspect connections, start MCP servers or ask providers for quotas. Contacts watches proposals separately from appearances in messages. Environments remembers SSH failures and recoveries from status and folder operations, without probing. Problems resolves reporting subagents to their top-level threads in batches. It starts with the existing backlog marked seen. It compares the first report with the latest one seen in each zone (`problems/seen`) and checks blocked reports against the threads already in the app.
 - **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
 - The settings search includes pages of the app. Results link directly to those pages.
 

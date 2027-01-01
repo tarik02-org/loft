@@ -1,6 +1,6 @@
 # Problems
 
-Agents tell you what gets in their way in Loft itself: a tool that fails, a sandbox with too little memory, a setting that is off. You find it on the page **Problems**, which is in the sidebar, behind **Show more**. The number beside it is how many problems you haven't answered, in the [zone](projects.md#zones) that is shown. While the page is folded away, **Show more** has the number.
+Agents tell you what gets in their way in Loft itself: a tool that fails, a sandbox with too little memory, a setting that is off. You find it on the page **Problems**, which is in the sidebar, behind **Show more**. The number beside it is how many unanswered problems are new since you last opened the page or still block a thread, in the [zone](projects.md#zones) that is shown. While the page is folded away, **Show more** has the number.
 
 An agent reports a problem as soon as it meets one, and continues with its work if it can. In return, it learns what you answered before and what other agents did about the same problem. So the next one doesn't have to find the way around again.
 

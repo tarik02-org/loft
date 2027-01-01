@@ -101,6 +101,7 @@ export const ProblemLine = Schema.Struct({
   ...line,
   tool: Schema.NullOr(Schema.String),
   count: Schema.Int,
+  blocked: Schema.Array(ThreadId),
 });
 export type ProblemLine = typeof ProblemLine.Type;
 
