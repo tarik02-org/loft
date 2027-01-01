@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   answeredIn,
+  canJoin,
   countingIn,
   goingOnFrom,
   isOfSame,
@@ -57,6 +58,18 @@ it("has nobody limit it whose limit was taken off, until something new of theirs
 });
 
 const sentAt = (time: number) => levelParty("work", "full", { threadId: thread, at: time }) ?? [];
+
+it("keeps new limits out of a turn, including those brought back by a new word", () => {
+  const lifted = withLimitOf([anna], anna.id, true);
+  expect(canJoin(null, [anna], undefined)).toBe(false);
+  expect(canJoin(lifted, [anna], undefined)).toBe(false);
+  expect(canJoin([anna], [anna, ...sentAt(5)], 6)).toBe(false);
+  expect(canJoin(sentAt(5), REPORTED, 6)).toBe(false);
+  expect(canJoin(sentAt(5), sentAt(7), 6)).toBe(false);
+  expect(canJoin(sentAt(5), sentAt(7), undefined)).toBe(true);
+  expect(canJoin(null, sentAt(5), 6)).toBe(true);
+  expect(canJoin(null, answeredIn(sentAt(7), 6), 6)).toBe(true);
+});
 
 it("counts the levels of other threads until the person chooses one by hand, and those that come later", () => {
   expect(countingIn([...sentAt(5), harbour], undefined)).toEqual([...sentAt(5), harbour]);

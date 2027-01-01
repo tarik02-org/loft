@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { makeAheadClock } from "./support/aheadClock.ts";
@@ -108,6 +109,42 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       ]);
       expect(seen.all.wakesAt).toBeUndefined();
     }),
+  );
+
+  it.effect("keeps a lower agent's request for its own turn without lowering a running one", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { env, one, two } = yield* neighbours(ONCE);
+        const threads = yield* Threads;
+        const ceilings = yield* Ceilings;
+        const levels = Effect.map(ceilings.levels({ threadId: two.id }), (all) => all.map(({ name }) => name));
+        yield* threads.update(two.id, { level: "full" }, "person");
+        yield* start(two.id, `$ echo > ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}`);
+        yield* linesIn(`${env.cwd}/log`, 1);
+        const to = { thread: linkTo(two.id), force: true, wait: false };
+        yield* say(one.id, call("tell_thread", { ...to, message: "note", wake: false }));
+        const sent = resultOf(yield* say(one.id, call("tell_thread", { ...to, message: "later" })));
+
+        const peer = yield* thread([env], one.projectId);
+        yield* threads.update(peer.id, { level: "full" });
+        yield* say(peer.id, tell(two, "now"));
+        const during = yield* pending(yield* ThreadInbox, two.id).pipe(
+          waitUntil(
+            "the peer to be heard",
+            (waiting) => !waiting.some(({ message }) => message._tag === "User" && message.text === "now"),
+          ),
+        );
+        const held = yield* levels;
+        yield* make(`${env.cwd}/go`);
+        const done = yield* toldAll(two.id, 3);
+
+        expect(held).toEqual(["Full access"]);
+        expect(sent?.text).toContain("a turn of its own");
+        expect(during).toMatchObject([{ message: { text: "note" } }, { message: { text: "later" } }]);
+        expect(told(done.items)).toEqual(["now", "note", "later"]);
+        expect(yield* levels).toEqual(["Full access", "Standard"]);
+      }),
+    ),
   );
 
   it.effect("gives a turn that goes on what comes meanwhile, which counts as no wake", () =>

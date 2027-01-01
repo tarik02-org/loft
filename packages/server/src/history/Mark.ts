@@ -174,3 +174,23 @@ export const saidTo = (turn: Mark | null, { ceiling, isNewWord }: Said): Mark | 
  */
 export const withComing = (turn: Mark | null, coming: Mark | null): Mark | null =>
   joined([turn, isOfSame(turn, coming) ? coming : withoutPlaces(coming)]);
+
+/** A waiting message may steer only if it brings no new limit, including one the person had lifted. */
+export const canJoin = (turn: Mark | null, coming: Mark | null, chosenAt: number | undefined): boolean => {
+  if (coming === null) {
+    return true;
+  }
+  if (!isOfSame(turn, coming)) {
+    return false;
+  }
+
+  const held = countingIn(turn, chosenAt) ?? [];
+  const together = countingIn(joined([turn, coming]), chosenAt) ?? [];
+  return together.every(
+    (party) =>
+      party.place !== undefined ||
+      held.some(
+        (before) => before.id === party.id && before.level === party.level && before.isLifted === party.isLifted,
+      ),
+  );
+};

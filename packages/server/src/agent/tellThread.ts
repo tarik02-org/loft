@@ -286,7 +286,11 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         return sent(read, handed);
       }
       yield* events.publish({ _tag: "Wakes" });
-      const isApart = yield* whenRead.isApart(target.id, (one) => one._tag === "User" && one.by?.threadId === threadId);
+      const isApart = yield* whenRead.isApart(
+        target.id,
+        (one) => one._tag === "User" && one.by?.threadId === threadId,
+        now.levelChosenAt,
+      );
       return sent(isApart ? APART : read, handed);
     }),
   });
