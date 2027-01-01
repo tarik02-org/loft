@@ -179,12 +179,13 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
   const ceilings = yield* Ceilings;
   const requests = yield* Requests;
 
-  /** Per-call memoized loaders: each thread's metadata, history tail, and own requests are fetched at most once. */
+  /** Per-call memoized loaders for metadata, own requests, short complete histories, and identical `before` slices. */
   const makeLoaders = (line: ReadonlyArray<Pick<Thread, "id" | "title" | "projectId" | "parent" | "startedBy">>) => {
     const metas = new Map<ThreadId, Pick<Thread, "id" | "title" | "projectId" | "parent" | "startedBy"> | undefined>(
       line.map((thread) => [thread.id, thread]),
     );
-    const tails = new Map<ThreadId, ReadonlyArray<Exchanged>>();
+    const complete = new Map<ThreadId, ReadonlyArray<Exchanged>>();
+    const beforeSlices = new Map<string, ReadonlyArray<Exchanged>>();
     const ownRequests = new Map<ThreadId, ReadonlyArray<Request>>();
 
     const metaOf = Effect.fnUntraced(function* (id: ThreadId) {
@@ -197,27 +198,37 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     });
 
     const exchangesOf = Effect.fnUntraced(function* (id: ThreadId, wanted: WantedExchanges) {
-      let tail = tails.get(id);
-      if (tail === undefined) {
-        tail = yield* history.exchanges(id, { most: MOST_STEPS + 1 });
-        tails.set(id, tail);
+      const whole = complete.get(id);
+      if (whole !== undefined) {
+        return whole
+          .filter(
+            ({ said: { position, createdAt }, sentAt }) =>
+              (wanted.after === undefined || position > wanted.after) &&
+              (wanted.before === undefined || position < wanted.before) &&
+              (wanted.since === undefined || (createdAt >= wanted.since && sentAt >= wanted.since)),
+          )
+          .slice(-wanted.most);
       }
-      const hit = tail.filter(
-        ({ said: { position }, sentAt }) =>
-          (wanted.after === undefined || position > wanted.after) &&
-          (wanted.before === undefined || position < wanted.before) &&
-          (wanted.since === undefined || sentAt >= wanted.since),
-      );
-      const first = tail[0];
-      const covered =
-        tail.length < MOST_STEPS + 1 ||
-        (wanted.after !== undefined && first !== undefined && wanted.after >= first.said.position) ||
-        (wanted.before !== undefined && wanted.after === undefined && hit.length >= wanted.most) ||
-        (wanted.since !== undefined &&
-          (hit.length >= wanted.most ||
-            (first !== undefined && first.said.createdAt < wanted.since && first.sentAt < wanted.since))) ||
-        (wanted.after === undefined && wanted.before === undefined && wanted.since === undefined);
-      return covered ? hit.slice(-wanted.most) : yield* history.exchanges(id, wanted);
+      const sliceKey =
+        wanted.before !== undefined && wanted.after === undefined && wanted.since === undefined
+          ? `${id}:${wanted.before}:${wanted.most}`
+          : undefined;
+      const cachedSlice = sliceKey === undefined ? undefined : beforeSlices.get(sliceKey);
+      if (cachedSlice !== undefined) {
+        return cachedSlice;
+      }
+      const found = yield* history.exchanges(id, wanted);
+      if (
+        wanted.after === undefined &&
+        wanted.before === undefined &&
+        wanted.since === undefined &&
+        found.length < wanted.most
+      ) {
+        complete.set(id, found);
+      } else if (sliceKey !== undefined) {
+        beforeSlices.set(sliceKey, found);
+      }
+      return found;
     });
 
     const requestsOf = Effect.fnUntraced(function* (id: ThreadId) {
@@ -251,23 +262,18 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       }
       const place = { threadId, position };
       if (content.isPersons !== true) {
-        return words.map((word, nth) => ({
-          _tag: "Said" as const,
-          at: sentAt,
-          id: `${prefix} ${nth}`,
-          place,
-          ...word,
-        }));
+        return words.map((word, nth) =>
+          Object.assign({ _tag: "Said" as const, at: sentAt, id: `${prefix} ${nth}`, place }, word),
+        );
       }
       const origin = yield* originOf(threadId, key);
       return origin?._tag === "Person"
-        ? words.map((word) => ({
-            _tag: "Said" as const,
-            at: origin.at,
-            id: `scheduled ${origin.at} ${word.text}`,
-            place,
-            ...word,
-          }))
+        ? words.map((word) =>
+            Object.assign(
+              { _tag: "Said" as const, at: origin.at, id: `scheduled ${origin.at} ${word.text}`, place },
+              word,
+            ),
+          )
         : [];
     }
     if (content._tag !== "ToolResult" && content._tag !== "Outcome") {
@@ -277,13 +283,12 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     return (yield* load.requestsOf(threadId))
       .filter((one) => one.callId === callId)
       .flatMap(wordsTo)
-      .map((word, nth) => ({
-        _tag: "Said" as const,
-        at: sentAt,
-        id: `${prefix} ${nth}`,
-        place: { threadId, position, callId },
-        ...word,
-      }));
+      .map((word, nth) =>
+        Object.assign(
+          { _tag: "Said" as const, at: sentAt, id: `${prefix} ${nth}`, place: { threadId, position, callId } },
+          word,
+        ),
+      );
   });
 
   const wordsIn = Effect.fnUntraced(function* (

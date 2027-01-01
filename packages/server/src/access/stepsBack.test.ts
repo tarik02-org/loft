@@ -2,6 +2,7 @@ import { CallId } from "@loft/domain/CallId";
 import { withCitations } from "@loft/domain/Mention";
 import { threadOf } from "@loft/domain/testing/threads";
 import { RequestId } from "@loft/domain/Request";
+import { isAnswered } from "@loft/domain/Speaker";
 import type { Request } from "@loft/domain/Request";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ItemContent, UserItem } from "@loft/domain/Thread";
@@ -78,9 +79,32 @@ interface World {
 const isOfAgent = ({ content }: Said) =>
   content._tag === "User" && content.from !== undefined && content.isPersons !== true;
 const isPersonSide = ({ content }: Said) =>
-  content._tag === "ToolResult" ||
-  content._tag === "Outcome" ||
-  (content._tag === "User" && !isOfAgent({ at: 0, content }));
+  isAnswered(content) || (content._tag === "User" && !isOfAgent({ at: 0, content }));
+
+const answeredCard = (at: number, callId: string, answerText: string): Said => ({
+  at,
+  content: {
+    _tag: "ToolResult",
+    callId: CallId.make(callId),
+    name: "ask_person",
+    text: answerText,
+    isError: false,
+    byPerson: [answerText],
+  },
+});
+
+const questionCard = (thread: string, callId: string, answerText: string): Request => ({
+  id: RequestId.make(`${thread}-${callId}`),
+  threadId: idOf(thread),
+  callId: CallId.make(callId),
+  createdAt: 1,
+  ask: {
+    _tag: "Questions",
+    questions: [{ name: "q", question: "Proceed?", choices: [], several: false }],
+    isAwaited: true,
+  },
+  answer: { _tag: "Said", said: [{ chosen: [], words: answerText }] },
+});
 
 /** What the approver hears of the thread `works`. */
 const back = ({
@@ -611,43 +635,41 @@ it.effect("follows a quotation to where it was said, and hears what the person s
   }),
 );
 
-it.effect("loads each thread's history and cards once across passes, ignoring subagent cards", () =>
-  Effect.gen(function* () {
-    const answered = (at: number, callId: string): Said => ({
-      at,
-      content: { _tag: "ToolResult", callId: CallId.make(callId), name: "ask_person", text: "", isError: false },
-    });
-    const questionCard = (thread: string, callId: string, answerText: string): Request => ({
-      id: RequestId.make(`${thread}-${callId}`),
-      threadId: idOf(thread),
-      callId: CallId.make(callId),
-      createdAt: 1,
-      ask: {
-        _tag: "Questions",
-        questions: [{ name: "q", question: "Proceed?", choices: [], several: false }],
-        isAwaited: true,
-      },
-      answer: { _tag: "Said", said: [{ chosen: [], words: answerText }] },
-    });
-    const counts = { exchanges: new Map<ThreadId, number>(), ofThread: new Map<ThreadId, number>() };
-    const found = yield* back({
-      threads: {
-        1: [answered(5, "q1"), answered(6, "q2"), told(30, "From two", "2", "c2")],
-        2: [person(2, "Do it"), calls(10, "c2"), person(40, "And more")],
-      },
-      named: [["2", 0]],
-      cards: {
-        1: [
-          questionCard("1", "q1", "Yes to first"),
-          questionCard("9", "q1", "Subagent decoy"),
-          questionCard("1", "q2", "Yes to second"),
-        ],
-      },
-      counts,
-    });
-    expect(textsOf(found)).toEqual(["Do it", "Yes to first", "Yes to second", "→ From two", "And more"]);
-    expect(counts.ofThread.get(idOf("1"))).toBe(1);
-    expect(counts.exchanges.get(idOf("1"))).toBe(1);
-    expect(counts.exchanges.get(idOf("2"))).toBe(1);
-  }),
+it.effect(
+  "loads thread cards once, reuses complete short histories and identical slices, and ignores subagent cards",
+  () =>
+    Effect.gen(function* () {
+      const ordinaryTool: Said = {
+        at: 7,
+        content: { _tag: "ToolResult", callId: CallId.make("q3"), name: "bash", text: "ok", isError: false },
+      };
+      const counts = { exchanges: new Map<ThreadId, number>(), ofThread: new Map<ThreadId, number>() };
+      const found = yield* back({
+        threads: {
+          1: [
+            answeredCard(5, "q1", "Yes to first"),
+            answeredCard(6, "q2", "Yes to second"),
+            ordinaryTool,
+            told(30, "From two", "2", "c2"),
+          ],
+          2: [person(2, "Do it"), calls(10, "c2"), person(40, "And more")],
+        },
+        named: [["2", 0]],
+        cards: {
+          1: [
+            questionCard("1", "q1", "Yes to first"),
+            questionCard("9", "q1", "Subagent decoy"),
+            questionCard("1", "q2", "Yes to second"),
+            questionCard("1", "q3", "Ordinary tool decoy"),
+          ],
+        },
+        counts,
+      });
+      expect(textsOf(found)).toEqual(["Do it", "Yes to first", "Yes to second", "→ From two", "And more"]);
+      expect(counts.ofThread.get(idOf("1"))).toBe(1);
+      // Thread 1 fit in the initial 12-row fetch, so phase 2 reuses it.
+      expect(counts.exchanges.get(idOf("1"))).toBe(1);
+      // Thread 2 deduplicates the identical `before: 1` lookup and still queries fresh history for the final `since` pass.
+      expect(counts.exchanges.get(idOf("2"))).toBe(2);
+    }),
 );

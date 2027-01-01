@@ -86,6 +86,11 @@ interface Known extends Said {
   readonly isOfPersonsLevel: boolean;
 }
 
+const evaluatedOf = (said: Pick<Said, "word" | "by"> | undefined, what: string): Evaluated => ({
+  word: said?.word ?? "ask",
+  refusal: said?.word === "never" ? refusal(said, what) : undefined,
+});
+
 const refusal = ({ by }: Pick<Said, "by">, what: string) =>
   `${by.kind === "level" ? `The level here (${by.name}) does` : "The person's settings do"} not allow this (${what}). Do not try again or another way around it: go on without it, or say in your answer what you could not do.${by.kind === "level" && what.startsWith("command.run") ? LOOK : ""}`;
 
@@ -662,19 +667,15 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     call: AccessCall,
     subject: Subject,
   ): Effect.fn.Return<Evaluated> {
-    const from = (said: Pick<Said, "word" | "by"> | undefined, what: string): Evaluated => ({
-      word: said?.word ?? "ask",
-      refusal: said?.word === "never" ? refusal(said, what) : undefined,
-    });
     switch (subject._tag) {
       case "Action": {
         const { all } = yield* lookAt(call, [subject.action]);
-        return from(all[0]?.known, `${subject.action.kind} on ${subject.action.target}`);
+        return evaluatedOf(all[0]?.known, `${subject.action.kind} on ${subject.action.target}`);
       }
       case "Key":
-        return from(yield* decideKey(call, subject), keyTarget(subject.ref, subject.use));
+        return evaluatedOf(yield* decideKey(call, subject), keyTarget(subject.ref, subject.use));
       case "KeyPolicy":
-        return from(
+        return evaluatedOf(
           addedUp(
             (yield* placesOf(call.threadId)).flatMap(
               ({ sayings }) => heardIn(credentialChain(subject.ref), sayings) ?? [],
