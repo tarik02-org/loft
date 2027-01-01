@@ -15,6 +15,7 @@ import { hasProgram } from "@loft/plugin-claude/testing/hasProgram";
 import { makeStandIn } from "@loft/plugin-claude/testing/standIn";
 import { Engines } from "@loft/plugin/server/Engines";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -24,6 +25,7 @@ import { databaseNow, now } from "@loft/database/time";
 
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { makeLeftStops } from "../src/agent/leftStops.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
@@ -33,7 +35,7 @@ import { Search } from "../src/search/Search.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { equipByHand } from "../src/actions/equipByHand.ts";
 import { askedFor, environment, quiet, say, start } from "./support/loft/acting.ts";
-import { LoftThatStops, onServer, restart, runOutside } from "./support/loft/loftTest.ts";
+import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
 import { call, reportsIn } from "./support/plain.ts";
@@ -51,6 +53,7 @@ const pluginOf = (id: keyof typeof stores, options: Pick<SimpleOptions, "keeps" 
     description: "An engine for tests.",
     layer: Engines.addMade(Effect.succeed(makeSimpleEngine({ id, store: stores[id], ...options }))),
   });
+let stopping: Deferred.Deferred<void> | undefined;
 /** So many times its sessions are not opened. */
 let failures = 0;
 let failureCause: Error = new Error("not now");
@@ -65,7 +68,12 @@ const shaky = ServerPlugin.make({
       open: (options: OpenOptions) =>
         Effect.suspend(() => {
           if (failures === 0) {
-            return steady.open(options);
+            return Effect.map(steady.open(options), (session) => {
+              if (stopping === undefined) {
+                return session;
+              }
+              return { ...session, stop: Effect.andThen(Deferred.succeed(stopping, undefined), Effect.never) };
+            });
           }
           failures -= 1;
           return Effect.fail(new EngineFailed({ operation: "open", cause: failureCause }));
@@ -85,6 +93,7 @@ const plugins = [
 
 afterEach(() => {
   loseDatabase(false);
+  stopping = undefined;
   failures = 0;
   failureCause = new Error("not now");
 });
@@ -580,7 +589,7 @@ layer(
         );
         yield* (yield* AgentRunner).stop(id);
         yield* quiet(id, 0);
-        expect(error).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+        expect(error).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       }),
     ),
   );
@@ -615,6 +624,42 @@ layer(
         }
       }),
     ),
+  );
+
+  it.effect("keeps a stop when the next server also dies, after it reads the stop", () =>
+    Effect.gen(function* () {
+      const id = yield* onServer(
+        Effect.gen(function* () {
+          const threadId = yield* threadOn(SHAKY);
+          yield* askedFor(threadId, BOIL);
+          return threadId;
+        }),
+      );
+      yield* stopServer;
+      yield* runOutside(Effect.flatMap(makeLeftStops, (stops) => stops.leave(id)));
+
+      stopping = yield* Deferred.make<void>();
+      yield* restart({ plugins });
+      yield* Deferred.await(stopping);
+      yield* stopServer;
+      stopping = undefined;
+      const orders = Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`SELECT 1 FROM thread_orders WHERE thread_id = ${id}`,
+      );
+      const left = yield* runOutside(orders);
+
+      yield* restart({ plugins });
+      expect(left).toHaveLength(1);
+      yield* onServer(
+        Effect.gen(function* () {
+          yield* rested(id);
+          expect((yield* turnsOf(id)).map(({ state }) => state)).toEqual(["done", "stopped"]);
+          expect(yield* orders).toHaveLength(0);
+          expect((yield* say(id, "and now")).at(-1)?.content._tag).toBe("Assistant");
+        }),
+      );
+    }),
   );
 
   it.effect("stops an agent whose session is just to be opened again", () =>

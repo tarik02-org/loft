@@ -106,7 +106,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       // The demo model calls the tool although the link was never sent as a mention.
       const answer = resultOf(yield* say(mine.id, call("read_mention", { link: `loft:thread/${secret.id}` })));
 
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
       expect(answer).toMatchObject({ isError: true });
       expect(answer?.text).not.toContain("for this zone only");
     }),
@@ -219,7 +219,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       for (const { text } of [seen.own, seen.there, seen.fromBeside].flatMap((one) => one ?? [])) {
         expect(text).not.toContain("a secret plan");
       }
-      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
     }),
   );
 });

@@ -63,8 +63,9 @@ export const makePluginUpdates = Effect.fn("makePluginUpdates")(function* ({
           isToLookAt || next === undefined
             ? { _tag: "Look" }
             : () =>
-                Effect.mapError(
+                Effect.catchTag(
                   take(next.build, { isPerson: false }),
+                  ["NotFound", "Rejected", "SessionNeeded"],
                   ({ message }) => new UpdateFailed({ detail: message }),
                 ),
       },

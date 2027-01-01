@@ -453,7 +453,7 @@ it.effect("starts as many threads as the settings of the project allow, and one 
     expect([one.id, again.id, threads.size]).toEqual([starting.newId, starting.newId, 1]);
     yield* outside.start(who, { ...START, projectId: pier });
     expect(yield* Effect.flip(outside.start(who, { ...START, projectId: pier }))).toMatchObject({
-      reason: "Unavailable",
+      reason: { _tag: "Unavailable" },
       detail: expect.stringContaining("Programs started 2 threads and projects in this project within an hour"),
     });
     expect(threads.size).toBe(2);
@@ -484,7 +484,7 @@ it.effect("takes no longer texts than an agent is to read", () =>
     const pier = yield* project();
     const mine = yield* thread(pier);
     const who = yield* access(inProjects("colleague", pier));
-    const long = { reason: "Invalid", detail: "A text can have 100000 characters at most." };
+    const long = { reason: { _tag: "Invalid" }, detail: "A text can have 100000 characters at most." };
     const text = "x".repeat(100_001);
     expect(yield* Effect.flip(outside.tell(who, mine, text))).toMatchObject(long);
     expect(yield* Effect.flip(outside.start(who, { ...START, projectId: pier, text }))).toMatchObject(long);

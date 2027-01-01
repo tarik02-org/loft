@@ -69,7 +69,7 @@ const release = Effect.fn("GitLab.release")(function* (at: RepositoryAt, tag: st
   }
   const [latest] = yield* upTo(Releases.getProjectReleases.items({ id, per_page: 1 }), 1);
   return latest === undefined
-    ? yield* new ForgeProblem({ reason: "Missing", detail: "It has no release yet." })
+    ? yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: "It has no release yet." })
     : releaseOf(at, latest);
 });
 
@@ -105,7 +105,7 @@ const branch = Effect.fn("GitLab.branch")(function* (at: RepositoryAt, name: str
 });
 
 const ONLY_ONE = new ForgeProblem({
-  reason: "Refused",
+  reason: { _tag: "Refused" },
   detail: "GitLab has one pipeline and no workflows to choose from: leave out `workflow`.",
 });
 

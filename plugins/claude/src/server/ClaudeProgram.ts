@@ -49,10 +49,8 @@ interface ProgramOptions extends Launch {
   readonly ended: (error: EngineFailed) => void;
 }
 
-// SAFETY: the SDK takes it, and its declarations leave it out. The version is pinned, and a test sees it work.
 type Interruptible = { interrupt: (options: { cancelQueued: true }) => Promise<{ cancelled?: string[] } | undefined> };
 
-// SAFETY: the same is so of this one, which Claude Code has as `/btw`. Without it the question has failed.
 type Askable = {
   askSideQuestion: (
     question: string,
@@ -176,11 +174,13 @@ export const openProgram = Effect.fn("Program.open")(function* ({
       });
     },
     interrupt: Effect.tryPromise({
+      // SAFETY: the pinned SDK accepts cancelQueued but omits it from the declaration. A test checks the receipt.
       try: () => (running as unknown as Interruptible).interrupt({ cancelQueued: true }),
       catch: (cause) => new EngineFailed({ operation: "stop", cause }),
     }).pipe(Effect.map((receipt) => receipt?.cancelled ?? [])),
     aside: (question) =>
       Effect.tryPromise({
+        // SAFETY: the pinned SDK exposes Claude Code's /btw as askSideQuestion but omits it from the declaration.
         try: (signal) => (running as unknown as Askable).askSideQuestion(question, { signal }),
         catch: (cause) => new EngineFailed({ operation: "aside", cause }),
       }).pipe(

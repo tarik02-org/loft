@@ -54,11 +54,11 @@ const makePassedOver = (tell: (line: string) => void) => {
 };
 
 const isUnavailable = Schema.is(EnvironmentUnavailable);
-const network = (detail: string) => new McpUnreachable({ reason: "Network", detail });
+const network = (detail: string) => new McpUnreachable({ reason: { _tag: "Network" }, detail });
 
 const unavailable = ({ environment, reason, detail }: EnvironmentUnavailable) =>
-  reason === "Asleep" || reason === "Waking"
-    ? new McpUnreachable({ reason: "Asleep", detail: `${environment} is asleep` })
+  reason._tag === "Asleep" || reason._tag === "Waking"
+    ? new McpUnreachable({ reason: { _tag: "Asleep" }, detail: `${environment} is asleep` })
     : network(`${environment} is unavailable: ${detail}`);
 
 export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
@@ -81,7 +81,7 @@ export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
       const machine =
         protocol === "https:"
           ? yield* makePortFetch((port) => ports.connect(environment, port))
-          : yield* Effect.mapError(open(environment), unavailable);
+          : yield* Effect.catchTag(open(environment), "EnvironmentUnavailable", unavailable);
       const once: McpAsk = (at, init) =>
         Effect.tryPromise({
           try: () => machine.fetch(at, { ...init, redirect: "manual" }),
@@ -91,7 +91,7 @@ export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
           },
         }).pipe(
           // Whoever has given up says so itself.
-          Effect.catch((error) => (init?.signal?.aborted === true ? Effect.never : Effect.fail(error))),
+          Effect.tapErrorTag("McpUnreachable", () => (init?.signal?.aborted === true ? Effect.never : Effect.void)),
         );
       const ask: McpAsk = Effect.fnUntraced(function* (at, init): Effect.fn.Return<Response, McpError> {
         const response = yield* once(at, init);
@@ -116,8 +116,9 @@ export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
         const values = yield* Effect.forEach(
           Object.entries(wanted),
           Effect.fnUntraced(function* ([variable, ref]) {
-            const value = yield* Effect.mapError(
+            const value = yield* Effect.catchTag(
               credentials.current(ref),
+              ["NotFound", "StoreUnavailable", "NoToken"],
               ({ message }) => new McpStoreFailed({ detail: message }),
             );
             yield* uses.record(ref, { by: "mcpServer", at: name, threadId });
@@ -151,7 +152,7 @@ export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
               },
             },
           )
-          .pipe(Effect.mapError(unavailable));
+          .pipe(Effect.catchTag("EnvironmentUnavailable", unavailable));
         return {
           write: program.write,
           ended: Effect.match(program.exited, {

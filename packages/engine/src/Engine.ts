@@ -74,7 +74,11 @@ const kindOf = (
   const code = status ?? Number(STATUS.exec(error)?.[1]);
   const kind = BY_STATUS[code];
   if (kind !== "prompt" && /\bauth_unavailable\b/i.test(error)) {
-    return "auth";
+    // A gateway can run out of routes because none connected, not because it refused the key.
+    return code === 503 &&
+      /upstream connect error or disconnect\/reset before headers\. reset reason: connection timeout/i.test(error)
+      ? "transient"
+      : "auth";
   }
   if (kind !== undefined) {
     return kind;
@@ -206,6 +210,8 @@ export interface Sink {
   };
   /** All that is not told as an item yet. The next one takes its place, so an answer may also begin again. */
   readonly live: (live: EngineLive) => Effect.Effect<void>;
+  /** Shows a pending retry and waits up to this many milliseconds, unless the person asks to try now. */
+  readonly waitToRetry?: (delay: number) => Effect.Effect<void>;
   readonly measured: (work: Work) => Effect.Effect<void>;
 }
 

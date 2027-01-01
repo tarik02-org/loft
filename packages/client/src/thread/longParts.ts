@@ -8,6 +8,7 @@ import { ItemContent } from "@loft/domain/Thread";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
+import { NotFound } from "@loft/domain/error";
 import * as Schema from "effect/Schema";
 import { createContext, useContext, useEffect, useMemo } from "react";
 
@@ -17,6 +18,7 @@ import type { RowOf, Said, Work } from "#/timeline/row.ts";
 
 // Long texts and lists of a thread's items: rows have only their beginnings, and read the rest once it is wanted.
 
+const isNotFound = Schema.is(NotFound);
 const decodeContent = Schema.decodeUnknownSync(ItemContent);
 const encodeContent = Schema.encodeSync(ItemContent);
 
@@ -32,7 +34,7 @@ const partQuery = (threadId: Thread.ThreadId, position: number, path: string) =>
     staleTime: ({ state }) => (state.dataUpdatedAt === SEEN ? 0 : Infinity),
     gcTime: Infinity,
     // Until there is a connection again, or its row would stay as it is. What the thread does not show is not there.
-    retry: (_failures, error) => !("_tag" in error && error._tag === "NotFound"),
+    retry: (_failures, error) => !isNotFound(error),
     retryDelay: 1000,
   });
 
@@ -52,10 +54,10 @@ const partsUnder = (item: Thread.ItemHead, prefix: string) => item.parts.filter(
 
 /**
  * An answer was on the page while it was written. What was seen of it stays, or the row would shrink to its beginning for
- * a moment; the last words may be missing, so it is still read unless it is all.
+ * a moment. Even the same beginning and byte count cannot identify the stored answer.
  */
-export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live: Thread.AssistantItem | null): void {
-  if (live === null || item.content._tag !== "Assistant") {
+export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live: Thread.AssistantItem): void {
+  if (item.content._tag !== "Assistant") {
     return;
   }
   const { text, thinking } = item.content;
@@ -66,12 +68,10 @@ export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live:
   for (const { path, beginning, seen } of said) {
     const part = item.parts.find((one) => one.path === path);
     if (part !== undefined && seen.length > beginning.length && seen.startsWith(beginning)) {
-      const isAll = new TextEncoder().encode(seen).length === part.size;
-      queryClient.setQueryData(
-        partQuery(threadId, item.position, path).queryKey,
-        { mediaType: "text/plain", text: seen },
-        isAll ? {} : { updatedAt: SEEN },
-      );
+      const { queryKey } = partQuery(threadId, item.position, path);
+      if (queryClient.getQueryData(queryKey) === undefined) {
+        queryClient.setQueryData(queryKey, { mediaType: "text/plain", text: seen }, { updatedAt: SEEN });
+      }
     }
   }
 }

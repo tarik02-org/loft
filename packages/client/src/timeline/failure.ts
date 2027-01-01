@@ -22,6 +22,10 @@ export const TITLES = {
   Failure: "The agent can't continue",
 } as const;
 
+/** The thread starts before the next turn and ends after its last item. */
+export const betweenTurns = (thread: Thread.Thread, state: Thread.ThreadState, last: Thread.Turn | undefined) =>
+  state === "running" && last?.state !== "running" && thread.pendingFailover === undefined;
+
 /** What the conversation ends with, if that is a reason; nothing where it does not say why. */
 export function failureIn(turns: ReadonlyArray<Thread.Turn>): Failure | undefined {
   const item = turns

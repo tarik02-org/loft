@@ -24,16 +24,16 @@ const problemOf = (address: string, error: Failed): ApertureProblem => {
   switch (_tag) {
     case "Unauthorized":
       return new ApertureProblem({
-        reason: "SignIn",
+        reason: { _tag: "SignIn" },
         detail: `${address} does not take the token. Give it another one in Connections → Aperture.`,
       });
     case "Forbidden":
       return new ApertureProblem({
-        reason: "Forbidden",
+        reason: { _tag: "Forbidden" },
         detail: `${address} does not let this token do that: ${message}`,
       });
     case "SessionNotFound":
-      return new ApertureProblem({ reason: "Missing", detail: `The session is not at ${address} any more.` });
+      return new ApertureProblem({ reason: { _tag: "Missing" }, detail: `The session is not at ${address} any more.` });
     case "WorkspaceNotFound":
     case "SnapshotNotFound":
     case "NodeRefused":
@@ -42,10 +42,10 @@ const problemOf = (address: string, error: Failed): ApertureProblem => {
     case "SettingInvalid":
     case "SettingOutOfBounds":
     case "SessionHasNoNode":
-      return new ApertureProblem({ reason: "Refused", detail: `${address} refused: ${message || _tag}` });
+      return new ApertureProblem({ reason: { _tag: "Refused" }, detail: `${address} refused: ${message || _tag}` });
     default:
       return new ApertureProblem({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: `${address} did not answer as it should: ${message || _tag}`,
       });
   }
@@ -57,5 +57,6 @@ export const answered =
   <A, E extends Failed, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, ApertureProblem, R> =>
     effect.pipe(
       Effect.timeout(patience),
+      // BOUNDARY: Each Aperture endpoint has a different error union; problemOf translates every response and timeout for callers.
       Effect.mapError((error) => problemOf(address, error)),
     );

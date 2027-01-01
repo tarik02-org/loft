@@ -19,7 +19,7 @@ export const startWorker: Effect.Effect<void> = Effect.gen(function* () {
   // It looks whether it has all that it needs.
   active?.postMessage("here" satisfies Said);
 }).pipe(
-  Effect.catch(({ cause }) =>
+  Effect.catchTag("UnknownError", ({ cause }) =>
     Effect.sync(() => {
       log.info("The browser took no service worker", { error: cause });
     }),

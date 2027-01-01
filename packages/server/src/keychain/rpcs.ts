@@ -29,15 +29,19 @@ export const secretRpcs = SecretRpcs.middleware(SignedIn)
           forPeople(
             places.codeNow(ref).pipe(
               Effect.map((now) => (now === undefined ? null : { code: Redacted.value(now.code), lasts: now.lasts })),
-              Effect.mapError(({ message }) => new Rejected({ reason: "Unavailable", detail: message })),
+              Effect.catchTag(
+                ["StoreUnavailable", "PlaceClosed"],
+                ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
+              ),
             ),
           ),
         "secrets.unlock": ({ place, password, choice }) =>
           forPeople(
-            Effect.mapError(
+            Effect.catchTag(
               places.place(place)?.lock?.open(password, choice) ??
                 Effect.fail(new PlaceClosed({ detail: `${place} no longer exists` })),
-              ({ message }) => new Rejected({ reason: "Invalid", detail: message }),
+              "PlaceClosed",
+              ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
             ),
           ),
         "secrets.list": () => forPeople(list.all),

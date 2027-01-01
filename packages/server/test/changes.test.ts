@@ -108,6 +108,14 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const [one, other] = [yield* thread([], null, zoneId), yield* thread()];
       const [threads, projects] = [yield* Threads, yield* Projects];
       const ofThread = yield* toldBy(threads.update(one.id, { unread: false }));
+      expect(ofThread.changes).toContainEqual({ topic: "threads", ids: [one.id], onlyUnread: true });
+      const sql = yield* SqlClient.SqlClient;
+      const both = yield* toldBy(
+        sql.withTransaction(
+          Effect.andThen(threads.update(one.id, { unread: true }), threads.update(one.id, { title: "Changed" })),
+        ),
+      );
+      expect(both.changes).toContainEqual({ topic: "threads", ids: [one.id] });
       const ofProject = yield* toldBy(projects.equip(one.projectId, { attach: [env.id] }));
       // Its row is in a table of its own, and goes with the environment.
       const ofAttached = yield* toldBy(Effect.flatMap(Catalog, ({ removeEnvironment }) => removeEnvironment(env.id)));

@@ -35,7 +35,11 @@ const begun = Effect.fnUntraced(function* (variables: Readonly<Record<string, st
     look: Effect.fnUntraced(function* ({ environment: { name }, folder }: HarnessPlace) {
       const state = says.get(folder);
       return state === undefined
-        ? yield* new EnvironmentUnavailable({ environment: name, reason: "Unreachable", detail: "nobody answers" })
+        ? yield* new EnvironmentUnavailable({
+            environment: name,
+            reason: { _tag: "Unreachable" },
+            detail: "nobody answers",
+          })
         : {
             state,
             models: [
@@ -106,7 +110,7 @@ it.effect("offers nothing of a program whose plugin is off, and keeps it", () =>
     const refused = yield* Effect.flip(add(OTHER));
     expect(kept).toMatchObject({ name: NAME, state: READY, hasPlugin: false });
     expect([yield* harnesses.offered, yield* harnesses.there, yield* harnesses.kinds]).toEqual([[], [], []]);
-    expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
   }),
 );
 
@@ -206,7 +210,7 @@ it.effect("runs only on a host that is up by itself, and on none that is turned 
     const refused = yield* Effect.flip(
       harnesses.save({ name: NAME, kind: OARS, environmentId, folder: null, program: null, repository: null }),
     );
-    expect(refused).toMatchObject({ reason: "Invalid", detail: `Nothing may run on ${kept.name}` });
+    expect(refused).toMatchObject({ reason: { _tag: "Invalid" }, detail: `Nothing may run on ${kept.name}` });
     expect(yield* harnesses.list).toEqual([]);
   }),
 );
@@ -223,7 +227,11 @@ it.live("shares its names with providers, also with those of variables", () =>
       yield* Effect.flip(add(ProviderName.make("openai"))),
       yield* Effect.flip(providers.save(NAME, provider)),
     ];
-    expect(refused).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }, { reason: "NameTaken" }]);
+    expect(refused).toMatchObject([
+      { reason: { _tag: "NameTaken" } },
+      { reason: { _tag: "NameTaken" } },
+      { reason: { _tag: "NameTaken" } },
+    ]);
   }),
 );
 

@@ -229,7 +229,7 @@ it.live("asks a server once for its list, and again when that has changed or cou
       );
     answer = Effect.succeed({ skills: [skillNamed("winds")], leftOut: [] });
     yield* after("the other list", (list) => list.skills.some((one) => one.name === "winds"));
-    answer = Effect.fail(new McpUnreachable({ reason: "Network", detail: "gone" }));
+    answer = Effect.fail(new McpUnreachable({ reason: { _tag: "Network" }, detail: "gone" }));
     yield* after("the list to be gone", ({ problem }) => problem !== null);
     answer = Effect.succeed({ skills: [skillNamed("tides")], leftOut: [] });
     // Nobody has to say that it can be had again.

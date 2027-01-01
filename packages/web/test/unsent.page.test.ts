@@ -65,7 +65,11 @@ it("gives back what the server refuses then", async () => {
   leave();
 
   app = await openAway(NAMES);
-  app.server.refuse("threads.send", new Rejected({ reason: "Invalid", detail: "It is too late" }), () => true);
+  app.server.refuse(
+    "threads.send",
+    new Rejected({ reason: { _tag: "Invalid" }, detail: "It is too late" }),
+    () => true,
+  );
   await app.touch("harbour");
   await app.sees(LATER);
   app.server.isAway = false;

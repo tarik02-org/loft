@@ -92,7 +92,7 @@ beforeAll(async () => {
       pull: ({ number }) => pulls.get(number) ?? pullOf(number),
       updateBranch: ({ ref, ...how }) => {
         if (how.commit !== pulls.get(ref.number)?.commit) {
-          throw new Refused(new ForgeProblem({ reason: "Changed", detail: "There are new commits" }));
+          throw new Refused(new ForgeProblem({ reason: { _tag: "Changed" }, detail: "There are new commits" }));
         }
         told.push(["updateBranch", how]);
         change(ref.number, { commit: "c0ffee2", isBehind: false, merging: "possible" });
@@ -263,15 +263,15 @@ it("says that there are new commits, and shows them only once the person wants t
   await show("files", pullOf(5));
   await app.press("Code 2");
   await app.until("the changes", () => has("No files are changed"));
-  expect(has("New commits")).toBe(false);
+  expect(has("Show new commits")).toBe(false);
   pulls.set(5, pullOf(5, { commit: "c0ffee2", files: 3 }));
   await app.press("More");
   await app.until("the menu", () => rows().length > 0);
   await app.press("Refresh");
-  await app.until("the news", () => has("New commits"));
+  await app.until("the news", () => has("Show new commits"));
   app.key("Escape");
-  await app.press("New commits · Show");
-  await app.until("the new ones", () => !has("New commits"));
+  await app.press("Show new commits");
+  await app.until("the new ones", () => !has("Show new commits"));
 });
 
 it("lets the workflows of a fork run that wait for a person", async () => {

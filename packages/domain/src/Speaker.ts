@@ -1,3 +1,4 @@
+import { compat } from "@loft/utils/Compat";
 import * as Schema from "effect/Schema";
 
 import type { Author } from "./Citation.ts";
@@ -36,5 +37,12 @@ export const isAnswered = (content: ItemContent): boolean =>
   (content._tag === "ToolResult" || content._tag === "Outcome") && content.byPerson !== undefined;
 
 /** The same as messages and memories keep it: versions of Loft before this one read those too, and know only these. */
-export const authorOf = (speaker: Speaker): Author =>
-  speaker === "otherAgent" ? "agent" : speaker === "outside" ? "plugin" : speaker;
+export const authorOf = compat(
+  {
+    since: "2026-12-31",
+    kind: "schema",
+    description: "Citations and memories use the original author vocabulary",
+    removeWhen: "Every reader accepts the wider vocabulary without misattributing old quotes",
+  },
+  (speaker: Speaker): Author => (speaker === "otherAgent" ? "agent" : speaker === "outside" ? "plugin" : speaker),
+);

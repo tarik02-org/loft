@@ -13,11 +13,6 @@ export const StoreName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-
 );
 export type StoreName = typeof StoreName.Type;
 export const OWN_STORE = StoreName.make("loft");
-/**
- * What a list of the stores answers, which is only Loft's own. Nothing here asks for them, but a page of a version before does as it
- * opens, and breaks without them. A browser may open one that it has kept while the server gets a newer version.
- */
-export const STORES: ReadonlyArray<StoreName> = [OWN_STORE];
 
 export const credentialRefOf = (name: string): CredentialRef => CredentialRef.make(`${OWN_STORE}/${name}`);
 /** What it is called where all are of Loft's own store. Of another one it is all of it, which no credential is called. */

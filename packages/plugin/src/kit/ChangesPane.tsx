@@ -45,7 +45,6 @@ export function ChangesPane(props: ChangesPaneProps) {
     opensDeleted = false,
     onCarry,
     seen,
-    news,
   } = props;
   const shown = useChangesPane(props);
   const { all, files, hidden, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } = shown;
@@ -119,31 +118,24 @@ export function ChangesPane(props: ChangesPaneProps) {
           )}
         </div>
       )}
-      {(notice !== undefined || news !== undefined) && (
+      {notice !== undefined && (
         <div className="relative h-0 shrink-0">
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center gap-1.5 px-2">
-            {notice !== undefined && (
-              <div
-                role="status"
-                className="flex max-w-full items-center gap-1 rounded-xl border border-edge bg-popover ps-3 pe-1 py-1 text-center text-xs shadow-sm"
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-2">
+            <div
+              role="status"
+              className="flex max-w-full items-center gap-1 rounded-xl border border-edge bg-popover ps-3 pe-1 py-1 text-center text-xs shadow-sm"
+            >
+              <span className="min-w-0 wrap-anywhere">{notice.text}</span>
+              <Button
+                aria-label="Dismiss notice"
+                variant="ghost-muted"
+                size="icon-xs"
+                className="pointer-events-auto"
+                onClick={notice.dismiss}
               >
-                <span className="min-w-0 wrap-anywhere">{notice.text}</span>
-                <Button
-                  aria-label="Dismiss notice"
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  className="pointer-events-auto"
-                  onClick={notice.dismiss}
-                >
-                  <XIcon />
-                </Button>
-              </div>
-            )}
-            {news !== undefined && (
-              <div role="status" className="pointer-events-auto">
-                {news}
-              </div>
-            )}
+                <XIcon />
+              </Button>
+            </div>
           </div>
         </div>
       )}

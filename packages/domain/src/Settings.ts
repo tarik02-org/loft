@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { ProjectId } from "./ProjectId.ts";
 import type { Preset } from "./Preset.ts";
 import type { PluginId } from "./Plugin.ts";
 import { Levels, Mains } from "./Equipment.ts";
@@ -9,7 +10,7 @@ import { FileSettings } from "./FileSettings.ts";
 import { Arrangement } from "./Glance.ts";
 import { wholeIn } from "./limits.ts";
 import { Effort, ModelId, partsOf, Speed } from "./Model.ts";
-import { NotificationChoice } from "./NotificationChoice.ts";
+import { ActiveChannels, NotificationChoice } from "./NotificationChoice.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Panels } from "./Panels.ts";
 import { Chosen, chosenIn, ProfileId } from "./Profile.ts";
@@ -114,6 +115,8 @@ export const Settings = Schema.Struct({
   startedAtOnce: Schema.optionalKey(wholeIn(STARTED_AT_ONCE)),
   /** Of what a person is told outside of the app: `docs/internals/services.md`. What nobody says is on. */
   notifications: Schema.optionalKey(Schema.Record(NotificationChoice, Schema.optionalKey(Schema.Boolean))),
+  /** Which of the channels that are on to use. An empty list leaves devices alone. */
+  notificationChannels: Schema.optionalKey(ActiveChannels),
   /** Whether nothing is told of the threads here. */
   isQuiet: Schema.optionalKey(Schema.Boolean),
   /** How long environments that Loft made stay as they are, and how many run. */
@@ -401,6 +404,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     eventWakesPerHour: replacing(said("eventWakesPerHour")),
     startedAtOnce: replacing(said("startedAtOnce")),
     notifications: byName(said("notifications")),
+    notificationChannels: replacing(said("notificationChannels")),
     isQuiet: replacing(said("isQuiet")),
     machines: byName(said("machines")),
     template: replacing(said("template")),
@@ -418,6 +422,9 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     pickerFrom: { model: model.source, handover: handover.source, settle: settle.source },
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
+    projectIds: layers.flatMap(({ source }) =>
+      source.kind === "project" && source.id !== null ? [ProjectId.make(source.id)] : [],
+    ),
   };
 }
 export type Resolved = ReturnType<typeof resolve>;

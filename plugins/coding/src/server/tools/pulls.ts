@@ -14,6 +14,7 @@ import { BY, Changes, Given, GivenReviewers, Reviewers, makeChanging } from "./c
 import { As, State, Text, Words, makeKit, tool } from "./kit.ts";
 import { LineSaid, placeOf } from "./reviewing.ts";
 import { Files, SHOWING } from "./picturing.ts";
+import { makeLinkTools } from "./links.ts";
 import { makeTelling } from "./telling.ts";
 
 const Pull = {
@@ -346,19 +347,19 @@ export const pullTools = Tools.addMade(
               return written;
             }
             // Threads hear nothing of it, so nothing has to be noted.
-            return yield* using(meant.item(pull, "pull", account), (ref) =>
+            const resolved = using(meant.item(pull, "pull", account), (ref) =>
               accounts.askCode(
                 ref.accountId,
                 (code, host) => code.resolve({ ...host, ...ref }, { discussion, isResolved }),
                 threadId,
               ),
-            ).pipe(
-              Effect.as(written),
-              // The answer stands there by now, and must not be written again.
-              Effect.catchIf(
-                () => text !== undefined,
-                ({ detail }) => Effect.succeed({ ...written, refused: [`isResolved: ${detail}`] }),
-              ),
+            ).pipe(Effect.as(written));
+            if (text === undefined) {
+              return yield* resolved;
+            }
+            // The answer stands there by now, and must not be written again.
+            return yield* Effect.catchTag(resolved, "ForgeProblem", (error) =>
+              Effect.succeed({ ...written, refused: [`isResolved: ${error.detail}`] }),
             );
           }),
         }),
@@ -420,9 +421,8 @@ export const pullTools = Tools.addMade(
             const names = yield* using(meant.item(pull, "pull", account), (ref) =>
               links.rerun(ref, check, { threadId }),
             ).pipe(
-              Effect.catchIf(
-                ({ reason }) => reason === "Early",
-                ({ detail }) => refused(`${detail} End your turn with \`pulls__watch\`: it wakes you then.`),
+              Effect.catchReason("ForgeProblem", "Early", (_, error) =>
+                refused(`${error.detail} End your turn with \`pulls__watch\`: it wakes you then.`),
               ),
             );
             return `Runs again: ${names.join(", ")}`;
@@ -447,6 +447,7 @@ export const pullTools = Tools.addMade(
             );
           }),
         }),
+        ...(yield* makeLinkTools("pull")),
         tool({
           name: "watch",
           category: "read",
@@ -456,14 +457,20 @@ export const pullTools = Tools.addMade(
             ...Pull,
             on: Schema.optionalKey(Schema.NonEmptyArray(PullEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
+            passive: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description:
+                  "Set true only for notifications after your work is done. Otherwise this watch holds up finish. Watch again to change it without stopping wakeups.",
+              }),
+            ),
           }),
           output: Watched,
-          run: ({ pull, account, note, on }) => watch("pull", { name: pull, account, note, on }),
+          run: ({ pull, account, note, on, passive }) => watch("pull", { name: pull, account, note, on, passive }),
         }),
         tool({
           name: "stop_watching",
           category: "read",
-          description: "Ends what `pulls__watch` began.",
+          description: "Stops the watch but keeps the pull request linked to this thread.",
           input: Schema.Struct({ pull: Pull.pull }),
           output: Schema.String,
           run: ({ pull }) => stopWatching("pull", pull),

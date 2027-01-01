@@ -72,6 +72,7 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 - **One is told every 15 seconds**, and the first one 15 seconds after a server is back. If all of them woke their sandboxes at once, the server would go down again.
 - **Whoever asked the thread for something waits along**, also if they asked after it was refused: its agent does nothing before it has the sandbox. So it isn't asked whether it is done.
 - **A thread has one such refusal**, the last that it was refused. The row goes when the agent gets it, is done or was stopped, or when the sandbox or the thread is gone.
+- **After Loft starts**, work for a recently seen Microsandbox server waits for its first connection, at most 30 seconds from when the provider registry starts. Its program waits up to 20 seconds between attempts. A known outage, a reported problem or a refused protocol gets no grace. The wait is before dispatch: no command or edit is sent again.
 - **A provider that is `away`** stays registered with the reason. Nothing but `destroy` is asked of it, and time stands still for its machines.
 
 **What is asked of many** (`machineQueue.ts`) is noted at each machine as `queued`, so it survives a restart and nobody has to stay on the page. Three are taken at a time, as an archive starts the machine first. A place is free again once the machine is where it should be or has a problem, which the rounds then try again as always.
@@ -122,9 +123,9 @@ The program in `crates/microsandbox` runs sandboxes on a person's server with [m
 - **Before Windows ends the session**, it asks each window. The program has a hidden one, and stops the machines when it's asked.
 - **Before macOS ends the session**, it sends each process a signal. The program stops the machines when it gets one, unless another process holds the lock on the file `replacing`: then a newer version takes its place, and the machines go on. If a machine gets the signal first, it ends at once, and what its system hasn't written to the disk yet is lost.
 - **Loft fetches `msb` and `libkrunfw`** from microsandbox's release, checks them, and passes them on. They aren't in Loft's own files, as `libkrunfw` contains a Linux kernel under the GPL.
-- **Its version** is that of the Loft it was built with. An older one works as long as both speak the same `PROTOCOL`.
+- **Its version** is that of the Loft it was built with. A matching `PROTOCOL` alone does not guarantee [compatibility](releasing.md#client-compatibility).
 - **Sizes change while a sandbox runs**, as each is started with room for all that its server has: empty places for processors and memory, which cost almost nothing. On Windows only for processors, as memory would be reserved at once. Below what it was started with, and for one from before, it's started anew. `sizes/<name>` says what each was started with, and what one that sleeps gets as it wakes.
-- **What each takes of the disk** is said with each list: a few files per machine are asked for their size, and none is read. An older program doesn't say it.
+- **What each takes of the disk** is said with each list: a few files per machine are asked for their size, and none is read.
 - **Access to a private registry** is only in memory while the machine is made. Logins of the server's own user are never used.
 
 It signs in and renews its key like [Loft Link](loft-link.md#how-it-calls).

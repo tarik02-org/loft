@@ -19,7 +19,7 @@ const readAsset = HttpClientResponse.schemaBodyJson(Schema.Struct({ url: Schema.
 
 const mustWrite = (repository: string) =>
   new ForgeProblem({
-    reason: "Forbidden",
+    reason: { _tag: "Forbidden" },
     detail: `GitHub takes pictures only from accounts that may write to ${repository}. Write the text without \`files\`.`,
   });
 
@@ -42,7 +42,7 @@ export const makeUploads = ({ http, read }: Asking): Uploads => {
     terms: Effect.fn("GitHub.termsOfPictures")(function* (at) {
       if (isOwnServer(at.address)) {
         return yield* new ForgeProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail: "GitHub Enterprise Server takes no pictures from programs. Write the text without `files`.",
         });
       }
@@ -62,10 +62,7 @@ export const makeUploads = ({ http, read }: Asking): Uploads => {
       );
       const response = yield* sendPicture({ http, name: "GitHub", request, picture }).pipe(
         // It says so of who may not write, too.
-        Effect.catchIf(
-          ({ reason }) => reason === "Missing",
-          () => Effect.fail(mustWrite(at.repository)),
-        ),
+        Effect.catchReason("ForgeProblem", "Missing", () => Effect.fail(mustWrite(at.repository))),
       );
       return (yield* readAsset(response).pipe(answered("GitHub"))).url;
     }),

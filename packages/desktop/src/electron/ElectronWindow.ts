@@ -46,12 +46,18 @@ export interface OpenWindow {
   readonly bringUp: Effect.Effect<void>;
   /** Has the person choose a folder by a dialog of the system over it; nothing if they choose none. */
   readonly chooseFolder: Effect.Effect<string | null>;
+  /** Asks the person to confirm a privileged action via a native dialog over this window. */
+  readonly confirm: (question: Question) => Effect.Effect<boolean>;
+  /** Runs the page's beforeunload check when leaving it in-place; false means the person chose to stay. */
+  readonly askLeave: Effect.Effect<boolean>;
   /** Does what the person has chosen in the menu that was wanted last. Another time it does nothing. */
   readonly answerMenu: (chosen: ShellChosen) => Effect.Effect<void>;
   readonly close: Effect.Effect<void>;
 }
 
 export interface WindowOptions extends Partial<Area> {
+  /** Reuses an existing OS window in-place when its frame matches, avoiding close/reopen flicker. */
+  readonly reuse?: OpenWindow | undefined;
   readonly partition: string;
   readonly width: number;
   readonly height: number;

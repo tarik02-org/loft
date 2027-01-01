@@ -1,5 +1,5 @@
 import { ask } from "@loft/database/Store";
-import { NotFound, Rejected } from "@loft/domain/error";
+import { NotFound } from "@loft/domain/error";
 import type { McpServer } from "@loft/domain/McpServer";
 import { LOFT } from "@loft/domain/Subscription";
 import type { NewSubscription, SubscriptionId } from "@loft/domain/Subscription";
@@ -13,7 +13,7 @@ import { joined } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { Threads } from "../threads/Threads.ts";
-import { OWN } from "./ownEvents.ts";
+import { invalid, OWN } from "./ownEvents.ts";
 import type { OwnSubjects } from "./ownEvents.ts";
 import type { SubscriptionNews } from "./subscriptionNews.ts";
 import type { Subscriptions } from "./Subscriptions.ts";
@@ -21,7 +21,6 @@ import { SubscriptionStore } from "./SubscriptionStore.ts";
 
 /** How long somebody who subscribes waits for the server. */
 const ANSWER = Duration.seconds(20);
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
 
 interface Options {
   readonly news: SubscriptionNews;
@@ -53,7 +52,7 @@ export const makeSubscribing = Effect.fn("makeSubscribing")(function* ({ news, s
         const names = OWN.events.map(({ name }) => name).join(", ");
         return yield* invalid(`${LOFT} has no event "${wanted.event}". There are: ${names}`);
       }
-      const about = yield* subjects.subject({ projectId, ceiling }, wanted.arguments).pipe(Effect.mapError(invalid));
+      const about = yield* subjects.subject({ projectId, ceiling }, wanted.arguments);
       if ("threadId" in about && about.threadId === threadId) {
         return yield* invalid("A thread does not hear of itself");
       }

@@ -24,6 +24,7 @@ import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
+import type { Waiting } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import type { Delivery } from "./delivery.ts";
 import { makeWithFreshSession } from "./freshSession.ts";
@@ -76,16 +77,17 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       id,
       Effect.fnUntraced(function* (session) {
         yield* isShown ? sayState(id, "running") : setState(id, "running");
-        if (yield* leftStops.take(id)) {
-          yield* session.stop;
-          // It writes down that the turn was stopped.
-          yield* session.recovery;
-          if (!(yield* pending(inbox, id)).some(beginsTurn)) {
-            return false;
-          }
-        }
         yield* session.hurry;
-        const isStale = yield* Semaphore.withPermits(session.delivering, 1)(deliver(id, session, isStopped));
+        const handOver = Effect.gen(function* () {
+          if ((yield* leftStops.obey(id, session)) && !(yield* pending(inbox, id)).some(beginsTurn)) {
+            return undefined;
+          }
+          return yield* deliver(id, session, isStopped);
+        });
+        const isStale = yield* Semaphore.withPermits(session.delivering, 1)(handOver);
+        if (isStale === undefined) {
+          return false;
+        }
         yield* session.settled;
         return isStale;
       }, active.during(id)),
@@ -128,7 +130,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     ) {
       yield* Effect.sleep("1 second");
       if (stops() !== before) {
-        return "idle" as const;
+        return "stopped" as const;
       }
       if ((yield* health.blocked(model))?.state !== "half_open") {
         reservation = yield* health.reserve(model, id);
@@ -146,7 +148,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* reservation.healthy;
         }
         if (state !== "failed" || stops() !== before) {
-          return "idle" as const;
+          return state === "done" && stops() === before ? ("done" as const) : ("stopped" as const);
         }
       } else if (working.has(id)) {
         return "gone" as const;
@@ -172,12 +174,12 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       retried = true;
       yield* Effect.sleep("1 second");
       if (stops() !== before) {
-        return "idle" as const;
+        return "stopped" as const;
       }
     }
   }, Effect.scoped);
 
-  const waitForChoice = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+  const waitForChoice = Effect.fnUntraced(function* (id: Thread.ThreadId, { pending: seen, issue }: Waiting) {
     const changed = yield* Queue.sliding<void>(1);
     yield* written.pipe(
       Stream.runForEach((ids) => (ids === "all" || ids.has(id) ? Queue.offer(changed, undefined) : Effect.void)),
@@ -186,8 +188,12 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
     for (;;) {
       const { pendingFailover: choice, model } = yield* Effect.orDie(threads.meta(id));
-      if (choice === undefined) {
+      if (choice?.id !== seen.id) {
         return "gone" as const;
+      }
+      // A reset on another server releases only the issue that this decision was waiting for.
+      if (choice.until !== seen.until && issue !== undefined) {
+        yield* health.resetIfCurrent(issue);
       }
       const deadline = failoverAt(choice, model);
       const left = deadline === null ? Infinity : deadline - (yield* Clock.currentTimeMillis);
@@ -209,11 +215,10 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return;
       }
       let model = work.model;
-      // Restore once on resume. Replaying a decision could undo a concurrent manual reset.
-      if (work.pendingFailover !== undefined) {
-        yield* health.restore(work.pendingFailover);
+      let waiting = work.pendingFailover === undefined ? undefined : yield* Effect.orDie(threads.resumeFailover(id));
+      if (work.pendingFailover !== undefined && waiting === undefined) {
+        return;
       }
-      let waiting = work.pendingFailover !== undefined;
       if (work.standsIn && !waiting) {
         yield* Effect.orDie(threads.goBack(id));
         model = (yield* Effect.orDie(threads.meta(id))).model;
@@ -225,13 +230,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* events.publish({ _tag: "Begun", threadId: id });
         }
         const result = yield* waiting
-          ? waitForChoice(id).pipe(deciding.during(id))
+          ? waitForChoice(id, waiting).pipe(deciding.during(id))
           : tryModel(id, model, isShown, trace);
         if (result === "gone") {
           return;
         }
-        waiting = result === "pending";
-        if (result === "pending") {
+        waiting = undefined;
+        if (typeof result !== "string" && result._tag === "Waiting") {
+          waiting = result;
           continue;
         }
         isShown = false;
@@ -270,12 +276,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         // The thread is another server's: its state is not ours to change.
         Effect.as(true),
         Effect.catchTag("LeaseLost", () => Effect.succeed(false)),
-        Effect.catch((error) =>
-          Effect.logError("A run broke", { error }).pipe(
-            Effect.andThen(sayBroke(id, error)),
-            Effect.andThen(throughOutages(giveUp(id))),
-            Effect.as(true),
-          ),
+        Effect.catchTag(
+          ["EngineFailed", "SessionLost", "SessionReplaced", "EngineGone", "NotFound", "RunBroke"],
+          (error) =>
+            Effect.logError("A run broke", { error }).pipe(
+              Effect.andThen(sayBroke(id, error)),
+              Effect.andThen(throughOutages(giveUp(id))),
+              Effect.as(true),
+            ),
         ),
       ),
   );

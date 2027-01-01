@@ -22,9 +22,13 @@ Loft waits **3 days** from publication by default. Change **Minimum release age*
 
 The **Nightly** channel follows the newest published nightly in [Releases](https://github.com/tarik02-org/loft/releases). It needs no GitHub token. If your installation still looks for the single tag `nightly`, [update by hand](#update-by-hand) once with a new image or [single file](install.md#run-the-single-file).
 
-A nightly converts the database when it starts, as a release will. If that fails, the database stays as it was, and Loft goes back to the version before.
+You can go straight to the newest nightly, even after missing several. [Back up](backup.md) first, including the key that opens your files and credentials. If the startup transaction fails, its changes roll back. Restarting an older version does **not** undo a conversion that already committed.
 
 Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.
+
+## When there are stable releases
+
+Within a minor version, you can skip patches. To change minor versions, install the **last patch of the previous minor** first. For example, if 0.2.7 is the last 0.2 release, go from 0.2.0 to 0.2.7 before installing 0.3. Don't skip a minor. The same applies when restoring a stable backup: start from the version that made the backup. This policy doesn't restrict nightly updates.
 
 ## Let Loft update itself
 

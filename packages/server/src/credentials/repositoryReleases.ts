@@ -71,7 +71,7 @@ export interface Release {
 
 type Sign = (request: HttpClientRequest.HttpClientRequest) => HttpClientRequest.HttpClientRequest;
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 export const hostOf = (place: ReleasePlace): string =>
   place._tag === "GitHub" ? "GitHub" : new URL(place.origin).host;
 
@@ -79,7 +79,9 @@ const read = <A>(schema: Schema.ConstraintDecoder<A>, whose: string) =>
   HttpClientResponse.matchStatus({
     200: (answer) =>
       HttpClientResponse.schemaBodyJson(schema)(answer).pipe(
-        Effect.mapError(({ message }) => unavailable(`${whose} said something else: ${message}`)),
+        Effect.catchTag(["SchemaError", "HttpClientError"], ({ message }) =>
+          unavailable(`${whose} said something else: ${message}`),
+        ),
       ),
     orElse: ({ status }) => Effect.fail(unavailable(`${whose} answered ${status}`)),
   });
@@ -106,7 +108,9 @@ export const makeRepositoryReleases = Effect.fn("makeRepositoryReleases")(functi
   const http = yield* HttpClient.HttpClient;
 
   const ask = (request: HttpClientRequest.HttpClientRequest, whose: string) =>
-    http.execute(request).pipe(Effect.mapError(({ message }) => unavailable(`${whose} was not reached: ${message}`)));
+    http
+      .execute(request)
+      .pipe(Effect.catchTag("HttpClientError", ({ message }) => unavailable(`${whose} was not reached: ${message}`)));
   const fromGitLab = (sign: Sign, origin: string) => {
     // A link may lead anywhere, and the token is for this one alone.
     const get = (url: string) => {

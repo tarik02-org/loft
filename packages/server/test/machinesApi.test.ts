@@ -71,7 +71,7 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
     yield* server.stop;
 
     expect(template).toMatchObject({ name: "node" });
-    expect(twice).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
+    expect(twice).toMatchObject({ _tag: "Rejected", reason: { _tag: "NameTaken" } });
     expect(JSON.parse(wrong.text)).toMatchObject({ exit: { _tag: "Failure" } });
     expect(wrong.text).toContain("image");
     expect(small).toMatchObject({ _tag: "Rejected", detail: expect.stringContaining("less memory than it has") });
@@ -79,13 +79,13 @@ it.live("lets a person say what machines are made of, make one, put it to sleep 
     expect(made.target).toEqual({ _tag: "Made", templateId: template.id });
     // Nobody's thread would take it along.
     expect(awake).toMatchObject({ state: "hot", wanted: "hot", kept: true, keepsPrograms: true });
-    expect(other).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(other).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
     expect(renamed).toMatchObject({
       name: "builder",
       target: { _tag: "Made", templateId: template.id, isNamed: true },
     });
     expect(asleep).toMatchObject({ state: "cold", next: { state: "archived" } });
-    expect(looked).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Asleep" });
+    expect(looked).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: "Asleep" } });
     expect(left).toEqual([[], []]);
     // The name is free again.
     expect(again).toMatchObject({ name: "builder" });

@@ -98,15 +98,19 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       Effect.provide(own),
       // The cookies of the partition go along, and those that come are kept there.
       Effect.provideService(FetchHttpClient.RequestInit, { credentials: "include", redirect: "error" }),
-      Effect.mapError(({ message }) => problem(`Loft didn't sign you in on this computer. ${message}`)),
+      Effect.catchTag(["HttpClientError", "SchemaError"], ({ message }) =>
+        Effect.fail(problem(`Loft didn't sign you in on this computer. ${message}`)),
+      ),
     );
     yield* kept.change((now) => ({ ...now, local: server }));
     return server;
   });
-  const isRunning = Effect.map(Effect.option(state), (now) => Option.isSome(now) && now.value.state === "running");
+  const status = Effect.option(state).pipe(Effect.map(Option.getOrNull));
+  const isRunning = Effect.map(status, (now) => now?.state === "running");
 
   return LocalServer.of({
     isThere: program.isThere,
+    status,
     isRunning,
     bring: Effect.fn("LocalServer.bring")(function* (say) {
       // It answers at once if it is there, and what is newer can come while the person works.
@@ -116,8 +120,14 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
           return yield* SILENT;
         }
       }
+      yield* say("signingIn");
       return yield* signIn();
     }, inTurn),
+    start: Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start")),
+    stop: Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop")),
+    restart: Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
+      Effect.withSpan("LocalServer.restart"),
+    ),
     update: ask(["install", "--json"]).pipe(
       Effect.tap((answer) =>
         answer.type === "state" && answer.problem !== null

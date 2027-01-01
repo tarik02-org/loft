@@ -28,6 +28,7 @@ const isOther = (pid: number, own: number) =>
     try: () => pid !== own && process.kill(pid, 0),
     // It is there, and somebody else's.
     catch: isNotPermitted,
+    // BOUNDARY: The process probe classifies every OS rejection above as a boolean, including EPERM.
   }).pipe(Effect.catch(Effect.succeed));
 
 const takeLock = Effect.fnUntraced(function* (lock: string) {
@@ -99,7 +100,7 @@ export const unpacked = Effect.fn("unpacked")(function* (bundle: {
       yield* unpackBundle(Stream.succeed(archive), aside);
       yield* moveFolder(aside, folder).pipe(
         // Another start of the same binary was faster.
-        Effect.catch((error) =>
+        Effect.catchTag("PlatformError", (error) =>
           Effect.flatMap(fs.exists(folder), (isThere) => (isThere ? Effect.void : Effect.fail(error))),
         ),
       );

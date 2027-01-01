@@ -1,4 +1,4 @@
-import { ask } from "@loft/database/Store";
+import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Iso from "@loft/utils/Iso";
@@ -40,6 +40,7 @@ const UNSAID = "[It did not say whether it is done.]";
 const TOO_LONG = 2 * 3_600_000;
 
 export const makeSubagents = Effect.fn("makeSubagents")(function* () {
+  const atomically = yield* makeAtomically;
   const { wake, stop } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
@@ -148,25 +149,28 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     ];
   });
 
-  /** Tells who asked what comes of it, and answers whether that was new. */
+  /** Return the signal separately: a cancellation has to commit before anybody wakes. */
   const answer = Effect.fnUntraced(function* (to: Thread.ThreadId, messageId: string, report: Reported) {
     const told = yield* threads.report(to, messageId, report);
-    if (told !== undefined && !told.isForScript) {
-      // Also if it is not new: the one before may have been stored without the database having said so.
-      yield* wake(to);
-      if (report.isThread === true) {
-        yield* events.publish({ _tag: "Wakes" });
-      }
-    }
-    return told?.isNew === true;
+    // Also if it is not new: the one before may have been stored without the database having said so.
+    const signal =
+      told === undefined || told.isForScript
+        ? Effect.void
+        : Effect.andThen(wake(to), report.isThread === true ? events.publish({ _tag: "Wakes" }) : Effect.void);
+    return { isNew: told?.isNew === true, signal };
   });
   const answerQuestion = Effect.fnUntraced(function* (
     question: Pick<Question, "id" | "askedBy">,
     report: Reported,
     parent?: Thread.ThreadId,
   ) {
-    yield* answer(question.askedBy, question.id, parent === question.askedBy ? report : { ...report, isThread: true });
+    const { signal } = yield* answer(
+      question.askedBy,
+      question.id,
+      parent === question.askedBy ? report : { ...report, isThread: true },
+    );
     yield* ask(inbox.settle(question.id));
+    return { signal };
   });
 
   /** An answer for one of those who asked: files are a project's own, so each gets its copies. */
@@ -197,20 +201,34 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     { id, title, parent, projectId }: ThreadMeta,
     due: ReadonlyArray<Unanswered>,
     answered: Pick<Reported, "handed" | "state" | "text">,
+    afterCommit?: Array<Effect.Effect<void>>,
   ) {
+    const deliver = (signal: Effect.Effect<void>) => {
+      if (afterCommit === undefined) {
+        return signal;
+      }
+      afterCommit.push(signal);
+      return Effect.void;
+    };
     const told = new Set<Thread.ThreadId>();
     for (const { id: messageId, askedBy, isTask } of due) {
       const report = yield* answerFor({ id, title }, { id: messageId, askedBy }, answered);
       if (isTask) {
-        const isNew = yield* answer(askedBy, messageId, parent === null ? { ...report, project: projectId } : report);
+        const { isNew, signal } = yield* answer(
+          askedBy,
+          messageId,
+          parent === null ? { ...report, project: projectId } : report,
+        );
+        yield* deliver(signal);
         if (isNew) {
           told.add(askedBy);
         }
-      } else {
+      } else if (told.has(askedBy)) {
         // The same answer twice would only make it wonder.
-        yield* told.has(askedBy)
-          ? ask(inbox.settle(messageId))
-          : answerQuestion({ id: messageId, askedBy }, report, parent?.threadId);
+        yield* ask(inbox.settle(messageId));
+      } else {
+        const { signal } = yield* answerQuestion({ id: messageId, askedBy }, report, parent?.threadId);
+        yield* deliver(signal);
       }
     }
   });
@@ -272,7 +290,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const stopAll = Effect.fn("subagents.stopAll")(function* (parentId: Thread.ThreadId) {
     const children = yield* ask(threadStore.children(parentId));
     yield* Effect.forEach(
-      children.filter((child) => child.state === "running" || going.hasSome(child.id)),
+      children.filter((child) => child.state === "running" || child.leftCalls !== undefined || going.hasSome(child.id)),
       (child) => stopQuietly(parentId, child.id, true),
       { concurrency: "unbounded", discard: true },
     );
@@ -306,15 +324,34 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       yield* answerAll(thread, due, { ...word, text: isUnsaid ? `${text}\n\n${UNSAID}` : text });
       return true;
     }),
-    neverBegan: Effect.fn("subagents.neverBegan")(function* (thread, report) {
-      yield* answerAll(thread, yield* ask(inbox.unanswered(thread.id)), report);
+    cancelStart: Effect.fn("subagents.cancelStart")(function* (thread, report, why) {
+      const signals = yield* atomically(
+        Effect.gen(function* () {
+          if (!(yield* threads.dropQueued(thread, why))) {
+            return undefined;
+          }
+          const afterCommit: Array<Effect.Effect<void>> = [];
+          yield* answerAll(thread, yield* ask(inbox.unanswered(thread.id)), report, afterCommit);
+          return afterCommit;
+        }),
+      ).pipe(orDieAway);
+      if (signals === undefined) {
+        return false;
+      }
+      yield* Effect.all(signals, { discard: true });
+      return true;
     }),
     giveUp: Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
       for (const { id, title, parent } of yield* ask(threadStore.some(ids))) {
         for (const question of yield* ask(inbox.questions(id))) {
           if (!ids.includes(question.askedBy)) {
             const text = "It was deleted before it answered.";
-            yield* answerQuestion(question, { threadId: id, title, state: "stopped", text }, parent?.threadId);
+            const { signal } = yield* answerQuestion(
+              question,
+              { threadId: id, title, state: "stopped", text },
+              parent?.threadId,
+            );
+            yield* signal;
           }
         }
       }

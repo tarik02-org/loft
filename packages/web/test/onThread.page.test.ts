@@ -38,7 +38,7 @@ it("says what came of it, and why something was not done", async () => {
   await app.until("the same title", () => page().includes("The title is still “tides”"));
 
   answer = () => {
-    throw new Refused(new Rejected({ reason: "Invalid", detail: "No model is there" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Invalid" }, detail: "No model is there" }));
   };
   regenerate();
   await app.until("the reason", () => page().includes("Couldn't regenerate the title: No model is there"));

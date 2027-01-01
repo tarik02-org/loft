@@ -102,7 +102,7 @@ it("sends a message again when the connection broke before the answer, as the sa
 it("gives a message back that the server refuses, and says why", async () => {
   await app.open("refused");
   app.server.answer("threads.send", () => {
-    throw new Refused(new Rejected({ reason: "Unavailable", detail: "The model is gone" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: "The model is gone" }));
   });
   await app.write("Any news?");
   app.send();

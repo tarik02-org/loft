@@ -25,7 +25,7 @@ it.live("takes a token only if it may make sessions, and finds the workspace the
     const nowhere = yield* Effect.flip(add(token, "Nobody's"));
     const before = (yield* servers.list).length;
     const added = yield* add(token, "Team");
-    const seen = { reasons: [wrong.reason, weak.reason, nowhere.reason], before, added };
+    const seen = { reasons: [wrong.reason._tag, weak.reason._tag, nowhere.reason._tag], before, added };
     expect(seen.reasons).toEqual(["SignIn", "Forbidden", "Missing"]);
     expect(seen.before).toBe(0);
     expect(seen.added).toMatchObject({ address: aperture.origin, account: "Loft bot", place: "Team" });
@@ -126,11 +126,11 @@ it.live("keeps nothing of one that Aperture did not make, unless nobody knows wh
     const { aperture, browsers, rows, signInWith, working } = yield* makeBrowsersHere;
     const { projectId, server } = yield* working();
     aperture.now.isAway = true;
-    expect(yield* Effect.flip(browsers.create(projectId))).toMatchObject({ reason: "Unavailable" });
+    expect(yield* Effect.flip(browsers.create(projectId))).toMatchObject({ reason: { _tag: "Unavailable" } });
     expect(rows.browsers.size).toBe(1);
     aperture.now.isAway = false;
     yield* signInWith(server.credential, "apc_other");
-    expect(yield* Effect.flip(browsers.create(projectId))).toMatchObject({ reason: "SignIn" });
+    expect(yield* Effect.flip(browsers.create(projectId))).toMatchObject({ reason: { _tag: "SignIn" } });
     expect(rows.browsers.size).toBe(1);
     expect(yield* browsers.ofProject(projectId)).toEqual([]);
   }).pipe(Effect.scoped),
@@ -172,7 +172,7 @@ it.live("removes one with its session, unless another project works with that or
     expect([aperture.sessions.has(lent.id), yield* browsers.ofProject(projectId)]).toEqual([true, []]);
     // One of an Aperture that is for other zones is none for it.
     const elsewhere = { projectId, serverId: ServerId.make("another"), sessionId: lent.id, goes: false };
-    expect(yield* Effect.flip(browsers.attach(elsewhere))).toMatchObject({ reason: "Refused" });
+    expect(yield* Effect.flip(browsers.attach(elsewhere))).toMatchObject({ reason: { _tag: "Refused" } });
   }).pipe(Effect.scoped),
 );
 
@@ -327,7 +327,7 @@ it.live("gives the app tickets into a session, wakes one that sat unused, and le
     const refused = yield* Effect.flip(browsers.admit(browser.id));
     yield* browsers.resume(browser.id);
     yield* browsers.admit(browser.id);
-    const seen = { admission: admitted, woken, refused: refused.reason, sessionId: browser.sessionId };
+    const seen = { admission: admitted, woken, refused: refused.reason._tag, sessionId: browser.sessionId };
 
     const { goodFor, ...admission } = seen.admission;
     expect(admission).toEqual({ url: `${aperture.origin}/n/node/sessions/${seen.sessionId}`, ticket: TICKET });

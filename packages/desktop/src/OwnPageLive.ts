@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 
 import type { Shown } from "./contract.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
@@ -14,13 +13,14 @@ import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { serverOf } from "./link.ts";
 import type { Link } from "./link.ts";
+import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import type { OwnPageOptions } from "./OwnPage.ts";
 import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
-import { ServerProgram } from "./ServerProgram.ts";
 
 interface Page extends Pick<Shown, "failed" | "offered" | "isBringing"> {
   readonly window: OpenWindow;
+  attempt?: symbol;
   readonly next: Link | undefined;
 }
 
@@ -34,8 +34,8 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
   const session = yield* ElectronSession;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
-  const program = yield* ServerProgram;
-  const page = yield* Ref.make(Option.none<Page>());
+  const localServer = yield* LocalServer;
+  const pages = new Map<number, Page>();
   const files = path.join(import.meta.dirname, "../pages");
 
   /** The file of a page. A path that leads out of the folder has none, nor one that nobody could have written. */
@@ -47,10 +47,10 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
     );
 
   /** Whoever comes by a link has said already which server they want, and without a program there is nothing to choose. */
-  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page) {
+  const onboardingFor = Effect.fnUntraced(function* ({ offered }: Page, hasLocal: boolean) {
     const onboarding = (yield* kept.now).onboarding ?? {};
     const step = offered === null ? nextIn(onboarding) : undefined;
-    return step === undefined || !(yield* program.isThere)
+    return step === undefined || !hasLocal
       ? null
       : {
           step,
@@ -59,11 +59,6 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
           of: ORDER.length,
         };
   });
-
-  const close = Effect.flatMap(
-    Ref.get(page),
-    Option.match({ onNone: () => Effect.void, onSome: ({ window }) => window.close }),
-  );
 
   return OwnPage.of({
     serve: Effect.andThen(
@@ -76,55 +71,76 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       offered = null,
       isBringing = false,
       next,
+      reuse,
     }: OwnPageOptions = {}) {
-      const before = yield* Ref.get(page);
       const window = yield* windows.open({
+        reuse,
         partition: OWN,
-        width: 520,
-        height: 600,
+        width: 600,
+        height: 580,
+        minWidth: 480,
+        minHeight: 520,
         isFrameless: true,
         preload: "pagePreload",
         mayGo: () => false,
         hear: ({ _tag }, own) =>
           _tag === "Closed"
-            ? Ref.update(
-                page,
-                Option.filter((shown) => shown.window !== own),
-              )
+            ? Effect.sync(() => {
+                pages.delete(own.contents);
+              })
             : Effect.void,
       });
-      yield* Ref.set(page, Option.some({ window, failed, offered, isBringing, next }));
-      if (Option.isSome(before)) {
-        yield* before.value.window.close;
-      }
+      pages.set(window.contents, { window, failed, offered, isBringing, next });
       yield* window.load(`${PAGES_ORIGIN}/`);
     }),
-    window: Effect.map(
-      Ref.get(page),
-      Option.map(({ window }) => window),
-    ),
+    hasOthers: (window) => Effect.sync(() => [...pages.values()].some((page) => page.window !== window)),
+    last: Effect.sync(() => [...pages.values()].at(-1)?.window),
+    windowFor: (contents) => Effect.sync(() => pages.get(contents)?.window),
     shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
-      const { servers, local } = yield* kept.now;
-      const shown = Option.filter(yield* Ref.get(page), ({ window }) => window.contents === contents);
-      if (Option.isNone(shown)) {
+      const { servers, pinnedServers, lastUsed, askOnLaunch, local } = yield* kept.now;
+      const shown = pages.get(contents);
+      if (shown === undefined) {
         return Option.none();
       }
-      const { failed, offered, isBringing } = shown.value;
+      const hasLocal = yield* localServer.isThere;
+      const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
+      const { failed, offered, isBringing } = shown;
       return Option.some({
         servers,
+        pinnedServers,
+        lastUsed,
+        askOnLaunch,
         local,
+        hasLocal,
+        localState: localStatus?.state ?? "none",
         failed,
         offered,
         isBringing,
-        onboarding: yield* onboardingFor(shown.value),
+        onboarding: yield* onboardingFor(shown, hasLocal),
       });
     }),
-    nextIn: (server) =>
-      Effect.map(Ref.get(page), (shown) => {
-        const next = Option.getOrUndefined(shown)?.next;
+    nextIn: (contents, server) =>
+      Effect.sync(() => {
+        const next = pages.get(contents)?.next;
         return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
       }),
-    close,
+    beginLocal: (contents) =>
+      Effect.sync(() => {
+        const page = pages.get(contents);
+        if (page === undefined) {
+          return undefined;
+        }
+        page.attempt = Symbol();
+        return page.attempt;
+      }),
+    cancelLocal: (contents) =>
+      Effect.sync(() => {
+        const page = pages.get(contents);
+        if (page !== undefined) {
+          delete page.attempt;
+        }
+      }),
+    isCurrentLocal: (contents, token) => Effect.sync(() => pages.get(contents)?.attempt === token),
   });
 });
 

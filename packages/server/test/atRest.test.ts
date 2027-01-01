@@ -76,7 +76,7 @@ it.effect("tells its agent how its last turn ended, and has nothing to go on wit
       yield* takes(id);
     }
     yield* rests(id);
-    expect(yield* Effect.flip(threads.goOn(id))).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(yield* Effect.flip(threads.goOn(id))).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
   }),
 );
 
@@ -85,7 +85,7 @@ it.effect("does not go on with a model that is turned off", () =>
     const { threads, here, projectId, rests, id } = yield* atWork;
     yield* rests(id, "stopped");
     yield* here.say(projectId, { providers: { demo: false } });
-    expect(yield* Effect.flip(threads.goOn(id))).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+    expect(yield* Effect.flip(threads.goOn(id))).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
     expect(yield* here.store.workOf(id)).toMatchObject({ isUnfinished: false });
   }),
 );

@@ -109,6 +109,7 @@ export const Thread = Schema.Struct({
   insteadOf: Schema.optionalKey(InsteadOf),
   pendingFailover: Schema.optionalKey(PendingFailover),
   state: ThreadState,
+  result: Schema.optionalKey(Schema.Literals(["done", "blocked", "stopped"])),
   /**
    * The calls that its agent went on without and that still run, with their tools: each wakes it once it has ended. Left
    * out if there are none.
@@ -539,6 +540,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   toolCalls: Schema.Array(ToolCall),
   error: Schema.NullOr(Schema.String),
   ...failing,
+  /** The harness already applied the retry policy to this request. Only failover remains. */
+  retriesHandled: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
   /** The agent was stopped while it wrote this. */
@@ -956,6 +959,7 @@ export const RunningTool = Schema.Struct({
 /** The part of the answer that is not in the transcript yet. */
 export const Live = Schema.Struct({
   partial: Schema.NullOr(AssistantItem),
+  retry: Schema.optionalKey(Schema.Struct({ id: Schema.String, until: Schema.Finite })),
   tools: Schema.Array(RunningTool),
   /** While the conversation is handed over: to which engine, and in which way. */
   handover: Schema.optionalKey(

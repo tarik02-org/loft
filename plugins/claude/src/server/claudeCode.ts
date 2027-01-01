@@ -221,7 +221,10 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
               running.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
             );
       },
-      Effect.mapError((cause) => new EngineFailed({ operation: "count", cause })),
+      Effect.catchTag(
+        ["EnvironmentUnavailable", "UnknownError", "TimeoutError"],
+        (cause) => new EngineFailed({ operation: "count", cause }),
+      ),
     ),
     /** Deletes a session there, by the names that it gives its files. */
     forget: Effect.fnUntraced(function* (place: HarnessPlace, native: string) {

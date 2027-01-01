@@ -2,7 +2,8 @@ import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { MANY, TRIAL } from "@loft/domain/Notification";
-import type { DeviceId } from "@loft/domain/Notification";
+import type { ChannelId, DeviceId } from "@loft/domain/Notification";
+import { usesChannel } from "@loft/domain/NotificationChoice";
 import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { ItemContent, ThreadId } from "@loft/domain/Thread";
 import type { PrivateHosts } from "@loft/mcp/guardedFetch";
@@ -29,7 +30,7 @@ import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
-import { ASKED_LASTS, makeSaying } from "./saying.ts";
+import { ASKED_LASTS, makeVisibility, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
@@ -59,8 +60,8 @@ export interface NotificationOptions {
   readonly privateHosts?: PrivateHosts;
 }
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 const hasBytes = (text: string, length: number) =>
   Result.match(Base64Url.decode(text), { onFailure: () => false, onSuccess: (bytes) => bytes.length === length });
 
@@ -102,11 +103,12 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     if (thread === undefined) {
       return undefined;
     }
-    return tellOf({
+    const settings = yield* Effect.orDie(projects.settingsOf(thread));
+    const news = tellOf({
       now: yield* Clock.currentTimeMillis,
       thread,
       parent: thread.parent === null ? undefined : yield* threads.get(thread.parent.threadId),
-      settings: yield* Effect.orDie(projects.settingsOf(thread)),
+      settings,
       requests: (yield* requests.ofThread(id)).filter(({ threadId }) => threadId === id),
       waits: yield* waiting.of(id),
       wants: yield* wantsIn(id),
@@ -116,10 +118,43 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       isForPerson: yield* history.isForPerson(id),
       answer: yield* lastOf(id, ["Assistant"]),
     });
+    return news === undefined
+      ? undefined
+      : ({ ...news, channels: settings.notificationChannels?.value ?? "all" } as const);
   });
 
-  const say = yield* makeSaying((told) =>
-    Effect.map(ask(newsOf(told.threadId)), (news) => (news !== undefined && sharesWith(told, news) ? news : undefined)),
+  const visibility = yield* makeVisibility;
+  const individual = Effect.fnUntraced(function* (id: ThreadId) {
+    const channels = yield* store.channels;
+    if (channels.length === 0) {
+      return { threadId: id, channels: [] };
+    }
+    const recent = (yield* store.recent(FLOOD.within)).filter((one) => one.threadId !== id);
+    const visible = yield* visibility(recent);
+    let all = 0;
+    const counts = new Map<ChannelId, number>();
+    for (const active of visible.values()) {
+      if (active === "all") {
+        all++;
+      } else {
+        for (const channel of active) {
+          counts.set(channel, (counts.get(channel) ?? 0) + 1);
+        }
+      }
+    }
+    const single = channels.flatMap(({ id: channel }) =>
+      all + (counts.get(channel) ?? 0) < FLOOD.threads ? [channel] : [],
+    );
+    return { threadId: id, channels: single };
+  });
+
+  const say = yield* makeSaying((told, channel) =>
+    Effect.map(ask(newsOf(told.threadId)), (news) => {
+      if (news === undefined || !sharesWith(told, news)) {
+        return undefined;
+      }
+      return channel === undefined || usesChannel(news.channels, channel) ? news : undefined;
+    }),
   );
   const { push, work } = yield* makeSending({ key, privateHosts, say });
   const channels = yield* makeChannels(say);
@@ -154,7 +189,14 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     const lately = yield* store.lately(id, FLOOD.within);
     const isMany = lately.count >= FLOOD.threads;
     const toldId = yield* store.tell(id, news, { isMany, isSeen: false });
-    yield* store.queue({ tag: isMany ? MANY : id, toldId, isQuiet: isMany && lately.many > 0, kind: news.kind });
+    yield* store.queue({
+      tag: isMany ? MANY : id,
+      toldId,
+      isQuiet: isMany && lately.many > 0,
+      kind: news.kind,
+      channels: news.channels,
+      ...(isMany ? { individual: yield* individual(id) } : {}),
+    });
   });
 
   const round = Effect.gen(function* () {

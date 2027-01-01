@@ -130,8 +130,12 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const keeper = yield* makeMachineKeeper(holds, limits);
 
   /** For a person, or an agent: that it is away is nothing they did wrong. */
-  const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">) =>
-    Effect.mapError(providers.get(provider), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
+  const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">, wait = true) =>
+    Effect.catchTag(
+      providers.get(provider, { wait }),
+      "ProviderError",
+      ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail }),
+    );
   /** What agents were refused that this server knows to wait, so that not each use of a machine asks for it. */
   const waiting = new Map(
     (yield* orDieAway(asked(store.waits)))
@@ -147,7 +151,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     const asker = yield* AskedBy;
     const { provider } = spec;
     const isAway = (yield* providers.all).some(({ id, away }) => id === provider && away !== undefined);
-    if (asker === undefined || (reason !== "InUse" && !isAway)) {
+    if (asker === undefined || ((typeof reason === "string" || reason._tag !== "InUse") && !isAway)) {
       return detail;
     }
     const { threadId } = asker;
@@ -166,7 +170,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const refuse = (
     environment: Environment,
     record: MachineRecord,
-    reason: EnvironmentUnavailable["reason"],
+    reason: EnvironmentUnavailable["reason"]["_tag"],
     error: Rejected | ProviderError,
   ) =>
     // One that never was there is given up, and another one asked for.
@@ -214,7 +218,10 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return undefined;
     }
     if (kept === false && record.projectId === null) {
-      return yield* new Rejected({ reason: "Invalid", detail: `${record.name} has no project that it could go with` });
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: `${record.name} has no project that it could go with`,
+      });
     }
     const said = {
       ...(kept === undefined ? {} : kept ? { kept } : released(record.state)),
@@ -232,7 +239,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         isStill && !isStill(now) ? undefined : transition(now, to, said),
       );
       if (!could) {
-        return yield* new Rejected({ reason: "Invalid", detail: `${record.name} isn't awake` });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: `${record.name} isn't awake` });
       }
       yield* keeper.stir;
     }
@@ -263,7 +270,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           return yield* remove(id, stillWaits);
         case "renewed":
           return isTooMuch(yield* renew(id, { may }, stillWaits), may)
-            ? yield* new Rejected({ reason: "Invalid", detail: CHANGED_AGAIN })
+            ? yield* new Rejected({ reason: { _tag: "Invalid" }, detail: CHANGED_AGAIN })
             : undefined;
       }
     }),
@@ -275,6 +282,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     by?: MachineCall,
     newId?: string,
   ) {
+    // A program needs the database to sign in. Never wait for it inside the creation transaction.
+    if ((yield* providers.all).some((one) => one.connecting)) {
+      const template = yield* Effect.option(templates.get(templateId));
+      if (template._tag === "Some") {
+        yield* Effect.ignore(providers.get(template.value.provider));
+      }
+    }
+
     const id = yield* Effect.gen(function* () {
       const mine = by === undefined ? undefined : yield* store.madeBy(by);
       if (mine !== undefined) {
@@ -282,12 +297,12 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       }
       const template = yield* templates.get(templateId);
       const { name, zones: open, id: _id, growsTo: _growsTo, follows: _follows, ...spec } = template;
-      yield* checkRoom(yield* providerOf(spec), sizeOf(spec));
+      yield* checkRoom(yield* providerOf(spec, false), sizeOf(spec));
       // What it comes to know there must not reach the other zones of the template.
       const own = projectId === null ? undefined : (yield* projects.get(projectId)).zoneId;
       const zones = own === undefined ? open : isIn(open, own) ? onlyIn(own) : NO_ZONE;
       if (isInNone(zones)) {
-        return yield* new Rejected({ reason: "OutsideZone", detail: `${name} isn't available in this zone` });
+        return yield* new Rejected({ reason: { _tag: "OutsideZone" }, detail: `${name} isn't available in this zone` });
       }
       if (by !== undefined) {
         // Another server may have committed the same call while we checked the provider.
@@ -302,7 +317,9 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
         const suffix = (yield* random.uuidV4()).slice(0, 4);
         const target = { _tag: "Made", templateId } as const;
         return yield* catalog.createEnvironment({ name: `${name}-${suffix}`, target, zones }, newId);
-      }).pipe(Effect.retry({ times: 5, while: (error) => error._tag === "Rejected" && error.reason === "NameTaken" }));
+      }).pipe(
+        Effect.retry({ times: 5, while: (error) => error._tag === "Rejected" && error.reason._tag === "NameTaken" }),
+      );
       yield* store.add({ id: created.id, spec, projectId, kept: projectId === null, by });
       if (projectId !== null) {
         yield* projects.bring(projectId, {
@@ -335,11 +352,8 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return yield* Effect.gen(function* () {
         turns.set(key, turn);
         for (;;) {
-          const result = yield* create(input, by).pipe(
-            Effect.catchTag("Rejected", (error) =>
-              error.reason === "InUse" ? Effect.undefined : queued ? Effect.fail(error) : refusal(input)(error),
-            ),
-          );
+          const made = create(input, by).pipe(Effect.catchReason("Rejected", "InUse", () => Effect.undefined));
+          const result = yield* queued ? made : made.pipe(Effect.catchTag("Rejected", refusal(input)));
           if (result !== undefined) {
             yield* hasIt(null);
             return result;
@@ -461,7 +475,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       const present = makerOf(environment, record);
       if (!isAwake(record)) {
         const reason = closedBecause(environment, record);
-        if (reason?.reason === "Gone") {
+        if (reason?.reason._tag === "Gone") {
           return yield* reason;
         }
         yield* present;
@@ -531,7 +545,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
               environment.id,
               (record) =>
                 closedBecause(environment, record) === undefined ||
-                closedBecause(environment, record)?.reason === "Gone" ||
+                closedBecause(environment, record)?.reason._tag === "Gone" ||
                 (record?.state !== "hot" && record?.keepsPrograms !== true),
             ),
             (record) => record !== undefined && isAwake(record),

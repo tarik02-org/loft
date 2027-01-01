@@ -31,7 +31,7 @@ const makePage = (order?: (one: Row, other: Row) => number) => {
       const rows = [...server.values()].filter(({ id }) => (ids === "all" ? !unlisted.has(id) : ids.includes(id)));
       questions.push({ ids, answer: () => resolve(rows), fail: () => reject(new Error("The server does not answer")) });
     });
-  const { read, readList } = makeRows<Row>({
+  const { read, readList, retain } = makeRows<Row>({
     cache,
     queryKey: KEYS.threads,
     some: ask,
@@ -46,6 +46,7 @@ const makePage = (order?: (one: Row, other: Row) => number) => {
   return {
     server,
     unlisted,
+    retain,
     read,
     look,
     /** As the server says that all of the list may have changed. */
@@ -197,6 +198,7 @@ it.live("puts a row that the server does not list at its place once it is read, 
     page.look();
     (yield* page.question(1)).answer();
     yield* shows(page, [row("a"), row("c")]);
+    page.retain(["b"]);
     const read = page.read(["b"]);
     (yield* page.question(2)).answer();
     yield* Effect.promise(() => read);
@@ -220,11 +222,61 @@ it.live("has no row any more that the server neither lists nor knows", () =>
     page.look();
     (yield* page.question(1)).answer();
     yield* shows(page, [row("a"), row("b")]);
+    page.retain(["b"]);
     page.server.delete("b");
     const all = page.readAll();
     (yield* page.question(2)).answer();
     (yield* page.question(3)).answer();
     yield* Effect.promise(() => all);
     expect(page.shown()).toEqual([row("a")]);
+  }),
+);
+
+it.live("reads only the requested rows outside successive windows", () =>
+  Effect.gen(function* () {
+    const page = makePage(byId);
+    page.put(row("a"), row("b"));
+    page.look();
+    (yield* page.question(1)).answer();
+    yield* shows(page, [row("a"), row("b")]);
+    page.retain(["a"]);
+    page.unlisted.add("a");
+
+    for (const [index, id] of ["c", "d"].entries()) {
+      page.unlisted.add(index === 0 ? "b" : "c");
+      page.put(row(id));
+      const all = page.readAll();
+      (yield* page.question(2 + 2 * index)).answer();
+      const outside = yield* page.question(3 + 2 * index);
+      outside.answer();
+      yield* Effect.promise(() => all);
+      expect(outside.ids).toEqual(["a"]);
+      expect(page.shown()).toEqual([row("a"), row(id)]);
+    }
+  }),
+);
+
+it.live("keeps a row requested while refreshing others after a reconnect", () =>
+  Effect.gen(function* () {
+    const page = makePage(byId);
+    page.put(row("a"), row("b"));
+    page.look();
+    (yield* page.question(1)).answer();
+    yield* shows(page, [row("a"), row("b")]);
+    page.retain(["a"]);
+    page.unlisted.add("a");
+    page.unlisted.add("b");
+
+    const all = page.readAll();
+    (yield* page.question(2)).answer();
+    const first = yield* page.question(3);
+    page.retain(["b"]);
+    page.put(row("b", "changed"));
+    first.answer();
+    const next = yield* page.question(4);
+    expect(next.ids).toEqual(["b"]);
+    next.answer();
+    yield* Effect.promise(() => all);
+    expect(page.shown()).toEqual([row("a"), row("b", "changed")]);
   }),
 );

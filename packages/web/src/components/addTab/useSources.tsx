@@ -1,5 +1,6 @@
 import { canAsk } from "@loft/client/equipment/environments";
-import { useEnvironments, useThreads } from "@loft/client/queries/lists";
+import { titlesOf } from "@loft/client/projects/indexes";
+import { useEnvironments, useOfThreads as useFromThreads } from "@loft/client/queries/lists";
 import { useCreateMachine } from "@loft/client/queries/machines";
 import { useOpenShell, useShells } from "@loft/client/queries/terminals";
 import { useAttached, useBranch } from "@loft/client/queries/together";
@@ -123,9 +124,9 @@ const shownIn = (dock: Arrangement) => ({ threads: threadsIn(dock), tabs: dock.a
 
 /** Threads that are settled, what the agents of those in tabs know, and terminals that run without a tab. */
 function useOfThreads({ dock, group, project }: Opening) {
-  const threads = useThreads();
   const shells = useShells(project.id) ?? [];
   const shown = useDock(dock, shownIn);
+  const titles = useFromThreads((threads) => titlesOf(threads, shown.threads));
   const now = useNow();
   const from = { from: group.id };
   const settled = (useBranch(project.id, now)?.settled ?? []).map(({ id, title, updatedAt }): Offered => ({
@@ -136,14 +137,14 @@ function useOfThreads({ dock, group, project }: Opening) {
       showThread(dock, id, from);
     }),
   }));
-  const contexts = shown.threads.flatMap((threadId): ReadonlyArray<Offered> => {
-    const thread = threads.find(({ id }) => id === threadId);
-    return thread === undefined
+  const contexts = shown.threads.flatMap((threadId, index): ReadonlyArray<Offered> => {
+    const title = titles[index];
+    return title === undefined
       ? []
       : [
           {
             id: threadId,
-            title: thread.title,
+            title,
             run: Effect.sync(() => {
               showContext(dock, threadId, from);
             }),

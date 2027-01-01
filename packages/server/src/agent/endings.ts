@@ -66,11 +66,10 @@ export const makeEndings = Effect.fn("makeEndings")(function* ({ isRunning }: Pi
     const waiting = (yield* pending(inbox, id)).filter(beginsTurn);
     yield* Effect.forEach(waiting, (message) => ask(inbox.giveBack(id, message.id)), { discard: true });
     // Written down first too, for a session that is opened just now.
-    if (!(yield* threads.cancelFailover(id)) && (yield* ask(threadStore.workOf(id))).isUnfinished) {
-      yield* leftStops.leave(id);
-    }
-    if (yield* sessions.stop(id)) {
-      yield* leftStops.take(id);
+    const unfinished = !(yield* threads.cancelFailover(id)) && (yield* ask(threadStore.workOf(id))).isUnfinished;
+    const order = unfinished ? yield* leftStops.leave(id) : undefined;
+    if ((yield* sessions.stop(id)) && order !== undefined) {
+      yield* leftStops.acknowledge(id, [order]);
     }
   });
 

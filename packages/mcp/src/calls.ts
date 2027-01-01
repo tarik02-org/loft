@@ -72,7 +72,7 @@ export const makeCalls = (options: {
       const before = yield* Clock.currentTimeMillis;
       const leftMs = Math.min(call.heardAt + limits.silenceMs - before, limits.callMs - workedMs);
       if (leftMs <= 0) {
-        return yield* new McpUnreachable({ reason: "Timeout", detail: "the call took too long" });
+        return yield* new McpUnreachable({ reason: { _tag: "Timeout" }, detail: "the call took too long" });
       }
       const wasAsking = asking > 0;
       yield* Effect.sleep(leftMs);

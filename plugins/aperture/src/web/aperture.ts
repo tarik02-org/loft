@@ -75,14 +75,14 @@ function makeStore(client: Effect.Success<typeof askServer>) {
       id,
       window.setTimeout(() => {
         looks.delete(id);
-        Effect.runFork(Effect.ignore(client.noticeTabs({ id })));
+        Effect.runFork(Effect.catchTag(client.noticeTabs({ id }), "ServerAway", () => Effect.void));
       }, QUIET_MILLISECONDS),
     );
   };
   const closeForAll = (which: TabRef) => {
     sight.closes(which);
     // If Loft's server is away, the tab stays in its browser, and is found under "+".
-    Effect.runFork(Effect.ignore(client.closeTab(which)));
+    Effect.runFork(Effect.catchTag(client.closeTab(which), ["ApertureProblem", "ServerAway"], () => Effect.void));
   };
   return {
     client,

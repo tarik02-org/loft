@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { ModelId } from "./Model.ts";
+import { ChannelId } from "./Notification.ts";
 import { PresetChange, PresetId, SavePreset } from "./Preset.ts";
 import type { Preset } from "./Preset.ts";
 import { ProjectId } from "./Project.ts";
@@ -106,6 +107,23 @@ it("keeps enforced instructions and layout intact rather than filling gaps from 
   expect(here.instructions.map(({ value }) => value)).toEqual(["Read the runbook."]);
   expect(here.view?.value).toEqual({ look: "calm" });
   expect(here.panels?.value).toEqual({ isQuiet: true });
+});
+
+it("replaces the full channel list, including no channels, unless a preset enforces it", () => {
+  const global = { notificationChannels: [ChannelId.make("telegram")] };
+  const office = preset("Work", 1, [work], { notificationChannels: [ChannelId.make("slack")] });
+  const project = { ...root, settings: { notificationChannels: [] } };
+  const inner = { ...leaf, settings: { notificationChannels: "all" } } as const;
+
+  expect(resolve(layersOf(global, zone, [], [office])).notificationChannels?.value).toEqual(["slack"]);
+  expect(resolve(layersOf(global, zone, [project], [office])).notificationChannels?.value).toEqual([]);
+  expect(resolve(layersOf(global, zone, [project, inner], [office])).notificationChannels?.value).toBe("all");
+
+  const lock = { ...office, mode: "enforced" } as const;
+  expect(resolve(layersOf(global, zone, [project, inner], [lock])).notificationChannels).toMatchObject({
+    value: ["slack"],
+    source: { enforced: true },
+  });
 });
 
 it("rejects server-only settings and fractional priorities", () => {

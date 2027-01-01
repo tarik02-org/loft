@@ -30,7 +30,7 @@ export const makeSealedBlobs = Effect.fn("makeSealedBlobs")(function* () {
           Effect.catchTag(
             sealing.open(key, sealed, name),
             "CryptoError",
-            () => new BlobProblem({ reason: "Damaged", detail: "a part of it was changed" }),
+            () => new BlobProblem({ reason: { _tag: "Damaged" }, detail: "a part of it was changed" }),
           ),
         ),
     };

@@ -1,12 +1,14 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { AUTOMATIC } from "@loft/domain/Handover";
+import { partsOf } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
+import { fallbackOf } from "@loft/domain/Profile";
 import type { Profile, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type * as Thread from "@loft/domain/Thread";
 import { failoverAt, MESSAGE_KINDS } from "@loft/domain/Thread";
-import { hindranceOf, namedRoutes } from "@loft/domain/whoRuns";
+import { hindranceOf, namedRoutes, profileIn } from "@loft/domain/whoRuns";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -68,9 +70,10 @@ export const makeFallingBack = Effect.gen(function* () {
     }
 
     const own = all.find(({ id }) => id === first.profileId);
-    if (own?.targets !== undefined) {
+    let fallback = fallbackOf(own);
+    if (own !== undefined && fallback._tag === "Pool") {
       const pool = poolOf(own, all, known);
-      if (own.strategy === "balance") {
+      if (fallback.strategy === "balance") {
         const start = pool.findIndex((one) => isSame(one, first)) + 1;
         return [...pool.slice(start), ...pool.slice(0, start)];
       }
@@ -79,8 +82,8 @@ export const makeFallingBack = Effect.gen(function* () {
 
     const order = [first];
     const seen = new Set<ProfileId>([first.profileId]);
-    let next = own?.next;
-    while (next !== undefined) {
+    while (fallback._tag === "Chain") {
+      const [next] = fallback.targets;
       if (typeof next === "string") {
         const choice = yield* profiles.choose(next, { settings, effort: null }).pipe(Effect.orDie);
         order.push(...through(choice));
@@ -93,7 +96,7 @@ export const makeFallingBack = Effect.gen(function* () {
       }
       order.push(...poolOf(target, all, known));
       seen.add(profile);
-      next = target.next;
+      fallback = fallbackOf(target);
     }
     return order;
   });
@@ -106,7 +109,7 @@ export const makeFallingBack = Effect.gen(function* () {
     const { settings } = known;
     const running = choice.engine ?? (yield* engines.offering(settings, choice.model));
     const eligible = yield* eligibility(known, { model: choice.model, engine: running ?? null });
-    const all = yield* profiles.list;
+    const all = (yield* profiles.list).filter((one) => profileIn(settings, one));
     const own = insteadOf?.choice ?? choice;
     const order = yield* orderFrom(own, known, all);
     const start = insteadOf === null ? 0 : order.findIndex((one) => isSame(one, choice)) + 1;
@@ -155,19 +158,29 @@ export const makeFallingBack = Effect.gen(function* () {
     if (!blocked) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], insteadOf: model } }));
     }
-    return { model: next.model, trace };
+    return { _tag: "Next" as const, model: next.model, trace };
   });
+
+  const watching = (pending: Thread.PendingFailover) =>
+    Effect.map(health.restore(pending), (issue) => ({ _tag: "Waiting" as const, pending, issue }));
+
+  const resumeFailover: Threads["Service"]["resumeFailover"] = Effect.fn("Threads.resumeFailover")(function* (id) {
+    yield* turn(id);
+    const { pendingFailover } = yield* meta(id);
+    return pendingFailover === undefined ? undefined : yield* watching(pendingFailover);
+  }, transaction);
 
   const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (
     id,
     status,
     { model, reservation, retried, trace },
   ) {
+    yield* ask(store.lockFailovers(partsOf(model).provider));
     yield* turn(id);
     const thread = yield* meta(id);
     const now = yield* ask(store.choiceOf(id));
     if (thread.pendingFailover !== undefined) {
-      return "pending" as const;
+      return yield* watching(thread.pendingFailover);
     }
     const state = status();
     if (state === "working") {
@@ -178,13 +191,15 @@ export const makeFallingBack = Effect.gen(function* () {
     }
 
     const blocked = reservation._tag === "Blocked";
+    const current = blocked ? yield* health.blocked(model) : undefined;
+    if (blocked && current === undefined) {
+      return { _tag: "Next" as const, model, trace };
+    }
     const failure = blocked ? undefined : yield* lastFailure(id);
-    const kind = blocked
-      ? reservation.issue.reason
-      : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
+    const kind = blocked ? current?.reason : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
     const label = now.choice.setup?.profile ?? model;
     const reason = `${label}: ${kind?.replaceAll("_", " ") ?? "failed"}${retried ? " (retried)" : ""}`;
-    const resetsAt = blocked ? reservation.issue.resetsAt : failure?.limit?.resetsAt;
+    const resetsAt = current?.resetsAt ?? failure?.limit?.resetsAt;
     const exhausted = history.note(id, {
       isFailover: true,
       _tag: "Failure",
@@ -198,13 +213,20 @@ export const makeFallingBack = Effect.gen(function* () {
       return "end" as const;
     }
 
-    if (!blocked && kind === "transient" && !retried && (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")) {
+    if (
+      !blocked &&
+      kind === "transient" &&
+      !retried &&
+      !(failure?._tag === "Assistant" && failure.retriesHandled) &&
+      (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")
+    ) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
       return "retry" as const;
     }
     const issue = blocked
-      ? reservation.issue
-      : yield* reservation.failed(kind, { retryAfter: failure?.retryAfter, resetsAt: failure?.limit?.resetsAt });
+      ? current
+      : ((yield* reservation.failed(kind, { retryAfter: failure?.retryAfter, resetsAt: failure?.limit?.resetsAt })) ??
+        (yield* health.blocked(model)));
     const { settings } = yield* projects.equipped(thread.projectId);
     const found =
       trace.length >= settings.failover.maxFailoversPerTurn
@@ -221,22 +243,21 @@ export const makeFallingBack = Effect.gen(function* () {
     const attempts = [...trace, reason];
     if (delaySeconds > 0) {
       const { next } = found;
-      yield* ask(
-        store.setPendingFailover(id, {
-          id: String(yield* Random.nextInt),
-          model,
-          target: next.model,
-          profileId: next.profileId,
-          name: next.profileId === now.choice.profileId ? next.model : (next.setup?.profile ?? next.model),
-          reason: kind,
-          until: issue?.until ?? null,
-          deadline: (yield* Clock.currentTimeMillis) + delaySeconds * 1000,
-          phase: "countdown",
-          trace: attempts,
-          blocked,
-        }),
-      );
-      return "pending" as const;
+      const pending: Thread.PendingFailover = {
+        id: String(yield* Random.nextInt),
+        model,
+        target: next.model,
+        profileId: next.profileId,
+        name: next.profileId === now.choice.profileId ? next.model : (next.setup?.profile ?? next.model),
+        reason: issue?.reason ?? kind,
+        until: issue === undefined ? yield* Clock.currentTimeMillis : issue.until,
+        deadline: (yield* Clock.currentTimeMillis) + delaySeconds * 1000,
+        phase: "countdown",
+        trace: attempts,
+        blocked,
+      };
+      yield* ask(store.setPendingFailover(id, pending));
+      return { _tag: "Waiting" as const, pending, issue };
     }
     const why = failure?._tag === "Failure" ? failure.text : (failure?.error ?? reason);
     const until = failure?.limit === undefined ? issue?.until : failure.limit.resetsAt + AFTER_RESET;
@@ -258,7 +279,7 @@ export const makeFallingBack = Effect.gen(function* () {
         (pending.phase === "waiting" && decision === "stop")
       )
     ) {
-      return yield* new Rejected({ reason: "Invalid", detail: "This choice is no longer pending." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This choice is no longer pending." });
     }
     yield* ask(store.setPendingFailover(id, { ...pending, phase: decision === "wait" ? "waiting" : decision }));
   }, transaction);
@@ -294,13 +315,13 @@ export const makeFallingBack = Effect.gen(function* () {
       if (phase === "stop" || blocked) {
         yield* ask(inbox.hold(id));
       }
-      return "idle" as const;
+      return phase === "stop" ? ("stopped" as const) : ("idle" as const);
     }
     if (phase === "waiting") {
       if (!blocked) {
         yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "failed" } }));
       }
-      return { model, trace: trace.slice(0, -1) };
+      return { _tag: "Next" as const, model, trace: trace.slice(0, -1) };
     }
 
     const now = yield* ask(store.choiceOf(id));
@@ -321,10 +342,15 @@ export const makeFallingBack = Effect.gen(function* () {
     return yield* switchTo(thread, now, found, blocked, trace, trace.at(-1) ?? pending.reason, until);
   }, transaction);
 
-  const resetHealth: Threads["Service"]["resetHealth"] = Effect.fn("Threads.resetHealth")(function* (key) {
-    yield* health.reset(key);
-    yield* ask(store.resetFailovers(key, yield* Clock.currentTimeMillis));
-  });
+  const resetHealth: Threads["Service"]["resetHealth"] = Effect.fn("Threads.resetHealth")(
+    function* (key) {
+      yield* ask(store.lockFailovers(key.provider));
+      yield* ask(store.resetFailovers(key, yield* Clock.currentTimeMillis));
+      return yield* health.current(key);
+    },
+    transaction,
+    Effect.flatMap((issue) => (issue === undefined ? Effect.void : health.resetIfCurrent(issue))),
+  );
 
   const goBack: Threads["Service"]["goBack"] = Effect.fn("Threads.goBack")(function* (id) {
     yield* turn(id);
@@ -351,5 +377,5 @@ export const makeFallingBack = Effect.gen(function* () {
     }
   }, transaction);
 
-  return { fallBack, goBack, decideFailover, finishFailover, cancelFailover, resetHealth };
+  return { fallBack, goBack, resumeFailover, decideFailover, finishFailover, cancelFailover, resetHealth };
 });

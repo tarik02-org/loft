@@ -63,6 +63,31 @@ layer(NodeServices.layer)("a plugin that did not come with Loft", (it) => {
     }),
   );
 
+  it.effect("applies the cached build on the next look if reading its source failed", () =>
+    Effect.gen(function* () {
+      const { start, store } = yield* makePluginsHere;
+      let failed = false;
+      const found = Effect.suspend(() => (failed ? Effect.die(new Error("unavailable")) : store.found));
+      const { add, plugins, info } = yield* start([], { store: { ...store, found } });
+      yield* add(yield* pluginFile());
+
+      failed = true;
+      const update = yield* Effect.exit(
+        add(yield* pluginFile({ version: "2.0.0", code: codeOf("Layer.empty", "New code") })),
+      );
+      expect(update._tag).toBe("Failure");
+      expect(yield* info("tides")).toMatchObject({ version: "1.0.0", description: "" });
+
+      failed = false;
+      yield* plugins.turn(TIDES, true);
+      expect(yield* info("tides")).toMatchObject({
+        version: "2.0.0",
+        description: "New code",
+        state: { _tag: "Running" },
+      });
+    }),
+  );
+
   it.effect("goes back to the version that works if a new one does not start, however many do not", () =>
     Effect.gen(function* () {
       const { start } = yield* makePluginsHere;
@@ -111,8 +136,8 @@ layer(NodeServices.layer)("a plugin that did not come with Loft", (it) => {
       const files = [yield* pluginFile({ contract: CONTRACT_VERSION + 1, code }), new TextEncoder().encode("no zip")];
       const refused = yield* Effect.forEach(files, (file) => Effect.flip(plugins.open(file)));
       expect(refused).toMatchObject([
-        { reason: "Invalid", detail: expect.stringContaining(`Built for contract ${CONTRACT_VERSION + 1}`) },
-        { reason: "Invalid", detail: "This isn't a plugin file" },
+        { reason: { _tag: "Invalid" }, detail: expect.stringContaining(`Built for contract ${CONTRACT_VERSION + 1}`) },
+        { reason: { _tag: "Invalid" }, detail: "This isn't a plugin file" },
       ]);
       expect((yield* infos).map(({ id }) => id)).toEqual(["notes"]);
     }),

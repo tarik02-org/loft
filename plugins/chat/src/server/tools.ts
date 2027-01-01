@@ -139,12 +139,15 @@ export const tools = Tools.addMade(
           }),
           run: Effect.fnUntraced(function* ({ message }, { callId }) {
             const { threadId } = yield* Caller;
-            const files = yield* Effect.mapError(filesOf({ threadId, callId }, message), (error) =>
-              error._tag === "ChatError"
-                ? new Tool.ToolFailure({
-                    message: "The service does not give out these files now, or they are too large.",
-                  })
-                : toFailure(error),
+            const files = yield* Effect.catchTag(
+              filesOf({ threadId, callId }, message),
+              ["ChatError", "Rejected", "NotFound"],
+              (error) =>
+                error._tag === "ChatError"
+                  ? new Tool.ToolFailure({
+                      message: "The service does not give out these files now, or they are too large.",
+                    })
+                  : toFailure(error),
             );
             return files.length === 0
               ? yield* Tool.failed("No files came with that message.")
@@ -214,9 +217,13 @@ export const tools = Tools.addMade(
               if (yield* handing.isDone({ threadId, callId, place: given.place, message: given.message })) {
                 return [];
               }
-              const handed = yield* Effect.mapError(handing.handable(threadId, given.place, given.message), toFailure);
+              const handed = yield* Effect.catchTag(
+                handing.handable(threadId, given.place, given.message),
+                ["ChatError", "NotFound", "Rejected"],
+                toFailure,
+              );
               const { destination, project, isOwn, title } = yield* destinationOf(given);
-              yield* Effect.mapError(handing.mayGo(handed, destination, given), toFailure);
+              yield* Effect.catchTag(handing.mayGo(handed, destination, given), ["NotFound", "Rejected"], toFailure);
               const { called } = handed.tie;
               const isOwnWord = !isForOutside && isPersonsOwn(handed.turn);
               const isDirect = handed._tag === "Message" && handed.isDirect;
@@ -244,8 +251,9 @@ export const tools = Tools.addMade(
           run: Effect.fnUntraced(function* (given, { callId }) {
             const { threadId } = yield* Caller;
             const { destination } = yield* destinationOf(given);
-            const { id, title } = yield* Effect.mapError(
+            const { id, title } = yield* Effect.catchTag(
               handing.handOn({ threadId, callId, place: given.place, message: given.message }, destination),
+              ["ChatError", "NotFound", "Rejected"],
               toFailure,
             );
             const other = renderMention({ kind: "thread", id, label: title });

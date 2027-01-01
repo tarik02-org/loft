@@ -8,7 +8,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { ProviderHealth } from "../src/providers/ProviderHealth.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { profile, provide } from "./support/kits/modelKit.ts";
-import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
+import { LoftThatStops, onServer, restart, startAnother } from "./support/loft/loftTest.ts";
 import { configure } from "./support/saidSettings.ts";
 
 const rested = (id: ThreadId) =>
@@ -102,11 +102,12 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     ),
   );
 
-  it.effect("keeps waiting through a restart, then retries the original after a manual reset", () =>
+  it.effect("keeps waiting through a restart, then retries the original after a reset on another server", () =>
     Effect.gen(function* () {
       const { id, pending, first, second } = yield* onServer(countdown());
       yield* onServer(Effect.flatMap(Threads, (threads) => threads.decideFailover(id, pending.id, "wait")));
       yield* restart();
+      const other = yield* startAnother();
       yield* onServer(
         Effect.gen(function* () {
           const threads = yield* Threads;
@@ -115,8 +116,16 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           yield* health.list.pipe(
             waitUntil("the original key to reset", (issues) => issues.some((one) => one.provider === first.name)),
           );
-          yield* threads.resetHealth({ provider: first.name, model: null });
-          expect(yield* rested(id)).toMatchObject({ state: "idle", model: pending.model });
+          yield* other.run(Effect.flatMap(Threads, (peer) => peer.resetHealth({ provider: first.name, model: null })));
+          const done = yield* threads
+            .get(id)
+            .pipe(
+              waitUntil(
+                "the answer or a second countdown",
+                (one) => one.state !== "running" || one.pendingFailover?.phase === "countdown",
+              ),
+            );
+          expect(done).toMatchObject({ state: "idle", model: pending.model });
           expect(first.apis.asked).toHaveLength(2);
           expect(second.apis.asked).toHaveLength(0);
         }),
@@ -164,6 +173,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const stopped = yield* rested(id);
         expect(stopped.pendingFailover).toBeUndefined();
         expect(stopped.model).toBe(pending.model);
+        expect(stopped.result).toBe("stopped");
         expect(second.apis.asked).toHaveLength(0);
       }),
     ),

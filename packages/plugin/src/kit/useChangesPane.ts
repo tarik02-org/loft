@@ -63,8 +63,6 @@ export interface ChangesPaneProps {
   readonly onlyNearChanges?: string | undefined;
   /** For changes where the person marks what they have seen. */
   readonly seen?: SeenFiles;
-  /** Said above the changes, such as that there are newer ones. */
-  readonly news?: ReactNode;
 }
 
 /** What a person does with changes of files, for who draws them. */

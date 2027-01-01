@@ -33,7 +33,7 @@ export interface Brought {
   /** For that thread and its subagents alone. All of it has to be in the zone of the project. */
   readonly threadId?: Thread.ThreadId | undefined;
   readonly environmentIds?: ReadonlyArray<Environment.EnvironmentId>;
-  readonly instances?: ReadonlyArray<Pick<Instance, "ref" | "zones">>;
+  readonly instances?: ReadonlyArray<Pick<Instance, "ref" | "zones" | "projectId">>;
   /** Of what else comes with them, such as what a message speaks of. */
   readonly zoneIds?: ReadonlyArray<Zone.ZoneId>;
   readonly by: EquipmentWord["by"];
@@ -43,7 +43,7 @@ export interface Brought {
 export interface BeginningWithZones extends Project.NewPlace {
   /** Without it, it is called as its first thread: see `followTitle`. */
   readonly name?: string;
-  readonly instances?: ReadonlyArray<Pick<Instance, "ref" | "zones"> & { readonly isHere: boolean }>;
+  readonly instances?: ReadonlyArray<Pick<Instance, "ref" | "zones" | "projectId"> & { readonly isHere: boolean }>;
 }
 
 export interface Settlement {

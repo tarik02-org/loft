@@ -35,15 +35,21 @@ A harness says which protocols it speaks, and is offered with every provider tha
 
 The server enforces this for people, automations, subagents and plugins alike: `modelChoice.ts` for what may run, and `workingWith.ts` for how.
 
+## Where profiles can be used
+
+`profiles.all_zones` and `profile_zones` work as for providers. A `project_id` instead means that project and its descendants. Without a zone, only profiles for all zones apply. `profileIn` checks the same rule for a choice by ID, a target and a backup. `profilesWith` also checks the model and harness for pickers and agents.
+
+Profile writes serialize the case-insensitive name check with the change to the named zones. The same name is allowed only in disjoint places. If a move brings two names together, agents can ask by name for the nearest project’s profile. Saved choices still go by ID. On a profile edit, `ThreadStore.followProfile` detaches threads outside its new scope before copying the new setup, so they keep their previous setup as on deletion.
+
 ## When a provider can't
 
-The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. The server handles retries for Pi in a thread, not for separate questions.
+The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. For Pi threads, the provider binding instead retries a transient refusal before the first stream event reaches Pi, after 1 and 2 seconds. It skips retries if the provider asks for more than a second or forbids a retry. Each attempt has its own measurement. The wait and its deadline are live only; `threads.retryNow` releases that wait by ID. The SDK and Pi retry loops are off. `retriesHandled` leaves only failover to the server, including for interrupted streams.
 
 `ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, except for issues restored from pending failovers.
 
 With a positive delay, `threads.pending_failover` holds the target, deadline, reset time and attempts. The thread stays running without reserving a model. The runner wakes on thread changes or the deadline, including after a restart. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. A failed session needs a restart message, whereas a blocked model never took the original message.
 
-A profile's primary model and ordered `targets` come before the place's backup profiles. A model target names its provider exactly. A profile target contributes its primary model and setup, not another pool. Existing `next` chains still work, including temporary plain models. Without a place list, a bare model can try other named providers.
+A profile's primary model and ordered `targets` come before the place's backup profiles. A model target names its provider exactly. A profile target contributes its primary model and setup, not another pool. `fallbackOf` distinguishes a `next` chain from a pool: a chain can switch profiles or temporarily use a plain model. Explicit `targets` win over `next` at every step. Editing unrelated settings preserves the original fields. Do not convert a chain to a one-element pool: it would lose the return to the original model and the rest of the chain. Without a place list, a bare model can try other named providers.
 
 `Profiles.choose` selects a healthy target at thread creation. `failover` takes the first; `balance` advances a round-robin cursor per profile in the server process. Previews never advance it. The model, harness and setup written to the thread keep the choice across turns and restarts. A switch within a pool keeps the pool's profile ID, so the next failure still checks its targets first. Editing the profile updates its threads as before.
 

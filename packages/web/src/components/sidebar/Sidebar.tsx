@@ -1,21 +1,19 @@
 import { useShortcuts, withKeys } from "@loft/client/commands/context";
 import { offerOf, useCommands } from "@loft/client/commands/offers";
 import { ButtonDot } from "@loft/ui/ButtonDot";
-import { useDraftsForList, useThreadDraft } from "@loft/client/drafts/useThreadDrafts";
+import { useDraftsForList, useHasThreadDraft } from "@loft/client/drafts/useThreadDrafts";
 import { useUnfoldAncestors } from "@loft/client/finding/folds";
 import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
-import { activeAncestorsIn, sectionsOf } from "@loft/client/projects/threadList";
+import { sidebarOrder, sidebarTree } from "@loft/client/projects/sidebarTree";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
 import { needsPerson } from "@loft/client/timeline/awaited";
-import { isShownIn } from "@loft/client/projects/zoneOfPlace";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { homesIn } from "@loft/client/projects/homes";
-import { pinnedAs, pinsOf } from "@loft/client/projects/pins";
+import { pinsOf } from "@loft/client/projects/pins";
 import { useOfThreads, useProjects, useRequests } from "@loft/client/queries/lists";
 import { useOfWork } from "@loft/client/queries/together";
 import { isAwaited } from "@loft/domain/Request";
-import { onlyIn } from "@loft/domain/Zones";
 import { usePreference } from "@loft/plugin/client/view";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
@@ -45,7 +43,7 @@ import { DragArea, DropPlace, PinnedEntry, PinnedPlace, Section, usePins } from 
 import { DraftRow, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { AppRows } from "#/components/sidebar/AppRows.tsx";
 import { LABEL, NAV_ROW } from "#/components/sidebar/rowLook.ts";
-import { BranchRows, OtherRows } from "#/components/sidebar/BranchRows.tsx";
+import { BranchRows, DraftAt, OtherRows } from "#/components/sidebar/BranchRows.tsx";
 import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
@@ -57,7 +55,7 @@ export function Sidebar() {
   const [isHidden, setIsHidden] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
   const { labelOf } = useShortcuts();
   /** Whether the thread that is written here has a row of its own by now. */
-  const isBegun = useThreadDraft(useDraftHere()) !== undefined;
+  const isBegun = useHasThreadDraft(useDraftHere());
   const aside = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pages = useRef<HTMLDivElement>(null);
@@ -232,12 +230,9 @@ function Projects() {
   );
   const zone = useShownZone();
   const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
-  const sections = useOfWork((lists) => {
-    const inSight =
-      zone === undefined ? lists.projects : lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
-    return sectionsOf({ ...lists, projects: pinnedAs(inSight, shown), begun }, now);
-  });
-  const { activeId, ancestors: activeAncestors } = useMemo(() => activeAncestorsIn(sections, at), [sections, at]);
+  const tree = useMemo(() => sidebarTree(zone, shown, begun, now), [zone, shown, begun, now]);
+  const { outline, activeId, ancestors } = useOfWork((lists) => sidebarOrder(tree(lists), at));
+  const activeAncestors = useMemo(() => new Set(ancestors), [ancestors]);
   const unfoldAncestors = useUnfoldAncestors();
   const previousActive = useRef(activeId);
   useEffect(() => {
@@ -261,7 +256,11 @@ function Projects() {
     }),
     [now, at, activeAncestors, zone, draftsAt],
   );
-  const { pinned, active, snoozed, settled } = sections;
+  const { pinned, active } = outline;
+  const { snoozed, settled } = useOfWork((lists) => {
+    const sections = tree(lists);
+    return { snoozed: sections.snoozed, settled: sections.settled };
+  });
   const folds = useOutOfTheWay(settled);
 
   const view: ReadonlyArray<MenuEntry> = [
@@ -284,30 +283,43 @@ function Projects() {
           />
         }
       >
-        <Slides list={list} homesOf={homesIn(sections)}>
+        <Slides list={list} homesOf={homesIn(outline)}>
           <PinnedPlace ids={pinned.map(({ project }) => project.id)}>
-            {pinned.map((branch) => (
-              <PinnedEntry key={branch.project.id} id={branch.project.id}>
-                <BranchRows branch={branch} list={navigation} isApart />
-              </PinnedEntry>
-            ))}
+            <OpenRows tree={tree} list={navigation} section="pinned" />
           </PinnedPlace>
           <DropPlace id="threads">
             <Section title="Open">
-              {atTheTop.map((draft) => (
-                <DraftRow key={draft.id} draft={draft} />
+              {atTheTop.map((id) => (
+                <DraftAt key={id} id={id} list={navigation} />
               ))}
               {active.length + atTheTop.length === 0 && (
                 <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">Nothing open</p>
               )}
-              {active.map((branch) => (
-                <BranchRows key={branch.project.id} branch={branch} list={navigation} />
-              ))}
+              <OpenRows tree={tree} list={navigation} section="active" />
             </Section>
           </DropPlace>
           <OtherRows list={navigation} snoozed={snoozed} settled={settled} folds={folds} />
         </Slides>
       </ContextMenu>
     </DragArea>
+  );
+}
+
+interface OpenRowsProps {
+  readonly tree: ReturnType<typeof sidebarTree>;
+  readonly list: Navigation;
+  readonly section: "active" | "pinned";
+}
+
+function OpenRows({ tree, list, section }: OpenRowsProps) {
+  const branches = useOfWork((lists) => tree(lists)[section]);
+  return branches.map((branch) =>
+    section === "active" ? (
+      <BranchRows key={branch.project.id} branch={branch} list={list} />
+    ) : (
+      <PinnedEntry key={branch.project.id} id={branch.project.id}>
+        <BranchRows branch={branch} list={list} isApart />
+      </PinnedEntry>
+    ),
   );
 }

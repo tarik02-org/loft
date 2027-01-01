@@ -62,7 +62,9 @@ For defaults, the nearest place counts. Limits and restrictions add up: a projec
 
 ## Profiles
 
-A profile is a model with its settings, under a name: "Careful", "Cheap and quick". You can choose it wherever you choose a model. If you change it, all its threads follow with their next message.
+A profile is a model with its settings, under a name: "Careful", "Cheap and quick". Choose **All zones**, just the zones where you want it, or **One project** for that project and those inside it. You can reuse a name in places that don’t overlap.
+
+Changes apply to a thread with its next message. If you narrow where a profile is available, threads left outside keep the settings they had. Loft skips profiles that aren’t available in the thread’s project, even as targets or backups.
 
 Say what the profile is for. Agents read that when they choose one for a subagent.
 
@@ -77,7 +79,7 @@ If a provider fails, Loft tries another target of that profile first. For exampl
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
 
-Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it tries the next available target. The thread stays on that target. A backup can see the conversation, so choose only providers you trust with it. Switching an existing thread to a different harness needs **Allow a different harness** and uses the usual [handoff](#harnesses). A new thread can start on any available target in the profile.
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. With Pi it tries up to twice more, after 1 and 2 seconds, only before an answer starts. **Retry now** skips the current wait, not the limit on attempts. **Stop** cancels the wait. For a limit, an overload, an empty account or a refused key, it tries the next available target. The thread stays on that target. A backup can see the conversation, so choose only providers you trust with it. Switching an existing thread to a different harness needs **Allow a different harness** and uses the usual [handoff](#harnesses). A new thread can start on any available target in the profile.
 
 **Delay before switching** is in seconds, from 0 (switch immediately) to 3600. With a delay, the thread shows why the provider failed, when it can try again and which backup will take over. When the countdown ends, Loft switches even if the page is closed. Before then you can:
 

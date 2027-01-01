@@ -60,3 +60,14 @@ it("does not take a tool's status for that of the service", () => {
     failureKind: "tool",
   });
 });
+
+it("uses the free tier's retry delay for cooldown, not as a promised account reset", () => {
+  const message =
+    "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.";
+  expect(failed("provider.free-limit", { message, status: 429, retryAfterMs: 3_900_000 })).toEqual({
+    reason: message,
+    failureKind: "rate_limit",
+    retryAfter: 3_900_000,
+    isUnable: true,
+  });
+});

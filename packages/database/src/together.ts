@@ -64,7 +64,7 @@ const resolver = RequestResolver.makeWith<Asked>({
             }
           }),
           // What is wrong with one is no matter of the others.
-          Effect.catch(() => alone),
+          Effect.catchTag("SqlError", () => alone),
         );
   },
 });

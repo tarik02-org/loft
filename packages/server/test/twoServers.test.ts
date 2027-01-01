@@ -19,7 +19,8 @@ import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { environment, outcomeIn, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, startAnother, stopServer } from "./support/loft/loftTest.ts";
-import { linesIn, make, untilMade } from "./support/plain.ts";
+import { call, linesIn, make, programEnd, untilMade } from "./support/plain.ts";
+import { childrenOf } from "./support/threads.ts";
 
 // Two servers on one database, as while a new version takes the place of the one before: `onServer` is on the first.
 
@@ -52,6 +53,7 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(say(id, "from the other one"));
         const seen = yield* soon(id, "answered again", isAnswered(2));
         expect(seen.tags).toEqual(["User", "Assistant", "User", "Assistant"]);
+        expect((yield* second.run(Effect.flatMap(Threads, (threads) => threads.get(id)))).result).toBe("done");
       }),
     ),
   );
@@ -91,7 +93,34 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(Effect.flatMap(AgentRunner, ({ stop }) => stop(id)));
         const { state } = yield* soon(id, "stopped", (seen) => seen.state !== "running");
         expect(state).not.toBe("running");
+        expect((yield* (yield* Threads).get(id)).result).toBe("stopped");
         expect(yield* linesIn(`${env.cwd}/log`, 1)).toBe(1);
+      }),
+    ),
+  );
+
+  it.effect("stops a resting subagent's command on the other server without waking either agent", () =>
+    onServer(
+      Effect.gen(function* () {
+        const env = yield* environment((yield* zone).id);
+        const parent = yield* thread([env]);
+        const pid = `${env.cwd}/pid`;
+        const command = `echo $$ > ${pid}; sleep 60`;
+        yield* start(parent.id, `& ${call("bash", { command, background: true })}`);
+        yield* linesIn(pid, 1);
+        const [child] = yield* childrenOf(parent.id).pipe(
+          waitUntil(
+            "the subagent to rest beside its command",
+            ([one]) => one?.state === "idle" && one.leftCalls !== undefined,
+          ),
+        );
+        const { id } = yield* Effect.fromNullishOr(child);
+        const before = yield* itemsOf(id);
+        yield* second.run(Effect.flatMap(AgentRunner, ({ stop }) => stop(parent.id)));
+        expect((yield* (yield* Threads).get(id)).leftCalls).toBeUndefined();
+        expect(yield* programEnd(pid)).toBe(true);
+        expect(yield* itemsOf(id)).toEqual(before);
+        expect((yield* itemsOf(parent.id)).tags).not.toContain("Report");
       }),
     ),
   );

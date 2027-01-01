@@ -97,3 +97,17 @@ it("has the summary take its place where nothing was waiting for that", () => {
   expect(done.name).toBe(summing.name);
   expect(done.gone).toEqual([]);
 });
+
+it("keeps the activity's place and steps while waiting for a retry, but never offers one at rest", () => {
+  const retry = { id: "second", until: 7000 };
+  const live = { ...NOTHING_LIVE, retry };
+  const turns = [turnOf([userAt(1, "hi"), itemAt(2, says("", [], "Checking"))], { state: "running" })];
+  const before = shown({ turns, running: true });
+  const waiting = shown({ turns, running: true, live });
+
+  expect(waiting.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+  const last = before.at(-1);
+  expect(last?.kind).toBe("work-live");
+  expect(waiting.at(-1)).toEqual({ ...last, retry });
+  expect(shown({ live })).toEqual(shown({}));
+});

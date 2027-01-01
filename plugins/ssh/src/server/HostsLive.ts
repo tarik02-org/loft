@@ -35,7 +35,7 @@ export const makeHosts = Effect.fn("makeHosts")(function* () {
   /** As OpenSSH shows it. */
   const fingerprintOf = Effect.fnUntraced(function* (key: string) {
     const bytes = Result.getOrElse(Base64.decode(key.split(" ")[1] ?? ""), () => new Uint8Array());
-    return `SHA256:${Base64.encode(yield* Effect.orDie(digest.digest(Digest.sha256, bytes))).replace(/=+$/, "")}`;
+    return `SHA256:${Base64.encode(yield* digest.digest(Digest.sha256, bytes)).replace(/=+$/, "")}`;
   });
 
   type Wanted = Omit<StoredHost, "key">;
@@ -45,7 +45,11 @@ export const makeHosts = Effect.fn("makeHosts")(function* () {
       return yield* problem(`There is a ${host.name} already`);
     }
     if (host.credential !== null) {
-      const { kind, zones } = yield* Effect.mapError(keychain.about(host.credential), ({ detail }) => problem(detail));
+      const { kind, zones } = yield* Effect.catchTag(
+        keychain.about(host.credential),
+        "CredentialMissing",
+        ({ detail }) => Effect.fail(problem(detail)),
+      );
       if (!SIGNS_IN.includes(kind)) {
         return yield* problem(`${host.credential} is neither an SSH key nor a login`);
       }

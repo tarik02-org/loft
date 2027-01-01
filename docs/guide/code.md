@@ -64,7 +64,7 @@ Write a comment at a line of the code, and choose:
 
 **Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent.
 
-Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **New commits · Show** at the bottom of the pane to see them.
+Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 
 GitHub doesn't let you approve your own pull request, and GitLab has no request for changes from outside, and updates a branch only by a rebase. Reactions and files marked as seen are for GitHub.
 
@@ -100,6 +100,12 @@ Issues of GitHub, GitLab and Jira open in tabs like pull requests. You can edit 
 GitHub sometimes doesn't finish a search, and no host lists more than 50 of a kind. The list then says which account may have more. Loft asks for issues only while you look at the list, once a minute.
 
 To have an agent work on one, mention it with `@` in a message or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+
+## Thread links and watches
+
+Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent. A watch usually means the agent needs the news to finish its work. Ask it to keep a passive watch instead if you only want it woken later, for example after a merge.
+
+**Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, ask the agent in that thread to watch it.
 
 ## Pictures from agents
 

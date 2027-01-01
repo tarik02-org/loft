@@ -138,7 +138,11 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(ProjectFiles, yield* makePluginFiles()),
     Context.add(Terminals, {
       open: (terminal) =>
-        Effect.mapError(terminals.openOwn(terminal), ({ detail }) => new TerminalNotOpened({ detail })),
+        Effect.catchTag(
+          terminals.openOwn(terminal),
+          "EnvironmentUnavailable",
+          ({ detail }) => new TerminalNotOpened({ detail }),
+        ),
       get: terminals.own,
       close: terminals.closeOwn,
     }),
@@ -250,10 +254,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
             takingAway: tables.takingAway ?? [],
             isAlone: alone,
           }).pipe(
-            Effect.catchIf(
-              (error) => error._tag !== "NotAlone",
-              (error) => Effect.die(error),
-            ),
+            Effect.catchTag(["SqlError", "MigrationError"], (error) => Effect.die(error)),
             Effect.provideService(SqlClient.SqlClient, sql),
           );
           yield* changes.watch(id, tables.topics ?? {});

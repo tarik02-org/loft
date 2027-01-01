@@ -7,7 +7,7 @@ import type * as Rpc from "#/connection/rpc.ts";
 import { headOf } from "#/testing/turns.ts";
 
 /** What the server was asked for. It has another text than any that was seen here. */
-const { asked, THERE } = vi.hoisted(() => ({ asked: new Array<unknown>(), THERE: "all that the server has" }));
+const { asked, THERE } = vi.hoisted(() => ({ asked: new Array<unknown>(), THERE: "beginning, middle and end" }));
 vi.mock("#/connection/rpc.ts", async (original) => ({
   ...(await original<typeof Rpc>()),
   loft: {
@@ -30,7 +30,7 @@ const said = (text: string): Thread.AssistantItem => ({
   toolCalls: [],
   error: null,
 });
-const whole = "beginning, middle and end";
+const whole = "beginning, middle and END";
 const item = headOf({
   position: 3,
   createdAt: 0,
@@ -38,18 +38,18 @@ const item = headOf({
   parts: [{ path: "/text", mediaType: "text/plain", size: whole.length, count: null }],
 });
 
-it("copies an answer at once as it was seen, if that was all of it, and otherwise reads it", async () => {
+it("copies the stored answer even if the live text had the same beginning and byte count", async () => {
   const { forgetParts, isCut, keepSaid, textOf, wholeText } = await import("#/thread/longParts.ts");
   const long = textOf(item, "beginning");
   expect(isCut(long)).toBe(true);
   keepSaid(id, item, said(whole));
-  expect(await wholeText(id, long)).toBe(whole);
-  expect(asked).toEqual([]);
-
-  forgetParts(id);
-  keepSaid(id, item, said("beginning, middle"));
   expect(await wholeText(id, long)).toBe(THERE);
   expect(asked).toEqual([{ threadId: id, position: 3, path: "/text" }]);
+
+  keepSaid(id, item, said("beginning, middle"));
+  expect(await wholeText(id, long)).toBe(THERE);
+  expect(asked).toHaveLength(1);
+  forgetParts(id);
 });
 
 it("takes nothing for the answer that was said about something else", async () => {

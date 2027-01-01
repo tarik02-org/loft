@@ -106,8 +106,8 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       const linked = yield* link(threadId, ref, "watch");
       return yield* waits.wait(linked, reconsider);
     }),
-    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on) {
-      yield* ask(store.watch(id, isWatched, note, on));
+    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on, passive) {
+      yield* ask(store.watch(id, isWatched, note, on, passive));
       if (isWatched) {
         yield* stir({ id });
       }
@@ -141,7 +141,7 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
           const { commit } = yield* pullOf(ref, threadId);
           if (commit !== review.commit) {
             return yield* new ForgeProblem({
-              reason: "Changed",
+              reason: { _tag: "Changed" },
               detail: `Its last commit is ${shortCommit(commit)} by now, and not the one that you read. Read it again first.`,
             });
           }
@@ -241,14 +241,14 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
         const { methods, commit: last, stack, state } = yield* pullOf(ref, threadId);
         if (commit !== undefined && commit !== last) {
           return yield* new ForgeProblem({
-            reason: "Changed",
+            reason: { _tag: "Changed" },
             detail: "The last commit changed. Check the pull request again.",
           });
         }
         const chosen = method ?? methods[0];
         if (chosen === undefined || !methods.includes(chosen)) {
           return yield* new ForgeProblem({
-            reason: "Refused",
+            reason: { _tag: "Refused" },
             detail:
               methods.length === 0
                 ? "Its repository does not say how it may be merged"

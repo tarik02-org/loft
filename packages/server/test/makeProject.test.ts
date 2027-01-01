@@ -335,7 +335,10 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
             going.add(id, held);
             const refusal = yield* Effect.flip(makeProject(id));
             going.remove(id, held.callId);
-            expect(refusal).toMatchObject({ reason: "InUse", detail: expect.stringContaining("can't be interrupted") });
+            expect(refusal).toMatchObject({
+              reason: { _tag: "InUse" },
+              detail: expect.stringContaining("can't be interrupted"),
+            });
           }
 
           yield* make(`${env.cwd}/go`);

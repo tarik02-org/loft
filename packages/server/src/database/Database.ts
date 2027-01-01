@@ -21,7 +21,8 @@ import { COPIES, copyBefore } from "./copyBefore.ts";
 import { dropOldCopies } from "./oldCopies.ts";
 import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
 import { keepRoom } from "./pgliteRoom.ts";
-import { resealLegacyUpgrade } from "./resealLegacy.ts";
+import { resealLegacyUpgrades } from "./resealLegacy.ts";
+import { sealCallsUpgrade } from "./sealCalls.ts";
 import { sameKey } from "./sameKey.ts";
 import { sameTables } from "./sameTables.ts";
 import Tables from "./migrations/0001_Tables.ts";
@@ -62,6 +63,9 @@ import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
 import InboxInstructions from "./migrations/0036_InboxInstructions.ts";
 import TurnFiles from "./migrations/0037_TurnFiles.ts";
 import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
+import ProfilePlaces from "./migrations/0039_ProfilePlaces.ts";
+import SkillPlaces from "./migrations/0040_SkillPlaces.ts";
+import ThreadResult from "./migrations/0041_ThreadResult.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -102,13 +106,16 @@ export const migrations = {
   "0036_InboxInstructions": InboxInstructions,
   "0037_TurnFiles": TurnFiles,
   "0038_SettingsPresets": SettingsPresets,
+  "0039_ProfilePlaces": ProfilePlaces,
+  "0040_SkillPlaces": SkillPlaces,
+  "0041_ThreadResult": ThreadResult,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
 const TABLE = "effect_sql_migrations";
 
 /** Those that do not only add. No server of a version before one of them can work beside one that has it. */
-const TAKING_AWAY: ReadonlyArray<string> = ["0029_OldAppearance", "0030_MachineFromTemplate"];
+const TAKING_AWAY: ReadonlyArray<string> = ["0029_OldAppearance", "0030_MachineFromTemplate", "0039_ProfilePlaces"];
 
 /** How many servers listen to a channel of this database. */
 const listeningTo = Effect.fnUntraced(function* (channel: string) {
@@ -159,7 +166,7 @@ const fits = Effect.flatMap(loftVersion, (version) =>
 const asSetting = rows(Schema.Struct({ value: Schema.String }));
 
 /** One-shot upgrade and cleanup tasks owned by Loft core, tracked in `applied_upgrades`. */
-export const coreUpgrades = [resealLegacyUpgrade] as const;
+export const coreUpgrades = [...resealLegacyUpgrades, sealCallsUpgrade] as const;
 
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>

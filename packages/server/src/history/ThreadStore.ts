@@ -2,6 +2,7 @@ import { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import { ModelId, Effort } from "@loft/domain/Model";
 import { EngineId, UsageByModel } from "@loft/domain/Engine";
+import type { EntityScope } from "@loft/domain/EntityScope";
 import type { HandoverChoice } from "@loft/domain/Handover";
 import { ProfileId, Setup } from "@loft/domain/Profile";
 import { ProjectId } from "@loft/domain/Project";
@@ -209,6 +210,8 @@ export class ThreadStore extends Context.Service<
     readonly choiceOf: (
       id: ThreadId,
     ) => Stored<{ readonly choice: ThreadChoice; readonly insteadOf: KeptInstead | null } | undefined>;
+    /** Before taking a thread: a reset must see newly published failovers, not only existing rows. */
+    readonly lockFailovers: (provider: string) => Stored<void>;
     readonly setPendingFailover: (id: ThreadId, pending: PendingFailover | null) => Stored<void>;
     /** Lets the original model be tried again without changing when the countdown ends. */
     readonly resetFailovers: (key: HealthKey, now: number) => Stored<void>;
@@ -216,10 +219,11 @@ export class ThreadStore extends Context.Service<
     readonly standIn: (id: ThreadId, choice: ThreadChoice, insteadOf: KeptInstead) => Stored<void>;
     /** Another model does not wait for the limit of the one before, and what was chosen for a handover is over. */
     readonly choose: (id: ThreadId, choice: ThreadChoice) => Stored<void>;
-    /** Has all of a profile work as it says now. */
+    /** Threads outside the new scope keep the last setup they could use. */
     readonly followProfile: (
       id: ProfileId,
       choice: Pick<ThreadChoice, "model" | "engine" | "effort" | "speed"> & { readonly setup: Setup },
+      scope: EntityScope,
     ) => Stored<void>;
     readonly setHandover: (id: ThreadId, handover: HandoverChoice | null) => Stored<void>;
     /** Says that something happened in it, to all who look at threads. */
@@ -232,7 +236,7 @@ export class ThreadStore extends Context.Service<
      * That its agent works, or how it ended, which nobody has looked at then. One that was only woken is open again with
      * its end.
      */
-    readonly setState: (id: ThreadId, state: ThreadState) => Stored<void>;
+    readonly setState: (id: ThreadId, state: ThreadState, result?: Thread["result"]) => Stored<void>;
     /** Its state as another branch has it, which is no news. */
     readonly showState: (id: ThreadId, state: Exclude<ThreadState, "running">) => Stored<void>;
     /** That its agent, which was only woken, ended with nothing to tell: all is as it was before. */

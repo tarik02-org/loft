@@ -4,18 +4,19 @@ import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 
 import type { Server } from "./address.ts";
+import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import type { Sender } from "./hearing.ts";
 import type { Link } from "./link.ts";
 
-/** The windows with the app of a server in them. All are of one server, but while it is changed. */
+/** The windows with the app of a server in them. */
 export class Apps extends Context.Service<
   Apps,
   {
-    /** Takes a server for the one that is open from now on. */
-    readonly choose: (server: Server) => Effect.Effect<void>;
-    /** Opens a server that has answered, in place of the shell's own page and of any other server. */
-    readonly change: (server: Server, path?: string) => Effect.Effect<void>;
-    readonly close: (server: Server) => Effect.Effect<void>;
+    /** Starts again when Chromium needs a new trust policy. */
+    readonly restart: (server: Server, from: OpenWindow, next?: Link) => Effect.Effect<void>;
+    /** Replaces the view that asked for this server. */
+    readonly change: (server: Server, reuse: OpenWindow | undefined, path?: string) => Effect.Effect<void>;
+    readonly close: (server: Server) => Effect.Effect<boolean>;
     /**
      * Goes where a link leads, in the window that is there. A server that the person has not connected to is only
      * offered: whoever wrote the link would else choose where they enter their password.
@@ -23,14 +24,20 @@ export class Apps extends Context.Service<
     readonly openLink: (link: Link) => Effect.Effect<void>;
     /** Shows what there is, or begins with the server that was open last. */
     readonly openLast: Effect.Effect<void>;
+    /** Opens the server picker, reusing the active window when one is open. */
+    readonly openOtherServer: (contents: number | undefined) => Effect.Effect<void>;
     /** Does what a server's page tells, if it is one. */
     readonly hear: (message: ShellMessage, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page wants to know of this computer. */
     readonly hearHeeding: (heeds: boolean, sender: Sender) => Effect.Effect<void>;
+    /** Hears whether a server's page wants to know of saved servers and local server status. */
+    readonly hearHeedingDesktop: (heeds: boolean, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page draws the menus of its fields. */
     readonly hearMenus: (hasMenus: boolean, sender: Sender) => Effect.Effect<void>;
     /** Tells of this computer those that want to know. */
     readonly tellComputer: Effect.Effect<void>;
+    /** Tells of saved servers and local server status those that want to know. */
+    readonly tellDesktop: Effect.Effect<void>;
     // Answered with nothing if the sender is no page of a server.
     /** Has agents of the server read what is at a path, which is what the person gave to its page. */
     readonly give: (path: string, sender: Sender) => Effect.Effect<Option.Option<ShellGiven>>;

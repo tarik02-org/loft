@@ -10,21 +10,30 @@ import type { Link } from "./link.ts";
 export interface OwnPageOptions extends Partial<Pick<Shown, "failed" | "offered" | "isBringing">> {
   /** Where to go once the server is open. */
   readonly next?: Link | undefined;
+  /** Reuses an existing window in-place instead of opening a new one. */
+  readonly reuse?: OpenWindow | undefined;
 }
 
-/** The shell's own page: which server to open, or why one could not be. There is one at most. */
+/** The shell's own page: which server to open, or why one could not be. */
 export class OwnPage extends Context.Service<
   OwnPage,
   {
     /** Serves the pages from the shell's files. Once Electron is ready. */
     readonly serve: Effect.Effect<void>;
-    /** Shows it anew, in place of the one that is there. */
+    /** Opens a picker, replacing only the view named by reuse. */
     readonly open: (options?: OwnPageOptions) => Effect.Effect<void>;
-    readonly window: Effect.Effect<Option.Option<OpenWindow>>;
+    readonly hasOthers: (window: OpenWindow) => Effect.Effect<boolean>;
+    readonly last: Effect.Effect<OpenWindow | undefined>;
+    readonly windowFor: (contents: number) => Effect.Effect<OpenWindow | undefined>;
     /** What the page with these contents is to show; nothing if it is another one's. */
     readonly shownTo: (contents: number) => Effect.Effect<Option.Option<Shown>>;
     /** Where the person was going as they were asked for a server, if it is this one. */
-    readonly nextIn: (server: Server) => Effect.Effect<Link | undefined>;
-    readonly close: Effect.Effect<void>;
+    readonly nextIn: (contents: number, server: Server) => Effect.Effect<Link | undefined>;
+    /** Marks a local install attempt for the active page; returns a token or undefined if not active. */
+    readonly beginLocal: (contents: number) => Effect.Effect<symbol | undefined>;
+    /** Cancels any active local install attempt for this page so completion will not hijack navigation. */
+    readonly cancelLocal: (contents: number) => Effect.Effect<void>;
+    /** Whether the page is still on the given local install attempt. */
+    readonly isCurrentLocal: (contents: number, token: symbol) => Effect.Effect<boolean>;
   }
 >()("@loft/desktop/OwnPage") {}

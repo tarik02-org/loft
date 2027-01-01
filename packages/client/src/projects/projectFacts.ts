@@ -203,6 +203,11 @@ export function describeFact(
     case "isQuiet":
     case "settleWhenDone":
       return { title: TITLES[fact.setting], value: onOrOff(fact.value) };
+    case "notificationChannels":
+      return {
+        title: "Active channels",
+        value: fact.value === "all" ? "All channels" : fact.value.join(", ") || "No channels",
+      };
     case "instructions":
     case "approverInstructions":
     case "speed":

@@ -4,19 +4,20 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 
 import type { Server } from "../src/address.ts";
-import { ChooseWhere, Connect, Forget, Look } from "../src/contract.ts";
+import { ChooseWhere, Connect, Forget, Look, PinServers, SetAskOnLaunch } from "../src/contract.ts";
 import type { Shown } from "../src/contract.ts";
 import { ConnectPage } from "./ConnectPage.tsx";
 import { LocalPage, useShowLog } from "./LocalPage.tsx";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { nameOf } from "./problems.ts";
+import { ProfilePicker } from "./ProfilePicker.tsx";
 import { askShell } from "./shell.ts";
 import type { ShellSilent } from "./shell.ts";
 import { WherePage } from "./WherePage.tsx";
 
 class NotRemoved extends Schema.TaggedError<NotRemoved>()("NotRemoved", { message: Schema.String }) {}
 
-/** What the shell shows while there is no app: once a server is open, it closes this window. */
+/** What the shell shows while there is no app: transitions seamlessly in the same window once a server opens. */
 export function Pages({ first: asOpened }: { readonly first: Shown }) {
   const runtime = useRuntime();
   const start = useStart();
@@ -24,9 +25,14 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
 
   const [first, setFirst] = useState(asOpened);
   const [servers, setServers] = useState(first.servers);
+  const [pinnedServers, setPinnedServers] = useState(first.pinnedServers);
+  const [lastUsed, setLastUsed] = useState(first.lastUsed);
+  const [askOnLaunch, setAskOnLaunch] = useState(first.askOnLaunch);
+  const [offered, setOffered] = useState(first.offered);
   const [failed, setFailed] = useState(first.failed);
   const [asked, setAsked] = useState<Server>();
-  const [isChoosing, setIsChoosing] = useState(first.failed === null);
+  const [isChoosing, setIsChoosing] = useState(first.failed === null || first.failed.isRemoval === true);
+  const [isAddingServer, setIsAddingServer] = useState(false);
   /** What was asked of the shell and did not work. */
   const [trouble, setTrouble] = useState<string>();
   /** What was chosen in the step on where Loft runs. */
@@ -47,6 +53,12 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   };
 
   const connect = (server: Server, isOpenWell = false) => {
+    // Selecting local when stopped or installing opens the smooth stepped LocalPage in the same window.
+    if (server === first.local && first.localState !== "running") {
+      setIsBringing(true);
+      setFailed(null);
+      return;
+    }
     // One that does not answer is waited for longer than the page waits to ask again.
     if (asked !== undefined) {
       return;
@@ -66,6 +78,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
       `Couldn't open ${nameOf(server)}. Try again.`,
     );
   };
+
   /** What there is without that server. Without any, it is as at the first start. */
   const forgotten = (server: Server) =>
     askShell(Forget, server).pipe(
@@ -73,9 +86,17 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
       Effect.map((now) => {
         setFirst(now);
         setServers(now.servers);
+        setPinnedServers(now.pinnedServers);
+        setLastUsed(now.lastUsed);
+        setAskOnLaunch(now.askOnLaunch);
+        setOffered(now.offered);
         setWhere(now.onboarding?.chosen ?? null);
+        if (now.servers.length === 0) {
+          setIsAddingServer(false);
+        }
       }),
     );
+
   const forget = (server: Server) => {
     run(forgotten(server), `Couldn't remove ${nameOf(server)}, and you may still be signed in there. Try again.`);
   };
@@ -89,6 +110,17 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
           ),
           runtime.runPromise,
         );
+
+  const pinServers = (pinned: ReadonlyArray<Server>) => {
+    setPinnedServers(pinned);
+    run(Effect.asVoid(askShell(PinServers, pinned)), "Couldn't save your pinned servers. Try again.");
+  };
+
+  const updateAskOnLaunch = (ask: boolean) => {
+    setAskOnLaunch(ask);
+    run(Effect.asVoid(askShell(SetAskOnLaunch, ask)), "Couldn't save your startup choice. Try again.");
+  };
+
   const choose = (chosen: "here" | "there" | null) => {
     run(
       Effect.map(askShell(ChooseWhere, chosen), () => {
@@ -97,8 +129,9 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
       "The app didn't save your choice. Try again.",
     );
   };
+
   const leave = {
-    name: "Open another server",
+    name: servers.length > 0 ? "Back" : "Open another server",
     onAct: () => {
       setIsBringing(false);
       setFailed(null);
@@ -107,11 +140,12 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   };
 
   if (isBringing) {
-    return <LocalPage leave={leave} />;
+    return <LocalPage initialState={first.localState} leave={leave} />;
   }
   if (first.onboarding !== null && where === "here") {
     return (
       <LocalPage
+        initialState={first.localState}
         leave={{
           name: "Back",
           onAct: () => {
@@ -134,30 +168,69 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
       />
     );
   }
-  return isChoosing || failed === null ? (
-    <ConnectPage
-      local={first.local}
-      onBack={
-        first.onboarding === null
-          ? undefined
-          : () => {
-              choose(null);
-            }
-      }
-      offered={first.offered}
-      servers={servers}
-      asked={asked}
-      failed={failed}
-      trouble={trouble}
-      onWrite={() => {
-        setFailed(null);
-        setTrouble(undefined);
-      }}
-      onConnect={connect}
-      onForget={forget}
-      onRemoveLocal={removeLocal}
-    />
-  ) : (
+
+  if (isChoosing || failed === null) {
+    if (servers.length > 0 && offered === null && !isAddingServer) {
+      return (
+        <ProfilePicker
+          servers={servers}
+          pinnedServers={pinnedServers}
+          lastUsed={lastUsed}
+          askOnLaunch={askOnLaunch}
+          local={first.local}
+          hasLocal={first.hasLocal}
+          localState={first.localState}
+          asked={asked}
+          failed={failed}
+          trouble={trouble}
+          onConnect={connect}
+          onUseLocal={() => {
+            setIsBringing(true);
+            setFailed(null);
+          }}
+          onAddServer={() => {
+            setFailed(null);
+            setTrouble(undefined);
+            setIsAddingServer(true);
+          }}
+          onForget={forget}
+          onRemoveLocal={removeLocal}
+          onPinChange={pinServers}
+          onAskOnLaunchChange={updateAskOnLaunch}
+        />
+      );
+    }
+
+    return (
+      <ConnectPage
+        onBack={
+          servers.length > 0
+            ? () => {
+                setFailed(null);
+                setTrouble(undefined);
+                setOffered(null);
+                setIsAddingServer(false);
+              }
+            : first.onboarding === null
+              ? undefined
+              : () => {
+                  choose(null);
+                }
+        }
+        offered={offered}
+        asked={asked}
+        failed={failed}
+        trouble={trouble}
+        onWrite={() => {
+          setFailed(null);
+          setTrouble(undefined);
+        }}
+        onConnect={connect}
+      />
+    );
+  }
+
+  return (
     <ProblemPage
       {...failed}
       onTryAgain={() => {

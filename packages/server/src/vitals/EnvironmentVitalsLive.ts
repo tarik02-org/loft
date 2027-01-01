@@ -77,6 +77,7 @@ export const makeEnvironmentVitals = Effect.fn("makeEnvironmentVitals")(function
       Effect.timeout(PATIENCE),
       Effect.flatMap((vitals) => (vitals === undefined ? Effect.void : note(of, vitals))),
       // It is asleep, away or not trusted, which is said where that matters.
+      // BOUNDARY: All failed probes back off, including timeouts. Connection errors are reported by the connection itself.
       Effect.catch(() => noteFailure),
     );
   });

@@ -118,7 +118,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
     ),
   );
 
-  it.effect("retries a disconnect once, keeps the backup and skips the cooling model in another thread", () =>
+  it.effect("retries a disconnect twice, keeps the backup and skips the cooling model in another thread", () =>
     onServer(
       Effect.gen(function* () {
         const { first, second, projectId } = yield* twoProviders();
@@ -127,13 +127,13 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         first.apis.closing = { after: 0, status: 503, body: '{"error":{"message":"Unavailable"}}' };
         second.apis.callsNothing = true;
         const { id } = yield* startWith(first.model(OPUS), "ship", { projectId });
-        expect(first.apis.asked).toHaveLength(2);
+        expect(first.apis.asked).toHaveLength(3);
         expect(yield* get(id)).toMatchObject({ state: "idle", profile: { id: backup.id } });
         yield* say(id, "next");
         const other = yield* startWith(first.model(OPUS), "boat", { projectId });
         expect(yield* get(other.id)).toMatchObject({ state: "idle", profile: { id: backup.id } });
         expect(second.apis.asked).toHaveLength(3);
-        expect(first.apis.asked).toHaveLength(2);
+        expect(first.apis.asked).toHaveLength(3);
       }),
     ),
   );

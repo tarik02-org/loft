@@ -162,7 +162,7 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
   const ask = Effect.fnUntraced(function* (operation: string, request: HttpClientRequest.HttpClientRequest) {
     const response = yield* client
       .execute(request)
-      .pipe(Effect.mapError((cause) => new ApiFailed({ operation, cause })));
+      .pipe(Effect.catchTag("HttpClientError", (cause) => new ApiFailed({ operation, cause })));
     return yield* HttpClientResponse.matchStatus(response, {
       "2xx": (answer) => Effect.succeed(answer),
       "3xx": (answer) => Effect.succeed(answer),
@@ -180,8 +180,9 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
   ): Effect.Effect<S["Type"], ApiFailed, S["DecodingServices"]> =>
     ask(operation, request).pipe(
       Effect.flatMap((response) =>
-        Effect.mapError(
+        Effect.catchTag(
           HttpClientResponse.schemaBodyJson(schema)(response),
+          ["HttpClientError", "SchemaError"],
           (cause) => new ApiFailed({ operation, cause }),
         ),
       ),
@@ -250,7 +251,7 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
         Schema.Struct({ data: Schema.Struct({ description: Schema.optionalKey(Schema.NullOr(Schema.String)) }) }),
       ).pipe(
         Effect.map(({ data }) => data.description ?? undefined),
-        Effect.catchIf(isGone, () => Effect.undefined),
+        Effect.catchTag("ApiFailed", (error) => (isGone(error) ? Effect.undefined : Effect.fail(error))),
       ),
     /** Whether it has the list of tools of a server of MCP. It knows the agent of a folder before that. */
     hasToolsOf: (directory: string, server: string) =>
@@ -289,7 +290,9 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
         response.stream.pipe(
           Stream.decodeText(),
           Stream.pipeThroughChannel(Sse.decode()),
-          Stream.mapError((cause) => new ApiFailed({ operation: "listen", cause })),
+          Stream.catchTag(["HttpClientError", "Retry", "SseError"], (cause) =>
+            Stream.fail(new ApiFailed({ operation: "listen", cause })),
+          ),
           Stream.flatMap(({ data }) =>
             Option.match(decodeEvent(data), { onNone: () => Stream.empty, onSome: Stream.succeed }),
           ),

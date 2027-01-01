@@ -118,7 +118,7 @@ export const makeDreaming = Effect.fn("makeDreaming")(function* () {
     begin(dream, hosts).pipe(
       atomically,
       orDieAway,
-      Effect.catch(({ message }) => asked(store.fail(dream.place, message))),
+      Effect.catchTag(["NotFound", "Rejected"], ({ message }) => asked(store.fail(dream.place, message))),
       Effect.catchDefect((defect) =>
         isOutage(defect)
           ? Effect.die(defect)

@@ -1,6 +1,8 @@
 import type { AttachmentId } from "@loft/domain/Attachment";
 import { isFolderPath, parseFileId } from "@loft/domain/FilePlace";
 import { ProjectId } from "@loft/domain/Project";
+import { SKILLS } from "@loft/domain/WorkspaceFile";
+import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
@@ -45,11 +47,17 @@ export const makeMentionedPlaces = Effect.fn("makeMentionedPlaces")(function* (p
   const placeFiles = yield* PlaceFiles;
   const folders = yield* Folders;
 
+  // Skills are mounted for agents here, not shared with other projects in the zone.
+  const entriesOf = (of: ProjectId) =>
+    Effect.map(files.all(of), (all) =>
+      of === projectId ? all : all.filter(({ path }) => !PosixPath.isWithin(path, SKILLS)),
+    );
+
   return {
     files: Effect.fnUntraced(function* (id: string, call: Asker) {
       const of = ProjectId.make(id);
       yield* reach.project(of, call);
-      const all = (yield* files.all(of)).filter((entry) => entry.kind === "file");
+      const all = (yield* entriesOf(of)).filter((entry) => entry.kind === "file");
       return [
         of === projectId
           ? "# Files of this conversation, at `workspace`"
@@ -81,7 +89,7 @@ export const makeMentionedPlaces = Effect.fn("makeMentionedPlaces")(function* (p
       const path = file.path.replace(/\/$/, "");
       yield* reach.project(of, call);
       if (place === null && isFolder) {
-        const entries = (yield* files.all(of))
+        const entries = (yield* entriesOf(of))
           .filter((entry) => entry.path.startsWith(file.path) && !entry.path.slice(file.path.length).includes("/"))
           .map((entry) => ({ name: entry.path.slice(file.path.length), kind: entry.kind }));
         return [
@@ -123,7 +131,9 @@ export const makeMentionedPlaces = Effect.fn("makeMentionedPlaces")(function* (p
           ? [
               yield* placeFiles.folder(of, place, path).pipe(
                 Effect.map(({ entries, isCut }) => topOf(entries, isCut)),
-                Effect.catch(({ message }) => Effect.succeed(`It could not be looked into: ${message}`)),
+                Effect.catchTag(["NotFound", "FileUnreadable", "EnvironmentUnavailable"], ({ message }) =>
+                  Effect.succeed(`It could not be looked into: ${message}`),
+                ),
               ),
             ]
           : []),

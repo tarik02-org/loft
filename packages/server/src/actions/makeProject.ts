@@ -36,7 +36,7 @@ const look = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 /** The same, if nothing is in the way. */
 const lookToSplit = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const { from, threadIds, problem } = yield* look(id);
-  return problem === null ? { from, threadIds } : yield* new Rejected({ reason: "InUse", detail: problem });
+  return problem === null ? { from, threadIds } : yield* new Rejected({ reason: { _tag: "InUse" }, detail: problem });
 });
 
 /** What it would mean to make a thread a project of its own. Nothing is done. */
@@ -65,7 +65,7 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
     const { from, threadIds } = yield* lookToSplit(id);
 
     if (threadIds.some((one) => !closed.has(one))) {
-      return yield* new Rejected({ reason: "InUse", detail: "A subagent started meanwhile. Try again." });
+      return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "A subagent started meanwhile. Try again." });
     }
 
     yield* ask(rows.split({ from, to, threadIds }));

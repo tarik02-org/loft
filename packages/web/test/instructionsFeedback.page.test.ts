@@ -2,6 +2,7 @@ import { agent, allHere, openApp, user } from "./app.ts";
 
 import { GLANCE } from "@loft/domain/Glance";
 import { ProjectId } from "@loft/domain/Project";
+import { BranchId } from "@loft/domain/Thread";
 import type { PendingInstructions, ThreadContext } from "@loft/domain/ThreadContext";
 import { NOTHING_SPENT } from "@loft/domain/Usage";
 import { flushSync } from "react-dom";
@@ -28,7 +29,7 @@ const contextParts: ThreadContext["parts"] = [
 
 const app = await openApp(["Harbour", "Coast", "Docks"], (server) => {
   server.answer("context.pendingInstructions", () => pending);
-  server.answer("context.follow", () => [1]);
+  server.answer("context.follow", () => [{ branchId: BranchId.make("first"), position: 1 }]);
   server.answer("context.thread", () => ({
     parts: contextParts,
     conversation: [{ kind: "person", count: 1, size: 40 }],

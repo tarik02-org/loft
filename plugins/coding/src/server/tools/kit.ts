@@ -111,11 +111,16 @@ export const tool = <Input, Encoded, Output extends Schema.Json>({
 }): PluginTool.PluginTool =>
   PluginTool.make<Input, Encoded, Output>({
     ...options,
-    ...(shows === undefined ? {} : { shows: (input, asking) => Effect.mapError(shows(input, asking), Tool.toFailure) }),
+    ...(shows === undefined
+      ? {}
+      : { shows: (input, asking) => Effect.catchTag(shows(input, asking), "ForgeProblem", Tool.toFailure) }),
     ...(asks === undefined
       ? {}
       : {
-          asks: { ...asks, of: (input, asking) => Effect.mapError(asks.of(input, asking), Tool.toFailure) },
+          asks: {
+            ...asks,
+            of: (input, asking) => Effect.catchTag(asks.of(input, asking), "ForgeProblem", Tool.toFailure),
+          },
         }),
     // SAFETY: an `Output` is JSON, so it is something, which the type of an answer asks of one that is not known yet.
     run: (input, call) =>
@@ -240,10 +245,12 @@ export const makeKit = Effect.fn("makeKit")(function* () {
         account,
         note,
         on,
+        passive,
       }: {
         readonly name: string | undefined;
         readonly account: string | undefined;
         readonly note: string;
+        readonly passive: boolean | undefined;
         readonly on: WatchEvents | undefined;
       },
     ) {
@@ -258,7 +265,7 @@ export const makeKit = Effect.fn("makeKit")(function* () {
       if (link.glance !== null && isOver(link.glance.state)) {
         return { now: { ...link.glance, isWatched: false }, said: "It is over, so you are not woken by it" };
       }
-      yield* links.watch(link.id, true, note, on);
+      yield* links.watch(link.id, true, note, on, passive);
       return { now: { ...link.glance, isWatched: true } };
     }),
     stopWatching: Effect.fnUntraced(function* (kind: ItemRef["kind"], name: string | undefined) {

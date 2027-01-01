@@ -153,6 +153,10 @@ it("goes back to what the thread had, as far as that is still there", () => {
     effort: null,
     handover: null,
   });
+  const other = { ...profile, id: ProfileId.make("other"), engine: EngineId.make("pi") };
+  expect(wayBack({ ...PREVIEW, from }, { ...offered, profiles: [other, profile] })?.model).toEqual({
+    profile: profile.id,
+  });
   // The profile is deleted.
   expect(wayBack({ ...PREVIEW, from }, { ...offered, profiles: [] })).toEqual(onceMore);
   expect(wayBack(PREVIEW, { models: [{ ...model, engine: EngineId.make("pi") }], profiles: [] })).toBeUndefined();

@@ -44,14 +44,14 @@ A harness places a message after the calls of a step. It would then have to wait
 - **A command that asks something** is left after 15 seconds. It counts as asking when its last line has no end and either its terminal takes a line without showing it, or the line is a known question of `git`, `ssh` or `sudo` (`terminalQuestions.ts`). Its environment is asked at most once in each silence. Anything unclear, such as a build that stops in the middle of a line, waits for the ten minutes. The agent reads the question, and the person sees that the command waits for them. If Git wants a login, plugins can say which of their tools to use instead (`insteadOfLogin` of `Tools`). Mostly Git ends with that [before it asks](credentials.md#git-with-an-account). What somebody types as a user name for Git is replaced in all that agents read.
 - **What a call waits for doesn't count:** the person's answer, or a sandbox that wakes.
 - Tools of plugins are left if they say `leavable`. Quick ones, such as `read`, time out after eleven minutes of work. As above, time waiting for a person or a sandbox doesn't count.
-- Stopping the agent stops these calls as well. When stopping a call that was left, Loft waits up to five seconds for it to finish. Cleanup can continue after that.
+- Stopping the agent stops these calls as well, including calls of its subagents on other servers. Before delivering a message or compacting, the session honors any stop left in the database. Only the stops it saw are cleared, after the turn is no longer open. When stopping a call that was left, Loft waits up to five seconds for it to finish. Cleanup can continue after that.
 
 ## Starts that wait for their turn
 
 An agent that starts threads and projects beyond `startedAtOnce` isn't refused: the thread is made with its first message and gets `threads.queued_at` in the same transaction. `threads/queueing.ts` has the rules, and `agent/startQueue.ts` looks for free places.
 
 - **The database is the queue.** While `queued_at` is set, the thread is no unfinished work, so neither a restart nor another server begins it. A message of another agent waits with it. Only the person's own word begins it past the limit.
-- **It begins once.** Whoever makes one, or lets one begin, holds the row of the thread that asked. Clearing `queued_at` and `running` are one statement.
+- **It begins once.** Whoever makes one, or lets one begin, holds the row of the thread that asked. Clearing `queued_at` and setting `running` are one statement. Stop and a refusal take the same locks. Only if the thread is still queued do they hold its messages and record the answers to whoever asked, in the same transaction. The agents wake after it commits.
 - **What counts:** one whose agent is in a turn, or has a subagent anywhere below it that is. One that rests until a check, a time or another thread wakes it holds no place: it costs nothing. When it wakes it goes on at once, so there can be more at work than the number for a while. To let it wait again would leave work half done.
 - **Subagents** have a fixed limit of five and are still refused. Their agent is at work and can wait for them.
 - **It is asked again.** `Access.evaluate` says whether the start is forbidden by now, without asking the person. The zone, the ceiling and the model are looked at too. Then the thread fails, and whoever asked is told.
@@ -102,6 +102,8 @@ Both run on a server where the person signed in, in a folder of their own.
 | Runs          | once per account, until five minutes after the last use      | once per session, about 200 MB             |
 | If Loft stops | it continues for half an hour, and Loft reads what it missed | it ends, and the agent is told to continue |
 | Compacts      | at the size Loft says                                        | at its own size, unseen by Loft            |
+
+OpenCode Console varies `Retry-After` for `provider.free-limit`. It sets the model's cooldown, not a known reset time for the account.
 
 Loft's tools reach both as an MCP server over two named pipes on the host (`HarnessTools`). With OpenCode, a call can wait there while Loft is away.
 

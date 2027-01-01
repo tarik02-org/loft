@@ -113,6 +113,7 @@ const changes = Schema.Struct({
   eventWakesPerMinute: said(fields.eventWakesPerMinute),
   eventWakesPerHour: said(fields.eventWakesPerHour),
   startedAtOnce: said(fields.startedAtOnce),
+  notificationChannels: said(fields.notificationChannels),
   isQuiet: said(fields.isQuiet),
   template: said(fields.template),
   approver: said(fields.approver),

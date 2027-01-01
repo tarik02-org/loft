@@ -143,7 +143,7 @@ layer(LoftTest({ plugins: [shellsPlugin, lampsPlugin] }), { excludeTestServices:
       yield* catalog.removeZone(zoneId);
       yield* turn(true);
       const seen = { refused, kept: yield* keptFor(id) };
-      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       expect(seen.kept).toEqual([]);
     }),
   );

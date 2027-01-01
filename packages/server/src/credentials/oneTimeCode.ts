@@ -49,7 +49,7 @@ const totpOf = (text: string): Effect.Effect<TOTP, Rejected> =>
       ["UnknownError", "NoSuchElementError"],
       () =>
         new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail:
             "Loft can't create codes from this. Enter the key the site shows for authenticator apps, or `otpauth://totp/…`",
         }),

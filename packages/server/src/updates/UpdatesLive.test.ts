@@ -282,7 +282,9 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
   it.effect("refuses a hard restart with a launcher that offers only soft restarts", () =>
     Effect.gen(function* () {
       const { updates } = yield* machine;
-      expect(yield* Effect.flip(updates.restart("this one", "hard"))).toMatchObject({ reason: "Unavailable" });
+      expect(yield* Effect.flip(updates.restart("this one", "hard"))).toMatchObject({
+        reason: { _tag: "Unavailable" },
+      });
     }).pipe(Effect.scoped),
   );
 

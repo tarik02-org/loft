@@ -3,6 +3,8 @@ import { pluginOf } from "@loft/domain/Template";
 import { isOffText } from "@loft/domain/TurnedOff";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -10,6 +12,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { EnvironmentProviders } from "./EnvironmentProviders.ts";
+import { MachineRecords } from "./MachineRecords.ts";
+
+// Loft Microsandbox backs off for up to 20 seconds. Leave time for the handshake too.
+const STARTUP = Duration.seconds(30);
 
 interface State {
   readonly registered: ReadonlyMap<ProviderId, EnvironmentProvider>;
@@ -18,6 +24,11 @@ interface State {
 }
 
 export const makeEnvironmentProviders = Effect.fn("makeEnvironmentProviders")(function* () {
+  const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(STARTUP);
+  const records = yield* MachineRecords;
+  const alreadyAway = new Set(
+    (yield* records.alive).flatMap(({ awaySince, spec }) => (awaySince === null ? [] : [spec.provider])),
+  );
   const turnedOff = yield* TurnedOff;
   const offNow = Effect.map(
     turnedOff.list,
@@ -35,21 +46,37 @@ export const makeEnvironmentProviders = Effect.fn("makeEnvironmentProviders")(fu
     SubscriptionRef.update(state, (now) => ({ ...now, registered: change(now.registered) }));
 
   return EnvironmentProviders.of({
-    register: (provider) =>
-      Effect.acquireRelease(
-        register((all) => new Map(all).set(provider.id, provider)),
-        () =>
-          // Another one may have its place by now.
-          register((all) => new Map([...all].filter(([, one]) => one !== provider))),
-      ),
+    register: Effect.fnUntraced(function* (provider) {
+      const { id } = provider;
+      const away = provider.connecting ? { ...provider, connecting: false } : provider;
+      const left = until - (yield* Clock.currentTimeMillis);
+      const first = left > 0 && !alreadyAway.has(id) ? provider : away;
+      yield* Effect.acquireRelease(
+        register((all) => new Map(all).set(id, first)),
+        () => register((all) => new Map([...all].filter(([, one]) => one !== provider && one !== away))),
+      );
+      if (first.connecting) {
+        yield* register((all) => (all.get(id) === first ? new Map(all).set(id, away) : all)).pipe(
+          Effect.delay(left),
+          Effect.forkScoped,
+        );
+      }
+    }),
     all: Effect.map(SubscriptionRef.get(state), (now) =>
       [...now.registered.values()].filter(({ id }) => isOn(now, id)),
     ),
     off: Effect.map(SubscriptionRef.get(state), (now) =>
       [...now.registered.values()].filter(({ id }) => !isOn(now, id)),
     ),
-    get: Effect.fnUntraced(function* (id) {
-      const now = yield* SubscriptionRef.get(state);
+    get: Effect.fnUntraced(function* (id, options) {
+      let now = yield* SubscriptionRef.get(state);
+      if (options?.wait !== false && isOn(now, id) && now.registered.get(id)?.connecting) {
+        yield* SubscriptionRef.changes(state).pipe(
+          Stream.filter((next) => !isOn(next, id) || !next.registered.get(id)?.connecting),
+          Stream.runHead,
+        );
+        now = yield* SubscriptionRef.get(state);
+      }
       const provider = now.registered.get(id);
       if (provider === undefined) {
         return yield* new ProviderError({

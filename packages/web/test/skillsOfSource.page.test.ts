@@ -88,7 +88,7 @@ it("changes all that is taken from a source with one press, by what was seen", a
   await press("Keep charts");
   app.server.refuse(
     "skills.choose",
-    new Rejected({ reason: "Invalid", detail: "charts was changed meanwhile. Look again." }),
+    new Rejected({ reason: { _tag: "Invalid" }, detail: "charts was changed meanwhile. Look again." }),
     ({ remove }) => remove.length === 1,
   );
   await press("Add 1, update 1, remove 1");

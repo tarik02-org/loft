@@ -115,7 +115,6 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     toolsOf,
   } = yield* makePluginHost({ installed: installed.all, versionOf: installed.versionOf, usedIn, openHooks });
   const runner = yield* runPlugins({ plugins: own, ...host });
-  const { infos } = runner;
   const { seen, thoseOn, losing, settle } = yield* makeSettling({
     installed,
     builds,
@@ -130,7 +129,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     along.all,
     ({ id }) =>
       Effect.flatMap(along.fileOf(id), (file) => (file === undefined ? Effect.void : found.bring(file))).pipe(
-        Effect.catch((error) =>
+        Effect.catchTag(["NotFound", "Rejected"], (error) =>
           Effect.logWarning("A newer version that came along was not taken", { plugin: id, error }),
         ),
       ),
@@ -138,8 +137,8 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   );
   yield* settle();
   yield* SubscriptionRef.changes(seen).pipe(
-    Stream.map((all) =>
-      all.map(({ id, said: { version, newer, failed, updatesItself } }) => [
+    Stream.map(({ more }) =>
+      more.map(({ id, said: { version, newer, failed, updatesItself } }) => [
         id,
         version,
         newer?.build,
@@ -197,7 +196,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     (build, by) =>
       Effect.flatMap(found.take(build, by), (id) =>
         Effect.andThen(changes.signal({ kind: "pluginTurned", id }), settle(id)).pipe(
-          Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: "InUse", detail: message })),
+          Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: { _tag: "InUse" }, detail: message })),
         ),
       ),
     Semaphore.withPermits(inTurn, 1),
@@ -209,7 +208,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   const updates = yield* AllUpdates;
   yield* updates.add(
     yield* makePluginUpdates({
-      all: Effect.zipWith(SubscriptionRef.get(infos), SubscriptionRef.get(seen), (all, more) => {
+      all: Effect.map(SubscriptionRef.get(seen), ({ all, more }) => {
         const names = new Map([...all, ...more.flatMap(({ alone }) => alone)].map(({ id, name }) => [id, name]));
         return more.map(({ id, said }) => ({ id, said, name: names.get(id) ?? id }));
       }),
@@ -222,12 +221,9 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
 
   return Plugins.of({
     infos: Stream.zipLatestWith(
-      Stream.zipLatest(
-        Stream.zipLatest(SubscriptionRef.changes(infos), SubscriptionRef.changes(seen)),
-        underway.awaited,
-      ),
+      Stream.zipLatest(SubscriptionRef.changes(seen), underway.awaited),
       Stream.zipLatest(projections.problems, setups.all),
-      ([[all, more], awaited], [problems, setup]) =>
+      ([{ all, more }, awaited], [problems, setup]) =>
         [...all, ...more.flatMap(({ alone }) => alone)].map((info) =>
           Object.assign(
             {},
@@ -253,12 +249,12 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       function* (id) {
         yield* mustBeInstalled(id);
         if ((yield* thoseOn).has(id)) {
-          return yield* new Rejected({ reason: "InUse", detail: "Turn the plugin off first" });
+          return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "Turn the plugin off first" });
         }
         const { environments } = yield* provideSql(dataOf(id));
         if (environments.length > 0) {
           return yield* new Rejected({
-            reason: "InUse",
+            reason: { _tag: "InUse" },
             detail: `Its sandboxes still exist: ${environments.join(", ")}. Turn the plugin on and delete them first, because nothing else can manage them`,
           });
         }
@@ -280,10 +276,9 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       Semaphore.withPermits(inTurn, 1),
     ),
     halves: Effect.gen(function* () {
-      const running = new Set(
-        (yield* SubscriptionRef.get(infos)).flatMap(({ id, state }) => (state._tag === "Running" ? [id] : [])),
-      );
-      return (yield* SubscriptionRef.get(seen)).filter(({ id, first }) => first.length > 0 && running.has(id));
+      const { all, more } = yield* SubscriptionRef.get(seen);
+      const running = new Set(all.flatMap(({ id, state }) => (state._tag === "Running" ? [id] : [])));
+      return more.filter(({ id, first }) => first.length > 0 && running.has(id));
     }),
     partOf: (name) => Effect.sync(() => builds.partOf(name)),
     notices: builds.notices,

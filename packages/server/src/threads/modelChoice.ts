@@ -36,7 +36,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Off") {
       const { provider } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -47,7 +47,7 @@ export const makeModelChoice = Effect.gen(function* () {
     if (hindrance._tag === "Zone") {
       const { provider, source: zone } = hindrance;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -60,7 +60,7 @@ export const makeModelChoice = Effect.gen(function* () {
       const { provider, source: by } = hindrance;
       const where = by === undefined || by.kind === "global" ? "everywhere" : `by the ${by.kind} ${by.name}`;
       return yield* new Rejected({
-        reason: "TurnedOff",
+        reason: { _tag: "TurnedOff" },
         detail: isForOutside
           ? `Models of ${provider} are turned off there.`
           : profile === undefined
@@ -76,7 +76,7 @@ export const makeModelChoice = Effect.gen(function* () {
     });
     const where = source.kind === "global" ? "the general settings" : `the ${source.kind} ${source.name}`;
     return yield* new Rejected({
-      reason: "TurnedOff",
+      reason: { _tag: "TurnedOff" },
       detail: isForOutside
         ? `${choice.model} may not be used like this there.`
         : profile === undefined
@@ -102,8 +102,13 @@ export const makeModelChoice = Effect.gen(function* () {
   const choiceBy = Effect.fnUntraced(function* (from: ThreadMeta, settings: Resolved, work: AskedWork = {}) {
     const said = settings.model?.value;
     const usual = said !== undefined && (yield* usableDefault(settings, said)) !== undefined ? said : undefined;
-    const own = from.profile === undefined || from.profile.id === null ? from.model : { profile: from.profile.id };
-    const chosen = work.model ?? usual ?? own;
+    const id = from.profile?.id;
+    const chosen =
+      work.model ??
+      usual ??
+      (id !== undefined && id !== null && (yield* usableDefault(settings, { profile: id })) !== undefined
+        ? { profile: id }
+        : from.model);
     const choice: Pick<Thread.StartThread, "model" | "effort" | "speed"> =
       chosen === from.model && chosen !== usual
         ? Struct.pick(from, ["model", "effort", "speed"])

@@ -2,6 +2,7 @@ import { useCardOfThread } from "@loft/client/finding/threadCard";
 import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import type { Branch } from "@loft/client/projects/threadList";
 import { useThreadChanges } from "@loft/client/finding/threadChanges";
+import { threadInList } from "@loft/client/projects/indexes";
 import { useOfThreads } from "@loft/client/queries/lists";
 import { useBranch } from "@loft/client/queries/together";
 import type { Project } from "@loft/domain/Project";
@@ -114,7 +115,7 @@ function Tools({ thread, project, onDone }: ToolsProps) {
   const navigate = useNavigate();
   /** Whether it is of the project whose tabs are open, but not the one that the person is in. */
   const canBeBeside = useOfThreads((all) => {
-    const at = all.find(({ id }) => id === threadId)?.projectId ?? projectId;
+    const at = threadInList(all, threadId)?.projectId ?? projectId;
     return at === thread.projectId && threadId !== thread.id;
   });
   const branch = useBranch(project.id, useNow());

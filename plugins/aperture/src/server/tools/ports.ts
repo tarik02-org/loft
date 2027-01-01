@@ -60,8 +60,9 @@ export const makePortTools = Effect.gen(function* () {
         message: `Say on which \`environment\`: ${all.map(({ name }) => name).join(", ") || "this conversation has none"}`,
       });
     }
-    const meant = yield* Effect.mapError(
+    const meant = yield* Effect.catchTag(
       ports.meant(projectId, `http://${nameAt(at.name)}:${port}/`),
+      "ApertureProblem",
       ({ message }) => new Tool.ToolFailure({ message }),
     );
     return meant ?? (yield* new Tool.ToolFailure({ message: `${port} is no port` }));

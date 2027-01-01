@@ -46,7 +46,8 @@ export const makeRows = <Row extends { readonly id: string }>({ cache, queryKey,
   /** Once nothing of the list is on its way. What was may have been given up for another that is. */
   const arrived: Effect.Effect<void> = Effect.suspend(() =>
     isOnItsWay()
-      ? Effect.andThen(Effect.ignore(Effect.tryPromise(() => Promise.resolve(list()?.promise))), arrived)
+      ? // BOUNDARY: React Query keeps the error; here we only wait for the list to stop changing.
+        Effect.andThen(Effect.ignore(Effect.tryPromise(() => Promise.resolve(list()?.promise))), arrived)
       : Effect.void,
   );
   /** Nobody has it, or it is read as a whole once somebody looks: rows put into it would make it look right. */
@@ -63,6 +64,7 @@ export const makeRows = <Row extends { readonly id: string }>({ cache, queryKey,
         return;
       }
       const before = list()?.state.dataUpdateCount;
+      // BOUNDARY: If the changed rows cannot be read, invalidate the whole list instead.
       const rows = yield* Effect.option(Effect.tryPromise(() => some([...ids])));
       if (Option.isNone(rows)) {
         yield* Effect.promise(() => cache.invalidateQueries({ queryKey, exact: true }));
@@ -97,19 +99,40 @@ export const makeRows = <Row extends { readonly id: string }>({ cache, queryKey,
     });
     return next.done;
   };
-  /**
-   * What the server lists, with all others that are known here, as they are now: it does not list those that nobody has
-   * looked at for long. One that is gone is among neither.
-   */
+
+  const retained = new Set<string>();
+  const retain = (ids: ReadonlyArray<string>): void => {
+    for (const id of ids) {
+      retained.add(id);
+    }
+  };
+
+  /** Having been listed once is no reason to keep asking for a row outside the current window. */
   const readList = (all: () => Promise<ReadonlyArray<Row>>): Promise<ReadonlyArray<Row>> =>
     all().then((listed) => {
-      const there = new Set(listed.map(({ id }) => id));
-      const others = (cache.getQueryData<ReadonlyArray<Row>>(queryKey) ?? [])
-        .map(({ id }) => id)
-        .filter((id) => !there.has(id));
-      return others.length === 0 ? listed : some(others).then((rows) => ordered([...listed, ...rows]));
+      const checked = new Set(listed.map(({ id }) => id));
+      const known = cache.getQueryData<ReadonlyArray<Row>>(queryKey) ?? [];
+      const addOthers = (rows: ReadonlyArray<Row>): Promise<ReadonlyArray<Row>> => {
+        const others = known.filter(({ id }) => retained.has(id) && !checked.has(id)).map(({ id }) => id);
+        if (others.length === 0) {
+          return Promise.resolve(rows);
+        }
+        const before = retained.size;
+        return some(others).then((found) => {
+          const now = ordered([...rows, ...found]);
+          // Somebody may have opened another old thread while these were on their way.
+          if (before === retained.size) {
+            return now;
+          }
+          for (const id of others) {
+            checked.add(id);
+          }
+          return addOthers(now);
+        });
+      };
+      return addOthers(listed);
     });
-  return { read, readList };
+  return { read, readList, retain };
 };
 
 const threads = makeRows<Thread.Thread>({
@@ -119,6 +142,8 @@ const threads = makeRows<Thread.Thread>({
   // As the server has it.
   order: (one, other) => one.createdAt - other.createdAt || (one.id < other.id ? -1 : 1),
 });
+/** Those asked for on this page or kept on this device for reading offline. */
+export const retainThreads = threads.retain;
 /** All threads that are at hand, and those that were read beside them. */
 export const readThreads = threads.readList;
 const projects = makeRows<Project.Project>({

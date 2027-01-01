@@ -64,7 +64,7 @@ export const makePending = Effect.fn("makePending")(function* ({
       Stream.filter(({ author }) => author.isSelf),
       Stream.map(({ id }) => id),
       Stream.runCollect,
-      Effect.catch((error) => Effect.succeed(error.retry === "denied" ? [] : undefined)),
+      Effect.catchTag("ChatError", (error) => Effect.succeed(error.retry === "denied" ? [] : undefined)),
     );
     if (own === undefined) {
       return false;

@@ -1,5 +1,5 @@
 import type * as Thread from "@loft/domain/Thread";
-import type { ContextPart, Piece } from "@loft/domain/ThreadContext";
+import type { ContextPart, ContextRevision, Piece } from "@loft/domain/ThreadContext";
 import { ask } from "@loft/plugin/host/ask";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
@@ -16,12 +16,12 @@ export function instructionsRevision(turns: ReadonlyArray<Thread.Turn>): string 
   return `${turn?.first ?? 0}:${last?.position ?? 0}`;
 }
 
-/** What the agent was given, read again with each item that the thread gets. */
-export const useThreadContext = (threadId: Thread.ThreadId, last: number | undefined) =>
+/** What the agent was given, read again with each new item or change of branch. */
+export const useThreadContext = (threadId: Thread.ThreadId, revision: ContextRevision | undefined) =>
   useQuery({
-    queryKey: [...KEYS.threadContext, threadId, last],
+    queryKey: [...KEYS.threadContext, threadId, revision],
     queryFn: () => ask(loft["context.thread"]({ threadId })),
-    enabled: last !== undefined,
+    enabled: revision !== undefined,
     placeholderData: keepPreviousData,
     gcTime: 0,
   });

@@ -126,7 +126,9 @@ export const readPushes = Effect.fn("GitHub.pushes")(function* (at: ItemAt, api:
   const forced = (yield* quota.isSpent("graphql", at.token))
     ? []
     : yield* forcePushes(at, api).pipe(
-        Effect.catch(() => Effect.as(Effect.logDebug("GitHub force-push history unavailable; showing commits"), [])),
+        Effect.catchTag(["HttpClientError", "SchemaError"], () =>
+          Effect.as(Effect.logDebug("GitHub force-push history unavailable; showing commits"), []),
+        ),
       );
   const latest = forced.at(-1);
   const since: Array<Push> = [];

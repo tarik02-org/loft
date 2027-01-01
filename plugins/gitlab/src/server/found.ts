@@ -26,7 +26,7 @@ const LOOKS = new Set([
   "scope",
 ]);
 
-const refused = (detail: string) => new ForgeProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ForgeProblem({ reason: { _tag: "Refused" }, detail });
 
 /** The filters of an address, by their names in the API. Each that is not known is refused, as more would be found. */
 const readFilters = Effect.fnUntraced(function* (params: URLSearchParams, isOfMerges: boolean) {

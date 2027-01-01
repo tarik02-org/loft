@@ -64,12 +64,12 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a mach
       yield* makeHostKey;
       yield* listen;
       expect(yield* refusal).toMatchObject({
-        reason: "ChangedHostKey",
+        reason: { _tag: "ChangedHostKey" },
         detail: "The host key of 127.0.0.1 changed; remove the old key to continue",
       });
       yield* fs.remove(`${(yield* DataDirectory).path}/known_hosts`);
       expect(yield* refusal).toMatchObject({
-        reason: "UnknownHostKey",
+        reason: { _tag: "UnknownHostKey" },
         detail: "The host key of 127.0.0.1 is not trusted yet",
       });
       // The person is asked about it where an agent met it.
@@ -191,7 +191,11 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a mach
       yield* set(row, true);
       // What was open ends.
       yield* Fiber.join(listening);
-      const refused = { _tag: "EnvironmentUnavailable", reason: "TurnedOff", detail: "it is turned off in Settings" };
+      const refused = {
+        _tag: "EnvironmentUnavailable",
+        reason: { _tag: "TurnedOff" },
+        detail: "it is turned off in Settings",
+      };
       // Also for who read the environment before that, as all here do.
       expect(yield* Effect.flip(connections.status(machine))).toMatchObject(refused);
       expect(yield* Effect.flip(connections.scanHostKey(machine))).toMatchObject(refused);

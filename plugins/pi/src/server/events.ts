@@ -92,12 +92,17 @@ export const usedBy = (
   };
 };
 
+export const canRetry = (message: AssistantMessage, kind: Thread.FailureKind | undefined) =>
+  kind === undefined ? isRetryableAssistantError(message) : kind === "transient";
+
 export interface Counting {
   readonly pricing: Pricing;
   /** What summaries took since this was asked last. */
   readonly summed: () => Used | undefined;
   /** What an error tells of the provider. */
-  readonly failing?: (error: string) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter">;
+  readonly failing?: (
+    error: string,
+  ) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter" | "retriesHandled">;
 }
 
 /** One of Pi's entries as Loft is told of it; nothing for those only Pi needs, such as changes of the prompt. */
@@ -114,7 +119,7 @@ function eventOf(
   switch (message?.role) {
     case "assistant": {
       const content = assistantItem(message, failing);
-      const retry = content.failureKind === undefined && isRetryableAssistantError(message);
+      const retry = canRetry(message, content.failureKind);
       return {
         _tag: "Item",
         nativeId,

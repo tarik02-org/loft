@@ -200,7 +200,9 @@ export const setApart: (asked: Asked, harness: Harness, conversation: Conversati
   // Without them it is still said that nobody knows who speaks.
   const ranges = yield* allGoing(harness, conversation).pipe(
     Effect.map((all) => all.map(({ range }) => range)),
-    Effect.catch((cause) => Effect.as(Effect.logWarning("What a summary stands for could not be read", { cause }), [])),
+    Effect.catchTag("EngineFailed", (cause) =>
+      Effect.as(Effect.logWarning("What a summary stands for could not be read", { cause }), []),
+    ),
   );
   const rewritten = (message: UserMessage): UserMessage =>
     Object.assign({}, message, {

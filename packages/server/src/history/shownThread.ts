@@ -13,6 +13,7 @@ export type ThreadMeta = Omit<Thread, "forkedFrom" | "held" | "leftCalls" | "end
 
 export const ThreadMetaRow = Schema.Struct({
   ...Struct.omit(Thread.fields, ["forkedFrom", "held", "leftCalls", "endedCalls", "equipment"]),
+  result: Schema.NullOr(Thread.fields.result.schema),
   context: Schema.NullOr(Schema.Int),
   cache: Schema.NullOr(Schema.Int),
   resumesAt: Schema.NullOr(Schema.Finite),
@@ -51,6 +52,7 @@ const shownInstead = ({ choice: { model, engine, setup }, why, until }: KeptInst
 
 export const metaOf = ({
   profile,
+  result,
   speed = "normal",
   context,
   cache,
@@ -70,6 +72,7 @@ export const metaOf = ({
   ...thread
 }: typeof ThreadMetaRow.Type): ThreadMeta => ({
   ...thread,
+  ...(result === null ? {} : { result }),
   ...(profile === null ? {} : { profile }),
   ...(speed === "normal" ? {} : { speed }),
   ...(context === null ? {} : { context }),

@@ -107,6 +107,13 @@ it("names each repository once, however its address is written", () => {
 const facts = (name: string, settings: Settings) =>
   factsOf(resolve(layersOf(all, undefined, [place(name, settings)])), [], []);
 
+it("warns before a move turns channel notifications back on", () => {
+  const before = facts("one", { notificationChannels: [] });
+  expect(changedBy(before, facts("two", {})).goes).toContainEqual(
+    expect.objectContaining({ setting: "notificationChannels", value: [] }),
+  );
+});
+
 it("tells apart what two places say, and not who says the same", () => {
   const before = facts("one", { instructions: "same", plugins: { memory: false } });
   const after = facts("two", { instructions: "same", plugins: { memory: true } });

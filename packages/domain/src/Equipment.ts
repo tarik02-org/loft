@@ -1,10 +1,10 @@
 import * as Schema from "effect/Schema";
 
+import { availableIn } from "./EntityScope.ts";
+import type { EntityScope } from "./EntityScope.ts";
 import { PLUGIN_ID } from "./limits.ts";
 import type { ProjectId } from "./Project.ts";
 import type { ZoneId } from "./ZoneId.ts";
-import { isIn } from "./Zones.ts";
-import type { Zones } from "./Zones.ts";
 
 /** How usual something is in a place: `docs/internals/equipment.md` says what each means for agents and people. */
 export const Level = Schema.Literals(["on", "demand", "off"]);
@@ -150,12 +150,13 @@ export type Standing = "here" | "demand" | "off" | "away" | "outside";
 export interface Standpoint {
   /** The one the project is in. */
   readonly zoneId: ZoneId;
+  readonly projectIds: ReadonlyArray<ProjectId>;
   readonly word: Pick<EquipmentWord, "isHere" | "by"> | undefined;
   readonly level: Level;
 }
 
-export function standingOf({ zoneId, word, level }: Standpoint, zones: Zones): Standing {
-  if (!isIn(zones, zoneId)) {
+export function standingOf({ zoneId, projectIds, word, level }: Standpoint, scope: EntityScope): Standing {
+  if (!availableIn(scope, zoneId, projectIds)) {
     return "outside";
   }
   if (word?.isHere === false) {

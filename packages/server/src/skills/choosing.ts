@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import { Rejected } from "@loft/domain/error";
 import type { NotFound } from "@loft/domain/error";
@@ -10,7 +11,7 @@ import type { Found } from "./folders.ts";
 import type { SkillOffers } from "./skillOffers.ts";
 import { SkillStore } from "./SkillStore.ts";
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 const changed = (name: string) => invalid(`${name} was changed in the meantime. Check again.`);
 
 /** Empty for one that is in no group. */
@@ -22,6 +23,7 @@ interface Choosing {
     name: Skill.SkillName,
     source: Skill.SkillSource,
     found: Found,
+    scope: EntityScope,
     newId?: string,
   ) => Effect.Effect<void, Rejected | SqlError.SqlError>;
   /** Has the version that a person looked at in use. */
@@ -66,7 +68,7 @@ export const makeChoosing = Effect.fn("makeChoosing")(function* ({ offers, add, 
     }),
 
     choose: Effect.fnUntraced(function* (
-      { offerId, add: added, update, remove: dropped }: Skill.ChooseSkills,
+      { offerId, add: added, update, remove: dropped, ...scope }: Skill.ChooseSkills,
       newId?: string,
     ) {
       const { place, skills: shown } = yield* offers.shown(offerId);
@@ -119,7 +121,7 @@ export const makeChoosing = Effect.fn("makeChoosing")(function* ({ offers, add, 
         if (already !== undefined) {
           return yield* invalid(`${already.name} was already imported from ${folder}. Check again.`);
         }
-        yield* add(name, Skill.sourceIn(place, folder), found, newId);
+        yield* add(name, Skill.sourceIn(place, folder), found, scope, newId);
       }
       return yield* forgetEmpty(gone);
     }),

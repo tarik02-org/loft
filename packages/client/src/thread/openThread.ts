@@ -20,7 +20,7 @@ import { knownNow } from "#/queries/together.ts";
 import { log, measure } from "#/telemetry/log.ts";
 import { dropThread, keptThread, noteOpened } from "#/thread/keptThread.ts";
 import { makeRest, openRest } from "#/thread/rest.ts";
-import { advance, cursorOf, EMPTY, gapAt, withWindow } from "#/thread/threadView.ts";
+import { advance, cursorOf, EMPTY, gapAt, withoutRetry, withWindow } from "#/thread/threadView.ts";
 import type { Gap, ThreadView } from "#/thread/threadView.ts";
 
 /** A thread as it happens, for as long as somebody has it open. */
@@ -188,6 +188,7 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
     let untold: ReadonlyArray<Thread.ThreadEvent> = [];
     let isWhole = false;
     const ask = () => {
+      seen = null;
       untold = [];
       isWhole = false;
       return loft["threads.events"]({ threadId, after: cursorOf(lastKnown()) });
@@ -215,9 +216,11 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
         if (event._tag === "Live") {
           seen = event.live.partial ?? seen;
         }
-        if (event._tag === "Turns") {
-          for (const item of event.turns.flatMap(({ items }) => items)) {
-            keepSaid(threadId, item, seen);
+        if (event._tag === "Turns" && seen !== null) {
+          const answer = event.turns.flatMap(({ items }) => items).find(({ content }) => content._tag === "Assistant");
+          if (answer !== undefined) {
+            keepSaid(threadId, answer, seen);
+            seen = null;
           }
         }
       }
@@ -284,6 +287,15 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
             error._tag === "NotFound" ? Effect.map(dropThread(threadId), onGone) : Effect.void,
           ),
           fromPieces,
+          Stream.ensuring(
+            Effect.sync(() => {
+              isWhole = false;
+              const { live: current } = view.getState();
+              if (current.retry !== undefined) {
+                view.setState({ live: withoutRetry(current) });
+              }
+            }),
+          ),
           // Something is broken then, and `following` asks anew: the server begins with all of it.
           Stream.catchTag("PieceMissed", (missed) => {
             log.warn("A piece of an answer did not come");

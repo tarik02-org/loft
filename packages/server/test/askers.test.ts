@@ -1,3 +1,4 @@
+import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
 import { SubscriptionId } from "@loft/domain/Subscription";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -40,6 +41,7 @@ it.effect("gives the one who asked what a subagent finished with, once", () =>
     expect(yield* rests(plain.id)).toBe(true);
     yield* finishes(lacking.id, "I need the key of the lamp", "blocked");
     yield* rests(lacking.id);
+    expect((yield* threads.get(lacking.id)).result).toBe("blocked");
     // What a person asks there is between them and that agent.
     yield* threads.enqueue(plain.id, { source: "user", text: "and more" });
     yield* takes(plain.id);
@@ -138,7 +140,7 @@ it.effect("answers at once from a thread of a person that has listened to someth
 
 it.effect("answers another agent once for all that it asked, and not at all where it does not wait", () =>
   Effect.gen(function* () {
-    const { here, inbox, tell, takes, says, rests, asker, reports } = yield* asking;
+    const { here, inbox, tell, takes, says, rests, asker, reports, threads } = yield* asking;
     const other = yield* here.thread();
     const hears = Effect.fnUntraced(function* (...asks: ReadonlyArray<boolean>) {
       yield* Effect.forEach(asks, (isAwaited) => tell(asker, other, "Is the lamp lit?", { isAwaited }));
@@ -151,6 +153,10 @@ it.effect("answers another agent once for all that it asked, and not at all wher
     yield* hears(true, true);
     expect(yield* reports).toHaveLength(1);
     expect(yield* inbox.questions(other)).toEqual([]);
+    yield* here.waitsFor(other, listening(0));
+    yield* hears(true);
+    expect(yield* reports).toHaveLength(1);
+    expect((yield* threads.get(other)).result).toBeUndefined();
   }),
 );
 
@@ -191,6 +197,14 @@ it.effect("tells who waits that the thread was stopped, failed, or was deleted",
       yield* tell(asker, id, "Is the lamp lit?", { isAwaited: true });
       yield* takes(id);
     }
+    yield* here.waitsFor(others[0], {
+      _tag: "OfPlugin",
+      plugin: PluginId.make("coding"),
+      id: "pr",
+      kind: "watch",
+      name: "Checks",
+      since: 0,
+    });
     yield* rests(others[0], "stopped");
     yield* rests(others[1], "failed");
     yield* subagents.giveUp([others[2]]);

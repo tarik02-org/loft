@@ -26,8 +26,14 @@ export const meantBy =
     (environments.size === 0 || environmentsOf(project).some((id) => environments.has(id)));
 
 /** Those that are meant, and those that such a one is inside of. */
-export const narrowed = (branches: ReadonlyArray<Branch>, isMeant: IsMeant): ReadonlyArray<Branch> =>
-  branches.flatMap((branch) => {
-    const [children, done] = [narrowed(branch.children, isMeant), narrowed(branch.done, isMeant)];
-    return isMeant(branch.project) || children.length + done.length > 0 ? [{ ...branch, children, done }] : [];
-  });
+export const narrowed = (branches: ReadonlyArray<Branch>, isMeant: IsMeant): ReadonlyArray<Branch> => {
+  const kept: Branch[] = [];
+  for (const branch of branches) {
+    const children = narrowed(branch.children, isMeant);
+    const done = narrowed(branch.done, isMeant);
+    if (children.length + done.length > 0 || isMeant(branch.project)) {
+      kept.push(children === branch.children && done === branch.done ? branch : { ...branch, children, done });
+    }
+  }
+  return kept.length === branches.length && kept.every((one, i) => one === branches[i]) ? branches : kept;
+};

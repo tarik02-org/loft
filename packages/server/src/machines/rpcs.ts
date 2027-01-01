@@ -26,7 +26,7 @@ export const machineRpcs = MachineRpcs.toLayer(
       const [over] = partsOver(sizeOf(spec), spec.growsTo);
       if (over !== undefined) {
         const detail = `Agents can't grow it to less ${CALLED[over]} than it has. Enter more, or leave that empty`;
-        return yield* new Rejected({ reason: "Invalid", detail });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail });
       }
       const provider = (yield* providers.all).find(({ id }) => id === spec.provider);
       if (provider !== undefined) {

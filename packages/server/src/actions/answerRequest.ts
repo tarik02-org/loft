@@ -14,7 +14,7 @@ import { Attachments } from "../files/Attachments.ts";
 import type { Party } from "../history/Mark.ts";
 import { Threads } from "../threads/Threads.ts";
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 interface SentAlong {
   readonly attachmentIds?: ReadonlyArray<AttachmentId> | undefined;

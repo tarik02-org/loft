@@ -23,7 +23,8 @@ const RUNTIME = 'export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 /** Says who it is, if all of theirs ends once they are signed out. The program has asked for that not to be so. */
 const ENDS = '[ "$(loginctl show-user "$(id -un)" --property=Linger --value 2> /dev/null)" = yes ] || id -un';
 
-const unavailable = ({ message }: EnvironmentUnavailable) => new Rejected({ reason: "Unavailable", detail: message });
+const unavailable = ({ message }: EnvironmentUnavailable) =>
+  new Rejected({ reason: { _tag: "Unavailable" }, detail: message });
 
 /** Makes a server of an environment that Loft reaches: what a person would do there, once a person has asked for it. */
 export const makeOnEnvironments = Effect.gen(function* () {
@@ -52,7 +53,9 @@ export const makeOnEnvironments = Effect.gen(function* () {
       const environment = yield* environments.get(id);
       const { exitCode, text } = yield* run(environment, MISSING, LOOKING).pipe(
         Effect.catchTag("ScriptFailed", () =>
-          Effect.fail(new Rejected({ reason: "Unavailable", detail: `${environment.name} isn't responding` })),
+          Effect.fail(
+            new Rejected({ reason: { _tag: "Unavailable" }, detail: `${environment.name} isn't responding` }),
+          ),
         ),
       );
       // Where there is no such shell, it is another system.

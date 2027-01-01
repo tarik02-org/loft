@@ -55,6 +55,10 @@ export class FileProblem extends Schema.TaggedError<FileProblem>()("FileProblem"
   ]),
   path: Schema.String,
 }) {
+  get reason() {
+    return { _tag: this.code };
+  }
+
   override get message(): string {
     return `${this.code}: ${MEANINGS[this.code]}, '${this.path}'`;
   }

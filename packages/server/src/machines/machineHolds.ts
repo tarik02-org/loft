@@ -97,6 +97,7 @@ export const makeMachineHolds = Effect.fn("makeMachineHolds")(function* () {
               holds.delete(id);
             }
             if (projectId === undefined && hold.until > (yield* Clock.currentTimeMillis)) {
+              // BOUNDARY: A final heartbeat is best effort; its failure must not mask the command outcome at scope close.
               yield* Effect.ignoreCause(touchAwake(id), { log: "Debug" });
             }
           }),

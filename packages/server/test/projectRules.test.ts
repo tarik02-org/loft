@@ -8,7 +8,7 @@ import { ofTool } from "./support/policies.ts";
 import { makeProjectsHere } from "./support/kits/projectsHere.ts";
 
 const line = (name: string) => ofTool(`loft/${name}`, "never");
-const OUTSIDE = { _tag: "Rejected", reason: "OutsideZone" };
+const OUTSIDE = { _tag: "Rejected", reason: { _tag: "OutsideZone" } };
 
 it.effect("lets a project have only what is in its zone, and stays in it with nothing of that left", () =>
   Effect.gen(function* () {
@@ -110,7 +110,7 @@ it.effect("takes a whole tree to another zone, unless something of it is not the
     expect(refused).toMatchObject(OUTSIDE);
     expect(refused.message).toContain(`“First” has ${only.ref}`);
     expect(refused.message).not.toContain(both.ref);
-    expect(inside).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(inside).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
     expect((yield* projects.list).map(({ zoneId }) => zoneId)).toEqual([b, b]);
   }),
 );
@@ -146,7 +146,7 @@ it.effect("tells what comes and goes with another parent, whose rules hold from 
       ],
     });
     expect(yield* instructions).toEqual(["Of to, later."]);
-    expect(cycle).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+    expect(cycle).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
     expect((yield* previewMove(to.id, id)).problem).toContain("inside itself");
   }),
 );
@@ -206,7 +206,7 @@ it.effect("puts those inside one up one place, and removes none that others are 
     yield* projects.lift(middle.id);
     yield* projects.remove([middle.id]);
     const { parents, settings } = yield* projects.equipped(id);
-    expect(refused).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+    expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
     expect(parents.map((one) => one.id)).toEqual([top.id]);
     expect(settings.instructions.map(({ value }) => value)).toEqual(["Top."]);
   }),

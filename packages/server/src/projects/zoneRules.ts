@@ -1,14 +1,16 @@
 import { ask } from "@loft/database/Store";
+import { availableIn } from "@loft/domain/EntityScope";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ZoneId } from "@loft/domain/Zone";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
+import type { Brought } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import type { Obstacle } from "./ProjectStore.ts";
 
-const outside = (detail: string) => new Rejected({ reason: "OutsideZone", detail });
+const outside = (detail: string) => new Rejected({ reason: { _tag: "OutsideZone" }, detail });
 
 const inWords = (obstacles: ReadonlyArray<Obstacle>): string =>
   [...new Map(obstacles.map((one) => [`${one.name} ${one.what}`, one])).values()]
@@ -34,13 +36,25 @@ export const makeZoneRules = Effect.fn("makeZoneRules")(function* () {
         : yield* new NotFound({ entity: "Zone", id: said });
     }),
 
-    /** Refuses what a project has now, or what comes with it, if that is not in its zone. */
-    mustFit: Effect.fnUntraced(function* (id: ProjectId, zoneId: ZoneId, others: ReadonlyArray<ZoneId> = []) {
+    /** Checks what the project already has, and the current scope of everything being added. */
+    mustFit: Effect.fnUntraced(function* (
+      id: ProjectId,
+      zoneId: ZoneId,
+      { zoneIds, instances }: Required<Pick<Brought, "zoneIds" | "instances">>,
+    ) {
       const inTheWay = yield* ask(store.obstacles([id], zoneId));
       if (inTheWay.length > 0) {
         return yield* outside(`This belongs to another zone than the project: ${inWords(inTheWay)}`);
       }
-      return others.every((other) => other === zoneId)
+
+      const line = instances.some((one) => one.projectId !== undefined)
+        ? (yield* ask(store.upFrom(id))).map((project) => project.id)
+        : [];
+      const missing = instances.find((one) => !availableIn(one, zoneId, line));
+      if (missing !== undefined) {
+        return yield* new NotFound({ entity: "Equipment", id: missing.ref });
+      }
+      return zoneIds.every((other) => other === zoneId)
         ? undefined
         : yield* outside("This belongs to another zone than the project");
     }),

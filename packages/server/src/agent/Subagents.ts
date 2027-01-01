@@ -28,8 +28,12 @@ export class Subagents extends Context.Service<
      * whether it is done. Answers whether it is: if not, it goes on.
      */
     readonly report: (thread: ThreadMeta, failed: boolean) => Effect.Effect<boolean>;
-    /** Tells who waits for an answer of one that waits for its turn that it does not begin. */
-    readonly neverBegan: (thread: ThreadMeta, report: Pick<Thread.ReportItem, "state" | "text">) => Effect.Effect<void>;
+    /** Takes one out of the queue and tells whoever waits for it, unless it has already left. */
+    readonly cancelStart: (
+      thread: ThreadMeta,
+      report: Pick<Thread.ReportItem, "state" | "text">,
+      why?: string,
+    ) => Effect.Effect<boolean>;
     /** Tells who still waits for an answer of these that none comes, as they are about to be deleted. */
     readonly giveUp: (ids: ReadonlyArray<Thread.ThreadId>) => Effect.Effect<void>;
     /** Stops one that an agent does not need any more, with its subagents, and without a word of that to it. */

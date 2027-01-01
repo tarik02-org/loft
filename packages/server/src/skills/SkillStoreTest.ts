@@ -1,3 +1,5 @@
+import { NotFound } from "@loft/domain/error";
+import { ALL_ZONES } from "@loft/domain/Zones";
 import type { PluginId } from "@loft/domain/Plugin";
 import * as Skill from "@loft/domain/Skill";
 import * as Clock from "effect/Clock";
@@ -68,7 +70,17 @@ export const SkillStoreTest = Layer.sync(SkillStore, () => {
   ) =>
     Effect.map(Clock.currentTimeMillis, (updatedAt) => {
       const { checkedAt, newId } = more;
-      const skill = { name, source, current: versionOf(version), newer: null, updatedAt, checkedAt, problem: null };
+      const before = rows.get(name)?.skill;
+      const skill = {
+        ...(before?.projectId === undefined ? { zones: before?.zones ?? ALL_ZONES } : { projectId: before.projectId }),
+        name,
+        source,
+        current: versionOf(version),
+        newer: null,
+        updatedAt,
+        checkedAt,
+        problem: null,
+      };
       rows.set(name, { skill, files: version.files, newerFiles: [], madeAs: newId });
     });
 
@@ -89,6 +101,18 @@ export const SkillStoreTest = Layer.sync(SkillStore, () => {
       Effect.sync(() =>
         (rows.get(name)?.files ?? []).map(({ path, isExecutable, bytes }) => ({ path, isExecutable, bytes })),
       ),
+    setScope: Effect.fnUntraced(function* (name, { projectId, zones }) {
+      if (!rows.has(name)) {
+        return yield* new NotFound({ entity: "Skill", id: name });
+      }
+      yield* change(name, (row) => {
+        const { projectId: _project, zones: _zones, ...skill } = row.skill;
+        return {
+          ...row,
+          skill: projectId === undefined ? { ...skill, zones: zones ?? ALL_ZONES } : { ...skill, projectId },
+        };
+      });
+    }),
     add: Effect.fnUntraced(function* (name, source, version, newId) {
       if (rows.has(name)) {
         return yield* Effect.die(new Error(`There is a skill called ${name}`));

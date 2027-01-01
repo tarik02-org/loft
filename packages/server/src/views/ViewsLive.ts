@@ -172,6 +172,7 @@ export const ViewsLive = Layer.effect(
   Views,
   Effect.tap(makeViews(), ({ tidy }) =>
     tidy.pipe(
+      // BOUNDARY: The next sweep must still reclaim closed views if this cleanup crashes.
       Effect.catchCause((cause) => Effect.logError("What belongs to closed tabs was not forgotten", cause)),
       Effect.repeat(Schedule.spaced(Duration.hours(1))),
       Effect.forkScoped,

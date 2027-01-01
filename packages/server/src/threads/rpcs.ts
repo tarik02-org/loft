@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import type { Folders } from "../folders/Folders.ts";
+import { LiveThreads } from "../agent/LiveThreads.ts";
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
 import { Waker } from "../events/Waker.ts";
@@ -48,6 +49,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
     const projects = yield* Projects;
     const resumes = yield* Resumes;
     const events = yield* ThreadEvents;
+    const live = yield* LiveThreads;
     const runner = yield* AgentRunner;
     const history = yield* History;
     const waker = yield* Waker;
@@ -129,6 +131,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
         ),
       "threads.endCall": ({ threadId, callId }) => runner.endCall(threadId, callId),
       "threads.goOn": ({ threadId, newId }) => runner.goOn(threadId, newId),
+      "threads.retryNow": ({ threadId, id }) => Effect.andThen(threads.meta(threadId), live.retryNow(threadId, id)),
       "threads.wakeNow": ({ threadId }) => waker.wakeNow(threadId),
       "threads.resumeAtReset": ({ threadId, isOn }) =>
         isOn ? resumes.set(threadId) : Effect.andThen(threads.meta(threadId), resumes.cancel(threadId)),

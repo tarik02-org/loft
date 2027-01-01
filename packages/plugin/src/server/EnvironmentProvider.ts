@@ -151,6 +151,8 @@ export interface EnvironmentProvider {
    * `destroy`, and for its machines time stands still.
    */
   readonly away?: string;
+  /** An initial away registration that expects its program to call back after Loft starts. */
+  readonly connecting?: boolean;
   /** What a person lets one machine have there, if they can say so. Loft makes none that is larger. */
   readonly most?: MostSize;
   /** That commands can work with keys is Loft's own doing, whoever made the machine. */

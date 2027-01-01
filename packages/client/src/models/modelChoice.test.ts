@@ -3,10 +3,13 @@ import { EngineId } from "@loft/domain/Engine";
 import type { Model } from "@loft/domain/Model";
 import { ProfileId } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
+import { ProjectId } from "@loft/domain/Project";
+import { ZoneId } from "@loft/domain/Zone";
+import { onlyIn } from "@loft/domain/Zones";
 import { layersOf, resolve } from "@loft/domain/Settings";
 import { expect, it } from "vite-plus/test";
 
-import { choiceOf, firstOffered, offeredBy } from "#/models/modelChoice.ts";
+import { choiceOf, firstOffered, modelFor, offeredBy } from "#/models/modelChoice.ts";
 
 const PI = EngineId.make("pi");
 const model = (id: string): Model => ({
@@ -47,6 +50,22 @@ const offered = offeredBy(
 it("offers a profile only where its model may be used, and its engine has it", () => {
   expect(offered.models.map(({ id }) => id)).toEqual(["cpa/one"]);
   expect(offered.profiles.map(({ id }) => id)).toEqual(["good"]);
+});
+
+it("offers only profiles in the project and keeps saved IDs after a move brings two names together", () => {
+  const work = { id: ZoneId.make("work"), name: "Work", settings: {} };
+  const parent = { id: ProjectId.make("sea"), name: "Sea", settings: {} };
+  const child = { id: ProjectId.make("pier"), name: "Pier", settings: {} };
+  const local = { ...profile("Quick", "cpa/one"), projectId: child.id };
+  const inherited = { ...profile("Careful", "cpa/one"), projectId: parent.id };
+  const zoned = { ...profile("quick", "cpa/one"), zones: onlyIn(work.id) };
+  const profiles = [local, inherited, zoned];
+  const here = (line: ReadonlyArray<typeof child>) =>
+    offeredBy({ models: offered.models, profiles }, resolve(layersOf({}, work, line))).profiles;
+  expect(here([parent, child])).toEqual([local, inherited, zoned]);
+  expect(here([parent])).toEqual([inherited, zoned]);
+  expect(here([])).toEqual([zoned]);
+  expect(offeredBy({ models: offered.models, profiles }, settings).profiles).toEqual([]);
 });
 
 it("takes the first choice that may be used there", () => {
@@ -95,4 +114,26 @@ it("takes another provider of the same model where the settings name that one", 
   expect(firstOffered(all, [choice])).toEqual({ model: "ant/claude-opus-5.6", engine: PI, effort: null });
   // What a person has chosen beside it stays.
   expect(firstOffered(all, [{ ...choice, engine: PI }])).toEqual({ ...choice, engine: PI });
+});
+
+it("looks up routes once per catalog and falls back to the first harness", () => {
+  let reads = 0;
+  const models = Array.from({ length: 1000 }, (_, index) => {
+    const one = model(`provider/${index}`);
+    return {
+      ...one,
+      get id() {
+        reads++;
+        return one.id;
+      },
+    };
+  });
+  const other = { ...model("provider/999"), engine: EngineId.make("other") };
+  const catalog = [...models, other];
+  for (let index = 0; index < 100; index++) {
+    expect(modelFor(catalog, other.id, other.engine)).toBe(other);
+  }
+  expect(reads).toBeLessThanOrEqual(models.length);
+  expect(modelFor(catalog, other.id, undefined)).toBe(models.at(-1));
+  expect(modelFor([other], other.id, PI)).toBe(other);
 });

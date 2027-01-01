@@ -1,17 +1,23 @@
 // @module-tag database
 import { groupOf, InstanceRef, SKILL } from "@loft/domain/Equipment";
+import { fileId } from "@loft/domain/FilePlace";
 import { SkillName } from "@loft/domain/Skill";
 import type * as Thread from "@loft/domain/Thread";
+import { onlyIn } from "@loft/domain/Zones";
+import { makeRepository, serveGit } from "@loft/utils/testing/gitServer";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import * as Zip from "effect/encoding/Zip";
 import { expect, layer } from "@effect/vitest";
 
+import { previewMove } from "../src/actions/previewMove.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { Equipment } from "../src/equipment/Equipment.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
+import { Projects } from "../src/projects/Projects.ts";
 import { Skills } from "../src/skills/Skills.ts";
-import { makeRepository, serveGit } from "@loft/utils/testing/gitServer";
+import { Threads } from "../src/threads/Threads.ts";
 import { manifest } from "./support/fakes/manifest.ts";
 import { environment, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
@@ -39,6 +45,65 @@ const bring = Effect.fnUntraced(function* (name: string, files: Readonly<Record<
 });
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("keeps a skill in its project tree, even when called by name or listed through another project", () =>
+    Effect.gen(function* () {
+      const equipment = yield* Equipment;
+      const files = yield* WorkspaceFiles;
+      const { id: zoneId } = yield* zone;
+      const parent = yield* thread([], null, zoneId);
+      const child = yield* thread([], parent.projectId);
+      const beside = yield* thread([], null, zoneId);
+      const ref = InstanceRef.make("skill/mooring");
+      const path = "/skills/mooring/SKILL.md";
+      const link = "[$mooring](loft:skill/mooring)";
+      yield* (yield* Skills).write({
+        name: SkillName.make("mooring"),
+        description: "For the harbour.",
+        instructions: "Use the east pier.",
+        projectId: parent.projectId,
+      });
+
+      yield* equipment.bring(child.projectId, ref, "person", child.id);
+      expect(yield* use(child.id, "read_mention", { link })).toContain("Use the east pier.");
+      expect(new TextDecoder().decode(yield* files.read(child.projectId, path))).toContain("Use the east pier.");
+
+      const read = (target: string) => use(beside.id, "read_mention", { link: target });
+      const folder = fileId(child.projectId, { place: null, path: "/skills/" });
+      expect(yield* read(`loft:files/${child.projectId}`)).not.toContain("mooring");
+      expect(yield* read(`loft:file/${folder}`)).not.toContain("mooring");
+      expect(yield* read("loft:skill/mooring")).not.toContain("Use the east pier.");
+      expect(yield* use(beside.id, "equip", { what: ref, why: "Moor" })).toContain("There is no");
+      yield* Effect.flip(equipment.bring(beside.projectId, ref, "person"));
+      yield* Effect.flip((yield* Threads).enqueue(beside.id, { source: "user", text: link }));
+
+      yield* equipment.say(child.projectId, ref, "on");
+      expect((yield* previewMove(child.projectId, null)).goes).toContainEqual(
+        expect.objectContaining({ setting: "equipment", name: ref }),
+      );
+      yield* (yield* Projects).move(child.projectId, null);
+      expect((yield* Effect.flip(files.read(child.projectId, path))).code).toBe("ENOENT");
+      yield* Effect.flip(equipment.share(child.projectId, ref, child.id));
+    }),
+  );
+
+  it.effect("refuses a skill that left the zone even when it was added for the whole project", () =>
+    Effect.gen(function* () {
+      const equipment = yield* Equipment;
+      const skills = yield* Skills;
+      const { id: zoneId } = yield* zone;
+      const { id, projectId } = yield* thread([], null, zoneId);
+      const name = SkillName.make("compass");
+      const ref = InstanceRef.make("skill/compass");
+      yield* skills.write({ name, description: "Find north.", instructions: "Look up.", zones: onlyIn(zoneId) });
+      yield* equipment.bring(projectId, ref, "person");
+      expect(yield* use(id, "read_mention", { link: "loft:skill/compass" })).toContain("Look up.");
+
+      yield* skills.setScope(name, { zones: onlyIn((yield* zone).id) });
+      expect(yield* use(id, "read_mention", { link: "loft:skill/compass" })).not.toContain("Look up.");
+      yield* Effect.flip(equipment.bring(projectId, ref, "person", id));
+    }),
+  );
+
   it.effect("lets agents read a skill and run its scripts, and change nothing", () =>
     Effect.gen(function* () {
       const files = yield* WorkspaceFiles;

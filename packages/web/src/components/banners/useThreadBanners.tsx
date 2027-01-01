@@ -137,6 +137,6 @@ export function useThreadBanners({
       offer: offer && bannerOf(offer),
       asked: unseen && bannerOf(askedNotice(unseen.of, { actions, goTo: unseen.goTo })),
     },
-    { state, isOurs },
+    { state, isOurs, isResuming: ofNotices.isResuming },
   );
 }

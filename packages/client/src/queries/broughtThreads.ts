@@ -11,8 +11,9 @@ import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { toldBy } from "#/queries/followChanges.ts";
-import { queries, useOfThreads } from "#/queries/lists.ts";
-import { readRows } from "#/queries/rows.ts";
+import { threadIndex, threadInList, titlesOf } from "#/projects/indexes.ts";
+import { queries, useOfThreads, useThreadAtHand } from "#/queries/lists.ts";
+import { readRows, retainThreads } from "#/queries/rows.ts";
 
 // The list has the threads at hand: `threads.list`. Whoever holds the ID of another one, as from a link, an automation or
 // a notification, has it brought into the list, where it stays.
@@ -21,8 +22,10 @@ const BETWEEN = " ";
 
 /** Has these be in the list from now on. Those that are there already are told of by the server as they change. */
 export const bringThreads = (ids: ReadonlyArray<ThreadId>) => {
-  const there = new Set(queryClient.getQueryData(queries.threads.queryKey)?.map(({ id }) => id));
-  const missing = ids.filter((id) => !there.has(id));
+  retainThreads(ids);
+  const threads = queryClient.getQueryData(queries.threads.queryKey);
+  const there = threads === undefined ? undefined : threadIndex(threads).byId;
+  const missing = ids.filter((id) => !there?.has(id));
   return missing.length === 0 ? Promise.resolve(null) : readRows({ topic: "threads", ids: missing }).then(() => null);
 };
 
@@ -36,8 +39,9 @@ export function useBringThreads(ids: ReadonlyArray<string | null | undefined>): 
     if (ids.length === 0) {
       return "";
     }
-    const there = new Set<string>(threads.map(({ id }) => id));
-    const wanted = ids.filter((id) => id !== undefined && id !== null && id !== "" && !there.has(id));
+    const wanted = ids.filter(
+      (id) => id !== undefined && id !== null && id !== "" && threadInList(threads, id) === undefined,
+    );
     return [...new Set(wanted)].join(BETWEEN);
   });
   return useQuery({
@@ -48,7 +52,7 @@ export function useBringThreads(ids: ReadonlyArray<string | null | undefined>): 
   }).isLoading;
 }
 
-const atHand = (id: ThreadId) => queryClient.getQueryData(queries.threads.queryKey)?.find((thread) => thread.id === id);
+const atHand = (id: ThreadId) => threadInList(queryClient.getQueryData(queries.threads.queryKey) ?? [], id);
 
 /** One of them for who does something with it now, wherever it is; nothing for one that is gone. */
 export const threadNow = (id: ThreadId): Effect.Effect<Thread.Thread | undefined, Reason> =>
@@ -69,27 +73,29 @@ export function useThread(id: string | null | undefined): {
   readonly isAsked: boolean;
 } {
   const isAsked = useBringThreads([id]);
-  const thread = useOfThreads((threads) => threads.find((one) => one.id === id));
+  const thread = useThreadAtHand(id);
   return { thread, isAsked: thread === undefined && isAsked };
 }
 
 /** What it is called, by an ID that may be of none. */
 export const useTitleOf = (id: string | undefined): string | undefined => {
   useBringThreads([id]);
-  return useOfThreads((threads) => threads.find((one) => one.id === id)?.title);
+  return useOfThreads((threads) => threadInList(threads, id)?.title);
 };
 
 /** The same of several, in their order. */
 export const useTitlesOf = (ids: ReadonlyArray<string | null>): ReadonlyArray<string | undefined> => {
   useBringThreads(ids);
-  return useOfThreads((threads) => ids.map((id) => threads.find((one) => one.id === id)?.title));
+  return useOfThreads((threads) => titlesOf(threads, ids));
 };
 
 /** Those that were opened since the app began. */
 const opened = new Set<string>();
 /** Whether one that was opened is there no more. Of others that are not in the list nobody knows. */
-export const isGoneNow = (id: string): boolean =>
-  opened.has(id) && queryClient.getQueryData(queries.threads.queryKey)?.some((thread) => thread.id === id) === false;
+export const isGoneNow = (id: string): boolean => {
+  const threads = queryClient.getQueryData(queries.threads.queryKey);
+  return opened.has(id) && threads !== undefined && threadInList(threads, id) === undefined;
+};
 
 /** Has those be in the list that a thread is from, and all that came of it: once somebody opens it. */
 export const useBringAround = (threadId: ThreadId): void => {
@@ -98,6 +104,7 @@ export const useBringAround = (threadId: ThreadId): void => {
     ...toldBy([...KEYS.threads, "around", threadId]),
     queryFn: () => {
       opened.add(threadId);
+      retainThreads([threadId]);
       return ask(loft["threads.around"]({ threadId })).then(bringThreads);
     },
   });

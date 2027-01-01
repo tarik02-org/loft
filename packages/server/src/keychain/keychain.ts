@@ -33,7 +33,7 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
   });
   const readable = (ref: CredentialRef) =>
     Effect.catchTag(credentials.read(ref), "StoreUnavailable", ({ message }) =>
-      Effect.fail(new Rejected({ reason: "Unavailable", detail: message })),
+      Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: message })),
     );
   /** Environments that are reached with it. */
   const reachedWith = (ref: CredentialRef) =>
@@ -45,7 +45,7 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
       return undefined;
     }
     if (kind !== "login") {
-      return yield* new Rejected({ reason: "Invalid", detail: "Only logins can have sites and codes" });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Only logins can have sites and codes" });
     }
     const { sites, code, passkey } = said;
     return { sites, passkey, code: typeof code === "string" ? yield* checkCode(code) : code };
@@ -70,17 +70,24 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
     }
     const ref = CredentialRef.make(`${store}/${name}`);
     if ((yield* places.placed).some((one) => one.ref === ref)) {
-      return yield* new Rejected({ reason: "NameTaken", detail: `There is a credential called ${ref} already` });
+      return yield* new Rejected({
+        reason: { _tag: "NameTaken" },
+        detail: `There is a credential called ${ref} already`,
+      });
     }
     const value = yield* valueOf(ref, input);
     const { sites, code } = (yield* loginOf(KINDS[value._tag], said)) ?? {};
     const kept = yield* toKeep({ ref, title: description || name, sites, code: code ?? undefined }, value);
     if (kept === undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: `${place.title} keeps no credential of this kind` });
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: `${place.title} keeps no credential of this kind`,
+      });
     }
-    yield* Effect.mapError(
+    yield* Effect.catchTag(
       place.writing.add(kept),
-      ({ message }) => new Rejected({ reason: "Unavailable", detail: message }),
+      "PlaceClosed",
+      ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
     );
     return ref;
   });
@@ -99,7 +106,7 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
       if (input.store !== OWN_STORE) {
         return yield* projectId === undefined
           ? createIn(input)
-          : new Rejected({ reason: "Invalid", detail: "Only Loft itself can keep one for a project" });
+          : new Rejected({ reason: { _tag: "Invalid" }, detail: "Only Loft itself can keep one for a project" });
       }
       if (projectId !== undefined) {
         yield* projects.get(projectId);
@@ -127,7 +134,10 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
       const username = value === undefined ? said?.username : undefined;
       const isRenamed = username !== undefined && (yield* isOther(ref, username));
       if (value !== undefined && KINDS[value._tag] !== kind) {
-        return yield* new Rejected({ reason: "Invalid", detail: "The kind of a credential can't be changed" });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "The kind of a credential can't be changed",
+        });
       }
       yield* credentials.write(
         { ref, description, zones, login: isRenamed ? { ...login, username } : login, madeAs: newId },
@@ -147,7 +157,7 @@ export const makeKeychain = Effect.fn("makeKeychain")(function* () {
       );
       if (holding.length > 0) {
         return yield* new Rejected({
-          reason: "InUse",
+          reason: { _tag: "InUse" },
           detail: `${holding.join(", ")} still needs it. Choose another credential there first, or remove what needs it.`,
         });
       }

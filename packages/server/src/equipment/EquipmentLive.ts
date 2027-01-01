@@ -36,10 +36,11 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
   });
 
   const broughtBy = Effect.fnUntraced(function* (ref: InstanceRef) {
-    const { zones, place } = yield* find(ref);
+    const instance = yield* find(ref);
+    const { place } = instance;
     return kindOf(ref) === ENV
       ? { environmentIds: place.row === null ? [] : [EnvironmentId.make(place.row)] }
-      : { instances: [{ ref, zones }] };
+      : { instances: [instance] };
   });
 
   const of = Effect.fn("Equipment.of")(function* (id: ProjectId, whose?: Whose) {
@@ -85,14 +86,14 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
       }
       if (!instance.canRename || !isInstanceRef(wanted)) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: instance.canRename
             ? "A name has letters, digits, dots, dashes and underscores, and begins with a letter or a digit"
             : `${ref} gets no other name here`,
         });
       }
       if (all.some((one) => one.ref === wanted)) {
-        return yield* new Rejected({ reason: "NameTaken", detail: `${wanted} already exists` });
+        return yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: `${wanted} already exists` });
       }
       yield* Effect.andThen(instances.rename(instance, name.trim()), names.rename(ref, wanted)).pipe(
         atomically,

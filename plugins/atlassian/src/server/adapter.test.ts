@@ -223,7 +223,7 @@ it.live("goes only the ways that the workflow has, by the name of the status or 
     const moves = () => asked.filter(({ route }) => route.startsWith("POST")).map(({ json }) => json);
     expect(moves()).toEqual([{ transition: { id: "21" } }, { transition: { id: "31" } }]);
     const problem = yield* problemOf(adapter.tracker.move(AT, "Released"));
-    expect(problem.reason).toBe("Refused");
+    expect(problem.reason._tag).toBe("Refused");
     expect(problem.message).toContain('"In Progress", "Done"');
     expect(moves()).toHaveLength(2);
   }),
@@ -298,7 +298,7 @@ it.live("writes a description block by block, and not over what somebody else ma
     const { body } = yield* adapter.issues.read(AT);
     const written = body.replace("Old", "New");
     expect(yield* problemOf(adapter.issues.update(AT, { body: written, was: { body: "Older" } }))).toMatchObject({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
     });
     expect(asked.some(({ route }) => route.startsWith("PUT"))).toBe(false);
     yield* adapter.issues.update(AT, { body: written, was: { body } });
@@ -400,7 +400,7 @@ it.live("writes once, also when the answer is lost", () =>
       adapter.tracker.assign(at, "me"),
     ];
     for (const write of writes) {
-      expect((yield* problemOf(write)).reason).toBe("Unavailable");
+      expect((yield* problemOf(write)).reason._tag).toBe("Unavailable");
     }
     expect(asked.map(({ route }) => route).filter((route) => !route.startsWith("GET"))).toEqual([
       `POST ${API}/issue/ABC-12/comment`,
@@ -422,11 +422,11 @@ it.live("says what an account opens on a site, whatever the site answers where o
       expect(yield* opens({ ...jira, [`GET ${wiki}`]: nothing })).toEqual(["Jira"]);
       expect(yield* opens({ ...confluence, [`GET ${API}/myself`]: nothing })).toEqual(["Confluence"]);
     }
-    expect((yield* problemOf(opens({}))).reason).toBe("Missing");
-    expect((yield* problemOf(opens({ [`GET ${API}/myself`]: reply(401) }))).reason).toBe("SignIn");
+    expect((yield* problemOf(opens({}))).reason._tag).toBe("Missing");
+    expect((yield* problemOf(opens({ [`GET ${API}/myself`]: reply(401) }))).reason._tag).toBe("SignIn");
     // It says nothing of what is there while it is away.
-    expect((yield* problemOf(opens({ ...jira, [`GET ${wiki}`]: reply(503) }))).reason).toBe("Unavailable");
-    expect((yield* problemOf(opens({ ...jira, [`GET ${wiki}`]: reply(429) }))).reason).toBe("Busy");
+    expect((yield* problemOf(opens({ ...jira, [`GET ${wiki}`]: reply(503) }))).reason._tag).toBe("Unavailable");
+    expect((yield* problemOf(opens({ ...jira, [`GET ${wiki}`]: reply(429) }))).reason._tag).toBe("Busy");
   }),
 );
 
@@ -437,7 +437,7 @@ it.live("asks again for what it only reads, but not a site that was asked too mu
     yield* problemOf(reading.adapter.me(CLOUD));
     expect(reading.asked.filter((one) => one.route === route).length).toBeGreaterThan(1);
     const busy = adapterFor({ ...TENANT, [route]: reply(429, {}, { "retry-after": "60" }) });
-    expect(yield* problemOf(busy.adapter.me(CLOUD))).toMatchObject({ reason: "Busy", wait: 60_000 });
+    expect(yield* problemOf(busy.adapter.me(CLOUD))).toMatchObject({ reason: { _tag: "Busy" }, wait: 60_000 });
     expect(busy.asked.filter((one) => one.route === route)).toHaveLength(1);
   }),
 );
@@ -451,13 +451,15 @@ it.live("says what the account may do in a project, and that one is not there", 
     });
     expect(yield* adapterFor(may(true)).adapter.access(AT)).toBe("write");
     expect(yield* adapterFor(may(false)).adapter.access(AT)).toBe("read");
-    expect((yield* problemOf(adapterFor(TENANT).adapter.access({ ...AT, repository: "UTF" }))).reason).toBe("Missing");
+    expect((yield* problemOf(adapterFor(TENANT).adapter.access({ ...AT, repository: "UTF" }))).reason._tag).toBe(
+      "Missing",
+    );
   }),
 );
 
 it.live("tells a site that does not answer from one that refuses, and never says the token", () =>
   Effect.gen(function* () {
-    const cases: ReadonlyArray<[Readonly<Record<string, unknown>>, ForgeProblem["reason"]]> = [
+    const cases: ReadonlyArray<[Readonly<Record<string, unknown>>, ForgeProblem["reason"]["_tag"]]> = [
       [{ "GET acme.atlassian.net/_edge/tenant_info": reply(503) }, "Unavailable"],
       [{ "GET acme.atlassian.net/_edge/tenant_info": reply(408) }, "Unavailable"],
       [{ "GET acme.atlassian.net/_edge/tenant_info": reply(403) }, "Unavailable"],
@@ -468,7 +470,7 @@ it.live("tells a site that does not answer from one that refuses, and never says
     ];
     for (const [given, reason] of cases) {
       const problem = yield* problemOf(adapterFor(given).adapter.me(CLOUD));
-      expect([reason, problem.reason]).toEqual([reason, reason]);
+      expect([reason, problem.reason._tag]).toEqual([reason, reason]);
       expect(problem.message).not.toContain("secret-token");
     }
   }),
@@ -564,7 +566,7 @@ it.live("asks again what a site is that did not say, and takes no refusal for a 
       [`GET ${API}/myself`]: user("ann", "Ann"),
     };
     const { adapter } = adapterFor(given);
-    expect((yield* problemOf(adapter.me(CLOUD))).reason).toBe("Unavailable");
+    expect((yield* problemOf(adapter.me(CLOUD))).reason._tag).toBe("Unavailable");
     Object.assign(given, TENANT);
     expect(yield* adapter.me(CLOUD)).toMatchObject({ login: "Ann" });
   }),
@@ -624,7 +626,7 @@ it.live("knows people on Cloud by an account that is the same on all sites, and 
       { id: "5b10", isBot: false },
     ]);
     expect(yield* adapter.people.lookUp(CLOUD, "5b10")).toMatchObject({ id: "5b10", name: "Ann Lee", isBot: false });
-    expect((yield* problemOf(adapter.people.lookUp(CLOUD, "5b99"))).reason).toBe("Missing");
+    expect((yield* problemOf(adapter.people.lookUp(CLOUD, "5b99"))).reason._tag).toBe("Missing");
     expect(yield* adapter.people.search(CLOUD, "a")).toMatchObject([
       { id: "5b10", name: "Ann Lee" },
       { id: "557058:bot", isBot: true },
@@ -680,7 +682,9 @@ it.live("takes no part for the whole of a search on a Data Center, which says ho
     const whole = adapterFor({ ...there, [search]: { startAt: 0, maxResults: 500, total: 1, issues: [issue] } });
     const part = adapterFor({ ...there, [search]: { startAt: 0, maxResults: 1, total: 2, issues: [issue] } });
     expect(yield* whole.adapter.searches.all(CLOUD, "project = ABC")).toMatchObject([{ id: "10012" }]);
-    expect(yield* problemOf(part.adapter.searches.all(CLOUD, "project = ABC"))).toMatchObject({ reason: "Refused" });
+    expect(yield* problemOf(part.adapter.searches.all(CLOUD, "project = ABC"))).toMatchObject({
+      reason: { _tag: "Refused" },
+    });
   }),
 );
 
@@ -738,7 +742,7 @@ it.live("reads pictures by the gateway with a token of OAuth, and has a Data Cen
       "POST jira.acme.dev/rest/api/2/issue/ABC-12/comment": { ...said(5), body: "x" },
       "GET jira.acme.dev/secure/attachment/7/map.png": STORED,
     });
-    expect(yield* Effect.flip(server.adapter.uploads.terms(at))).toMatchObject({ reason: "Refused" });
+    expect(yield* Effect.flip(server.adapter.uploads.terms(at))).toMatchObject({ reason: { _tag: "Refused" } });
     const there = yield* server.adapter.uploads.put(at, PICTURE);
     expect(there).toBe("https://jira.acme.dev/secure/attachment/7/map.png");
     yield* server.adapter.say({ ...at, kind: "issue" }, { body: `![A map](${there})`, discussion: undefined });
@@ -776,11 +780,11 @@ it.live("finds for a person by what Jira has, and says what it can't look for", 
       items: [{ repository: "ABC", number: 12 }],
     });
     const blank = { kind: "issue", text: "", repositories: [], by: { assignee: ["Ann Lee"] } } as const;
-    expect(yield* problemOf(adapter.searches.find(CLOUD, blank))).toMatchObject({ reason: "Refused" });
+    expect(yield* problemOf(adapter.searches.find(CLOUD, blank))).toMatchObject({ reason: { _tag: "Refused" } });
     expect(
       yield* problemOf(adapter.searches.find(CLOUD, { kind: "pull", text: "x", repositories: [], by: {} })),
     ).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
     });
   }),
 );
@@ -801,7 +805,7 @@ it.live("edits a comment without what Markdown has no words for being lost, and 
     const of = { ...AT, kind: "issue" as const, comment: "3" };
     const written = body.replace("Old", "New");
     expect(yield* problemOf(adapter.comments.edit(of, { body: written, was: "older" }))).toMatchObject({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
     });
     yield* adapter.comments.edit(of, { body: written, was: body });
     yield* adapter.comments.remove(of);

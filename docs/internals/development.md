@@ -65,7 +65,9 @@ What is written in fields and what looks like a token is left out of the text. O
 - If Effect has no service for something, we write one without a word of Node in it. Its layer is in a folder `adapters`, or a file that begins with `Node`.
 - If a library wants a promise, one place runs the effect for it, such as `toSdk` in `@loft/mcp`.
 - Decoders and encoders are made once, at the top of a module. `packages/lint/src/schemaOnce.ts` holds that.
-- An error that becomes another one is caught by its name. `mapError` is only for a function that reads the error, and `packages/lint/src/errorsByName.ts` holds that.
+- Use `catchReason` or `catchReasons` for a nested `reason._tag`, and `catchTag` or `catchTags` for the error itself. Do not catch a whole error only to fail again with it for the other reasons. `taggedReason` from `@loft/utils/Reason` gives a string on the wire a tag in memory. Use `tapError` for a side effect that leaves the failure alone.
+- A predicate in `catchIf` does not check that the tag belongs to the channel. Keep it only where neither tag can express the distinction, and say why with `// BOUNDARY: …` on the preceding line. Where a whole channel is meant (an untyped SDK or a supervised worker, for example), say why with `// BOUNDARY: …` on the line before `mapError`, `catch`, `catchCause` or `ignoreCause`. A mapper must still read the error. Explain too when a rejected promise or a failed RPC may immediately be ignored, become `None` or end the scope as a defect.
+- Decode unknown inputs, match the tag of decoded values, and declare a local cause on the error that carries it, outside the wire schema. If the declarations of a library force an assertion, say what makes it safe with `// SAFETY: …` immediately above it.
 - The statuses of an answer are told apart by `HttpClientResponse.matchStatus`, or by `filterStatusOk` and `filterStatus` where all others are a failure. `packages/lint/src/statusesByMatch.ts` holds that for Effect's client. What has only a number, such as an error, an SDK or a `fetch` of the browser, is compared as it is, and `response.ok` stands for all that went well.
 - Addresses are made with `UrlPath.make`, which encodes each value in them, and `PercentCode` has the codes. `packages/lint/src/addressesByUrlPath.ts` sees an address by its scheme, by its query, or by who takes it. A text with slashes may as well be a file, so what is none of these is left to you.
 - What must be a shell script, because it runs where nothing of Loft is, is a `.sh` file beside the module that imports its text.
@@ -80,7 +82,7 @@ What is written in fields and what looks like a token is left out of the text. O
 - No `Effect.gen` in a component or hook. The compiler skips those silently, and `compiler.test.ts` in the app fails.
 - A component given to a function, as in `inDock(() => …)`, isn't compiled. A hook that only makes functions needs `"use memo"`.
 - Read what changes by itself, such as the dock, the time or `document.hidden`, through a hook that subscribes, or in an event.
-- For a live counter, use `useNowSecond` of `@loft/ui/useNow`. It shares one timer, separate from the slower one for `useNow` and `useToday`. For repeated work use `Effect.schedule` instead.
+- For a live counter, use `useNowSecond` of `@loft/ui/useNow`. It shares one timer, separate from the slower one for `useNow` and `useToday`. For seconds left to a deadline, `useCountdown` shares one timer aligned to the next change. For repeated work use an Effect schedule instead. `sharedIntervals` catches intervals and self-scheduling timeouts.
 
 ## Tools for agents
 
@@ -118,7 +120,7 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 `ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. Only [nightly.yml](releasing.md#how-a-nightly-comes-about) publishes nightlies. **passed** is the one check that a pull request needs.
 
-`rust.yml` runs if something in `crates` changes, on Linux, macOS and Windows. On Windows, that's only lint and the tests beside the code so far.
+`rust.yml` runs on Linux, macOS and Windows for changes in `crates` or to the TypeScript client and protocol of Loft Microsandbox. On Windows, that's only lint and the tests beside the code so far.
 
 It all runs on GitHub's own machines, mostly on arm, where they're faster. A pull request from a fork waits for a yes before it runs, and has no secrets.
 

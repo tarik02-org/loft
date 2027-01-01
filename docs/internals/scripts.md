@@ -54,6 +54,8 @@ A script gets the tool's answer, not the text that an agent would see. It can pi
 
 `script_calls` keeps the arguments and answers sealed with the server key, bound to the thread, script, call number and which of the two it is. `mcp_calls` seals the text for the call preview too. Replay gets the original values. The transaction that records the result deletes both sets of calls and the `scripts` row. The UI then reads the summaries in the thread item.
 
+On startup `core:seal-calls` converts any plaintext left by nightlies before 0028. The argument and answer can come from different versions. Each sealed part wins independently, and an unanswered call stays unanswered. Core 0029 prevents the old plaintext writer from running alongside or coming back. The original columns stay for newer writers that still name them.
+
 What leaves the script as text (including logs, errors, `emit`, `say` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides known and recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
 
 ## Limits

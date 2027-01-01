@@ -74,7 +74,7 @@ import { TextMenu } from "#/components/frame/TextMenu.tsx";
 import { SignInEnded } from "#/components/frame/SignInEnded.tsx";
 import { comeBackTo } from "@loft/client/connection/signingIn";
 import { isWayBack } from "@loft/domain/wayBack";
-import { followGone } from "@loft/client/auth/gone";
+import { followGone, retainKeptThreads } from "@loft/client/auth/gone";
 import { OpenThreads } from "@loft/client/thread/OpenThreads";
 import { uploadsHere } from "@loft/client/message/uploads";
 import { unsavedHere } from "@loft/client/unsaved/unsaved";
@@ -614,6 +614,6 @@ export const openApp = Effect.gen(function* () {
   const makeReady = yield* makingReady(threads);
   const services = Context.add(TELLER, OpenThreads, threads);
   // Without what this device had it would be drawn with nothing, and ask the server first.
-  yield* openFromLast;
+  yield* Effect.all([openFromLast, retainKeptThreads], { concurrency: "unbounded" });
   return () => <App services={services} makeReady={makeReady} />;
 });

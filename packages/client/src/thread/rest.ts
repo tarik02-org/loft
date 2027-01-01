@@ -140,6 +140,7 @@ export function makeRest<E>(
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       more.openUnsafe();
       return yield* step.pipe(
+        // BOUNDARY: The caller supplies the error type; every failed background read leaves its positions pending for retry.
         Effect.catch(() => Effect.sleep(PAUSE)),
         Effect.forever,
       );

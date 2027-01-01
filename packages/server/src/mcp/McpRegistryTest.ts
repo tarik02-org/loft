@@ -69,7 +69,7 @@ export const McpRegistryTest = Layer.sync(McpRegistry, () => {
     create: (server, _options, madeAs) =>
       Effect.suspend(() => {
         if (rows.has(server.name)) {
-          return new Rejected({ reason: "NameTaken", detail: `There is a server called ${server.name}` });
+          return new Rejected({ reason: { _tag: "NameTaken" }, detail: `There is a server called ${server.name}` });
         }
         rows.set(server.name, { ...plain(server), needed: null, seen: null, madeAs });
         return Effect.succeed(server);

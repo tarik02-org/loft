@@ -1,6 +1,6 @@
 # The desktop shell
 
-`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser, so the shell's version hardly matters.
+`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser.
 
 ## Run and package it
 
@@ -29,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Most of it are messages without an answer. Server and shell can be of different ages, so a message may be added but never changed.
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
 
 ## What a page may do
 
@@ -48,6 +48,20 @@ The shell treats the server's page like any other page:
 Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
+
+## Windows and saved servers
+
+**File → New window** always opens a new picker. A change of server replaces only the view that asked for it. Each picker keeps its own link, error and local setup attempt by the ID of its web contents. A link to a server not already open gets a new window.
+
+Windows of the same server share its partition, TLS pin, sign-in and notifications. The last app window of that server takes its notifications away when it closes. Closing a window never stops the local service.
+
+The picker and local setup use a 600 × 580 window. Opening a server restores the app’s last position, size and maximized state. Neither setup nor a picture in a separate window changes what is saved for the app.
+
+The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view gets its partition, preload and sandbox when created.
+
+When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending.
+
+The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDesktop` subscription (`heedDesktop`). Both let the person switch servers (`SwitchServer`), start or stop the local server and see its log (`LocalAction`). Only the settings offer restart, removal with confirmation by the shell, and the choice of whether to ask on launch (`SetAskOnLaunch`).
 
 ## The first start
 

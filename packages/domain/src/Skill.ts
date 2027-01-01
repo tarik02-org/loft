@@ -1,6 +1,7 @@
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 
+import { EntityScope } from "./EntityScope.ts";
 import { SharedCredentialRef } from "./Credential.ts";
 import { groupOf, SKILL } from "./Equipment.ts";
 import { nameIn } from "./limits.ts";
@@ -230,6 +231,7 @@ export type SkillVersion = typeof SkillVersion.Type;
 
 /** A skill of this server. Whether agents have it is said by the settings (`equipment`). */
 export const Skill = Schema.Struct({
+  ...EntityScope.fields,
   name: SkillName,
   source: SkillSource,
   current: SkillVersion,
@@ -271,6 +273,7 @@ const SeenSkill = Schema.Struct({ name: SkillName, digest: Schema.String });
 
 /** What a person wants of a place from now on, of what they were shown there. */
 export const ChooseSkills = Schema.Struct({
+  ...EntityScope.fields,
   offerId: OfferId,
   add: Schema.Array(Schema.Struct({ folder: Schema.String, name: SkillName })),
   /** These get the version that was shown. */
@@ -280,6 +283,7 @@ export const ChooseSkills = Schema.Struct({
 export type ChooseSkills = typeof ChooseSkills.Type;
 
 export const WriteSkill = Schema.Struct({
+  ...EntityScope.fields,
   name: SkillName,
   description: Schema.NonEmptyString.check(Schema.isMaxLength(MAX_DESCRIPTION)),
   instructions: Schema.String,

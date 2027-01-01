@@ -19,10 +19,13 @@ const problemOf = (error: Socket.SocketError): ApertureProblem => {
   const status = statusOf(error);
   return status === 403 || status === 404
     ? new ApertureProblem({
-        reason: "Forbidden",
+        reason: { _tag: "Forbidden" },
         detail: "Browsers of this Aperture cannot reach environments: its sessions are without the feature “tunnel”",
       })
-    : new ApertureProblem({ reason: "Unavailable", detail: `The tunnel to the browser broke off: ${error.message}` });
+    : new ApertureProblem({
+        reason: { _tag: "Unavailable" },
+        detail: `The tunnel to the browser broke off: ${error.message}`,
+      });
 };
 
 /**
@@ -43,7 +46,7 @@ export const attachTunnel = Effect.fn("attachTunnel")(
   },
   Effect.catchTags({
     SocketError: (error) => Effect.fail(problemOf(error)),
-    YamuxBroken: ({ detail }) => Effect.fail(new ApertureProblem({ reason: "Unavailable", detail })),
+    YamuxBroken: ({ detail }) => Effect.fail(new ApertureProblem({ reason: { _tag: "Unavailable" }, detail })),
   }),
   Effect.provide(NodeSocket.layerWebSocketConstructor),
 );

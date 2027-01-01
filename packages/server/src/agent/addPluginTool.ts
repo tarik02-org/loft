@@ -75,7 +75,7 @@ export const makeAddPlugin = Effect.fn("makeAddPlugin")(function* (threadId: Thr
       const file = yield* Effect.scoped(
         Effect.flatMap(place.openFile(path, LARGEST), (opened) => Stream.mkUint8Array(ByteSource.content(opened))),
       );
-      const { hash, manifest, signer } = yield* Effect.mapError(plugins.open(file), Tool.toFailure);
+      const { hash, manifest, signer } = yield* Effect.catchTag(plugins.open(file), "Rejected", Tool.toFailure);
       const { id, name, version } = manifest;
       const isIt = (one: PluginInfo) => one.id === id;
       const there = (yield* infos).find(isIt);
@@ -96,7 +96,11 @@ export const makeAddPlugin = Effect.fn("makeAddPlugin")(function* (threadId: Thr
         Effect.andThen(untilOff, turnedOff),
       );
       yield* beginOnce(callId);
-      yield* Effect.mapError(plugins.take(hash, { isPerson: true, isUntrusted: true }), Tool.toFailure);
+      yield* Effect.catchTag(
+        plugins.take(hash, { isPerson: true, isUntrusted: true }),
+        ["NotFound", "Rejected", "SessionNeeded"],
+        Tool.toFailure,
+      );
       return yield* outcome((yield* infos).find(isIt), version);
     }),
   });

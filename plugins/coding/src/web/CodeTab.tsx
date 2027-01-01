@@ -1,5 +1,6 @@
 import { ChangesOutline } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
+import { RefreshCwIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,6 @@ import { ChangedFiles } from "./ChangedFiles.tsx";
 import { PendingReviewButton, ReviewSheet } from "./ReviewButton.tsx";
 import { ThreadAtLine } from "./ReviewThread.tsx";
 import { PendingAtLine } from "./PendingAtLine.tsx";
-import { OF_FINGERS } from "./presentation.tsx";
 import { SayAtLines } from "./SayAtLines.tsx";
 import { usePlaced } from "./usePlaced.ts";
 import { Waiting } from "./Waiting.tsx";
@@ -51,15 +51,16 @@ function useShownChanges(latest: Pull, shown: boolean, choose: Versions["choose"
     news: (
       <Button
         size="xs"
-        variant="glass"
-        className={`rounded-full px-3 ${OF_FINGERS}`}
+        variant="ghost"
+        className="text-link max-md:h-10 max-md:text-sm"
         disabled={now.error === null && now.data === undefined}
         onClick={() => {
           choose(undefined);
           setCommit(latest.commit);
         }}
       >
-        New commits · Show
+        <RefreshCwIcon aria-hidden className="text-current" />
+        Show new commits
       </Button>
     ),
   };
@@ -73,7 +74,7 @@ export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps
 
   return (
     <>
-      <VersionPicker pull={current.pull} previous={previous} selected={selected} choose={choose} />
+      <VersionPicker pull={current.pull} previous={previous} news={current.news} selected={selected} choose={choose} />
       {selected === undefined ? (
         <AllChanges {...current} shown={shown} {...pane} />
       ) : (
@@ -82,7 +83,6 @@ export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps
           pull={latest}
           selection={selected}
           comparison={comparison}
-          news={current.news}
           {...pane}
         />
       )}
@@ -97,13 +97,11 @@ function Compared({
   pull,
   selection,
   comparison,
-  news,
   ...pane
 }: Pane & {
   readonly pull: Pull;
   readonly selection: NonNullable<Versions["selected"]>;
   readonly comparison: Versions["comparison"];
-  readonly news: ReactNode;
 }) {
   const { before, after } = selection.range;
   const at = { ...pull.ref, pull: pull.ref.number, commit: after };
@@ -116,7 +114,6 @@ function Compared({
       error={comparison.error}
       of={of}
       at={at}
-      news={news}
       {...pane}
     />
   );
@@ -169,7 +166,6 @@ function AllChanges({
       of={useChangesOf(pull)}
       at={{ ...pull.ref, commit: pull.commit }}
       notes={notes}
-      {...(news === undefined ? {} : { news })}
       {...(seenFiles === undefined
         ? {}
         : {

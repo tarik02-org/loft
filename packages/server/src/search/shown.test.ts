@@ -34,3 +34,13 @@ it.effect("indexes only shown arguments for search_threads and read_thread", () 
     expect(yield* thread.matches("secret-id-xyz")).toEqual([]);
   }),
 );
+
+it.effect("counts only the message visible in a provider error", () =>
+  Effect.gen(function* () {
+    const error = '503: {"message":"Connection timeout","code":"internal_server_error"}';
+    const content = { _tag: "Assistant", toolCalls: [], text: "", thinking: "", error } as const;
+    const thread = yield* makeShownThread((after) => Effect.succeed(after === 0 ? [{ position: 1, content }] : []));
+    expect(yield* thread.matches("connection timeout")).toHaveLength(1);
+    expect(yield* thread.matches("internal_server_error")).toEqual([]);
+  }),
+);

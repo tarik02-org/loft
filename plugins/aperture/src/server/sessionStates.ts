@@ -1,6 +1,6 @@
 import type { Session } from "@aperture-browser/control-api";
 
-import type { ApertureProblem, BrowserState } from "../Browser.ts";
+import type { BrowserState } from "../Browser.ts";
 
 /** What a session is for a person, by what Aperture says of it. */
 export const stateOf = ({
@@ -20,5 +20,3 @@ export const stateOf = ({
       return desiredState === "suspended" ? "suspended" : "asleep";
   }
 };
-
-export const isMissing = ({ reason }: ApertureProblem) => reason === "Missing";

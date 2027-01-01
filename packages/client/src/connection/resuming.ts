@@ -70,6 +70,7 @@ export function sendingOf({ from, file, ...options }: SendingOptions) {
         upload.start();
         return Effect.promise(() => upload.abort());
       }),
+    // BOUNDARY: Stopping locally does not depend on the server accepting deletion of the partial upload.
     forget: Effect.ignore(Effect.tryPromise(() => upload.abort(true))),
   };
 }

@@ -9,10 +9,10 @@ import type * as Scope from "effect/Scope";
 import { expect, it } from "@effect/vitest";
 
 import { Server } from "../src/address.ts";
-import { TELL } from "../src/channels.ts";
+import { DESKTOP, HEEDS_DESKTOP, TELL } from "../src/channels.ts";
 import { AppEvent } from "../src/electron/ElectronApp.ts";
 import type { Sender } from "../src/hearing.ts";
-import { readKept } from "../src/Kept.ts";
+import { orderedServers, readKept } from "../src/Kept.ts";
 import { partitionOf } from "../src/partition.ts";
 import { shell } from "../src/shell.ts";
 import { makeElectron } from "./standIns.ts";
@@ -63,10 +63,21 @@ const makeComputer = Effect.gen(function* () {
       state = { ...STATE, state: "none", version: null, address: null };
       return [{ type: "done" }];
     });
+    electron.local.answers.set("stop", () => {
+      state = { ...STATE, state: "stopped", version: null };
+      return [state];
+    });
+    electron.local.answers.set("start", () => {
+      state = STATE;
+      return [state];
+    });
     electron.local.answers.set("sign-in", () => [{ type: "signIn", address: HERE, pin: "cGlu", secret: "for once" }]);
+    electron.answers.set(`${OVER_TLS}/`, new Response('<meta name="loft-title-bar">'));
     electron.answers.set(`${OVER_TLS}/api/health`, Response.json({ status: "ready" }));
     electron.answers.set(`${OVER_TLS}/api/auth`, Response.json({ state: "new", passkeys: false }));
     electron.answers.set(`${OVER_TLS}/api/auth/sign-in/here`, new Response(null, { status: 204 }));
+    electron.answers.set(`${HOME}/`, new Response('<meta name="loft-title-bar">'));
+    electron.answers.set(`${HOME}/api/health`, Response.json({ status: "ready" }));
   };
   /** Starts the app, does something with it, and ends it. */
   const start = <A, E>(use: (electron: Electron) => Effect.Effect<A, E>) =>
@@ -112,8 +123,14 @@ it.live(
             yield* electron.say("onboarding/where", '"here"', from(electron));
             expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
             expect(electron.noted).toEqual(
-              expect.arrayContaining(['loft/local-step "copying"', 'loft/local-step "starting"']),
+              expect.arrayContaining([
+                'loft/local-step "copying"',
+                'loft/local-step "starting"',
+                'loft/local-step "signingIn"',
+                'loft/local-step "ready"',
+              ]),
             );
+            expect(electron.osWindowsOpened()).toBe(1);
             expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
             // Whoever has another key at that port gets nothing.
             expect(electron.noted).toContain(`takes cGlu in ${partitionOf(HERE)}`);
@@ -196,12 +213,203 @@ it.live("starts the one on this computer where that is stopped, and removes it w
         Effect.gen(function* () {
           expect(yield* look(electron)).toMatchObject({ isBringing: true, local: HERE });
           expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
-          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          electron.local.answers.set("remove", () => [{ type: "problem", words: "Service busy" }]);
+          yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
+          const { failed } = yield* look(electron);
+          expect(failed).toMatchObject({ isRemoval: true, problem: { detail: "Service busy" } });
+          electron.local.answers.set("remove", () => [{ type: "done" }]);
           yield* electron.say("forget", JSON.stringify(HERE), from(electron));
           expect(electron.local.asked).toContain("remove");
         }),
       );
       expect(yield* kept).toMatchObject({ servers: [], local: null, onboarding: null });
+    }),
+  ),
+);
+
+it.live(
+  "reuses one window across picker, local install, and server switches, shows picker with several servers, and manages local while on a remote server",
+  () =>
+    on(
+      Effect.gen(function* () {
+        const { start, kept } = yield* makeComputer;
+        // 1. Install local, then switch to HOME in the exact same OS window.
+        yield* start((electron) =>
+          Effect.gen(function* () {
+            yield* electron.say("onboarding/where", '"here"', from(electron));
+            expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+            expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
+            yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+            expect(shown(electron)).toEqual([PAGE]);
+            expect(
+              yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron)),
+            ).toBe("null");
+            expect(shown(electron)).toEqual([`${HOME}/`]);
+            expect(electron.osWindowsOpened()).toBe(1);
+          }),
+        );
+
+        // 2. Next launch with 2 saved servers opens the profile picker (HOME is last used, so HOME comes first — local is not forced #1).
+        yield* start((electron) =>
+          Effect.gen(function* () {
+            expect(shown(electron)).toEqual([PAGE]);
+            const initial = yield* look(electron);
+            expect(orderedServers(initial).all).toEqual([HOME, HERE]);
+            expect(initial.askOnLaunch).toBe(true);
+            // Pin HERE above HOME, persist, and turn off askOnLaunch.
+            expect(yield* electron.say("pin-servers", JSON.stringify([HERE]), from(electron))).toBe("null");
+            expect(yield* electron.say("ask-on-launch", "false", from(electron))).toBe("null");
+            expect(orderedServers(yield* look(electron)).pinned).toEqual([HERE]);
+          }),
+        );
+
+        // 3. With askOnLaunch=false, next launch resumes HOME directly and lets the user stop, start, restart, and remove "This computer" while staying on HOME.
+        yield* start((electron) =>
+          Effect.gen(function* () {
+            yield* arrives(electron, HOME);
+            const remote = from(electron, `${HOME}/`);
+            yield* electron.say(HEEDS_DESKTOP, "true", remote);
+            const desktopNotes = () =>
+              electron.noted
+                .filter((line) => line.startsWith(`${DESKTOP} `))
+                .map((line) => JSON.parse(line.slice(DESKTOP.length + 1)));
+            expect(desktopNotes().at(-1)).toMatchObject({
+              askOnLaunch: false,
+              local: { isAvailable: true, state: "running", address: null, data: null },
+            });
+            expect(
+              desktopNotes()
+                .at(-1)
+                .servers.map((s: { origin: string }) => s.origin),
+            ).toEqual([HERE, HOME]);
+
+            yield* electron.newWindow;
+            yield* electron.say("ask-on-launch", "true", from(electron));
+            expect(desktopNotes().at(-1).askOnLaunch).toBe(true);
+            yield* electron.say("pin-servers", JSON.stringify([]), from(electron));
+            expect(desktopNotes().at(-1).servers[0].isPinned).toBe(false);
+            yield* electron.say("ask-on-launch", "false", from(electron));
+            yield* electron.windows[1]?.window.close ?? Effect.void;
+
+            // Refusing "Leave now?" keeps the current server open on switch/picker requests.
+            electron.setMayLeave(false);
+            yield* electron.say(TELL, '{"_tag":"OtherServer"}', remote);
+            yield* electron.say(TELL, JSON.stringify({ _tag: "SwitchServer", server: HERE }), remote);
+            expect(shown(electron)).toEqual([HOME]);
+            electron.setMayLeave(true);
+
+            // Refusing the shell's native confirmation prevents a remote server from uninstalling local Loft.
+            electron.setConfirm(false);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', remote);
+            expect(electron.local.asked).not.toContain("remove");
+            electron.setConfirm(true);
+
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"stop"}', remote);
+            expect(desktopNotes().at(-1).local.state).toBe("stopped");
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"start"}', remote);
+            expect(desktopNotes().at(-1).local.state).toBe("running");
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"restart"}', remote);
+            expect(electron.local.asked.slice(-3)).toEqual(["stop", "start", "status"]);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', remote);
+            // Still on HOME in the same single window, and local is now removed.
+            expect(shown(electron)).toEqual([HOME]);
+            expect(desktopNotes().at(-1).local.state).toBe("none");
+            expect(electron.osWindowsOpened()).toBe(2);
+          }),
+        );
+
+        expect(yield* kept).toMatchObject({ servers: [HOME], pinnedServers: [], local: null, askOnLaunch: false });
+      }),
+    ),
+);
+
+it.live(
+  "switches in-window via SwitchServer and returns to picker in-window when removing local while signed into it",
+  () =>
+    on(
+      Effect.gen(function* () {
+        const { start } = yield* makeComputer;
+        yield* start((electron) =>
+          Effect.gen(function* () {
+            yield* electron.say("onboarding/where", '"here"', from(electron));
+            expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+            yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+            expect(
+              yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron)),
+            ).toBe("null");
+            // Switch back to local directly via SwitchServer in the same window.
+            yield* electron.say(
+              TELL,
+              JSON.stringify({ _tag: "SwitchServer", server: HERE }),
+              from(electron, `${HOME}/`),
+            );
+            expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
+            // Removing local while signed into it transitions seamlessly to the picker in the same window.
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
+            expect(shown(electron)).toEqual([PAGE]);
+            expect(electron.osWindowsOpened()).toBe(1);
+          }),
+        );
+      }),
+    ),
+);
+
+it.live("does not hijack navigation when Back cancels an in-flight local installation", () =>
+  on(
+    Effect.gen(function* () {
+      const { start } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          const allowInstall = yield* Latch.make();
+          electron.local.beforeInstall = allowInstall.await;
+          const pageSender = from(electron);
+          yield* electron.say("onboarding/where", '"here"', pageSender);
+
+          // Start installing in the background, then press Back (local/cancel) and connect to HOME instead.
+          const openFiber = yield* Effect.forkChild(electron.say("local/open", "null", pageSender));
+          yield* Effect.sync(() => electron.local.asked).pipe(
+            waitUntil("install started", (all) => all.includes("install")),
+          );
+          expect(yield* electron.say("local/cancel", "null", pageSender)).toBe("null");
+          expect(yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), pageSender)).toBe(
+            "null",
+          );
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+
+          // Even when the background install finishes, it must NOT hijack the window away from HOME.
+          yield* allowInstall.open;
+          expect(yield* Fiber.join(openFiber)).toBe("null");
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+          expect(electron.osWindowsOpened()).toBe(1);
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("completes local setup in its picker beside a running remote app", () =>
+  on(
+    Effect.gen(function* () {
+      const { start } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          const ready = yield* Latch.make();
+          electron.local.beforeInstall = ready.await;
+          const setup = yield* Effect.forkChild(electron.say("local/open", "null", from(electron)));
+          yield* Effect.sync(() => electron.local.asked).pipe(
+            waitUntil("install started", (all) => all.includes("install")),
+          );
+          yield* electron.newWindow;
+          yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron));
+          expect(shown(electron)).toEqual([PAGE, `${HOME}/`]);
+          yield* ready.open;
+          yield* Fiber.join(setup);
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`, `${HOME}/`]);
+          yield* electron.windows[0]?.window.close ?? Effect.void;
+          expect(shown(electron)).toEqual([`${HOME}/`]);
+          expect(electron.local.asked).not.toContain("stop");
+        }),
+      );
     }),
   ),
 );

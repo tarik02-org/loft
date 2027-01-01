@@ -186,7 +186,8 @@ it("gives the shell its account folders", () => {
   const { id, shell } = makeProgram({
     home: { programOf: ({ program }: { readonly program: string }) => program } as unknown as HarnessHome,
     servers: {
-      of: () => Effect.fail(new EnvironmentUnavailable({ environment: "", reason: "Unreachable", detail: "" })),
+      of: () =>
+        Effect.fail(new EnvironmentUnavailable({ environment: "", reason: { _tag: "Unreachable" }, detail: "" })),
     } as unknown as HostServers,
   });
   expect(id).toBe(KIND);

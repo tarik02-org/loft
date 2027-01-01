@@ -25,6 +25,7 @@ const CREATE = callVerbs("Creating", "Created", "Didn't create", "creating");
 const CHANGE = callVerbs("Changing", "Changed", "Didn't change", "changing");
 const COMMENT = callVerbs("Commenting on", "Commented on", "Didn't comment on", "commenting on");
 const WATCH = callVerbs("Watching", "Watched", "Didn't watch", "watching");
+const UNLINK = callVerbs("Unlinking", "Unlinked", "Didn't unlink", "unlinking");
 const NO_MORE = callVerbs(
   "Ending the watch on",
   "Ended the watch on",
@@ -96,6 +97,8 @@ export const PULLS: CallLooks = {
       callVerbs("Rerunning", "Reran", "Didn't rerun", "rerunning"),
       (call) => `${lineIn(call, "check") === undefined ? "the failed checks" : "a check"} of ${pullOf(call)}`,
     ),
+    pulls__list_links: callLabel(READ, () => "linked pull requests"),
+    pulls__unlink: callLabel(UNLINK, pullOf),
     pulls__watch: callLabel(WATCH, pullOf),
     pulls__stop_watching: callLabel(NO_MORE, pullOf),
   },
@@ -128,6 +131,8 @@ export const ISSUES: CallLooks = {
       const to = lineIn(call, "to");
       return `${issueOf(call)}${to === undefined ? "" : ` to ${to === "me" ? "you" : to}`}`;
     }),
+    issues__list_links: callLabel(READ, () => "linked issues"),
+    issues__unlink: callLabel(UNLINK, issueOf),
     issues__watch: callLabel(WATCH, issueOf),
     issues__stop_watching: callLabel(NO_MORE, issueOf),
   },

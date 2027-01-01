@@ -20,11 +20,12 @@ import { signInPlace } from "../credentials/startedSignIns.ts";
 import { subscriptionPlace } from "../events/webhookStore.ts";
 import { StoredFileId } from "../files/StoredFiles.ts";
 import { archivePlace } from "../machines/archive.ts";
-import { scriptPlace } from "../scripts/ScriptJournalLive.ts";
-import { callPlace, outputPlace } from "../mcp/SentCallsLive.ts";
 import { headersPlace, readHeaders } from "../providers/providerKeys.ts";
 import { Plugins } from "../plugins/Plugins.ts";
 import {
+  callPlace,
+  outputPlace,
+  scriptPlace,
   codePlace,
   passkeyPlace,
   previousPlace,

@@ -1,6 +1,7 @@
 import type { SessionId } from "@loft/domain/Auth";
 import { DeviceId, MANY } from "@loft/domain/Notification";
 import type { ChannelId } from "@loft/domain/Notification";
+import { usesChannel } from "@loft/domain/NotificationChoice";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -257,14 +258,17 @@ export const notificationStoreTest = ({ threads, sessions, notices, sends }: Not
           const others = [...told.values()].filter(({ threadId, toldAt }) => threadId !== id && toldAt > at - within);
           return { count: others.length, many: others.filter(({ isMany }) => isMany).length };
         }),
+      recent: (within) => Effect.map(now, (at) => [...told.values()].filter(({ toldAt }) => toldAt > at - within)),
       standing: Effect.sync(standing),
 
-      queue: ({ tag, toldId, isQuiet, kind }) =>
+      queue: ({ tag, toldId, isQuiet, kind, channels: active = "all", individual }) =>
         Effect.map(now, (at) => {
           for (const { id: channel, tells } of channels.values()) {
-            if (tells === "all" || tells === kind) {
-              const { mark = null, busyUntil } = channelSends.get(keyOf({ channel, tag })) ?? {};
-              const send = { channel, tag, toldId, isQuiet, mark, tries: 0, nextAt: at, busyUntil };
+            if (usesChannel(active, channel) && (tells === "all" || tells === kind)) {
+              const single = individual?.channels.includes(channel) === true;
+              const sendKey = { channel, tag: single ? individual.threadId : tag };
+              const { mark = null, busyUntil } = channelSends.get(keyOf(sendKey)) ?? {};
+              const send = { ...sendKey, toldId, isQuiet: isQuiet && !single, mark, tries: 0, nextAt: at, busyUntil };
               channelSends.set(keyOf(send), send);
             }
           }

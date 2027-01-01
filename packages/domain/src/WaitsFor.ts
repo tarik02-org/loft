@@ -37,7 +37,7 @@ export const WaitsFor = Schema.Union([
     plugin: PluginId,
     /** The plugin's own name for it. */
     id: Schema.String,
-    kind: Schema.Literals(["work", "listens", "repeats"]),
+    kind: Schema.Literals(["work", "listens", "watch", "notify", "repeats"]),
   }),
 ]);
 export type WaitsFor = typeof WaitsFor.Type;
@@ -52,8 +52,9 @@ export type ThreadWaits = typeof ThreadWaits.Type;
  * - `repeats`: it comes again and again, whatever the agent is done with.
  */
 type WaitKind = "work" | "listens" | "repeats";
+const pluginKinds = { work: "work", listens: "listens", repeats: "repeats", watch: "work", notify: "listens" } as const;
 export const kindOfWait = (one: WaitsFor): WaitKind =>
-  one._tag === "OfPlugin" ? one.kind : one._tag === "Event" ? "listens" : "work";
+  one._tag === "OfPlugin" ? pluginKinds[one.kind] : one._tag === "Event" ? "listens" : "work";
 
 /** Whether it comes to a thread from outside of what its agent does, or at a time: none of that wakes one that is put away. */
 const isLeftOutside = ({ _tag }: WaitsFor): boolean => _tag === "Event" || _tag === "Messages" || _tag === "OfPlugin";
@@ -65,9 +66,11 @@ export const waitsWhile = (
 
 /** Whether the work goes on by itself, so that a person need not be told yet that it is done. */
 export const isStillAtWork = (all: ReadonlyArray<WaitsFor>): boolean => all.some((one) => kindOfWait(one) === "work");
+const delaysAnswer = (one: WaitsFor) =>
+  kindOfWait(one) !== "repeats" && !(one._tag === "OfPlugin" && one.kind === "notify");
+
 /** Whether who asked the thread for something gets the answer later. */
-export const holdsUpAnswer = (all: ReadonlyArray<WaitsFor>): boolean =>
-  all.some((one) => kindOfWait(one) !== "repeats");
+export const holdsUpAnswer = (all: ReadonlyArray<WaitsFor>): boolean => all.some(delaysAnswer);
 
 /** What an agent does nothing before. */
 const COMES_FIRST: ReadonlySet<WaitsFor["_tag"]> = new Set(["Call", "Limit", "Messages", "Sandbox", "Turn"]);
@@ -76,7 +79,7 @@ const COMES_FIRST: ReadonlySet<WaitsFor["_tag"]> = new Set(["Call", "Limit", "Me
  * with it, unless that comes first anyway.
  */
 export const holdsUp = (one: WaitsFor, askedAt: number): boolean =>
-  kindOfWait(one) !== "repeats" && (COMES_FIRST.has(one._tag) || one.since >= askedAt);
+  delaysAnswer(one) && (COMES_FIRST.has(one._tag) || one.since >= askedAt);
 
 const KINDS = ["work", "listens", "repeats"] as const satisfies ReadonlyArray<WaitKind>;
 const rankOf = (one: WaitsFor): number => KINDS.indexOf(kindOfWait(one));

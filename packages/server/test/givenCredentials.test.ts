@@ -108,7 +108,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const one = entered(null);
       const threads = yield* Threads;
       const refused = yield* Effect.flip(threads.enqueue(id, { source: "user", text: "here", credentials: [one] }));
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
       expect((yield* (yield* Credentials).list).map(({ ref }) => ref)).not.toContain(refOf(one));
       expect(yield* pending(yield* ThreadInbox, id)).toEqual([]);
     }),
