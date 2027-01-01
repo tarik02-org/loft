@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Runtime from "effect/Runtime";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
@@ -92,6 +93,7 @@ const serve = Effect.fnUntraced(function* (
     });
   });
 
+  const runtime = "path" in address ? yield* Scope.fork(yield* Effect.scope) : undefined;
   const ServerLive = served().pipe(
     Layer.provide(
       NodeHttpServer.layer(() => http.server, {
@@ -143,12 +145,14 @@ const serve = Effect.fnUntraced(function* (
     Effect.sync(() => process.exit(0)),
   );
   // In a fiber of its own: this one is interrupted by then, and could not end a wait that takes too long.
-  const stop = Effect.flatMap(Effect.forkDetach(patientStop(exit)), Fiber.join).pipe(Effect.provideContext(services));
+  const stop = Effect.flatMap(Effect.forkDetach(patientStop(exit, runtime)), Fiber.join).pipe(
+    Effect.provideContext(services),
+  );
   const givenOver = Effect.gen(function* () {
     yield* toGiveOver;
     http.giveOver();
     yield* Effect.logInfo("Loft gives over to another version, and ends once no agent is in the middle of a step");
-    yield* atRest(exit);
+    yield* atRest(exit, runtime);
     yield* Effect.timeoutOption(answered, LAST_ANSWERS);
   }).pipe(Effect.provideContext(services));
   return yield* Effect.onInterrupt(givenOver, () => Effect.orDie(stop));
@@ -156,9 +160,14 @@ const serve = Effect.fnUntraced(function* (
 
 Effect.gen(function* () {
   yield* hearStops;
-  const port = yield* serverPort;
-  const host = yield* Config.String("LOFT_HOST").pipe(Config.withDefault("127.0.0.1"));
-  const runner = yield* Config.option(Config.Port("LOFT_CLUSTER_PORT"));
+  const { port, host, runner } = yield* Config.all({
+    port: serverPort,
+    host: Config.String("LOFT_HOST").pipe(Config.withDefault("127.0.0.1")),
+    runner: Config.option(Config.Port("LOFT_CLUSTER_PORT")),
+  }).pipe(
+    Effect.tapCause((cause) => Effect.logFatal("Loft did not start", cause)),
+    Effect.catchTag("ConfigError", () => Effect.fail(new DidNotStart({ isNotAlone: false }))),
+  );
 
   if (Option.isNone(runner)) {
     return yield* Effect.scoped(serve({ host, port }));
