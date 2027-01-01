@@ -4,7 +4,7 @@ import { Rejected } from "@loft/domain/error";
 import { Vitals } from "@loft/domain/Vitals";
 import { ProgramHost, runnerFailures } from "@loft/plugin/server/Programs";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
-import type * as Cause from "effect/Cause";
+import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as Context from "effect/Context";
@@ -302,6 +302,8 @@ export const routeServers = Effect.fn("routeServers")(function* (
       }),
     ),
     Effect.catchTag(runnerFailures, (cause) => Effect.logWarning("Lost track of sandbox servers", cause)),
+    // A shard move interrupts the old stream. The next one starts with the entire list.
+    Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.void),
     Effect.andThen(Effect.sleep("1 second")),
     Effect.forever,
     Effect.forkScoped,

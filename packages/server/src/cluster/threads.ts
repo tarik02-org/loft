@@ -1,5 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster entities. */
 import { Live, ThreadId } from "@loft/domain/Thread";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -84,6 +85,8 @@ export const threadOutput = Effect.gen(function* () {
           Stream.catchTag(failures, (error) =>
             Stream.fromEffectDrain(Effect.logWarning("Lost live output from another server", { id, error })),
           ),
+          // A shard move interrupts the old stream without an RPC error.
+          Stream.catchCauseIf(Cause.hasInterruptsOnly, () => Stream.empty),
           Stream.repeat(Schedule.spaced("1 second")),
         ),
   };

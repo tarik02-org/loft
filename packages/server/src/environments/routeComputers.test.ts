@@ -3,7 +3,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { EnvironmentId } from "@loft/domain/Environment";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -11,9 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
-import { tlsFiles } from "../../test/support/clusterTls.ts";
-import { freePort } from "../../test/support/localServer.ts";
-import { transport } from "../cluster/transport.ts";
+import { joiningRunner } from "../../test/support/joiningRunner.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { routeComputers } from "./routeComputers.ts";
 
@@ -23,16 +20,9 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
   (it) => {
     it.effect("routes daemon bytes and lets a port answer after input ends on a different runner", () =>
       Effect.gen(function* () {
-        const files = yield* tlsFiles;
-        const start = Effect.fnUntraced(function* (name: string) {
-          const provider = ConfigProvider.fromUnknown({
-            ...files,
-            LOFT_CLUSTER_HOST: "127.0.0.1",
-            LOFT_CLUSTER_PORT: String(yield* freePort),
-          });
-          const services = yield* Layer.build(transport).pipe(
-            Effect.provideService(ConfigProvider.ConfigProvider, provider),
-          );
+        const { before, after } = yield* joiningRunner("computers");
+        const start = Effect.fnUntraced(function* (name: string, startRunner: typeof before) {
+          const services = yield* startRunner;
           const answer = yield* Deferred.make<Uint8Array>();
           const local = yield* ComputerLinks.pipe(
             Effect.provide(
@@ -56,11 +46,11 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
               Effect.succeed({ write: (bytes) => events.data(bytes), close: () => events.end("done") }),
           }).pipe(Effect.provideContext(services));
         });
-        const first = yield* start("one");
-        const second = yield* start("two");
-        const owner = yield* first.present;
-        expect(yield* second.present).toEqual(owner);
-        const links = owner[0] === "one" ? second : first;
+        const links = yield* start("one", before);
+        expect(yield* links.present).toEqual(["one"]);
+        yield* start("two", after);
+        expect(yield* links.present).toEqual(["two"]);
+
         const reply = yield* Deferred.make<Uint8Array>();
         const daemon = yield* Effect.promise((signal) =>
           links.transport(computer)(
