@@ -56,6 +56,7 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(say(id, "from the other one"));
         const seen = yield* soon(id, "answered again", isAnswered(2));
         expect(seen.tags).toEqual(["User", "Assistant", "User", "Assistant"]);
+        expect((yield* second.run(Effect.flatMap(Threads, (threads) => threads.get(id)))).result).toBe("done");
       }),
     ),
   );
@@ -154,6 +155,7 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(Effect.flatMap(AgentRunner, ({ stop }) => stop(id)));
         const { state } = yield* soon(id, "stopped", (seen) => seen.state !== "running");
         expect(state).not.toBe("running");
+        expect((yield* (yield* Threads).get(id)).result).toBe("stopped");
         expect(yield* linesIn(`${env.cwd}/log`, 1)).toBe(1);
       }),
     ),

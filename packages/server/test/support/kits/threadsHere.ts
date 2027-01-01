@@ -310,7 +310,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       rests: (id: Thread.ThreadId, how: Exclude<Thread.TurnState, "running"> = "done") =>
         Effect.suspend(() => {
           turns.set(id, how);
-          return ends.end(id, how === "failed" ? "failed" : "idle", lease);
+          return ends.end(id, how, lease);
         }),
       end: Scope.close(scope, Exit.void),
     };

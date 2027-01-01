@@ -21,3 +21,68 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+@keyframes loft-stage-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes loft-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes loft-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.loft-stage-enter {
+  animation: loft-stage-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.loft-check-draw path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: loft-check-draw 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.loft-progress-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--primary-foreground) 35%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: loft-shimmer 1.4s ease-in-out infinite;
+}
+
+.loft-drag-bar {
+  -webkit-app-region: drag;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loft-stage-enter,
+  .loft-check-draw path,
+  .loft-progress-shimmer::after {
+    animation: none;
+  }
+}

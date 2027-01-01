@@ -1,20 +1,17 @@
 import { Button } from "@loft/ui/button";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { Field } from "@loft/ui/fields";
 import { Note } from "@loft/ui/notes";
-import { XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { readAddress } from "../src/address.ts";
 import type { Server } from "../src/address.ts";
 import type { Problem } from "../src/ServerProblem.ts";
-import { nameOf, tell } from "./problems.ts";
+import { tell } from "./problems.ts";
+import { Stage } from "./Stage.tsx";
 
 interface ConnectPageProps {
-  readonly servers: ReadonlyArray<Server>;
-  /** The one of them that is on this computer. */
-  readonly local: Server | null;
-  /** Goes to the question where Loft is to run, if the person comes from there. */
+  /** Goes back to the server picker or the question where Loft is to run. */
   readonly onBack: (() => void) | undefined;
   /** The host that a link leads to. */
   readonly offered: string | null;
@@ -26,35 +23,19 @@ interface ConnectPageProps {
   /** Another address is written. */
   readonly onWrite: () => void;
   readonly onConnect: (server: Server, isOpenWell: boolean) => void;
-  readonly onForget: (server: Server) => void;
-  /** Takes Loft off this computer. */
-  readonly onRemoveLocal: () => Promise<void>;
 }
 
-/** Asks for the address of a server, or for one that is known. */
-export function ConnectPage({
-  servers,
-  local,
-  onBack,
-  offered,
-  asked,
-  failed,
-  trouble,
-  onWrite,
-  onConnect,
-  onForget,
-  onRemoveLocal,
-}: ConnectPageProps) {
+/** Asks for the address of a server to connect to. */
+export function ConnectPage({ onBack, offered, asked, failed, trouble, onWrite, onConnect }: ConnectPageProps) {
   const [written, setWritten] = useState(offered ?? "");
   const [isUnreadable, setIsUnreadable] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const address = readAddress(written);
   const isAsking = asked !== undefined;
   const told = failed === null || isAsking ? undefined : tell(failed.problem, failed.server);
   const isOpenWay = failed?.problem.reason === "open";
   return (
-    <main className="mx-auto grid min-h-svh w-full max-w-sm content-center gap-6 p-6">
-      <h1 className="text-xl font-semibold tracking-tight">Connect to Loft</h1>
+    <Stage title="Connect to a server">
+      <p className="-mt-3 text-sm text-muted-foreground">Enter the address you use to open Loft in your browser.</p>
       <form
         className="grid gap-4"
         onSubmit={(event) => {
@@ -104,62 +85,18 @@ export function ConnectPage({
             {trouble}
           </Note>
         )}
-        <Button type="submit" disabled={isAsking || address._tag === "Exposed"}>
-          {isAsking ? "Connecting…" : isOpenWay ? "Connect anyway" : "Connect"}
-        </Button>
-        {onBack !== undefined && (
-          <Button variant="ghost-muted" disabled={isAsking} onClick={onBack}>
-            Back
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {onBack !== undefined && (
+            <Button variant="ghost-muted" disabled={isAsking} onClick={onBack} className="-ms-3">
+              <ArrowLeftIcon />
+              Back
+            </Button>
+          )}
+          <Button className="ms-auto" type="submit" isBusy={isAsking} disabled={address._tag === "Exposed"}>
+            {isOpenWay ? "Connect anyway" : "Connect"} <ArrowRightIcon />
           </Button>
-        )}
+        </div>
       </form>
-      {servers.length > 0 && (
-        <ul aria-label="Servers" className="grid gap-1 border-t pt-4">
-          {servers.map((server) => (
-            <li key={server} className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                className="min-w-0 flex-1 justify-start"
-                disabled={isAsking}
-                onClick={() => {
-                  onConnect(server, false);
-                }}
-              >
-                <span className="truncate">{server === local ? "This computer" : nameOf(server)}</span>
-              </Button>
-              <Button
-                variant="ghost-muted"
-                size="icon"
-                aria-label={`Remove ${server === local ? "Loft from this computer" : nameOf(server)}`}
-                title={server === local ? "Remove Loft from this computer" : "Remove this server and sign out"}
-                disabled={isAsking}
-                onClick={() => {
-                  if (server === local) {
-                    setRemoving(true);
-                  } else {
-                    onForget(server);
-                  }
-                }}
-              >
-                <XIcon />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <DialogPresence>
-        {removing ? (
-          <ConfirmDialog
-            title="Remove Loft from this computer?"
-            description="Loft stops, and running agents with it. Your threads, settings and credentials stay on this computer, and are back if you use Loft here again."
-            action="Remove"
-            onConfirm={onRemoveLocal}
-            onClose={() => {
-              setRemoving(false);
-            }}
-          />
-        ) : undefined}
-      </DialogPresence>
-    </main>
+    </Stage>
   );
 }

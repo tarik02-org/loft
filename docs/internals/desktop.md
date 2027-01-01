@@ -49,6 +49,16 @@ Electron has no such menu, and only the shell knows which word is misspelled. So
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
 
+## Single window and saved servers
+
+The picker and local setup use a 600 × 580 window. Opening a server restores the app’s last position, size and maximized state. Neither setup nor a picture in a separate window changes what is saved for the app.
+
+The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view has its own partition, preload and sandbox.
+
+When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending.
+
+The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDesktop` subscription (`heedDesktop`). Both let the person switch servers (`SwitchServer`), start or stop the local server and see its log (`LocalAction`). Only the settings offer restart, removal with confirmation by the shell, and the choice of whether to ask on launch (`SetAskOnLaunch`).
+
 ## The first start
 
 `domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Forgetting the last server starts it over.

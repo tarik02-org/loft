@@ -15,6 +15,7 @@ import { environmentServersPage } from "#/components/environments/EnvironmentSer
 import { templatesPage } from "#/components/environments/Templates.tsx";
 import { partKey } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { desktopPage } from "#/components/settings/Desktop.tsx";
 import { diagnosticsPage } from "#/components/settings/Diagnostics.tsx";
 import { bodyOfConnections } from "#/components/connections/KindPage.tsx";
 import { KINDS } from "#/components/connections/kinds.ts";
@@ -44,6 +45,7 @@ import { viewPage } from "#/components/settings/ThreadView.tsx";
 import { updatesPage } from "#/components/settings/Updates.tsx";
 import { addedAt, addedTo } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
+import { host } from "#/host/here.ts";
 
 /** What stands on a page: of the app itself, or of a plugin. */
 export interface PagePart {
@@ -126,7 +128,14 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
   {
     title: "Loft",
     of: "loft",
-    pages: [filesPage, securityPage, updatesPage, diagnosticsPage, licensesPage].map(alone),
+    pages: [
+      filesPage,
+      securityPage,
+      updatesPage,
+      ...(host.desktop === undefined ? [] : [desktopPage]),
+      diagnosticsPage,
+      licensesPage,
+    ].map(alone),
   },
 ];
 

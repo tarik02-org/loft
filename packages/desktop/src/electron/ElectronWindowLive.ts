@@ -3,8 +3,8 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
-import { app, BrowserWindow, dialog, nativeTheme, screen, systemPreferences } from "electron";
-import type { BrowserWindowConstructorOptions } from "electron";
+import { app, BaseWindow, dialog, nativeTheme, screen, systemPreferences, WebContentsView } from "electron";
+import type { BaseWindowConstructorOptions, WebPreferences } from "electron";
 
 import type { ShellChosen } from "@loft/domain/Shell";
 import { NO_SWIPE_ARGUMENT } from "../channels.ts";
@@ -25,8 +25,8 @@ const CLOSED_IN = { contextIsolation: true, sandbox: true, nodeIntegration: fals
 /** The ground of the theme "Rafter", for as long as there is no page. */
 const ground = () => (nativeTheme.shouldUseDarkColors ? "#020707" : "#f0f7f7");
 
-/** Asks over a window, and waits for the answer: whether to leave. */
-function isLeaving(window: BrowserWindow, { message, detail, leave, stay }: Question): boolean {
+/** Asks over a window, and waits for the answer: whether to leave or proceed. */
+function askDialog(window: BaseWindow, { message, detail, leave, stay }: Question): boolean {
   const buttons = [leave, stay];
   const staying = buttons.indexOf(stay);
   return (
@@ -42,12 +42,57 @@ function isLeaving(window: BrowserWindow, { message, detail, leave, stay }: Ques
   );
 }
 
+interface ActiveView {
+  readonly view: WebContentsView;
+  readonly preload: WindowOptions["preload"];
+  readonly detach: () => void;
+  readonly onClosed: () => void;
+}
+
+interface WindowHost {
+  readonly window: BaseWindow;
+  readonly isFrameless: boolean;
+  readonly own: Scope.Closeable;
+  active: ActiveView | undefined;
+}
+
+function fit({ window, active }: WindowHost) {
+  if (active !== undefined && !window.isDestroyed() && !active.view.webContents.isDestroyed()) {
+    const { width, height } = window.contentView.getBounds();
+    active.view.setBounds({ x: 0, y: 0, width, height });
+  }
+}
+
+function resizeFor(window: BaseWindow, { x, y, width, height, minWidth, minHeight }: WindowOptions) {
+  if (window.isMaximized()) {
+    window.unmaximize();
+  }
+  window.setMinimumSize(minWidth ?? 0, minHeight ?? 0);
+  const animate = process.platform === "darwin" && !systemPreferences.getAnimationSettings().prefersReducedMotion;
+  if (x !== undefined && y !== undefined) {
+    window.setBounds({ x, y, width, height }, animate);
+    return;
+  }
+  const { workArea } = screen.getDisplayMatching(window.getBounds());
+  window.setBounds(
+    {
+      x: workArea.x + Math.max(0, Math.round((workArea.width - width) / 2)),
+      y: workArea.y + Math.max(0, Math.round((workArea.height - height) / 2)),
+      width,
+      height,
+    },
+    animate,
+  );
+}
+
 export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   const path = yield* Path.Path;
   const all = yield* Effect.scope;
   const run = yield* makeRunning;
-  /** Those that are to go, whatever they say of being hidden. */
-  const going = new WeakSet<BrowserWindow>();
+  /** Those that are to go, whatever they say of being hidden or beforeunload. */
+  const going = new WeakSet<BaseWindow>();
+  /** Maps active WebContents IDs to their host BaseWindow so another view can reuse the same OS window. */
+  const hosts = new Map<number, WindowHost>();
   let isQuitting = false;
   const onQuitting = () => {
     isQuitting = true;
@@ -57,8 +102,8 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
     () => app.off("before-quit", onQuitting),
   );
 
-  const optionsOf = (options: WindowOptions): BrowserWindowConstructorOptions => {
-    const { x, y, width, height, minWidth, minHeight, partition, isFrameless, preload, args = [] } = options;
+  const windowOptionsOf = (options: WindowOptions): BaseWindowConstructorOptions => {
+    const { x, y, width, height, minWidth, minHeight, isFrameless } = options;
     return {
       title: "Loft",
       width,
@@ -71,84 +116,69 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       autoHideMenuBar: true,
       // Linux asks each window for one. Elsewhere it is that of the program.
       ...(process.platform === "linux" ? { icon: path.join(import.meta.dirname, "icon-512.png") } : {}),
-      webPreferences: {
-        ...CLOSED_IN,
-        partition,
-        additionalArguments: [
-          ...args,
-          ...(process.platform === "darwin" && !systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
-            ? [NO_SWIPE_ARGUMENT]
-            : []),
-        ],
-        ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
-      },
     };
   };
 
-  const handleOf = (window: BrowserWindow, answerMenu: (chosen: ShellChosen) => void): OpenWindow => {
-    /** Who has a handle may not have heard yet that the window is gone. */
-    const whileOpen = (act: () => void) =>
-      Effect.sync(() => {
-        if (!window.isDestroyed()) {
-          act();
-        }
-      });
-    const { webContents } = window;
-    return {
-      contents: webContents.id,
-      address: Effect.sync(() => webContents.getURL()),
-      place: Effect.sync(() => ({ ...window.getNormalBounds(), isMaximized: window.isMaximized() })),
-      load: (address) =>
-        whileOpen(() => {
-          run(load(webContents, address));
-        }),
-      reload: whileOpen(() => {
-        run(reload(webContents));
-      }),
-      tell: ({ name, encode }, message) =>
-        whileOpen(() => {
-          webContents.send(name, encode(message));
-        }),
-      maximize: whileOpen(() => window.maximize()),
-      isPutAway: Effect.sync(() => !window.isDestroyed() && !window.isVisible() && !window.isMinimized()),
-      bringUp: whileOpen(() => {
-        if (window.isMinimized()) {
-          window.restore();
-        }
-        window.show();
-        window.focus();
-      }),
-      chooseFolder: Effect.suspend(() =>
-        window.isDestroyed()
-          ? Effect.succeed(null)
-          : Effect.map(
-              Effect.promise(() =>
-                dialog.showOpenDialog(window, {
-                  properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
-                  buttonLabel: "Choose",
-                }),
-              ),
-              ({ filePaths: [folder] }) => folder ?? null,
-            ),
-      ),
-      answerMenu: (chosen) =>
-        whileOpen(() => {
-          answerMenu(chosen);
-        }),
-      close: whileOpen(() => {
-        going.add(window);
-        window.close();
-      }),
-    };
-  };
+  const webPreferencesOf = ({ partition, preload, args = [] }: WindowOptions): WebPreferences => ({
+    ...CLOSED_IN,
+    partition,
+    additionalArguments: [
+      ...args,
+      ...(process.platform === "darwin" && !systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
+        ? [NO_SWIPE_ARGUMENT]
+        : []),
+    ],
+    ...(preload === undefined ? {} : { preload: path.join(import.meta.dirname, `${preload}.cjs`) }),
+  });
 
   return ElectronWindow.of({
     screens: Effect.sync(() => screen.getAllDisplays().map(({ workArea }) => workArea)),
     open: Effect.fnUntraced(function* (options) {
-      const { isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
-      const own = yield* Scope.fork(all);
-      const window = new BrowserWindow(optionsOf(options));
-      const { webContents } = window;
+      const { reuse, isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
+      const existing = reuse === undefined ? undefined : hosts.get(reuse.contents);
+      const reused =
+        existing !== undefined && !existing.window.isDestroyed() && existing.isFrameless === isFrameless
+          ? existing
+          : undefined;
+
+      let host: WindowHost;
+      if (reused !== undefined) {
+        host = reused;
+      } else {
+        const own = yield* Scope.fork(all);
+        const window = new BaseWindow(windowOptionsOf(options));
+        host = { window, isFrameless, own, active: undefined };
+        window.contentView.on("bounds-changed", () => fit(host));
+        window.on("resized", () => fit(host));
+        window.on("closed", () => {
+          const last = host.active;
+          host.active = undefined;
+          if (last !== undefined) {
+            last.detach();
+            last.onClosed();
+          }
+          run(Scope.close(host.own, Exit.void));
+        });
+        if (isFrameless) {
+          yield* Scope.provide(followMode(window), own);
+        }
+      }
+
+      const { window } = host;
+      const view = new WebContentsView({ webPreferences: webPreferencesOf(options) });
+      view.setBackgroundColor(ground());
+      const { webContents } = view;
+      let isDetached = false;
+      /** Set while `askLeave` waits for `beforeunload` to either destroy the contents or be cancelled by Stay. */
+      let onStay: (() => void) | undefined;
+
+      const whileActive = (act: () => void) =>
+        Effect.sync(() => {
+          if (!isDetached && !window.isDestroyed() && !webContents.isDestroyed()) {
+            act();
+          }
+        });
+
       const answerMenu = showContextMenus(webContents, {
         run,
         areDrawn: () => drawsMenus?.() === true,
@@ -156,25 +186,133 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           tell(WindowEvent.MenuWanted({ menu }));
         },
       });
-      const handle = handleOf(window, answerMenu);
-      const tell = (event: WindowEvent) => {
-        run(hear(event, handle));
+
+      const handle: OpenWindow = {
+        contents: webContents.id,
+        address: Effect.sync(() => (webContents.isDestroyed() ? "" : webContents.getURL())),
+        place: Effect.sync(() =>
+          window.isDestroyed()
+            ? { x: 0, y: 0, width: 0, height: 0, isMaximized: false }
+            : { ...window.getNormalBounds(), isMaximized: window.isMaximized() },
+        ),
+        load: (address) =>
+          whileActive(() => {
+            run(load(webContents, address));
+          }),
+        reload: whileActive(() => {
+          run(reload(webContents));
+        }),
+        tell: ({ name, encode }, message) =>
+          whileActive(() => {
+            webContents.send(name, encode(message));
+          }),
+        maximize: whileActive(() => {
+          window.maximize();
+        }),
+        isPutAway: Effect.sync(
+          () => !isDetached && !window.isDestroyed() && !window.isVisible() && !window.isMinimized(),
+        ),
+        bringUp: whileActive(() => {
+          if (window.isMinimized()) {
+            window.restore();
+          }
+          window.show();
+          window.focus();
+        }),
+        chooseFolder: Effect.suspend(() =>
+          isDetached || window.isDestroyed()
+            ? Effect.succeed(null)
+            : Effect.map(
+                Effect.promise(() =>
+                  dialog.showOpenDialog(window, {
+                    properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
+                    buttonLabel: "Choose",
+                  }),
+                ),
+                ({ filePaths: [folder] }) => folder ?? null,
+              ),
+        ),
+        confirm: (question) =>
+          Effect.sync(() => (!isDetached && !window.isDestroyed() ? askDialog(window, question) : false)),
+        askLeave: Effect.callback<boolean>((resume) => {
+          if (isDetached || window.isDestroyed() || webContents.isDestroyed() || beforeLeaving === undefined) {
+            resume(Effect.succeed(true));
+            return;
+          }
+          if (onStay !== undefined) {
+            resume(Effect.succeed(false));
+            return;
+          }
+          let settled = false;
+          const finish = (allowed: boolean) => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            webContents.off("destroyed", onDestroyed);
+            onStay = undefined;
+            resume(Effect.succeed(allowed));
+          };
+          const onDestroyed = () => {
+            finish(true);
+          };
+          onStay = () => {
+            finish(false);
+          };
+          webContents.once("destroyed", onDestroyed);
+          webContents.close({ waitForBeforeUnload: true });
+        }),
+        answerMenu: (chosen: ShellChosen) =>
+          whileActive(() => {
+            answerMenu(chosen);
+          }),
+        close: whileActive(() => {
+          going.add(window);
+          window.close();
+        }),
       };
 
-      // What listens to a window or its contents is gone with them; the rest is of its scope.
-      window.on("close", (event) => {
+      const tell = (event: WindowEvent) => {
+        if (!isDetached) {
+          run(hear(event, handle));
+        }
+      };
+
+      const closing = () =>
+        tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
+      const onClose = (event: Electron.Event) => {
         if (!isQuitting && !going.has(window) && isOnlyHidden?.() === true) {
           event.preventDefault();
           window.hide();
           return;
         }
+        // Honor the page's beforeunload prompt before closing a BaseWindow whose view is still active.
+        if (!going.has(window) && beforeLeaving !== undefined && !webContents.isDestroyed()) {
+          event.preventDefault();
+          if (onStay === undefined) {
+            run(
+              Effect.map(handle.askLeave, (may) => {
+                if (may && !isDetached && !window.isDestroyed()) {
+                  going.add(window);
+                  // Cancelling close for beforeunload also cancelled Electron's quit, not just this window.
+                  if (isQuitting) {
+                    app.quit();
+                  } else {
+                    window.close();
+                  }
+                }
+              }),
+            );
+          }
+          return;
+        }
         going.add(window);
-        tell(WindowEvent.Closing({ place: { ...window.getNormalBounds(), isMaximized: window.isMaximized() } }));
-      });
-      window.on("closed", () => {
-        run(Effect.andThen(hear(WindowEvent.Closed(), handle), Scope.close(own, Exit.void)));
-      });
+        closing();
+      };
       const step = (way: HistoryStep | undefined) => {
+        if (webContents.isDestroyed()) {
+          return;
+        }
         const { navigationHistory } = webContents;
         if (way === "back" && navigationHistory.canGoBack()) {
           navigationHistory.goBack();
@@ -182,14 +320,34 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           navigationHistory.goForward();
         }
       };
-      // Mac three-finger swipe; two-finger scroll swipe is handled in the page because Electron has no overscroll swiper.
-      window.on("swipe", (_event, direction) => {
+      const onSwipe = (_event: Electron.Event, direction: string) => {
         step(swipeStep(direction));
-      });
-      // Windows and Linux mouse navigation buttons, browser keys, and system gestures mapped to back/forward.
-      window.on("app-command", (_event, command) => {
+      };
+      const onAppCommand = (_event: Electron.Event, command: string) => {
         step(appCommandStep(command));
-      });
+      };
+      window.on("close", onClose);
+      window.on("swipe", onSwipe);
+      window.on("app-command", onAppCommand);
+
+      const detach = () => {
+        hosts.delete(handle.contents);
+        if (!window.isDestroyed()) {
+          closing();
+          window.off("close", onClose);
+          window.off("swipe", onSwipe);
+          window.off("app-command", onAppCommand);
+        }
+        isDetached = true;
+      };
+      const onClosed = () => {
+        // BaseWindow does not destroy its children's renderers for us.
+        if (!webContents.isDestroyed()) {
+          webContents.close();
+        }
+        run(hear(WindowEvent.Closed(), handle));
+      };
+
       webContents.setWindowOpenHandler(({ url }) => {
         tell(WindowEvent.Asked({ address: url }));
         return { action: "deny" };
@@ -204,13 +362,14 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       webContents.on("will-redirect", stay);
       webContents.on("will-prevent-unload", (event) => {
         const question = beforeLeaving?.(webContents.getURL());
-        if (question === undefined || isLeaving(window, question)) {
+        if (question === undefined || askDialog(window, question)) {
           // Prevented is what the page has asked for, so that it goes.
           event.preventDefault();
         } else {
           // Nothing is about to go any more, and the next one who closes it may only hide it again.
           going.delete(window);
           isQuitting = false;
+          onStay?.();
         }
       });
       webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
@@ -228,14 +387,30 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         }
       });
       webContents.on("render-process-gone", (_event, details) => {
-        if (isCrash(details) && !isQuitting && !going.has(window)) {
+        if (!isDetached && isCrash(details) && !isQuitting && !going.has(window)) {
           tell(WindowEvent.Died({ address: webContents.getURL() }));
         }
       });
       if (isFrameless) {
-        openMenuWithAlt(window);
-        yield* Scope.provide(followMode(window), own);
+        openMenuWithAlt(window, webContents);
       }
+
+      // askLeave can already have destroyed the old renderer. Never replace the native root underneath it.
+      const previous = host.active;
+      if (previous !== undefined) {
+        previous.detach();
+        host.active = undefined;
+        window.contentView.removeChildView(previous.view);
+      }
+      host.active = { view, preload: options.preload, detach, onClosed };
+      hosts.set(handle.contents, host);
+      window.contentView.addChildView(view);
+      fit(host);
+      if (previous !== undefined && previous.preload !== options.preload) {
+        resizeFor(window, options);
+        fit(host);
+      }
+      previous?.onClosed();
       return handle;
     }),
   });

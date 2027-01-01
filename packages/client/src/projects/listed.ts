@@ -18,7 +18,9 @@ export const nameOf = (branch: Branch): string =>
 /** How a thread stands, with its subagents. The one that is open is being looked at. */
 export const standOfThread = (branch: Branch, thread: Thread.Thread, at: Whereabouts): Stand | undefined =>
   standOf({
-    ...withHelpers(branch, thread, thread.id === at.threadId),
+    ...withHelpers(branch, thread, true),
+    unread: thread.unread && thread.id !== at.threadId,
+    result: thread.state === "idle" ? thread.result : undefined,
     listening: branch.listening[thread.id],
     repeats: !branch.isSettled && branch.facts[thread.id]?.repeats === true,
   });
@@ -26,7 +28,13 @@ export const standOfThread = (branch: Branch, thread: Thread.Thread, at: Whereab
 /** The most pressing of all threads in one. */
 export const standIn = (branch: Branch, at: Whereabouts, now: number): Stand | undefined =>
   firstToSay([
-    ...[...branch.threads, ...branch.settled].map((thread) => standOfThread(branch, thread, at)),
+    ...branch.threads.map((thread) => standOfThread(branch, thread, at)),
+    ...branch.settled.map((thread) => {
+      const { id, state } = thread;
+      const facts = branch.facts[id];
+      const live = state === "running" || facts?.needs || facts?.running || branch.awaited[id];
+      return live || !branch.isProject ? standOfThread(branch, thread, at) : undefined;
+    }),
     isBack(branch.project, now) ? standOf({ isBack: true }) : undefined,
   ]);
 const isQuietSettled = (branch: Branch, now: number): boolean =>
@@ -46,9 +54,10 @@ export function leadOfRow(branch: Branch, at: Whereabouts): Thread.ThreadId | un
   if (!branch.isProject) {
     return aloneIn(branch)?.id ?? leadOf(branch);
   }
-  const needing = branch.threads
-    .filter((thread) => standOfThread(branch, thread, at)?.state === "needsYou")
-    .toSorted((one, other) => one.updatedAt - other.updatedAt);
+  const urgent = branch.threads.filter((thread) => standOfThread(branch, thread, at)?.state === "needsYou");
+  const needing = (
+    urgent.length ? urgent : branch.threads.filter((thread) => thread.state === "failed" && thread.unread)
+  ).toSorted((one, other) => one.updatedAt - other.updatedAt);
   return needing[(needing.findIndex(({ id }) => id === at.threadId) + 1) % needing.length]?.id;
 }
 

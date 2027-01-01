@@ -9,6 +9,7 @@ export const bridge: ShellBridge = {
   heedRefusals: listen,
   heedComputer: listen,
   heedMenus: listen,
+  heedDesktop: listen,
   pathOf: () => "",
   give: async () => ({ _tag: "NotGiven", why: "No file" }),
   takeBack: async () => ({ _tag: "NotTaken", why: "No file" }),

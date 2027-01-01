@@ -220,8 +220,8 @@ it.live("keeps existing forwards, watches and revision contents when tightening 
     `;
 
     yield* migrateAll(() => true);
-    expect(yield* sql`SELECT repository, hidden, watched, note, mark FROM plugin_coding.links`).toEqual([
-      { repository: "Org/App", hidden: false, watched: true, note: "wait", mark: null },
+    expect(yield* sql`SELECT repository, hidden, watched, passive, note, mark FROM plugin_coding.links`).toEqual([
+      { repository: "Org/App", hidden: false, watched: true, passive: false, note: "wait", mark: null },
     ]);
     expect(yield* sql`SELECT nth::int FROM plugin_chat.reply_forwards ORDER BY nth`).toEqual([{ nth: 1 }, { nth: 3 }]);
     expect(yield* sql`SELECT content::text FROM plugin_pi.document_revisions`).toEqual([{ content: '{"key": 2}' }]);

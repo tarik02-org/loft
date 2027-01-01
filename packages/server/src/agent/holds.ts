@@ -39,7 +39,10 @@ export const makeHolds = Effect.gen(function* () {
       waits.some(({ _tag }) => _tag === "Messages") && (isTasked(thread) || (yield* ask(inbox.isAsking(id))));
     return ({ at }: Pick<Unanswered, "at">): ReadonlyArray<Hold> => [
       ...waits.filter((one) =>
-        one._tag === "Messages" ? isToHear : holdsUp(one, at) && (!isStopped || kindOfWait(one) === "work"),
+        one._tag === "Messages"
+          ? isToHear
+          : holdsUp(one, at) &&
+            (!isStopped || (kindOfWait(one) === "work" && !(one._tag === "OfPlugin" && one.kind === "watch"))),
       ),
       ...asked.map(({ createdAt }) => ({ _tag: "Person" as const, name: "an answer of the person", since: createdAt })),
     ];

@@ -241,7 +241,7 @@ export class ThreadStore extends Context.Service<
      * That its agent works, or how it ended, which nobody has looked at then. One that was only woken is open again with
      * its end.
      */
-    readonly setState: (id: ThreadId, state: ThreadState) => Stored<void>;
+    readonly setState: (id: ThreadId, state: ThreadState, result?: Thread["result"]) => Stored<void>;
     /** Its state as another branch has it, which is no news. */
     readonly showState: (id: ThreadId, state: Exclude<ThreadState, "running">) => Stored<void>;
     /** That its agent, which was only woken, ended with nothing to tell: all is as it was before. */

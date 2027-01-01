@@ -66,7 +66,8 @@ import TurnFiles from "./migrations/0037_TurnFiles.ts";
 import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
 import ProfilePlaces from "./migrations/0039_ProfilePlaces.ts";
 import SkillPlaces from "./migrations/0040_SkillPlaces.ts";
-import ProviderHealth from "./migrations/0041_ProviderHealth.ts";
+import ThreadResult from "./migrations/0041_ThreadResult.ts";
+import ProviderHealth from "./migrations/0042_ProviderHealth.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -109,7 +110,8 @@ export const migrations = {
   "0038_SettingsPresets": SettingsPresets,
   "0039_ProfilePlaces": ProfilePlaces,
   "0040_SkillPlaces": SkillPlaces,
-  "0041_ProviderHealth": ProviderHealth,
+  "0041_ThreadResult": ThreadResult,
+  "0042_ProviderHealth": ProviderHealth,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

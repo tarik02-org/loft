@@ -458,9 +458,15 @@ export const pullTools = Tools.addMade(
             ...Pull,
             on: Schema.optionalKey(Schema.NonEmptyArray(PullEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
+            passive: Schema.optionalKey(
+              Schema.Boolean.annotate({
+                description:
+                  "Set true only for notifications after your work is done. Otherwise this watch holds up finish. Watch again to change it without stopping wakeups.",
+              }),
+            ),
           }),
           output: Watched,
-          run: ({ pull, account, note, on }) => watch("pull", { name: pull, account, note, on }),
+          run: ({ pull, account, note, on, passive }) => watch("pull", { name: pull, account, note, on, passive }),
         }),
         tool({
           name: "stop_watching",

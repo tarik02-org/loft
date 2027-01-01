@@ -315,7 +315,7 @@ export const makeFallingBack = Effect.gen(function* () {
       if (phase === "stop" || blocked) {
         yield* ask(inbox.hold(id));
       }
-      return "idle" as const;
+      return phase === "stop" ? ("stopped" as const) : ("idle" as const);
     }
     if (phase === "waiting") {
       if (!blocked) {

@@ -1,3 +1,4 @@
+import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
@@ -6,6 +7,7 @@ import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
+import { waitingIn } from "#/projects/waiting.ts";
 import { leadOfRow, nameOf, standAmong, standIn } from "#/projects/listed.ts";
 import { isFailedWorking, standOf, standWords, whileUnsure } from "#/projects/standing.ts";
 import { treesOf } from "#/projects/threadList.ts";
@@ -94,7 +96,7 @@ it("leads to the thread that needs the person, from there to the next, and else 
     thread("map", "shop", { ...failed, updatedAt: 5 }),
     thread("plan", "shop", { ...failed, updatedAt: 2 }),
   );
-  expect(standIn(row, {}, 1)?.state).toBe("needsYou");
+  expect(standIn(row, {}, 1)?.state).toBe("failed");
   expect(leadOfRow(row, {})).toBe("plan");
   expect(leadOfRow(row, { threadId: "plan" })).toBe("map");
   expect(leadOfRow(row, { threadId: "map" })).toBe("plan");
@@ -105,24 +107,24 @@ it("leads to the thread that needs the person, from there to the next, and else 
 it("tells what goes on below a row apart from what goes on in it", () => {
   const row = shopWith(thread("stock", "stock", { state: "failed", unread: true }));
   expect(standIn(row, {}, 1)).toBeUndefined();
-  expect(standAmong(row.children, {}, 1)?.state).toBe("needsYou");
+  expect(standAmong(row.children, {}, 1)?.state).toBe("failed");
 });
 
 it("does not tell of what the person looks at", () => {
   const row = shopWith(thread("map", "shop", { unread: true }));
-  expect(standIn(row, {}, 1)?.state).toBe("finished");
+  expect(standIn(row, {}, 1)).toMatchObject({ state: "idle", unread: true });
   expect(standIn(row, { threadId: "map" }, 1)).toBeUndefined();
 });
 
 const says = (known: Parameters<typeof standOf>[0]) => standOf(known)?.state;
-it("says one of five things", () => {
-  expect(says({ mark: "failed" })).toBe("needsYou");
-  expect(says({ mark: "hasFailed" })).toBeUndefined();
+it("does not turn unread into completion", () => {
+  expect(says({ mark: "failed" })).toBe("failed");
+  expect(says({ mark: "hasFailed" })).toBe("failed");
   expect(says({ listening: "cannot" })).toBe("needsYou");
-  expect(says({ mark: "unread", listening: "hears" })).toBe("finished");
+  expect(says({ mark: "unread", listening: "hears" })).toBe("listening");
   expect(says({ mark: "failedRunning" })).toBe("failedWorking");
   expect(says({ mark: "running" })).toBe("working");
-  expect(says({ listening: "hears" })).toBe("waiting");
+  expect(says({ listening: "hears" })).toBe("listening");
   expect(says({ mark: "asks" })).toBeUndefined();
   expect(says({})).toBeUndefined();
 });
@@ -140,9 +142,9 @@ it("surfaces a failed thread with a running subagent on standalone and project r
     ]),
   );
   const unseenStand = standIn(unseenRow, {}, 1);
-  expect(unseenStand?.state).toBe("needsYou");
+  expect(unseenStand?.state).toBe("failedWorking");
   expect(isFailedWorking(unseenStand)).toBe(true);
-  expect(unseenStand && standWords(unseenStand, 1)).toBe("Needs you: the last turn failed, subagent still working");
+  expect(unseenStand && standWords(unseenStand, 1)).toBe("The last turn failed, subagent still working");
 
   // While viewing the failed thread, it still shows failedWorking rather than healthy working.
   const openStand = standIn(unseenRow, { threadId: "lead" }, 1);
@@ -175,11 +177,39 @@ it("surfaces a failed thread with a running subagent on standalone and project r
   expect(projectStand?.state).toBe("failedWorking");
   expect(isFailedWorking(projectStand)).toBe(true);
 
-  // While offline/unsure, live subagent work is withheld: unseen failure falls back to plain failed, seen hides.
+  // While offline/unsure, live subagent work is withheld: failure remains.
   const offlineUnseen = whileUnsure(unseenStand);
-  expect(offlineUnseen?.state).toBe("needsYou");
+  expect(offlineUnseen?.state).toBe("failed");
   expect(isFailedWorking(offlineUnseen)).toBe(false);
-  expect(offlineUnseen && standWords(offlineUnseen, 1)).toBe("Needs you: the last turn failed");
-  expect(whileUnsure(seenStand)).toBeUndefined();
+  expect(offlineUnseen && standWords(offlineUnseen, 1)).toBe("The last turn failed");
+  expect(whileUnsure(seenStand)?.state).toBe("failed");
   expect(whileUnsure(standOf({ mark: "running" }))).toBeUndefined();
+});
+
+it("keeps news separate from work, even across a project", () => {
+  const plan = thread("plan", "shop", { unread: true, startedBy: by("caller") });
+  const ci = {
+    _tag: "OfPlugin",
+    plugin: PluginId.make("coding"),
+    id: "pull",
+    kind: "watch",
+    since: 1,
+    name: "acme/shop#42",
+  } as const;
+  const row = { ...shopWith(plan, thread("map", "shop", { result: "done" })), awaited: { [plan.id]: [ci] } };
+  expect(standIn(row, {}, 1)).toMatchObject({ state: "waiting", unread: true });
+  expect(standIn(row, { threadId: "plan" }, 1)?.state).toBe("waiting");
+  expect(standIn(shopWith({ ...plan, result: "blocked" }), {}, 1)?.state).toBe("needsYou");
+  expect(standIn(shopWith({ ...plan, result: "stopped" }), {}, 1)?.state).toBe("stopped");
+  expect(says({ result: "done", listening: "hears" })).toBe("finished");
+});
+
+it("lists a blocker until settled, without hiding ongoing work", () => {
+  const blocked = thread("map", "shop", { result: "blocked" });
+  const settled = { ...blocked, closedAt: 1 };
+  expect(standIn(shopWith(settled, thread("plan", "shop", { state: "running" })), {}, 1)?.state).toBe("working");
+  expect(waitingIn({ projects: shop, threads: [blocked, settled], requests: [] })).toEqual([
+    { thread: blocked, request: undefined },
+  ]);
+  expect(waitingIn({ projects: [projectOf("shop", { settled: true })], threads: [blocked], requests: [] })).toEqual([]);
 });

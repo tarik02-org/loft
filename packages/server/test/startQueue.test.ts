@@ -220,6 +220,7 @@ it.live("begins no more once it was stopped, of which the one who asked hears, a
     const answer = Effect.flatMap(threads.get(three.id), (now) => threads.answerFor(SCRIPT, asker, now));
     expect(yield* answer).toBe("open");
     expect(yield* stop(two.id)).toBe(true);
+    expect((yield* threads.get(two.id)).result).toBe("stopped");
     expect(yield* stop(three.id)).toBe(true);
     expect(yield* stop(one.id)).toBe(false);
     expect(yield* reports).toMatchObject([

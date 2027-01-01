@@ -1,5 +1,6 @@
 import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
+import { isStillAtWork } from "@loft/domain/WaitsFor";
 import type { LeaseLost } from "@loft/engine/Engine";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -12,6 +13,9 @@ import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
+import { finishedIn } from "../threads/lastWord.ts";
+import { Waiting } from "../threads/Waiting.ts";
+import { isTasked } from "./role.ts";
 import type { KeptLease } from "./keptLeases.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import { Subagents } from "./Subagents.ts";
@@ -27,6 +31,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
   const subagents = yield* Subagents;
   const subscriptions = yield* Subscriptions;
   const threads = yield* Threads;
+  const waits = yield* Waiting;
   const inbox = yield* ThreadInbox;
   const events = yield* ThreadEvents;
   const history = yield* History;
@@ -45,9 +50,11 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     }
     const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
-    if (yield* subagents.report(thread, hasFailed)) {
+    const answered = yield* subagents.report(thread, hasFailed);
+    if (answered) {
       yield* subscriptions.ended(thread, hasFailed);
     }
+    return { thread, answered };
   });
 
   /**
@@ -81,8 +88,40 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     }
   });
 
+  const resultOf = Effect.fnUntraced(function* (
+    thread: Pick<Thread.Thread, "id" | "parent" | "startedBy">,
+    ended: "done" | "failed" | "idle" | "stopped",
+  ) {
+    if (ended !== "done") {
+      return ended === "stopped" ? ("stopped" as const) : undefined;
+    }
+
+    if (isTasked(thread)) {
+      const [last] = yield* history.itemsBefore(thread.id, Number.MAX_SAFE_INTEGER, {
+        kinds: ["User", "Wake", "Assistant"],
+        most: 1,
+      });
+      if (last?.content._tag !== "Assistant" || last.content.toolCalls.length === 0) {
+        return undefined;
+      }
+      const word = finishedIn([last, ...(yield* history.itemsAfter(thread.id, last.position))]);
+      return word?.state === "blocked" || word?.state === "done" ? word.state : undefined;
+    }
+    return yield* waits.of(thread.id).pipe(
+      Effect.map((all) => (isStillAtWork(all) ? undefined : ("done" as const))),
+      Effect.catchDefect((defect) =>
+        Effect.as(Effect.logWarning("Could not check for unfinished work", { threadId: thread.id, defect }), undefined),
+      ),
+    );
+  });
+
   /** Answers whether there is nothing left to do for a run. */
-  const end = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed", lease: Writer) {
+  const end = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    ended: "done" | "failed" | "idle" | "stopped",
+    lease: Writer,
+  ) {
+    const state = ended === "failed" ? "failed" : "idle";
     // A later run took a message this one did not see, and says how it ended.
     if (isWorking(id)) {
       return true;
@@ -90,8 +129,9 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     if ((yield* pending(inbox, id)).some(beginsTurn)) {
       return false;
     }
-    yield* report(id, state, lease);
-    const isAtRest = yield* lease.guarded(threads.rest(id, state, () => isWorking(id)));
+    const { thread, answered } = yield* report(id, state, lease);
+    const result = !answered && ended === "done" ? undefined : yield* resultOf(thread, ended);
+    const isAtRest = yield* lease.guarded(threads.rest(id, state, () => isWorking(id), result));
     if (isAtRest) {
       yield* sayState(id, state);
     }

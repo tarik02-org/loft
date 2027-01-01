@@ -136,6 +136,11 @@ const OneLinkKey = Effect.gen(function* () {
   yield* sql`ALTER TABLE plugin_coding.links DROP CONSTRAINT links_thread_id_address_repository_kind_number_key`;
 });
 
+const PassiveWatches = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN passive boolean NOT NULL DEFAULT false`;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: [] },
@@ -155,4 +160,5 @@ export const migrations = {
   "0004_LinkIdentity": LinkIdentity,
   "0005_WatchEvents": WatchEvents,
   "0006_OneLinkKey": OneLinkKey,
+  "0007_PassiveWatches": PassiveWatches,
 };
