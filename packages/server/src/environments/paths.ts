@@ -7,3 +7,6 @@ export const meantFrom = (folder: string, path: string): string => (isFull(path)
 
 /** Whether a path from a folder may name something outside of it, on any system. */
 export const leadsOut = (path: string): boolean => /^(?:[/\\]|[A-Za-z]:)|(?:^|[/\\])\.\.(?:[/\\]|$)/.test(path);
+
+/** A sandbox keeps its programs outside of caches, which agents clear to make room. */
+export const sandboxPrograms = (home: string) => `${home}/.local/share/loft`;

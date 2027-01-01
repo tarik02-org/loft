@@ -11,6 +11,8 @@ import { workOf } from "./work.ts";
 import { environmentMeant } from "../projects/environmentMeant.ts";
 import { Projects } from "../projects/Projects.ts";
 
+const withUpperDrive = (path: string) => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+
 /** Why work would be lost there. */
 export const describeKept = (what: string, kept: ReadonlyArray<string>, environment: string): string =>
   `${what} is not kept once ${environment} is archived: only what is in ${kept.map((one) => `\`${one}\``).join(" and ")} is.`;
@@ -70,11 +72,13 @@ export const makeFolderTool = Effect.fn("makeFolderTool")(function* (thread: Pic
       const there = (yield* folders.list(projectId)).filter(({ environmentId }) => environmentId === environment.id);
       // It may be gone already, so nobody is asked where the home folder is.
       const wanted = path.replace(/(?<=.)[/\\]+$/, "");
+      const full = wanted.startsWith("~/") ? undefined : PosixPath.resolve("/", "", wanted);
       // Several may end so, and only one of them is in the home folder.
-      const alike = wanted.startsWith("~/")
-        ? there.filter(({ path: known }) => known.endsWith(wanted.slice(1)))
-        : there.filter(({ path: known }) => known === PosixPath.resolve("/", "", wanted));
-      const folder = alike.length === 1 ? alike[0] : undefined;
+      const alike =
+        full === undefined
+          ? there.filter(({ path: known }) => known.endsWith(wanted.slice(1)))
+          : there.filter(({ path: known }) => withUpperDrive(known) === withUpperDrive(full));
+      const folder = alike.length === 1 ? alike[0] : alike.find((one) => one.path === full);
       if (folder === undefined) {
         return yield* Tool.failed(
           `${alike.length > 1 ? `${path} could be several of the folders there: say the full path.` : `${path} is none of the folders there.`} ${there.length === 0 ? "There are none." : `There are: ${there.map((one) => one.path).join(", ")}`}`,
