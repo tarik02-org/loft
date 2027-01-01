@@ -4,6 +4,7 @@ import { ListSearch } from "@loft/plugin/kit/ListSearch";
 import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { State } from "@loft/ui/notes";
+import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
 import { Select } from "@loft/ui/select";
 import { SearchedContext } from "@loft/ui/settingsSearch";
 import { ShownThing } from "@loft/ui/ShownThing";
@@ -17,6 +18,7 @@ import {
   CircleDotIcon,
   CircleSlashIcon,
   FolderPlusIcon,
+  InfoIcon,
   MergeIcon,
 } from "lucide-react";
 import { useContext, useState } from "react";
@@ -122,11 +124,13 @@ export function Problems() {
         compact
         id={null}
         title="Problems"
-        description="What agents say gets in their way in Loft or its settings."
-        learnMore="Your answer goes to the threads that are blocked, and to every agent of the zone that reports the same later. Reports change nothing by themselves, and nothing is sent outside of Loft."
         ways={[]}
         filter={
-          all.length > 0 && (
+          all.length === 0 ? (
+            <div className="flex justify-end px-2">
+              <AboutProblems />
+            </div>
+          ) : (
             <ListSearch
               what="problems"
               words={filter.words}
@@ -137,26 +141,28 @@ export function Problems() {
               chosen={[]}
               onChoose={() => {}}
               end={
-                <Select
-                  aria-label="Order"
-                  className="ms-auto"
-                  says={
-                    <>
-                      <ArrowDownUpIcon aria-hidden className="size-4" />
-                      <span className="max-sm:hidden">
-                        {filter.order === "newest" ? "Newest first" : "Most reports first"}
-                      </span>
-                    </>
-                  }
-                  value={filter.order}
-                  options={[
-                    ["newest", "Newest first"],
-                    ["often", "Most reports first"],
-                  ]}
-                  onChange={(order) => {
-                    setFilter({ ...filter, order });
-                  }}
-                />
+                <div className="ms-auto flex items-center gap-1">
+                  <Select
+                    aria-label="Order"
+                    says={
+                      <>
+                        <ArrowDownUpIcon aria-hidden className="size-4" />
+                        <span className="max-sm:hidden">
+                          {filter.order === "newest" ? "Newest first" : "Most reports first"}
+                        </span>
+                      </>
+                    }
+                    value={filter.order}
+                    options={[
+                      ["newest", "Newest first"],
+                      ["often", "Most reports first"],
+                    ]}
+                    onChange={(order) => {
+                      setFilter({ ...filter, order });
+                    }}
+                  />
+                  <AboutProblems />
+                </div>
               }
             >
               {FILTERS.map(([which, label]) => (
@@ -250,5 +256,25 @@ export function Problems() {
         )}
       </DialogPresence>
     </>
+  );
+}
+
+function AboutProblems() {
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size="icon-sm" variant="ghost-muted" aria-label="About Problems" />}>
+        <InfoIcon aria-hidden />
+      </PopoverTrigger>
+      <PopoverPopup align="end" width="md" aria-label="About Problems">
+        <div className="space-y-2 text-sm text-pretty">
+          <p>Agents report what gets in their way in Loft or its settings.</p>
+          <p>
+            Your answer goes to the threads that are blocked and to agents of the zone that report the same problem
+            later.
+          </p>
+          <p>A report changes nothing by itself, and nothing is sent outside of Loft.</p>
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
