@@ -4,7 +4,7 @@ import type * as Terminal from "@loft/domain/Terminal";
 import { TerminalId } from "@loft/domain/Terminal";
 import { factsOf } from "@loft/domain/ToolFacts";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
-import { CallSilences, toFailure, ToolFailure } from "@loft/engine/Tool";
+import { LONGEST_OUTPUT, CallSilences, toFailure, ToolFailure } from "@loft/engine/Tool";
 import type { Question } from "@loft/engine/Tool";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as TerminalText from "@loft/utils/TerminalText";
@@ -16,6 +16,7 @@ import * as Latch from "effect/Latch";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { sameTarget } from "../environments/EnvironmentConnections.ts";
 import { quoted } from "../environments/linkScript.ts";
 import { wordsFor } from "../environments/shellStart.ts";
 import { Machines } from "../machines/Machines.ts";
@@ -58,6 +59,17 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       threadId: thread.id,
       callId,
       title: command,
+      operation:
+        options.operation === undefined
+          ? null
+          : {
+              detail: options.operation,
+              target: environment.target,
+              deadline:
+                options.timeoutSeconds === undefined
+                  ? null
+                  : (yield* Clock.currentTimeMillis) + options.timeoutSeconds * 1000,
+            },
       // Kept as it runs: it may be started only after a restart.
       command: run,
       // Bash starts what stands before it.
@@ -72,12 +84,19 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
     const terminal = yield* store
       .ofCall(thread.id, callId)
       .pipe(asked, orDieAway, Effect.flatMap(Effect.fromNullishOr), Effect.orDie);
+    if (
+      terminal.operation?.detail !== options.operation ||
+      (terminal.operation !== null &&
+        (terminal.environmentId !== environment.id || !sameTarget(terminal.operation.target, environment.target)))
+    ) {
+      return yield* new ToolFailure({ message: "This call already has a different command or environment." });
+    }
     const { id } = terminal;
     const plain = TerminalText.make(withoutLogins);
     let text = "";
     const unfinished = () => withoutLogins(plain.unfinished());
     const add = (more: string) => {
-      text += more;
+      text = options.operation === undefined ? text + more : Excerpt.end(text + more, LONGEST_OUTPUT);
       options.output(more, unfinished, plain.colors);
     };
     const failure = (reason: string, facts: ToolFacts = {}, reader = plain, printed = text) =>
@@ -135,13 +154,15 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       });
     });
     const ended = Effect.gen(function* () {
-      if (terminal.state === "running") {
-        const started = yield* following.start(id);
-        // A command that ran before a restart is waited for, however long its environment takes to answer again.
-        if (isNew) {
-          yield* Deferred.await(started);
-        }
+      const started = terminal.state === "running" ? yield* following.start(id) : undefined;
+      if (isNew && started !== undefined && terminal.operation === null) {
+        yield* Deferred.await(started);
       }
+      // A stop can reach the database even while the daemon hasn't answered the first launch.
+      const launchFailure =
+        isNew && started !== undefined && terminal.operation !== null
+          ? Effect.andThen(Deferred.await(started), Effect.never)
+          : Effect.never;
       let end: Terminal.TerminalEnded | undefined;
       let isCaughtUp = false;
       const seen = output.watch(id).pipe(
@@ -162,31 +183,43 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
           }),
         ),
       );
-      yield* terminal.state === "running" ? Effect.raceAllFirst([seen, wentToSleep, tellSilence]) : seen;
+      yield* terminal.state === "running" ? Effect.raceAllFirst([seen, wentToSleep, tellSilence, launchFailure]) : seen;
       add(plain.end());
       return end;
     });
     /** Answers whether it was ended. In an environment that does not answer it may run on. */
     const stop = following.kill(id).pipe(
-      Effect.as(true),
+      Effect.map((stopped) => stopped !== false),
       Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed(false)),
-      Effect.tap(() => output.end(id, "exited", null)),
+      Effect.tap(() => (terminal.operation === null ? output.end(id, "exited", null) : Effect.void)),
     );
 
-    const inTime = ended.pipe(
-      Effect.timeoutOrElse({
-        duration: options.timeoutSeconds === undefined ? Duration.infinity : Duration.seconds(options.timeoutSeconds),
-        orElse: () =>
-          Effect.flatMap(stop, (isEnded) =>
-            cutOff(
-              isEnded
-                ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
-                : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
+    const inTime = Effect.gen(function* () {
+      if (terminal.state !== "running" || options.timeoutSeconds === undefined) {
+        return yield* ended;
+      }
+      const deadline = terminal.operation?.deadline ?? null;
+      const duration =
+        deadline === null
+          ? Duration.seconds(options.timeoutSeconds)
+          : Duration.millis(Math.max(0, deadline - (yield* Clock.currentTimeMillis)));
+      return yield* ended.pipe(
+        Effect.timeoutOrElse({
+          duration,
+          orElse: () =>
+            Effect.flatMap(stop, (isEnded) =>
+              cutOff(
+                isEnded
+                  ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
+                  : terminal.operation !== null
+                    ? `Timed out after ${options.timeoutSeconds ?? 0} seconds. The command may have run or still be running.`
+                    : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
+              ),
             ),
-          ),
-      }),
-    );
-    // How long the environment takes to wake is not the command's time.
+        }),
+      );
+    });
+    // Bash starts its timer after wake. A kept plugin operation has an absolute deadline.
     const begin = Effect.gen(function* () {
       if (terminal.state !== "running") {
         return;
@@ -212,7 +245,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       return yield* failure(
         end?.state === "exited"
           ? "The command was killed"
-          : `${environment.name} lost the command, as after a reboot; it may have partially run`,
+          : terminal.operation === null
+            ? `${environment.name} lost the command, as after a reboot; it may have partially run`
+            : `${environment.name} lost the command; it may have partially run or still be running`,
       );
     }
     return { output: text, exitCode: end.exitCode, ...plain.colors() };
