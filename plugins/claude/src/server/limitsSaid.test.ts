@@ -79,6 +79,14 @@ it("reads what the program answers, as parts of a hundred and with dates", () =>
   expect(asked?.map(({ models }) => models)).toEqual([null, null, ["sonnet[1m]"], null]);
 });
 
+it("keeps an expired epoch reset timestamp instead of treating it as unknown", () => {
+  const asked = limitsAsked(
+    { rate_limits: { five_hour: { utilization: 80, resets_at: "1970-01-01T00:00:00Z" } } },
+    MODELS,
+  );
+  expect(asked).toMatchObject([{ window: 5 * HOUR, used: 0.8, until: 0 }]);
+});
+
 it("knows nothing of a sign-in without a plan, or of an answer in another form", () => {
   expect(limitsAsked({ rate_limits_available: false, rate_limits: null }, MODELS)).toBeUndefined();
   expect(limitsAsked(undefined, MODELS)).toBeUndefined();

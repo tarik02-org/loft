@@ -2,7 +2,6 @@ import { useHandoverWays } from "@loft/client/queries/handover";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
 import { withOwn } from "@loft/client/settings/settingsFor";
 import { AUTOMATIC } from "@loft/domain/Handover";
-import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { MACHINE_SPANS, USUAL } from "@loft/domain/Retention";
 import type * as Settings from "@loft/domain/Settings";
 import {
@@ -39,7 +38,7 @@ import { UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { CommitFields } from "#/components/settings/KeyFields.tsx";
 import { EquipmentTable, HERE } from "#/components/settings/EquipmentTable.tsx";
 import { ConnectionChoices } from "#/components/settings/connections/ConnectionChoices.tsx";
-import { allServices } from "#/components/settings/connections/services.ts";
+import { allServices } from "#/components/connections/services.ts";
 import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
 import { ImageModelRow } from "#/components/settings/agents/ImageModelRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";
@@ -147,30 +146,12 @@ export const PLACE = settingsParts({
     words: "limit most parallel environments",
   },
   providers: { title: "Providers", description: "Threads can use models from these.", words: "allow turn off models" },
-  plugins: {
-    title: "Plugins",
-    description: "Agents get tools and instructions from these.",
-    words: "extensions turn off tools context",
-  },
   equipment: {
     title: "Equipment",
     description: "What agents can use here, and whether they have it from the start.",
     words: "tools mcp servers skills environments accounts on demand ask off level default",
   },
 });
-
-/** What links to the switch of a plugin have. */
-export const pluginKey = (id: PluginId) => `plugin ${id}`;
-/** The plugins that a place has a switch for. */
-export const switchedPlugins = (
-  infos: ReadonlyArray<PluginInfo>,
-  { plugins = {} }: Settings.Settings,
-  inherited: Pick<Settings.Resolved, "plugins">,
-): ReadonlyArray<PluginInfo> =>
-  infos.filter(
-    // Also one that does not run, as long as somebody says something of it.
-    ({ id, isByPlace }) => isByPlace || plugins[id] !== undefined || inherited.plugins.has(id),
-  );
 
 interface SettingsFieldsProps {
   readonly section?: "all" | "general" | "agents" | "environments" | "permissions";
@@ -229,14 +210,8 @@ export function SettingsFields({
   const zonesOf = useZonesOfProviders();
   const isOff = useIsOff();
   const own = value.providers ?? {};
-  const { infos = [], contributed } = usePlugins();
+  const { contributed } = usePlugins();
   const ownPlugins: Readonly<Record<string, boolean>> = value.plugins ?? {};
-  const plugins = switchedPlugins(infos, value, inherited).map(({ id, name, description }) => ({
-    name: id,
-    title: name,
-    description,
-    row: pluginKey(id),
-  }));
   const offered = offeredBy({ models, profiles }, withOwn(inherited, value));
   const change = (next: Saying<Settings.Settings>) => {
     onChange(withSaid(value, next));
@@ -474,16 +449,6 @@ export function SettingsFields({
           change({ providers: next });
         }}
       />
-      <Switches
-        part={PLACE.plugins}
-        things={plugins}
-        own={ownPlugins}
-        inherited={inherited.plugins}
-        usual
-        onChange={(next) => {
-          change({ plugins: next });
-        }}
-      />
       <EquipmentTable
         part={PLACE.equipment}
         own={value.equipment ?? {}}
@@ -598,7 +563,7 @@ interface SwitchesProps {
 }
 
 /** Things that are turned on and off, each by its name. */
-function Switches({ part, things, own, inherited, usual, onChange }: SwitchesProps) {
+export function Switches({ part, things, own, inherited, usual, onChange }: SwitchesProps) {
   if (things.length === 0) {
     return null;
   }

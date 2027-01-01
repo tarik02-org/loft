@@ -3,19 +3,11 @@ import { isThere, makesSense, MANY_NAMES, takenBy } from "@loft/client/equipment
 import type { Chosen, ManyTo } from "@loft/client/equipment/manySandboxes";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
 import { useStopMany } from "@loft/client/queries/machines";
-import { ListActions } from "@loft/plugin/kit/ListSelection";
+import { ListActions, SelectionToolbar } from "@loft/plugin/kit/ListSelection";
 import { Button } from "@loft/ui/button";
 import { MenuButton } from "@loft/ui/ContextMenu";
-import {
-  ArchiveIcon,
-  EllipsisIcon,
-  LayoutTemplateIcon,
-  MoonIcon,
-  PinIcon,
-  PinOffIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
+import { ArchiveIcon, EllipsisIcon, LayoutTemplateIcon, MoonIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 const OTHERS = [
   { to: "cold", icon: MoonIcon },
@@ -23,7 +15,7 @@ const OTHERS = [
   { to: "kept", icon: PinIcon },
   { to: "released", icon: PinOffIcon },
   { to: "deleted", icon: Trash2Icon },
-] as const satisfies ReadonlyArray<{ readonly to: ManyTo; readonly icon: unknown }>;
+] as const satisfies ReadonlyArray<{ readonly to: ManyTo; readonly icon: LucideIcon }>;
 
 interface ManyBarProps {
   /** All that the filter shows. */
@@ -33,8 +25,6 @@ interface ManyBarProps {
   readonly onNone: () => void;
   readonly onDo: (to: ManyTo, sandboxes: ReadonlyArray<Chosen>) => void;
 }
-
-const LINE = "flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3";
 
 /** Over the end of the list: what can be done to those that are chosen, and what of that still waits for its turn. */
 export function ManyBar({ shown, chosen, onAll, onNone, onDo }: ManyBarProps) {
@@ -61,7 +51,7 @@ function Waiting({ queued }: { readonly queued: ReadonlyArray<Sandbox> }) {
     );
   };
   return (
-    <div role="status" className={LINE}>
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3">
       {waiting.length > 0 && (
         <span className="flex items-center gap-2 tabular-nums">
           {waiting.length} waiting
@@ -105,59 +95,46 @@ function Doings({ chosen, count, onAll, onNone, onDo }: DoingsProps) {
   const { bytes, isAll } = takenBy(chosen);
   const archived = those("archived");
   return (
-    <div role="toolbar" aria-label="Actions for selected sandboxes" className={LINE}>
-      <span className="tabular-nums">
-        {chosen.length} selected
-        {bytes > 0 && (
-          <span className="text-muted-foreground">
-            {" · "}
-            {isAll ? "" : "at least "}
-            {sizeText(bytes)}
-          </span>
-        )}
-      </span>
-      {chosen.length < count && (
-        <Button size="xs" variant="ghost-muted" onClick={onAll}>
-          Select all {count}
+    <SelectionToolbar
+      label="Actions for selected sandboxes"
+      chosenCount={chosen.length}
+      totalCount={count}
+      detail={bytes > 0 ? `${isAll ? "" : "at least "}${sizeText(bytes)}` : undefined}
+      onAll={onAll}
+      onNone={onNone}
+    >
+      {archived.length > 0 && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            onDo("archived", archived);
+          }}
+        >
+          <ArchiveIcon />
+          {`${MANY_NAMES.archived} ${ofAll(archived.length)}`.trim()}
         </Button>
       )}
-      <span className="ms-auto flex items-center gap-1.5">
-        {archived.length > 0 && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              onDo("archived", archived);
-            }}
-          >
-            <ArchiveIcon />
-            {`${MANY_NAMES.archived} ${ofAll(archived.length)}`.trim()}
-          </Button>
-        )}
-        <MenuButton
-          side="top"
-          entries={OTHERS.map(({ to, icon }) => {
-            const fit = those(to);
-            return (
-              fit.length > 0 && {
-                label: `${MANY_NAMES[to]}…`,
-                icon,
-                destructive: to === "deleted",
-                detail: ofAll(fit.length),
-                onSelect: () => {
-                  onDo(to, fit);
-                },
-              }
-            );
-          })}
-          render={<Button size="icon-sm" variant="ghost-muted" aria-label="More for selected sandboxes" />}
-        >
-          <EllipsisIcon />
-        </MenuButton>
-        <Button size="icon-sm" variant="ghost-muted" aria-label="Clear selection" onClick={onNone}>
-          <XIcon />
-        </Button>
-      </span>
-    </div>
+      <MenuButton
+        side="top"
+        entries={OTHERS.map(({ to, icon }) => {
+          const fit = those(to);
+          return (
+            fit.length > 0 && {
+              label: `${MANY_NAMES[to]}…`,
+              icon,
+              destructive: to === "deleted",
+              detail: ofAll(fit.length),
+              onSelect: () => {
+                onDo(to, fit);
+              },
+            }
+          );
+        })}
+        render={<Button size="icon-sm" variant="ghost-muted" aria-label="More for selected sandboxes" />}
+      >
+        <EllipsisIcon />
+      </MenuButton>
+    </SelectionToolbar>
   );
 }

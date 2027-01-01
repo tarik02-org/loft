@@ -83,13 +83,9 @@ export const MessageAt = Schema.Struct({
 export type MessageAt = typeof MessageAt.Type;
 
 const encodeSource = Schema.encodeSync(Schema.fromJsonString(PartSource));
-const encodeDetails = Schema.encodeSync(Schema.fromJsonString(PartHandover));
+const encodeHandover = Schema.encodeSync(Schema.fromJsonString(PartHandover));
+const encodeKnown = Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ details: Schema.Json })));
 
-/**
- * What is known with a part stands where others have how they were handed over, and is read as that by older versions.
- * Beside it, `was` is the same as before its text was told, which the agent may never have got, and `at` where it was told.
- */
-const CHANGES = "changes";
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
@@ -99,10 +95,12 @@ const asTimes = rows(Schema.Struct({ at: Schema.Finite }));
 const asCounts = rows(Schema.Struct({ count: Schema.Int }));
 const asMessages = rows(MessageAt);
 
-const detailsOf = ({ known, handover }: Pick<Part, "handover" | "known">): string | null => {
-  const details = known === undefined ? handover : { way: CHANGES, details: known };
-  return details === undefined ? null : encodeDetails(details);
-};
+/**
+ * What is known with a message part lives in `details` under `{ details: known }` so `was` (before the last text) and
+ * `at` (its position) can stand beside any JSON value. Older rows also have `way: "changes"`, which queries ignore.
+ */
+const detailsOf = ({ known, handover }: Pick<Part, "handover" | "known">): string | null =>
+  known !== undefined ? encodeKnown({ details: known }) : handover === undefined ? null : encodeHandover(handover);
 
 /**
  * The table `session_parts`: what sessions of engines were told beside the conversation, see

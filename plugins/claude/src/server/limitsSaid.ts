@@ -1,8 +1,6 @@
 import type { HarnessModel } from "@loft/domain/Harness";
 import type { UsageLimit } from "@loft/plugin-usage/contract/Limits";
-import { modelsOfPool } from "@loft/plugin-usage/contract/pools";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
+import { FIVE_HOURS, modelsOfPool, resetAt, WEEK } from "@loft/plugin-usage/contract/pools";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -11,7 +9,6 @@ import type { LimitInfo } from "./said.ts";
 // What the program says of the limits of a plan, which its maker may change with any version. What is not known here is
 // left out, as is all that is about money.
 
-const [FIVE_HOURS, WEEK] = [Duration.toMillis("5 hours"), Duration.toMillis("7 days")];
 /** By the names of the program. */
 const WINDOWS = {
   five_hour: { pool: null, window: FIVE_HOURS },
@@ -73,7 +70,7 @@ const Answer = Schema.Struct({
 const decodeUsage = Schema.decodeUnknownOption(Answer);
 const partAsked = ({ utilization, utilization_precise: precise, resets_at: at }: typeof Asked.Type): Part => ({
   used: utilization === null ? null : (precise ?? utilization) / 100,
-  until: at === null ? null : Option.match(DateTime.make(at), { onNone: () => null, onSome: DateTime.toEpochMillis }),
+  until: resetAt(at),
   // The exact one of an account that is refused may be just below.
   isReached: (utilization ?? 0) >= 100,
 });

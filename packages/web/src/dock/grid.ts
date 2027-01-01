@@ -1,4 +1,3 @@
-import { panelsNow } from "@loft/client/queries/settings";
 import type { TabKind } from "@loft/plugin/client/Tab";
 import type { DockviewGroupPanel, IDockviewPanel, SerializedDockview } from "dockview-react";
 
@@ -19,7 +18,7 @@ import { tabNow } from "#/plugins/plugins.ts";
 const OWN_KINDS: Readonly<Record<string, TabKind>> = KINDS;
 
 /** One of a plugin that does not run says nothing of itself, and stays where it is. */
-function usualKindOf(component: string, params: unknown): TabKind {
+export function usualKindOf(component: string, params: unknown): TabKind {
   const own = OWN_KINDS[component];
   if (own !== undefined) {
     return own;
@@ -36,14 +35,15 @@ function usualKindOf(component: string, params: unknown): TabKind {
   );
 }
 /** As the person wants it. */
-export const kindOf = (component: string, params: unknown) => kindAs(usualKindOf(component, params), panelsNow());
-export const kindOfPanel = ({ api, params }: IDockviewPanel) => kindOf(api.component, params);
+export const kindOf = (dock: Arranging, component: string, params: unknown) =>
+  kindAs(usualKindOf(component, params), dock.panels());
+export const kindOfPanel = (dock: Arranging, { api, params }: IDockviewPanel) => kindOf(dock, api.component, params);
 
 export const isDocked = (group: DockviewGroupPanel) => group.api.location.type === "grid";
 export const groupOf = (dock: Arranging, id: string | undefined) => dock.api.groups.find((group) => group.id === id);
 
 export const holdingOf = (group: DockviewGroupPanel): string =>
-  [...new Set(group.panels.map((panel) => kindOfPanel(panel).name))].toSorted().join(" ");
+  [...new Set(group.panels.map((panel) => usualKindOf(panel.api.component, panel.params).name))].toSorted().join(" ");
 
 /** What a group is for. A person who says that its kind opens elsewhere from now on does not make it another one. */
 export function areaIn(dock: Arranging, group: DockviewGroupPanel): Area {
@@ -52,7 +52,7 @@ export function areaIn(dock: Arranging, group: DockviewGroupPanel): Area {
   return before !== undefined && holding[group.id] === holdingOf(group)
     ? before
     : areaOf(
-        group.panels.map((panel) => kindOfPanel(panel)),
+        group.panels.map((panel) => kindOfPanel(dock, panel)),
         before,
       );
 }
@@ -67,7 +67,7 @@ export function arrangementOf(dock: Arranging): Arrangement {
         id: group.id,
         area: areaIn(dock, group),
         isDocked: isDocked(group),
-        tabs: group.panels.map((panel) => ({ id: panel.id, kind: kindOfPanel(panel) })),
+        tabs: group.panels.map((panel) => ({ id: panel.id, kind: kindOfPanel(dock, panel) })),
       })),
     homes,
     previews,
@@ -136,7 +136,7 @@ export function measured(dock: Arranging): Sizes {
 export const coverOf = (panel: IDockviewPanel): Cover => ({
   id: panel.id,
   group: panel.group.id,
-  kind: kindOfPanel(panel).name,
+  kind: usualKindOf(panel.api.component, panel.params).name,
 });
 
 /** The groups from left to right and down, also those out of sight. */

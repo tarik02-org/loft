@@ -1,4 +1,16 @@
-import { homesIn, SETTLED, SNOOZED } from "@loft/client/projects/homes";
+import { useShortcuts, withKeys } from "@loft/client/commands/context";
+import { offerOf, useCommands } from "@loft/client/commands/offers";
+import { ButtonDot } from "@loft/ui/ButtonDot";
+import { useDraftsForList, useThreadDraft } from "@loft/client/drafts/useThreadDrafts";
+import { useUnfoldAncestors } from "@loft/client/finding/folds";
+import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
+import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
+import { activeAncestorsIn, sectionsOf } from "@loft/client/projects/threadList";
+import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
+import { needsPerson } from "@loft/client/timeline/awaited";
+import { isShownIn } from "@loft/client/projects/zoneOfPlace";
+import { useShownZone } from "@loft/client/finding/shownZone";
+import { homesIn } from "@loft/client/projects/homes";
 import { pinnedAs, pinsOf } from "@loft/client/projects/pins";
 import { useOfThreads, useProjects, useRequests } from "@loft/client/queries/lists";
 import { useOfWork } from "@loft/client/queries/together";
@@ -7,7 +19,6 @@ import { onlyIn } from "@loft/domain/Zones";
 import { usePreference } from "@loft/plugin/client/view";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
-import { Fold } from "@loft/ui/Fold";
 import { Slides } from "@loft/ui/Slides";
 import { Tip } from "@loft/ui/Tip";
 import { Button } from "@loft/ui/button";
@@ -25,29 +36,19 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Ref } from "react";
 
-import { useShortcuts, withKeys } from "@loft/client/commands/context";
-import { offerOf, useCommands } from "@loft/client/commands/offers";
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
 import { useSteps } from "#/components/frame/steps.ts";
-import { ButtonDot } from "@loft/ui/ButtonDot";
 import { DragArea, DropPlace, PinnedEntry, PinnedPlace, Section, usePins } from "#/components/sidebar/SidebarDrag.tsx";
-import { DraftRows, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
-import { useThreadDraft, useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
+import { DraftRow, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { AppRows } from "#/components/sidebar/AppRows.tsx";
-import { LABEL, NAV_ROW, ROW } from "#/components/sidebar/rowLook.ts";
-import { BranchRows, FoldButton } from "#/components/sidebar/rows.tsx";
-import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
-import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
+import { LABEL, NAV_ROW } from "#/components/sidebar/rowLook.ts";
+import { BranchRows, OtherRows } from "#/components/sidebar/BranchRows.tsx";
+import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
+import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
-import { standAmong } from "@loft/client/projects/listed";
-import { sectionsOf } from "@loft/client/projects/threadList";
-import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
-import { needsPerson } from "@loft/client/timeline/awaited";
-import { isShownIn } from "@loft/client/projects/zoneOfPlace";
-import { useShownZone } from "@loft/client/finding/shownZone";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
@@ -217,27 +218,55 @@ function Projects() {
   const pins = usePins(pinsOf(projects));
   const { shown } = pins;
   const draftHere = useDraftHere();
-  const { threadId } = useParams({ strict: false });
+  const { threadId, projectId } = useParams({ strict: false });
   useEffect(() => {
     // Who goes elsewhere leaves the name as it is.
     namingNow.setState((asked) => (asked.at === threadId ? asked : NOT_ASKED));
   }, [threadId]);
-  const drafts = useThreadDrafts(() => true, draftHere);
-  const begun = new Set(drafts.map(({ at }) => at));
+
+  const at = useMemo(
+    () => (draftHere === undefined ? { threadId, projectId } : { projectId }),
+    [draftHere, threadId, projectId],
+  );
   const zone = useShownZone();
+  const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
   const sections = useOfWork((lists) => {
-    const inSight = lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
+    const inSight =
+      zone === undefined ? lists.projects : lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
     return sectionsOf({ ...lists, projects: pinnedAs(inSight, shown), begun }, now);
   });
+  const { activeId, ancestors: activeAncestors } = useMemo(() => activeAncestorsIn(sections, at), [sections, at]);
+  const unfoldAncestors = useUnfoldAncestors();
+  const previousActive = useRef(activeId);
+  useEffect(() => {
+    if (activeId !== undefined && activeId !== previousActive.current) {
+      unfoldAncestors(activeAncestors);
+    }
+    previousActive.current = activeId;
+  }, [activeId, activeAncestors, unfoldAncestors]);
+
+  const navigation = useMemo<Navigation>(
+    () => ({
+      surface: "desktop",
+      now,
+      at,
+      activeAncestors,
+      shownZone: zone?.id,
+      draftsAt,
+      Row: DesktopRow,
+      DraftRow,
+      FoldRow: FoldButton,
+    }),
+    [now, at, activeAncestors, zone, draftsAt],
+  );
   const { pinned, active, snoozed, settled } = sections;
-  const { settledOpen, snoozedOpen, toggleSettled, toggleSnoozed, shownSettled, showMore } = useOutOfTheWay(settled);
-  const atTheTop = drafts.filter(({ at }) => !projects.some(({ id }) => id === at));
+  const folds = useOutOfTheWay(settled);
 
   const view: ReadonlyArray<MenuEntry> = [
     {
-      label: settledOpen ? "Hide settled" : "Show settled",
+      label: folds.settledOpen ? "Hide settled" : "Show settled",
       icon: CircleCheckIcon,
-      onSelect: toggleSettled,
+      onSelect: folds.toggleSettled,
     },
   ];
   return (
@@ -257,58 +286,24 @@ function Projects() {
           <PinnedPlace ids={pinned.map(({ project }) => project.id)}>
             {pinned.map((branch) => (
               <PinnedEntry key={branch.project.id} id={branch.project.id}>
-                <BranchRows branch={branch} now={now} isApart />
+                <BranchRows branch={branch} list={navigation} isApart />
               </PinnedEntry>
             ))}
           </PinnedPlace>
           <DropPlace id="threads">
             <Section title="Open">
-              <DraftRows drafts={atTheTop} />
+              {atTheTop.map((draft) => (
+                <DraftRow key={draft.id} draft={draft} />
+              ))}
               {active.length + atTheTop.length === 0 && (
                 <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">Nothing open</p>
               )}
               {active.map((branch) => (
-                <BranchRows key={branch.project.id} branch={branch} now={now} />
+                <BranchRows key={branch.project.id} branch={branch} list={navigation} />
               ))}
             </Section>
           </DropPlace>
-          {snoozed.length > 0 && (
-            <section className="mt-3">
-              <FoldButton name={SNOOZED} open={snoozedOpen} count={snoozed.length} onToggle={toggleSnoozed}>
-                Snoozed
-              </FoldButton>
-              <Fold open={snoozedOpen}>
-                {snoozed.map((branch) => (
-                  <BranchRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed />
-                ))}
-              </Fold>
-            </section>
-          )}
-          {settled.length > 0 && (
-            <section className="mt-3">
-              <FoldButton
-                name={SETTLED}
-                open={settledOpen}
-                holds={standAmong(settled, draftHere === undefined ? { threadId } : {}, now)}
-                count={settled.length}
-                onToggle={toggleSettled}
-              >
-                Settled
-              </FoldButton>
-              <Fold open={settledOpen}>
-                <div className="[--sidebar-muted-foreground:var(--faint-foreground)]">
-                  {shownSettled.map((branch) => (
-                    <BranchRows key={branch.project.id} branch={branch} now={now} />
-                  ))}
-                </div>
-                {showMore !== undefined && (
-                  <button type="button" className={cn(ROW, "w-full cursor-pointer text-xs")} onClick={showMore}>
-                    Show more
-                  </button>
-                )}
-              </Fold>
-            </section>
-          )}
+          <OtherRows list={navigation} snoozed={snoozed} settled={settled} folds={folds} />
         </Slides>
       </ContextMenu>
     </DragArea>

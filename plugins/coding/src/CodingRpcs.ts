@@ -48,6 +48,7 @@ import {
   PullFile,
   PullItem,
   PullTerms,
+  PullUpdates,
   Reactors,
   RepositoryChoice,
   RepositoryRef,
@@ -120,6 +121,8 @@ export class CodingRpcs extends RpcGroup.make(
   Rpc.make("statuses", { success: ConnectionStatuses }),
   /** Somebody looks at an account: its host is asked whose it is, if it has not said anything yet. */
   Rpc.make("look", { payload: { id: AccountId } }),
+  Rpc.make("pullUpdates", { payload: { id: AccountId }, success: Schema.NullOr(PullUpdates) }),
+  Rpc.make("retryEvents", { payload: { id: AccountId } }),
   Rpc.make("links", { success: Schema.Array(Link) }),
   /** What the threads of a project have spoken of, or touched with a tool. */
   Rpc.make("spoken", { payload: { projectId: ProjectId }, success: Schema.Array(SpokenItem) }),

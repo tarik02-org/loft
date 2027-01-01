@@ -147,6 +147,9 @@ export const Thread = Schema.Struct({
 });
 export type Thread = typeof Thread.Type;
 
+export const activeSettings = ({ settings }: Pick<Thread, "settings">, now: number): Lasting | undefined =>
+  settings !== undefined && settings.until > now ? settings : undefined;
+
 /** So long a thread is at hand after something has happened in it, in milliseconds. */
 export const AT_HAND = 30 * 86_400_000;
 
@@ -259,8 +262,9 @@ export const UpdateThread = Schema.Struct({
   unread: Schema.optionalKey(Schema.Boolean),
   /** Whether a person is done with it. With `false` it also does not settle by itself until they write there. */
   settled: Schema.optionalKey(Schema.Boolean),
+  /** Mute until told otherwise. Unmuting ends a temporary mute too. */
   isQuiet: Schema.optionalKey(Schema.Boolean),
-  /** What it is to say itself from now on, for so many milliseconds; `null` for nothing. */
+  /** For so many milliseconds, or until any other temporary settings end. `null` restores wake limits without unmuting. */
   settings: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({

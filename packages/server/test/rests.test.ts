@@ -15,6 +15,7 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import { expect, layer } from "@effect/vitest";
 
+import { makeProject } from "../src/actions/makeProject.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Views } from "../src/views/Views.ts";
@@ -75,6 +76,18 @@ layer(LoftTest({ plugins: [watching, simplePlugin] }), { excludeTestServices: tr
       yield* say(id, "hello");
       yield* Effect.sync(() => wentOn.includes(id)).pipe(waitUntil("the plugin to be interrupted", (isOver) => isOver));
       yield* restOf(id).pipe(waitUntil("another rest", ({ keptUntil }) => keptUntil > rest.keptUntil));
+    }),
+  );
+
+  it.effect("makes a project while a plugin waits for the end of the cache", () =>
+    Effect.gen(function* () {
+      const { projectId } = yield* startWith(SIMPLE);
+      const { id } = yield* startWith(SIMPLE, "another", { projectId });
+      const { sumUp } = yield* restOf(id);
+
+      const made = yield* makeProject(id);
+      expect((yield* (yield* Threads).get(id)).projectId).toBe(made.id);
+      expect(yield* sumUp).toBe(true);
     }),
   );
 

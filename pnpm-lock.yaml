@@ -588,6 +588,9 @@ catalogs:
     tus-js-client:
       specifier: ^4.3.1
       version: 4.3.1
+    typescript:
+      specifier: 5.9.3
+      version: 5.9.3
     unbash:
       specifier: ^6.0.6
       version: 6.0.6
@@ -674,6 +677,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.2
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'

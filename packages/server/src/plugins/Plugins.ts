@@ -101,7 +101,8 @@ export class Plugins extends Context.Service<
     readonly data: (id: PluginId) => Effect.Effect<PluginData, NotFound>;
     /** Deletes that for good. It has to be turned off. */
     readonly erase: (id: PluginId) => Effect.Effect<void, NotFound | Rejected>;
-    /** Whether agents of the project have what the plugin has for them, by the settings: of it, and of all that it needs. */
+    /** Plugins that agents of the project have, by the settings of each and of all that it needs. */
+    readonly usedIn: (projectId: ProjectId) => Effect.Effect<ReadonlySet<PluginId>>;
     readonly isUsedIn: (id: PluginId, projectId: ProjectId) => Effect.Effect<boolean>;
     /** Those that the agent of a thread can have, by the settings and the equipment that is there. */
     readonly offers: (thread: Pick<Thread, "id" | "projectId">) => Effect.Effect<ReadonlyArray<PluginOffer>>;

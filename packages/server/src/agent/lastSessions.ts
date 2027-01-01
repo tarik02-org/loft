@@ -21,6 +21,12 @@ export const makeLastSessions = () => {
   return {
     /** Has whoever waits for it leave it. */
     leave: (id: Thread.ThreadId) => Effect.suspend(() => leave(last.get(id))),
+    /** Invalidation only removes the entry. A run still on it has to release it, too. */
+    closed: (id: Thread.ThreadId) =>
+      Effect.suspend(() => {
+        const open = last.get(id);
+        return open === undefined ? Effect.void : Deferred.await(open.closed);
+      }),
     /**
      * Makes room for another one, until the scope closes. Whoever is still on the last one leaves it, and it is waited for
      * until that is closed: without the lease it could not tell how it ends, and what it runs would run twice.

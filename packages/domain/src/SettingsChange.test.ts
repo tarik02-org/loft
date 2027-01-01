@@ -2,15 +2,17 @@ import { ModelId } from "@loft/domain/Model";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { NewProject, Project } from "./Project.ts";
+import { SaveZone, Zone } from "./Zone.ts";
 import type { FileSettings } from "./FileSettings.ts";
-import type { Settings } from "./Settings.ts";
-import { changedBy, changeOf, SettingsChange, withSaid } from "./SettingsChange.ts";
+import { GlobalSettings } from "./Settings.ts";
+import { changedBy, changeOf, SettingsChange, GlobalSettingsChange, withSaid } from "./SettingsChange.ts";
 
-const decodeChange = Schema.decodeSync(SettingsChange);
-const encodeChange = Schema.encodeSync(SettingsChange);
+const decodeChange = Schema.decodeSync(GlobalSettingsChange);
+const encodeChange = Schema.encodeSync(GlobalSettingsChange);
 
 type Values = Readonly<Record<string, unknown>>;
-const SHOWN: Settings = {
+const SHOWN: GlobalSettings = {
   instructions: "Be brief.",
   settleAfterDays: 7,
   providers: { openai: false, cpa: true },
@@ -20,7 +22,7 @@ const SHOWN: Settings = {
 
 it("says only what a person has changed, name by name where settings have names", () => {
   const { instructions: _gone, ...rest } = SHOWN;
-  const wanted: Settings = {
+  const wanted: GlobalSettings = {
     ...rest,
     settleAfterDays: 14,
     effort: "low",
@@ -36,10 +38,10 @@ it("says only what a person has changed, name by name where settings have names"
 });
 
 /** To say nothing by an empty list is to say nothing. */
-const plain = ({ mains: _mains, ...settings }: Settings): Settings => settings;
+const plain = ({ mains: _mains, ...settings }: GlobalSettings): GlobalSettings => settings;
 
 it("has what was wanted come out, whatever was shown", () => {
-  const all: ReadonlyArray<Settings> = [
+  const all: ReadonlyArray<GlobalSettings> = [
     {},
     SHOWN,
     { providers: { openai: true }, mains: {} },
@@ -88,13 +90,13 @@ it("leaves alone what somebody else has changed meanwhile", () => {
 });
 
 it("changes one number for environments or files, and leaves the others as somebody else has them now", () => {
-  const shown: Settings = { machines: { coolAfterMinutes: 15, deleteAfterDays: 9 }, files: { keepDays: 30 } };
+  const shown: GlobalSettings = { machines: { coolAfterMinutes: 15, deleteAfterDays: 9 }, files: { keepDays: 30 } };
   const mine = changeOf(shown, {
     machines: { coolAfterMinutes: 15, atOnce: 5 },
     files: { keepDays: 30, copyUpToMb: 3 },
   });
   expect(mine).toEqual({ machines: { deleteAfterDays: null, atOnce: 5 }, files: { copyUpToMb: 3 } });
-  const meanwhile: Settings = { machines: { coolAfterMinutes: 60, deleteAfterDays: 9 }, files: { keepDays: 7 } };
+  const meanwhile: GlobalSettings = { machines: { coolAfterMinutes: 60, deleteAfterDays: 9 }, files: { keepDays: 7 } };
   expect(changedBy(meanwhile, mine)).toEqual({
     machines: { coolAfterMinutes: 60, atOnce: 5 },
     files: { keepDays: 7, copyUpToMb: 3 },
@@ -103,3 +105,24 @@ it("changes one number for environments or files, and leaves the others as someb
   expect(decodeChange(encodeChange(mine))).toEqual(mine);
   expect(changedBy({ files: { keepDays: 7 } }, { files: { keepDays: null } })).toEqual({});
 });
+
+const newProject = Schema.decodeUnknownOption(NewProject.fields.settings);
+const newZone = Schema.decodeUnknownOption(SaveZone.fields.settings);
+const patch = Schema.decodeUnknownOption(SettingsChange);
+const storedZone = Schema.decodeSync(Zone.fields.settings);
+const storedProject = Schema.decodeSync(Project.fields.settings);
+const storedGlobal = Schema.decodeSync(GlobalSettings);
+
+it.each([{ files: { keepDays: 2 } }, { updates: { kinds: {} } }])(
+  "refuses global fields on both creation and changes below Everywhere: %o",
+  (global) => {
+    const settings = { ...global, isQuiet: true };
+    for (const write of [newProject, newZone, patch]) {
+      expect(write(settings)._tag).toBe("None");
+    }
+    expect(storedGlobal(settings)).toEqual(settings);
+    expect(decodeChange(settings)).toEqual(settings);
+    expect(storedZone(settings)).toEqual({ isQuiet: true });
+    expect(storedProject(settings)).toEqual({ isQuiet: true });
+  },
+);

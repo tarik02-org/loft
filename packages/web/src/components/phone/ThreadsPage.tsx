@@ -1,8 +1,11 @@
+import { useNarrowing } from "@loft/client/finding/narrowing";
+import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
+import { useShownZone } from "@loft/client/finding/shownZone";
 import { offerOf } from "@loft/client/commands/offers";
-import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
-import { homesIn, SETTLED, SNOOZED } from "@loft/client/projects/homes";
+import { useDraftsForList } from "@loft/client/drafts/useThreadDrafts";
+import { homesIn } from "@loft/client/projects/homes";
 import { narrowed } from "@loft/client/projects/narrowed";
-import { sectionsOf } from "@loft/client/projects/threadList";
+import { NO_ANCESTORS, sectionsOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
 import { waitingIn } from "@loft/client/projects/waiting";
 import { useProjects } from "@loft/client/queries/lists";
@@ -10,13 +13,13 @@ import { useChoosing } from "@loft/client/finding/choosing";
 import { useListDoings } from "@loft/client/finding/listDoings";
 import { useOfWork } from "@loft/client/queries/together";
 import type { Project } from "@loft/domain/Project";
-import { Fold } from "@loft/ui/Fold";
+import { byId } from "@loft/domain/projectTree";
 import { Button } from "@loft/ui/button";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { slides, Slides } from "@loft/ui/Slides";
 import { useNow } from "@loft/ui/useNow";
 import { SearchIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Bar } from "#/components/phone/Bar.tsx";
@@ -24,13 +27,13 @@ import { Chips } from "#/components/phone/Chips.tsx";
 import { Choosing } from "#/components/phone/Choosing.tsx";
 import { ChosenBar } from "#/components/phone/ChosenBar.tsx";
 import { ListContext } from "#/components/phone/listContext.ts";
-import { useNarrowing } from "@loft/client/finding/narrowing";
-import { BranchRows, FoldRow, PhoneDraftRow } from "#/components/phone/ProjectRows.tsx";
+import { PhoneBranchRow, FoldRow, PhoneDraftRow } from "#/components/phone/ProjectRows.tsx";
 import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
 import { SnoozeSheet } from "#/components/phone/SnoozeSheet.tsx";
 import { WaitingRow } from "#/components/phone/ThreadRow.tsx";
 import { useIsList } from "#/components/projects/keepPlaces.ts";
-import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
+import { BranchRows, OtherRows } from "#/components/sidebar/BranchRows.tsx";
+import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { ZoneTitle } from "#/components/zones/ZoneTitle.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -49,6 +52,8 @@ function Section({ title, children }: { readonly title: string; readonly childre
   );
 }
 
+const EMPTY_WHERE = {};
+
 /** Where the app begins on a phone: all threads, those first that wait for the person. */
 export function ThreadsPage() {
   const now = useNow();
@@ -56,22 +61,40 @@ export function ThreadsPage() {
   const list = useRef<HTMLDivElement>(null);
   const [snoozing, setSnoozing] = useState<ReadonlyArray<Project>>([]);
   const [isSnoozing, setIsSnoozing] = useState(false);
+  const zone = useShownZone();
   const narrowing = useNarrowing();
   const { isMeant, isNarrowed } = narrowing;
   const doings = useListDoings();
   const projects = useProjects();
-  const drafts = useThreadDrafts(() => true);
-  const begun = new Set(drafts.map(({ at }) => at));
+  const projectsById = useMemo(() => byId(projects), [projects]);
+  const { begun, draftsAt, atTheTop: top } = useDraftsForList(projects);
   const sections = useOfWork((lists) => sectionsOf({ ...lists, begun }, now));
   const pinned = narrowed(sections.pinned, isMeant);
   const active = narrowed(sections.active, isMeant);
   const waiting = useOfWork(waitingIn).filter(({ thread }) => {
-    const project = projects.find(({ id }) => id === thread.projectId);
+    const project = projectsById.get(thread.projectId);
     return project !== undefined && isMeant(project);
   });
-  const above = new Set<string>(waiting.map(({ thread }) => thread.id));
+
+  const above = useMemo(() => new Set<string>(waiting.map(({ thread }) => thread.id)), [waiting]);
+  const navigation = useMemo<Navigation>(
+    () => ({
+      surface: "mobile",
+      now,
+      at: EMPTY_WHERE,
+      activeAncestors: NO_ANCESTORS,
+      shownZone: zone?.id,
+      draftsAt,
+      above,
+      Row: PhoneBranchRow,
+      DraftRow: PhoneDraftRow,
+      FoldRow,
+    }),
+    [now, zone, draftsAt, above],
+  );
+
   // They are in no project yet, so in none that is chosen.
-  const atTheTop = isNarrowed ? [] : drafts.filter(({ at }) => !projects.some(({ id }) => id === at));
+  const atTheTop = isNarrowed ? [] : top;
   const shown = [...pinned, ...active];
   const { chosen, choose, selected, outermost, isAll, begin, leave, turnAll } = useChoosing(shown);
   return (
@@ -120,7 +143,7 @@ export function ThreadsPage() {
               {pinned.length > 0 && (
                 <Section title="Pinned">
                   {pinned.map((branch) => (
-                    <BranchRows key={branch.project.id} branch={branch} now={now} isApart above={above} />
+                    <BranchRows key={branch.project.id} branch={branch} list={navigation} isApart />
                   ))}
                 </Section>
               )}
@@ -132,14 +155,13 @@ export function ThreadsPage() {
                   <p className="px-2 py-2 text-base text-muted-foreground">Nothing open</p>
                 )}
                 {active.map((branch) => (
-                  <BranchRows key={branch.project.id} branch={branch} now={now} above={above} />
+                  <BranchRows key={branch.project.id} branch={branch} list={navigation} />
                 ))}
               </Section>
               <OutOfTheWay
                 snoozed={narrowed(sections.snoozed, isMeant)}
                 settled={narrowed(sections.settled, isMeant)}
-                now={now}
-                above={above}
+                list={navigation}
               />
             </Slides>
           ) : (
@@ -187,52 +209,10 @@ export function ThreadsPage() {
 interface OutOfTheWayProps {
   readonly snoozed: ReadonlyArray<Branch>;
   readonly settled: ReadonlyArray<Branch>;
-  readonly now: number;
-  readonly above: ReadonlySet<string>;
+  readonly list: Navigation;
 }
 
-/** What nobody has to look at now, each kind behind a row. */
-function OutOfTheWay({ snoozed, settled, now, above }: OutOfTheWayProps) {
-  const { settledOpen, snoozedOpen, toggleSettled, toggleSnoozed, shownSettled, showMore } = useOutOfTheWay(settled);
-  return (
-    <>
-      {snoozed.length > 0 && (
-        <div className="mt-3">
-          <FoldRow
-            name={SNOOZED}
-            title="Snoozed"
-            count={snoozed.length}
-            isOpen={snoozedOpen}
-            onToggle={toggleSnoozed}
-          />
-          <Fold open={snoozedOpen}>
-            {snoozed.map((branch) => (
-              <BranchRows key={branch.project.id} branch={branch} now={now} isApart isSnoozed above={above} />
-            ))}
-          </Fold>
-        </div>
-      )}
-      {settled.length > 0 && (
-        <div className="mt-3">
-          <FoldRow
-            name={SETTLED}
-            title="Settled"
-            count={settled.length}
-            isOpen={settledOpen}
-            onToggle={toggleSettled}
-          />
-          <Fold open={settledOpen}>
-            {shownSettled.map((branch) => (
-              <BranchRows key={branch.project.id} branch={branch} now={now} above={above} />
-            ))}
-            {showMore !== undefined && (
-              <Button variant="ghost-muted" className="h-11 w-full" onClick={showMore}>
-                Show more
-              </Button>
-            )}
-          </Fold>
-        </div>
-      )}
-    </>
-  );
+function OutOfTheWay(props: OutOfTheWayProps) {
+  const folds = useOutOfTheWay(props.settled);
+  return <OtherRows {...props} folds={folds} />;
 }

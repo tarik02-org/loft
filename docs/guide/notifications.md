@@ -8,7 +8,11 @@ Loft tells you when an agent needs you, when it failed, and when it's done, even
 - **A turn failed**, and doesn't continue by itself.
 - **A turn you started is done.** What automations and other agents started finishes silently.
 
-You can turn off each of the three. To silence a thread, choose **Mute** in its menu. For a project or a zone, use **Muted** in its settings.
+You can turn off each of the three. For a project or a zone, use **Muted** in its settings.
+
+For one thread and its subagents, choose **Mute** in the thread's menu. It stays muted until you choose **Unmute**.
+
+For a break, choose **Mute for an hour**. A temporary mute and a raised wake-up limit end together, so if one is already on, the other shows when it will end. **Unmute** leaves the limit alone.
 
 You aren't told about a thread that you're looking at. If you've just left it, the notification comes after two minutes. Once you've seen the thread on one device, the notification goes away on the others, at the latest with the next one.
 

@@ -17,7 +17,16 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { ANSWERED, isWaiting, LONGEST_TEXT, LONGEST_TITLE, ProblemId, ReportId, worstOf } from "../Problem.ts";
+import {
+  ANSWERED,
+  CommentId,
+  isWaiting,
+  LONGEST_TEXT,
+  LONGEST_TITLE,
+  ProblemId,
+  ReportId,
+  worstOf,
+} from "../Problem.ts";
 import type { Severity } from "../Problem.ts";
 import { ProblemGone } from "../ProblemRpcs.ts";
 import { quietly } from "./discreetly.ts";
@@ -26,6 +35,7 @@ import { reportedTo, shortOf } from "./problemText.ts";
 import { NotReported, Problems } from "./Problems.ts";
 import type { Given, Reported, Reporter } from "./Problems.ts";
 import { ProblemStore } from "./ProblemStore.ts";
+import { checkedText, checkedUpdate, invalid } from "./triage.ts";
 import type { KeptProblem } from "./ProblemStore.ts";
 
 const DAY = 86_400_000;
@@ -60,6 +70,11 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
   const found = Effect.fnUntraced(function* (id: ProblemId) {
     return (yield* asked(store.get(id))) ?? (yield* new ProblemGone({ id }));
   });
+  const changing = Effect.fnUntraced(function* (id: ProblemId) {
+    yield* store.alone;
+    return yield* found(id);
+  });
+
   const named = Effect.fnUntraced(function* (all: ReadonlyArray<KeptProblem>, short: string) {
     const known = all.find(({ id }) => shortOf(id) === shortOf(short.trim()));
     return known ?? (yield* refused(`There is no problem ${inLine(short)} here.`));
@@ -230,9 +245,8 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
     }, quietly),
 
     list: Effect.map(ask(store.all()), (all) =>
-      all.map(({ reports, wanted: _wanted, ...line }) => ({
+      all.map(({ reports, wanted: _wanted, comments: _comments, ...line }) => ({
         ...line,
-        severity: worstOf(reports.map(({ severity }) => severity)),
         tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
         count: reports.length,
       })),
@@ -246,6 +260,78 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
         waiting: (yield* waitingFor({ ...problem, reports })).length,
       };
     }, quietly),
+    update: Effect.fn("Problems.update")(function* (id, change) {
+      yield* atomically(
+        Effect.gen(function* () {
+          const { links } = yield* changing(id);
+          yield* store.update(id, yield* checkedUpdate(change, links));
+        }),
+      );
+    }, quietly),
+    comment: Effect.fn("Problems.comment")(function* (id, said, { by, newId }) {
+      const text = yield* checkedText(said);
+      const commentId = CommentId.make(newId ?? (yield* random.uuidV4()));
+      yield* atomically(
+        Effect.gen(function* () {
+          yield* changing(id);
+          yield* store.comment(id, {
+            id: commentId,
+            text,
+            byAgent: by !== undefined,
+            threadId: by ?? null,
+          });
+        }),
+      );
+    }, quietly),
+    editComment: Effect.fn("Problems.editComment")(function* (id, commentId, said) {
+      const text = yield* checkedText(said);
+      yield* atomically(
+        Effect.gen(function* () {
+          const { comments } = yield* changing(id);
+          const before = comments.find((one) => one.id === commentId);
+          if (before === undefined) {
+            return yield* invalid("This comment is no longer there.");
+          }
+          if (before.text !== text) {
+            yield* store.editComment(id, commentId, text);
+          }
+        }),
+      );
+    }, quietly),
+    deleteComment: Effect.fn("Problems.deleteComment")(function* (id, commentId) {
+      yield* atomically(Effect.andThen(changing(id), store.deleteComment(id, commentId)));
+    }, quietly),
+    deleteReport: Effect.fn("Problems.deleteReport")(function* (id, reportId) {
+      const transfer = yield* atomically(
+        Effect.gen(function* () {
+          const problem = yield* changing(id);
+          const remaining = problem.reports.filter((one) => one.id !== reportId);
+          if (remaining.length === problem.reports.length) {
+            return;
+          }
+          if (!remaining.length) {
+            return yield* invalid("This is the only report. Delete the problem instead.");
+          }
+          yield* store.deleteReport(id, reportId);
+          if (problem.wanted?.by !== reportId) {
+            return;
+          }
+          const next = remaining.find((one) => one.severity === "blocked" && one.threadId !== null);
+          yield* store.want(id, next === undefined ? null : { by: next.id, since: next.at });
+          return { problem, next: next?.threadId };
+        }),
+      );
+      if (transfer !== undefined) {
+        yield* wantIsOver(transfer.problem);
+        if (transfer.next) {
+          yield* wants.changed(transfer.next);
+        }
+      }
+    }, quietly),
+    deleteProblem: Effect.fn("Problems.deleteProblem")(function* (id) {
+      const before = yield* atomically(Effect.tap(changing(id), () => store.deleteProblem(id)));
+      yield* wantIsOver(before);
+    }, quietly),
     answer: Effect.fn("Problems.answer")(function* (id, { state, answer: said, by }) {
       const answer = said.trim() === "" ? null : withoutHidden(said.trim());
       const secret = secretIn([answer]);
@@ -258,8 +344,7 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
       const isByAgent = by !== undefined;
       const before = yield* atomically(
         Effect.gen(function* () {
-          yield* store.alone;
-          const problem = yield* found(id);
+          const problem = yield* changing(id);
           yield* store.answer(id, { state, answer, isByAgent });
           yield* store.want(id, null);
           return problem;

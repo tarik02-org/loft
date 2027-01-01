@@ -18,6 +18,7 @@ import { Tools } from "@loft/plugin/server/Tools";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
@@ -25,6 +26,7 @@ import { Catalog } from "../src/catalog/Catalog.ts";
 import { Equipment } from "../src/equipment/Equipment.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { McpRegistry } from "../src/mcp/McpRegistry.ts";
+import { Plugins } from "../src/plugins/Plugins.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Skills } from "../src/skills/Skills.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -131,6 +133,81 @@ const standings = Effect.fnUntraced(function* ({
 });
 
 layer(LoftTest({ plugins: [radioPlugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("can turn a plugin off for agents even where they have its equipment", () =>
+    Effect.gen(function* () {
+      const plugins = yield* Plugins;
+      const catalog = yield* Catalog;
+      const projects = yield* Projects;
+      const { id: zoneId } = yield* zone;
+      const ref = yield* radio("deck", [zoneId]);
+      const parent = yield* projectIn(zoneId, { equipment: { [ref]: "on" } });
+      const child = yield* projects.make({ parentId: parent.id, name: "Deck", settings: {} });
+      const one = yield* thread([], child.id);
+      const available = Effect.map(plugins.offers(one), (all) => all.some(({ plugin }) => plugin === RADIO));
+      const infos = yield* Stream.runHead(plugins.infos).pipe(Effect.flatMap(Effect.fromOption));
+      expect(infos.find(({ id }) => id === RADIO)?.isByPlace).toBe(true);
+      expect(yield* available).toBe(true);
+
+      yield* catalog.updateZone(zoneId, { settings: { plugins: { radio: false } } });
+      expect(yield* available).toBe(false);
+      yield* projects.configure(parent.id, { plugins: { radio: true } });
+      expect(yield* available).toBe(true);
+      yield* projects.configure(child.id, { plugins: { radio: false } });
+      expect(yield* available).toBe(false);
+      yield* projects.configure(child.id, { plugins: { radio: null } });
+      expect(yield* available).toBe(true);
+    }),
+  );
+
+  it.effect("leaves a plugin's equipment out of the instructions and equip while agents go without it", () =>
+    Effect.gen(function* () {
+      const { id: zoneId } = yield* zone;
+      const project = yield* projectIn(zoneId, { plugins: { radio: false } });
+      const saved = yield* radio("desk", [zoneId]);
+
+      // Like a GitHub account from Coding, the kind need not name the plugin. Nor does its settings page.
+      radios.push({
+        kind: PluginId.make("station"),
+        kindName: "Station",
+        name: "coast",
+        about: "shipping forecast",
+        credential: null,
+        zones: onlyIn(zoneId),
+        problem: null,
+        row: "coast",
+        page: PluginId.make("stations"),
+      });
+      const ref = "station/coast";
+
+      const { model, lastPrompt } = yield* makeGateway;
+      const place = { parentId: project.id, environmentIds: [] };
+      yield* startWith(model, "hello", place);
+      const off = yield* lastPrompt;
+
+      const { id, projectId } = yield* thread([], project.id);
+      yield* (yield* Equipment).bring(projectId, saved, "person", id);
+      const unavailable = textOf(yield* say(id, call("radio__play", {})));
+      const present = textOf(yield* say(id, equip(saved)));
+      const demand = textOf(yield* say(id, equip(ref)));
+      const read = call("read_mention", { link: `loft:equipment/${saved}` });
+      expect(textOf(yield* say(id, read))).toContain("It is gone");
+
+      yield* (yield* Projects).configure(project.id, { plugins: { radio: true } });
+      yield* startWith(model, "hello", place);
+      const on = yield* lastPrompt;
+      const restored = textOf(yield* say(id, call("radio__play", {})));
+
+      expect(off).not.toContain(ref);
+      expect(unavailable).toContain("not available");
+      expect(present).toContain(`There is no "${saved}"`);
+      expect(demand).toContain(`There is no "${ref}"`);
+      expect(on).toContain(ref);
+      expect(restored).toBe("on desk");
+      expect(textOf(yield* say(id, read))).toContain("It is here");
+      expect(textOf(yield* say(id, equip(ref)))).toContain("Play with `radio__play`.");
+    }),
+  );
+
   it.effect("has an agent take what is on demand, and use its tools in the same turn", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;

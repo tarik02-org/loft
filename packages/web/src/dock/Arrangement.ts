@@ -1,3 +1,4 @@
+import { panelsNow } from "@loft/client/queries/settings";
 import type { Arranged, Layout } from "@loft/domain/Project";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, SerializedDockview } from "dockview-react";
 
@@ -12,12 +13,13 @@ import {
   isDocked,
   isHidden,
   kindOfPanel,
+  usualKindOf,
 } from "#/dock/grid.ts";
 import { follows } from "#/dock/following.ts";
 import { asideOf } from "@loft/client/tabs/asides";
 import type { Aside, AsideState } from "@loft/client/tabs/asides";
 import { CONVERSATION } from "@loft/client/tabs/placement";
-import { offer, place, placeAside, placeAt, placeBack, placeInstead, tidyUp } from "#/dock/placing.ts";
+import { opensAtSide, offer, place, placeAside, placeAt, placeBack, placeInstead, tidyUp } from "#/dock/placing.ts";
 import type { NewTab } from "#/dock/placing.ts";
 import { enter, makeArranging, withOrWithout, without } from "#/dock/state.ts";
 import type { Arranging, State } from "#/dock/state.ts";
@@ -81,7 +83,7 @@ function toggleAside(dock: Arranging, aside: Aside): boolean {
 /** Shows a tab over all others, or all as it was before. */
 function maximize(dock: Arranging, panel: IDockviewPanel): void {
   const isMaximized = dock.state.cover?.id === panel.id;
-  const kind = kindOfPanel(panel);
+  const kind = kindOfPanel(dock, panel);
   dock.set({ restored: withOrWithout(dock.state.restored, kind.name, isMaximized && kind.isMaximized) });
   panel.api.setActive();
   dock.set({ cover: isMaximized ? undefined : coverOf(panel) });
@@ -171,7 +173,7 @@ function outOfSight(dock: Arranging): ReadonlyArray<TabOutOfSight> {
 
 /** The conversation that the person is in, or was in last: they may be in a terminal or a file beside it. */
 function conversationIn({ api, state }: Arranging): IDockviewPanel | undefined {
-  const all = api.panels.filter((panel) => kindOfPanel(panel).name === CONVERSATION);
+  const all = api.panels.filter((panel) => usualKindOf(panel.api.component, panel.params).name === CONVERSATION);
   const [last] = [api.activePanel?.id, ...state.visited].flatMap((id) => all.find((panel) => panel.id === id) ?? []);
   return last ?? all.find((panel) => panel.api.isVisible) ?? all[0];
 }
@@ -188,8 +190,8 @@ export interface Taken {
  * Arranges the tabs of one dock by the rules of `docs/internals/interface.md`: `placement.ts` and `room.ts` decide,
  * dockview draws.
  */
-export function makeArrangement(api: DockviewApi) {
-  const dock = makeArranging(api);
+export function makeArrangement(api: DockviewApi, panels = panelsNow) {
+  const dock = makeArranging(api, panels);
   return {
     api,
     /** Tells of everything that is kept and that dockview does not tell of. */
@@ -217,6 +219,7 @@ export function makeArrangement(api: DockviewApi) {
     },
     layoutNow: () => layoutNow(dock),
     place: (tab: NewTab, asked: Parameters<typeof place>[2]) => place(dock, tab, asked),
+    opensFilesAtSide: () => opensAtSide(dock, "files"),
     placeAside: (tab: NewTab, aside: Aside) => placeAside(dock, tab, aside),
     placeAt: (tab: NewTab, at: Parameters<typeof placeAt>[2]) => placeAt(dock, tab, at),
     /** Where a tab is, for it to be put back there once these have gone. */

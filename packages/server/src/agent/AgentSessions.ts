@@ -28,6 +28,8 @@ export class HandoverStopped extends Schema.TaggedError<HandoverStopped>()("Hand
 /** A call goes on that another process could not take up. */
 export class CannotClose extends Schema.TaggedError<CannotClose>()("CannotClose", {}) {}
 
+export class CannotPause extends Schema.TaggedError<CannotPause>()("CannotPause", {}) {}
+
 /** Why nobody has to wait for a session any more. */
 type Over = EngineGone | LeaseLost | SessionReplaced;
 
@@ -122,7 +124,7 @@ export class AgentSessions extends Context.Service<
     readonly whileClosed: <A, E, R>(
       ids: ReadonlyArray<Thread.ThreadId>,
       change: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E | CannotClose | LeaseLost, R>;
+    ) => Effect.Effect<A, E | CannotClose | CannotPause | LeaseLost, R>;
     /** Whether another server has the thread. */
     readonly isElsewhere: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     /** Waits until no other server has the thread, or for some seconds: it may be done there what was to be done. */

@@ -39,6 +39,7 @@ import { knownNow } from "@loft/client/queries/together";
 import { commandLook } from "#/components/editor/commandLook.ts";
 import { OlderThreads } from "#/components/editor/OlderThreads.tsx";
 import { OverOthers } from "#/components/editor/OverOthers.tsx";
+import { PreviewPicture } from "#/components/editor/PreviewPicture.tsx";
 import { PluginSuggestions } from "#/components/editor/PluginSuggestions.tsx";
 import type { OfferedGroup } from "#/components/editor/PluginSuggestions.tsx";
 import { shiftEnter } from "#/components/editor/shiftEnter.ts";
@@ -91,7 +92,8 @@ export interface EditorHandle {
   readonly takeHint: () => void;
 }
 
-function MentionView({ node, selected }: NodeViewProps) {
+function MentionView({ editor, node, selected }: NodeViewProps) {
+  const looks = useContext(AttachedLooksContext);
   const mention = mentionIn(node.attrs);
   if (mention === undefined) {
     return <NodeViewWrapper as="span">{labelIn(node.attrs)}</NodeViewWrapper>;
@@ -105,12 +107,33 @@ function MentionView({ node, selected }: NodeViewProps) {
       </NodeViewWrapper>
     );
   }
+  const look = isAttached(mention) ? looks?.get(mention.id) : undefined;
+  const ring = selected && "ring-2 ring-ring";
+  if (look?.preview !== undefined && look.problem === undefined && !look.isComing) {
+    return (
+      <NodeViewWrapper as="span" data-drag-handle="">
+        <PreviewPicture
+          name={look.name}
+          url={look.preview}
+          onPreview={() => {
+            // Make the field, not the chip, the place the dialog returns focus to.
+            if (!bringsKeyboard()) {
+              editor.view.focus();
+            }
+          }}
+          className={mentionChip(cn("hover:bg-foreground/[0.14]", ring))}
+        >
+          <MentionLabel mention={mention} />
+        </PreviewPicture>
+      </NodeViewWrapper>
+    );
+  }
   return (
     <NodeViewWrapper
       as="span"
       // Without it, the library lets nobody drag one.
       data-drag-handle={isAttached(mention) ? "" : undefined}
-      className={mentionChip(cn("cursor-default", selected && "ring-2 ring-ring"))}
+      className={mentionChip(cn("cursor-default", ring))}
     >
       <MentionLabel mention={mention} />
     </NodeViewWrapper>
@@ -626,6 +649,9 @@ export function Editor({
         },
         transformCopied: (slice) => copiedMentions.copied(slice, sentNameOf),
         transformPasted: (slice) => copiedMentions.pasted(slice, isTaken),
+        // Selecting the picture on click would replace it with the first letter typed after previewing it.
+        handleClick: (_view, _pos, { target }) =>
+          target instanceof Element && target.closest('button[aria-haspopup="dialog"]') !== null,
         // Whoever has the field takes it. The paths beside it are for fields that know no mentions.
         handleDrop: (_view, event) => isCarrying(event.dataTransfer),
         clipboardTextSerializer: (slice) => toMarkdown({ type: "doc", content: slice.content.toJSON() ?? [] }),

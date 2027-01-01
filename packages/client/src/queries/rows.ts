@@ -120,7 +120,7 @@ const threads = makeRows<Thread.Thread>({
   order: (one, other) => one.createdAt - other.createdAt || (one.id < other.id ? -1 : 1),
 });
 /** All threads that are at hand, and those that were read beside them. */
-export const readThreads = () => threads.readList(() => ask(loft["threads.list"]()));
+export const readThreads = threads.readList;
 const projects = makeRows<Project.Project>({
   cache: queryClient,
   queryKey: KEYS.projects,

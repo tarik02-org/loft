@@ -1,11 +1,14 @@
 import { mergeProps } from "@base-ui/react/merge-props";
+import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useRender } from "@base-ui/react/use-render";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import { createContext, useContext } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { SHEET_ROW } from "#/base/Sheet.tsx";
-import { titled } from "#/base/Tip.tsx";
+import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
+import { Sheet, SHEET_ROW } from "#/base/Sheet.tsx";
+import { Tip, titled } from "#/base/Tip.tsx";
 import { cn } from "#/base/utils.ts";
 
 const control = cva(
@@ -81,4 +84,56 @@ export function ComposerControl({
     ),
   });
   return titled(element, given);
+}
+
+interface ComposerPickerProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean, details?: PopoverPrimitive.Root.ChangeEventDetails) => void;
+  readonly control: Pick<ComposerControlProps, "aria-label" | "className" | "rowName">;
+  readonly trigger: ReactNode;
+  readonly tip: Pick<ComponentProps<typeof Tip>, "whenCut" | "says">;
+  readonly popup: Pick<
+    ComponentProps<typeof PopoverPopup>,
+    "side" | "width" | "className" | "finalFocus" | "onKeyDown"
+  >;
+  readonly sheet: false | Pick<ComponentProps<typeof Sheet>, "label" | "isWhole">;
+  readonly children: ReactNode;
+}
+
+/** A choice under the message field. The list supplies its own heading and actions on a phone. */
+export function ComposerPicker({
+  open,
+  onOpenChange,
+  control: button,
+  trigger,
+  tip,
+  popup,
+  sheet,
+  children,
+}: ComposerPickerProps) {
+  return sheet ? (
+    <>
+      <ComposerControl
+        size="xs"
+        {...button}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => onOpenChange(true)}
+      >
+        {trigger}
+      </ComposerControl>
+      <Sheet {...sheet} open={open} onOpenChange={(next) => onOpenChange(next)}>
+        {children}
+      </Sheet>
+    </>
+  ) : (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <Tip {...tip}>
+        <PopoverTrigger render={<ComposerControl size="xs" {...button} />}>{trigger}</PopoverTrigger>
+      </Tip>
+      <PopoverPopup padding="none" align="start" side="top" {...popup}>
+        {children}
+      </PopoverPopup>
+    </Popover>
+  );
 }

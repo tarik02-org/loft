@@ -214,6 +214,7 @@ export const ThreadStoreTest = Layer.unwrap(
             () => ({ wakesAt: null }),
           );
         }),
+      setQuiet: (id, isQuiet) => set(id, () => ({ isQuiet })),
       setSettings: (id, own) => set(id, () => ({ settings: own?.settings ?? null, settingsUntil: own?.until ?? null })),
       stirIfWorking: (id) =>
         set(id, ({ state, isWoken }, now) =>

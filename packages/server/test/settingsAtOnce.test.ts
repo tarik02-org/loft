@@ -2,6 +2,7 @@
 import { NotFound } from "@loft/domain/error";
 import type { Settings } from "@loft/domain/Settings";
 import type { SettingsChange } from "@loft/domain/SettingsChange";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
@@ -38,6 +39,46 @@ const places = Effect.gen(function* () {
 const NOTHING: SettingsChange = { effort: null, settleAfterDays: null };
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("reads old place rows without global fields, preserving global settings on unrelated changes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const catalog = yield* Catalog;
+      const projects = yield* Projects;
+      const { id: zoneId } = yield* zone;
+      const parent = yield* projects.make({
+        name: "Site",
+        zoneId,
+        parentId: null,
+        settings: { panels: { isQuiet: true } },
+      });
+      const child = yield* projects.make({ name: "Page", parentId: parent.id, settings: {} });
+      const legacy = JSON.stringify({ files: { keepDays: 3 }, updates: { kinds: {} } });
+      yield* sql`UPDATE zones SET settings = ${legacy}::jsonb WHERE id = ${zoneId}`;
+      yield* sql`UPDATE projects SET settings = settings || ${legacy}::jsonb WHERE id = ${parent.id}`;
+      expect((yield* catalog.zones).find(({ id }) => id === zoneId)?.settings).toEqual({});
+      expect((yield* projects.get(parent.id)).settings).toEqual({ panels: { isQuiet: true } });
+
+      yield* catalog.changeSettings({ files: { keepDays: 7 }, updates: { kinds: { boats: "itself" } } });
+      yield* catalog.changeSettings({ view: { look: "full" } });
+      yield* catalog.updateZone(zoneId, {
+        settings: { view: { look: "calm" }, glance: { order: [], hidden: ["cost"] } },
+      });
+      yield* projects.configure(child.id, { view: { look: "normal" } });
+      const resolved = yield* projects.settingsIn(child.id);
+      expect(resolved.panels).toMatchObject({ source: { id: parent.id }, value: { isQuiet: true } });
+      expect(resolved.glance).toMatchObject({ source: { id: zoneId }, value: { hidden: ["cost"] } });
+      expect(resolved.view).toMatchObject({ source: { id: child.id }, value: { look: "normal" } });
+      yield* projects.configure(child.id, { view: null });
+      expect((yield* projects.settingsIn(child.id)).view?.value).toEqual({ look: "calm" });
+      expect(yield* catalog.settings).toMatchObject({
+        files: { keepDays: 7 },
+        updates: { kinds: { boats: "itself" } },
+        view: { look: "full" },
+      });
+      yield* catalog.changeSettings({ files: { keepDays: null }, updates: { kinds: null }, view: null });
+    }),
+  );
+
   it.effect("changes what is said of one setting, and keeps the rest", () =>
     Effect.gen(function* () {
       const seen = yield* Effect.forEach(

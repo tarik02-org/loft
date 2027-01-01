@@ -12,8 +12,8 @@ import type { MouseEventHandler, ReactNode } from "react";
 
 import { partKey } from "#/components/frame/page.ts";
 import { PARTS } from "#/components/projects/parts.ts";
-import { KINDS } from "#/components/settings/connections/kinds.ts";
-import { pluginServices } from "#/components/settings/connections/service.ts";
+import { KINDS } from "#/components/connections/kinds.ts";
+import { pluginServices } from "#/components/connections/service.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
 /** The list of pages, for who comes to none in particular. Where there is room, it is General. */

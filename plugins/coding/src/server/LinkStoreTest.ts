@@ -7,6 +7,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
+import * as Struct from "effect/Struct";
 
 import { LinkId } from "../Link.ts";
 import { Accounts } from "../contract/Accounts.ts";
@@ -171,6 +172,7 @@ export const LinkStoreTest = Layer.effect(
           endedAt: null,
           address,
           note: null,
+          on: null,
           isWatched: false,
           glance: null,
           seen: null,
@@ -260,16 +262,21 @@ export const LinkStoreTest = Layer.effect(
         Effect.sync(() => {
           change(
             (row) => row.id === id,
-            () => ({ isHidden: true, isWatched: false }),
+            ({ seen }) => ({
+              isHidden: true,
+              isWatched: false,
+              seen: seen === null ? null : Struct.omit(seen, ["passive"]),
+            }),
           );
         }),
-      watch: Effect.fnUntraced(function* (id, isWatched, note) {
+      watch: Effect.fnUntraced(function* (id, isWatched, note, on) {
         const now = yield* Clock.currentTimeMillis;
         change(
           (row) => row.id === id,
           (row) => ({
             isWatched: isWatched && isOpen(row),
             note: note ?? null,
+            on: on ?? null,
             watchedAt: now,
           }),
         );

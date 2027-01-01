@@ -1,20 +1,19 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
+import * as Dependencies from "./Dependencies.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
-import * as ImageVersions from "./ImageVersions.ts";
 import * as Nightly from "./Nightly.ts";
 import * as Preview from "./Preview.ts";
+import * as PullRequestTitle from "./PullRequestTitle.ts";
 import * as Registry from "./Registry.ts";
 import * as Release from "./Release.ts";
 import * as Server from "./Server.ts";
 import * as Signing from "./Signing.ts";
-import * as VersionDeletion from "./VersionDeletion.ts";
 
 const RELEASE_FILES = "release";
 const SIGNED_FILES = "signed";
@@ -52,19 +51,6 @@ const deletePreview = Command.make("delete-preview", { pull: pullRequestFlag }, 
   Command.provide(images),
 );
 
-const deleteClosedPreviews = Command.make("delete-closed-previews", { dryRun: dryRunFlag }, ({ dryRun }) =>
-  VersionDeletion.run(
-    (versions) =>
-      GitHub.GitHub.use((github) => github.openPullRequests).pipe(
-        Effect.map((open) => ImageVersions.closedPreviews(versions, open)),
-      ),
-    { dryRun },
-  ),
-).pipe(
-  Command.withDescription("Delete the preview images of pull requests that are no longer open"),
-  Command.provide(images),
-);
-
 const pruneNightlies = Command.make(
   "prune-nightlies",
   {
@@ -73,6 +59,10 @@ const pruneNightlies = Command.make(
   },
   ({ keep, dryRun }) => Nightly.prune(keep, dryRun),
 ).pipe(Command.withDescription("Delete older nightly releases, tags and images"), Command.provide(images));
+
+const checkPrTitle = Command.make("check-pr-title", { title: Argument.String("title") }, ({ title }) =>
+  PullRequestTitle.check(title),
+).pipe(Command.withDescription("Check the title of a pull request"));
 
 const releaseTitle = Command.make("release-title", {}, () => Release.title).pipe(
   Command.withDescription("Name the pull request of the next release"),
@@ -130,10 +120,6 @@ const signPrograms = Command.make(
   ({ folder, out }) => Signing.signPrograms(folder, out, LOFT_KEYS),
 ).pipe(Command.withDescription("Sign the programs for computers, and put the signatures into a folder of their own"));
 
-const lookAtKey = Command.make("look-at-key", {}, () => Signing.lookAtKey(LOFT_KEYS)).pipe(
-  Command.withDescription("Say which key CI signs with, and whether Loft knows it"),
-);
-
 const publishRelease = Command.make(
   "publish-release",
   { what: whatArgument, version: Argument.String("version") },
@@ -160,6 +146,15 @@ const publishNightly = Command.make("publish-nightly", { version: Argument.Strin
   Command.provide(GitHub.layer),
 );
 
+const refreshDependencies = Command.make(
+  "refresh-dependencies",
+  { files: Argument.String("file").pipe(Argument.variadic()) },
+  ({ files }) => Dependencies.refresh(files),
+).pipe(
+  Command.withDescription("Refresh checksums, the runtime manifest and notices for changed dependencies"),
+  Command.provide(GitHub.layer),
+);
+
 const tryServer = Command.make(
   "try-server",
   {
@@ -177,6 +172,8 @@ export const command = Command.make("ci").pipe(
   Command.withDescription("Try and release Loft, and delete versions of its container image on ghcr.io"),
   Command.withSubcommands([
     tryServer,
+    refreshDependencies,
+    checkPrTitle,
     releaseTitle,
     followContract,
     followLink,
@@ -188,14 +185,12 @@ export const command = Command.make("ci").pipe(
     packageDesktop,
     signRelease,
     signPrograms,
-    lookAtKey,
     publishRelease,
     nightlyVersion,
     planNightly,
     publishNightly,
     publishPreview,
     deletePreview,
-    deleteClosedPreviews,
     pruneNightlies,
   ]),
 );

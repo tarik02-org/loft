@@ -36,7 +36,9 @@ export function useArrangement(project: Project | undefined): Arranging {
   const { settings } = settled({ settings: lists.settings }, undefined);
   const projects = lists.projects.map((one) => settled(one, one.id));
   const said = project === undefined ? undefined : settingsFor({ ...lists, settings, projects }, project).glance;
-  const home = project && lineTo(byId(projects), project.id).findLast(({ isNamed }) => isNamed);
+  const home =
+    project &&
+    lineTo(byId(projects), project.id).findLast(({ isNamed, settings: own }) => isNamed || own.glance !== undefined);
   const isOwn = home !== undefined && said?.source.id === home.id;
   const from = !isOwn && said?.source.kind === "project" ? said.source : undefined;
   // What a zone says is for more than one can see from here, so it is left as it is.

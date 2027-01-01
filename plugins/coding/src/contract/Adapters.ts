@@ -7,6 +7,8 @@ import type * as Redacted from "effect/Redacted";
 
 import type {
   Access,
+  AccountId,
+  PullUpdates,
   AsSeen,
   Candidate,
   Check,
@@ -218,6 +220,15 @@ export interface Listing<One> {
 
 /** Of hosts of code. */
 export interface PullRequests {
+  /** On the default host, ask for a fresh look on each change. Polling continues independently. */
+  readonly listen?: (
+    ref: ItemRef,
+    signIn: Effect.Effect<Host, ForgeProblem>,
+    changed: Effect.Effect<void>,
+    statusChanged: Effect.Effect<void>,
+  ) => Effect.Effect<void>;
+  readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
+  readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be

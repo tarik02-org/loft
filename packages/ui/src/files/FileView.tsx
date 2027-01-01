@@ -30,7 +30,7 @@ export interface FileViewProps {
 }
 
 /** A picture that two fingers make larger, as the page itself does not zoom. */
-function Picture({ url, name }: { readonly url: string; readonly name: string }) {
+export function Picture({ url, name }: { readonly url: string; readonly name: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   /** How wide it is where all of it is in sight, in pixels. */
@@ -76,7 +76,10 @@ function Picture({ url, name }: { readonly url: string; readonly name: string })
     },
   );
   return (
-    <div ref={frame} className="grid min-h-0 flex-1 place-items-center-safe overflow-auto overscroll-y-contain p-4">
+    <div
+      ref={frame}
+      className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 place-items-center-safe overflow-auto overscroll-y-contain p-4"
+    >
       <img
         ref={picture}
         src={url}

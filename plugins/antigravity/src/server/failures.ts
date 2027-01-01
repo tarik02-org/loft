@@ -1,4 +1,4 @@
-import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import { accountLimitReached, serviceRefused, signInRefused } from "@loft/plugin/server/HarnessSessions";
 
 /** It tells what went wrong as a word of the agent, and says that the turn has ended well. */
 const TROUBLE = /^\n⚠ (?<said>.*)$/s;
@@ -15,18 +15,10 @@ export const failureOf = (trouble: string, host: string, now: number) => {
   const code = Number(status);
   const seconds = RETRY.exec(trouble)?.groups?.["seconds"];
   if (code === 401 || code === 403) {
-    return {
-      reason: `Google does not accept the sign-in of Antigravity on ${host}. How to sign in is in Settings, under Providers.`,
-      isUnable: true,
-    } as const;
+    return signInRefused("Google", "Antigravity", host);
   }
   if (code === 429) {
-    return {
-      reason: `The limit of the account is reached: ${message}`,
-      isUnable: true,
-      ...(seconds === undefined ? {} : { limit: { resetsAt: now + Number(seconds) * 1000 } }),
-    } as const;
+    return accountLimitReached(message, seconds === undefined ? undefined : now + Number(seconds) * 1000);
   }
-  const reason = hasNothingLeft(message) ? nothingLeft(message) : `Antigravity did not answer: ${message}`;
-  return { reason, ...(code >= 500 || hasNothingLeft(message) ? ({ isUnable: true } as const) : {}) };
+  return serviceRefused(message, "Antigravity did not answer", code >= 500);
 };

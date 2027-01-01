@@ -1,3 +1,4 @@
+import type { ChangedRows } from "@loft/domain/Change";
 import type { Reason } from "@loft/utils/Reason";
 import type { Arrangement } from "@loft/domain/Glance";
 import type { Panels } from "@loft/domain/Panels";
@@ -20,6 +21,7 @@ import { loft } from "#/connection/rpc.ts";
 import { untilRead, useChange } from "#/queries/change.ts";
 import type { Edited } from "#/queries/change.ts";
 import { toldBy } from "#/queries/followChanges.ts";
+import { projectRow } from "#/queries/rows.ts";
 import { queries, useSettings } from "#/queries/lists.ts";
 
 /** Not one of the app's lists: only the page itself and its settings want it, and it changes with each step of a slider. */
@@ -28,35 +30,46 @@ export const appearanceQuery = queryOptions({
   queryFn: () => ask(loft["themes.appearance"]()),
 });
 
-/** Whose settings they are: everywhere's, or a zone's. */
-export type Holder = { readonly kind: "global"; readonly id: null } | { readonly kind: "zone"; readonly id: ZoneId };
+/** Whose settings they are: everywhere's, a zone's or a project's. */
+export type Holder =
+  | { readonly kind: "global"; readonly id: null }
+  | { readonly kind: "zone"; readonly id: ZoneId }
+  | { readonly kind: "project"; readonly id: Project.ProjectId };
 const EVERYWHERE: Holder = { kind: "global", id: null };
 
-interface EditedOf extends Edited<Settings.Settings> {
+interface EditedOf extends Edited<Settings.GlobalSettings> {
   readonly of: Holder;
 }
 
 /** Only what differs is sent, so two who change the same place do not write over each other. */
-const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key, Reason> => {
+const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows, Reason> => {
   switch (of.kind) {
     case "global":
       return Effect.as(loft["settings.change"](changeOf(shown, wanted)), KEYS.settings);
+    case "project":
+      return Effect.as(
+        loft["projects.configure"]({ projectId: of.id, settings: changeOf(shown, wanted) }),
+        projectRow(of.id),
+      );
     case "zone":
       return Effect.as(loft["zones.update"]({ zoneId: of.id, settings: changeOf(shown, wanted) }), KEYS.zones);
   }
 };
 
 /** What a place says, each change of which is kept at once: as it is shown while it is saved, and why it was not. */
-export function useSettingsOf(of: Holder, says: Settings.Settings) {
-  const save = useChange(saved, { reads: (key) => [key], scope: "settings" });
-  const isOfThis = save.variables?.of.id === of.id;
+export function useSettingsOf(of: Holder, says: Settings.GlobalSettings) {
+  const save = useChange(saved, {
+    reads: (key) => [key],
+    scope: of.kind === "project" ? `project ${of.id}` : "settings",
+  });
+  const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
   const shown = save.isPending && isOfThis ? save.variables.wanted : says;
   return {
     shown,
-    change: (wanted: Settings.Settings) => {
+    change: (wanted: Settings.GlobalSettings) => {
       save.mutate({ of, shown, wanted }, { failed: SHOWN_HERE });
     },
-    changed: (wanted: Settings.Settings) => save.mutateAsync({ of, shown, wanted }),
+    changed: (wanted: Settings.GlobalSettings) => save.mutateAsync({ of, shown, wanted }),
     problem: save.error === null || !isOfThis ? null : { message: `Not saved: ${save.error.message}` },
   };
 }
@@ -105,6 +118,11 @@ export const useGlanceOnItsWay = (): ReadonlyArray<SaveGlance> =>
     select: ({ state }) => state.variables as SaveGlance | undefined,
   }).filter((one) => one !== undefined);
 
+interface SaveView {
+  readonly projectId: Project.ProjectId | undefined;
+  readonly view: SaidView | null;
+}
+
 const VIEW_KEY = ["view of threads"];
 
 /** Keeps what of an agent's work threads show, one change after the other as above. */
@@ -113,10 +131,16 @@ export function useSaveView() {
   return useSteadyMutation({
     mutationKey: VIEW_KEY,
     scope: { id: "view of threads" },
-    mutationFn: (view: SaidView): Promise<unknown> =>
-      ask(loft["settings.change"]({ view: Object.keys(view).length === 0 ? null : view })),
+    mutationFn: ({ projectId, view }: SaveView): Promise<unknown> =>
+      projectId === undefined
+        ? ask(loft["settings.change"]({ view: view === null || Object.keys(view).length === 0 ? null : view }))
+        : ask(loft["projects.configure"]({ projectId, settings: { view } })),
     // Until then `useSaidView` has it.
-    onSettled: (_answer, error) => untilRead(error, cache.invalidateQueries({ queryKey: queries.settings.queryKey })),
+    onSettled: (_answer, error, { projectId }) =>
+      untilRead(
+        error,
+        cache.invalidateQueries({ queryKey: (projectId === undefined ? queries.settings : queries.projects).queryKey }),
+      ),
   });
 }
 
@@ -125,13 +149,12 @@ const NOTHING_SAID: SaidView = {};
  * What is said of it, with what is being saved: it is shown before the server has it, and what that says is older. It is
  * the same object until it says something else, so that nobody takes the answer of the server for another change.
  */
-export function useSaidView(): SaidView {
+export function useSaidView(projectId: Project.ProjectId | undefined, view = NOTHING_SAID): SaidView {
   const [steady] = useState(makeSteady<SaidView>);
-  const { view = NOTHING_SAID } = useSettings();
-  const onItsWay = useMutationState<SaidView | undefined>({
+  const onItsWay = useMutationState<SaveView | undefined>({
     filters: { mutationKey: VIEW_KEY, status: "pending" },
     // SAFETY: only `useSaveView` has this key.
-    select: ({ state }) => state.variables as SaidView | undefined,
+    select: ({ state }) => state.variables as SaveView | undefined,
   });
-  return steady(onItsWay.findLast((one) => one !== undefined) ?? view);
+  return steady(onItsWay.findLast((one) => one?.projectId === projectId)?.view ?? view);
 }

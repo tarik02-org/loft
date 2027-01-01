@@ -175,10 +175,15 @@ it("has the work under the answer also where the turn failed after it", () => {
   expect(workIn(rowsFor([...finished, failed], { look: NO_LINE }))).toMatchObject(["hidden", { took: "7s", steps: 3 }]);
 });
 
-it("keeps the line of a turn without an answer, however it is to stand", () => {
+it("keeps a compact fold without Worked-for on a turn without an answer when hidden", () => {
   const silent = [userAt(1, "go"), itemAt(2, says("", [bash("a")])), resultAt(3, "a")];
-  expect(workIn(rowsFor(silent, { look: NO_LINE }))).toEqual(["above"]);
-  expect(workIn(rowsFor(silent, { look: lookWith({ line: "below" }) }))).toEqual(["below"]);
+  const hiddenRows = rowsFor(silent, { look: NO_LINE });
+  expect(workIn(hiddenRows)).toEqual(["above"]);
+  expect(hiddenRows.find((row) => row.kind === "turn-fold")?.label).toBe("1 step");
+
+  const belowRows = rowsFor(silent, { look: lookWith({ line: "below" }) });
+  expect(workIn(belowRows)).toEqual(["below"]);
+  expect(belowRows.find((row) => row.kind === "turn-fold")?.label).toBe("Worked for 2s");
 });
 
 it("says nothing of a turn that goes on where the line is hidden, but of what it had folded before", () => {
@@ -533,7 +538,14 @@ it("leaves a stopped turn open until the next one", () => {
     resultAt(3, "a", { isError: true, stopped: true }),
   ];
   expect(rowsFor(stopped).map(brief)).toEqual(["user: go", "work", "interrupted"]);
-  expect(rowsOfTurns([turnOf(stopped), turnOf([userAt(9, "again"), itemAt(10, says("Yes."))])]).map(brief)).toEqual([
+  const nextTurn = [turnOf(stopped), turnOf([userAt(9, "again"), itemAt(10, says("Yes."))])];
+  expect(rowsOfTurns(nextTurn).map(brief)).toEqual([
+    "user: go",
+    "fold: Stopped · 1 step",
+    "user: again",
+    "answer: Yes.",
+  ]);
+  expect(rowsOfTurns(nextTurn, { look: lookWith({ line: "above" }) }).map(brief)).toEqual([
     "user: go",
     "fold: You stopped after 2s",
     "user: again",
@@ -544,7 +556,12 @@ it("leaves a stopped turn open until the next one", () => {
 it("shows an error of the model outside the fold", () => {
   const items = [userAt(1, "go"), itemAt(2, { ...says("", [bash("a")]), error: null }), resultAt(3, "a")];
   const failed = itemAt(4, { ...says(""), error: "overloaded" });
-  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "fold: Worked for 3s", "error"]);
+  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "fold: 1 step", "error"]);
+  expect(rowsFor([...items, failed], { look: lookWith({ line: "above" }) }).map(brief)).toEqual([
+    "user: go",
+    "fold: Worked for 3s",
+    "error",
+  ]);
 });
 
 const file = (name: string) => ({ id: AttachmentId.make(name), name, mimeType: "text/plain", size: 1 });

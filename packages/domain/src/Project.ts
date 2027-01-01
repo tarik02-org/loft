@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { EnvironmentId } from "./Environment.ts";
 import { EquipmentWord, InstanceRef } from "./Equipment.ts";
 import { ProjectId } from "./ProjectId.ts";
-import { Settings } from "./Settings.ts";
+import { PlaceSettings, Settings } from "./Settings.ts";
 import { ZoneId } from "./Zone.ts";
 
 export { ProjectId };
@@ -73,7 +73,7 @@ export const NewProject = Schema.Struct({
   name: Schema.NonEmptyString,
   /** Without it, that of its parent, or at the top the usual one. */
   zoneId: Schema.optionalKey(ZoneId),
-  settings: Settings,
+  settings: PlaceSettings,
 });
 export type NewProject = typeof NewProject.Type;
 
