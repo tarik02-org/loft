@@ -199,13 +199,12 @@ export const readMine = Effect.gen(function* () {
   return { items: all.flat(), isPartial: false };
 });
 
-export const listPulls = Effect.fnUntraced(function* (
+export const listPulls = (
   at: RepositoryAt,
-  { state, head, text, isMine = false, awaitsMe = false }: Parameters<CodeAdapter["pulls"]>[1],
-) {
-  const me = awaitsMe ? (yield* Users.getUser2({})).id : undefined;
-
-  return yield* MergeRequests.getProjectMergeRequests
+  { state, head, text, isMine = false }: Parameters<CodeAdapter["pulls"]>[1],
+  reviewerId?: number,
+) =>
+  MergeRequests.getProjectMergeRequests
     .items({
       id: at.repository,
       // Those that are merged are not among the closed ones for GitLab.
@@ -216,7 +215,7 @@ export const listPulls = Effect.fnUntraced(function* (
       ...(head === undefined ? {} : { source_branch: head }),
       ...(text === undefined ? {} : { search: text }),
       ...(isMine ? { scope: "created_by_me" } : {}),
-      ...(me === undefined ? {} : { reviewer_id: me }),
+      ...(reviewerId === undefined ? {} : { reviewer_id: reviewerId }),
     })
     .pipe(
       Stream.take(MOST),
@@ -227,7 +226,6 @@ export const listPulls = Effect.fnUntraced(function* (
       Stream.take(LISTED),
       Stream.runCollect,
     );
-});
 
 export const readFiles = (at: ItemAt) => {
   const of = { id: at.repository, merge_request_iid: at.number };

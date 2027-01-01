@@ -180,7 +180,10 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
       read: (at) => asking(at)(readIssue(at)),
     },
     code: {
-      pulls: (at, filter) => asking(at)(listPulls(at, filter)),
+      pulls: Effect.fnUntraced(function* (at, filter) {
+        const me = filter.awaitsMe === true ? (yield* asking(at)(Users.getUser2({}))).id : undefined;
+        return yield* asking(at)(listPulls(at, filter, me));
+      }),
       rerun: (at, check, was?: AsSeen) => asking(at)(rerun(at, check, was)),
       branches: (at, text) =>
         Branches.getProjectRepositoryBranches({
