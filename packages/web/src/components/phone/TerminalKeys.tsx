@@ -1,4 +1,8 @@
+import { useRuntime } from "@loft/plugin/host/runtime";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
+import * as Effect from "effect/Effect";
+import type * as Fiber from "effect/Fiber";
+import * as Schedule from "effect/Schedule";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -27,31 +31,29 @@ interface ArrowProps {
 }
 
 function Arrow({ label, onPress, children }: ArrowProps) {
-  const timer = useRef<number>(undefined);
+  const runtime = useRuntime();
+  const repeating = useRef<Fiber.Fiber<unknown>>(undefined);
   /** Then the click at its end is not one more. */
   const wasHeld = useRef(false);
   const release = () => {
-    window.clearTimeout(timer.current);
+    repeating.current?.interruptUnsafe();
+    repeating.current = undefined;
   };
-  useEffect(
-    () => () => {
-      window.clearTimeout(timer.current);
-    },
-    [],
-  );
-  const goOn = () => {
-    wasHeld.current = true;
-    onPress();
-    timer.current = window.setTimeout(goOn, AGAIN);
-  };
+  useEffect(() => () => repeating.current?.interruptUnsafe(), []);
+
   return (
     <button
       type="button"
       aria-label={label}
       className={KEY}
       onPointerDown={() => {
+        release();
         wasHeld.current = false;
-        timer.current = window.setTimeout(goOn, HOLDS);
+        const press = Effect.sync(() => {
+          wasHeld.current = true;
+          onPress();
+        });
+        repeating.current = runtime.runFork(Effect.repeat(press, Schedule.spaced(AGAIN)).pipe(Effect.delay(HOLDS)));
       }}
       onPointerUp={release}
       onPointerCancel={release}

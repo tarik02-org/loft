@@ -19,7 +19,8 @@ export const PiOptions = Schema.Struct({
   retries: Schema.optionalKey(
     Schema.Int.check(between(0, 20)).annotate({
       title: "Retries",
-      description: "Retries for questions outside a turn. In a thread, Loft retries a connection failure once.",
+      description:
+        "Retries for questions outside a turn. In a thread, Loft retries up to twice before an answer starts.",
     }),
   ),
   timeoutSeconds: Schema.optionalKey(

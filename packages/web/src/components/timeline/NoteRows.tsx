@@ -1,3 +1,4 @@
+import { inWords } from "@loft/domain/providerWords";
 import { RECORD } from "@loft/domain/Handover";
 import { useEngineNames } from "@loft/client/queries/engineNames";
 import { EngineMark, ProviderMark } from "#/components/models/marks.tsx";
@@ -9,7 +10,7 @@ import type { ReactNode } from "react";
 import { within } from "@loft/ui/kept";
 import { Button } from "@loft/ui/button";
 import { Markdown } from "@loft/ui/Markdown";
-import { RowTimestamp } from "@loft/ui/parts";
+import { CopyButton, RowTimestamp } from "@loft/ui/parts";
 import { SaidBefore } from "@loft/ui/SaidBefore";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { MakerMark } from "@loft/ui/MakerMark";
@@ -201,7 +202,8 @@ function Reason({ item, text }: { readonly item: Thread.ItemHead; readonly text:
       data-partial={whole.isPartial ? "" : undefined}
       className="ms-7.5 py-1 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap text-foreground/80"
     >
-      {whole.text}
+      {inWords(whole.text)}
+      {!whole.isPartial && <CopyButton text={whole.text} label="Copy error" size="icon-xs" />}
     </p>
   );
 }

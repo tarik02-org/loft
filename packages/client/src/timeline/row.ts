@@ -237,6 +237,7 @@ export type Row =
       readonly isToStop?: boolean;
       /** Nothing was heard since a message that came last. */
       readonly isJustAsked?: boolean;
+      readonly retry?: Thread.Live["retry"];
       /** As with `work-live`. */
       readonly thought?: Work | undefined;
     }
@@ -249,6 +250,7 @@ export type Row =
     }
   | {
       readonly kind: "work-live";
+      readonly retry?: Thread.Live["retry"];
       readonly id: string;
       readonly groupId: string;
       /** What goes on now, or did last. */

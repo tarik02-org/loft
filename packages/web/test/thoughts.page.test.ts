@@ -1,12 +1,12 @@
 import { openApp, user } from "./app.ts";
 
 import type { ThreadId } from "@loft/domain/Thread";
-import { bash, says } from "@loft/client/testing/turns";
-import { expect, it } from "vite-plus/test";
+import { bash, resultAt, says } from "@loft/client/testing/turns";
+import { expect, it, vi } from "vite-plus/test";
 
 // What a person sees of a thought while it goes on.
 
-const app = await openApp(["ebb", "flood", "slack"]);
+const app = await openApp(["ebb", "flood", "slack", "tide", "sound"]);
 const of =
   (name: string) =>
   ({ threadId }: { readonly threadId: ThreadId }) =>
@@ -65,4 +65,64 @@ it("shows all of it to who has opened the steps", async () => {
   // All of it is there, and not only its end.
   expect(app.count("Reading the table")).toBe(1);
   expect(app.count("It counts from midnight.")).toBe(1);
+});
+
+it("gives the placeholder's place to a live retry and then to the answer", async () => {
+  const name = "tide";
+  app.say(name, "running", [user("How high?")]);
+  await app.open(name);
+  await app.sees("Thinking");
+  const row = app.rowSaying("Thinking");
+  expect(row?.querySelector('[role="status"] .sr-only')?.textContent).toBe("Thinking");
+
+  const waits = (id: string, ms: number) => {
+    const live = { partial: null, tools: [], retry: { id, until: Date.now() + ms } };
+    app.server.tell("threads.events", [{ _tag: "Live", live }], of(name));
+  };
+  app.server.answer("threads.retryNow", () => {
+    const live = { partial: { ...says("Six feet."), toolCalls: [] }, tools: [] };
+    app.server.tell("threads.events", [{ _tag: "Live", live }], of(name));
+  });
+
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    waits("first", 1500);
+    await vi.waitFor(() => expect(app.count("Retrying in 2s")).toBe(1));
+    expect(app.rowSaying("Retry now")).toBe(row);
+    vi.advanceTimersByTime(500);
+    await vi.waitFor(() => expect(app.count("Retrying in 1s")).toBe(1));
+    vi.advanceTimersByTime(1000);
+    await vi.waitFor(() => expect(app.count("Retry now")).toBe(0));
+    expect(app.server.asked("threads.retryNow")).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+
+  waits("second", 60_000);
+  await app.press("Retry now");
+  await app.sees("Six feet.");
+  expect(app.server.asked("threads.retryNow")).toEqual([{ threadId: name, id: "second" }]);
+  expect(app.rowSaying("Six feet.")).toBe(row);
+});
+
+it("keeps the steps beside a retry but not its button when the live connection ends", async () => {
+  const name = "sound";
+  app.say(name, "running", [
+    user("Check the tide"),
+    says("", [bash("a", "tide --zone")], "Checking the zone."),
+    resultAt(3, "a").content,
+  ]);
+  await app.open(name);
+  await app.sees("2 steps");
+  const work = app.rowSaying("2 steps");
+  const live = { partial: null, tools: [], retry: { id: "waiting", until: Date.now() + 60_000 } };
+  app.server.tell("threads.events", [{ _tag: "Live", live }], of(name));
+  await app.button("Retry now");
+  expect(app.rowSaying("Retry now")).toBe(work);
+  expect(work?.textContent).toContain("tide");
+  expect(work?.textContent).toContain("2 steps");
+
+  app.server.isAway = true;
+  app.server.lose();
+  await app.misses("Retry now");
 });

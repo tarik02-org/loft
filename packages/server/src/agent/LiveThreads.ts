@@ -18,6 +18,8 @@ export class LiveThreads extends Context.Service<
     readonly show: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** Has its session tell of something new. */
     readonly told: (id: Thread.ThreadId, live: ToldLive) => Effect.Effect<void>;
+    readonly waitToRetry: (id: Thread.ThreadId, delay: number) => Effect.Effect<void>;
+    readonly retryNow: (id: Thread.ThreadId, wait: string) => Effect.Effect<void>;
     /** Its agent begins to work, or rests. */
     readonly works: (id: Thread.ThreadId, isAtWork: boolean) => Effect.Effect<void>;
     /**

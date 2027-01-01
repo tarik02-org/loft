@@ -200,7 +200,13 @@ export const makeFallingBack = Effect.gen(function* () {
       return "end" as const;
     }
 
-    if (!blocked && kind === "transient" && !retried && (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")) {
+    if (
+      !blocked &&
+      kind === "transient" &&
+      !retried &&
+      !(failure?._tag === "Assistant" && failure.retriesHandled) &&
+      (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")
+    ) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
       return "retry" as const;
     }

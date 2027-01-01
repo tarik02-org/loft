@@ -116,6 +116,7 @@ export function withoutAdjacentOutcomes(rows: ReadonlyArray<Row>): ReadonlyArray
   return dropped.size === 0 ? rows : rows.filter((_, index) => !dropped.has(index));
 }
 
+const THINKING = { kind: "thinking", label: "Thinking", icon: "brain" } as const;
 const SUMMING_UP = { kind: "thinking", label: "Compacting the thread", icon: "bot" } as const;
 const STARTING = { kind: "thinking", label: "Starting the agent", icon: "bot" } as const;
 
@@ -169,6 +170,17 @@ export function withPending(rows: ReadonlyArray<Row>, pending: Pending): Readonl
   const { turns, sent, handover, live } = pending;
   const isLater = handover?.since === undefined && turns.at(-1)?.state === "running";
   const [above, below] = handover === undefined ? [[], []] : isLater ? [[], [handover]] : [[handover], []];
+
+  if (pending.running && live.retry !== undefined) {
+    const now = rows.findLast(goesOnNow);
+    const retry: Row =
+      now === undefined
+        ? { ...THINKING, id: RowId.ACTIVITY, retry: live.retry, expanded: false, holds: [] }
+        : { ...now, retry: live.retry };
+    const waiting = now === undefined ? [...rows, retry] : rows.map((row) => (row === now ? retry : row));
+    return [...waiting, ...above, ...sent, ...below];
+  }
+
   const comes = [...above, ...sent];
   return comes.length === 0 &&
     below.length === 0 &&
@@ -695,10 +707,8 @@ function activityRows(
     return rows;
   } else {
     rows.push({
-      kind: "thinking",
+      ...THINKING,
       ...active,
-      label: "Thinking",
-      icon: "brain",
       ...(now ? together : { expanded: false, isJustAsked: last !== undefined && asksAnew(last) }),
     });
   }

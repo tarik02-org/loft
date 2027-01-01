@@ -89,7 +89,10 @@ export const limitOf = (error: string, answered: Answered | undefined): Thread.L
   return resetsAt === undefined ? undefined : { resetsAt: Math.round(resetsAt) };
 };
 
-export const failureOf = (error: string, answered: Answered | undefined) => {
+export const failureOf = (
+  error: string,
+  answered: Answered | undefined,
+): Pick<Thread.AssistantItem, "failureKind" | "isUnable" | "retryAfter" | "limit"> => {
   const failure = providerFailure(error, answered?.status);
   if (answered === undefined) {
     return failure;

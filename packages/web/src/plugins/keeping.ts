@@ -56,6 +56,7 @@ function makeKeeping() {
     store.setState(all, true);
     const away = all.flatMap(({ awaySince }) => (awaySince === undefined ? [] : [awaySince]));
     if (away.length > 0) {
+      // oxlint-disable-next-line loft/shared-intervals -- A single alarm for the next tab to expire, not a periodic tick.
       later = window.setTimeout(arrange, Math.min(...away) + LONGEST - now);
     }
   };

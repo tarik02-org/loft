@@ -119,7 +119,7 @@ export function shownTurn(
   /** Whether the item before is an answer that no call followed. */
   let previous = around.previous;
   let isSaying = false;
-  for (const item of items) {
+  for (const [offset, item] of items.entries()) {
     const { position, createdAt: at, content } = item;
     const goesOn = isSaying;
     isSaying = content._tag === "Assistant" && content.toolCalls.every(({ name }) => name === FINISH_TOOL);
@@ -165,7 +165,7 @@ export function shownTurn(
       }
       case "Outcome":
         // The call has it itself, further up. Here it would be read as what the later one came to.
-        if (content.state === "silent" || !isCalledAgain(content, items.slice(0, items.indexOf(item)), callOf)) {
+        if (content.state === "silent" || !isCalledAgain(content, items.slice(0, offset), callOf)) {
           note(outcomeLabel(content, callOf(content.callId)), undefined, isQuiet && content.state === "silent");
         }
         if (content.attachments !== undefined) {
@@ -175,9 +175,20 @@ export function shownTurn(
           entries.push({ _tag: "Cards", id: RowId.part(id, "cards"), cards: content.cards });
         }
         break;
-      case "Assistant":
+      case "Assistant": {
+        // Some harnesses record an attempt while they are still trying to continue.
+        const before = items[offset - 1]?.content;
+        const next = items[offset + 1]?.content;
+        const isAttempt =
+          content.error !== null && content.text === "" && content.thinking === "" && content.toolCalls.length === 0;
+        const continues = next === undefined ? live !== undefined : next._tag === "Assistant" && next.error === null;
+        if (before?._tag === "Restart" && before.after === "failed" && isAttempt && continues) {
+          isSaying = false;
+          break;
+        }
         entries.push(...answerOf(entriesOf, id, at, content, item, goesOn));
         break;
+      }
       case "ToolResult":
         if (content.attachments !== undefined) {
           entries.push({ _tag: "Files", id: RowId.part(id, "files"), along: { attachments: content.attachments } });
