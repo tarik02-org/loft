@@ -11,7 +11,9 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Digest from "effect/crypto/Digest";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-import type { Contexts } from "../context/Contexts.ts";
+import { Contexts } from "../context/Contexts.ts";
+import { isInstructionPart } from "../context/part.ts";
+import type { Part } from "../context/part.ts";
 import type { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import type { Engines } from "../engines/Engines.ts";
 import { EngineSessions } from "../engines/EngineSessions.ts";
@@ -34,6 +36,7 @@ import { makeCallNames, ownNames } from "./callNames.ts";
 import type { LastSessions } from "./lastSessions.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import type { OpenBenches } from "./openBenches.ts";
+import { instructionsSince } from "./instructionsSince.ts";
 import { startedSince } from "./startedSince.ts";
 import { makePlacedContexts } from "./placedContexts.ts";
 import type { Planning } from "./planning.ts";
@@ -41,6 +44,7 @@ import type { Recording } from "./recording.ts";
 import { makeRecovery } from "./recovery.ts";
 import type { ThreadBench, makeThreadBenches } from "./threadBench.ts";
 import { makeThreadContext } from "./threadContext.ts";
+import type { ThreadContext } from "./threadContext.ts";
 
 interface OpenOptions {
   readonly openBench: Effect.Success<ReturnType<typeof makeThreadBenches>>;
@@ -164,14 +168,33 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     const { planned, names, sink, session, hasBegun, lastCall } = yield* openEngine(bench, guard, givenBack);
     const { engine, harness, sessionId } = planned;
 
-    const context = yield* makeThreadContext({
+    const contexts = yield* Effect.provideContext(Contexts, services);
+    let promptInstructions: ReadonlyArray<Part> | undefined =
+      planned.from._tag === "Resume" ? yield* contexts.instructions(sessionId) : undefined;
+
+    const rawContext = yield* makeThreadContext({
       thread,
       sessionId,
       own: [{ id: "loft/folders", title: "Folders", text: folders.tell(thread) }],
       ownChanges: [yield* Effect.provideService(startedSince(id), Threads, threads)],
+      ownContextChanges: [
+        yield* Effect.provideContext(
+          instructionsSince(thread.projectId, () => promptInstructions),
+          services,
+        ),
+      ],
       isForOutside: Effect.map(threads.markOfTurn(id), (mark) => limitingIn(mark) !== null),
       placed,
     }).pipe(Effect.provideContext(services));
+    const context: ThreadContext = {
+      ...rawContext,
+      instructed: (parts) =>
+        Effect.tap(rawContext.instructed(parts), () =>
+          Effect.sync(() => {
+            promptInstructions ??= parts.filter(isInstructionPart);
+          }),
+        ),
+    };
     yield* bench.connect({ offer: session.offer, context });
     for (const waiting of yield* pending(inbox, id)) {
       if (session.held.has(waiting.id)) {
@@ -247,6 +270,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
           equipment: yield* equipment.told(offer),
           unlisted: bench.unlisted,
           contributed: yield* context.contributed,
+          ...(promptInstructions === undefined ? {} : { instructions: promptInstructions }),
           news: equipment.news(offer),
         };
       }),

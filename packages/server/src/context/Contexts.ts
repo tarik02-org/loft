@@ -45,6 +45,8 @@ export class Contexts extends Context.Service<
   {
     /** These are all that its instructions are made of from now on. */
     readonly instructed: (sessionId: EngineSessionId, parts: ReadonlyArray<Part | LeftOut>) => Effect.Effect<void>;
+    /** Custom instruction parts already standing in this session's prompt; nothing if never instructed yet. */
+    readonly instructions: (sessionId: EngineSessionId) => Effect.Effect<ReadonlyArray<Part> | undefined>;
     /** These are all its tools from now on. */
     readonly equipped: (sessionId: EngineSessionId, tools: ReadonlyArray<Tools>) => Effect.Effect<void>;
     /** It begins with this in place of the conversation. */
