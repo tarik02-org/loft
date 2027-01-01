@@ -38,7 +38,8 @@ const childOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 /** An agent that has started a thread, which listens to a third one and rests: nobody has told the first one anything. */
 const listening = Effect.gen(function* () {
   const threads = yield* Threads;
-  const [asker, heard] = [yield* thread(), yield* thread()];
+  const asker = yield* thread();
+  const heard = yield* thread([], asker.projectId);
   const listen = { server: "loft", event: "thread.failed", arguments: JSON.stringify({ thread: linkTo(heard.id) }) };
   const task = call("subscribe_to_event", { ...listen, note: "Look why" });
   yield* say(asker.id, call("start_thread", { title: "Watch", task }));
