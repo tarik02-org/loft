@@ -57,9 +57,11 @@ export const makeTerminalOutput = Effect.fn("makeTerminalOutput")(function* (hol
           const subscription = yield* PubSub.subscribe(changes);
           let position = 0;
           let isCaughtUp = false;
+          let awaitingLaunch = false;
           const news = Effect.gen(function* () {
             // Read before the output: once it says the terminal ended, everything it printed is stored.
             const terminal = (yield* asked(store.get(id))) ?? (yield* new NotFound({ entity: "Terminal", id }));
+            awaitingLaunch = terminal.operation !== null && terminal.keptId === null;
             const chunks = yield* asked(store.output(id, position));
             const events: TerminalEvent[] = chunks.map(({ bytes }) => ({ _tag: "Output", bytes }));
             const last = chunks.at(-1);
@@ -75,8 +77,8 @@ export const makeTerminalOutput = Effect.fn("makeTerminalOutput")(function* (hol
           }).pipe(orDieAway);
           const later = Stream.fromSubscription(subscription).pipe(
             Stream.filter((changed) => changed === id),
-            // One that another server follows is stored by that one, which tells nobody here.
-            Stream.merge(Stream.filter(Stream.tick(ELSEWHERE), () => !holds.isHere(id))),
+            // Another server can stop a pending launch even while this server holds it.
+            Stream.merge(Stream.filter(Stream.tick(ELSEWHERE), () => awaitingLaunch || !holds.isHere(id))),
             Stream.mapEffect(() => news),
           );
           return Stream.concat(Stream.fromEffect(news), later).pipe(

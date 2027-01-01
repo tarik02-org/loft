@@ -154,13 +154,15 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       });
     });
     const ended = Effect.gen(function* () {
-      if (terminal.state === "running") {
-        const started = yield* following.start(id);
-        // A command that ran before a restart is waited for, however long its environment takes to answer again.
-        if (isNew) {
-          yield* Deferred.await(started);
-        }
+      const started = terminal.state === "running" ? yield* following.start(id) : undefined;
+      if (isNew && started !== undefined && terminal.operation === null) {
+        yield* Deferred.await(started);
       }
+      // A stop can reach the database even while the daemon hasn't answered the first launch.
+      const launchFailure =
+        isNew && started !== undefined && terminal.operation !== null
+          ? Effect.andThen(Deferred.await(started), Effect.never)
+          : Effect.never;
       let end: Terminal.TerminalEnded | undefined;
       let isCaughtUp = false;
       const seen = output.watch(id).pipe(
@@ -181,7 +183,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
           }),
         ),
       );
-      yield* terminal.state === "running" ? Effect.raceAllFirst([seen, wentToSleep, tellSilence]) : seen;
+      yield* terminal.state === "running" ? Effect.raceAllFirst([seen, wentToSleep, tellSilence, launchFailure]) : seen;
       add(plain.end());
       return end;
     });

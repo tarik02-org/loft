@@ -157,14 +157,14 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
         const first = yield* Effect.forkScoped(Effect.flip(service.run(job)));
         yield* before.reached;
         const row = yield* Effect.fromNullishOr(yield* (yield* TerminalStore).ofCall(job.thread.id, job.callId));
-        yield* service.close(row.id);
+        yield* Effect.flatMap(Terminals, (other) => other.close(row.id)).pipe(inTerminals);
         expect(rows.terminals.get(row.id)?.state).toBe("lost");
+        expect((yield* Fiber.join(first)).message).toContain("may have partially run");
         const after = yield* stopAtStart("after");
         yield* before.resume;
         yield* after.reached;
         yield* linesIn(`${cwd}/pid`, 1);
         yield* after.resume;
-        expect((yield* Fiber.join(first)).message).toContain("may have partially run");
         expect(yield* programEnd(`${cwd}/pid`)).toBe(true);
         expect(rows.terminals.get(row.id)).toMatchObject({ state: "lost", keptId: null });
       }).pipe(inTerminals);
