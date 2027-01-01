@@ -24,6 +24,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Contexts } from "../src/context/Contexts.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { Handovers } from "../src/engines/Handovers.ts";
+import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
@@ -602,6 +603,37 @@ layer(
           ["Record", "record"],
         ]);
         expect(seen.part).toBe("record");
+      }),
+    ),
+  );
+
+  it.effect("writes a large handover record to workspace and keeps the recent tail and waking message inline", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, projectId } = yield* begin(SIMPLE, "Початок розмови про доставку посилок");
+        // Multibyte Cyrillic pushes UTF-8 bytes well past the inline cap even when character count looks moderate.
+        const middle = `середина-історії-${"посилка-в-дорозі-".repeat(250)}`;
+        for (let step = 1; step <= 4; step += 1) {
+          yield* ask(id, `крок-${step}: ${middle}`);
+        }
+        const tail = "останній-статус-поштомат-59157";
+        yield* ask(id, tail);
+        yield* change(id, OTHER);
+        const waking = "перевір-посилки-зараз-автоматизація";
+        const answer = yield* ask(id, waking);
+        const inline = (yield* beginning(id)) ?? "";
+        const filePath = `/workspace/handoff/${id}.md`;
+        const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, filePath));
+
+        expect(new TextEncoder().encode(inline).length).toBeLessThanOrEqual(24 * 1024);
+        expect(inline).toMatch(/^<record>.*<\/record>$/s);
+        expect(inline).toContain(filePath);
+        expect(inline).toContain(tail);
+        expect(answer).toContain(waking);
+        expect(saved).toContain("Початок розмови про доставку посилок");
+        expect(saved).toContain("крок-1:");
+        expect(saved).toContain("крок-4:");
+        expect(saved).toContain(tail);
       }),
     ),
   );

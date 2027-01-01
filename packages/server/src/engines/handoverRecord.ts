@@ -172,13 +172,19 @@ const placed = ({ title, position, text }: Place, longest: number) =>
 const lineOf = ({ title, position, text }: Place) =>
   `- (${position}) ${title}: ${inLine(Excerpt.start(Excerpt.line(text), LONGEST_LINE))}`;
 
+const encoder = new TextEncoder();
+
+/** UTF-8 byte length of a text; harnesses bound prompts in bytes, not UTF-16 code units. */
+export const utf8Bytes = (text: string): number => encoder.encode(text).length;
+
 /** From the end on, as many as there is room for. */
 function lastOf(places: ReadonlyArray<Place>, room: number) {
   const last: Array<string> = [];
   let used = 0;
+  const cap = Math.max(200, Math.floor(room / 2));
   for (const place of places.toReversed()) {
     // One alone may be longer than all there is room for.
-    const text = written({ title: place.title, text: cut(place.text, Math.floor(room / 2)) });
+    const text = written({ title: place.title, text: cut(place.text, cap) });
     if (used + text.length > room && last.length > 0) {
       break;
     }
@@ -217,6 +223,13 @@ function middleOf(places: ReadonlyArray<Place>, room: number) {
   return places.flatMap((place) => texts.get(place) ?? []);
 }
 
+export interface RecordOptions extends Omit<RecordRoom, "withFirst"> {
+  /** Tells the agent where the full handover record was written in workspace. */
+  readonly keptAt?: string;
+}
+
+const totalLength = (parts: ReadonlyArray<string>) => parts.reduce((sum, text) => sum + text.length + 2, 0);
+
 /**
  * A conversation as a text for an agent that knows nothing of it; nothing if nothing is for one. If not all of it fits,
  * what is kept goes by fixed rules, which are in `docs/internals/context.md`.
@@ -224,7 +237,7 @@ function middleOf(places: ReadonlyArray<Place>, room: number) {
 export function recordOf(
   items: ReadonlyArray<Thread.Item>,
   { first, ...reading }: Reading,
-  { characters = USUAL_ROOM, about = ABOUT }: Omit<RecordRoom, "withFirst"> = {},
+  { characters = USUAL_ROOM, about = ABOUT, keptAt }: RecordOptions = {},
 ): Recorded | undefined {
   const { summary, items: since } = sinceSummary(items);
   const places = placesOf(since, reading);
@@ -234,27 +247,32 @@ export function recordOf(
   const [begun] = first === undefined ? [] : placesOf([first], reading);
   const isApart = begun !== undefined && !places.some(({ position }) => position === begun.position);
   const summedUp = summary === undefined ? [] : [written(section("What was before, in short", summary.text))];
+  const intro = keptAt === undefined ? [about, ABOUT_SET_OFF] : [about, keptAt, ABOUT_SET_OFF];
+  const framed = (parts: ReadonlyArray<string>) => tagged("record", ["", [...intro, ...parts, REST].join("\n\n"), ""]);
+  const bodyBudget = Math.max(0, characters - framed([]).length);
   const ask = isApart
-    ? ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, characters * SHARES.first))]
+    ? ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, Math.floor(bodyBudget * SHARES.first)))]
     : [];
   const called = calledIn(first === undefined ? items : [first, ...items]);
   const all = [...ask, ...summedUp, ...places.map(written), ...called];
-  const framed = (parts: ReadonlyArray<string>) =>
-    tagged("record", ["", [about, ABOUT_SET_OFF, ...parts, REST].join("\n\n"), ""]);
-  if (all.reduce((sum, text) => sum + text.length, 0) <= characters) {
+  if (totalLength(all) <= bodyBudget) {
     return { text: framed(all), isWhole: true };
   }
+
+  const usable = Math.max(400, bodyBudget - totalLength(called));
   const beginning =
     begun === undefined
       ? []
-      : ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, characters * SHARES.first))];
-  const before = summary === undefined ? [] : [cut(summedUp.join(""), characters * SHARES.summary)];
-  const state = cut(lastState(since).join("\n\n"), characters * SHARES.state);
-  const room = characters - [...beginning, ...before, ...called, state].reduce((sum, text) => sum + text.length, 0);
+      : ["# What it began with", placed(begun, Math.min(LONGEST_FIRST, Math.floor(usable * SHARES.first)))];
+  const before = summary === undefined ? [] : [cut(summedUp.join(""), Math.floor(usable * SHARES.summary))];
+  const state = cut(lastState(since).join("\n\n"), Math.floor(usable * SHARES.state));
+  const fixed = totalLength([...beginning, ...before, ...(state === "" ? [] : ["# How things stood then", state])]);
+  // Always keep room for the recent tail (`# At last`) even when overhead or fixed sections are large.
+  const room = Math.max(Math.floor(usable * 0.4), usable - fixed);
   const others = places.filter(({ position }) => position !== begun?.position);
-  const { last, used } = lastOf(others, room * SHARES.last);
+  const { last, used } = lastOf(others, Math.floor(room * SHARES.last));
   const inMiddle = others.slice(0, others.length - last.length);
-  const middle = middleOf(inMiddle, room - used);
+  const middle = middleOf(inMiddle, Math.max(0, room - used));
   const missing = inMiddle.length - middle.length;
   return {
     text: framed([
@@ -273,4 +291,53 @@ export function recordOf(
     ]),
     isWhole: false,
   };
+}
+
+/**
+ * Builds a `<record>` that fits strictly within `maxBytes` UTF-8 bytes, keeping the recent tail and closing tag intact
+ * even for multibyte scripts such as Cyrillic or CJK.
+ */
+export function fitRecordInBytes(
+  items: ReadonlyArray<Thread.Item>,
+  reading: Reading,
+  { maxBytes, characters = USUAL_ROOM, ...rest }: RecordOptions & { readonly maxBytes: number },
+): Recorded | undefined {
+  let limit = Math.min(characters, maxBytes);
+  let recorded = recordOf(items, reading, { ...rest, characters: limit });
+  if (recorded === undefined) {
+    return undefined;
+  }
+  for (let attempt = 0; attempt < 6 && utf8Bytes(recorded.text) > maxBytes; attempt += 1) {
+    const bytes = utf8Bytes(recorded.text);
+    const next = Math.max(512, Math.floor(limit * (maxBytes / bytes) * 0.9));
+    if (next >= limit) {
+      break;
+    }
+    limit = next;
+    recorded = recordOf(items, reading, { ...rest, characters: limit }) ?? recorded;
+  }
+  return recorded;
+}
+
+/** Shortens a handover text from the middle so its opening, recent tail and closing tag stay within `maxBytes`. */
+export function shrinkHandoverInBytes(text: string, maxBytes: number, keptAt: string): string {
+  if (utf8Bytes(text) <= maxBytes) {
+    return text;
+  }
+  const bridge = `\n\n[… earlier middle omitted inline. ${keptAt} …]\n\n`;
+  const bridgeBytes = utf8Bytes(bridge);
+  let budget = Math.max(256, maxBytes - bridgeBytes);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const headLen = Math.floor(budget * 0.35);
+    const tailLen = Math.max(128, budget - headLen);
+    const candidate = `${Excerpt.clip(text, headLen)}${bridge}${Excerpt.clipEnd(text, tailLen)}`;
+    const bytes = utf8Bytes(candidate);
+    if (bytes <= maxBytes) {
+      return candidate;
+    }
+    budget = Math.max(128, Math.floor(budget * ((maxBytes - bridgeBytes) / Math.max(1, bytes - bridgeBytes)) * 0.9));
+  }
+  const headLen = Math.floor(budget * 0.35);
+  const tailLen = Math.max(128, budget - headLen);
+  return `${Excerpt.clip(text, headLen)}${bridge}${Excerpt.clipEnd(text, tailLen)}`;
 }

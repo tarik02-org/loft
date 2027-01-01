@@ -390,4 +390,36 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(seen.gone).toMatchObject({ _tag: "NotFound" });
     }),
   );
+
+  it.effect("forwards a subagent's answer that begins with numbered Markdown by its first words and …", () =>
+    Effect.gen(function* () {
+      const named = yield* naming;
+      const [asker, target] = yield* Effect.all([named("Asker"), named("Target")], { concurrency: 2 });
+      const finding = "Undated headers can freeze an account at its first reading forever";
+      const report = `1. **${finding}** — certain.\n\n2. **Second finding** — details.`;
+      const task = call("finish", { status: "completed", answer: report });
+      const delegated = yield* say(asker.id, call("delegate", { title: "Review", task }));
+      const [before] = [reportsIn(delegated).length];
+      yield* waitUntil("the subagent's report", (items: ReadonlyArray<Thread.Item>) =>
+        items.some(({ content }) => content._tag === "Report" && content.text.includes(finding)),
+      )(itemsOf(asker.id));
+      expect(before).toBeGreaterThanOrEqual(0);
+      const sentBefore = (yield* itemsOf(target.id)).length;
+      const tell = (message: string, forward: ReadonlyArray<string>) =>
+        call("tell_thread", { thread: linkTo(target.id), message, forward, wait: false });
+      const byWords = resultOf(yield* say(asker.id, tell("By words", [`${finding}…`])));
+      const byNumbered = resultOf(yield* say(asker.id, tell("By numbered", [`1. ${finding}…`])));
+      const notBeginning = resultOf(yield* say(asker.id, tell("Not first", ["Second finding…"])));
+      const received = messagesIn((yield* itemsOf(target.id)).slice(sentBefore));
+
+      expect(byWords).toMatchObject({ isError: false });
+      expect(byNumbered).toMatchObject({ isError: false });
+      expect(notBeginning).toMatchObject({ isError: true });
+      expect(received).toHaveLength(2);
+      for (const message of received) {
+        expect(message.citations).toMatchObject([{ words: expect.stringContaining(finding) }]);
+        expect(message.citations?.[0]?.words).toContain("Second finding");
+      }
+    }),
+  );
 });

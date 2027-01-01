@@ -5,7 +5,13 @@ import * as Option from "effect/Option";
 import { expect, it } from "vite-plus/test";
 
 import { recordRoom } from "../src/engines/handoverWays.ts";
-import { firstRequest, recordOf } from "../src/engines/handoverRecord.ts";
+import {
+  firstRequest,
+  fitRecordInBytes,
+  recordOf,
+  shrinkHandoverInBytes,
+  utf8Bytes,
+} from "../src/engines/handoverRecord.ts";
 
 const HOUR = 60 * 60 * 1000;
 /** A minute after the one before, or later. */
@@ -186,4 +192,35 @@ it("goes by what a model takes in: more for a larger one, and never more than ha
   // A window that is five times as large does not cost five times as much.
   expect(recordRoom(1_000_000)).toBeLessThan(recordRoom(200_000) * 3);
   expect(recordRoom(null)).toBe(recordRoom(128_000));
+});
+
+it("fits multibyte Cyrillic records inside a strict UTF-8 byte budget while keeping the tail and file pointer", () => {
+  const items = conversation(
+    user("Початок роботи над посилками"),
+    ...Array.from({ length: 20 }, (_, index) => answer(`крок-${index} ${"посилка-".repeat(250)}`)),
+    user("останній-запит-поштомат-59157"),
+    answer("остання-відповідь-автоматизації"),
+  );
+  const keptAt = "The full handover record (80 KB) is in /workspace/handoff/t1.md at `workspace`.";
+  const fitted = fitRecordInBytes(
+    items,
+    { readingOf: Option.none, paths: new Map(), boundary: "b0", first: firstRequest(items) },
+    { maxBytes: 8192, keptAt },
+  );
+  expect(fitted).toBeDefined();
+  expect(utf8Bytes(fitted?.text ?? "")).toBeLessThanOrEqual(8192);
+  expect(fitted?.text).toMatch(/^<record>.*<\/record>$/s);
+  expect(fitted?.text).toContain("/workspace/handoff/t1.md");
+  expect(fitted?.text).toContain("останній-запит-поштомат-59157");
+  expect(fitted?.text).toContain("остання-відповідь-автоматизації");
+});
+
+it("shortens non-record handover text from the middle within UTF-8 bytes without cutting the end", () => {
+  const text = `<handover.brief>\nПочаток\n${"середина-".repeat(2000)}\nФінал-хвоста\n</handover.brief>`;
+  const keptAt = "The full handover record is in /workspace/handoff/t2.md at `workspace`.";
+  const shortened = shrinkHandoverInBytes(text, 4096, keptAt);
+  expect(utf8Bytes(shortened)).toBeLessThanOrEqual(4096);
+  expect(shortened).toMatch(
+    /^<handover\.brief>.*Початок.*\/workspace\/handoff\/t2\.md.*Фінал-хвоста.*<\/handover\.brief>$/s,
+  );
 });

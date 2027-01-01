@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { isInstanceRef } from "./Equipment.ts";
 import { parseFileId } from "./FilePlace.ts";
 import { PluginId } from "./Plugin.ts";
-import { parseFragmentId } from "./Reference.ts";
+import { parseFragmentId, parseMessagePlace } from "./Reference.ts";
 
 export const MentionKind = Schema.Literals([
   "thread",
@@ -104,6 +104,22 @@ export const withoutSign = (label: string): string => label.replace(/^[@$/]/, ""
 
 export const renderMention = (mention: Mention): string =>
   `[${signOf(mention)}${escaped(mention.label)}](${mentionHref(mention)})`;
+
+/**
+ * Parses a link passed to a tool: any `loft:` href, a Markdown mention link, or a whole-message link such as
+ * `loft:message/<thread>/<position>` (with or without a sub-path).
+ */
+export function parseMentionLink(input: string): MentionTarget | undefined {
+  const trimmed = input.trim();
+  const parsed = parseMentionHref(trimmed) ?? mentionsIn(input)[0];
+  if (parsed !== undefined) {
+    return parsed;
+  }
+  const href = new RegExp(LINK.source).exec(input)?.groups?.["href"] ?? trimmed;
+  const place = OF_MESSAGE.exec(href)?.groups?.["place"];
+  const id = place === undefined ? undefined : decodedId(place);
+  return id !== undefined && parseMessagePlace(id) !== undefined ? { kind: "message", id } : undefined;
+}
 
 export function parseMentionHref(href: string): MentionTarget | undefined {
   const own = OWN.exec(href)?.groups;

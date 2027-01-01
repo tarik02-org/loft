@@ -55,13 +55,14 @@ const referenceTo = (
   threadId: Thread.ThreadId,
   { createdAt, position }: Thread.Item,
   text: ItemText,
-  range: TextRange,
+  { start, end }: TextRange,
 ): Reference => ({
   threadId,
   position,
   path: text.path,
-  ...range,
-  words: shownAt(text, range)?.words ?? "",
+  start,
+  end,
+  words: shownAt(text, { start, end })?.words ?? "",
   who: text.who,
   at: text.cited?.at ?? createdAt,
 });
@@ -93,9 +94,6 @@ function wayTo(
   ];
 }
 
-/** Spaces and what Markdown writes before the first word. */
-const BEFORE = /^[\s#>*_~`-]*$/;
-
 const lookFor = (
   threadId: Thread.ThreadId,
   quotes: ReadonlyArray<string>,
@@ -105,7 +103,7 @@ const lookFor = (
   for (const quote of quotes) {
     for (const { item, text, search } of candidates) {
       const [range] = search(quote, { wholeWords: true });
-      if (range !== undefined && (!isBeginning || BEFORE.test(text.text.slice(0, range.start)))) {
+      if (range !== undefined && (!isBeginning || range.atStart)) {
         return referenceTo(threadId, item, text, range);
       }
     }

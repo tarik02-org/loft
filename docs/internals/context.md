@@ -119,6 +119,8 @@ Everything that was said is in it, if it fits. Only what calls got and answered 
 
 It ends with how to read the rest, with `read_thread` and `search_threads`. So the first request is always there, however long the thread is.
 
+If the handover text exceeds 24 KB of UTF-8 bytes, Loft writes the full handover record to `/workspace/handoff/<threadId>.md` (or `<threadId>-missed.md` on Return) and keeps a compact inline record within 24 KB with the recent tail and a pointer to that file, so harnesses never truncate the tail or the waking message from the end.
+
 ## Compacting
 
 By default a thread is compacted at 80 % of the context that is used. That is the model's window, or the size above which tokens cost more. So nobody pays the higher price without having chosen it. Steps at 100,000 tokens and below don't count, or threads would hardly get going.

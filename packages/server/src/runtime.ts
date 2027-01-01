@@ -217,7 +217,12 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
         TemplateImagesLive,
       ),
     ),
-    Layer.provideMerge(WorkspaceFilesLive),
+    Layer.provideMerge(
+      Layer.provideMerge(
+        Layer.provideMerge(EngineSessionsLive, Layer.merge(HandoversLive, SideModelsLive)),
+        WorkspaceFilesLive,
+      ),
+    ),
     Layer.provideMerge(Layer.provideMerge(Layer.merge(SkillFilesLive, ServerSkillsLive), SkillsLive)),
     Layer.provideMerge(McpLive(options)),
     // Builds may have something to tell to threads, which the runner then goes on with.
@@ -246,11 +251,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     ),
     Layer.provideMerge(
       Layer.provideMerge(
-        Layer.mergeAll(
-          ThreadsLive,
-          ForwardsLive,
-          Layer.provideMerge(EngineSessionsLive, Layer.merge(HandoversLive, SideModelsLive)),
-        ),
+        Layer.mergeAll(ThreadsLive, ForwardsLive),
         Layer.provideMerge(
           Layer.mergeAll(ProfilesLive, ReferencesLive, ContextsLive, GivenCredentialsLive),
           Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive),

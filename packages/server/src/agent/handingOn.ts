@@ -1,8 +1,8 @@
 import { MAX_SIZE } from "@loft/domain/Attachment";
 import type { Citation } from "@loft/domain/Citation";
-import { mentionsIn, parseMentionHref, renderMention } from "@loft/domain/Mention";
+import { parseMentionLink, renderMention } from "@loft/domain/Mention";
 import { mimeTypeOf } from "@loft/domain/mimeType";
-import { fragmentId, parseFragmentId } from "@loft/domain/Reference";
+import { fragmentId, parseFragmentId, parseMessagePlace } from "@loft/domain/Reference";
 import * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as ByteSource from "@loft/utils/ByteSource";
@@ -40,7 +40,6 @@ interface Given {
   readonly files?: typeof Files.Type | undefined;
 }
 
-const WHOLE = /^loft:message\/(?<threadId>[\w-]+)\/(?<position>\d+)$/;
 const CUT = /(?:…|\.\.\.)$/;
 
 /** How much of each a person sees who is asked whether it may be sent. */
@@ -81,21 +80,24 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
         Effect.catchTag(forwards.wholeAt(id, position), "NotFound", () => gone),
       );
 
-    const whole = WHOLE.exec(given)?.groups;
-    if (whole !== undefined) {
-      const position = Number(whole["position"]);
-      return Number.isSafeInteger(position)
-        ? yield* wholeAt(Thread.ThreadId.make(whole["threadId"] ?? ""), position)
-        : yield* gone;
-    }
-    const target = parseMentionHref(given) ?? mentionsIn(given)[0];
+    const target = parseMentionLink(given);
     if (target !== undefined) {
-      const place = target.plugin === undefined && target.kind === "message" ? parseFragmentId(target.id) : undefined;
-      if (place === undefined) {
+      if (target.plugin !== undefined || target.kind !== "message") {
         return yield* Tool.failed(`${given} is no link to a message`);
       }
-      yield* mayRead(place.threadId);
-      return [fragmentId(place)];
+      const fragment = parseFragmentId(target.id);
+      if (fragment !== undefined) {
+        yield* mayRead(fragment.threadId);
+        return [fragmentId(fragment)];
+      }
+      const place = parseMessagePlace(target.id);
+      if (place !== undefined && place.path === undefined) {
+        return yield* wholeAt(place.threadId, place.position);
+      }
+      return yield* gone;
+    }
+    if (given.startsWith("loft:message/")) {
+      return yield* gone;
     }
     const found = yield* references.quotedIn(threadId, given.replace(CUT, "").trim(), {
       isBeginning: CUT.test(given),

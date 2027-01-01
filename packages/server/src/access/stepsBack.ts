@@ -181,7 +181,7 @@ const cardStep = (card: OnCard): ReadonlyArray<Placed> => {
   const word = cardWord(card);
   const { action, answer, answeredAt: at } = card;
   const name = nameOf(action);
-  const isCorrected = answer._tag === "Declined" && answer.note !== undefined;
+  const isCorrected = word?.declined !== undefined;
   return word === undefined
     ? []
     : answer._tag === "Approved"

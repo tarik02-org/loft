@@ -1,10 +1,18 @@
 import { expect, it } from "vite-plus/test";
 
-import { citedBelow, mentionsIn, renderMention, withCitations, withPlainMentions } from "./Mention.ts";
+import {
+  citedBelow,
+  mentionsIn,
+  parseMentionLink,
+  renderMention,
+  withCitations,
+  withPlainMentions,
+} from "./Mention.ts";
 import type { Mention } from "./Mention.ts";
 import { EnvironmentId } from "./Environment.ts";
 import { fileId, parseFileId } from "./FilePlace.ts";
 import { PluginId } from "./Plugin.ts";
+import { parseMessagePlace } from "./Reference.ts";
 import { ProjectId } from "./Project.ts";
 import { RepositoryId } from "./Repository.ts";
 
@@ -132,4 +140,16 @@ it("speaks of one file or folder, by its place and its path", () => {
     expect(parseFileId(mention.id)).toEqual({ projectId: "p-1", ...file });
   }
   expect(mentionsIn("[@x](loft:file/p-1/shared/) [@y](loft:file/p-1/elsewhere:1/a.ts)")).toEqual([]);
+});
+
+it("parses whole-message links and sub-paths for tools without treating them as inline citations", () => {
+  expect(parseMentionLink("loft:message/ab-1/42")).toEqual({ kind: "message", id: "ab-1/42" });
+  expect(parseMentionLink("loft:message/ab-1/42/text")).toEqual({ kind: "message", id: "ab-1/42/text" });
+  expect(parseMentionLink("[@quote](loft:message/ab-1/42)")).toEqual({ kind: "message", id: "ab-1/42" });
+  expect(parseMentionLink("loft:message/ab-1/42/text/0-12")).toEqual({ kind: "message", id: "ab-1/42/text/0-12" });
+  expect(parseMentionLink("loft:message/ab-1")).toBeUndefined();
+  expect(parseMentionLink("loft:message/ab-1/notanumber")).toBeUndefined();
+  expect(parseMessagePlace("ab-1/42")).toEqual({ threadId: "ab-1", position: 42 });
+  expect(parseMessagePlace("ab-1/42/text")).toEqual({ threadId: "ab-1", position: 42, path: "/text" });
+  expect(parseMessagePlace("ab-1/42/text/0-12")).toBeUndefined();
 });

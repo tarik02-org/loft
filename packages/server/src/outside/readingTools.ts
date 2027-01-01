@@ -1,4 +1,4 @@
-import { mentionsIn, parseMentionHref, renderMention } from "@loft/domain/Mention";
+import { parseMentionLink, renderMention } from "@loft/domain/Mention";
 import { ProjectId } from "@loft/domain/Project";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import * as Thread from "@loft/domain/Thread";
@@ -79,7 +79,7 @@ export const makeReadingTools = Effect.gen(function* () {
       ...looking,
       READ_MENTION(
         Effect.fnUntraced(function* ({ link }) {
-          const target = parseMentionHref(link.trim()) ?? mentionsIn(link)[0];
+          const target = parseMentionLink(link);
           if (target === undefined) {
             return yield* Tool.failed(`${link} is no link of Loft`);
           }
