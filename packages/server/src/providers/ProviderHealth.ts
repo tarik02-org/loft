@@ -85,15 +85,14 @@ const make = (): Health => {
       if (until === null || until <= now) {
         return;
       }
-      const previous = models.get(model);
-      if (previous?.issue === undefined || (previous.issue.until ?? 0) < until) {
-        models.set(model, {
-          active: 0,
-          probing: undefined,
-          issue: { provider, model, reason, failures: 1, state: "cooling", until },
-        });
+      const circuit = models.get(model) ?? { active: 0, probing: undefined, issue: undefined };
+      if (circuit.issue === undefined || (circuit.issue.until ?? 0) < until) {
+        // A live request can still fail, but a successful probe predates the restored limit.
+        circuit.probing = undefined;
+        circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };
+        models.set(model, circuit);
       }
-      return models.get(model)?.issue;
+      return circuit.issue;
     });
 
   const lookup = ({ provider, model }: HealthKey) =>
@@ -185,12 +184,12 @@ const make = (): Health => {
         if (reason === "auth") {
           const broken: ProviderIssue = { provider, model: null, reason, failures, state: "auth_broken", until: null };
           auth.set(provider, broken);
-          // Ignore late answers with the old credentials, but keep other models' cooldowns.
+          // Ignore late answers with the old credentials, but keep active cooldowns.
           for (const [id, other] of models) {
             if (partsOf(id).provider !== provider) {
               continue;
             }
-            if (id === model || other.issue === undefined) {
+            if (other.issue === undefined || (id === model && (other.issue.until ?? 0) <= time)) {
               models.delete(id);
             } else {
               models.set(id, { active: 0, probing: undefined, issue: other.issue });

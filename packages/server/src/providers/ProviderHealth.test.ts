@@ -172,22 +172,42 @@ it.effect("accepts steering for the probe, then lets other threads in as soon as
   }).pipe(Effect.provide(ProviderHealth.layer)),
 );
 
+const rate: PendingFailover = {
+  id: "first",
+  model: MODEL,
+  target: modelIdOf("south", "b"),
+  name: "B",
+  profileId: null,
+  reason: "rate_limit",
+  until: 30_000,
+  deadline: 5_000,
+  phase: "waiting",
+  trace: [],
+  blocked: true,
+};
+
+it.effect("keeps failures from live requests when another thread restores its pending decision", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const live = yield* take();
+    yield* health.restore(rate);
+    yield* live.failed("auth");
+    expect(yield* health.blocked(OTHER)).toMatchObject({ reason: "auth" });
+    yield* health.reset({ provider: "north", model: null });
+    expect(yield* health.blocked(MODEL)).toMatchObject({ until: 30_000 });
+
+    yield* TestClock.setTime(30_000);
+    const probe = yield* take();
+    yield* health.restore({ ...rate, until: 60_000 });
+    yield* health.answered(THREAD);
+    yield* probe.healthy;
+    expect(yield* health.blocked(MODEL)).toMatchObject({ until: 60_000 });
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
 it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth first: %s)", (authFirst) =>
   Effect.gen(function* () {
     const health = yield* ProviderHealth;
-    const rate: PendingFailover = {
-      id: "first",
-      model: MODEL,
-      target: modelIdOf("south", "b"),
-      name: "B",
-      profileId: null,
-      reason: "rate_limit",
-      until: 30_000,
-      deadline: 5_000,
-      phase: "waiting",
-      trace: [],
-      blocked: true,
-    };
     const auth: PendingFailover = { ...rate, id: "second", model: OTHER, reason: "auth", until: null };
     for (const pending of authFirst ? [auth, rate] : [rate, auth]) {
       yield* health.restore(pending);
