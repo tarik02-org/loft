@@ -9,7 +9,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { Problem, ProblemId, ProblemLine, ProblemState } from "../Problem.ts";
+import type { CommentId, ReportId, ProblemUpdate, Problem, ProblemId, ProblemLine, ProblemState } from "../Problem.ts";
 import type { ProblemGone, WorkWith } from "../ProblemRpcs.ts";
 import type { Amended, KeptProblem, KeptReport, NewReport, ProblemCall } from "./ProblemStore.ts";
 
@@ -39,6 +39,8 @@ export interface Reported {
   readonly likely: ReadonlyArray<KeptProblem>;
 }
 
+type Changed = Effect.Effect<void, ProblemGone | Rejected>;
+
 export class Problems extends Context.Service<
   Problems,
   {
@@ -54,6 +56,16 @@ export class Problems extends Context.Service<
     /** Those of a zone with their reports, for an agent that works there. */
     readonly ofZone: (id: ZoneId) => Effect.Effect<ReadonlyArray<KeptProblem>>;
     readonly get: (id: ProblemId) => Effect.Effect<Problem, ProblemGone>;
+    readonly update: (id: ProblemId, change: ProblemUpdate) => Changed;
+    readonly comment: (
+      id: ProblemId,
+      text: string,
+      author: { readonly by?: ThreadId; readonly newId?: string },
+    ) => Changed;
+    readonly editComment: (id: ProblemId, commentId: CommentId, text: string) => Changed;
+    readonly deleteComment: (id: ProblemId, commentId: CommentId) => Changed;
+    readonly deleteReport: (id: ProblemId, reportId: ReportId) => Changed;
+    readonly deleteProblem: (id: ProblemId) => Changed;
     /** Has the threads go on that are blocked by it, and answers with how many they are. */
     readonly answer: (
       id: ProblemId,

@@ -57,8 +57,33 @@ const AnsweredByAgents = Effect.gen(function* () {
   yield* sql`ALTER TABLE plugin_problems.problems ADD COLUMN by_agent boolean NOT NULL DEFAULT false`;
 });
 
-export const migrations = { "0001_Tables": Tables, "0002_AnsweredByAgents": AnsweredByAgents };
+const CommentsAndEdits = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE plugin_problems.problems
+      ADD COLUMN severity text,
+      ADD COLUMN links text[] NOT NULL DEFAULT '{}'
+  `;
+  yield* sql`
+    CREATE TABLE plugin_problems.comments (
+      problem_id uuid NOT NULL REFERENCES plugin_problems.problems ON DELETE CASCADE,
+      id uuid PRIMARY KEY,
+      text text NOT NULL,
+      by_agent boolean NOT NULL,
+      thread_id uuid REFERENCES threads ON DELETE SET NULL,
+      created_at timestamptz NOT NULL,
+      updated_at timestamptz NOT NULL
+    )
+  `;
+  yield* sql`CREATE INDEX comments_problem ON plugin_problems.comments (problem_id, created_at)`;
+});
+
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_AnsweredByAgents": AnsweredByAgents,
+  "0003_CommentsAndEdits": CommentsAndEdits,
+};
 
 export const topics = {
-  problems: { problems: ["wanted_by", "wanted_at", "begun_as"], reports: ["call_id", "signature"] },
+  problems: { problems: ["wanted_by", "wanted_at", "begun_as"], reports: ["call_id", "signature"], comments: [] },
 } satisfies Record<keyof typeof TOPICS, Topics[string]>;
