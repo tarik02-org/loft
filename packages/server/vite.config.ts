@@ -66,7 +66,12 @@ export default defineConfig({
           {
             ...bundled,
             plugins: noting("server"),
-            entry: { server: "src/main.ts", ...Object.fromEntries(SHARED.map((name) => [`shared/${name}`, name])) },
+            entry: {
+              ...(process.env["BUN_MODE"] && process.env["BUN_MODE"] !== "sea"
+                ? { bun: "src/bun.ts" }
+                : { server: "src/main.ts" }),
+              ...Object.fromEntries(SHARED.map((name) => [`shared/${name}`, name])),
+            },
             // Beside the server: some of what is in them looks for its files beside its own code.
             outputOptions: { chunkFileNames: "[name]-[hash].mjs" },
           },

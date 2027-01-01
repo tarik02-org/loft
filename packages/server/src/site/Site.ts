@@ -9,7 +9,7 @@ export interface Visitor {
   readonly userAgent: string;
 }
 
-/** In what a request says of itself: the pin of Loft's own key, for one that came over that. `NodeSharedPort` alone sets it. */
+/** In what a request says of itself: the pin of Loft's own key, for one that came over that. Only the listener sets it. */
 export const OWN_TLS = "loft-own-tls";
 
 /** Under which address people open Loft, and so which requests are its own. */

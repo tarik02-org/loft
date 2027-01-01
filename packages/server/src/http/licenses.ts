@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { ServerUrl } from "../site/serverUrl.ts";
 import { SignedIn } from "./SignedIn.ts";
 import { Plugins } from "../plugins/Plugins.ts";
 
@@ -17,8 +18,9 @@ export const licenseRpcs = LicenseRpcs.middleware(SignedIn).toLayer(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const plugins = yield* Plugins;
+    const baseUrl = (yield* ServerUrl) ?? import.meta.url;
     const isSource = import.meta.url.endsWith(".ts");
-    const loft = yield* Effect.orDie(path.fromFileUrl(new URL(isSource ? "../../../../" : "../", import.meta.url)));
+    const loft = yield* Effect.orDie(path.fromFileUrl(new URL(isSource ? "../../../../" : "../", baseUrl)));
     const all = Effect.gen(function* () {
       const file = path.join(loft, NOTICES_FILE);
       // A checkout has only what no build notes.

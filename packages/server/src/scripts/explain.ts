@@ -55,14 +55,14 @@ const MORE_THAN_TYPES: ReadonlyArray<readonly [RegExp, string]> = [
 
 const whole = (body: string) => `${HEAD}${body}${TAIL}`;
 
-/** The script without types, and why they could not be taken out. Blanks take their place, so that lines stay right. */
+/** The script without types, and why they could not be taken out. On Node blanks take their place to keep line numbers. */
 export const prepared = (code: string): { readonly code: string; readonly problem: string | undefined } => {
   try {
     NodeSyntax.parse(`${OUTSIDE}${code}\n})`);
     return { code: whole(code), problem: undefined };
   } catch {
     try {
-      const plain = NodeSyntax.withoutTypes(`${OUTSIDE}${code}\n})`).slice(OUTSIDE.length, -"\n})".length);
+      const plain = NodeSyntax.withoutTypes(OUTSIDE, code, "\n})");
       return { code: whole(plain), problem: undefined };
     } catch (error) {
       return { code: whole(code), problem: ErrorText.of(error) };

@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { ServerUrl } from "../site/serverUrl.ts";
 import { explained, prepared } from "./explain.ts";
 import { calledIn, inWords } from "./scriptCalls.ts";
 import { API, DONE, EMIT, SAY, ScriptVm, STOP, STOPPABLE } from "./ScriptVm.ts";
@@ -20,13 +21,14 @@ const decodeInput = Schema.decodeUnknownOption(Schema.Json);
 
 /** QuickJS in WebAssembly, in a thread for each script. */
 export const makeQuickJsVm = Effect.fn("makeQuickJsVm")(function* () {
+  const baseUrl = (yield* ServerUrl) ?? import.meta.url;
   const places = yield* Semaphore.make(AT_ONCE);
   const sandbox = yield* Effect.acquireRelease(
     Effect.sync(
       () =>
         new CodemodeSandbox({
           memoryLimitBytes: MEMORY_BYTES,
-          workerUrl: new URL(WORKER, import.meta.url),
+          workerUrl: new URL(WORKER, baseUrl),
         }),
     ),
     (opened) => Effect.promise(() => opened.close()),

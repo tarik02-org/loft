@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node", "bun-types/bun", "bun-types/bun.ns", "bun-types/serve"] },
   "include": ["src", "test", "build"],
   "references": [
     { "path": "../database" },

@@ -1,3 +1,6 @@
+import * as BunSharedPort from "../../../src/adapters/BunSharedPort.ts";
+import * as BunServices from "@effect/platform-bun/BunServices";
+import * as BunCrypto from "@effect/platform-bun/BunCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -43,6 +46,7 @@ import { scriptClient } from "./scriptClient.ts";
 import { MigratedDatabase } from "./migratedDatabase.ts";
 
 export const PASSWORD = "correct horse battery";
+const bun = process.versions["bun"] !== undefined;
 const LINK = /https?:\/\/\S+#setup=(\S+)/;
 
 export type StartOptions = NonNullable<Parameters<typeof ServicesLive>[0]> & {
@@ -62,7 +66,13 @@ const routesOf = ({ method, path }: { readonly method: string; readonly path: st
 export const makeMachine = Effect.gen(function* () {
   const whole = yield* Scope.fork(yield* Effect.scope);
   const base = yield* Layer.build(
-    Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NodeRsaKeys.layer, NodeCertificates.layer, MigratedDatabase),
+    Layer.mergeAll(
+      bun ? BunServices.layer : NodeServices.layer,
+      bun ? BunCrypto.layer : NodeCrypto.layer,
+      NodeRsaKeys.layer,
+      NodeCertificates.layer,
+      MigratedDatabase,
+    ),
   ).pipe(Scope.provide(whole));
   const here = Effect.provideContext(base);
   const dataDir = yield* (yield* Effect.map(FileSystem.FileSystem, (fs) => fs).pipe(here))
@@ -103,10 +113,16 @@ export const makeMachine = Effect.gen(function* () {
         logged.push(line);
       },
     });
-    const http = NodeSharedPort.createServer({ headersTimeout: 60_000 });
+    const http = bun ? undefined : NodeSharedPort.createServer({ headersTimeout: 60_000 });
     const server = yield* Layer.build(
-      served(ApiLive.pipe(Layer.provide(Recorded)), { disableListenLog: true }).pipe(
-        Layer.provideMerge(NodeHttpServer.layer(() => http.server, { port, host: "127.0.0.1" })),
+      served(ApiLive.pipe(Layer.provide(Recorded)), {
+        disableListenLog: true,
+      }).pipe(
+        Layer.provideMerge(
+          !http
+            ? BunSharedPort.layer("127.0.0.1", port)
+            : NodeHttpServer.layer(() => http.server, { port, host: "127.0.0.1" }),
+        ),
         Layer.provideMerge(
           ServicesLive({
             plugins: [piPlugin, ...plugins.filter(({ id }) => id !== piPlugin.id)],
@@ -139,16 +155,18 @@ export const makeMachine = Effect.gen(function* () {
         Layer.provide(Layer.succeed(Clock.Clock, clock)),
       ),
     ).pipe(Scope.provide(scope));
-    http.begin();
     const ownTls = Context.get(server, OwnTls);
-    yield* ownTls.each.pipe(
-      Stream.runForEach((answering) =>
-        Effect.sync(() => {
-          http.answerTls(answering);
-        }),
-      ),
-      Effect.forkIn(scope),
-    );
+    if (http) {
+      http.begin();
+      yield* ownTls.each.pipe(
+        Stream.runForEach((answering) =>
+          Effect.sync(() => {
+            http.answerTls(answering);
+          }),
+        ),
+        Effect.forkIn(scope),
+      );
+    }
     const { address } = Context.get(server, HttpServer.HttpServer);
     const host = `127.0.0.1:${"port" in address ? address.port : 0}`;
 

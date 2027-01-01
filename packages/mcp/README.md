@@ -38,7 +38,7 @@ A connection that needs it fails with `McpSignInNeeded`. `startSignIn` gives the
 
 ## What is not trusted
 
-- **Addresses.** Only public ones with `https`, checked as each connection opens, so neither redirects nor DNS lead around it. `privateHosts` names the exceptions.
+- **Addresses.** Only public ones with `https`, checked as each connection opens, so neither redirects nor DNS lead around it. `privateHosts` names the exceptions. On Bun 1.5, a request to any other name goes to the first public address found for the name, without a proxy or a retry at another address. TLS still checks the name.
 - **Sizes and times.** `McpLimits` has them.
 - **Names.** Hidden characters are taken out. A tool whose own name has some is in `leftOut`. Names are unique within a server only: `toolSlug(server, tool)` makes one for a model.
 - **Everything else** is the server's word: results, instructions, hints about effects, schemas. Output schemas aren't checked, as a hostile pattern could stop the process.

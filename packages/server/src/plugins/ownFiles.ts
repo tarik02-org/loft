@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { ServerUrl } from "../site/serverUrl.ts";
 import { filesIn } from "./filesIn.ts";
 import { sharedModules } from "./sharedModules.ts";
 
@@ -24,8 +25,9 @@ const decodeAbout = Schema.decodeEffect(
 export const ownFiles = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const baseUrl = (yield* ServerUrl) ?? import.meta.url;
   const [inBundle = "", inSources = ""] = yield* Effect.forEach(["./plugins", "../../../../plugins"], (place) =>
-    path.fromFileUrl(new URL(place, import.meta.url)),
+    path.fromFileUrl(new URL(place, baseUrl)),
   );
   if (yield* fs.exists(inBundle)) {
     const load = yield* makeLoader(yield* sharedModules);

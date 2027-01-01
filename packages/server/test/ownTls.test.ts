@@ -1,5 +1,4 @@
 // @module-tag database
-import Undici from "@effect/platform-node/Undici";
 import { serveHere } from "@loft/utils/testing/serveHere";
 import { overTls } from "@loft/domain/ownTls";
 import { waitFor } from "@loft/domain/testing/waiting";
@@ -7,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { expect, it } from "@effect/vitest";
 
-import { makeOwnComputer } from "./support/fakes/ownComputer.ts";
+import { askAnybody, makeOwnComputer, toAnybody } from "./support/fakes/ownComputer.ts";
 import { makeMachine, setUpAsking } from "./support/loft/apiServer.ts";
 import type { Server } from "./support/loft/apiServer.ts";
 import { forFile } from "./support/forFile.ts";
@@ -19,13 +18,12 @@ const RESOURCE = "/.well-known/oauth-protected-resource";
 
 const machine = await forFile(makeMachine);
 const pinOf = ({ ownTls }: Server) => Effect.map(ownTls.now, (answering) => answering?.pin);
-const anybody = new Undici.Agent({ connect: { rejectUnauthorized: false } });
 
 /** Under which address Loft thinks that it was asked. */
 const askedAt = (origin: string, headers = {}) =>
-  Effect.promise(() =>
-    Undici.request(`${origin}${RESOURCE}`, { headers, dispatcher: anybody }).then(({ body }) => body.text()),
-  ).pipe(Effect.map((text) => new URL(JSON.parse(text).resource).origin));
+  Effect.promise(() => askAnybody(`${origin}${RESOURCE}`, headers)).pipe(
+    Effect.map((text) => new URL(JSON.parse(text).resource).origin),
+  );
 
 it.live("answers HTTP and TLS at one port, and believes nobody who only says that they came over TLS", () =>
   Effect.gen(function* () {
@@ -35,9 +33,7 @@ it.live("answers HTTP and TLS at one port, and believes nobody who only says tha
     expect(yield* askedAt(at(port), { "loft-own-tls": "1" })).toBe(at(port));
     expect(yield* askedAt(overTls(at(port)))).toBe(overTls(at(port)));
     const said = yield* Effect.acquireRelease(
-      Effect.sync(
-        () => new Undici.WebSocket(`${overTls(at(port)).replace("https", "wss")}/api/link`, { dispatcher: anybody }),
-      ),
+      Effect.sync(() => toAnybody(`${overTls(at(port)).replace("https", "wss")}/api/link`)),
       (socket) =>
         Effect.sync(() => {
           socket.close();
@@ -93,9 +89,9 @@ it.live("offers it to nobody whom it would not reach, or who has no need of it",
 it.live("answers no TLS where a proxy has the certificate", () =>
   Effect.gen(function* () {
     const server = yield* machine.start({ LOFT_ORIGIN: "https://loft.example.com" });
-    const asked = yield* Effect.tryPromise(() =>
-      Undici.request(`https://${server.host}/api/health`, { dispatcher: anybody }),
-    ).pipe(Effect.isFailure);
+    const asked = yield* Effect.tryPromise(() => askAnybody(`https://${server.host}/api/health`)).pipe(
+      Effect.isFailure,
+    );
     expect(asked).toBe(true);
     expect((yield* server.request("GET /api/health")).status).toBe(200);
     yield* server.stop;

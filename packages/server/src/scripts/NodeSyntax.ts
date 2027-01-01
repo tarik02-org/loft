@@ -1,7 +1,5 @@
-import { stripTypeScriptTypes } from "node:module";
+import Module from "node:module";
 import { Script } from "node:vm";
-
-// Only Node takes types out of a script and says where its syntax is wrong, without running it.
 
 /** Throws where the syntax is wrong. */
 export const parse = (code: string): void => {
@@ -9,5 +7,8 @@ export const parse = (code: string): void => {
   new Script(code);
 };
 
-/** Blanks take the place of types, so that lines stay right. */
-export const withoutTypes = (code: string): string => stripTypeScriptTypes(code);
+/** Only Node's stripper preserves source positions. */
+export const withoutTypes = (start: string, body: string, end: string): string =>
+  typeof Bun === "undefined"
+    ? Module.stripTypeScriptTypes(start + body + end).slice(start.length, -end.length)
+    : new Bun.Transpiler({ loader: "ts" }).transformSync(`return ${start}${body}${end}();`);

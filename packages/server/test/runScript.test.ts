@@ -85,6 +85,13 @@ const runWith = <A, E>(effect: Effect.Effect<A, E, ScriptVm>) =>
 const NO_END: ScriptEnd = { isError: false, text: undefined, printed: [] };
 const once = (code: string) => runWith(Effect.map(processOf(makeKept(), code, []), ({ end }) => end ?? NO_END));
 
+it.live("keeps the result of a typed script with an awaited call", () =>
+  Effect.gen(function* () {
+    const result = yield* once(`const value: number = await tools.work(42); return value;`);
+    expect(result).toMatchObject({ isError: false, text: "42" });
+  }),
+);
+
 it.live("comes to the same end wherever it was cut off, and starts no call twice", () =>
   Effect.gen(function* () {
     const outcomes = yield* runWith(
