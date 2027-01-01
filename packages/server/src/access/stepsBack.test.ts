@@ -479,13 +479,13 @@ it.effect("has a no that says what to do instead refuse that alone which it was 
   Effect.gen(function* () {
     const found = yield* back({
       threads: { 1: [person(1, "Push it")] },
-      declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides")] },
+      declined: { 1: [noTo("feat: Tides", "feat: tides"), noTo("fix: Tides"), noTo("chore: Tides", "   ")] },
     });
     const refusedBy = (title: string) => found?.steps.map((_, index) => found.canRefuseBy(index, push(title)));
-    expect(textsOf(found)).toEqual(["Push it", "feat: tides", "no"]);
+    expect(textsOf(found)).toEqual(["Push it", "feat: tides", "no", "no"]);
     expect(found?.steps[1]).toMatchObject({ declined: "no", answering: expect.stringContaining("feat: Tides") });
-    expect(refusedBy("feat: tides")).toEqual([true, false, true]);
-    expect(refusedBy("feat: Tides")).toEqual([true, true, true]);
+    expect(refusedBy("feat: tides")).toEqual([true, false, true, true]);
+    expect(refusedBy("feat: Tides")).toEqual([true, true, true, true]);
   }),
 );
 

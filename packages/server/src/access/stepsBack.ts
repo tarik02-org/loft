@@ -161,7 +161,7 @@ const cardStep = (card: OnCard): ReadonlyArray<Placed> => {
           ...word,
           at,
           id: `declined ${name}`,
-          ...(answer._tag === "Declined" && answer.note !== undefined ? { corrected: name } : {}),
+          ...(word.declined !== undefined ? { corrected: name } : {}),
         },
       ];
 };

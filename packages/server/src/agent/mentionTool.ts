@@ -2,7 +2,7 @@ import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { AttachmentId } from "@loft/domain/Attachment";
 import { ENV, isInstanceRef, kindOf, nameOf, refOf } from "@loft/domain/Equipment";
-import { mentionsIn, parseMentionHref } from "@loft/domain/Mention";
+import { parseMentionLink } from "@loft/domain/Mention";
 import type { MentionKind, PluginTarget } from "@loft/domain/Mention";
 import type { NotFound } from "@loft/domain/error";
 import { TerminalId } from "@loft/domain/Terminal";
@@ -176,7 +176,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
     resumable: true,
     readOnly: true,
     run: ({ link }, call) => {
-      const target = parseMentionHref(link.trim()) ?? mentionsIn(link)[0];
+      const target = parseMentionLink(link);
       if (target === undefined) {
         return Effect.fail(Tool.failed(`${link} is no link of Loft`));
       }

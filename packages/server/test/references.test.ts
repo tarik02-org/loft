@@ -219,4 +219,31 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       }
     }).pipe(tidied),
   );
+
+  it.effect("reads a whole message by loft:message/<thread>/<position> and sub-paths, within its zone only", () =>
+    Effect.gen(function* () {
+      const inside = yield* place;
+      const { parentId } = yield* (yield* Projects).get(inside.projectId);
+      const reader = yield* thread([], parentId);
+      const stranger = yield* place;
+      yield* say(inside.id, "never deploy on Fridays, says the client Acme");
+      const position = yield* positionOf(inside.id, "never deploy on Fridays, says the client Acme");
+      const byPosition = `loft:message/${inside.id}/${position}`;
+      const bySubpath = `${byPosition}/text`;
+      const wrapped = `[@quote](${byPosition})`;
+      const answers = {
+        plain: yield* textOf(reader, "read_mention", { link: byPosition }),
+        subpath: yield* textOf(reader, "read_mention", { link: bySubpath }),
+        wrapped: yield* textOf(reader, "read_mention", { link: wrapped }),
+        refused: yield* use(stranger, "read_mention", { link: byPosition }),
+      };
+
+      for (const text of [answers.plain, answers.subpath, answers.wrapped]) {
+        expect(text).toContain("never deploy on Fridays, says the client Acme");
+        expect(text).toContain(`At position ${position}`);
+      }
+      expect(answers.refused.isError).toBe(true);
+      expect(answers.refused.text).not.toContain("Acme");
+    }).pipe(tidied),
+  );
 });
