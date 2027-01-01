@@ -78,9 +78,9 @@ function placed(more: Partial<Pull>, outcome: MergeOutcome, Button: ComponentTyp
   );
   return { merged, leave };
 }
-function drawn(more: Partial<Pull>, outcome: MergeOutcome = "merged") {
+function drawn(more: Partial<Pull>, outcome: MergeOutcome = "merged", trigger = "Merge…") {
   const here = placed(more, outcome, MergeSheet);
-  press(document.body, "Merge…");
+  press(document.body, trigger);
   return here;
 }
 
@@ -129,9 +129,10 @@ it("says what else is merged before that is confirmed, on a phone and beside the
     },
     methods: ["squash"],
   } satisfies Partial<Pull>;
-  const phone = drawn(stacked);
+  const phone = drawn(stacked, "merged", "Merge stack (3)…");
   await until("the others", () => sheet()?.textContent.includes("Merges #10 and #11 too") === true);
-  expect(sheet()?.textContent).toContain("Merge into main");
+  expect(sheet()?.textContent).toContain("Merge stack (3) into main");
+  expect(sheet()?.textContent).toContain("Squash and merge stack (3)");
   phone.leave();
   const wide = placed(stacked, "merged", (props) => <MergeButton {...props} onHeldUp={() => undefined} />);
   expect(document.body.textContent).not.toContain("Merges #10");
@@ -141,6 +142,48 @@ it("says what else is merged before that is confirmed, on a phone and beside the
   press(document.body, "Confirm?");
   await until("the merge", () => wide.merged.length > 0);
   wide.leave();
+});
+
+it("keeps plain Merge… for the bottom-most open PR and when only one open PR remains in a stack", () => {
+  const bottom = placed(
+    {
+      stack: {
+        id: 1,
+        position: 1,
+        size: 2,
+        base: "main",
+        layers: [
+          { number: 12, state: "open", title: "Part 1", head: "part-12", checked: "passing" },
+          { number: 13, state: "open", title: "Part 2", head: "part-13", checked: "passing" },
+        ],
+      },
+    },
+    "merged",
+    MergeSheet,
+  );
+  expect(document.body.textContent).toContain("Merge…");
+  expect(document.body.textContent).not.toContain("Merge stack");
+  bottom.leave();
+
+  const loneOpen = placed(
+    {
+      stack: {
+        id: 1,
+        position: 2,
+        size: 2,
+        base: "main",
+        layers: [
+          { number: 11, state: "merged", title: "Part 1", head: "part-11", checked: "passing" },
+          { number: 12, state: "open", title: "Part 2", head: "part-12", checked: "passing" },
+        ],
+      },
+    },
+    "merged",
+    MergeSheet,
+  );
+  expect(document.body.textContent).toContain("Merge…");
+  expect(document.body.textContent).not.toContain("Merge stack");
+  loneOpen.leave();
 });
 
 it("does not call merged what is only in a queue", async () => {
