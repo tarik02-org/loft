@@ -1,8 +1,10 @@
 import { expect, it } from "@effect/vitest";
+import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { modelIdOf } from "@loft/domain/Model";
 import type { PendingFailover } from "@loft/domain/Thread";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -10,6 +12,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
 import { ProviderHealth } from "./ProviderHealth.ts";
+import { ProviderHealthLive, ProviderHealthMemory } from "./ProviderHealthLive.ts";
 
 const THREAD = ThreadId.make("one");
 const ANOTHER = ThreadId.make("two");
@@ -57,7 +60,7 @@ it.effect("lets only one thread probe after the provider's deadline and forgets 
     expect(yield* health.list).toEqual([]);
     const next = yield* take();
     expect((yield* next.failed("overloaded"))?.failures).toBe(1);
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("releases an interrupted probe without treating it as recovery", () =>
@@ -84,7 +87,7 @@ it.effect("releases an interrupted probe without treating it as recovery", () =>
     const next = yield* take();
     yield* next.healthy;
     expect(yield* health.list).toEqual([]);
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("backs off after failed probes and caps the wait at half an hour", () =>
@@ -98,7 +101,7 @@ it.effect("backs off after failed probes and caps the wait at half an hour", () 
       expect(yield* health.blocked(MODEL)).toMatchObject({ state: "cooling", failures: i + 1, until });
       yield* TestClock.setTime(until);
     }
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("keeps auth failures across models until reset, without blocking another provider", () =>
@@ -113,7 +116,7 @@ it.effect("keeps auth failures across models until reset, without blocking anoth
     yield* health.reset(key);
     expect(yield* health.list).toEqual([]);
     expect(yield* health.blocked(MODEL)).toBeUndefined();
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("ignores a late success after failure and a late failure after manual reset", () =>
@@ -128,7 +131,7 @@ it.effect("ignores a late success after failure and a late failure after manual 
     yield* health.reset({ provider: "north", model: MODEL });
     yield* third.failed("quota");
     expect(yield* health.list).toEqual([]);
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("never opens the circuit for rejected requests, tools, compaction or stops", () =>
@@ -139,7 +142,7 @@ it.effect("never opens the circuit for rejected requests, tools, compaction or s
       expect(yield* attempt.failed(kind)).toBeUndefined();
     }
     expect(yield* health.list).toEqual([]);
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("a provider sign-in reset does not erase another model's rate limit", () =>
@@ -153,7 +156,7 @@ it.effect("a provider sign-in reset does not erase another model's rate limit", 
     yield* health.reset({ provider: "north", model: null });
     expect(yield* health.blocked(MODEL)).toEqual(issue);
     expect(yield* health.blocked(OTHER)).toBeUndefined();
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect("accepts steering for the probe, then lets other threads in as soon as the model answers", () =>
@@ -169,7 +172,7 @@ it.effect("accepts steering for the probe, then lets other threads in as soon as
     expect(yield* health.list).toEqual([]);
     expect(yield* health.reserve(MODEL, ANOTHER)).toMatchObject({ _tag: "Reserved" });
     expect(yield* probe.failed("transient")).toMatchObject({ failures: 1 });
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 const rate: PendingFailover = {
@@ -202,7 +205,7 @@ it.effect("keeps failures from live requests when another thread restores its pe
     yield* health.answered(THREAD);
     yield* probe.healthy;
     expect(yield* health.blocked(MODEL)).toMatchObject({ until: 60_000 });
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
 it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth first: %s)", (authFirst) =>
@@ -220,5 +223,19 @@ it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth 
     yield* health.restore({ ...auth, until: 100 });
     expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "rate_limit", until: 60_000 });
     expect(yield* health.blocked(OTHER)).toBeUndefined();
-  }).pipe(Effect.provide(ProviderHealth.layer)),
+  }).pipe(Effect.provide(ProviderHealthMemory)),
+);
+
+it.effect("reports an invalid cluster port as a configuration failure", () =>
+  Effect.gen(function* () {
+    const result = yield* ProviderHealth.pipe(
+      Effect.provide(ProviderHealthLive),
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromUnknown({ LOFT_CLUSTER_PORT: "invalid" }),
+      ),
+      Effect.result,
+    );
+    expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } });
+  }).pipe(Effect.provide(WithoutDatabase)),
 );

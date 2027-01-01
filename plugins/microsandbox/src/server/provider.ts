@@ -15,7 +15,7 @@ import type { RpcClientError } from "effect/rpc/RpcClientError";
 
 import { MachineId, StreamId } from "../ProgramRpcs.ts";
 import type { MachineProblem, Received } from "../ProgramRpcs.ts";
-import type { ProgramClient } from "./programClient.ts";
+import type { MachineClient } from "./programClient.ts";
 import { AS_IT_COMES, makeWriting, reading } from "./programStreams.ts";
 
 const failed = (error: MachineProblem | RpcClientError) =>
@@ -54,14 +54,15 @@ const RESIZES = { ...CAN, resize: ["cpus", "memoryMb", "diskGb"] } as const;
 /** Machines of a server whose program has called. `changed` is done once another one is there, awake or gone. */
 export const providerBy = (
   named: Named,
-  { client, resizes }: { readonly client: ProgramClient; readonly resizes: boolean },
+  { client, resizes }: { readonly client: MachineClient; readonly resizes: boolean },
   changed: Effect.Effect<void>,
 ): EnvironmentProvider => {
   const run = Effect.fn("Microsandbox.run")(function* (id: MachineId, argv: ReadonlyArray<string>, on: OnPrinted) {
     const stream = newStream();
     const started = yield* Deferred.make<void, ProviderError>();
     const ended = yield* Deferred.make<number, ProviderError>();
-    const { write, end } = yield* makeWriting(client, stream);
+    const { write, end, lost: inputLost, remember } = yield* makeWriting(client, stream);
+
     yield* reading(client, stream, client.run({ id, stream, argv }, AS_IT_COMES)).pipe(
       Stream.runForEach((item) =>
         Effect.suspend(() => {
@@ -79,19 +80,19 @@ export const providerBy = (
           }
         }),
       ),
+      Effect.raceFirst(inputLost),
       Effect.catchTag(["MachineProblem", "RpcClientError"], failed),
       Effect.onExit((exit) => {
         const why = Exit.isFailure(exit) ? exit.cause : Cause.fail(CUT_OFF);
         return Effect.all([Deferred.failCause(started, why), Deferred.failCause(ended, why)]);
       }),
-      Effect.ignore,
       Effect.forkScoped,
     );
     yield* Deferred.await(started);
     const program: Program = {
-      // What it does not read any more is its own affair, and a connection that is gone is told by its end.
-      write: (bytes) => Effect.ignore(write(bytes)),
-      closeInput: Effect.ignore(end),
+      // A broken route is reported by exited, including failures from writes already in flight.
+      write: (bytes) => Effect.catchTag(write(bytes), ["MachineProblem", "RpcClientError"], remember),
+      closeInput: Effect.catchTag(end, ["MachineProblem", "RpcClientError"], remember),
       exited: Deferred.await(ended),
     };
     return program;

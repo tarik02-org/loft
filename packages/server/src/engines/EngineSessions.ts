@@ -2,7 +2,7 @@ import type { EngineSessionId } from "@loft/domain/Engine";
 import type { ModelId, Effort, Speed } from "@loft/domain/Model";
 import type { Setup } from "@loft/domain/Profile";
 import type * as Thread from "@loft/domain/Thread";
-import type { OpenOptions } from "@loft/engine/Engine";
+import type { LeaseLost, OpenOptions } from "@loft/engine/Engine";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -43,7 +43,8 @@ export class EngineSessions extends Context.Service<
     readonly plan: (
       thread: Pick<Thread.Thread, "id" | "model" | "engine" | "projectId" | "title">,
       showing: Showing,
-    ) => Effect.Effect<SessionPlan, EngineMissing>;
+      guard: Effect.Effect<void, LeaseLost>,
+    ) => Effect.Effect<SessionPlan, EngineMissing | LeaseLost>;
     /** What has to be handed over before the thread's next message, if anything has: it says who gets it. */
     readonly need: (
       thread: Pick<Thread.Thread, "id" | "model" | "engine" | "projectId">,
@@ -61,7 +62,8 @@ export class EngineSessions extends Context.Service<
         readonly speed?: Speed;
         readonly setup: Setup | null;
       },
-    ) => Effect.Effect<void>;
+      guard: Effect.Effect<void, LeaseLost>,
+    ) => Effect.Effect<void, LeaseLost>;
     /** What plugins put into the thread that the session was not told of, as its agent reads it; nothing without any. */
     readonly untold: (sessionId: EngineSessionId) => Effect.Effect<Untold | undefined>;
     /** Says until when the provider keeps what the session asked it last, in milliseconds since the epoch. */

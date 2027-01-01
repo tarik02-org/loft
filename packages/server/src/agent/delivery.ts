@@ -84,7 +84,7 @@ const picturesOf = (message: Thread.MessageItem): ReadonlyArray<Attachment> =>
 const hasFiles = (message: Thread.MessageItem) => "attachments" in message && (message.attachments ?? []).length > 0;
 
 /** What a session has to do to be prepared, and what else to be handed messages. */
-type Preparable = Pick<AgentSession, "setHasEnvironments" | "choose" | "configure" | "equip" | "recovery"> & {
+type Preparable = Pick<AgentSession, "lease" | "setHasEnvironments" | "choose" | "configure" | "equip" | "recovery"> & {
   readonly context: Pick<AgentSession["context"], "instructed">;
 };
 export interface Addressed
@@ -170,7 +170,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   /** Sums the conversation up, if that was not done since anybody said anything. Answers whether a message still waits. */
   const sumUpBefore = Effect.fnUntraced(function* (
     id: Thread.ThreadId,
-    session: Pick<Addressed, "sumUpFirst">,
+    session: Pick<Addressed, "lease" | "sumUpFirst">,
     { id: messageId }: WaitingMessage,
     isStopped: () => boolean,
   ) {
@@ -183,6 +183,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     if (isStopped()) {
       return false;
     }
+    yield* session.lease.check;
     yield* session.sumUpFirst.pipe(
       // Its agent gets the message with the whole conversation then.
       Effect.catchTag("EngineFailed", (error) =>
@@ -199,6 +200,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     /** Whether a person has stopped the agent since this began. */
     isStopped: () => boolean,
   ) {
+    const { guarded: write } = session.lease;
     const moment = makeMoment();
     // What an earlier process left may ask for something too, which nobody wakes the thread for.
     yield* session.recovery;
@@ -228,7 +230,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       // The others that were to go with a message wait for a turn of their own now. What begins one does anyway.
       const apart = all.filter((one) => one.isThrottled && !isMine(one)).map((one) => one.id);
       if (apart.length > 0) {
-        yield* ask(inbox.part(apart));
+        yield* write(inbox.part(apart));
       }
     }
     const due = isBegun ? mine : isTurn ? yield* inTime(thread, mine) : [];
@@ -250,7 +252,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       }
       const attaches = waiting === first && notes.length > 0;
       if (attaches) {
-        yield* ask(
+        yield* write(
           inbox.attachNotes(
             messageId,
             notes.map((one) => one.id),
@@ -306,7 +308,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       // It may have been told with the message before this one what it was to be woken for.
       if (isCounted(waiting)) {
         // Now, and not once the engine has taken it: that may be long after, and more would come meanwhile.
-        yield* ask(inbox.setWoke(messageId, yield* Clock.currentTimeMillis));
+        yield* write(inbox.setWoke(messageId, yield* Clock.currentTimeMillis));
       }
       if (isStopped()) {
         return false;
@@ -315,7 +317,11 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         session.givenBack.delete(messageId);
         // Taken may arrive during submit, or after the server has restarted.
         if (context?.instructions !== undefined || waiting.hasInstructions) {
-          yield* ask(inbox.setInstructions(messageId, context?.instructions ?? null));
+          yield* write(inbox.setInstructions(messageId, context?.instructions ?? null));
+        }
+        yield* session.lease.check;
+        if (isStopped()) {
+          return false;
         }
         yield* session.submit({
           id: messageId,
@@ -329,14 +335,18 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         yield* providers.used(model, id);
         moment.pass();
       }
-      yield* missed?.told ?? Effect.void;
-      yield* news?.told ?? Effect.void;
-      yield* called?.told ?? Effect.void;
-      yield* context?.told ?? Effect.void;
-      yield* ask(inbox.setDelivered(messageId));
+      yield* write(
+        Effect.gen(function* () {
+          yield* missed?.told ?? Effect.void;
+          yield* news?.told ?? Effect.void;
+          yield* called?.told ?? Effect.void;
+          yield* context?.told ?? Effect.void;
+          yield* inbox.setDelivered(messageId);
+        }),
+      );
       if (session.givenBack.has(messageId)) {
         // Its agent was stopped since the engine got it.
-        yield* ask(inbox.giveBack(id, messageId));
+        yield* write(inbox.giveBack(id, messageId));
       }
     }
     return false;

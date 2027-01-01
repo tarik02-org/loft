@@ -61,6 +61,7 @@ const SILENT = [
   "projection_cursors",
   "projection_gone",
   "projections",
+  "provider_health",
   "push_keys",
   "push_sends",
   "script_calls",

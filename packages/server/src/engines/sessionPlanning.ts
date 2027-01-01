@@ -2,7 +2,7 @@ import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { HandoverFrom } from "@loft/domain/Handover";
 import type * as Thread from "@loft/domain/Thread";
-import type { OpenOptions } from "@loft/engine/Engine";
+import type { LeaseLost, OpenOptions } from "@loft/engine/Engine";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -204,11 +204,17 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
   });
 
   /** Hands over what a session needs. Nothing if another version was chosen meanwhile, which goes on from somewhere else. */
-  const handOver = Effect.fnUntraced(function* (thread: Handed, wanted: Wanting, showing: Showing) {
+  const handOver = Effect.fnUntraced(function* (
+    thread: Handed,
+    wanted: Wanting,
+    showing: Showing,
+    guard: Effect.Effect<void, LeaseLost>,
+  ) {
     const { id } = thread;
     // Not in a transaction, as it may ask a model.
     const made = yield* handovers.make(thread, wanted, showing);
     return yield* Effect.gen(function* () {
+      yield* guard;
       yield* threads.takePositions(id, 0);
       if ((yield* history.branch(id)) !== wanted.branchId) {
         return undefined;
@@ -224,7 +230,10 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
   });
 
   return {
-    plan: Effect.fn("EngineSessions.plan")(function* (thread, showing): Effect.fn.Return<SessionPlan, EngineMissing> {
+    plan: Effect.fn("EngineSessions.plan")(function* (thread, showing, guard): Effect.fn.Return<
+      SessionPlan,
+      EngineMissing | LeaseLost
+    > {
       const wanted = yield* Effect.provideContext(engineOf(thread), services);
       const isOffered = (yield* engines.models).some(({ id, engine }) => id === thread.model && engine === wanted);
       // One that comes with more later may do without that for this model.
@@ -233,11 +242,11 @@ export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* ()
       const { id: engineId, name } = running.engine;
       const harness = yield* harnesses.behind(thread.model);
       for (;;) {
-        const found = yield* withoutHandover(thread.id, { engine: { id: engineId, name }, harness }).pipe(
-          atomically,
-          orDieAway,
-        );
-        const session = found._tag === "Session" ? found : yield* handOver(thread, found, showing);
+        const found = yield* Effect.andThen(
+          guard,
+          withoutHandover(thread.id, { engine: { id: engineId, name }, harness }),
+        ).pipe(atomically, orDieAway);
+        const session = found._tag === "Session" ? found : yield* handOver(thread, found, showing, guard);
         if (session !== undefined) {
           const { sessionId, from } = session;
           const forkedFrom = found._tag === "Session" ? found.forkedFrom : undefined;

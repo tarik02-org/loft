@@ -1,5 +1,6 @@
 import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -8,6 +9,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 
 import { engineOf } from "../engines/engineOf.ts";
@@ -47,13 +49,16 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const openBench = yield* makeThreadBenches({ recording, leaseOf: leases.of });
   const openBenches = makeOpenBenches();
   const openSession = yield* makeOpenSession({ openBench, openBenches, recording, lastSessions, plan });
+  const scope = yield* Effect.scope;
 
   /** Of those that are open, the last call of their model. */
   const lastCalls = new Map<Thread.ThreadId, AgentSession["lastCall"]>();
   // A thread's session stays open a while after its last run, so the next message starts at once.
   const sessions = yield* RcMap.make({
     lookup: Effect.fnUntraced(function* (id: Thread.ThreadId) {
-      const session = yield* openSession(id);
+      const session = yield* openSession(id).pipe(
+        Effect.tapErrorTag("LeaseLost", (lost) => Effect.forkIn(retire(id, lost), scope)),
+      );
       const { lastCall } = session;
       lastCalls.set(id, lastCall);
       yield* Effect.addFinalizer(() =>
@@ -63,10 +68,30 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
           }
         }),
       );
+      // Even at rest the session must close on loss. Closing from inside its own scope would wait for this watcher.
+      yield* Deferred.await(session.lease.gone).pipe(
+        Effect.catchTag("LeaseLost", () => Effect.forkIn(retire(id, session), scope)),
+        Effect.forkScoped,
+      );
       return session;
     }),
     idleTimeToLive: Duration.minutes(5),
   });
+
+  function retire(id: Thread.ThreadId, previous: AgentSession | LeaseLost): Effect.Effect<void> {
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const current = yield* Effect.result(RcMap.getOption(sessions, id));
+        const same = Result.isFailure(current)
+          ? current.failure === previous
+          : Option.getOrUndefined(current.success) === previous;
+        if (same) {
+          yield* RcMap.invalidate(sessions, id);
+        }
+      }),
+    );
+  }
+
   // And for as long as the provider keeps the conversation: another session could begin with something else, and all of it
   // would be read anew.
   yield* Effect.gen(function* () {
@@ -157,6 +182,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
 
   const giving = yield* FiberMap.make<Thread.ThreadId>();
   return AgentSessions.of({
+    lease: leases.of,
     isElsewhere: leases.isElsewhere,
     free: leases.free,
     pause: Effect.gen(function* () {

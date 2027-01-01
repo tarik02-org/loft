@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 
 import { makeBoard } from "../changes/board.ts";
 import { Changes } from "../changes/Changes.ts";
+import { threadOutput } from "../cluster/threads.ts";
 import { History } from "../history/History.ts";
 import { LAST } from "../history/paging.ts";
 import { Threads } from "./Threads.ts";
@@ -49,6 +50,7 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
   const threads = yield* Threads;
   const history = yield* History;
   const changes = yield* Changes;
+  const output = yield* threadOutput;
   const signals = yield* PubSub.unbounded<Signal>();
   const board = makeBoard<News>();
   const live = new Map<Thread.ThreadId, Thread.Live>();
@@ -63,11 +65,18 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
     publish: (signal) =>
       Effect.gen(function* () {
         if (signal._tag === "Live") {
-          live.set(signal.threadId, signal.live);
-          yield* board.tell(signal);
+          if (output === undefined) {
+            live.set(signal.threadId, signal.live);
+            yield* board.tell(signal);
+          } else {
+            yield* output.publish(signal.threadId, signal.live);
+          }
         } else if (signal._tag !== "Begun" && "threadId" in signal) {
           if (signal._tag === "State" && signal.state !== "running") {
             live.delete(signal.threadId);
+            if (output !== undefined) {
+              yield* output.publish(signal.threadId, NOTHING_LIVE);
+            }
           }
           yield* board.tell({ _tag: "Written", threads: new Set([signal.threadId]) });
         }
@@ -144,9 +153,17 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
               ? Effect.map(written, (events) => [...asEvents(before), ...events, ...asEvents(now)])
               : Effect.succeed(asEvents(now)),
           );
-          return Stream.concat(Stream.fromEffect(opening), Stream.fromEffectRepeat(following)).pipe(
-            Stream.flattenIterable,
-          );
+          const stored = Stream.fromEffectRepeat(following).pipe(Stream.flattenIterable);
+          const updates =
+            output === undefined
+              ? stored
+              : Stream.merge(
+                  stored,
+                  output
+                    .follow(id)
+                    .pipe(Stream.map((current): Thread.ThreadEvent => ({ _tag: "Live", live: current }))),
+                );
+          return Stream.concat(Stream.fromEffect(opening).pipe(Stream.flattenIterable), updates);
         }),
       ),
   });

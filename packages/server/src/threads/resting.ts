@@ -1,3 +1,4 @@
+import { partOf } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { TokenId } from "@loft/domain/Auth";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -202,6 +203,6 @@ export const makeResting = Effect.gen(function* () {
       );
       yield* comeToRest(id, state, woken, result);
       return true;
-    }, transaction),
+    }, partOf(transaction)),
   } satisfies Pick<Threads["Service"], "change" | "goOn" | "lift" | "rest" | "setState" | "takeOut" | "waiting">;
 });

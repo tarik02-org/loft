@@ -27,6 +27,8 @@ export const OwnSignal = Schema.Union([
     kind: Schema.Literals(["terminalWanted", "terminalFree"]),
     id: TerminalId,
   }),
+  /** Skips one live retry delay. A missed hint just leaves the timer running. */
+  Schema.Struct({ kind: Schema.Literal("retry"), id: ThreadId, wait: Schema.String }),
   /** Somebody turned a plugin on or off. */
   Schema.Struct({ kind: Schema.Literal("pluginTurned"), id: PluginId }),
 ]);

@@ -10,9 +10,9 @@ import { AgentSessions } from "./AgentSessions.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftWork } from "./leftWork.ts";
 
-it.effect("remembers a failed attempt only while the same epoch is left behind", () =>
+it.effect("remembers an attempt only while the epoch and inbox are unchanged", () =>
   Effect.gen(function* () {
-    const one = { id: ThreadId.make("one"), epoch: "1", isUnfinished: true };
+    const one = { id: ThreadId.make("one"), epoch: "1", newest: "1", isUnfinished: true };
     const two = { ...one, id: ThreadId.make("two") };
     let left = [one, two];
     const woken: Array<ThreadId> = [];
@@ -49,6 +49,8 @@ it.effect("remembers a failed attempt only while the same epoch is left behind",
     yield* goOnForOthers;
     left = [{ ...two, epoch: "2" }];
     yield* goOnForOthers;
-    expect(woken).toEqual([two.id, two.id]);
+    left = [{ ...two, epoch: "2", newest: "2" }];
+    yield* goOnForOthers;
+    expect(woken).toEqual([two.id, two.id, two.id]);
   }),
 );

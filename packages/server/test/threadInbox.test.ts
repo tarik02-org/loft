@@ -4,13 +4,14 @@ import { PluginId } from "@loft/domain/Plugin";
 import { LOFT } from "@loft/domain/Subscription";
 import type { MessageItem } from "@loft/domain/Thread";
 import { expect, layer } from "@effect/vitest";
-import { now } from "@loft/database/time";
+import { databaseNow, now } from "@loft/database/time";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 
+import { acquireLease } from "../src/agent/threadLease.ts";
 import { placeParty } from "../src/history/Mark.ts";
 import { answeredKey, reportKey } from "../src/history/ThreadInbox.ts";
 import { makeThreadInbox, ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
@@ -31,7 +32,7 @@ const here = Effect.gen(function* () {
     yield* Effect.context<Layer.Success<typeof Stores> | SqlClient.SqlClient>(),
     projectRow(sql),
   );
-  return { sql, id: yield* over.thread(), ...(yield* over.server) };
+  return { sql, thread: over.thread, id: yield* over.thread(), ...(yield* over.server) };
 });
 const textOf = (message: MessageItem) => (message._tag === "User" ? message.text : message._tag);
 
@@ -51,6 +52,30 @@ const recordSql = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
 };
 
 layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads are told", (it) => {
+  it.effect("will not settle a question or claim its report key after losing the answering lease", () =>
+    Effect.gen(function* () {
+      const { sql, id: asker, thread, threads, inbox, tell, takes, says, pending, subagents } = yield* here;
+      const id = yield* thread();
+      yield* tell(asker, id, "Is the lamp lit?", { isAwaited: true });
+      yield* takes(id);
+      yield* says(id, "No");
+      const answering = yield* threads.get(id);
+      const old = yield* acquireLease(id, crypto.randomUUID());
+      yield* sql`UPDATE thread_leases SET expires_at = ${databaseNow} WHERE thread_id = ${id}`;
+      const current = yield* acquireLease(id, crypto.randomUUID());
+
+      const stale = yield* Effect.result(subagents.report(answering, false, old.guarded));
+      expect(yield* pending(asker)).toEqual([]);
+      expect(yield* inbox.unanswered(id)).toHaveLength(1);
+      expect(stale).toMatchObject({ _tag: "Failure", failure: { _tag: "LeaseLost" } });
+
+      yield* says(id, "Yes");
+      yield* subagents.report(answering, false, current.guarded);
+      expect(yield* inbox.unanswered(id)).toEqual([]);
+      expect(yield* pending(asker)).toMatchObject([{ message: { _tag: "Report", text: "Yes" } }]);
+    }),
+  );
+
   it.effect("has those that are put last wait behind all others", () =>
     Effect.gen(function* () {
       const { inbox, id } = yield* here;

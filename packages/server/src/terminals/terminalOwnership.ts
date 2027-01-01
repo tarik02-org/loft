@@ -60,6 +60,7 @@ export const makeTerminalOwnership = Effect.fn("makeTerminalOwnership")(function
         case "terminalFree":
           return Effect.ignore(followLeft);
         case "free":
+        case "retry":
         case "wake":
         case "ordered":
         case "obeyed":

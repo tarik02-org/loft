@@ -1,10 +1,12 @@
 import type * as Thread from "@loft/domain/Thread";
+import type { LeaseLost } from "@loft/engine/Engine";
 import type * as Tool from "@loft/engine/Tool";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { ThreadMeta } from "../history/ThreadStore.ts";
 import type { HandingOn } from "./handingOn.ts";
+import type { KeptLease } from "./keptLeases.ts";
 import type { WhatToStart } from "./whatToStart.ts";
 
 /** How many of a thread's subagents may work at once. */
@@ -27,7 +29,11 @@ export class Subagents extends Context.Service<
      * began the project, or that wrote to the thread. Not while something will still wake it, nor before it was asked
      * whether it is done. Answers whether it is: if not, it goes on.
      */
-    readonly report: (thread: ThreadMeta, failed: boolean) => Effect.Effect<boolean>;
+    readonly report: (
+      thread: ThreadMeta,
+      failed: boolean,
+      guarded: KeptLease["guarded"],
+    ) => Effect.Effect<boolean, LeaseLost>;
     /** Takes one out of the queue and tells whoever waits for it, unless it has already left. */
     readonly cancelStart: (
       thread: ThreadMeta,

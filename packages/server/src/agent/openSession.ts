@@ -1,4 +1,3 @@
-import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import { withLineComments } from "@loft/domain/LineComment";
 import type * as Thread from "@loft/domain/Thread";
@@ -104,7 +103,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     function* (bench: ThreadBench, guard: ThreadBench["lease"]["check"], givenBack: Set<string>) {
       const { thread, calls, scripts, notice, show, tools, toolsets } = bench;
       const { id } = thread;
-      const planned = yield* plan(thread);
+      const planned = yield* plan(thread, guard);
       const { sessionId, engine } = planned;
       const names = planned.isFirst ? ownNames : makeCallNames(sessionId);
       // Before the first delivery the engine may resume a turn from an earlier process.
@@ -130,7 +129,10 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
             return own.measured(work);
           }
           lastCall = work;
-          return Effect.andThen(engineSessions.cached(sessionId, work.keptUntil), own.measured(work));
+          return bench.lease.guarded(engineSessions.cached(sessionId, work.keptUntil)).pipe(
+            Effect.andThen(own.measured(work)),
+            Effect.catchTag("LeaseLost", () => Effect.interrupt),
+          );
         },
       };
       const turn = yield* history.openTurn(id);
@@ -142,6 +144,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
         ),
       );
       bench.begin({ names, begun });
+      yield* guard;
       const session = yield* engine
         .open({
           id: sessionId,
@@ -157,7 +160,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
           toolsets,
           sink,
         })
-        .pipe(Effect.tapErrorTag("SessionLost", () => engineSessions.lost(planned)));
+        .pipe(Effect.tapErrorTag("SessionLost", () => bench.lease.guarded(engineSessions.lost(planned))));
       return { planned, names, sink, session, setHasEnvironments, hasBegun: begun.size > 0, lastCall: () => lastCall };
     },
     Effect.retry({ while: (error) => error._tag === "SessionLost", times: 2 }),
@@ -173,12 +176,11 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       }),
     );
     // An engine that hears of it stops, and says nothing to whoever waits for it.
-    const guard = Effect.tapError(lease.check, (error) => Deferred.fail(lost, error));
+    const guard = lease.check;
     const givenBack = new Set<string>();
-    const { planned, names, sink, session, setHasEnvironments, hasBegun, lastCall } = yield* openEngine(
-      bench,
-      guard,
-      givenBack,
+    const { planned, names, sink, session, setHasEnvironments, hasBegun, lastCall } = yield* Effect.raceFirst(
+      openEngine(bench, guard, givenBack),
+      Deferred.await(lease.gone),
     );
     const { engine, harness, sessionId } = planned;
 
@@ -220,7 +222,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       Effect.provideContext(services),
     );
     for (const messageId of session.held) {
-      yield* ask(inbox.setDelivered(messageId));
+      yield* lease.guarded(inbox.setDelivered(messageId));
     }
 
     const {
@@ -237,18 +239,22 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       record: sink.record,
       heard: calls.heard,
     });
-    const over = Effect.raceFirst(Deferred.await(lost), Effect.andThen(planned.gone, Effect.fail(new EngineGone({}))));
+    const over = Effect.raceFirst(
+      Deferred.await(lease.gone),
+      Effect.raceFirst(Deferred.await(lost), Effect.andThen(planned.gone, Effect.fail(new EngineGone({})))),
+    );
     let isSummingUp = false;
     const opened: AgentSession = {
       ...session,
       engine,
       harness,
       over,
+      lease,
       settled: Effect.raceFirst(session.settled, over),
       branchId: yield* history.branch(id),
       projectId: thread.projectId,
       setHasEnvironments,
-      choose: (choice) => engineSessions.choose(sessionId, choice),
+      choose: (choice) => engineSessions.choose(sessionId, choice, guard),
       missed: engineSessions.missed(sessionId),
       untold: engineSessions.untold(sessionId),
       context,
@@ -264,11 +270,11 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       hurry,
       stop: Effect.gen(function* () {
         // The message that it is made for waits then, and goes with the next one.
-        yield* isSummingUp ? ask(inbox.hold(id)) : Effect.void;
+        yield* isSummingUp ? lease.guarded(inbox.hold(id)) : Effect.void;
         yield* stopRecovery;
         yield* Effect.raceFirst(session.stop, over);
         // What was told with a message that was not read was not read either.
-        yield* givenBack.size === 0 ? Effect.void : engineSessions.tellAgain(sessionId);
+        yield* givenBack.size === 0 ? Effect.void : lease.guarded(engineSessions.tellAgain(sessionId));
       }),
       sumUpFirst: Effect.acquireUseRelease(
         Effect.sync(() => {

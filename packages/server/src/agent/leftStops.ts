@@ -40,7 +40,10 @@ export const makeLeftStops = Effect.map(SqlClient.SqlClient, (sql) => {
   });
 
   /** Under the delivery permit: no other run may start a new turn between reading the stop and acting on it. */
-  const obey = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Pick<AgentSession, "stop" | "recovery">) {
+  const obey = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    session: Pick<AgentSession, "stop" | "recovery" | "lease">,
+  ) {
     const orders = yield* query(
       sql`
         SELECT id::text FROM thread_orders WHERE thread_id = ${id} AND what->>'_tag' = ${STOPPED}
@@ -49,10 +52,11 @@ export const makeLeftStops = Effect.map(SqlClient.SqlClient, (sql) => {
     if (orders.length === 0) {
       return false;
     }
+    yield* session.lease.check;
     yield* session.stop;
     yield* session.recovery;
     const ids = orders.map((order) => order.id);
-    yield* acknowledge(id, ids);
+    yield* session.lease.guarded(acknowledge(id, ids));
     return true;
   });
 

@@ -1,10 +1,14 @@
 // @module-tag database
 import { ask } from "@loft/database/Store";
+import { databaseNow } from "@loft/database/time";
 import { CallId } from "@loft/domain/CallId";
 import type * as Thread from "@loft/domain/Thread";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
+import { AgentSessions } from "../src/agent/AgentSessions.ts";
 import { makeDelivery } from "../src/agent/delivery.ts";
 import type { Delivery } from "../src/agent/delivery.ts";
 import { Attachments } from "../src/files/Attachments.ts";
@@ -43,6 +47,7 @@ const played = (options: {
     });
   const said = (text: string | undefined) => (text === undefined ? undefined : { text, told: note(`told ${text}`) });
   const session: Session = {
+    lease: { check: Effect.undefined, gone: Deferred.makeUnsafe(), guarded: ask },
     engine: { can: { steer } },
     calls: { heard: () => note("heard") },
     configure: () => Effect.succeed(configured),
@@ -159,6 +164,33 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(first.done).toEqual([]);
       expect(waiting).toBe(1);
       expect(second.done).toContain(what);
+    }),
+  );
+
+  it.effect("leaves a message for the new owner if the lease changes during submit", () =>
+    Effect.gen(function* () {
+      const { id } = yield* thread();
+      const inbox = yield* ThreadInbox;
+      const threads = yield* Threads;
+      yield* threads.enqueue(id, user("one"));
+      yield* ask(inbox.hold(id));
+      yield* threads.setState(id, "idle");
+      const sql = yield* SqlClient.SqlClient;
+      const mine = yield* (yield* AgentSessions).get(id);
+      const { session } = played({});
+      const { deliver } = yield* makeDelivery();
+      const stale = {
+        ...session,
+        lease: mine.lease,
+        submit: () =>
+          ask(
+            Effect.asVoid(
+              sql`UPDATE thread_leases SET epoch = epoch + 1, expires_at = ${databaseNow} WHERE thread_id = ${id}`,
+            ),
+          ),
+      };
+      expect(yield* Effect.flip(deliver(id, stale, goesOn))).toMatchObject({ _tag: "LeaseLost" });
+      expect(yield* pending(inbox, id)).toHaveLength(1);
     }),
   );
 
