@@ -210,6 +210,8 @@ export class ThreadStore extends Context.Service<
     readonly choiceOf: (
       id: ThreadId,
     ) => Stored<{ readonly choice: ThreadChoice; readonly insteadOf: KeptInstead | null } | undefined>;
+    /** Before taking a thread: a reset must see newly published failovers, not only existing rows. */
+    readonly lockFailovers: (provider: string) => Stored<void>;
     readonly setPendingFailover: (id: ThreadId, pending: PendingFailover | null) => Stored<void>;
     /** Lets the original model be tried again without changing when the countdown ends. */
     readonly resetFailovers: (key: HealthKey, now: number) => Stored<void>;

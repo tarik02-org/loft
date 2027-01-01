@@ -128,7 +128,9 @@ export const kindOf = <Schemed extends Schema.Codec<unknown, unknown>>(
     setParts,
     use: (key) => attempt(({ use }) => use(at(key)), undefined),
     // Its name is made only once somebody needs it.
-    keys: Effect.suspend(() => attempt(({ keys }) => keys(at("").kind), [])),
+    keys: Effect.suspend(() => attempt(({ keys }) => keys(at("").kind), [])).pipe(
+      Effect.raceFirst(Effect.as(patience, [])),
+    ),
     drop: (key) => attempt(({ drop }) => drop(at(key)), undefined),
     dropOthers: (keys) => attempt(({ dropOthers }) => dropOthers(at("").kind, keys), undefined),
   };

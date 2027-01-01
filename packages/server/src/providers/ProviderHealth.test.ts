@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { modelIdOf } from "@loft/domain/Model";
+import type { PendingFailover } from "@loft/domain/Thread";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -168,5 +169,36 @@ it.effect("accepts steering for the probe, then lets other threads in as soon as
     expect(yield* health.list).toEqual([]);
     expect(yield* health.reserve(MODEL, ANOTHER)).toMatchObject({ _tag: "Reserved" });
     expect(yield* probe.failed("transient")).toMatchObject({ failures: 1 });
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth first: %s)", (authFirst) =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    const rate: PendingFailover = {
+      id: "first",
+      model: MODEL,
+      target: modelIdOf("south", "b"),
+      name: "B",
+      profileId: null,
+      reason: "rate_limit",
+      until: 30_000,
+      deadline: 5_000,
+      phase: "waiting",
+      trace: [],
+      blocked: true,
+    };
+    const auth: PendingFailover = { ...rate, id: "second", model: OTHER, reason: "auth", until: null };
+    for (const pending of authFirst ? [auth, rate] : [rate, auth]) {
+      yield* health.restore(pending);
+    }
+    yield* health.restore({ ...rate, id: "longer", until: 60_000 });
+    yield* health.restore(rate);
+    expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "auth" });
+    yield* health.reset({ provider: "north", model: null });
+    // The server that reset the key is a little ahead of this one.
+    yield* health.restore({ ...auth, until: 100 });
+    expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "rate_limit", until: 60_000 });
+    expect(yield* health.blocked(OTHER)).toBeUndefined();
   }).pipe(Effect.provide(ProviderHealth.layer)),
 );

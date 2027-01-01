@@ -47,5 +47,9 @@ export const toldBy = Effect.fnUntraced(function* <A, E, R>(change: Effect.Effec
       .flat()
       .flatMap((news) => (typeof news === "string" ? [news] : news.ids.map((id) => `${news.topic} ${id}`))),
   );
-  return { first: pieces[0], heard: [...heard].filter((topic) => !NOT_OF_IT.has(topic)).toSorted() };
+  return {
+    first: pieces[0],
+    changes: pieces.slice(before).flat(),
+    heard: [...heard].filter((topic) => !NOT_OF_IT.has(topic)).toSorted(),
+  };
 });

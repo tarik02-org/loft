@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { Place } from "./place.ts";
+import { ServiceProblem } from "./ServiceProblem.ts";
 
 /** What is known of a Loft that was installed on somebody's own computer. */
 const ServiceConfig = Schema.fromJsonString(
@@ -21,7 +21,14 @@ const encode = Schema.encodeEffect(ServiceConfig);
 
 export const readConfig = Effect.fn("readConfig")(function* ({ config }: Pick<Place, "config">) {
   const fs = yield* FileSystem.FileSystem;
-  return Option.getOrUndefined(yield* Effect.option(Effect.flatMap(fs.readFileString(config), (text) => decode(text))));
+  return yield* fs.readFileString(config).pipe(
+    Effect.flatMap((text) => decode(text)),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
+    Effect.catchTags({
+      PlatformError: ({ message }) => new ServiceProblem({ words: `Couldn't read ${config}: ${message}` }),
+      SchemaError: () => new ServiceProblem({ words: `The settings in ${config} are invalid` }),
+    }),
+  );
 });
 
 export const writeConfig = Effect.fn("writeConfig")(function* ({ config }: Pick<Place, "config">, now: ServiceConfig) {

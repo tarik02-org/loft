@@ -3,7 +3,7 @@ import { ask } from "@loft/database/Store";
 import { MANY } from "@loft/domain/Notification";
 import type { ChannelId, ChannelTells, Pushed } from "@loft/domain/Notification";
 import { usesChannel } from "@loft/domain/NotificationChoice";
-import type { NotificationKind } from "@loft/domain/NotificationChoice";
+import type { ActiveChannels, NotificationKind } from "@loft/domain/NotificationChoice";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -37,27 +37,27 @@ export interface Saying {
   readonly isUrgent: boolean;
 }
 
-export const makeGroupedOn = Effect.gen(function* () {
+export const makeVisibility = Effect.gen(function* () {
   const threads = yield* ThreadStore;
   const projects = yield* Projects;
 
   // A shared tag can span projects. Check their choices once each, without reading every conversation.
-  return Effect.fnUntraced(function* (channel: ChannelId, all: ReadonlyArray<StoredTold>) {
-    const visible = new Set<ThreadId>();
+  return Effect.fnUntraced(function* (all: ReadonlyArray<StoredTold>) {
+    const visible = new Map<ThreadId, ActiveChannels>();
     for (const thread of yield* ask(threads.some(all.map(({ threadId }) => threadId)))) {
       const settings = yield* projects.settingsOf(thread).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
-      if (settings !== undefined && usesChannel(settings.notificationChannels?.value ?? "all", channel)) {
-        visible.add(thread.id);
+      if (settings !== undefined) {
+        visible.set(thread.id, settings.notificationChannels?.value ?? "all");
       }
     }
-    return all.filter(({ threadId }) => visible.has(threadId));
+    return visible;
   });
 });
 
 /** What something on its way is to say, if that is still so. */
 export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
   const store = yield* NotificationStore;
-  const groupedOn = yield* makeGroupedOn;
+  const visibility = yield* makeVisibility;
   return Effect.fnUntraced(function* (
     { tag, toldId, isQuiet }: Pick<StoredSend, "tag" | "toldId" | "isQuiet">,
     channel?: { readonly id: ChannelId; readonly tells: ChannelTells },
@@ -69,8 +69,11 @@ export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
       (one) => lastsStill(one) > 0 && (tells === "all" || one.kind === tells),
     );
 
-    const standing =
-      tag === MANY && channel !== undefined ? yield* makeMoment().within(groupedOn(channel.id, all)) : all;
+    let standing = all;
+    if (tag === MANY && channel !== undefined) {
+      const visible = yield* makeMoment().within(visibility(all));
+      standing = all.filter(({ threadId }) => usesChannel(visible.get(threadId) ?? [], channel.id));
+    }
     const candidates = standing.filter(({ id, isMany }) => (tag === MANY ? isMany : id === toldId));
 
     for (const told of candidates) {

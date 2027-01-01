@@ -192,6 +192,7 @@ const Nothing = Layer.mergeAll(
 );
 
 interface Options {
+  readonly store?: PluginStore["Service"];
   /** Environment variables. */
   readonly variables?: Readonly<Record<string, string>>;
   readonly openHooks?: typeof OPEN_HOOKS;
@@ -239,7 +240,6 @@ export const makePluginsHere = Effect.gen(function* () {
     }),
   );
   const Around = Layer.mergeAll(
-    Layer.succeed(PluginStore, store),
     Layer.succeed(DataDirectory, { path: dataDir }),
     Layer.mock(Changes, {
       server: "here",
@@ -257,13 +257,14 @@ export const makePluginsHere = Effect.gen(function* () {
   /** A server with these plugins, until it is stopped or the test is over. */
   const start = Effect.fnUntraced(function* (
     own: ReadonlyArray<ServerPlugin> = [],
-    { variables = {}, openHooks = OPEN_HOOKS }: Options = {},
+    { variables = {}, openHooks = OPEN_HOOKS, store: here = store }: Options = {},
   ) {
     const scope = yield* Scope.fork(yield* Effect.scope);
     const live = Layer.effect(Plugins, makePlugins(own, openHooks)).pipe(
       Layer.provideMerge(AllUpdatesLive),
       Layer.provide(InstancesLive),
       Layer.provide(Layer.merge(Nothing, Said)),
+      Layer.provide(Layer.succeed(PluginStore, here)),
       Layer.provide(Around),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(variables))),
     );

@@ -270,6 +270,7 @@ it.live("reads the rows that the server names, and the whole list again after a 
     const { followChanges } = yield* Effect.promise(() => import("#/queries/followChanges.ts"));
     const { queryClient } = yield* Effect.promise(() => import("#/connection/client.ts"));
     const { queries } = yield* Effect.promise(() => import("#/queries/lists.ts"));
+    const { bringThreads } = yield* Effect.promise(() => import("#/queries/broughtThreads.ts"));
     const first = yield* connected;
     const watched = first.asked.filter(({ tag }) => tag === "changes.watch").length;
     yield* Effect.forkScoped(followChanges());
@@ -287,11 +288,24 @@ it.live("reads the rows that the server names, and the whole list again after a 
     first.answer(yield* first.request("threads.list", lists + 1), [threadOf("a", "one"), threadOf("b", "two")]);
     yield* becomes("the whole list", titles, ["one", "two"]);
 
+    queryClient.setQueryData(["waits"], []);
+    first.tell(watching, [[{ topic: "threads", ids: ["b"], onlyUnread: true }]]);
+    const read = yield* first.request("threads.some");
+    expect(queryClient.getQueryState(["waits"])?.isInvalidated).toBe(false);
+    first.answer(read, [{ ...threadOf("b", "two"), unread: true }]);
+    yield* becomes(
+      "the unread mark",
+      () => queryClient.getQueryData(queries.threads.queryKey)?.find(({ id }) => id === "b")?.unread,
+      true,
+    );
+
     first.tell(watching, [[{ topic: "threads", ids: ["b"] }]]);
-    const some = yield* first.request("threads.some");
+    const some = yield* first.request("threads.some", 2);
+    expect(queryClient.getQueryState(["waits"])?.isInvalidated).toBe(true);
     expect(some.payload).toEqual({ threadIds: ["b"] });
     first.answer(some, [threadOf("b", "changed")]);
     yield* becomes("the row that changed", titles, ["one", "changed"]);
+    yield* Effect.promise(() => bringThreads([ThreadId.make("b")]));
 
     // What happens while it is away is told by nobody. Who comes back hears of all topics first.
     const before = Connection.all.length;

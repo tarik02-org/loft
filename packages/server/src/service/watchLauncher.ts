@@ -44,7 +44,7 @@ export const until = <A>(found: Effect.Effect<A | undefined, ServiceProblem>, wi
 export const watchLauncher = (
   place: Place,
   fs: FileSystem.FileSystem,
-  config: Effect.Effect<ServiceConfig | undefined>,
+  config: Effect.Effect<ServiceConfig | undefined, ServiceProblem>,
 ) => {
   const look = askLauncher(place.control, { _tag: "Look" }).pipe(
     Effect.option,

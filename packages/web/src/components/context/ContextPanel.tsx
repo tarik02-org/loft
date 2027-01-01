@@ -4,7 +4,7 @@ import { useFollowed } from "@loft/client/queries/followed";
 import { useThreadUsage } from "@loft/client/queries/usage";
 import type * as Thread from "@loft/domain/Thread";
 import { INSTRUCTIONS_CONTEXT_ID, ToolListJson, tokensIn } from "@loft/domain/ThreadContext";
-import type { ContextPart, PendingInstructions } from "@loft/domain/ThreadContext";
+import type { ContextPart, ContextRevision, PendingInstructions } from "@loft/domain/ThreadContext";
 import type { ThreadUsage } from "@loft/domain/Usage";
 import { usePaneSize, useView, useViewSet } from "@loft/plugin/client/view";
 import { Highlighted } from "@loft/ui/Highlighted";
@@ -301,20 +301,24 @@ const ContextOutline = () => (
 
 /** All that the agent of a thread has in its context, as it was given, part by part. */
 export function ContextPanel({ threadId, shown }: ContextPanelProps) {
-  /** How far the thread has come. */
-  const last = useFollowed({
+  const revision = useFollowed({
     // An effect follows it anew if it is another one.
     stream: useCallback(() => loft["context.follow"]({ threadId }), [threadId]),
-    take: (_before: number | undefined, now) => now,
+    take: (_before: ContextRevision | undefined, now) => now,
     isShown: shown,
   });
-  const { data: context, error } = useThreadContext(threadId, last);
+  const { data: context, error } = useThreadContext(threadId, revision);
   const delivered = context?.parts.find(({ id, place }) => place === "message" && id === INSTRUCTIONS_CONTEXT_ID);
   const pending = usePendingInstructions(
     threadId,
-    shown && context !== undefined ? [context.summedUp, delivered?.toldAt ?? 0] : undefined,
+    shown && context !== undefined && revision !== undefined
+      ? [revision.branchId, context.summedUp, delivered?.toldAt ?? 0]
+      : undefined,
   );
-  const usage = useThreadUsage(threadId, last === undefined ? undefined : [last]) ?? { context: null, window: null };
+  const usage = useThreadUsage(
+    threadId,
+    revision === undefined ? undefined : [revision.branchId, revision.position],
+  ) ?? { context: null, window: null };
   const [chosen, setChosen] = useView("open", Opened, null);
   const size = usePaneSize("context");
   if (error !== null) {

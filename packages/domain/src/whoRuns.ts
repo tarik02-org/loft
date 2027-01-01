@@ -138,15 +138,32 @@ export const routesFor = <One extends Route>(
   return [...new Set([...named, ...able.filter(({ engine }) => engine === preferred), ...able])];
 };
 
+/** The first offer by ID decides which other providers count, even if another harness disagrees. */
+export const modelCatalog = <One extends Route>(settings: AllRules, models: ReadonlyArray<One>) => {
+  const offers = models.map((model, index) => ({ model, index }));
+  const byId = Map.groupBy(offers, ({ model }) => model.id);
+  const groups = Map.groupBy(offers, ({ model }) => model.made ?? model.id);
+  const same = (id: ModelId): ReadonlyArray<One> => {
+    const own = byId.get(id) ?? [];
+    const made = own[0]?.model.made;
+    if (made === undefined) {
+      return own.map(({ model }) => model);
+    }
+    const others = (groups.get(made) ?? []).filter(({ model }) => model.made === made && model.id !== id);
+    return [...own, ...others].toSorted((a, b) => a.index - b.index).map(({ model }) => model);
+  };
+  const routes = [...groups.values()].flatMap(([one]) => {
+    const [first, ...others] = one === undefined ? [] : routesFor(settings, same(one.model.id), one.model.id);
+    return first === undefined ? [] : [[first, ...others] as const];
+  });
+  return { routes, same };
+};
+
 /** Each model once, by all ways that it may be run there: that first which is taken where nobody chooses. */
 export const eachModel = <One extends Route>(
   settings: AllRules,
   models: ReadonlyArray<One>,
-): ReadonlyArray<readonly [One, ...ReadonlyArray<One>]> =>
-  [...Map.groupBy(models, ({ id, made = id }) => made).values()].flatMap(([one]) => {
-    const [first, ...others] = one === undefined ? [] : routesFor(settings, models, one.id);
-    return first === undefined ? [] : [[first, ...others] as const];
-  });
+): ReadonlyArray<readonly [One, ...ReadonlyArray<One>]> => modelCatalog(settings, models).routes;
 
 export const profileIn = ({ zone, projectIds }: Resolved, profile: EntityScope): boolean =>
   zone === undefined || zone.id === null

@@ -430,6 +430,8 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       return { choice, insteadOf };
     }),
     choose: (id, choice) => choose(id, choice, null),
+    lockFailovers: (provider) =>
+      Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${`loft: failover ${provider}`}))`),
     setPendingFailover: Effect.fn("ThreadStore.setPendingFailover")(function* (id, pending) {
       const json = pending === null ? null : yield* Effect.orDie(encodePending(pending));
       yield* sql`UPDATE threads SET pending_failover = ${json}::text::jsonb WHERE id = ${uuid(id)}`;
@@ -441,8 +443,8 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
 
       const matches =
         model === null
-          ? sql`starts_with(pending_failover->>'model', ${`${provider}/`})`
-          : sql`pending_failover->>'model' = ${model}`;
+          ? sql`pending_failover->>'reason' = 'auth' AND starts_with(pending_failover->>'model', ${`${provider}/`})`
+          : sql`pending_failover->>'reason' <> 'auth' AND pending_failover->>'model' = ${model}`;
       yield* sql`
         UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{until}', to_jsonb(${at}::bigint))
         WHERE pending_failover IS NOT NULL AND ${matches}

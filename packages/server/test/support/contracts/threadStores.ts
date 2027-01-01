@@ -153,7 +153,7 @@ export const threadStoresContract = <E>(
       }),
     );
 
-    it.effect("reset only the original model's cooldown, or the whole provider's, without moving the countdown", () =>
+    it.effect("reset a model cooldown and a provider sign-in independently, without moving the countdown", () =>
       Effect.gen(function* () {
         const { store, add } = yield* all;
         const waiting: PendingFailover = {
@@ -175,13 +175,16 @@ export const threadStoresContract = <E>(
         yield* store.setPendingFailover(third, other);
         const pending = (id: ThreadId) => Effect.map(store.workOf(id), (work) => work.pendingFailover);
 
+        yield* store.resetFailovers({ provider: "one", model: waiting.model }, 500);
+        expect(yield* pending(second)).toEqual(waiting);
+
         yield* store.resetFailovers({ provider: "one", model: countdown.model }, 1_000);
         expect(yield* pending(first)).toEqual({ ...countdown, until: 1_000 });
         expect(yield* pending(second)).toEqual(waiting);
         expect(yield* pending(third)).toEqual(other);
 
         yield* store.resetFailovers({ provider: "one", model: null }, 2_000);
-        expect(yield* pending(first)).toEqual({ ...countdown, until: 2_000 });
+        expect(yield* pending(first)).toEqual({ ...countdown, until: 1_000 });
         expect(yield* pending(second)).toEqual({ ...waiting, until: 2_000 });
         expect(yield* pending(third)).toEqual(other);
       }),

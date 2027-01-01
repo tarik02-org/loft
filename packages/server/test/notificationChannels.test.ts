@@ -1,5 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
-import { ChannelId } from "@loft/domain/Notification";
+import { ChannelId, MANY } from "@loft/domain/Notification";
 import { PluginId } from "@loft/domain/Plugin";
 import { RequestId } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
@@ -215,5 +215,37 @@ it.effect("does not count threads from other projects where the channel is off",
     expect(tries[0]?.isQuiet).toBe(false);
     yield* server.seen([thread.id]);
     yield* has(0);
+  }),
+);
+
+it.effect("reads the recent threads once to group news for three different channels", () =>
+  Effect.gen(function* () {
+    const here = yield* makeNotificationsHere;
+    yield* here.start();
+    const [one, two, three] = [TIDE, ChannelId.make("two"), ChannelId.make("three")];
+    for (let index = 0; index < 20; index++) {
+      yield* here.thread(`Earlier ${index}`, {
+        projectSettings: { notificationChannels: index < 8 ? [one, two] : [two] },
+      });
+    }
+    yield* here.later("10 seconds");
+    for (const id of [one, two, three]) {
+      yield* here.store.setChannel(id, "all");
+    }
+    const before = { ...here.reads };
+    const last = yield* here.thread("Now");
+    yield* here.later("10 seconds");
+    const { channelSends } = yield* here.store.all;
+    expect(new Map(channelSends.map(({ channel, tag }) => [channel, tag]))).toEqual(
+      new Map([
+        [one, MANY],
+        [two, MANY],
+        [three, last.id],
+      ]),
+    );
+    expect({ lists: here.reads.lists - before.lists, settings: here.reads.settings - before.settings }).toEqual({
+      lists: 1,
+      settings: 21,
+    });
   }),
 );

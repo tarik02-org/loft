@@ -334,3 +334,23 @@ it.effect("starts across harnesses without handing an existing thread to another
     expect(thread.handed).toBe(false);
   }),
 );
+
+it.effect("retries the original if a blocked attempt reached failover after its reset", () =>
+  Effect.gen(function* () {
+    const { health, fallingBack } = yield* begun;
+    const first = yield* health.reserve(FIRST, THREAD);
+    if (first._tag === "Reserved") {
+      yield* first.failed("auth");
+    }
+    const reservation = yield* health.reserve(FIRST, THREAD);
+    expect(reservation._tag).toBe("Blocked");
+    yield* health.reset({ provider: "one", model: null });
+    const next = yield* fallingBack.fallBack(THREAD, () => "ready", {
+      model: FIRST,
+      reservation,
+      trace: [],
+      retried: false,
+    });
+    expect(next).toEqual({ _tag: "Next", model: FIRST, trace: [] });
+  }),
+);

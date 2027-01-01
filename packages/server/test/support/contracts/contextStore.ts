@@ -281,15 +281,15 @@ export const contextStoreContract = <E, R>(
     it.effect("knows where in a conversation what an agent has begins anew", () =>
       Effect.gen(function* () {
         const { store, ground, thread, sessionId } = yield* begin;
-        const nothing = [yield* store.lastPosition(thread.id), yield* store.lastSaid(thread.id)];
+        const nothing = [yield* store.revision(thread.id), yield* store.lastSaid(thread.id)];
         const messageId = crypto.randomUUID();
         const first = yield* ground.says(thread, { kind: "User" });
         const answer = yield* ground.says(thread, { kind: "Assistant", sessionId });
         const summary = yield* ground.says(thread, { kind: "Compaction", keepsFrom: answer });
         const last = yield* ground.says(thread, { kind: "User", messageId });
         const note = yield* ground.says(thread, { kind: "ToolResult", sessionId });
-        expect(nothing).toEqual([0, undefined]);
-        expect(yield* store.lastPosition(thread.id)).toBe(note);
+        expect(nothing).toEqual([{ branchId: thread.branchId, position: 0 }, undefined]);
+        expect(yield* store.revision(thread.id)).toEqual({ branchId: thread.branchId, position: note });
         expect(yield* store.lastSaid(thread.id)).toEqual(expect.any(Number));
         expect(yield* store.marks(thread.branchId, 0)).toEqual([
           { kind: "User", position: last, keepsFrom: null },

@@ -13,7 +13,7 @@ import { loft } from "#/connection/rpc.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 import { threadIndex, threadInList, titlesOf } from "#/projects/indexes.ts";
 import { queries, useOfThreads, useThreadAtHand } from "#/queries/lists.ts";
-import { readRows } from "#/queries/rows.ts";
+import { readRows, retainThreads } from "#/queries/rows.ts";
 
 // The list has the threads at hand: `threads.list`. Whoever holds the ID of another one, as from a link, an automation or
 // a notification, has it brought into the list, where it stays.
@@ -22,6 +22,7 @@ const BETWEEN = " ";
 
 /** Has these be in the list from now on. Those that are there already are told of by the server as they change. */
 export const bringThreads = (ids: ReadonlyArray<ThreadId>) => {
+  retainThreads(ids);
   const threads = queryClient.getQueryData(queries.threads.queryKey);
   const there = threads === undefined ? undefined : threadIndex(threads).byId;
   const missing = ids.filter((id) => !there?.has(id));
@@ -103,6 +104,7 @@ export const useBringAround = (threadId: ThreadId): void => {
     ...toldBy([...KEYS.threads, "around", threadId]),
     queryFn: () => {
       opened.add(threadId);
+      retainThreads([threadId]);
       return ask(loft["threads.around"]({ threadId })).then(bringThreads);
     },
   });

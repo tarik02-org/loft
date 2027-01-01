@@ -8,7 +8,7 @@ import type * as Attachment from "@loft/domain/Attachment";
 import type { Along } from "@loft/domain/Citation";
 import type { EnvironmentId } from "@loft/domain/Environment";
 import type { NotFound, Rejected } from "@loft/domain/error";
-import type { HealthKey } from "@loft/domain/ProviderHealth";
+import type { HealthKey, ProviderIssue } from "@loft/domain/ProviderHealth";
 import type { Chosen, Setup } from "@loft/domain/Profile";
 import type * as Thread from "@loft/domain/Thread";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
@@ -26,7 +26,14 @@ import type { Reservation } from "../providers/ProviderHealth.ts";
 import type { BegunWork } from "./begunWork.ts";
 import type { HandedOn } from "./Forwards.ts";
 
+export interface Waiting {
+  readonly _tag: "Waiting";
+  readonly pending: Thread.PendingFailover;
+  readonly issue: ProviderIssue | undefined;
+}
+
 export interface NextAttempt {
+  readonly _tag: "Next";
   readonly model: ModelId;
   readonly trace: ReadonlyArray<string>;
 }
@@ -220,7 +227,8 @@ export class Threads extends Context.Service<
         readonly retried: boolean;
         readonly trace: ReadonlyArray<string>;
       },
-    ) => Effect.Effect<"gone" | "end" | "retry" | "pending" | NextAttempt, NotFound>;
+    ) => Effect.Effect<"gone" | "end" | "retry" | Waiting | NextAttempt, NotFound>;
+    readonly resumeFailover: (id: Thread.ThreadId) => Effect.Effect<Waiting | undefined, NotFound>;
     readonly decideFailover: (
       id: Thread.ThreadId,
       pendingId: string,
@@ -296,7 +304,7 @@ export class Threads extends Context.Service<
      * Has one of them not begin by itself any more. With `why` it has failed, and says that. Its messages stay, for a
      * person who has it go on. Answers whether it waited for its turn.
      */
-    readonly dropQueued: (id: Thread.ThreadId, why?: string) => Effect.Effect<boolean>;
+    readonly dropQueued: (thread: ThreadMeta, why?: string) => Effect.Effect<boolean>;
     readonly setState: (id: Thread.ThreadId, state: Thread.ThreadState) => Effect.Effect<void>;
     /**
      * Says how its agent ended, unless a message waits for it, or it is at work again by then: it may have taken one that
