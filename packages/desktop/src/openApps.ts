@@ -17,12 +17,19 @@ export interface OpenApp {
   readonly isFollowing: boolean;
   /** Whether its page wants to know of this computer. */
   readonly isHeeding: boolean;
+  /** Whether its page wants to know of saved servers and local server status. */
+  readonly isHeedingDesktop: boolean;
   /** Whether its page draws the menus of its fields. */
   readonly hasMenus: boolean;
 }
 
 /** Of a page that has only just begun. */
-const NOTHING_ASKED = { isFollowing: false, isHeeding: false, hasMenus: false } as const;
+const NOTHING_ASKED = {
+  isFollowing: false,
+  isHeeding: false,
+  isHeedingDesktop: false,
+  hasMenus: false,
+} as const;
 
 /** Which apps are open, and what the page in each has asked for. Nobody else knows a window by its number. */
 export const makeOpenApps = Effect.fnUntraced(function* () {
@@ -30,7 +37,7 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
   const apps = yield* Ref.make<ReadonlyMap<number, OpenApp>>(new Map());
   const change = (
     contents: number,
-    asked: Partial<Pick<OpenApp, "isOfApp" | "isFollowing" | "isHeeding" | "hasMenus">>,
+    asked: Partial<Pick<OpenApp, "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus">>,
   ) =>
     Ref.update(apps, (open) => {
       const app = open.get(contents);
@@ -56,6 +63,7 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
       }),
     follow: (contents: number, isFollowing: boolean) => change(contents, { isFollowing }),
     heed: (contents: number, isHeeding: boolean) => change(contents, { isHeeding }),
+    heedDesktop: (contents: number, isHeedingDesktop: boolean) => change(contents, { isHeedingDesktop }),
     drawMenus: (contents: number, hasMenus: boolean) => change(contents, { hasMenus }),
     /** Whether the page in a window does. For Electron, which waits for the answer. */
     isDrawing: (contents: number) => Ref.getUnsafe(apps).get(contents)?.hasMenus === true,

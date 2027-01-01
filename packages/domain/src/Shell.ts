@@ -45,6 +45,40 @@ export const ShellChosen = Schema.Union([
 ]);
 export type ShellChosen = typeof ShellChosen.Type;
 
+/** What the app asks the shell to do with the Loft server on this computer. */
+export const ShellLocalAction = Schema.Literals(["open", "start", "stop", "restart", "remove", "log"]);
+export type ShellLocalAction = typeof ShellLocalAction.Type;
+
+/** A server that the desktop shell remembers, in the order it shows them. */
+export const ShellServer = Schema.Struct({
+  origin: Schema.String,
+  name: Schema.String,
+  isLocal: Schema.Boolean,
+  isCurrent: Schema.Boolean,
+  isPinned: Schema.Boolean,
+});
+export type ShellServer = typeof ShellServer.Type;
+
+/** What the desktop shell knows about the Loft server on this computer. */
+export const ShellLocalServer = Schema.Struct({
+  /** Whether this build of the desktop app brings a local server along. */
+  isAvailable: Schema.Boolean,
+  state: Schema.Literals(["none", "stopped", "starting", "running", "failing"]),
+  version: Schema.NullOr(Schema.String),
+  address: Schema.NullOr(Schema.String),
+  data: Schema.NullOr(Schema.String),
+  problem: Schema.NullOr(Schema.String),
+});
+export type ShellLocalServer = typeof ShellLocalServer.Type;
+
+/** What the desktop shell shares with an open Loft page: saved servers and the local server on this computer. */
+export const ShellDesktop = Schema.Struct({
+  servers: Schema.Array(ShellServer),
+  local: ShellLocalServer,
+  askOnLaunch: Schema.Boolean,
+});
+export type ShellDesktop = typeof ShellDesktop.Type;
+
 /** What the app tells the desktop shell that it runs in. */
 export const ShellMessage = Schema.Union([
   /** How many things wait for the person. */
@@ -53,6 +87,12 @@ export const ShellMessage = Schema.Union([
   Schema.TaggedStruct("Mode", { mode: Chosen.fields.mode }),
   /** Asks the person for another server. */
   Schema.TaggedStruct("OtherServer", {}),
+  /** Switches this window to one of the saved servers. */
+  Schema.TaggedStruct("SwitchServer", { server: Schema.String }),
+  /** Starts, stops, restarts, opens, views logs for, or removes the server on this computer. */
+  Schema.TaggedStruct("LocalAction", { action: ShellLocalAction }),
+  /** Sets whether the desktop app asks which server to open when several are saved. */
+  Schema.TaggedStruct("SetAskOnLaunch", { ask: Schema.Boolean }),
   /** Opens the page of a service to sign in on, which leads back into the app. */
   Schema.TaggedStruct("SignInAt", { address: Schema.String }),
   /** All that the person was told and has not looked at; nothing where they want no notifications in this app. */
@@ -123,6 +163,8 @@ export interface ShellBridge {
   readonly heedRefusals: (heed: (why: string) => void) => () => void;
   /** Draws the menus of fields itself, until what it answers is called. */
   readonly heedMenus: (heed: (menu: ShellMenu) => void) => () => void;
+  /** Hears of the desktop shell's saved servers and local server status, until what it answers is called. */
+  readonly heedDesktop: (heed: (now: ShellDesktop) => void) => () => void;
   /** Whether the page should turn two-finger trackpad swipes into history steps; `false` only when macOS turns it off. */
   readonly swipesHistory: boolean;
 }

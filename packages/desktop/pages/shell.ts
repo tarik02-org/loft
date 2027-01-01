@@ -1,11 +1,10 @@
-import type { LocalServerStep } from "@loft/domain/LocalServer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { LocalStep } from "../src/contract.ts";
-import type { Ask } from "../src/contract.ts";
+import type { Ask, LocalProgressStep } from "../src/contract.ts";
 
 declare global {
   interface Window {
@@ -39,7 +38,7 @@ export const askShell = <Input, Answer>(
     Effect.catchTag("SchemaError", (cause) => Effect.fail(new ShellSilent({ cause }))),
   );
 
-export const hearLocalStep = (hear: (step: LocalServerStep) => void) =>
+export const hearLocalStep = (hear: (step: LocalProgressStep) => void) =>
   Effect.acquireRelease(
     Effect.map(Shell, (shell) =>
       shell.heedLocalStep((told) => {
