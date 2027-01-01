@@ -157,3 +157,14 @@ it.prop("tells again only what is new, and takes back only what is over", [Names
   expect(isCovered(about(told), about(now))).toBe(now.every((name) => told.includes(name)));
   expect(sharesWith(about(told), about(now))).toBe(now.some((name) => told.includes(name)));
 });
+
+it("uses enforced notification settings before a thread mute or its parent's mute", () => {
+  const source = { kind: "preset", id: "office", name: "Office", enforced: true } as const;
+  const settings = resolve([{ source, settings: { isQuiet: false } }]);
+  const quiet = { ...thread, isQuiet: true };
+  expect(tellOf({ ...done, thread: quiet, settings })?.kind).toBe("done");
+  expect(tellOf({ ...done, parent: quiet, settings })?.kind).toBe("done");
+  expect(
+    tellOf({ ...done, parent: { ...thread, settings: { settings: { isQuiet: true }, until: 2000 } }, settings })?.kind,
+  ).toBe("done");
+});

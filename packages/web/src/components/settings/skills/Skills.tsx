@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { levelsOf, saidOf } from "@loft/client/equipment/equipment";
-import { useSettings, useSkills } from "@loft/client/queries/lists";
-import { useSettingsOf } from "@loft/client/queries/settings";
+import { useSkills } from "@loft/client/queries/lists";
+import { useGeneralSettings } from "@loft/client/queries/settings";
 import { useCheckSkill, useRemoveSkill } from "@loft/client/queries/skills";
 import { useEquipmentLists } from "@loft/client/queries/together";
 import { SKILL, refOf } from "@loft/domain/Equipment";
@@ -34,14 +34,13 @@ import { describeGroup, spokenOf, nameOfRow, skillRows } from "#/components/sett
 import type { SkillRow } from "#/components/settings/skills/skillRows.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
-const EVERYWHERE = { kind: "global", id: null } as const;
 const skillsOf = (row: SkillRow): ReadonlyArray<Skill> => (row._tag === "Source" ? row.skills : [row.skill]);
 
 function Skills() {
   const lists = useEquipmentLists();
   const skills = useSkills();
   const openSource = useOpenSource();
-  const { shown: settings, change } = useSettingsOf(EVERYWHERE, useSettings());
+  const { shown: settings, change } = useGeneralSettings();
   const { equipment: said = {} } = settings;
   const check = useCheckSkill();
   const remove = useRemoveSkill();
@@ -61,7 +60,7 @@ function Skills() {
     return level;
   };
   const say = (row: SkillRow, level: Level | undefined) => {
-    change({ equipment: withSaid(said, { [spokenOf(row)]: level }) });
+    change(withSaid(settings, { equipment: withSaid(said, { [spokenOf(row)]: level }) }));
   };
   const rows = skillRows(
     skills,

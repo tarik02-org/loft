@@ -4,9 +4,9 @@ import { useGeneralSettings } from "@loft/client/queries/settings";
 import { BUILT_IN, levelNamed } from "@loft/domain/Level";
 import type { Level } from "@loft/domain/Level";
 import { USUAL_LEVEL } from "@loft/domain/LevelId";
-import type { LevelId } from "@loft/domain/LevelId";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { FormDialog, ViewDialog } from "@loft/ui/dialogs";
+import { Override, SectionSource } from "@loft/ui/settingsLayout";
 import { SwitchField } from "@loft/ui/fields";
 import { useState } from "react";
 
@@ -16,9 +16,11 @@ import { LinesDialog } from "#/components/permissions/LinesDialog.tsx";
 export const isBuiltIn = ({ id }: Pick<Level, "id">) => BUILT_IN.some((one) => one.id === id);
 
 /** The one that threads have without one of their own. */
-export function useUsualLevel(): LevelId {
-  const { shown } = useGeneralSettings();
-  return levelNamed(useLevels(), shown.level ?? USUAL_LEVEL).id;
+export function useUsualLevel() {
+  const { shown, inherited, changed } = useGeneralSettings();
+  const id = levelNamed(useLevels(), shown.level ?? inherited.level?.value ?? USUAL_LEVEL).id;
+  const from = shown.level === undefined ? inherited.level?.source : undefined;
+  return { id, from, shown, changed };
 }
 
 interface LevelDialogProps {
@@ -31,13 +33,26 @@ interface LevelDialogProps {
 
 /** One that came with Loft is only looked at, but it can become the usual one. */
 export function LevelDialog({ level, like, onClose }: LevelDialogProps) {
-  const { shown, changed } = useGeneralSettings();
-  const wasUsual = useUsualLevel() === level?.id;
+  const { id: usualId, shown, changed, from } = useUsualLevel();
+  const wasUsual = usualId === level?.id;
   const [isUsual, setIsUsual] = useState(wasUsual);
   const save = useSaveLevel();
-  const sayUsual = (id: LevelId): Promise<unknown> =>
-    isUsual === wasUsual ? Promise.resolve() : changed(withSaid(shown, { level: isUsual ? id : undefined }));
-  const usual = <SwitchField label="Default for new threads" checked={isUsual} onChange={setIsUsual} />;
+  const sayUsual = (id: Level["id"]): Promise<unknown> =>
+    from?.enforced || isUsual === wasUsual
+      ? Promise.resolve()
+      : changed(withSaid(shown, { level: isUsual ? id : undefined }));
+  const usual = (
+    <>
+      <SectionSource title="Default for new threads" from={from} />
+      <Override from={from}>
+        <SwitchField
+          label="Default for new threads"
+          checked={from?.enforced ? wasUsual : isUsual}
+          onChange={setIsUsual}
+        />
+      </Override>
+    </>
+  );
   if (level === undefined || !isBuiltIn(level)) {
     return (
       <LinesDialog

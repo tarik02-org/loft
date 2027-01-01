@@ -1,6 +1,8 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { refOf } from "@loft/domain/Equipment";
+import { ALL_ZONES } from "@loft/domain/Zones";
 import { PresetId } from "@loft/domain/Preset";
 import type { Preset } from "@loft/domain/Preset";
 import { changedBy } from "@loft/domain/SettingsChange";
@@ -25,6 +27,21 @@ let presets: ReadonlyArray<Preset> = [
 ];
 
 const app = await openApp(["Tides"], (server) => {
+  server.answer("equipment.list", () => [
+    {
+      ref: refOf("env", "Workshop"),
+      title: "Workshop",
+      kindName: "Environment",
+      about: "",
+      zones: ALL_ZONES,
+      problem: null,
+      usual: null,
+      place: { page: "environments", row: "Workshop" },
+      canBeMain: false,
+      canRename: true,
+      isTemporary: false,
+    },
+  ]);
   server.answer("handover.ways", () => []);
   server.answer("providers.imageModels", () => []);
   server.answer("plugins.watch", () => [[{ ...coding, isByPlace: true, approver: "Small model" }]]);
@@ -100,6 +117,8 @@ it("attaches one enforced preset to a zone and a project and only saves the sett
   await app.press("Thread view");
   await app.press("Calm");
   await app.press("Agents");
+  await app.until("the equipment", () => document.querySelector('[aria-label="For agents: Workshop"]') !== null);
+  expect(document.querySelector('[aria-label="More for Workshop"]')).toBeNull();
   await app.fill("Instructions", "Leave a note.");
   app.leaveField();
   await app.press("Notifications");

@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 
+import { PresetId } from "@loft/domain/Preset";
 import { CallId } from "@loft/domain/CallId";
 import { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
@@ -148,4 +149,28 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
   // Clean up for any later tests.
   app.know("tides-helper", { state: "idle" });
   app.know("tides", { state: "idle", unread: false });
+});
+
+it("omits mute actions for an enforced choice", async () => {
+  await app.open("charts");
+  app.server.answer("presets.list", () => [
+    {
+      id: PresetId.make("office"),
+      name: "Office",
+      priority: 1,
+      mode: "enforced",
+      holds: [{ _tag: "Everywhere" }],
+      settings: { isQuiet: false },
+    },
+  ]);
+  const reads = app.server.asked("presets.list").length;
+  app.server.tell("changes.watch", [["presets"]]);
+  await app.until("the preset", () => app.server.asked("presets.list").length > reads);
+  await app.until("the sidebar", () => app.besides("Settle charts") !== undefined);
+  app
+    .besides("Settle charts")
+    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  await app.until("thread menu", () => document.querySelector("[role=menuitem]") !== null);
+  expect(document.querySelector("[role=menu]")?.textContent).not.toContain("Mute");
+  app.key("Escape");
 });

@@ -26,6 +26,7 @@ import * as Plural from "@loft/utils/Plural";
 import { EllipsisIcon, PencilIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
+import { PresetPlace } from "#/components/settings/place.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 
 /** From so many on they are searched. */
@@ -164,6 +165,7 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
 export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, onChange }: EquipmentTableProps) {
+  const isPreset = useContext(PresetPlace) !== undefined;
   const equipment = useEquipment();
   const isSearched = useIsSearched();
   const [written, setQuery] = useState("");
@@ -322,7 +324,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                       say(ref, next);
                     }}
                     onRename={
-                      canRename
+                      canRename && !isPreset
                         ? () => {
                             setRenaming(instance);
                           }

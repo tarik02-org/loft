@@ -2,6 +2,7 @@ import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { PresetId } from "@loft/domain/Preset";
 import { MadeLevelId } from "@loft/domain/LevelId";
 import { MayAskId, Tag } from "@loft/domain/MayAsk";
 import type { MayAsk, Tagged } from "@loft/domain/MayAsk";
@@ -223,4 +224,31 @@ it("does not pretend nobody has a tag when tagged accounts fail to load", async 
   expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).toContain(
     "Couldn’t load who has this tag",
   );
+});
+
+it("marks the enforced default and disables the alternative editor in the level dialog", async () => {
+  settings = { level: "ask" };
+  app.server.answer("presets.list", () => [
+    {
+      id: PresetId.make("office"),
+      name: "Office",
+      priority: 1,
+      mode: "enforced",
+      holds: [{ _tag: "Everywhere" }],
+      settings: { level: "read" },
+    },
+  ]);
+  app.server.tell("changes.watch", [["settings", "presets"]]);
+  window.history.pushState(null, "", "/?settings=permissions");
+  await app.until("the enforced level", () => usual().join() === "read");
+  await press("Colleague");
+  await app.until(
+    "the default switch",
+    () =>
+      document.querySelector(
+        "[role=dialog] [role=dialog] [role=switch], [role=dialog] fieldset[disabled] [role=switch]",
+      ) !== null,
+  );
+  expect(field("fieldset[disabled] [role=switch]")).not.toBeNull();
+  expect(settings.level).toBe("ask");
 });

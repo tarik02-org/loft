@@ -79,7 +79,7 @@ const look = (words: string) => {
 };
 
 it("has the skills of a source below it, with what is said of all of them", { timeout: 30_000 }, async () => {
-  let settings: Settings = { equipment: { [TIDES]: "off", "skill/knots": "on" } };
+  let settings: Settings = { level: "ask", equipment: { [TIDES]: "off", "skill/knots": "on" } };
   const app = await openApp(["Tidewatch"], (server) => {
     server.answer("settings.get", () => settings);
     server.answer("equipment.list", () => SKILLS.map(instanceOf));
@@ -114,7 +114,7 @@ it("has the skills of a source below it, with what is said of all of them", { ti
   });
   await press("Reset tides/skills");
   await come({ "tides/skills": "On demand", charts: "On demand", knots: "On", "own-rules": "On demand" });
-  expect(server.asked("settings.change")).toHaveLength(1);
+  expect(server.asked("settings.change")).toEqual([{ equipment: { [TIDES]: null } }]);
 
   server.answer("presets.list", () => [
     {

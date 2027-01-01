@@ -20,6 +20,7 @@ import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 import { useThread } from "#/queries/broughtThreads.ts";
 import { branchNow, knownNow } from "#/queries/together.ts";
 import { useContinue, useForkThread, useStop, useUpdateThread } from "#/queries/threads.ts";
+import { settingsFor } from "#/settings/settingsFor.ts";
 import { snoozeOptions } from "#/waking/snooze.ts";
 
 /** Hooks need one where there is none. */
@@ -195,6 +196,7 @@ function useThreadActions<Icon>(
     const stands = own && branch?.isProject === false && !beside;
     const now = Date.now();
     const current = activeSettings(thread, now);
+    const locked = settingsFor(knownNow(), { id: thread.projectId, parentId: null }).isQuiet?.source.enforced;
     const isMuted = thread.isQuiet || current?.settings.isQuiet === true;
 
     return actions([
@@ -271,7 +273,7 @@ function useThreadActions<Icon>(
       },
       ...setUp,
       ...(stands ? besides(ways.entriesOfProject(branch.project), [...atOnce, ...setUp]) : []),
-      {
+      !locked && {
         label: isMuted ? "Unmute" : "Mute",
         icon: isMuted ? icons.notify : icons.quiet,
         ...(!thread.isQuiet && current?.settings.isQuiet
@@ -284,16 +286,17 @@ function useThreadActions<Icon>(
           );
         },
       },
-      !isMuted && {
-        label: current === undefined ? "Mute for an hour" : `Mute until ${wakeTime(current.until, now)}`,
-        icon: icons.quiet,
-        onSelect: () => {
-          update.mutate(
-            { settings: { settings: { isQuiet: true }, lasts: 3_600_000 } },
-            { failed: "Couldn't mute the thread" },
-          );
+      !locked &&
+        !isMuted && {
+          label: current === undefined ? "Mute for an hour" : `Mute until ${wakeTime(current.until, now)}`,
+          icon: icons.quiet,
+          onSelect: () => {
+            update.mutate(
+              { settings: { settings: { isQuiet: true }, lasts: 3_600_000 } },
+              { failed: "Couldn't mute the thread" },
+            );
+          },
         },
-      },
       ...referenceEntries(
         ways,
         { kind: "thread", id: thread.id, label: thread.title },

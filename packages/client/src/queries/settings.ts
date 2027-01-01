@@ -5,7 +5,7 @@ import type { Panels } from "@loft/domain/Panels";
 import type * as Project from "@loft/domain/Project";
 import { layersOf, resolve } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
-import { changeOf } from "@loft/domain/SettingsChange";
+import { changeOf, changedBy } from "@loft/domain/SettingsChange";
 import type { SaidView } from "@loft/domain/ThreadView";
 import type { ZoneId } from "@loft/domain/Zone";
 import { ask } from "@loft/plugin/host/ask";
@@ -23,7 +23,7 @@ import { untilRead, useChange } from "#/queries/change.ts";
 import type { Edited } from "#/queries/change.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 import { projectRow } from "#/queries/rows.ts";
-import { queries, useSettings } from "#/queries/lists.ts";
+import { queries, usePresets, useSettings } from "#/queries/lists.ts";
 
 /** Not one of the app's lists: only the page itself and its settings want it, and it changes with each step of a slider. */
 export const appearanceQuery = queryOptions({
@@ -58,15 +58,28 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
 };
 
 /** What a place says, each change of which is kept at once: as it is shown while it is saved, and why it was not. */
-export function useSettingsOf(of: Holder, says: Settings.GlobalSettings) {
+export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
+  const inherited = resolve(layers);
+
+  // Mask overrides on both sides of the edit, never sending a reset for the stored value.
+  let kept = says;
+  for (const layer of layers) {
+    if (layer.source.enforced) {
+      const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...settings } = layer.settings;
+      kept = changedBy(kept, changeOf(settings, {}));
+    }
+  }
+
   const save = useChange(saved, {
     reads: (key) => [key],
     scope: of.kind === "project" ? `project ${of.id}` : "settings",
   });
   const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
-  const shown = save.isPending && isOfThis ? save.variables.wanted : says;
+  const shown = save.isPending && isOfThis ? save.variables.wanted : kept;
   return {
     shown,
+    kept,
+    inherited,
     change: (wanted: Settings.GlobalSettings) => {
       save.mutate({ of, shown, wanted }, { failed: SHOWN_HERE });
     },
@@ -76,7 +89,8 @@ export function useSettingsOf(of: Holder, says: Settings.GlobalSettings) {
 }
 
 /** The same of what holds everywhere. */
-export const useGeneralSettings = () => useSettingsOf(EVERYWHERE, useSettings());
+export const useGeneralSettings = () =>
+  useSettingsOf(EVERYWHERE, useSettings(), layersOf({}, undefined, [], usePresets()));
 
 interface SaveGlance {
   /** Everywhere without it. */

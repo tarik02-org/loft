@@ -3,7 +3,6 @@ import { usePresets, useProjects, useSettings, useZones } from "@loft/client/que
 import { useSettingsOf } from "@loft/client/queries/settings";
 import type { Holder } from "@loft/client/queries/settings";
 import { byId, lineTo } from "@loft/domain/projectTree";
-import { changeOf, changedBy } from "@loft/domain/SettingsChange";
 import type { Settings } from "@loft/domain/Settings";
 import { layersOf, resolve } from "@loft/domain/Settings";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
@@ -53,18 +52,11 @@ export function usePlaceSettings() {
     project === undefined ? [] : [...lineTo(byId(projects), project.parentId), { ...project, settings: {} }],
     presets,
   );
-  const inherited = resolve(layers);
-
-  // Mask overrides on both sides of the edit, never sending a reset for the stored value.
-  let kept = place?.settings ?? global;
-  for (const layer of layers) {
-    if (layer.source.enforced) {
-      const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...settings } = layer.settings;
-      kept = changedBy(kept, changeOf(settings, {}));
-    }
-  }
-
-  const { shown, change, changed, problem } = useSettingsOf(place ?? EVERYWHERE, kept);
+  const { shown, kept, inherited, change, changed, problem } = useSettingsOf(
+    place ?? EVERYWHERE,
+    place?.settings ?? global,
+    layers,
+  );
   if (preset !== undefined) {
     return {
       kind: "preset" as const,

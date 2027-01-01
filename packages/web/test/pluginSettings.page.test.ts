@@ -2,6 +2,7 @@ import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { PresetId } from "@loft/domain/Preset";
 import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
 import { RELEASES } from "@loft/plugin-microsandbox/Runtime";
@@ -70,6 +71,25 @@ it("sets where a plugin downloads from, only as a whole address", async () => {
   expect(app.server.asked("settings.change")).toEqual([
     { pluginOptions: { [NAME]: "https://mirror.example.com/microsandbox" } },
   ]);
+});
+
+it("shows a plugin address enforced by a preset instead of editing the hidden local one", async () => {
+  go("settings=plugins&row=microsandbox");
+  await app.until("the field", () => field() !== null);
+  const url = "https://office.example/releases";
+  app.server.answer("presets.list", () => [
+    {
+      id: PresetId.make("one"),
+      name: "Office",
+      mode: "enforced",
+      priority: 1,
+      holds: [{ _tag: "Everywhere" }],
+      settings: { pluginOptions: { [NAME]: url } },
+    },
+  ]);
+  app.server.tell("changes.watch", [["presets"]]);
+  await app.until("the enforced URL", () => field()?.value === url);
+  expect(field()?.closest("fieldset[disabled]")).toBeTruthy();
 });
 
 it("keeps the page of a plugin that is turned off, with its switch, and lists it no more", async () => {
