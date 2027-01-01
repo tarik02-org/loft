@@ -27,6 +27,7 @@ it.each<readonly [string, string | undefined]>([
   ["API Error: 504 Gateway timeout", "transient"],
   ["stream disconnected before completion", "transient"],
   ['503: {"error":{"code":"auth_unavailable"}}', "auth"],
+  ["auth_unavailable: no auth available (last upstream error: server_is_overloaded: Busy)", "transient"],
   ["401 Unauthorized", "auth"],
   ["403 Forbidden", "auth"],
   ["429 Too many requests", "rate_limit"],
