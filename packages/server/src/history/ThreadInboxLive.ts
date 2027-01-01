@@ -3,7 +3,7 @@ import { partOf } from "@loft/database/statements";
 import { now, timeOf } from "@loft/database/time";
 import { storableJson } from "@loft/database/storable";
 import { apart, millisOf, rows, uuid, uuids } from "@loft/database/Store";
-import { MessageItem } from "@loft/domain/Thread";
+import { InstructionsItem, MessageItem } from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
@@ -40,6 +40,7 @@ const asScripts = rows(Schema.Struct({ script: CallId }));
 const asIds = rows(Schema.Struct({ id: Schema.String }));
 const asCounts = rows(Schema.Struct({ count: Schema.Int }));
 const asUnread = rows(Schema.Struct({ coming: Schema.Int, stopped: Schema.Int }));
+const encodeInstructions = Schema.encodeSync(Schema.fromJsonString(InstructionsItem));
 const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(MessageItem));
 
 const idsOf = (found: ReadonlyArray<{ readonly id: string }>) => found.map(({ id }) => id);
@@ -55,7 +56,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
 
   const waitingColumns = sql`
     id::text, ${millisOf(sql, "created_at")} AS at, message, held AND delivered_at IS NULL AS "isHeld",
-    throttled AS "isThrottled", ${hasOthers} AS "hasOthers", ceiling
+    throttled AS "isThrottled", ${hasOthers} AS "hasOthers", instructions IS NOT NULL AS "hasInstructions", ceiling
   `;
 
   return ThreadInbox.of({
@@ -397,6 +398,10 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
       }
     }, sql.withTransaction),
 
+    setInstructions: Effect.fn("ThreadInbox.setInstructions")(function* (messageId, instructions) {
+      const value = instructions === null ? null : storableJson(encodeInstructions(instructions));
+      yield* sql`UPDATE thread_inbox SET instructions = ${value}::jsonb WHERE id = ${uuid(messageId)}`;
+    }),
     setDelivered: Effect.fn("ThreadInbox.setDelivered")(function* (messageId) {
       yield* sql`
         UPDATE thread_inbox SET delivered_at = coalesce(delivered_at, ${yield* now})
@@ -405,7 +410,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     }),
     giveBack: Effect.fn("ThreadInbox.giveBack")(function* (id, messageId) {
       yield* sql`
-        UPDATE thread_inbox SET delivered_at = NULL, held = true
+        UPDATE thread_inbox SET delivered_at = NULL, held = true, instructions = NULL
         WHERE thread_id = ${uuid(id)} AND (id = ${uuid(messageId)} OR with_id = ${uuid(messageId)})
           AND position IS NULL AND message IS NOT NULL
       `;
@@ -415,7 +420,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
         sql`
           UPDATE thread_inbox SET delivered_at = coalesce(delivered_at, ${time}), position = coalesce(position, ${position})
           WHERE id = ${uuid(messageId)} AND thread_id = ${id} AND message IS NOT NULL
-          RETURNING message, ceiling, position = ${position} AS "isNew", ${hasOthers} AS "hasOthers"
+          RETURNING message, instructions, ceiling, position = ${position} AS "isNew", ${hasOthers} AS "hasOthers"
         `.pipe(
           asTaken,
           Effect.map(([taken]) => taken),

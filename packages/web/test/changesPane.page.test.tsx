@@ -97,6 +97,10 @@ it("says that lines have no changes any more, also where no file has", () =>
       (text: string | null | undefined) => typeof text === "string",
     )(Effect.sync(() => place.querySelector("[role=status]")?.textContent));
     expect(said).toBe("src/tide.ts no longer has changes.");
+    flushSync(() => {
+      place.querySelector<HTMLButtonElement>('[aria-label="Dismiss notice"]')?.click();
+    });
+    expect(place.querySelector("[role=status]")).toBeNull();
     expect(place.textContent).toContain("No files are changed.");
   }).pipe(Effect.runPromise));
 

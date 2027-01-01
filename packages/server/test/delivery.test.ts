@@ -69,7 +69,12 @@ const played = (options: {
       }),
     context: {
       instructed: () => Effect.void,
-      news: () => Effect.succeed({ text: beside.context, told: note(`told ${beside.context ?? "nothing"}`) }),
+      news: () =>
+        Effect.succeed({
+          text: beside.context,
+          instructions: undefined,
+          told: note(`told ${beside.context ?? "nothing"}`),
+        }),
     },
   };
   return { session, done, texts, submitted };

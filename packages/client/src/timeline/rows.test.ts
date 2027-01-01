@@ -398,3 +398,34 @@ it("keeps an outcome when an approver decision renders under the command row", (
   );
   expect(groupedRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
 });
+
+it("keeps delivered instructions notes pinned outside turn folds", () => {
+  const updated = turnOf([
+    userAt(1, "go"),
+    itemAt(2, { _tag: "Instructions", text: "## Instructions: project App\n\nUse spaces." }),
+    itemAt(3, says("Done.", [bash("c1", "ls")])),
+    resultAt(4, "c1"),
+    itemAt(5, says("All set.")),
+  ]);
+  const updatedRows = timelineRows(inputOf([updated]));
+  const note = updatedRows.find((row) => row.kind === "note");
+  expect(note).toMatchObject({
+    kind: "note",
+    label: "Instructions updated",
+    text: "## Instructions: project App\n\nUse spaces.",
+    expanded: false,
+  });
+
+  const cleared = turnOf([
+    userAt(1, "go"),
+    itemAt(2, { _tag: "Instructions", text: "No custom instructions any more.", cleared: true }),
+    itemAt(3, says("Understood.")),
+  ]);
+  const clearedRows = timelineRows(inputOf([cleared]));
+  expect(clearedRows.find((row) => row.kind === "note")).toMatchObject({
+    kind: "note",
+    label: "Instructions cleared",
+    text: "No custom instructions any more.",
+    expanded: false,
+  });
+});

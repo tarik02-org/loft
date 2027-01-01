@@ -41,6 +41,7 @@ export const SENT_AGAIN = {
   "connections.saveService": "same",
   "context.follow": "stream",
   "context.part": "read",
+  "context.pendingInstructions": "read",
   "context.piece": "read",
   "context.pieces": "stream",
   "context.thread": "read",
