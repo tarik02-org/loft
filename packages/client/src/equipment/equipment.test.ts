@@ -8,7 +8,15 @@ import { ZoneId } from "@loft/domain/Zone";
 import { ALL_ZONES, onlyIn } from "@loft/domain/Zones";
 import { expect, it } from "vite-plus/test";
 
-import { environmentsAtFirst, equippedAs, matching, placed, saidFor, whereItIs } from "#/equipment/equipment.ts";
+import {
+  environmentsAtFirst,
+  equipmentAt,
+  equippedAs,
+  matching,
+  placed,
+  saidFor,
+  whereItIs,
+} from "#/equipment/equipment.ts";
 import type { Written } from "#/equipment/equipment.ts";
 
 const [work, home] = [ZoneId.make("work"), ZoneId.make("home")];
@@ -125,4 +133,23 @@ it("finds by the ref, the kind and what it is for", () => {
   const all = known.equipment.map((one) => ({ instance: one }));
   expect(matching(all, "TEAM issues").map(({ instance: { ref } }) => ref)).toEqual(["mcp/tracker"]);
   expect(matching(all, "mcp").map(({ instance: { ref } }) => ref)).toEqual(["mcp/tracker", "mcp/letters"]);
+});
+
+it("indexes settings rows once for all level controls on a page", () => {
+  let reads = 0;
+  const equipment = Array.from({ length: 1000 }, (_, index) => {
+    const one = instance(`mcp/${index}`, null, { place: { page: "mcp", row: String(index) } });
+    return {
+      ...one,
+      get place() {
+        reads++;
+        return one.place;
+      },
+    };
+  });
+  for (let index = 900; index < 1000; index++) {
+    expect(equipmentAt(equipment, "mcp", String(index))).toBe(equipment[index]);
+  }
+  expect(reads).toBeLessThanOrEqual(equipment.length);
+  expect(equipmentAt(equipment.slice(0, 900), "mcp", "999")).toBeUndefined();
 });
