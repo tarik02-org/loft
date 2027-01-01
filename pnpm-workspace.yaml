@@ -184,6 +184,11 @@ catalog:
   zustand: ^5.1.1
 
 overrides:
+  "@electron/universal@2.0.3>minimatch": ^11.0.31
+  "app-builder-lib@26.18.0>minimatch": ^11.0.31
+  "app-builder-lib@26.18.0>semver": "catalog:"
+  "app-builder-lib@26.18.0>tar": ^8.2.3
+  "node-gyp@12.4.0>tar": ^8.2.3
   vite: "catalog:"
   # Its program is 340 MB, and the plugin gets it by itself; for development and tests: `pnpm install-claude`
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64": "-"
