@@ -94,7 +94,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       const size = running.engine.can.compact === true ? yield* sizeOf(id) : null;
       return size === null ? undefined : { keptUntil: left.until, size };
     }
-    // It stays open for as long as this goes on.
+    // A hook may sleep until the cache expires. It needs the figures, not a hold on the session.
     const session = yield* sessions.held(id);
     const call = session?.lastCall();
     if (session?.compact === undefined || call?.keptUntil === undefined || call.used === undefined) {
@@ -102,7 +102,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     }
     told.set(id, { until: call.keptUntil, hasPrice: true });
     return { keptUntil: call.keptUntil, size: tokensOf(call.used) };
-  });
+  }, Effect.scoped);
 
   /** Sums a thread up that has rested since it was as given, in time for its provider to read it for less. */
   const sumUp = Effect.fnUntraced(function* (
@@ -131,11 +131,13 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
       // One that stops gives it away in a moment, and does nothing more itself.
       yield* sessions.free(id);
       // From here on no other server does anything there: one that did it a moment ago is seen now.
-      yield* sessions.get(id);
+      const session = yield* sessions.get(id);
       if (!(yield* isAsItWas)) {
         return "it went on or was compacted meanwhile";
       }
+      // Compaction borrows the session again. Give ours back if a change is waiting for it.
       const isDone = yield* options.compact(id).pipe(
+        Effect.raceFirst(session.over),
         // Its agent does not stop for that.
         Effect.onInterrupt(() =>
           Effect.logInfo("A thread went on while it was being compacted", { threadId: id, tokens: size }),

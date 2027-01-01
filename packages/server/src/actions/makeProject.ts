@@ -18,7 +18,8 @@ const look = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const { parent, projectId: from } = yield* (yield* Threads).meta(id);
   const { hasOthers, ...found } = yield* ask(rows.about(id, from));
   const moved = yield* ask(rows.hold(id));
-  const atWork = moved.find(({ state }) => state === "running");
+  const pausesRunning = moved.some(({ state }) => state === "running");
+
   const why = (): string | null => {
     if (parent !== null) {
       return "A subagent stays in the project of the thread it works for.";
@@ -26,13 +27,10 @@ const look = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     if (!hasOthers) {
       return "This thread is alone in its project, so it's a project of its own already.";
     }
-    if (atWork === undefined) {
-      return null;
-    }
-    const who = atWork.isSubagent ? `The subagent “${atWork.title}”` : "The agent";
-    return `${who} is still working. Wait until it's done, or stop it.`;
+    return null;
   };
-  return { from, threadIds: moved.map((one) => one.id), problem: why(), ...found };
+
+  return { from, threadIds: moved.map((one) => one.id), problem: why(), pausesRunning, ...found };
 });
 
 /** The same, if nothing is in the way. */
@@ -43,8 +41,8 @@ const lookToSplit = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 
 /** What it would mean to make a thread a project of its own. Nothing is done. */
 export const previewProject = Effect.fn("previewProject")(function* (id: Thread.ThreadId) {
-  const { problem, files, sandboxes, hasGuests } = yield* look(id);
-  return { problem, files, sandboxes, hasGuests } satisfies SplitPreview;
+  const { problem, pausesRunning, files, sandboxes, hasGuests } = yield* look(id);
+  return { problem, pausesRunning, files, sandboxes, hasGuests } satisfies SplitPreview;
 });
 
 /**
@@ -59,11 +57,17 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
   const rows = yield* makeSplitRows;
   const atomically = yield* makeAtomically;
 
+  const closed = new Set((yield* lookToSplit(id)).threadIds);
   const split = Effect.gen(function* () {
     const { projectId: parentId } = yield* (yield* Threads).meta(id);
     // First, as whoever changes the tree does so alone until the transaction ends.
     const { id: to } = yield* projects.make({ parentId, settings: {} }, newId);
     const { from, threadIds } = yield* lookToSplit(id);
+
+    if (threadIds.some((one) => !closed.has(one))) {
+      return yield* new Rejected({ reason: "InUse", detail: "A subagent started meanwhile. Try again." });
+    }
+
     yield* ask(rows.split({ from, to, threadIds }));
     yield* files.copyAll(from, to);
     yield* attachments.share(from, to);
@@ -73,6 +77,5 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
     return yield* projects.get(to);
   }).pipe(atomically, orDieAway);
 
-  const { threadIds } = yield* lookToSplit(id);
-  return yield* (yield* AgentRunner).whileClosed(threadIds, split);
+  return yield* (yield* AgentRunner).whileClosed([...closed], split);
 });
