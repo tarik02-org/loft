@@ -191,3 +191,5 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
     ],
   };
 });
+
+export type ThreadCredentials = Effect.Success<ReturnType<typeof makeThreadCredentials>>;

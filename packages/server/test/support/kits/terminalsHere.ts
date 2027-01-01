@@ -15,7 +15,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
 import * as NodeRsaKeys from "../../../src/adapters/NodeRsaKeys.ts";
-import { makeBashTool } from "../../../src/agent/bashTool.ts";
+import { commandSlots, makeBashTool } from "../../../src/agent/bashTool.ts";
 import type { Place } from "../../../src/agent/Places.ts";
 import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
@@ -214,7 +214,8 @@ export const agentHere = Effect.fnUntraced(function* (known?: {
       filesAt: () => unused,
       makeExecutable: () => unused,
     };
-    const bash = yield* makeBashTool({
+    const bash = makeBashTool({
+      slots: yield* commandSlots,
       placeOf: () => Effect.succeed(place),
       keep: (path) => Effect.succeed(`in ${path}`),
       give: () => unused,

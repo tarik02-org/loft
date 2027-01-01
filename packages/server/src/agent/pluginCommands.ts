@@ -3,6 +3,7 @@ import { Caller } from "@loft/plugin/server/Caller";
 import type { Commands, Options } from "@loft/plugin/server/Commands";
 import * as JsonText from "@loft/utils/JsonText";
 import * as TerminalText from "@loft/utils/TerminalText";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -21,21 +22,27 @@ import { Access } from "../access/Access.ts";
 import { hiddenIn, NOTHING_GIVEN } from "../credentials/given.ts";
 import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
 import { quoted } from "../environments/linkScript.ts";
-import { failed, openPipes } from "./commandPipes.ts";
+import { disconnected, rejected, openPipes } from "./commandPipes.ts";
 import { checkDeed } from "./holding.ts";
 import { Places } from "./Places.ts";
 import { InSandbox } from "./sandbox.ts";
-import type { makeThreadCredentials } from "./threadCredentials.ts";
+import type { ThreadCredentials } from "./threadCredentials.ts";
 
 const output = (option: ChildProcess.CommandOptions["stdout"]) =>
   typeof option === "object" && !Sink.isSink(option) ? (option.stream ?? "pipe") : (option ?? "pipe");
 
-const stage = Effect.fnUntraced(function* ({ command, args, options }: ChildProcess.StandardCommand, durable: boolean) {
+type Source = "stdout" | "stderr" | "all";
+
+const stage = Effect.fnUntraced(function* (
+  { command, args, options }: ChildProcess.StandardCommand,
+  durable: boolean,
+  from: Source | undefined,
+) {
   const { cwd, env, extendEnv, stdin, stdout, stderr, shell, ...rest } = options;
   if (durable && Object.entries(options).some(([key, value]) => key !== "cwd" && value !== undefined)) {
     return yield* Tool.failed("A kept terminal takes only cwd. Use the scoped spawner for streams and other options.");
   }
-  if (shell || Object.values(rest).some((value) => value !== undefined)) {
+  if ((shell !== undefined && shell !== false) || Object.values(rest).some((value) => value !== undefined)) {
     return yield* Tool.failed(
       "Use cwd, env, extendEnv and pipes only. For a shell pass bash and its -c argument explicitly.",
     );
@@ -70,7 +77,11 @@ const stage = Effect.fnUntraced(function* ({ command, args, options }: ChildProc
   ) {
     return yield* Tool.failed("Use byte streams, sinks, pipe or ignore. Host file descriptors are unavailable.");
   }
+  if ((from === "stdout" && Sink.isSink(err)) || (from === "stderr" && Sink.isSink(out))) {
+    return yield* Tool.failed("A pipeline cannot discard an output sink. Forward both streams with from: all.");
+  }
   return {
+    from,
     cwd,
     argv,
     env: variables,
@@ -82,42 +93,43 @@ const stage = Effect.fnUntraced(function* ({ command, args, options }: ChildProc
   };
 });
 
-type Source = "stdout" | "stderr" | "all";
+type Stage = Effect.Success<ReturnType<typeof stage>>;
+type Pipeline = Arr.NonEmptyArray<Stage>;
 
-const stagesOf = Effect.fnUntraced(function* (command: ChildProcess.Command, durable: boolean) {
-  const all: Array<Effect.Success<ReturnType<typeof stage>> & { readonly from: Source | undefined }> = [];
-  function* visit(one: ChildProcess.Command, from?: Source): Effect.fn.Return<void, Tool.ToolFailure> {
-    if (one._tag === "StandardCommand") {
-      const part = yield* stage(one, durable);
-      if ((from === "stdout" && Sink.isSink(part.stderr)) || (from === "stderr" && Sink.isSink(part.stdout))) {
-        return yield* Tool.failed("A pipeline cannot discard an output sink. Forward both streams with from: all.");
-      }
-      all.push({ ...part, from });
-      return;
-    }
-    if (durable) {
-      return yield* Tool.failed("A kept terminal takes a single command, not a pipeline.");
-    }
-    const { from: source = "stdout", to = "stdin" } = one.options;
-    if (to !== "stdin" || (source !== "stdout" && source !== "stderr" && source !== "all")) {
-      return yield* Tool.failed("Pipe stdout, stderr or all to stdin.");
-    }
-    yield* visit(one.left, source);
-    yield* visit(one.right, from);
+function* stagesOf(
+  one: ChildProcess.Command,
+  durable: boolean,
+  from?: Source,
+): Effect.fn.Return<Pipeline, Tool.ToolFailure> {
+  if (one._tag === "StandardCommand") {
+    return [yield* stage(one, durable, from)];
   }
-  yield* visit(command);
-  return all;
-});
+  if (durable) {
+    return yield* Tool.failed("A kept terminal takes a single command, not a pipeline.");
+  }
+  const { from: source = "stdout", to = "stdin" } = one.options;
+  if (to !== "stdin" || (source !== "stdout" && source !== "stderr" && source !== "all")) {
+    return yield* Tool.failed("Pipe stdout, stderr or all to stdin.");
+  }
+  const left = yield* stagesOf(one.left, false, source);
+  const right = yield* stagesOf(one.right, false, from);
+  if (right[0].stdin !== "pipe" || !right[0].endOnDone) {
+    return yield* Tool.failed("The next program must take input from the pipe and close it on completion.");
+  }
+  return Arr.appendAll(left, right);
+}
+
+export type CommandsForCall = (id: AccessCall, call: Tool.ToolCall, mayRepeat: boolean, isLost: boolean) => Commands;
 
 export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
-  give: Effect.Success<ReturnType<typeof makeThreadCredentials>>["give"],
+  give: ThreadCredentials["give"],
   slots: Semaphore.Semaphore,
 ) {
   const access = yield* Access;
   const { named } = yield* Places;
   const programs = yield* EnvironmentPrograms;
 
-  return (id: AccessCall, call: Tool.ToolCall, mayRepeat: boolean, isLost: boolean): Commands => {
+  const forCall: CommandsForCall = (id, call, mayRepeat, isLost) => {
     // A call has one approval slot per target. Serialize checks, not processes.
     const checking = Semaphore.makeUnsafe(1);
     let kept = false;
@@ -184,57 +196,49 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
         },
         Semaphore.withPermits(checking, 1),
       );
-      return { place, target, environment, authorize };
-    });
 
-    const spawnIn = ({ authorize, target, environment }: Effect.Success<ReturnType<typeof bind>>) => {
       const launch = Effect.fnUntraced(function* (command: ChildProcess.Command) {
         yield* Semaphore.takeScoped(slots, 1);
         const { stages, inSandbox, given } = yield* authorize(command, false);
         yield* Effect.acquireRelease(yield* Tool.CallNeedsEnd, (undo) => Effect.sync(undo));
-        yield* target.wake;
         const hidden = hiddenIn(given);
+        yield* target.wake.pipe(Effect.catchTag("EnvironmentUnavailable", disconnected("wake", hidden)));
         const env = Record.map(given.env, Redacted.value);
 
         const prepared = yield* Effect.forEach(
           stages,
           Effect.fnUntraced(function* (part) {
-            const within = yield* Effect.provideService(target.prepare(part.cwd), InSandbox, inSandbox);
-            if (
-              within.length > 0 &&
-              (!part.inheritEnv || Object.keys(part.env).length > 0 || Object.keys(env).length > 0)
-            ) {
-              return yield* Tool.failed(
-                "An isolated command cannot override the launcher's environment. Set variables inside the program instead.",
-              );
-            }
+            const changesEnv = !part.inheritEnv || Object.keys(part.env).length > 0 || Object.keys(env).length > 0;
+            const within = yield* Effect.provideService(target.prepare(part.cwd, changesEnv), InSandbox, inSandbox);
             return { part, within };
           }),
         );
 
-        const handles: Array<Spawner.ChildProcessHandle> = [];
         let input: Spawner.ChildProcessHandle["stdout"] | undefined;
-        for (const { part, within } of prepared) {
-          const start = {
-            cwd: target.folder(part.cwd),
-            argv: [...within, ...part.argv],
-            env: { ...part.env, ...env },
-          };
-          const handle = yield* openPipes(programs.open, environment, start, hidden, {
-            ...part,
-            isIntermediate: part.from !== undefined,
-            stdin: input ?? part.stdin,
-            stdout: part.from === "stderr" ? "ignore" : part.stdout,
-            stderr: part.from === "stdout" ? "ignore" : part.stderr,
-          });
-          handles.push(handle);
-          if (part.from !== undefined) {
-            input = handle[part.from];
-          }
-        }
+        const handles = yield* Effect.forEach(
+          prepared,
+          Effect.fnUntraced(function* ({ part, within }) {
+            const start = {
+              cwd: target.folder(part.cwd),
+              argv: [...within, ...part.argv],
+              env: { ...part.env, ...env },
+            };
+            const handle = yield* openPipes(programs.open, environment, start, hidden, {
+              ...part,
+              isIntermediate: part.from !== undefined,
+              stdin: input ?? part.stdin,
+              stdout: part.from === "stderr" ? "ignore" : part.stdout,
+              stderr: part.from === "stdout" ? "ignore" : part.stderr,
+            });
+            if (part.from !== undefined) {
+              input = handle[part.from];
+            }
+            return handle;
+          }),
+        );
 
-        const first = yield* Effect.orDie(Effect.fromNullishOr(handles[0]));
-        const last = yield* Effect.orDie(Effect.fromNullishOr(handles.at(-1)));
+        const first = handles[0];
+        const last = Arr.lastNonEmpty(handles);
         return first === last
           ? last
           : Spawner.makeHandle({
@@ -243,26 +247,30 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
               kill: (signal) => Effect.forEach(handles, (handle) => handle.kill(signal), { discard: true }),
             });
       });
-      return Spawner.make(
-        Effect.fn("Commands.spawn")(function* (command) {
-          const scope = yield* Scope.fork(yield* Effect.scope);
-          const spawned = yield* launch(command).pipe(
-            Scope.provide(scope),
-            Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-            Effect.catchTag("ToolFailure", (error) => Effect.fail(failed(error.message, error.isRefused))),
-          );
-          // A long-lived scope may spawn many programs in turn. Release its slot and wake lease at exit.
-          yield* Effect.exit(spawned.exitCode).pipe(
-            Effect.flatMap((exit) => Scope.close(scope, exit)),
-            Effect.forkScoped,
-          );
-          return spawned;
-        }),
-      );
-    };
+      return { place, authorize, launch };
+    });
 
     const commands: Commands = {
-      spawner: (options = {}) => Effect.map(bind(options), spawnIn),
+      spawner: Effect.fnUntraced(function* (options = {}) {
+        const { launch } = yield* bind(options);
+        return Spawner.make(
+          Effect.fn("Commands.spawn")(function* (command) {
+            const scope = yield* Scope.fork(yield* Effect.scope);
+            return yield* launch(command).pipe(
+              Scope.provide(scope),
+              // A long-lived caller scope can spawn many programs in turn. Release each slot and wake lease at exit.
+              Effect.tap((handle) =>
+                Effect.exit(handle.exitCode).pipe(
+                  Effect.flatMap((exit) => Scope.close(scope, exit)),
+                  Effect.forkScoped,
+                ),
+              ),
+              Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+              Effect.catchTag("ToolFailure", rejected),
+            );
+          }),
+        );
+      }),
 
       startOrAttach: Effect.fnUntraced(function* (command, options = {}) {
         if (!mayRepeat || kept) {
@@ -275,7 +283,7 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
         }
         const { place, authorize } = yield* bind(options);
         const { stages, detail, inSandbox, given } = yield* authorize(command, true, timeoutSeconds);
-        const part = yield* Effect.orDie(Effect.fromNullishOr(stages[0]));
+        const [part] = stages;
         const end = yield* place
           .run(
             {
@@ -295,4 +303,6 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
     };
     return commands;
   };
+
+  return forCall;
 });

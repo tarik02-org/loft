@@ -17,7 +17,7 @@ import { Threads } from "../threads/Threads.ts";
 import { calledAs, Plugins } from "../plugins/Plugins.ts";
 import type { PluginOffer } from "../plugins/Plugins.ts";
 import { usesByHost } from "../terminals/gitLogins.ts";
-import type { makePluginCommands } from "./pluginCommands.ts";
+import type { CommandsForCall } from "./pluginCommands.ts";
 import { makeSending } from "./sending.ts";
 import { unlistedIn } from "./unlisted.ts";
 
@@ -34,7 +34,7 @@ export interface OfferedPlugin {
 export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
   { id: threadId, projectId, parent }: Pick<Thread.Thread, "id" | "projectId" | "parent">,
   refreshTools: Effect.Effect<void>,
-  commands: Effect.Success<ReturnType<typeof makePluginCommands>>,
+  commands: CommandsForCall,
 ) {
   const access = yield* Access;
   const calls = yield* SentCalls;

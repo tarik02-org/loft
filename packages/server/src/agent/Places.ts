@@ -1,4 +1,4 @@
-import type { Environment } from "@loft/domain/Environment";
+import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type { CallId } from "@loft/domain/CallId";
 import type { CopyRule } from "@loft/domain/FileSettings";
 import type { CredentialWay } from "@loft/domain/Machine";
@@ -43,9 +43,12 @@ export interface Place {
   /** Only attached environments have programs with separate pipes. */
   readonly programs?: {
     readonly environment: Environment;
-    readonly wake: Effect.Effect<void, Tool.ToolFailure, Scope.Scope>;
+    readonly wake: Effect.Effect<void, EnvironmentUnavailable, Scope.Scope>;
     readonly folder: (cwd: string | undefined) => string;
-    readonly prepare: (cwd: string | undefined) => Effect.Effect<ReadonlyArray<string>, Tool.ToolFailure>;
+    readonly prepare: (
+      cwd: string | undefined,
+      changesEnv: boolean,
+    ) => Effect.Effect<ReadonlyArray<string>, Tool.ToolFailure>;
   };
   /** Whether it is somebody's own computer, or the one that the server runs on: there is far more there than a project. */
   readonly isWholeComputer: boolean;

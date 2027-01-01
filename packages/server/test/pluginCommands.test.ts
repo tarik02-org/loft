@@ -14,6 +14,8 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import { expect, layer } from "@effect/vitest";
 
+import { openPipes } from "../src/agent/commandPipes.ts";
+import { unavailable } from "../src/environments/failures.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { call, linesIn, programEnd, resultOf } from "./support/plain.ts";
@@ -44,6 +46,8 @@ const probe = ServerPlugin.make({
           durable: Schema.optionalKey(Schema.Boolean),
           input: Schema.optionalKey(Schema.String),
           twice: Schema.optionalKey(Schema.Boolean),
+          reuseScope: Schema.optionalKey(Schema.Boolean),
+          firstLine: Schema.optionalKey(Schema.Boolean),
           dialogue: Schema.optionalKey(Schema.Boolean),
           word: Schema.optionalKey(Schema.String),
           credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
@@ -53,6 +57,8 @@ const probe = ServerPlugin.make({
         run: Effect.fnUntraced(function* ({
           input,
           twice,
+          reuseScope,
+          firstLine,
           dialogue,
           command,
           word = "",
@@ -76,15 +82,37 @@ const probe = ServerPlugin.make({
                         extendEnv: true,
                       }),
                 });
-          const next = options.credentials
-            ? ChildProcess.make("bash", ["-c", 'test "$(cat)" = "$TOKEN" && echo matched'])
-            : ChildProcess.make("tr", ["a-z", "A-Z"]);
+          const next = firstLine
+            ? ChildProcess.make("head", ["-1"])
+            : options.credentials
+              ? ChildProcess.make("bash", ["-c", 'test "$(cat)" = "$TOKEN" && echo matched'])
+              : ChildProcess.make("tr", ["a-z", "A-Z"]);
           const program = pipeline ? single.pipe(ChildProcess.pipeTo(next)) : single;
           if (durable) {
             const result = yield* commands.startOrAttach(program, options);
             return `kept ${result.exitCode}:${result.output.trim()}`;
           }
           const spawner = yield* commands.spawner(options);
+          if (reuseScope) {
+            return yield* Effect.gen(function* () {
+              for (let i = 0; i < 16; i++) {
+                const handle = yield* spawner.spawn(program);
+                yield* handle.exitCode;
+              }
+              const last = yield* spawner.spawn(program);
+              yield* last.exitCode;
+              const late = yield* Effect.match(Stream.run(Stream.make(new Uint8Array(1)), last.stdin), {
+                onFailure: (error) => error.reason._tag,
+                onSuccess: () => "accepted",
+              });
+              return `${yield* last.isRunning}:${late}`;
+            }).pipe(Effect.scoped, Effect.mapError(Tool.toFailure));
+          }
+          if (firstLine) {
+            return yield* spawner
+              .streamLines(program)
+              .pipe(Stream.take(1), Stream.mkString, Effect.mapError(Tool.toFailure));
+          }
           if (input !== undefined) {
             return yield* spawner.lines(program).pipe(
               Effect.map((lines) => lines.join(" ")),
@@ -156,6 +184,89 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       );
       expect(yield* (yield* FileSystem.FileSystem).exists(`${env.cwd}/unwanted`)).toBe(false);
     }),
+  );
+
+  it.effect("closes a live producer on early return and drains busy stderr", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      const { id } = yield* thread([env]);
+      const command = "echo $$ > pid; head -c 1000000 /dev/zero >&2; echo ready; exec sleep 60";
+      expect(yield* ask(id, tool, { cwd: env.cwd, command, firstLine: true })).toBe("ready");
+      expect(yield* programEnd(`${env.cwd}/pid`)).toBe(true);
+      expect(
+        yield* ask(id, tool, {
+          cwd: env.cwd,
+          command: "echo $$ > producer; echo once; exec sleep 60",
+          pipeline: true,
+          firstLine: true,
+        }),
+      ).toBe("once");
+      expect(yield* programEnd(`${env.cwd}/producer`)).toBe(true);
+    }),
+  );
+
+  it.effect("releases command slots before the caller scope closes and refuses late writes", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      const { id } = yield* thread([env]);
+      expect(yield* ask(id, tool, { word: "", reuseScope: true })).toBe("false:BadResource");
+    }),
+  );
+
+  it.effect("reports a saturated pipe even if the exit is already known", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      let killed = false;
+      const handle = yield* openPipes(
+        (_env, _start, on) =>
+          Effect.sync(() => {
+            for (let i = 0; i < 256; i++) {
+              on.stderr(new Uint8Array(16));
+            }
+            return {
+              pid: 100,
+              write: () => Effect.void,
+              closeInput: Effect.void,
+              kill: Effect.sync(() => {
+                killed = true;
+              }),
+              exited: Effect.succeed(0),
+            };
+          }),
+        env,
+        { argv: ["test"] },
+        [],
+        { isIntermediate: false, inheritEnv: true, stdin: "pipe", endOnDone: true, stdout: "pipe", stderr: "pipe" },
+      );
+      expect((yield* Effect.flip(handle.exitCode)).reason._tag).toBe("WouldBlock");
+      expect((yield* Effect.flip(Stream.runDrain(handle.stderr))).reason._tag).toBe("WouldBlock");
+      expect(killed).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a safe typed cause without retrying an ambiguous launch", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      const secret = "synthetic-test-secret";
+      const failure = unavailable(env, "Away", `lost ${secret}`, new Error(secret));
+      let attempts = 0;
+      const error = yield* Effect.flip(
+        openPipes(
+          () => {
+            attempts++;
+            return Effect.fail(failure);
+          },
+          env,
+          { argv: ["test"] },
+          [secret],
+          { isIntermediate: false, inheritEnv: true, stdin: "pipe", endOnDone: true, stdout: "pipe", stderr: "pipe" },
+        ),
+      );
+      expect(attempts).toBe(1);
+      expect(error.cause).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "Away" });
+      expect(error.message).not.toContain(secret);
+      expect(JSON.stringify(error.cause)).not.toContain(secret);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("leaves nothing behind on Read only", () =>

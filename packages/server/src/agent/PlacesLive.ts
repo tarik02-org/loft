@@ -152,19 +152,30 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
       return { reason: outcome.reason };
     });
 
+    const requireIsolation = Effect.fnUntraced(function* (
+      { within, reason }: { readonly within?: ReadonlyArray<string>; readonly reason?: string },
+      changesEnv: boolean,
+    ) {
+      if (reason !== undefined) {
+        return yield* Tool.failed(`Cannot isolate the command: ${reason}`);
+      }
+      if (within !== undefined && changesEnv) {
+        return yield* Tool.failed(
+          "An isolated command cannot override the launcher's environment. Set variables inside the program instead.",
+        );
+      }
+      return within ?? [];
+    });
+
     const folder = (cwd: string | undefined) => (cwd === undefined ? (from?.path ?? "~") : meant(cwd));
     const place: Place = {
       name: environment.name,
       programs: {
-        wake: Effect.mapError(woken(environment), Tool.toFailure),
+        wake: woken(environment),
         environment,
         folder,
-        prepare: Effect.fnUntraced(function* (cwd) {
-          const ready = yield* prepare(cwd === undefined ? yield* start : meant(cwd));
-          if (ready.reason !== undefined) {
-            return yield* Tool.failed(`Cannot isolate the command: ${ready.reason}`);
-          }
-          return ready.within ?? [];
+        prepare: Effect.fnUntraced(function* (cwd, changesEnv) {
+          return yield* requireIsolation(yield* prepare(cwd === undefined ? yield* start : meant(cwd)), changesEnv);
         }),
       },
       isWholeComputer: isWholeComputer(environment),
@@ -209,15 +220,11 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
             : (yield* awake(environment, shells.named(environment, named))).path;
         const run = (within?: ReadonlyArray<string>) =>
           terminals.run({ ...command, cwd, shell: shellPath, thread, callId, environment, output, resumes, within });
-        const { within, reason } = yield* prepare(cwd, alreadyBegun);
+        const ready = yield* prepare(cwd, alreadyBegun);
         if (command.operation !== undefined) {
-          if (reason !== undefined) {
-            return yield* Tool.failed(`Cannot isolate the command: ${reason}`);
-          }
-          if (within !== undefined && Object.keys(command.given.env).length > 0) {
-            return yield* Tool.failed("An isolated terminal cannot override the launcher's environment.");
-          }
+          yield* requireIsolation(ready, Object.keys(command.given.env).length > 0);
         }
+        const { within, reason } = ready;
         if (yield* InSandbox) {
           return yield* leavingNothing(run(within));
         }

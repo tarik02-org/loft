@@ -1,3 +1,6 @@
+import { EnvironmentUnavailable, type Environment } from "@loft/domain/Environment";
+import type { ToolFailure } from "@loft/engine/Tool";
+import type { ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -15,18 +18,46 @@ import { makeMask, maskText } from "../secrets/mask.ts";
 
 type Failure = Effect.Error<Spawner.ChildProcessHandle["exitCode"]>;
 
-const unsupported = (description: string) =>
+const unsupported = (description: string, cause?: ToolFailure) =>
   // oxlint-disable-next-line effecttsgo/unstable-api-usage -- ChildProcessSpawner requires PlatformError.
-  PlatformError.badArgument({ module: "Commands", method: "spawn", description });
+  PlatformError.badArgument({ module: "Commands", method: "spawn", description, cause });
 
-export const failed = (description: string, refused = false) =>
+const systemError = (
+  method: "spawn" | "wake" | "exitCode" | "read" | "write",
+  _tag: "PermissionDenied" | "WouldBlock" | "BadResource",
+  description: string,
+  cause?: ToolFailure | EnvironmentUnavailable,
+) =>
   // oxlint-disable-next-line effecttsgo/unstable-api-usage -- ChildProcessSpawner requires PlatformError.
-  PlatformError.systemError({
-    _tag: refused ? "PermissionDenied" : "Unknown",
-    module: "Commands",
-    method: "spawn",
-    description,
-  });
+  PlatformError.systemError({ _tag, module: "Commands", method, description, cause });
+
+export const rejected = (cause: ToolFailure) =>
+  Effect.fail(
+    cause.isRefused
+      ? systemError("spawn", "PermissionDenied", cause.message, cause)
+      : unsupported(cause.message, cause),
+  );
+
+export const disconnected =
+  (method: "wake" | "spawn" | "exitCode", hidden: ReadonlyArray<string>) =>
+  ({ environment, reason, detail }: EnvironmentUnavailable) => {
+    // The original may hold a transport exception with an unmasked payload.
+    const cause = new EnvironmentUnavailable({
+      environment: maskText(hidden, environment),
+      reason,
+      detail: maskText(hidden, detail),
+    });
+    return Effect.fail(
+      systemError(
+        method,
+        reason === "UnknownHostKey" || reason === "ChangedHostKey" || reason === "TurnedOff"
+          ? "PermissionDenied"
+          : "BadResource",
+        cause.message,
+        cause,
+      ),
+    );
+  };
 
 // The daemon pushes bytes without backpressure. Fail rather than lose part of a protocol or keep an unlimited backlog.
 const pipe = Effect.fnUntraced(function* (
@@ -34,19 +65,33 @@ const pipe = Effect.fnUntraced(function* (
   option: ChildProcess.CommandOutput,
   failure: Deferred.Deferred<never, Failure>,
 ) {
-  const queue = yield* Queue.dropping<Uint8Array, Failure | Cause.Done>(128);
+  const queue = yield* Queue.bounded<Uint8Array, Failure | Cause.Done>(128);
   const mask = makeMask(hidden);
   let offset = 0;
+  let buffered = 0;
   const offer = (bytes: Uint8Array) => {
-    if (!Queue.offerUnsafe(queue, bytes)) {
+    if (Deferred.isDoneUnsafe(failure)) {
+      return;
+    }
+    buffered += bytes.byteLength;
+    if (buffered > 8 * 1024 * 1024 || !Queue.offerUnsafe(queue, bytes)) {
       Deferred.doneUnsafe(
         failure,
-        Effect.fail(failed("Output buffer full. Read both streams while the program runs or ignore unused output.")),
+        Effect.fail(
+          systemError(
+            "read",
+            "WouldBlock",
+            "Output buffer full. Read both streams while the program runs or ignore unused output.",
+          ),
+        ),
       );
     }
   };
 
-  const raw = Stream.fromQueue(queue);
+  const raw = Stream.map(Stream.fromQueue(queue), (bytes) => {
+    buffered -= bytes.byteLength;
+    return bytes;
+  });
   return {
     stream: Sink.isSink(option) ? Stream.transduce(raw, option) : raw,
     take: (bytes: Uint8Array) => {
@@ -61,10 +106,12 @@ const pipe = Effect.fnUntraced(function* (
       }
       offset += bytes.length;
     },
-    end: (exit: Exit.Exit<number, Failure>) => {
+    flush: () => {
       for (const chunk of mask.end()) {
         offer(chunk.bytes);
       }
+    },
+    end: (exit: Exit.Exit<number, Failure>) => {
       if (Exit.isFailure(exit)) {
         Queue.failCauseUnsafe(queue, exit.cause);
       } else {
@@ -76,8 +123,8 @@ const pipe = Effect.fnUntraced(function* (
 
 export const openPipes = Effect.fn("Commands.openPipes")(function* (
   open: EnvironmentPrograms["Service"]["open"],
-  environment: Parameters<typeof open>[0],
-  start: Parameters<typeof open>[1],
+  environment: Environment,
+  start: ProgramStart,
   hidden: ReadonlyArray<string>,
   options: {
     readonly isIntermediate: boolean;
@@ -93,28 +140,51 @@ export const openPipes = Effect.fn("Commands.openPipes")(function* (
     pipe(options.isIntermediate && !Sink.isSink(option) ? [] : hidden, option, failure);
   const out = yield* channel(options.stdout);
   const err = yield* channel(options.stderr);
-  const problem = (error: { readonly message: string }) => failed(maskText(hidden, error.message));
+
   const program = yield* open(
     environment,
     start,
     { stdout: out.take, stderr: err.take },
     { inheritEnv: options.inheritEnv },
-  ).pipe(Effect.mapError(problem));
+  ).pipe(Effect.catchTag("EnvironmentUnavailable", disconnected("spawn", hidden)));
 
-  const stdin = Sink.forEach(program.write).pipe(Sink.ensuring(options.endOnDone ? program.closeInput : Effect.void));
+  let closed = options.stdin === "ignore";
+  const close = Effect.suspend(() => {
+    if (closed) {
+      return Effect.void;
+    }
+    closed = true;
+    return program.closeInput;
+  });
+  const stdin = Sink.forEach((bytes: Uint8Array) =>
+    Effect.suspend(() =>
+      closed
+        ? Effect.fail(systemError("write", "BadResource", "The program no longer accepts input."))
+        : program.write(bytes),
+    ),
+  ).pipe(Sink.ensuring(options.endOnDone ? close : Effect.void));
   if (options.stdin === "ignore") {
     yield* program.closeInput;
   }
   if (Stream.isStream(options.stdin)) {
-    yield* Stream.run(options.stdin, stdin).pipe(
-      Effect.catchCause((cause) => Deferred.failCause(failure, cause)),
+    yield* options.stdin.pipe(
+      Stream.onError((cause) => Deferred.failCause(failure, cause)),
+      Stream.run(stdin),
       Effect.forkScoped,
     );
   }
 
-  const ended = yield* Effect.raceFirst(Effect.mapError(program.exited, problem), Deferred.await(failure)).pipe(
+  const wait = program.exited.pipe(Effect.catchTag("EnvironmentUnavailable", disconnected("exitCode", hidden)));
+  const ended = yield* Effect.raceFirst(wait, Deferred.await(failure)).pipe(
+    Effect.flatMap((code) => {
+      out.flush();
+      err.flush();
+      // Output may have overflowed synchronously, even before the daemon returned its handle.
+      return Deferred.isDoneUnsafe(failure) ? Deferred.await(failure) : Effect.succeed(code);
+    }),
     Effect.onExit((exit) =>
       Effect.sync(() => {
+        closed = true;
         out.end(exit);
         err.end(exit);
       }),
