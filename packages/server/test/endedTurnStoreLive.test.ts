@@ -10,8 +10,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 
-import { EndedTurnStore } from "../src/outside/EndedTurnStore.ts";
-import { EndedTurnStoreLive } from "../src/outside/EndedTurnStoreLive.ts";
+import { makeEndedTurnQueries } from "../src/outside/outsideEvents.ts";
 import { endedTurnStoreContract, TurnGround } from "./support/contracts/endedTurnStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { projectRow } from "./support/loft/threadRow.ts";
@@ -49,12 +48,12 @@ const Ground = Layer.effect(
   })),
 );
 
-endedTurnStoreContract(Layer.provide(Layer.merge(EndedTurnStoreLive, Ground), MigratedDatabase));
+endedTurnStoreContract(Layer.provideMerge(Ground, MigratedDatabase), makeEndedTurnQueries());
 
 it.live("pages turns with identical ended_at timestamps without skipping or repeating across cursors", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const store = yield* EndedTurnStore;
+    const store = yield* makeEndedTurnQueries();
     const projectId = yield* projectRow(sql);
     const time = yield* now;
     const t1 = yield* sql`
@@ -96,5 +95,5 @@ it.live("pages turns with identical ended_at timestamps without skipping or repe
       cursor = { at: one.at, key: one.key };
     }
     expect(paged).toEqual(all);
-  }).pipe(Effect.provide(Layer.provideMerge(EndedTurnStoreLive, MigratedDatabase))),
+  }).pipe(Effect.provide(MigratedDatabase)),
 );

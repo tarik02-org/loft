@@ -1,28 +1,202 @@
-import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
-import type { StorageId } from "@loft/domain/Storage";
+import { ask, makeAtomically, makeFitting, orDieAway, rows, uuid, uuids } from "@loft/database/Store";
+import { databaseNow, now } from "@loft/database/time";
+import { StorageId } from "@loft/domain/Storage";
+import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import * as ByteSource from "@loft/utils/ByteSource";
 import * as Bytes from "effect/Bytes";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
-import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import { Blobs } from "../blobs/Blobs.ts";
 import { makeCopying } from "../blobs/copyBlobs.ts";
 import { makeSealedBlobs, PART, PARTS_AT_ONCE } from "../blobs/sealedBlobs.ts";
+import type { MoveRun } from "../blobs/StorageStore.ts";
 import { makeKeys } from "../secrets/keys.ts";
+import { storedFilePlace } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { makeSealing } from "../secrets/sealing.ts";
-import { StoredFileStore } from "./StoredFileStore.ts";
-import type { FileRow } from "./StoredFileStore.ts";
-import { StoredFileStoreLive } from "./StoredFileStoreLive.ts";
-import { storedFilePlace } from "../secrets/places.ts";
 import { FileTooLarge, StoredFileId, StoredFiles } from "./StoredFiles.ts";
 import type { FileInParts } from "./StoredFiles.ts";
+
+/** Where the bytes of a file are, and what they are encrypted with. */
+export const FileRow = Schema.Struct({
+  id: StoredFileId,
+  storage: StorageId,
+  /** Where some of its bytes may be too, which are to go. */
+  alsoIn: Schema.NullOr(StorageId),
+  /** Sealed. */
+  key: Schema.Uint8Array,
+  /** How much may be there, also of one that is not whole. */
+  size: Schema.Finite,
+});
+export type FileRow = typeof FileRow.Type;
+
+const asFiles = rows(FileRow);
+const asIds = rows(Schema.Struct({ id: StoredFileId }));
+const asHeld = rows(Schema.Struct({ ...FileRow.fields, isGoing: Schema.Boolean }));
+
+/** So many are taken at once. */
+const SOME = 50;
+
+/**
+ * The table `stored_files`. A file has a fingerprint while others may find it as the like of theirs: not before it is
+ * whole, and not once it is to go.
+ */
+export const makeStoredFileQueries = Effect.fn("makeStoredFileQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("stored_files", FileRow);
+
+  const columns = sql`id::text, storage_id::text AS storage, also_in::text AS "alsoIn", key, size::float8 AS size`;
+
+  /** Whether it is on its way to where it has bytes too. */
+  const isGoing = sql`
+    EXISTS (
+      SELECT 1 FROM storages s
+      WHERE s.id = stored_files.storage_id AND s.moves_to = stored_files.also_in AND s.move_problem IS NULL
+    )
+  `;
+
+  const files = (condition: Statement.Fragment) => sql`SELECT ${columns} FROM stored_files WHERE ${condition}`;
+
+  const before = (time: Statement.Fragment, after: Duration.Duration) =>
+    sql`${time} - ${Duration.toSeconds(after)}::float8 * interval '1 second'`;
+
+  return {
+    all: asFiles(files(sql`true`)),
+    get: (id: StoredFileId) => Effect.map(asFiles(files(sql`id = ${uuid(id)}`)), ([file]) => file),
+    add: Effect.fn("StoredFiles.add")(function* ({ id, storage, key }: Omit<FileRow, "size" | "alsoIn">) {
+      yield* sql`INSERT INTO stored_files (id, storage_id, key, used_at) VALUES (${id}, ${storage}, ${key}, ${yield* now})`;
+    }),
+    grow: Effect.fn("StoredFiles.grow")(function* (id: StoredFileId, size: number) {
+      yield* sql`UPDATE stored_files SET size = greatest(size, ${size}), used_at = ${yield* now} WHERE id = ${uuid(id)}`;
+    }),
+    findLike: Effect.fn("StoredFiles.findLike")(function* (fingerprint: string, storage: StorageId) {
+      // Its time is what keeps it from being swept away before somebody refers to it.
+      const [like] = yield* sql`
+        UPDATE stored_files SET used_at = ${yield* now}
+        WHERE fingerprint = ${fingerprint} AND storage_id = ${uuid(storage)}
+        RETURNING id::text
+      `.pipe(asIds);
+      return like?.id;
+    }),
+    settle: (id: StoredFileId, fingerprint: string) =>
+      Effect.flatMap(now, (time) =>
+        sql`UPDATE stored_files SET fingerprint = ${fingerprint}, used_at = ${time} WHERE id = ${uuid(id)}`.pipe(
+          Effect.as(true),
+          Effect.catchIf(
+            ({ reason }) => reason._tag === "UniqueViolation",
+            () => Effect.succeed(false),
+          ),
+        ),
+      ),
+    hideUnused: Effect.fn("StoredFiles.hideUnused")(function* (after: Duration.Duration) {
+      const time = yield* now;
+      // The row is looked at again once it is free, so one that was found again just now stays.
+      yield* sql`
+        UPDATE stored_files f SET fingerprint = NULL
+        WHERE f.fingerprint IS NOT NULL AND f.used_at < ${before(time, after)}
+          AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.file_id = f.id)
+          AND NOT EXISTS (SELECT 1 FROM uploads u WHERE u.file_id = f.id)
+      `;
+    }),
+    hidden: (after: Duration.Duration) =>
+      Effect.flatMap(now, (time) =>
+        fitting(
+          files(sql`
+            fingerprint IS NULL AND used_at < ${before(time, after)}
+            AND NOT EXISTS (SELECT 1 FROM uploads u WHERE u.file_id = stored_files.id)
+          `),
+        ),
+      ),
+    remove: Effect.fn("StoredFiles.remove")(function* (id: StoredFileId) {
+      yield* sql`DELETE FROM stored_files WHERE id = ${uuid(id)}`;
+    }),
+    wholeIn: (storage: StorageId, but: ReadonlyArray<StoredFileId>) =>
+      asFiles(
+        files(sql`
+          storage_id = ${uuid(storage)} AND fingerprint IS NOT NULL AND id <> ALL(${uuids(but)}::text[]::uuid[])
+          LIMIT ${SOME}
+        `),
+      ),
+    mark: (id: StoredFileId, { from, to }: { readonly from: StorageId; readonly to: StorageId }) =>
+      sql`
+        UPDATE stored_files SET also_in = ${uuid(to)}
+        WHERE id = ${uuid(id)} AND storage_id = ${uuid(from)} AND (also_in IS NULL OR also_in = ${uuid(to)})
+        RETURNING id::text
+      `.pipe(
+        asIds,
+        Effect.map(({ length }) => length > 0),
+      ),
+    moveTo: (id: StoredFileId, { from, to, run }: MoveRun, isSamePlace: boolean) =>
+      sql`
+        UPDATE stored_files SET storage_id = ${uuid(to)}, also_in = ${isSamePlace ? sql`NULL` : uuid(from)}
+        WHERE id = ${uuid(id)} AND storage_id = ${uuid(from)} AND fingerprint IS NOT NULL
+          AND ${isSamePlace ? sql`true` : sql`also_in = ${uuid(to)}`}
+          AND EXISTS (
+            SELECT 1 FROM storages WHERE id = ${uuid(from)} AND moves_to = ${uuid(to)} AND move_problem IS NULL
+              AND move_run = ${uuid(run)} AND held_until > ${databaseNow}
+          )
+        RETURNING id::text
+      `.pipe(
+        asIds,
+        Effect.map(({ length }) => (length > 0 ? ("Moved" as const) : ("NoMore" as const))),
+        Effect.catchIf(
+          ({ reason }) => reason._tag === "UniqueViolation",
+          () => Effect.succeed("Like" as const),
+        ),
+      ),
+    join: Effect.fn("StoredFiles.join")(function* (id: StoredFileId, storage: StorageId, after: Duration.Duration) {
+      const time = yield* now;
+      // Its like is not swept away meanwhile.
+      const [like] = yield* sql`
+        UPDATE stored_files SET used_at = ${time}
+        WHERE storage_id = ${uuid(storage)} AND fingerprint = (
+          SELECT fingerprint FROM stored_files WHERE id = ${uuid(id)}
+        ) RETURNING id::text
+      `.pipe(asIds);
+      if (like === undefined || like.id === id) {
+        return false;
+      }
+      const [hidden] = yield* sql`
+        UPDATE stored_files SET fingerprint = NULL
+        WHERE id = ${uuid(id)} AND fingerprint IS NOT NULL AND used_at < ${before(time, after)} RETURNING id::text
+      `.pipe(asIds);
+      if (hidden !== undefined) {
+        yield* sql`UPDATE attachments SET file_id = ${uuid(like.id)} WHERE file_id = ${uuid(id)}`;
+      }
+      return hidden !== undefined;
+    }, sql.withTransaction),
+    strewn: (storage?: StorageId) =>
+      Effect.map(
+        asIds(sql`
+          SELECT id::text FROM stored_files
+          WHERE ${storage === undefined ? sql`also_in IS NOT NULL` : sql`also_in = ${uuid(storage)}`} AND NOT ${isGoing}
+        `),
+        (all) => all.map(({ id }) => id),
+      ),
+    held: (id: StoredFileId) =>
+      Effect.map(
+        asHeld(sql`
+          SELECT ${columns}, ${isGoing} AS "isGoing" FROM stored_files WHERE id = ${uuid(id)} FOR UPDATE OF stored_files
+        `),
+        ([file]) => file,
+      ),
+    unmark: Effect.fn("StoredFiles.unmark")(function* (id: StoredFileId) {
+      yield* sql`UPDATE stored_files SET also_in = NULL WHERE id = ${uuid(id)}`;
+    }),
+  };
+});
+export type StoredFileQueries = Effect.Success<ReturnType<typeof makeStoredFileQueries>>;
+
+export const storedFileRows = Effect.flatMap(makeStoredFileQueries(), ({ all }) => all);
 
 /** For how long nobody has to refer to one, and how long a part of it may take. */
 const GRACE = Duration.hours(1);
@@ -38,8 +212,7 @@ const nameOf = (id: StoredFileId, part: number) => `files/${id.slice(0, 2)}/${id
 const namesOf = ({ id, size }: Pick<FileRow, "id" | "size">) =>
   Array.from({ length: Math.ceil(size / PART) }, (_, part) => nameOf(id, part));
 
-export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* () {
-  const files = yield* StoredFileStore;
+export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: StoredFileQueries) {
   const atomically = yield* makeAtomically;
   const blobs = yield* Blobs;
   const { copy, remove, removeOrLeave } = yield* makeCopying();
@@ -165,8 +338,8 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* () {
           Effect.catchIf(
             ({ reason }) => reason === "Missing",
             (problem) =>
-              Effect.flatMap(ask(files.get(id)), (now) =>
-                now === undefined || now.storage === row.storage ? Effect.fail(problem) : from(now.storage),
+              Effect.flatMap(ask(files.get(id)), (current) =>
+                current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
               ),
           ),
         );
@@ -252,4 +425,4 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* () {
   });
 });
 
-export const StoredFilesLive = Layer.effect(StoredFiles, makeStoredFiles()).pipe(Layer.provide(StoredFileStoreLive));
+export const StoredFilesLive = Layer.effect(StoredFiles, Effect.flatMap(makeStoredFileQueries(), makeStoredFiles));

@@ -6,9 +6,10 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { ProfileStore } from "../../../src/profiles/ProfileStore.ts";
+import type { ProfileQueries } from "../../../src/profiles/ProfilesLive.ts";
 
 let made = 0;
+
 export const profileOf = (more: Partial<SaveProfile> = {}): SaveProfile => ({
   name: `Harbour ${(made += 1)}`,
   engine: EngineId.make("rowing"),
@@ -19,14 +20,18 @@ export const profileOf = (more: Partial<SaveProfile> = {}): SaveProfile => ({
   options: {},
   ...more,
 });
+
 const ID = "00000000-0000-4000-8000-000000000001";
 
 /** What a store of profiles promises, wherever it keeps them. */
-export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => {
+export const profileStoreContract = <E, R>(
+  where: Layer.Layer<R, E>,
+  profiles: Effect.Effect<ProfileQueries, never, R>,
+) => {
   layer(where)("a store of profiles", (it) => {
     it.effect("has each as it was saved last, with all or nothing that can be left out", () =>
       Effect.gen(function* () {
-        const { add, change, get } = yield* ProfileStore;
+        const { add, change, get } = yield* profiles;
         const plain = profileOf();
         const full = profileOf({
           purpose: "For small things",
@@ -51,7 +56,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
 
     it.effect("takes the ID that somebody chose, and knows none that is not there", () =>
       Effect.gen(function* () {
-        const { add, change, get, remove } = yield* ProfileStore;
+        const { add, change, get, remove } = yield* profiles;
         const newId = crypto.randomUUID();
         expect(yield* add(profileOf(), newId)).toBe(newId);
         yield* remove(newId);
@@ -62,7 +67,7 @@ export const profileStoreContract = <E>(where: Layer.Layer<ProfileStore, E>) => 
 
     it.effect("has no two of one name, however it is written, and lists them by it", () =>
       Effect.gen(function* () {
-        const { add, change, list } = yield* ProfileStore;
+        const { add, change, list } = yield* profiles;
         const [last, first] = [yield* add(profileOf({ name: "Zulu" })), yield* add(profileOf({ name: "alpha" }))];
         const taken = [
           yield* Effect.flip(add(profileOf({ name: "zulu" }))),

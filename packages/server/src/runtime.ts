@@ -47,12 +47,10 @@ import { MachineTemplatesLive } from "./machines/MachineTemplatesLive.ts";
 import { TemplateImagesLive } from "./machines/TemplateImagesLive.ts";
 import { CommandFilesLive } from "./commandFiles/CommandFilesLive.ts";
 import { SentCallsLive } from "./mcp/SentCallsLive.ts";
-import { AnsweredServerStoreLive } from "./mcp/AnsweredServerStoreLive.ts";
 import { FoundServersLive } from "./mcp/FoundServersLive.ts";
 import { McpInsideLive } from "./mcp/McpInsideLive.ts";
 import { McpRegistryLive } from "./mcp/McpRegistryLive.ts";
 import { McpServersLive } from "./mcp/McpServersLive.ts";
-import { SignInStoreLive } from "./credentials/SignInStoreLive.ts";
 import { McpSignInsLive } from "./mcp/McpSignInsLive.ts";
 import { ThreadServerStoreLive } from "./mcp/ThreadServerStoreLive.ts";
 import { McpToolsLive } from "./mcp/McpToolsLive.ts";
@@ -155,7 +153,6 @@ const RoomsLive = Layer.merge(
   Layer.provideMerge(Layer.mergeAll(EnvironmentProvidersLive, MachineRecordsLive, MachineTemplatesLive)),
   Layer.provideMerge(TurnedOffLive),
   Layer.provideMerge(ConnectionsLive),
-  Layer.provideMerge(SignInStoreLive),
   Layer.provideMerge(CredentialPlacesLive),
   Layer.provideMerge(CredentialsLive),
   Layer.provideMerge(Layer.mergeAll(OAuthAppsLive, CredentialUsesLive, CredentialCardsLive, KeyLeavesLive)),
@@ -197,9 +194,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
       ),
     ),
     Layer.provideMerge(Layer.mergeAll(ViewsLive, DraftsLive, ProjectionsLive)),
-    Layer.provideMerge(
-      Layer.mergeAll(PlacesLive, CommandFilesLive, Layer.provide(FoundServersLive, AnsweredServerStoreLive)),
-    ),
+    Layer.provideMerge(Layer.mergeAll(PlacesLive, CommandFilesLive, FoundServersLive)),
     Layer.provideMerge(Layer.mergeAll(SearchLive, LeaveNotesLive, AllowOffersLive)),
     Layer.provideMerge(
       Layer.provideMerge(

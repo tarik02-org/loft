@@ -41,7 +41,6 @@ import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { CredentialUses } from "../../../src/credentials/CredentialUses.ts";
 import { GivenCredentials } from "../../../src/credentials/GivenCredentials.ts";
-import { GivenStore } from "../../../src/credentials/GivenStore.ts";
 import { givenStoreTest } from "../../../src/credentials/GivenStoreTest.ts";
 import { KeyLeaves } from "../../../src/credentials/KeyLeaves.ts";
 import { History } from "../../../src/history/History.ts";
@@ -122,7 +121,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
       };
     });
 
-  const given = Context.get(yield* Layer.build(givenStoreTest(work.threads)), GivenStore);
+  const given = givenStoreTest(work.threads);
 
   const around = Layer.mergeAll(
     Layer.mock(History, {}),
@@ -202,7 +201,6 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
         }),
       titleOf: () => undefined,
     }),
-    Layer.succeed(GivenStore, given),
     Layer.mock(GivenCredentials, { here: given.here }),
     Layer.mock(KeyLeaves, { decideBy: () => Effect.void }),
     Layer.mock(CredentialUses, {
@@ -231,6 +229,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     ...work,
     /** All of it, for a service that works with these. */
     context,
+    given,
     access,
     byHand,
     requests,

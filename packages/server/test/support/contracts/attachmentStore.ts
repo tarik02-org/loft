@@ -14,7 +14,7 @@ import { StorageStore } from "../../../src/blobs/StorageStore.ts";
 import { AttachmentStore } from "../../../src/files/AttachmentStore.ts";
 import type { AddAttachment } from "../../../src/files/AttachmentStore.ts";
 import { StoredFileId } from "../../../src/files/StoredFiles.ts";
-import type { StoredFileStore } from "../../../src/files/StoredFileStore.ts";
+import type { StoredFileQueries } from "../../../src/files/StoredFilesLive.ts";
 import { wholeIn } from "./storedRows.ts";
 
 /** What attachments are of, wherever that is kept. */
@@ -35,21 +35,28 @@ export class AttachmentGround extends Context.Service<
 
 const NONE = AttachmentId.make("00000000-0000-4000-8000-000000000000");
 const DAY = Duration.days(1);
-const fileHere = Effect.flatMap(StorageStore, ({ fresh }) => Effect.flatMap(fresh, (storage) => wholeIn(storage)));
-/** One of a new file, for a message that is still to be sent. */
-const addHere = Effect.fnUntraced(function* (more: Partial<AddAttachment> = {}) {
-  const held = more.held ?? { _tag: "Copy", fileId: yield* fileHere };
-  const what = { name: "a.txt", mimeType: "text/plain", size: 3, projectId: null, by: undefined };
-  return yield* (yield* AttachmentStore).add({ ...what, ...more, held });
-});
+
 /** One that leads to a file at an environment. */
 const linkTo = (environmentId: EnvironmentId, environment = "nimbus") =>
   ({ _tag: "Link", environmentId, environment, path: "/srv/a.txt", modifiedAt: 1_700_000_000_123.5 }) as const;
 
 /** What a store of attachments promises, wherever it keeps them. */
-export const attachmentStoreContract = <E>(
-  where: Layer.Layer<AttachmentStore | StoredFileStore | StorageStore | AttachmentGround, E>,
+export const attachmentStoreContract = <E, R>(
+  where: Layer.Layer<AttachmentStore | StorageStore | AttachmentGround | R, E>,
+  fileQueries: Effect.Effect<StoredFileQueries, never, R>,
 ) => {
+  const fileHere = Effect.gen(function* () {
+    const [files, { fresh }] = [yield* fileQueries, yield* StorageStore];
+    return yield* wholeIn(files, yield* fresh);
+  });
+
+  /** One of a new file, for a message that is still to be sent. */
+  const addHere = Effect.fnUntraced(function* (more: Partial<AddAttachment> = {}) {
+    const held = more.held ?? { _tag: "Copy", fileId: yield* fileHere };
+    const what = { name: "a.txt", mimeType: "text/plain", size: 3, projectId: null, by: undefined };
+    return yield* (yield* AttachmentStore).add({ ...what, ...more, held });
+  });
+
   layer(where)("a store of attachments", (it) => {
     it.effect("has a file as it was added, a copy or a link, and refuses one whose bytes are not there", () =>
       Effect.gen(function* () {

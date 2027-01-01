@@ -5,7 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { GivenStore } from "../../../src/credentials/GivenStore.ts";
+import type { GivenQueries } from "../../../src/credentials/GivenCredentialsLive.ts";
 
 /** Threads and credentials, wherever they are kept. */
 export class GivenGround extends Context.Service<
@@ -18,11 +18,14 @@ export class GivenGround extends Context.Service<
 >()("@loft/server/test/GivenGround") {}
 
 /** What a store of what was given to threads promises, of whichever kind it is. */
-export const givenStoreContract = <E>(where: Layer.Layer<GivenGround | GivenStore, E>) => {
+export const givenStoreContract = <E, R>(
+  where: Layer.Layer<GivenGround | R, E>,
+  given: Effect.Effect<GivenQueries, never, R>,
+) => {
   layer(where)("a store of what threads were given", (it) => {
     it.effect("has it for the thread and all that is begun from it, and for no other", () =>
       Effect.gen(function* () {
-        const [ground, store] = [yield* GivenGround, yield* GivenStore];
+        const [ground, store] = [yield* GivenGround, yield* given];
         const [ref, own] = [yield* ground.credential, yield* ground.credential];
         const [parent, beside] = [yield* ground.thread({}), yield* ground.thread({})];
         const child = yield* ground.thread({ parentId: parent });
@@ -40,12 +43,12 @@ export const givenStoreContract = <E>(where: Layer.Layer<GivenGround | GivenStor
 
     it.effect("has each once, until it is taken from that thread", () =>
       Effect.gen(function* () {
-        const [ground, store] = [yield* GivenGround, yield* GivenStore];
+        const [ground, store] = [yield* GivenGround, yield* given];
         const [ref, other] = [yield* ground.credential, yield* ground.credential];
         const [one, two] = [yield* ground.thread({}), yield* ground.thread({})];
         const grants = Effect.map(
           store.all,
-          (all) => new Set(all.map(({ threadId, ref: given }) => `${threadId} ${given}`)),
+          (all) => new Set(all.map(({ threadId, ref: givenRef }) => `${threadId} ${givenRef}`)),
         );
         yield* store.add(one, ref);
         yield* store.add(one, ref);

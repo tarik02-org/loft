@@ -1,13 +1,20 @@
-import type { EngineSessionId } from "@loft/domain/Engine";
-import type { BranchId, ThreadId } from "@loft/domain/Thread";
 import { oncePerMoment } from "@loft/database/Moment";
-import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import { partOf } from "@loft/database/statements";
+import { ask, makeAtomically, makeFitting, millisOf, orDieAway, rows, uuid } from "@loft/database/Store";
+import { now } from "@loft/database/time";
+import { EngineSessionId } from "@loft/domain/Engine";
 import { NotFound } from "@loft/domain/error";
-import type { ContextPart } from "@loft/domain/ThreadContext";
+import { ProjectId } from "@loft/domain/Project";
+import { MESSAGE_KINDS } from "@loft/domain/Thread";
+import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { ContextPart, PartHandover, PartSource } from "@loft/domain/ThreadContext";
+import type { PartPlace } from "@loft/domain/ThreadContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 
 import { makeBoard } from "../changes/board.ts";
 import { Changes } from "../changes/Changes.ts";
@@ -15,19 +22,300 @@ import { Attachments } from "../files/Attachments.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { History } from "../history/History.ts";
 import type { PluginNews } from "../history/History.ts";
+import { makeLines } from "../history/lines.ts";
 import { textOf } from "../history/parts.ts";
 import { boundaryOf } from "../history/render/message.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import type { Session } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
+import { storeContents } from "../history/store.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
-import { ContextStore } from "./ContextStore.ts";
-import { ContextStoreLive } from "./ContextStoreLive.ts";
+import type { Inherited, News, Tools } from "./Contexts.ts";
 import { LOFT, RECORDED } from "./part.ts";
+import type { LeftOut, Part } from "./part.ts";
 import { isFromEngine, piecesOf, readPiece, sharesOf, wholeSize } from "./pieces.ts";
 
 const SUMMARY = "summary";
+
+const { state: _state, ...ofPart } = ContextPart.fields;
+
+export const StoredPart = Schema.Struct({
+  ...ofPart,
+  sessionId: EngineSessionId,
+  isDeferred: Schema.Boolean,
+  /** The last position of the thread when it was told. */
+  position: Schema.Int,
+});
+export type StoredPart = typeof StoredPart.Type;
+
+export const KnownPart = Schema.Struct({
+  id: Schema.String,
+  source: PartSource,
+  title: Schema.String,
+  /** None for one that was summed up, or that has told nothing yet. */
+  bytes: Schema.NullOr(Schema.Uint8Array),
+  isSummedUp: Schema.Boolean,
+  /** Of one that tells what has changed. */
+  known: Schema.NullOr(Schema.Json),
+});
+export type KnownPart = typeof KnownPart.Type;
+
+/** Where what an agent knows begins anew, or something is told with it. */
+export const MarkKind = Schema.Literals([...MESSAGE_KINDS, "Handover", "Compaction"]);
+
+export const Mark = Schema.Struct({
+  kind: MarkKind,
+  position: Schema.Int,
+  /** Of a summary: from where on the agent has all as it was. */
+  keepsFrom: Schema.NullOr(Schema.Int),
+});
+/** A message, a handover or a summary: where what an agent knows begins anew, or something is told with it. */
+export type Mark = typeof Mark.Type;
+
+export const MessageAt = Schema.Struct({
+  projectId: ProjectId,
+  /** The position of the message before; 0 without one. */
+  before: Schema.Int,
+  /** What it was sent as; none for what is no message. */
+  id: Schema.NullOr(Schema.String),
+});
+export type MessageAt = typeof MessageAt.Type;
+
+const encodeSource = Schema.encodeSync(Schema.fromJsonString(PartSource));
+const encodeDetails = Schema.encodeSync(Schema.fromJsonString(PartHandover));
+
+/**
+ * What is known with a part stands where others have how they were handed over, and is read as that by older versions.
+ * Beside it, `was` is the same as before its text was told, which the agent may never have got, and `at` where it was told.
+ */
+const CHANGES = "changes";
+const asStored = rows(StoredPart);
+const asShown = rows(ContextPart);
+const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
+const asPositions = rows(Schema.Struct({ position: Schema.Int }));
+const asMarks = rows(Mark);
+const asTimes = rows(Schema.Struct({ at: Schema.Finite }));
+const asCounts = rows(Schema.Struct({ count: Schema.Int }));
+const asMessages = rows(MessageAt);
+
+const detailsOf = ({ known, handover }: Pick<Part, "handover" | "known">): string | null => {
+  const details = known === undefined ? handover : { way: CHANGES, details: known };
+  return details === undefined ? null : encodeDetails(details);
+};
+
+/**
+ * The table `session_parts`: what sessions of engines were told beside the conversation, see
+ * `docs/internals/context.md`. And what has to be known of the conversation to say what of that a session still has.
+ */
+export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const { lineOf, visible } = makeLines(sql);
+  const fitting = (yield* makeFitting)("session_parts", KnownPart);
+  const provideSql = Effect.provideService(SqlClient.SqlClient, sql);
+  const shownItems = visible(sql`items`, sql`o.position`);
+  const handover = sql`CASE WHEN p.place <> 'message' THEN p.details END`;
+
+  const write = Effect.fnUntraced(function* (
+    sessionId: EngineSessionId,
+    place: PartPlace,
+    parts: ReadonlyArray<Part | LeftOut | Tools>,
+  ) {
+    const time = yield* now;
+    const texts = parts.map((part) =>
+      "text" in part && part.text !== "" ? new TextEncoder().encode(part.text) : null,
+    );
+    yield* provideSql(storeContents(texts.flatMap((bytes) => bytes ?? [])));
+    for (const [ordinal, part] of parts.entries()) {
+      const bytes = texts[ordinal] ?? null;
+      yield* sql`
+        INSERT INTO session_parts AS p (
+          session_id, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at
+        )
+        SELECT id, ${place}, ${part.id}, ${ordinal}, ${encodeSource(part.source)}::text::jsonb, ${part.title},
+          sha256(${bytes}::bytea), ${"isDeferred" in part && part.isDeferred}, ${"problem" in part ? part.problem : null},
+          ${detailsOf(part)}::text::jsonb,
+          coalesce((SELECT last_position FROM threads t WHERE t.id = s.thread_id), 0), ${time}
+        FROM engine_sessions s WHERE id = ${sessionId}
+        ON CONFLICT (session_id, place, id) DO UPDATE SET
+          ordinal = excluded.ordinal, source = excluded.source, title = excluded.title,
+          is_deferred = excluded.is_deferred, problem = excluded.problem,
+          -- What went with an earlier message is still there when it could not be asked for now, or had nothing to say.
+          details = CASE WHEN excluded.problem IS NOT NULL AND excluded.place = 'message' THEN p.details
+            WHEN excluded.place = 'message' AND p.details IS NOT NULL THEN excluded.details || jsonb_build_object('was',
+              -- What was told at the same place went with messages that the agent has or has not together.
+              CASE WHEN excluded.hash IS NULL OR (p.hash IS NOT NULL AND p.position = excluded.position)
+                THEN p.details->'was' ELSE p.details - 'was' || jsonb_build_object('at', p.position) END)
+            ELSE excluded.details END,
+          hash = CASE WHEN excluded.hash IS NULL AND excluded.place = 'message' THEN p.hash ELSE excluded.hash END,
+          position = CASE WHEN excluded.hash IS NULL THEN p.position ELSE excluded.position END,
+          told_at = CASE WHEN p.hash IS NOT DISTINCT FROM excluded.hash OR excluded.hash IS NULL
+            THEN p.told_at ELSE excluded.told_at END
+      `;
+    }
+  });
+
+  /** One that has told nothing yet is there only for what is known. */
+  const isSaid = sql`NOT (p.place = 'message' AND p.hash IS NULL AND p.problem IS NULL)`;
+
+  return {
+    all: sql`
+      SELECT p.session_id::text AS "sessionId", p.place, p.id, p.source, p.title, coalesce(c.size, 0) AS size, p.problem,
+        ${handover} AS handover, p.is_deferred AS "isDeferred", p.position::float8 AS position,
+        ${millisOf(sql, "p.told_at")} AS "toldAt"
+      FROM session_parts p LEFT JOIN contents c ON c.hash = p.hash WHERE ${isSaid} ORDER BY p.session_id, p.place, p.ordinal, p.id
+    `.pipe(asStored),
+    replace: Effect.fn("Contexts.replace")(function* (
+      sessionId: EngineSessionId,
+      place: PartPlace,
+      parts: ReadonlyArray<Part | LeftOut | Tools>,
+    ) {
+      yield* sql`
+        DELETE FROM session_parts
+        WHERE session_id = ${sessionId} AND place = ${place} AND NOT id = ANY(${parts.map(({ id }) => id)}::text[])
+      `;
+      yield* write(sessionId, place, parts);
+    }, partOf(sql.withTransaction)),
+    add: Effect.fn("Contexts.add")(
+      (sessionId: EngineSessionId, place: PartPlace, parts: ReadonlyArray<Part>) => write(sessionId, place, parts),
+      partOf(sql.withTransaction),
+    ),
+    tell: Effect.fn("Contexts.tell")(function* (sessionId: EngineSessionId, { told, leftOut, gone }: News) {
+      yield* sql`
+        DELETE FROM session_parts WHERE session_id = ${sessionId} AND place = 'message' AND id = ANY(${gone}::text[])
+      `;
+      yield* write(sessionId, "message", [...told, ...leftOut]);
+      // What was left out before and is not now: the agent has it as it is, or there is nothing to say.
+      const still = leftOut.map(({ id }) => id);
+      yield* sql`
+        DELETE FROM session_parts WHERE session_id = ${sessionId} AND place = 'message' AND hash IS NULL
+          AND details IS NULL AND NOT id = ANY(${still}::text[])
+      `;
+      yield* sql`
+        UPDATE session_parts SET problem = NULL WHERE session_id = ${sessionId} AND place = 'message'
+          AND problem IS NOT NULL AND NOT id = ANY(${still}::text[])
+      `;
+    }, partOf(sql.withTransaction)),
+    text: (sessionId: EngineSessionId, place: PartPlace, id: string) =>
+      Effect.map(
+        sql`
+          SELECT c.bytes FROM session_parts p JOIN contents c ON c.hash = p.hash
+          WHERE p.session_id = ${sessionId} AND p.place = ${place} AND p.id = ${id}
+        `.pipe(asTexts),
+        ([part]) => part?.bytes,
+      ),
+    toldFrom: (sessionId: EngineSessionId, position: number) =>
+      sql`
+        WITH line AS (
+          SELECT b.id, b.seq FROM engine_sessions s
+          JOIN engine_sessions b ON b.id = s.id OR (b.branch_id = s.branch_id AND b.seq < s.seq)
+          WHERE s.id = ${sessionId}
+        )
+        SELECT p.id, p.source, p.title, c.bytes, l.id <> ${sessionId} OR p.position < ${position} AS "isSummedUp",
+          p.details->'details' AS known
+        FROM line l JOIN session_parts p ON p.session_id = l.id AND p.place = 'message'
+        LEFT JOIN contents c ON c.hash = p.hash AND l.id = ${sessionId} AND p.position >= ${position}
+        WHERE c.hash IS NOT NULL OR (p.details IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM line later JOIN session_parts o ON o.session_id = later.id AND o.place = 'message'
+          WHERE later.seq > l.seq AND o.id = p.id AND o.details IS NOT NULL
+        ))
+        ORDER BY p.ordinal, p.id
+      `.pipe(fitting),
+    lastSaid: (id: ThreadId) =>
+      sql`
+        SELECT ${millisOf(sql, "i.created_at")} AS at FROM branches b JOIN items i ON i.branch_id = b.id
+        WHERE b.thread_id = ${uuid(id)} AND i.session_id IS NOT NULL ORDER BY i.position DESC LIMIT 1
+      `.pipe(
+        asTimes,
+        Effect.map(([last]) => last?.at),
+      ),
+    forgetFrom: Effect.fn("Contexts.forgetFrom")(function* (sessionId: EngineSessionId, position: number) {
+      yield* sql`
+        DELETE FROM session_parts WHERE session_id = ${sessionId} AND place = 'message' AND position >= ${position}
+          AND (details IS NULL OR (hash IS NOT NULL AND details->>'was' IS NULL))
+      `;
+      yield* sql`
+        UPDATE session_parts SET details = details->'was', hash = NULL, position = (details->'was'->>'at')::bigint
+        WHERE session_id = ${sessionId} AND place = 'message' AND position >= ${position} AND hash IS NOT NULL
+      `;
+    }, partOf(sql.withTransaction)),
+    inherit: Effect.fn("Contexts.inherit")(function* ({ to, from, position }: Inherited) {
+      // One that was told right there went with a message that was still queued behind it.
+      yield* sql`
+        INSERT INTO session_parts (session_id, place, id, ordinal, source, title, is_deferred, details, position, told_at)
+        SELECT ${to}, place, id, ordinal, source, title, is_deferred, details->'was', (details->'was'->>'at')::bigint, told_at
+        FROM session_parts WHERE session_id = ${from} AND place = 'message' AND position >= ${position}
+          AND (details->'was'->>'at')::bigint <= ${position}
+        ON CONFLICT DO NOTHING
+      `;
+      yield* sql`
+        INSERT INTO session_parts (
+          session_id, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at
+        )
+        SELECT ${to}, place, id, ordinal, source, title, hash, is_deferred, problem, details, position, told_at
+        FROM session_parts WHERE session_id = ${from} AND (
+          place = 'beginning' OR (place = 'message' AND (hash IS NOT NULL OR details IS NOT NULL) AND position <= ${position})
+        )
+        ON CONFLICT DO NOTHING
+      `;
+    }),
+    shown: (sessionId: EngineSessionId, summedUpTo: number) =>
+      sql`
+        SELECT p.place, p.id, p.source, p.title, coalesce(c.size, 0) AS size, p.problem, ${handover} AS handover,
+          CASE WHEN p.is_deferred THEN 'deferred'
+            WHEN p.place IN ('beginning', 'message') AND p.position < ${summedUpTo} THEN 'summedUp'
+            ELSE 'here' END AS state,
+          ${millisOf(sql, "p.told_at")} AS "toldAt"
+        FROM session_parts p LEFT JOIN contents c ON c.hash = p.hash
+        WHERE p.session_id = ${sessionId} AND ${isSaid}
+        ORDER BY array_position(ARRAY['instructions', 'tools', 'beginning', 'message'], p.place), p.ordinal, p.id
+      `.pipe(asShown),
+
+    lastPosition: (id: ThreadId) =>
+      Effect.map(
+        asPositions(sql`SELECT last_position::float8 AS position FROM threads WHERE id = ${uuid(id)}`),
+        ([found]) => found?.position,
+      ),
+    marks: (branchId: BranchId, after: number) =>
+      sql`
+        WITH RECURSIVE ${lineOf({ branchId })}
+        SELECT o.kind, o.position::float8 AS position, (o.head->>'keepsFrom')::float8 AS "keepsFrom"
+        FROM ${shownItems}
+        WHERE o.kind = ANY(${MarkKind.literals}::text[]) AND o.position > ${after}
+        ORDER BY o.position DESC
+      `.pipe(asMarks),
+    countSpoken: (branchId: BranchId, before: number) =>
+      Effect.map(
+        sql`
+          WITH RECURSIVE ${lineOf({ branchId })}
+          SELECT count(*)::integer AS count FROM ${shownItems}
+          WHERE o.kind IN ('User', 'Assistant') AND o.position < ${before}
+        `.pipe(asCounts),
+        ([spoken]) => spoken?.count ?? 0,
+      ),
+    messageAt: (id: ThreadId, branchId: BranchId, position: number) =>
+      Effect.map(
+        sql`
+          WITH RECURSIVE ${lineOf({ branchId })}, shown AS (
+            SELECT o.kind, o.position, o.branch_id FROM ${shownItems}
+          )
+          SELECT t.project_id::text AS "projectId", coalesce((
+            SELECT max(position) FROM shown
+            WHERE position < ${position} AND kind = ANY(${[...MESSAGE_KINDS, "Handover"]}::text[])
+          ), 0)::float8 AS before, (
+            SELECT m.id::text FROM shown s JOIN branches b ON b.id = s.branch_id
+            JOIN thread_inbox m ON m.thread_id = b.thread_id AND m.position = s.position
+            WHERE s.position = ${position} LIMIT 1
+          ) AS id
+          FROM threads t WHERE t.id = ${uuid(id)}
+        `.pipe(asMessages),
+        ([message]) => message,
+      ),
+  };
+});
+export type ContextQueries = Effect.Success<ReturnType<typeof makeContextQueries>>;
+
+export const storedContextParts = Effect.flatMap(makeContextQueries(), ({ all }) => all);
 
 /** What a session knows of the conversation as it was, and not because it was told or in a summary. */
 interface Knowing {
@@ -46,8 +334,7 @@ interface Knowing {
 const isMissed = ({ missed }: Pick<Knowing, "missed">, position: number) =>
   missed.some(([first, last]) => position >= first && position <= last);
 
-export const makeContexts = Effect.fn("makeContexts")(function* () {
-  const store = yield* ContextStore;
+export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQueries) {
   const sessions = yield* SessionStore;
   const atomically = yield* makeAtomically;
   const history = yield* History;
@@ -249,6 +536,6 @@ export const makeContexts = Effect.fn("makeContexts")(function* () {
   });
 });
 
-export const ContextsLive = Layer.effect(Contexts, makeContexts()).pipe(
-  Layer.provide(Layer.merge(ContextStoreLive, SessionStoreLive)),
+export const ContextsLive = Layer.effect(Contexts, Effect.flatMap(makeContextQueries(), makeContexts)).pipe(
+  Layer.provide(SessionStoreLive),
 );

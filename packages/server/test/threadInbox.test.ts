@@ -17,15 +17,14 @@ import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
 import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
-import { WaitingStore } from "../src/threads/WaitingStore.ts";
-import { WaitingStoreLive } from "../src/threads/WaitingStoreLive.ts";
+import { makeWaitingQueries } from "../src/threads/WaitingLive.ts";
 import { makeThreadsOver } from "./support/kits/threadsHere.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 import { projectRow } from "./support/loft/threadRow.ts";
 
 // What only the tables show. What it promises beside that is in `threadStoresLive.test.ts`.
 
-const Stores = Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, HappeningStoreLive, WaitingStoreLive);
+const Stores = Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, HappeningStoreLive);
 const here = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const over = makeThreadsOver(
@@ -229,7 +228,7 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
   it.effect("reads thread and project names for wait labels only when referenced by Loft events", () =>
     Effect.gen(function* () {
       const { sql, id } = yield* here;
-      const waiting = yield* WaitingStore;
+      const waiting = yield* makeWaitingQueries();
       const time = yield* now;
       const unrelatedProject = yield* projectRow(sql);
       const namedProject = yield* projectRow(sql);

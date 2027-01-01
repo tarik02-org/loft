@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
 import { Credentials } from "../credentials/Credentials.ts";
-import { makeStartedSignIns } from "../credentials/startedSignIns.ts";
+import { makeSignInQueries, makeStartedSignInsWith } from "../credentials/startedSignIns.ts";
+import type { SignInQueries } from "../credentials/startedSignIns.ts";
 import type { OAuthValue } from "../credentials/value.ts";
 import { Site } from "../site/Site.ts";
 import { keychainGrant, valueOf } from "./grants.ts";
@@ -25,11 +26,11 @@ const Pending = Schema.fromJsonString(Schema.Struct({ url: Schema.String, signIn
 const encodePending = Schema.encodeEffect(Pending);
 const decodePending = Schema.decodeEffect(Pending);
 
-export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
+export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: SignInQueries) {
   const credentials = yield* Credentials;
   const registry = yield* McpRegistry;
   const requests = yield* Requests;
-  const started = yield* makeStartedSignIns();
+  const started = yield* makeStartedSignInsWith(signIns);
   const { home, isReached } = yield* Site;
 
   const documentUrl = Effect.map(isReached, (isPublic) => (isPublic ? `${home}${DOCUMENT}` : null));
@@ -156,4 +157,4 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* () {
   });
 });
 
-export const McpSignInsLive = Layer.effect(McpSignIns, makeMcpSignIns());
+export const McpSignInsLive = Layer.effect(McpSignIns, Effect.flatMap(makeSignInQueries(), makeMcpSignIns));

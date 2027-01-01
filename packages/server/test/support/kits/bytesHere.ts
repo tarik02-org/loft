@@ -113,7 +113,6 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
   );
   const Stores = Layer.mergeAll(
     storageStoreTest(rows),
-    storedFileStoreTest(rows),
     uploadStoreTest(rows),
     attachmentStoreTest(rows),
     machineStoreTest(rows),
@@ -160,7 +159,7 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
   /** The services of files and storages as they are, and what they stand on. */
   const server = Layer.effect(Storages, makeStorages()).pipe(
     Layer.provideMerge(Layer.effect(Uploads, makeUploads())),
-    Layer.provideMerge(Layer.effect(StoredFiles, makeStoredFiles())),
+    Layer.provideMerge(Layer.effect(StoredFiles, makeStoredFiles(storedFileStoreTest(rows)))),
     Layer.provideMerge(Layer.effect(Blobs, makeCountedBlobs)),
     Layer.provideMerge(Kinds),
     Layer.provideMerge(Layer.effect(MachineRecords, makeMachineRecords())),
