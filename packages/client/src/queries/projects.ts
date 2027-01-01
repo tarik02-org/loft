@@ -40,20 +40,23 @@ export const useEnterZone = (projectId: Project.ProjectId) =>
 export const useCreateProject = () =>
   useChange((project: Project.NewProject) => loft["projects.create"](project), { reads: [KEYS.projects] });
 
+type ProjectIds = ReadonlyArray<Project.ProjectId>;
+
 /** With a name, a new one is made for them, inside of what is said. */
-interface MoveTo {
+export interface MoveTo {
   readonly parentId: Project.ProjectId | null;
   readonly name?: string;
 }
 
 /** The first one says where they are by then: all others go to the same place. */
-const moveAll = Effect.fnUntraced(function* ([first, ...others]: ReadonlyArray<Project.ProjectId>, to: MoveTo) {
+const moveAll = Effect.fnUntraced(function* ([first, ...others]: ProjectIds, to: MoveTo) {
   if (first !== undefined) {
     const { parentId } = yield* loft["projects.move"]({ projectId: first, ...to });
     yield* changeEach(others, (projectId) => loft["projects.move"]({ projectId, parentId }));
   }
 });
-export const useMoveProjects = (projectIds: ReadonlyArray<Project.ProjectId>) =>
+
+export const useMoveProjects = (projectIds: ProjectIds) =>
   useChange((to: MoveTo) => moveAll(projectIds, to), { reads: [KEYS.projects] });
 
 /** The same for one, which is said only as it is moved. */
@@ -69,16 +72,11 @@ export const previewOfMove = (projectId: Project.ProjectId, parentId: Project.Pr
   orAway(loft["projects.previewMove"]({ projectId, parentId }));
 
 /** What moving each would change, and what is in the way. */
-export const useMovePreviews = (
-  projectIds: ReadonlyArray<Project.ProjectId>,
-  parentId: Project.ProjectId | null,
-  isWanted: boolean,
-) =>
+export const useMovePreviews = (projectIds: ProjectIds, parentId: Project.ProjectId | null) =>
   useQueries({
     queries: projectIds.map((projectId) => ({
       queryKey: [...KEYS.projects, projectId, "move", parentId],
       queryFn: () => ask(loft["projects.previewMove"]({ projectId, parentId })),
-      enabled: isWanted,
       // What it says may be another thing by the next time.
       gcTime: 0,
     })),
@@ -86,12 +84,13 @@ export const useMovePreviews = (
 
 const alongOf = (all: ReadonlyArray<KeptFor>) => all.filter(({ zoneId }) => zoneId === null);
 /** What plugins have as a part of each project, such as work that begins there. */
-export const useAlong = (): ReadonlyArray<KeptFor> => {
+export const useAlong = (enabled: boolean): ReadonlyArray<KeptFor> => {
   const projectIds = useOfProjects((all) => all.map(({ id }) => id));
   return (
     useQuery({
       ...toldBy([...KEYS.projects, "kept", "along", projectIds]),
       queryFn: () => ask(loft["projects.kept"]({ projectIds })),
+      enabled,
       select: alongOf,
       placeholderData: keepPreviousData,
     }).data ?? NOTHING_KEPT
@@ -111,20 +110,19 @@ export const useUpdateProject = (projectId: Project.ProjectId) =>
     reads: [projectRow(projectId)],
   });
 
+interface Selected {
+  readonly projectIds: ProjectIds;
+}
+
 /** The same change to several. */
 export const useUpdateProjects = () =>
   useChange(
-    ({
-      projectIds,
-      change,
-    }: {
-      readonly projectIds: ReadonlyArray<Project.ProjectId>;
-      readonly change: Project.UpdateProject;
-    }) => changeEach(projectIds, (projectId) => loft["projects.update"]({ projectId, ...change })),
-    { reads: (updated) => updated.map(({ id }) => projectRow(id)) },
+    ({ projectIds, change }: Selected & { readonly change: Project.UpdateProject }) =>
+      changeEach(projectIds, (projectId) => loft["projects.update"]({ projectId, ...change })),
+    { reads: (updated) => (updated.length === 0 ? [] : [{ topic: "projects", ids: updated.map(({ id }) => id) }]) },
   );
 
-type Pins = ReadonlyArray<Project.ProjectId> | undefined;
+type Pins = ProjectIds | undefined;
 const PINS_KEY = ["pins"];
 /**
  * Pins these, in this order. Shown at once: what was dragged must not jump back while the server hears of it. It goes back
@@ -136,7 +134,7 @@ export function useArrangePins() {
   const underway = () => cache.getMutationCache().findAll({ mutationKey: PINS_KEY, status: "pending" });
   return useSteadyMutation({
     mutationKey: PINS_KEY,
-    mutationFn: (projectIds: ReadonlyArray<Project.ProjectId>) => ask(loft["projects.pin"]({ projectIds })),
+    mutationFn: (projectIds: ProjectIds) => ask(loft["projects.pin"]({ projectIds })),
     onMutate: (ids) => {
       const { queryKey } = queries.projects;
       return cache.cancelQueries({ queryKey }).then(() => {
@@ -162,22 +160,14 @@ const ALL_OF_PROJECTS = [KEYS.projects, KEYS.threads];
 /** Nobody sees them any more, and they can be restored for a while. It answers with those that are gone, and why not all. */
 export const useRemoveProjects = () =>
   useChange(
-    ({
-      projectIds,
-      children,
-    }: {
-      readonly projectIds: ReadonlyArray<Project.ProjectId>;
-      readonly children?: Project.Children | undefined;
-    }) =>
-      Effect.partition(
+    ({ projectIds, children }: Selected & { readonly children?: Project.Children | undefined }) => {
+      const options = children === undefined ? {} : { children };
+      return Effect.partition(
         projectIds,
-        (projectId) =>
-          Effect.as(
-            orAway(loft["projects.remove"]({ projectId, ...(children === undefined ? {} : { children }) })),
-            projectId,
-          ),
+        (projectId) => Effect.as(orAway(loft["projects.remove"]({ projectId, ...options })), projectId),
         { concurrency: "unbounded" },
-      ).pipe(Effect.map(([gone, [refusal]]) => ({ gone, refusal }))),
+      ).pipe(Effect.map(([gone, [refusal]]) => ({ gone, refusal })));
+    },
     // Nothing can be read while the server is away, and whoever has asked is to be told so.
     { reads: ({ refusal }) => (isServerAway(refusal) ? [] : ALL_OF_PROJECTS) },
   );
@@ -185,8 +175,7 @@ export const useRemoveProjects = () =>
 /** With all that there was. */
 export const useRestoreProjects = () =>
   useChange(
-    (projectIds: ReadonlyArray<Project.ProjectId>) =>
-      changeEach(projectIds, (projectId) => loft["projects.restore"]({ projectId })),
+    (projectIds: ProjectIds) => changeEach(projectIds, (projectId) => loft["projects.restore"]({ projectId })),
     { reads: ALL_OF_PROJECTS },
   );
 export const useRemoveForGood = () =>

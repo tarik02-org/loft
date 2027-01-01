@@ -10,7 +10,7 @@ import { openIn, plannedIn } from "#/projects/threadList.ts";
 import type { Branch } from "#/projects/threadList.ts";
 import { useUpdateProjects } from "#/queries/projects.ts";
 import { useSettleThread } from "#/queries/threads.ts";
-import { branchNow } from "#/queries/together.ts";
+import { branchesNow } from "#/queries/together.ts";
 
 /** Something that was done, and can be taken back. */
 export interface Undoable {
@@ -33,31 +33,31 @@ export function useListDoings() {
   const start = useStart();
   const update = useUpdateProjects();
   const updateThread = useSettleThread();
+
   const settle = (shown: ReadonlyArray<Branch>, settled: boolean, threads: ReadonlyArray<Thread> = []) => {
-    // A list may leave out some of what is inside of them.
-    const branches = shown.map((one) => branchNow(one.project.id) ?? one);
-    const [name, ...others] = [...branches.map(({ project }) => project.name), ...threads.map(({ title }) => title)];
+    const branches = branchesNow(shown);
+    const isOne = branches.length + threads.length === 1;
+    const name = branches[0]?.project.name ?? threads[0]?.title;
     const counted = [
-      ...(branches.length === 0 ? [] : [Plural.count(branches.length, "project", "projects")]),
-      ...(threads.length === 0 ? [] : [Plural.count(threads.length, "thread", "threads")]),
+      ...(branches.length === 0 ? [] : [Plural.count(branches.length, "project")]),
+      ...(threads.length === 0 ? [] : [Plural.count(threads.length, "thread")]),
     ];
-    const change = (projects: ReadonlyArray<Branch>, to: boolean) =>
-      Effect.all(
-        [
-          ...(projects.length === 0
-            ? []
-            : [update.run({ projectIds: projects.map(({ project }) => project.id), change: { settled: to } })]),
-          ...threads.map(({ id }) => updateThread.run({ threadId: id, settled: to })),
-        ],
-        { concurrency: "unbounded" },
-      );
+
+    const change = (projects: ReadonlyArray<Branch>, to: boolean) => {
+      const projectIds = projects.map(({ project }) => project.id);
+      const batch = projectIds.length === 0 ? [] : [update.run({ projectIds, change: { settled: to } })];
+      const each = threads.map(({ id }) => updateThread.run({ threadId: id, settled: to }));
+      return Effect.all([...batch, ...each], { concurrency: "unbounded" });
+    };
+
     const all = threads.length === 0 ? "all projects" : branches.length === 0 ? "all threads" : "all of them";
     const only = branches.length === 0 ? "the thread" : "the project";
-    const not = (to: boolean) => `Couldn't ${to ? "settle" : "reopen"} ${others.length === 0 ? only : all}`;
+    const not = (to: boolean) => `Couldn't ${to ? "settle" : "reopen"} ${isOne ? only : all}`;
+
     start(
       change(branches, settled).pipe(
         tellDone({
-          says: `${settled ? "Settled" : "Reopened"}: ${others.length === 0 ? name : counted.join(", ")}${pausedWords(settled ? plannedIn(branches) : 0)}`,
+          says: `${settled ? "Settled" : "Reopened"}: ${isOne ? name : counted.join(", ")}${pausedWords(settled ? plannedIn(branches) : 0)}`,
           // What rests inside of one is settled with it, and comes back with it.
           undo: change(settled ? openIn(branches) : branches, !settled),
           notUndone: not(!settled),
@@ -72,9 +72,9 @@ export function useListDoings() {
 /** Has one or several out of the way until a time. */
 export function useSnoozing(projects: ReadonlyArray<Project>) {
   const update = useUpdateProjects();
+  const projectIds = projects.map(({ id }) => id);
   const isOne = projects.length === 1;
-  const change = (snoozedUntil: number | null) =>
-    update.run({ projectIds: projects.map(({ id }) => id), change: { snoozedUntil } });
+  const change = (snoozedUntil: number | null) => update.run({ projectIds, change: { snoozedUntil } });
   const done: Undoable = {
     says: `Snoozed: ${isOne ? projects[0]?.name : `${projects.length} projects`}`,
     undo: change(null),

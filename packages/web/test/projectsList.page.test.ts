@@ -22,6 +22,7 @@ const HARBOUR = ProjectId.make("project of harbour");
 const DOCKS = ProjectId.make("project of docks");
 const BILLING = ProjectId.make("project of billing");
 const PIER = ProjectId.make("project of pier");
+const BERTH = ProjectId.make("project of berth");
 const ARCHIVE = ProjectId.make("project of archive");
 
 let app: Awaited<ReturnType<typeof openApp>>;
@@ -47,6 +48,7 @@ beforeAll(async () => {
         settled: true,
         touchedAt: NOW - 60_000,
       }),
+      projectOf(BERTH, { name: "Berth", isNamed: true, zoneId: PERSONAL, parentId: PIER, settled: true }),
       projectOf(BILLING, { name: "Billing", isNamed: true, zoneId: WORK, touchedAt: NOW - 20_000 }),
       projectOf("project of invoices", {
         name: "Invoices",
@@ -137,10 +139,18 @@ it("filters projects by search words and facets while preserving tree folding", 
   expect(searchField()).not.toBeNull();
   // Nested subproject is shown and can be folded.
   expect(rowOf(DOCKS)).not.toBeNull();
+  press(boxOf(HARBOUR));
   await app.press("Fold Harbour");
   await app.until("Docks hidden when folded", () => rowOf(DOCKS) === null);
+  press(bodyOf(BILLING), { shiftKey: true });
+  expect(chosen()).toEqual(["Harbour", "Billing"]);
+
   await app.press("Unfold Harbour");
   await app.until("Docks shown again", () => rowOf(DOCKS) !== null);
+
+  expect(chosen()).toEqual(["Harbour", "Billing"]);
+  press(bodyOf(BILLING), { shiftKey: true });
+  expect(chosen()).toEqual(["Harbour", "Docks", "Billing"]);
 
   // Filter by words finds settled projects too.
   await setWords("Archive");
@@ -195,11 +205,31 @@ it("provides a row menu button for project actions", async () => {
   app.key("Escape");
 });
 
+it("shows a link inside nested done groups on the page and in settings", async () => {
+  const link = `/projects?row=${encodeURIComponent(BERTH)}`;
+  window.history.pushState(null, "", link);
+  await app.until("linked project", () => rowOf(BERTH) !== null);
+  press(boxOf(DOCKS));
+  press(bodyOf(BERTH), { shiftKey: true });
+  expect(chosen()).toEqual(["Docks", "Pier", "Berth"]);
+
+  window.history.pushState(null, "", `${link}&projectSettings=${encodeURIComponent(HARBOUR)}`);
+  await app.until("linked project in settings", () => allHere(`[role=dialog] [data-setting="${BERTH}"]`).length > 0);
+
+  window.history.pushState(null, "", "/projects");
+  await app.until("done groups closed again", () => dialog() === undefined && rowOf(PIER) === null);
+});
+
 it("unfolds nested projects inside project settings", async () => {
   press(bodyOf(HARBOUR));
   await app.sees("New project inside");
+  expect(dialog()?.querySelector('[aria-label="Fold Docks"]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(dialog()?.querySelector(`[data-setting="${PIER}"]`)).toBeNull();
   await app.press("1 done");
   await app.until("nested done projects", () => dialog()?.textContent.includes("Pier") === true);
+  expect(dialog()?.querySelector('[aria-label="Fold Pier"]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(dialog()?.querySelector(`[data-setting="${BERTH}"]`)).toBeNull();
+
   await app.fill("Search settings", "Docks");
   await app.until("matching project", () => allHere(`[role=dialog] [data-setting="${DOCKS}"][data-found]`).length > 0);
   expect(dialog()?.textContent).toContain("Docks");
@@ -209,6 +239,8 @@ it("unfolds nested projects inside project settings", async () => {
 
 it("offers Reopen for a settled child even with its open parent selected", async () => {
   await setWords("Docks");
+  expect(rowOf(DOCKS)?.querySelector("button[data-fold]")).toBeNull();
+  expect(main()?.querySelectorAll(`[data-setting="${BERTH}"]`)).toHaveLength(1);
   press(boxOf(DOCKS));
   press(boxOf(PIER));
   expect(chosen()).toEqual(["Docks", "Pier"]);
