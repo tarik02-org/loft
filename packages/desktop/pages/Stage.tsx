@@ -1,6 +1,5 @@
+import { LoftMark } from "@loft/ui/LoftMark";
 import type { ReactNode } from "react";
-
-import logo from "../../web/public/icon.svg?inline";
 
 interface StageProps {
   readonly title: string;
@@ -14,7 +13,9 @@ export function Stage({ title, children }: StageProps) {
       <div className="loft-stage-enter grid grid-cols-1 gap-6">
         <header className="grid gap-5">
           <div className="flex items-center gap-2 text-base font-semibold tracking-tight">
-            <img src={logo} alt="" draggable={false} className="size-7" />
+            <span className="grid size-7 place-items-center rounded-[18%] bg-primary text-primary-foreground">
+              <LoftMark className="h-1/2" />
+            </span>
             Loft
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
