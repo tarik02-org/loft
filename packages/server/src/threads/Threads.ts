@@ -100,8 +100,6 @@ export type NewMessage = (
         readonly by?: Thread.Teller;
         /** The call that writes it: whose word stands behind that stands behind the message too. */
         readonly sender: MarkedPlace;
-        /** The person has let it go there without the levels that would lower it. It takes no limit of others off. */
-        readonly keepsLevel?: boolean | undefined;
       })
   | (AutomationMessage & { readonly source: "automation" })
   | (OutsideMessage & { readonly source: "outside" })
@@ -159,8 +157,6 @@ export interface Told extends HandingOn {
   /** Of messages with the same one, the thread gets the first. */
   readonly key?: string;
   readonly script?: NewMessage["script"];
-  /** Only of an agent: see `NewMessage`. */
-  readonly keepsLevel?: boolean | undefined;
 }
 
 export type Prepare = (id: ProjectId) => Effect.Effect<void, Rejected>;
