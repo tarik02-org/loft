@@ -1,6 +1,7 @@
 import { makeFitting, millisOf, rows, uuid } from "@loft/database/Store";
 import { databaseNow, now } from "@loft/database/time";
 import { RunningProgram, TerminalId } from "@loft/domain/Terminal";
+import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Rec from "effect/Record";
@@ -40,7 +41,7 @@ export const makeTerminalStore = Effect.fn("makeTerminalStore")(function* () {
   const statement = (condition: Statement.Fragment) => sql`
       SELECT id::text, environment_id::text AS "environmentId", project_id::text AS "projectId",
         thread_id::text AS "threadId", call_id AS "callId", title, state, exit_code AS "exitCode", cwd, command,
-        kept_id AS "keptId", sealed, is_log AS "isLog", shell, reads_input AS "readsInput"
+        kept_id AS "keptId", operation, sealed, is_log AS "isLog", shell, reads_input AS "readsInput"
       FROM terminals WHERE ${condition} ORDER BY started_at
     `;
   const until = sql`${databaseNow} + make_interval(secs => ${HELD_SECONDS})`;
@@ -49,6 +50,10 @@ export const makeTerminalStore = Effect.fn("makeTerminalStore")(function* () {
     ON CONFLICT (terminal_id) DO UPDATE SET server = excluded.server, until = excluded.until
     WHERE terminal_followers.server = excluded.server OR terminal_followers.until <= ${databaseNow}
   `;
+
+  const heldBy = (server: string) => sql`EXISTS (
+    SELECT 1 FROM terminal_followers WHERE terminal_id = terminals.id AND server = ${server} AND until > ${databaseNow} FOR UPDATE
+  )`;
 
   return TerminalStore.of({
     all: Effect.all({
@@ -108,22 +113,42 @@ export const makeTerminalStore = Effect.fn("makeTerminalStore")(function* () {
       Effect.map(terminals(sql`thread_id = ${uuid(id)} AND call_id = ${callId}`), ([terminal]) => terminal),
     add: Effect.fn("TerminalStore.add")(function* (terminal, server) {
       const { id, environmentId, projectId, threadId, callId, title, command, cwd, sealed, isLog } = terminal;
-      const { shell, readsInput } = terminal;
+      const { shell, readsInput, operation = null } = terminal;
       const added = yield* sql`
         WITH added AS (
           INSERT INTO terminals (
             id, environment_id, project_id, thread_id, call_id, title, command, cwd, sealed, is_log, shell,
-            reads_input, started_at
+            reads_input, started_at, operation
           )
           VALUES (
             ${id}, ${environmentId}, ${projectId}, ${threadId}, ${callId}, ${title}, ${command}, ${cwd}, ${sealed},
-            ${isLog}, ${shell}, ${readsInput}, ${yield* now}
+            ${isLog}, ${shell}, ${readsInput}, ${yield* now}, ${operation === null ? null : JsonText.of(operation)}::jsonb
           ) ON CONFLICT (thread_id, call_id) DO NOTHING RETURNING id
         )
         INSERT INTO terminal_followers (terminal_id, server, until)
         SELECT id, ${server}, ${until} FROM added RETURNING terminal_id
       `;
       return added.length > 0;
+    }),
+    claimLaunch: Effect.fn("TerminalStore.claimLaunch")(function* (id, server) {
+      const claimed = yield* sql`
+        UPDATE terminals SET launch_claimed = true
+        WHERE id = ${id} AND operation IS NOT NULL AND state = 'running' AND kept_id IS NULL AND NOT launch_claimed AND ${heldBy(server)}
+        RETURNING id
+      `;
+      return claimed.length === 1;
+    }),
+    updateOperation: Effect.fn("TerminalStore.updateOperation")(function* (id, server, change) {
+      const set =
+        "keptId" in change
+          ? sql`kept_id = ${change.keptId}`
+          : sql`state = ${change.state}, exit_code = ${change.exitCode}, sealed = NULL`;
+      const updated = yield* sql`
+        UPDATE terminals SET ${set}
+        WHERE id = ${id} AND operation IS NOT NULL AND state = 'running' AND ${server === null ? sql`true` : heldBy(server)}
+        RETURNING id
+      `;
+      return updated.length === 1;
     }),
     change: Effect.fn("TerminalStore.change")(function* (id, change) {
       const set = Rec.toEntries(COLUMNS).flatMap(([name, column]) =>

@@ -111,7 +111,11 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
   return EnvironmentTerminals.of({
     start: Effect.fn("EnvironmentTerminals.start")(function* (environment, terminal) {
       const opened = yield* connections.opened(environment);
-      return yield* startOver(opened, environment, terminal).pipe(
+      const launch = startOver(opened, environment, terminal);
+      if (terminal.once) {
+        return yield* launch;
+      }
+      return yield* launch.pipe(
         Effect.catchTag("EnvironmentUnavailable", (error) =>
           Effect.flatMap(connections.renewed(environment, opened), (again) =>
             again === undefined ? Effect.fail(error) : startOver(again, environment, terminal),

@@ -16,7 +16,6 @@ import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import { makeTurns } from "@loft/utils/turns";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Stream from "effect/Stream";
@@ -25,7 +24,7 @@ import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { makeDaemons } from "./daemons.ts";
-import { EnvironmentConnections } from "./EnvironmentConnections.ts";
+import { EnvironmentConnections, sameTarget } from "./EnvironmentConnections.ts";
 import type { Opened } from "./EnvironmentConnections.ts";
 import { HOST_KEY_ALIAS } from "./hostKeyAlias.ts";
 import { mayBeUsed } from "./mayBeUsed.ts";
@@ -39,10 +38,7 @@ const replaced = (one: Kept): Kept => ({ ...one, isReplaced: true });
 const isFor =
   ({ target }: Environment.Environment) =>
   (one: Kept) =>
-    one.isReplaced !== true &&
-    (target._tag === "Made" && one.target._tag === "Made"
-      ? one.target.templateId === target.templateId
-      : Equal.equals(one.target, target));
+    one.isReplaced !== true && sameTarget(one.target, target);
 
 const reconnects = Metric.counter("loft.environment.reconnects", {
   description: "Connections to environments that were made again after they were lost",

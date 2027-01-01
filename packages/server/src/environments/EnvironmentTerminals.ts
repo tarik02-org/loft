@@ -40,6 +40,7 @@ export interface RunningTerminal {
 type OnOutput = (bytes: Uint8Array, offset: number) => void;
 
 export interface StartTerminal {
+  readonly once?: boolean;
   /** Finds the terminal again when its start was cut off before it was known. */
   readonly tag: TerminalId;
   /** The home folder without one. */
