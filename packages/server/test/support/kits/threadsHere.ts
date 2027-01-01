@@ -188,7 +188,11 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       settledThread: () => Effect.void,
       followTitle: () => Effect.void,
       comeBack: (id) =>
-        Effect.map(Effect.orDie(store.get(id)), (thread) => void (thread && settled.delete(thread.projectId))),
+        Effect.map(Effect.orDie(store.get(id)), (thread) => {
+          if (thread) {
+            settled.delete(thread.projectId);
+          }
+        }),
       touch: (id) => Effect.sync(() => void settled.delete(id)),
       reopen: (id) => Effect.sync(() => void settled.delete(id)),
     }),
@@ -359,8 +363,13 @@ export const makeThreadsHere = Effect.gen(function* () {
     happenings: Context.get(memory, HappeningStore),
     /** Has a script of its agent run, or not any more. */
     runs: (id: Thread.ThreadId, script: CallId, isSo = true) =>
-      Effect.sync(
-        () => void (isSo ? rows.scripts.add(scriptName(id, script)) : rows.scripts.delete(scriptName(id, script))),
-      ),
+      Effect.sync(() => {
+        const name = scriptName(id, script);
+        if (isSo) {
+          rows.scripts.add(name);
+        } else {
+          rows.scripts.delete(name);
+        }
+      }),
   };
 });

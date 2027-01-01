@@ -38,6 +38,8 @@ function checkPlank(plank) {
 globalThis.arrive = (boat) => {
   new Harbour().open(boat);
 };
+// A second use keeps the minifier from folding this frame into the callback.
+globalThis.checkPlank = checkPlank;
 `;
 
 /** Builds a small app as the real one is built, and answers with the trace of an error in it, as a page has it. */

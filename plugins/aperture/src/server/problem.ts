@@ -1,5 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { ApertureProblem } from "../Browser.ts";
 
@@ -12,13 +13,15 @@ export interface Failed {
   readonly message: string;
 }
 
+const isApertureProblem = Schema.is(ApertureProblem);
+
 /** Says what went wrong with Aperture in words for people and agents. */
 const problemOf = (address: string, error: Failed): ApertureProblem => {
+  if (isApertureProblem(error)) {
+    return error;
+  }
   const { _tag, message } = error;
   switch (_tag) {
-    case "ApertureProblem":
-      // SAFETY: only that class has this tag.
-      return error as ApertureProblem;
     case "Unauthorized":
       return new ApertureProblem({
         reason: "SignIn",
