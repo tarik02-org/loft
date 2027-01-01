@@ -53,6 +53,7 @@ interface Watch {
   readonly accountId: AccountId;
   readonly repo: string;
   connected: boolean;
+  scheduled: number;
 }
 
 /** GitHub.com only. A refusal of the preview says nothing about ordinary API access. */
@@ -68,7 +69,7 @@ export const makeEvents = (client: HttpClient.HttpClient) => {
     const pause = without.get(id);
     const next = watches
       .filter((watch) => !watch.connected)
-      .map(({ repo }) => Math.max(pause?.until ?? 0, without.get(repo)?.until ?? 0));
+      .map(({ repo, scheduled }) => Math.max(scheduled, pause?.until ?? 0, without.get(repo)?.until ?? 0));
     const retryAt = Math.min(...next);
     return {
       watching: watches.length,
@@ -101,7 +102,7 @@ export const makeEvents = (client: HttpClient.HttpClient) => {
       }),
     );
 
-    const watch = { accountId, repo, connected: false };
+    const watch = { accountId, repo, connected: false, scheduled: 0 };
     const until = () => Math.max(without.get(accountId)?.until ?? 0, without.get(repo)?.until ?? 0);
     const credentials = signIn.pipe(Effect.filterOrFail(({ address }) => address === "https://github.com"));
 
@@ -233,11 +234,14 @@ export const makeEvents = (client: HttpClient.HttpClient) => {
       const result = yield* Effect.result(session);
       watch.connected = false;
       const now = yield* Clock.currentTimeMillis;
-      const wait = Math.max(retry, until() - now);
+      const earliest = until();
+      const wait = Math.max(retry, earliest - now);
+      watch.scheduled = earliest > now ? now + wait : 0;
       const pause = without.get(accountId);
       const resume = pause !== undefined && pause.until > now ? pause.retry : undefined;
       yield* statusChanged;
       yield* resume === undefined ? Effect.sleep(wait) : Effect.timeoutOption(resume.await, wait);
+      watch.scheduled = 0;
       yield* statusChanged;
       retry = result._tag === "Success" ? 10_000 : Math.min(retry * 2, 300_000);
     }).pipe(Effect.forever);

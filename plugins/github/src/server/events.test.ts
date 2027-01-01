@@ -195,7 +195,7 @@ it.effect("honors Retry-After and pauses after repeated authentication failures"
 it.effect("shows polling on the waitlist and lets the account try again without bypassing Retry-After", () =>
   Effect.gen(function* () {
     const refused = reply(403, { message: "Event subscriptions are not enabled for this account" });
-    const responses = [refused, reply(429, {}, { "retry-after": "120" })];
+    const responses = [refused, reply(429, {}, { "retry-after": "120" }), reply(429, {}, { "retry-after": "30" })];
     const { asked, http } = answering({
       answers: { "POST api.github.com/event-subscriptions": () => responses.shift() ?? refused },
       missing: {},
@@ -212,6 +212,14 @@ it.effect("shows polling on the waitlist and lets the account try again without 
     yield* code.retryEvents(ref.accountId);
     yield* TestClock.adjust("1 minute");
     expect(asked).toHaveLength(2);
+
+    // The next Retry-After is shorter than the local backoff of 40 seconds.
+    yield* TestClock.adjust("1 minute");
+    expect(yield* updates).toMatchObject({ canRetry: false, retryAt: 161000 });
+    yield* TestClock.adjust("38 seconds");
+    expect(asked).toHaveLength(3);
+    yield* TestClock.adjust("1 second");
+    expect(asked).toHaveLength(4);
     yield* Fiber.interrupt(watch);
     expect(yield* updates).toMatchObject({ watching: 0, canRetry: false });
   }),
