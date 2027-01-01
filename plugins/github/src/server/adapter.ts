@@ -35,6 +35,7 @@ import { updateIssue, updatePull } from "./change.ts";
 import { deleteBranch, headBranch, restoreBranch, revert, updateBranch } from "./branches.ts";
 import { editComment, readReactions, removeComment, setReaction } from "./comments.ts";
 import { conditional } from "./conditional.ts";
+import { makeListener } from "./events.ts";
 import { findAll, findWanted, findIssues, findPulls, searching, unlessSpent } from "./found.ts";
 import { meaningIn } from "./jobLog.ts";
 import { commentOf, fileOf, isOwnServer, isUser, issueOf, itemOf, namedOf, personOf, placeOf, time } from "./meant.ts";
@@ -208,6 +209,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
       },
     },
     code: {
+      listen: makeListener(plain),
       pulls: (at, { state, head, ...more }) => {
         if (more.text !== undefined || more.isMine === true || more.awaitsMe === true) {
           return asking(at)(findPulls(quota, at, { state, ...more }));

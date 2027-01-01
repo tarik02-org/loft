@@ -42,7 +42,7 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
   const mine = yield* Mine;
   const { leave, pullOf, marksOf, inTurn, inTurnToMerge, look, lookEverywhere, link } = yield* makeRefreshing();
   const finding = yield* makeFinding({ onFound: (ref) => look(ref) });
-  const { pullLinked, shown } = yield* makeRounds({ finding, look, marksOf, leave });
+  const { pullLinked, shown, reconsider } = yield* makeRounds({ finding, look, marksOf, leave });
 
   const stir = Effect.fnUntraced(function* (of: Parameters<LinkStore["Service"]["stir"]>[0]) {
     yield* ask(store.stir(of, yield* Clock.currentTimeMillis));
@@ -92,12 +92,13 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       }
       return shownAs(linked);
     }),
-    remove: (id) => ask(store.hide(id)),
+    remove: (id) => Effect.andThen(ask(store.hide(id)), reconsider),
     watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note) {
       yield* ask(store.watch(id, isWatched, note));
       if (isWatched) {
         yield* stir({ id });
       }
+      yield* reconsider;
     }),
     say: Effect.fn("Links.say")(function* (ref, said, threadId) {
       const { repository, kind, number } = ref;
