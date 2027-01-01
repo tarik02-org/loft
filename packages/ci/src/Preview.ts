@@ -10,6 +10,7 @@ import * as VersionDeletion from "./VersionDeletion.ts";
 
 const MARK = "<!-- preview -->";
 const tagOf = (pull: number) => `pr-${pull}`;
+const titleOf = (pull: number) => `Preview of #${pull}`;
 
 interface Tried {
   readonly pull: number;
@@ -54,12 +55,15 @@ export const publish = Effect.fn("Preview.publish")(function* (
   const tag = tagOf(pull);
   // The one with the commit is how those of before are found once all of it goes.
   yield* Image.join(images, [tag, `${tag}-${commit}`]);
+
+  const title = titleOf(pull);
+  yield* github.deletePrereleaseDrafts(tag, title);
   yield* github.renewPrerelease({
     tag,
     files: yield* Release.summedFilesIn(folder),
     owns: () => true,
     notes: () => `${version}, built from ${commit}. It is not signed.`,
-    moved: { commit: base, title: `Preview of #${pull}` },
+    moved: { commit: base, title },
   });
   const repository = yield* Repository.config;
   const page = `${yield* Config.String("GITHUB_SERVER_URL")}/${repository.owner}/${repository.name}/releases`;
@@ -70,6 +74,9 @@ export const publish = Effect.fn("Preview.publish")(function* (
 export const remove = Effect.fn("Preview.remove")(function* (pull: number) {
   const github = yield* GitHub.GitHub;
   yield* github.deleteComment(pull, MARK);
-  yield* github.deleteRelease(tagOf(pull));
+
+  const tag = tagOf(pull);
+  yield* github.deletePrereleaseDrafts(tag, titleOf(pull));
+  yield* github.deleteRelease(tag);
   yield* VersionDeletion.run((versions) => Effect.succeed(ImageVersions.previews(versions, pull)), { dryRun: false });
 });
