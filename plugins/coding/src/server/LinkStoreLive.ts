@@ -65,12 +65,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
           FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
         )
       )`),
-    watched: (threads) =>
+    watched: (threads, scripts = []) =>
       sql`
         SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
           ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
         FROM plugin_coding.links
-        WHERE watched AND NOT hidden
+        WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
           AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
         ORDER BY created_at, number
       `.pipe(asWatched),

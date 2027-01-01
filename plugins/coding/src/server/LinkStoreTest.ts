@@ -72,10 +72,10 @@ export const LinkStoreTest = Layer.effect(
               threadId === id || (isOwn && started.includes(threadId)) || keys.has(itemKey(address, ref)),
           );
         }),
-      watched: (wanted) =>
+      watched: (wanted, scripts = []) =>
         Effect.sync(() =>
           shown(rows.values()).flatMap(({ id, threadId, ref, isWatched }) =>
-            isWatched && (wanted === undefined || wanted.includes(threadId))
+            (isWatched || scripts.includes(id)) && (wanted === undefined || wanted.includes(threadId))
               ? [{ id, threadId, ref, since: rows.get(id)?.watchedAt ?? 0 }]
               : [],
           ),

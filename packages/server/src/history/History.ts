@@ -111,7 +111,7 @@ export class History extends Context.Service<
     /** Writes what Loft itself or a plugin has to say. */
     readonly note: (
       id: Thread.ThreadId,
-      note: Thread.NoteItem | Thread.PluginItem | Thread.AssistantItem,
+      note: Thread.NoteItem | Thread.PluginItem | Thread.AssistantItem | Thread.OutcomeItem,
     ) => Effect.Effect<void>;
     /** What plugins put into what a thread shows after a position, oldest first. */
     readonly putAfter: (id: Thread.ThreadId, position: number) => Effect.Effect<ReadonlyArray<PluginNews>>;

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { afterEach, expect, layer } from "@effect/vitest";
 
+import { hastened } from "./support/hastened.ts";
 import { codingApp, untilSome, working } from "./support/kits/forgeKit.ts";
 import { outcomeIn, say } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
@@ -13,7 +14,7 @@ import { call, resultOf } from "./support/plain.ts";
 import { ofTool } from "./support/policies.ts";
 import { itemsOf } from "./support/threads.ts";
 
-const options = { plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] };
+const options = { clock: hastened("10 seconds"), plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] };
 afterEach(resetForge);
 
 const check = (state: "pending" | "success" | "failure") => {
@@ -97,7 +98,14 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           ).toEqual(["Waiting for CI", "**Merged #12** ✅"]);
           const sql = yield* SqlClient.SqlClient;
           expect(yield* turns(id)).toEqual(before);
-          expect(items.some(({ content }) => content._tag === "Outcome" || content._tag === "Wake")).toBe(false);
+          expect(items.some(({ content }) => content._tag === "Wake")).toBe(false);
+          expect(items.find(({ content }) => content._tag === "Outcome")?.content).toMatchObject({
+            state: "done",
+            calls: [
+              { name: "wait_for_pull", state: "done" },
+              { name: "pulls__merge", state: "done" },
+            ],
+          });
           expect(yield* sql`SELECT 1 FROM thread_inbox WHERE thread_id = ${id} AND delivered_at IS NULL`).toEqual([]);
         }),
       );
@@ -121,6 +129,19 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const id = yield* start("never");
         yield* finish(id, "success");
         expect(yield* outcomeIn(id)).toMatchObject({ state: "failed", text: expect.stringContaining("pulls__merge") });
+        expect(merged).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect("ends the wait if removing the account deletes its link", () =>
+    onServer(
+      Effect.gen(function* () {
+        const id = yield* start();
+        const { accounts, links } = yield* codingApp.services;
+        const link = yield* Effect.fromNullishOr((yield* links.ofThread(id))[0]);
+        yield* accounts.remove(link.ref.accountId);
+        expect(yield* outcomeIn(id)).toMatchObject({ state: "failed", text: expect.stringContaining("removed") });
         expect(merged).toEqual([]);
       }),
     ),

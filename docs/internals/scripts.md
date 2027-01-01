@@ -26,13 +26,13 @@ An update is such a restart. A script goes on in the server before for as long a
 - **`wait_for_threads`** waits for subagents and other threads. Each answer goes to the script or to its agent, never to both.
 - **`emit`** hands out results before the end. `emit(value, { wake: false })` is for the person alone.
 - **`say(markdown)`** writes a message from the agent in the thread. It goes into history in the same transaction as its call, only on the first insert. It neither depends on a turn still running nor starts one.
-- **`done({ wake: false })`** as the last call of a `background: true` script with no result skips the wake on success. The outcome is still kept. An error, a timeout or an ordinary return wakes the agent, and `emit` still sends its own messages.
+- **`done({ wake: false })`** as the last call of a `background: true` script with no result skips the wake on success. The thread shows the outcome and the calls without a new turn. An error, a timeout or an ordinary return wakes the agent, and `emit` still sends its own messages.
 
 There are no timers, modules, network or `process`. A script that uses one is told what to do instead (`explain.ts`).
 
 ## Waiting for checks
 
-The coding plugin offers `tools.wait_for_pull` in scripts. It answers once checks pass or fail, or the pull request closes or merges. Without checks it waits. Give it a timeout if necessary. It uses the same streams and rounds as `pulls__watch` but doesn't start or replace a watch that wakes the agent. A separate watch still wakes it. Stopping the call drops the listener. On replay an unanswered call reads the current state and waits again if needed.
+The coding plugin offers `tools.wait_for_pull` in scripts. It answers once checks pass or fail, or the pull request closes or merges. Without checks it waits. Give it a timeout if necessary. It uses the same streams and rounds as `pulls__watch` but doesn't start or replace a watch that wakes the agent. A separate watch still wakes it. Stopping the call drops its registration. Losing access to the account or removing the link fails the wait. On replay an unanswered call reads the current state and waits again if needed.
 
 For example, in a background script where the person asked to merge on green:
 

@@ -519,6 +519,21 @@ it.effect("merges only as the repository allows, and wakes who waits for it, but
   }),
 );
 
+it.effect("refuses to pass checks to a waiting script after its account is turned off", () =>
+  Effect.gen(function* () {
+    pulls.set(32, aPull(32));
+    const coding = yield* makeCoding();
+    const { thread, account } = yield* coding.working();
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 32 };
+    const waiting = yield* Effect.forkScoped(Effect.result(coding.links.waitForPull(thread.id, ref)));
+    yield* coding.linksOf(thread, "a pending pull", (links) => links.length > 0);
+    yield* coding.equip(thread.projectId);
+    change(32, { checks: [checkOf("test", "failure")], commit: "private" });
+    yield* coding.links.look(ref);
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
+  }),
+);
+
 it.effect("wakes nobody by an account that they may not use now, and tells what has happened once it is back", () =>
   Effect.gen(function* () {
     pulls.set(32, aPull(32));

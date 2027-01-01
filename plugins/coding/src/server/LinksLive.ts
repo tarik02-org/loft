@@ -50,7 +50,7 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
     marksOf,
     leave,
     allowedFor,
-    scripts: waits.links,
+    watched: waits.watched,
   });
 
   const stir = Effect.fnUntraced(function* (of: Parameters<LinkStore["Service"]["stir"]>[0]) {

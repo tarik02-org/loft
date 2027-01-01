@@ -35,7 +35,6 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
   const threads = yield* Threads;
   const store = yield* LinkStore;
   const equipment = yield* Equipment;
-  const waits = yield* makePullWaits;
 
   const pullOf = (ref: ItemRef, threadId?: ThreadId) =>
     accounts.askCode(ref.accountId, (code, host) => code.pull({ ...host, ...ref }, { isLook: true }), threadId);
@@ -62,6 +61,12 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
       return (yield* equipment.reachable(projectId, threadId)).some(({ row }) => row === accountId);
     },
     Effect.catchTag("NotFound", () => Effect.succeed(false)),
+  );
+
+  const waits = yield* makePullWaits((row) =>
+    Effect.gen(function* () {
+      return (yield* allowedFor(row)) && (yield* isReachable(row));
+    }),
   );
 
   const accountOf = (id: AccountId) => Effect.map(accounts.list, (all) => all.find((account) => account.id === id));
