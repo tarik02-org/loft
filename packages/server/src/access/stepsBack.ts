@@ -1,15 +1,15 @@
-import { withPlainMentions } from "@loft/domain/Mention";
-import { inLine } from "@loft/domain/setOff";
+import type { Action } from "@loft/domain/Access";
 import { CallId } from "@loft/domain/CallId";
 import type { Citation } from "@loft/domain/Citation";
+import { withPlainMentions } from "@loft/domain/Mention";
+import type { ProjectId } from "@loft/domain/Project";
 import { parseFragmentId } from "@loft/domain/Reference";
-import type { WordsPlace } from "@loft/domain/Request";
+import type { Request, WordsPlace } from "@loft/domain/Request";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Item, Thread } from "@loft/domain/Thread";
-import type { ProjectId } from "@loft/domain/Project";
 import { calledOf, placeOf as serviceOf } from "@loft/domain/Who";
 import type { Known } from "@loft/domain/Who";
-import type { Action } from "@loft/domain/Access";
+import { inLine } from "@loft/domain/setOff";
 import type { Heard, PassedOn, PersonsWord } from "@loft/plugin/server/Approvers";
 import type { Origin } from "@loft/plugin/server/Origins";
 import type { Acquaintance } from "@loft/plugin/server/WhoIs";
@@ -23,83 +23,55 @@ import type { Exchanged } from "../history/History.ts";
 import type { WantedExchanges } from "../history/ItemStore.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
-import { cardWord, personsWords, wordsTo } from "./personsWords.ts";
-import { Requests } from "./Requests.ts";
 import type { OnCard } from "./RequestStore.ts";
+import { Requests } from "./Requests.ts";
+import { cardWord, personsWords, wordsTo } from "./personsWords.ts";
 
-/** Of what the person said in the work itself, the last things. */
 const MOST_WORDS = 12;
-/** Of what they had said before the call that something goes back to. */
 const MOST_BEFORE = 3;
-/** Of the messages that lead back from one thread, the last ones; and of the calls that they go back to, in all. */
 const MOST_PASSED = 5;
 const MOST_ORIGINS = 10;
-/** Of what they have allowed by cards, the last ones. */
 const MOST_ALLOWED = 6;
-/** Threads that are not of the work itself. */
 const MOST_THREADS = 5;
-/** Of all that was said since the first of what this goes back to. */
 const MOST_STEPS = 60;
 const LONGEST_STEPS = 20_000;
-
-/** Of what others said around something that a request goes by, on each side. Calls between are none of it. */
 const MOST_AROUND = 3;
 const REACH = 12;
-/** Of the quotations that messages of agents brought along, the last ones. */
 const MOST_BROUGHT = 5;
 
-/** Each from its beginning. */
 const LONGEST_WORD = 4000;
 const LONGEST_PASSED = 1000;
 const LONGEST_AROUND = 500;
 /** Of what the agent said before one, the end: that is where it asks. */
 const LONGEST_BEFORE = 1000;
 
-/** What was said on the way to what is done now. */
 type Step = PersonsWord | PassedOn | Heard;
 type Placed = Step & {
-  /** In milliseconds since the epoch. */
   readonly at: number;
-  /** The same for what is the same, wherever it was found. */
   readonly id: string;
-  /** What the person has allowed with it, for that one time. */
   readonly allowed?: string;
-  /** The thread that it is from, if it is somebody else's. */
   readonly in?: ThreadId;
-  /** What they declined with what to do instead. */
   readonly corrected?: string;
-  /** Where it stands, if it is the person's and not on a card. */
   readonly place?: WordsPlace;
 };
-/** Where something was said that a request goes by. */
+
 type Said = Pick<WordsPlace, "threadId" | "position">;
 type Call = Extract<Origin, { readonly _tag: "Call" }>;
-/** A message of an agent, with the call that sent it. */
+
 interface Passed {
   readonly step: Placed;
   readonly origin: Call;
-  /** What it quotes: its agent handed that on as it was said. */
   readonly brought: ReadonlyArray<Said>;
-  /**
-   * Whether the person has written in its thread after it, before the call that this work comes from. A ceiling ends by that
-   * too, so whoever is behind it has no hand in the work.
-   */
   readonly isOver: Effect.Effect<boolean>;
 }
 
 export interface StepsBack {
-  /** The oldest first. */
   readonly steps: ReadonlyArray<Step>;
-  /**
-   * Whether a yes to an action can go by one of them: only by the person's own word, and not by their leave to do
-   * this very thing once before.
-   */
+  /** Only by the person's own word, and not by their leave to do this very thing once before. */
   readonly canGoBy: (index: number, action: Action) => boolean;
-  /** The same for a no to it. One with what to do instead is none to that, so it is only for the very thing it was said of. */
+  /** One with what to do instead is none to that, so it is only for the very thing it was said of. */
   readonly canRefuseBy: (index: number, action: Action) => boolean;
-  /** Where one of them stands. */
   readonly placeOf: (index: number) => WordsPlace | undefined;
-  /** Whether the person has said something since a time, in this work or before it was asked for elsewhere. */
   readonly hasSaidSince: (at: number) => boolean;
 }
 
@@ -110,6 +82,7 @@ export const placeOfCited = ({ id, way }: Pick<Citation, "id" | "way">): Readonl
   const places = [way?.[0]?.id ?? id, id].flatMap((one) => parseFragmentId(one) ?? []);
   return Arr.dedupe(places.map(({ threadId, position }) => ({ threadId, position })));
 };
+
 const keyOf = ({ threadId, position }: Said): string => `${threadId} ${position}`;
 
 const cut = (step: Step): Step => {
@@ -134,24 +107,18 @@ const cut = (step: Step): Step => {
     }
   }
 };
-const lengthOf = (step: Step): number => {
-  switch (step._tag) {
-    case "PassedOn":
-      return step.passedOn.length;
-    case "Heard":
-      return step.heard.length;
-    case "Said":
-      return step.text.length + (step.answering?.length ?? 0) + (step.quoting?.heard.length ?? 0);
-  }
-};
+
+const lengthOf = (step: Step): number =>
+  step._tag === "PassedOn"
+    ? step.passedOn.length
+    : step._tag === "Heard"
+      ? step.heard.length
+      : step.text.length + (step.answering?.length ?? 0) + (step.quoting?.heard.length ?? 0);
 
 const inOrder = (all: ReadonlyArray<Placed>): ReadonlyArray<Placed> =>
   [...new Map(all.map((one) => [one.id, one])).values()].toSorted((one, other) => one.at - other.at);
 
-/**
- * The last of them, as many as fit. Nothing is left out between: a later no of the person must not be missing where an
- * earlier yes is there.
- */
+/** Nothing is left out between: a later no of the person must not be missing where an earlier yes is there. */
 export const fitting = (all: ReadonlyArray<Placed>): ReadonlyArray<Placed> => {
   const kept: Array<Placed> = [];
   let length = 0;
@@ -165,28 +132,38 @@ export const fitting = (all: ReadonlyArray<Placed>): ReadonlyArray<Placed> => {
   return kept;
 };
 
-/** The last of them, by the messages that they are in: one says something of each quotation in it. */
 const lastOf = (all: ReadonlyArray<Placed>, most: number): ReadonlyArray<Placed> => {
   const messageOf = ({ place, id }: Placed) => (place === undefined ? id : `${place.threadId} ${place.position}`);
   const last = new Set([...new Set(all.map(messageOf).toReversed())].slice(0, most));
   return all.filter((one) => last.has(messageOf(one)));
 };
 
-/** Of the words of one look, where the first is; nothing if the look has found all that there are. */
 const firstOf = (found: ReadonlyArray<Exchanged>, most: number) =>
   found.length < most ? undefined : found[0]?.said.position;
 
+const isPlainUser = ({ said: { content } }: Exchanged) =>
+  content._tag === "User" && content.from === undefined && content.note === undefined;
+
 export const nameOf = ({ kind, target, detail }: Action): string => JsonText.of([kind, target, detail]);
+
 const cardStep = (card: OnCard): ReadonlyArray<Placed> => {
   const word = cardWord(card);
+  if (word === undefined) {
+    return [];
+  }
   const { action, answer, answeredAt: at } = card;
   const name = nameOf(action);
-  const isCorrected = word?.declined !== undefined;
-  return word === undefined
-    ? []
-    : answer._tag === "Approved"
-      ? [{ _tag: "Said", ...word, at, id: `allowed ${at} ${name}`, allowed: name }]
-      : [{ _tag: "Said", ...word, at, id: `declined ${name}`, ...(isCorrected ? { corrected: name } : {}) }];
+  return answer._tag === "Approved"
+    ? [{ _tag: "Said", ...word, at, id: `allowed ${at} ${name}`, allowed: name }]
+    : [
+        {
+          _tag: "Said",
+          ...word,
+          at,
+          id: `declined ${name}`,
+          ...(word.declined !== undefined ? { corrected: name } : {}),
+        },
+      ];
 };
 
 /**
@@ -202,13 +179,79 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
   const ceilings = yield* Ceilings;
   const requests = yield* Requests;
 
-  /** What the person says at one place. One that they had sent later counts from when they last said that it holds. */
+  /** Per-call memoized loaders for metadata, own requests, short complete histories, and identical `before` slices. */
+  const makeLoaders = (line: ReadonlyArray<Pick<Thread, "id" | "title" | "projectId" | "parent" | "startedBy">>) => {
+    const metas = new Map<ThreadId, Pick<Thread, "id" | "title" | "projectId" | "parent" | "startedBy"> | undefined>(
+      line.map((thread) => [thread.id, thread]),
+    );
+    const complete = new Map<ThreadId, ReadonlyArray<Exchanged>>();
+    const beforeSlices = new Map<string, ReadonlyArray<Exchanged>>();
+    const ownRequests = new Map<ThreadId, ReadonlyArray<Request>>();
+
+    const metaOf = Effect.fnUntraced(function* (id: ThreadId) {
+      if (metas.has(id)) {
+        return metas.get(id);
+      }
+      const found = yield* Effect.catchTag(threads.meta(id), "NotFound", () => Effect.undefined);
+      metas.set(id, found);
+      return found;
+    });
+
+    const exchangesOf = Effect.fnUntraced(function* (id: ThreadId, wanted: WantedExchanges) {
+      const whole = complete.get(id);
+      if (whole !== undefined) {
+        return whole
+          .filter(
+            ({ said: { position, createdAt }, sentAt }) =>
+              (wanted.after === undefined || position > wanted.after) &&
+              (wanted.before === undefined || position < wanted.before) &&
+              (wanted.since === undefined || (createdAt >= wanted.since && sentAt >= wanted.since)),
+          )
+          .slice(-wanted.most);
+      }
+      const sliceKey =
+        wanted.before !== undefined && wanted.after === undefined && wanted.since === undefined
+          ? `${id}:${wanted.before}:${wanted.most}`
+          : undefined;
+      const cachedSlice = sliceKey === undefined ? undefined : beforeSlices.get(sliceKey);
+      if (cachedSlice !== undefined) {
+        return cachedSlice;
+      }
+      const found = yield* history.exchanges(id, wanted);
+      if (
+        wanted.after === undefined &&
+        wanted.before === undefined &&
+        wanted.since === undefined &&
+        found.length < wanted.most
+      ) {
+        complete.set(id, found);
+      } else if (sliceKey !== undefined) {
+        beforeSlices.set(sliceKey, found);
+      }
+      return found;
+    });
+
+    const requestsOf = Effect.fnUntraced(function* (id: ThreadId) {
+      let found = ownRequests.get(id);
+      if (found === undefined) {
+        // `ofThread` includes direct subagents; keep only this thread's own cards.
+        found = (yield* requests.ofThread(id)).filter((one) => one.threadId === id);
+        ownRequests.set(id, found);
+      }
+      return found;
+    });
+
+    return { metaOf, titleOf: (id: ThreadId) => metas.get(id)?.title, exchangesOf, requestsOf };
+  };
+  type Loaders = ReturnType<typeof makeLoaders>;
+
   const wordsAt = Effect.fnUntraced(function* (
+    load: Loaders,
     threadId: ThreadId,
     { said: { content, position }, sentAt, key, after }: Exchanged,
     isWithBefore: boolean,
   ): Effect.fn.Return<ReadonlyArray<Placed>> {
-    const id = `${threadId} ${position}`;
+    const prefix = `${threadId} ${position}`;
     if (content._tag === "User") {
       const words = personsWords(
         content,
@@ -220,7 +263,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       const place = { threadId, position };
       if (content.isPersons !== true) {
         return words.map((word, nth) =>
-          Object.assign({ _tag: "Said" as const, at: sentAt, id: `${id} ${nth}`, place }, word),
+          Object.assign({ _tag: "Said" as const, at: sentAt, id: `${prefix} ${nth}`, place }, word),
         );
       }
       const origin = yield* originOf(threadId, key);
@@ -233,29 +276,32 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
           )
         : [];
     }
-    if (!("callId" in content)) {
+    if (content._tag !== "ToolResult" && content._tag !== "Outcome") {
       return [];
     }
     const { callId } = content;
-    const asked = (yield* requests.ofThread(threadId)).filter((one) => one.threadId === threadId);
-    return asked
+    return (yield* load.requestsOf(threadId))
       .filter((one) => one.callId === callId)
       .flatMap(wordsTo)
       .map((word, nth) =>
         Object.assign(
-          { _tag: "Said" as const, at: sentAt, id: `${id} ${nth}`, place: { threadId, position, callId } },
+          { _tag: "Said" as const, at: sentAt, id: `${prefix} ${nth}`, place: { threadId, position, callId } },
           word,
         ),
       );
   });
-  /** What the person has said in a thread. Elsewhere it goes without what an agent had said before that for others. */
-  const wordsIn = Effect.fnUntraced(function* (id: ThreadId, wanted: WantedExchanges, isOfWork: boolean) {
-    const found = yield* history.exchanges(id, wanted);
-    const words = yield* Effect.forEach(found, (one) => wordsAt(id, one, isOfWork || !one.isAfterOthers));
+
+  const wordsIn = Effect.fnUntraced(function* (
+    load: Loaders,
+    id: ThreadId,
+    wanted: WantedExchanges,
+    isOfWork: boolean,
+  ) {
+    const found = yield* load.exchangesOf(id, wanted);
+    const words = yield* Effect.forEach(found, (one) => wordsAt(load, id, one, isOfWork || !one.isAfterOthers));
     return { found, words: words.flat() };
   });
 
-  /** What somebody else than the person said; nothing for what is the person's, which `wordsIn` has, or is no words. */
   const heardIn = Effect.fnUntraced(function* (
     { content, createdAt, position }: Item,
     threadId: ThreadId,
@@ -284,60 +330,56 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     ];
   });
 
-  /** The messages of agents in a thread that lead back from it. `leaves` is where the call is that the work comes from. */
   const passedIn = Effect.fnUntraced(function* (
+    load: Loaders,
     { id, parent, startedBy }: Pick<Thread, "id" | "parent" | "startedBy">,
     between: Pick<WantedExchanges, "after" | "before">,
     leaves: Effect.Effect<number | undefined>,
   ) {
     const found = yield* history.exchanges(id, { ...between, most: MOST_PASSED, isOfAgents: true });
-    const passed = yield* Effect.forEach(
-      found,
-      Effect.fnUntraced(function* ({
-        said: { content, position },
-        sentAt,
-        key,
-      }): Effect.fn.Return<ReadonlyArray<Passed>> {
-        if (content._tag !== "User") {
-          return [];
-        }
-        const isLater = content.from === "automation";
-        const { threadId, callId } = TELLS.exec(key ?? "")?.groups ?? {};
-        const begunBy = parent ?? startedBy;
-        const origin = isLater
-          ? yield* originOf(id, key)
-          : threadId !== undefined && callId !== undefined
-            ? ({ _tag: "Call", threadId: ThreadId.make(threadId), callId: CallId.make(callId) } as const)
-            : begunBy === null
-              ? undefined
-              : ({ _tag: "Call", threadId: begunBy.threadId, callId: begunBy.callId } as const);
-        const isOver = Effect.gen(function* () {
-          const call = yield* leaves;
-          const before = call !== undefined && position < call ? call : undefined;
-          // Answers to cards are among them, and what the person had scheduled: neither ends a ceiling.
-          const since = yield* history.exchanges(id, { most: MOST_STEPS, after: position, before });
-          return since.some(
-            ({ said: { content: one } }) => one._tag === "User" && one.from === undefined && one.note === undefined,
-          );
-        });
-        return origin?._tag === "Call"
-          ? [
-              {
-                step: { _tag: "PassedOn", passedOn: content.text, isLater, at: sentAt, id: `${id} ${position}` },
-                origin,
-                brought: (content.citations ?? []).flatMap(placeOfCited),
-                isOver,
-              },
-            ]
-          : [];
-      }),
-    );
-    return passed.flat();
+    const begunBy = parent ?? startedBy;
+    const result: Array<Passed> = [];
+    for (const {
+      said: { content, position },
+      sentAt,
+      key,
+    } of found) {
+      if (content._tag !== "User") {
+        continue;
+      }
+      const isLater = content.from === "automation";
+      const { threadId, callId } = TELLS.exec(key ?? "")?.groups ?? {};
+      const origin = isLater
+        ? yield* originOf(id, key)
+        : threadId !== undefined && callId !== undefined
+          ? ({ _tag: "Call", threadId: ThreadId.make(threadId), callId: CallId.make(callId) } as const)
+          : begunBy === null
+            ? undefined
+            : ({ _tag: "Call", threadId: begunBy.threadId, callId: begunBy.callId } as const);
+      if (origin?._tag !== "Call") {
+        continue;
+      }
+      result.push({
+        step: { _tag: "PassedOn", passedOn: content.text, isLater, at: sentAt, id: `${id} ${position}` },
+        origin,
+        brought: (content.citations ?? []).flatMap(placeOfCited),
+        isOver: Effect.flatMap(leaves, (call) =>
+          Effect.map(
+            load.exchangesOf(id, {
+              most: MOST_STEPS,
+              after: position,
+              before: call !== undefined && position < call ? call : undefined,
+            }),
+            (since) => since.some(isPlainUser),
+          ),
+        ),
+      });
+    }
+    return result;
   });
 
-  /** Where a call was made, if the thread still shows it: one that was taken back leads nowhere. */
-  const placeOf = Effect.fnUntraced(function* ({ threadId, callId }: Call) {
-    const thread = yield* Effect.catchTag(threads.meta(threadId), "NotFound", () => Effect.undefined);
+  const placeOf = Effect.fnUntraced(function* (load: Loaders, { threadId, callId }: Call) {
+    const thread = yield* load.metaOf(threadId);
     const position = thread === undefined ? undefined : yield* history.callAt(threadId, callId);
     // One of a script is within that of the script.
     const at =
@@ -347,44 +389,52 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     return thread === undefined || position === undefined || at === undefined ? undefined : { thread, position, at };
   });
 
-  /**
-   * Nothing if somebody else than the person has a hand in what it goes back to: then only they decide. What came of others
-   * before the person's own word is left out. `named` is what the agent says that its request goes by. If not all that was
-   * said since fits, only the person decides as well.
-   */
   return Effect.fn("Approving.stepsBack")(function* (
     id: ThreadId,
     named: ReadonlyArray<Said> = [],
   ): Effect.fn.Return<StepsBack | undefined> {
     const line = yield* Effect.orDie(threads.workFrom(id));
+    const ofWork = new Set(line.map((thread) => thread.id));
+    const load = makeLoaders(line);
+
+    // Phase 1: discover the origin graph, quoted places, anchor timestamps, and ceilings.
     const own: Array<Placed> = [];
     const waiting: Array<Passed> = [];
-    /** Since when all that was said is needed. */
     const starts: Array<number> = [];
+    const askedFor: Array<number> = [];
+
+    const anchor = Effect.fnUntraced(function* (threadId: ThreadId, before: number, fallbackAt: number) {
+      const { found, words } = yield* wordsIn(load, threadId, { most: MOST_BEFORE, before }, ofWork.has(threadId));
+      const times = words.map((one) => one.at);
+      starts.push(...(times.length === 0 ? [fallbackAt] : times));
+      askedFor.push(...times);
+      return found;
+    });
+
     for (const [nth, thread] of line.entries()) {
-      const { found, words } = yield* wordsIn(thread.id, { most: MOST_WORDS }, true);
-      const scheduled = words.filter((one) => one.id.startsWith("scheduled "));
-      starts.push(...scheduled.map(({ at }) => at));
-      own.push(...words.filter((one) => !scheduled.includes(one)));
-      const begun = line[nth - 1];
-      const callId = (begun?.parent ?? begun?.startedBy)?.callId;
+      const { found, words } = yield* wordsIn(load, thread.id, { most: MOST_WORDS }, true);
+      for (const word of words) {
+        if (word.id.startsWith("scheduled ")) {
+          starts.push(word.at);
+        } else {
+          own.push(word);
+        }
+      }
+      const callId = (line[nth - 1]?.parent ?? line[nth - 1]?.startedBy)?.callId;
       const leaves = callId === undefined ? Effect.undefined : history.callAt(thread.id, callId);
-      waiting.push(...(yield* passedIn(thread, { after: firstOf(found, MOST_WORDS) }, leaves)));
+      waiting.push(...(yield* passedIn(load, thread, { after: firstOf(found, MOST_WORDS) }, leaves)));
     }
 
-    const ofWork = new Set(line.map((thread) => thread.id));
     const elsewhere = new Set<ThreadId>();
     const followed = new Set<string>();
     const passed: Array<Placed> = [];
-    /** When the person had said something there before the work was asked for. */
-    const askedFor: Array<ReadonlyArray<number>> = [];
     const handedOn: Array<Said> = [];
-    const titles = new Map<ThreadId, string>();
+
     for (let next = waiting.shift(); next !== undefined && followed.size < MOST_ORIGINS; next = waiting.shift()) {
       const { step, origin, isOver, brought } = next;
       const name = `${origin.threadId} ${origin.callId}`;
       const isKnown = ofWork.has(origin.threadId) || elsewhere.has(origin.threadId);
-      const place = isKnown || elsewhere.size < MOST_THREADS ? yield* placeOf(origin) : undefined;
+      const place = isKnown || elsewhere.size < MOST_THREADS ? yield* placeOf(load, origin) : undefined;
       if (place === undefined) {
         continue;
       }
@@ -412,12 +462,10 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
         elsewhere.add(origin.threadId);
       }
       const { thread, position, at } = place;
-      titles.set(thread.id, thread.title);
-      const { found, words } = yield* wordsIn(thread.id, { most: MOST_BEFORE, before: position }, isKnown);
-      starts.push(...words.map((one) => one.at), ...(words.length === 0 ? [at] : []));
-      askedFor.push(words.map((one) => one.at));
+      const found = yield* anchor(thread.id, position, at);
       waiting.push(
         ...(yield* passedIn(
+          load,
           thread,
           { before: position, after: firstOf(found, MOST_BEFORE) },
           Effect.succeed(position),
@@ -428,14 +476,12 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const heard: Array<Placed> = [];
     const pointedAt = new Map([...handedOn.slice(-MOST_BROUGHT), ...named].map((one) => [keyOf(one), one]));
     for (const place of pointedAt.values()) {
-      const thread = yield* Effect.catchTag(threads.meta(place.threadId), "NotFound", () => Effect.undefined);
+      const thread = yield* load.metaOf(place.threadId);
       const there = thread === undefined ? [] : yield* history.itemsAround(place.threadId, place.position, REACH);
       const item = there.find(({ position }) => position === place.position);
-      // What was taken back since is nobody's word any more.
       if (thread === undefined || item === undefined) {
         continue;
       }
-      titles.set(thread.id, thread.title);
       const said = (yield* Effect.forEach(there, (one) =>
         Effect.map(heardIn(one, thread.id, thread.projectId), (found) =>
           found.map((step) => ({ position: one.position, step })),
@@ -451,12 +497,10 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
           .slice(0, MOST_AROUND + 1)
           .map(({ step }) => step),
       );
-      const isOfWork = ofWork.has(thread.id);
-      const { words } = yield* wordsIn(thread.id, { most: MOST_BEFORE, before: place.position + 1 }, isOfWork);
-      starts.push(...words.map((one) => one.at), ...(words.length === 0 ? [item.createdAt] : []));
-      askedFor.push(words.map((one) => one.at));
+      yield* anchor(thread.id, place.position + 1, item.createdAt);
     }
 
+    // Phase 2: slice cached histories from `since`, merge cards, and format steps.
     const since = starts.length === 0 ? undefined : Math.min(...starts);
     const all = [...new Set([...ofWork, ...elsewhere, ...[...pointedAt.values()].map(({ threadId }) => threadId)])];
     const declined = (yield* Effect.forEach([id, ...all.filter((one) => !ofWork.has(one))], (one) =>
@@ -468,38 +512,41 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const allowedSince = (time: number, most: number) =>
       Effect.map(requests.allowedOnce(all, time, most), (cards) => cards.flatMap(cardStep));
     const usual = [...last, ...(yield* allowedSince(last[0]?.at ?? 0, MOST_ALLOWED))];
+
     const said =
       since === undefined
         ? []
         : (yield* Effect.forEach(all, (one) =>
-            Effect.map(wordsIn(one, { most: MOST_STEPS + 1, since }, ofWork.has(one)), ({ words }) => words),
+            Effect.map(wordsIn(load, one, { most: MOST_STEPS + 1, since }, ofWork.has(one)), ({ words }) => words),
           )).flat();
     const allowed = since === undefined ? [] : yield* allowedSince(since, MOST_STEPS);
     const whole = inOrder([...said, ...passed, ...declined, ...allowed].filter(({ at }) => at >= (since ?? Infinity)));
     const window = fitting(whole);
-    const isCut =
-      window.length < whole.length || whole.some((one) => one._tag === "Said" && one.text.length > LONGEST_WORD);
-    if (named.length > 0 && isCut) {
+    if (
+      named.length > 0 &&
+      (window.length < whole.length || whole.some((one) => one._tag === "Said" && one.text.length > LONGEST_WORD))
+    ) {
       yield* Effect.logInfo("The approver is not asked: too much was said since what the agent goes by", {
         threadId: id,
       });
       return undefined;
     }
+
     const isPointedAt = ({ id: its, place }: Placed) =>
       [...pointedAt.keys()].some((key) => its === `heard ${key}` || (place !== undefined && key === keyOf(place)));
-    // What the agent had said right before a word of the person stands beside that already.
     const answered = new Set([...usual, ...window].map((step) => (step._tag === "Said" ? step.answering : undefined)));
     const others = heard.filter((step) => !(step._tag === "Heard" && answered.has(step.heard.trim())));
     const steps = inOrder([...usual, ...window, ...others]);
-    /** Where and when it was said, if that was in another work: the same number there may be of something else. */
+
     const elsewhereOf = ({ place, in: from = place?.threadId, at }: Placed) => {
-      const thread = from === undefined || ofWork.has(from) ? undefined : titles.get(from);
+      const thread = from === undefined || ofWork.has(from) ? undefined : load.titleOf(from);
       return thread === undefined ? {} : { elsewhere: { thread, at } };
     };
     const canGoBy = (index: number, action: Action) => {
       const step = steps[index];
       return step !== undefined && step._tag === "Said" && step.allowed !== nameOf(action);
     };
+
     return {
       steps: steps.map((one) => {
         const { at: _at, id: _id, in: _in, place: _place, allowed: _allowed, corrected: _corrected, ...step } = one;
@@ -510,8 +557,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       canGoBy,
       canRefuseBy: (index, action) =>
         canGoBy(index, action) && [undefined, nameOf(action)].includes(steps[index]?.corrected),
-      hasSaidSince: (time) =>
-        own.some(({ at }) => at > time) || askedFor.some((times) => times.some((at) => at > time)),
+      hasSaidSince: (time) => own.some(({ at }) => at > time) || askedFor.some((at) => at > time),
     };
   });
 });

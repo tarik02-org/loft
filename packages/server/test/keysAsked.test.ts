@@ -1,4 +1,5 @@
 import { CredentialRef } from "@loft/domain/Credential";
+import { COMMIT } from "@loft/domain/KeyUse";
 import type { KeyUse } from "@loft/domain/KeyUse";
 import type { Answer } from "@loft/domain/Request";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -103,8 +104,8 @@ it.effect("goes by what is said of a host that Loft knows by its name", () =>
     yield* says("never");
     expect(yield* told(here, id, use)).toContain("settings do not allow this");
     const call = { threadId: id, callId: yield* here.call };
-    expect(yield* here.access.isDenied(call, { ref: KEY, use })).toBe(true);
-    expect(yield* here.access.isDenied(call, { ref: KEY, use: signIn(OTHER) })).toBe(false);
+    expect((yield* here.access.evaluate(call, { _tag: "Key", ref: KEY, use })).word).toBe("never");
+    expect((yield* here.access.evaluate(call, { _tag: "Key", ref: KEY, use: signIn(OTHER) })).word).not.toBe("never");
   }),
 );
 
@@ -113,15 +114,17 @@ it.effect("signs commits without asking, and files only with leave", () =>
     const { here, zoneId, id } = yield* harbour;
     const call = { threadId: id, callId: yield* here.call };
     expect(yield* told(here, id, sign("git"))).toBeUndefined();
-    expect(yield* here.access.commitsWith(call, KEY)).toBe("allow");
+    expect((yield* here.access.evaluate(call, { _tag: "Key", ref: KEY, use: COMMIT })).word).toBe("allow");
     expect(yield* answering(here, id, sign("file"), DECLINED)).toMatchObject({
       ask: { key: { use: { namespace: "file" } } },
       why: expect.stringContaining("declined"),
     });
     yield* here.say({ _tag: "Zone", zoneId }, { thing: { _tag: "Credential", ref: KEY }, word: "never" });
     expect(yield* told(here, id, sign("git"))).toContain("settings do not allow this");
-    expect(yield* here.access.commitsWith(call, KEY)).toBe("never");
-    expect((yield* Effect.flip(here.access.checkKey(id, KEY))).message).toContain("settings do not allow this");
+    expect((yield* here.access.evaluate(call, { _tag: "Key", ref: KEY, use: COMMIT })).word).toBe("never");
+    expect((yield* here.access.evaluate(call, { _tag: "KeyPolicy", ref: KEY })).refusal).toContain(
+      "settings do not allow this",
+    );
   }),
 );
 
