@@ -1,4 +1,5 @@
 import { openApp, user } from "./app.ts";
+import { bridge } from "./shell.ts";
 
 import { AttachmentId } from "@loft/domain/Attachment";
 import type { Computer } from "@loft/domain/Computer";
@@ -31,7 +32,7 @@ const asked: Array<string> = [];
 let ends = 0;
 const ELSEWHERE = new Set(["film.mov", "holidays", "kim"]);
 const shell: ShellBridge = {
-  tell: () => undefined,
+  ...bridge,
   heedComputer: (heed) => {
     heed(here);
     return () => undefined;

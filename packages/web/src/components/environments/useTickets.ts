@@ -34,16 +34,14 @@ export function useTickets() {
       computer === undefined || isGiven(computer.rules ?? { folders: [] }, path)
         ? undefined
         : ticketOf(computer.tickets, path);
-    return ticket === undefined
-      ? undefined
-      : { ticket, isHere: computer?.key === key && host.computer?.takeBack !== undefined };
+    return ticket === undefined ? undefined : { ticket, isHere: computer?.key === key && host.computer !== undefined };
   };
   /** Has nobody read what was taken away from a message before that was sent, unless another conversation has it. */
   const forget = (place: Place): boolean => {
     const held = of(place);
     const goes = held?.isHere === true && !held.ticket.isUsed && held.ticket.path === place.path;
     if (goes) {
-      unheard(host.computer?.takeBack?.(place.path, false));
+      unheard(host.computer?.takeBack(place.path, false));
     }
     return goes;
   };
@@ -52,7 +50,7 @@ export function useTickets() {
     forget,
     /** The same of a file that was with it. Calls back if agents cannot read it any more. */
     release: ({ id }: Pick<Attachment, "id">, onReleased: () => void) => {
-      if (host.computer?.takeBack !== undefined) {
+      if (host.computer !== undefined) {
         start(
           fileNow(id).pipe(
             Effect.map((now) => {

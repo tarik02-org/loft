@@ -47,8 +47,8 @@ export const Program = Schema.Struct({
   /** What the server calls itself. */
   name: Schema.String,
   arch: Schema.String,
-  /** `macos` or `windows`; `linux` for one that does not say it. */
-  system: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** `linux`, `macos` or `windows`. */
+  system: Schema.String,
   key: Schema.Uint8ArrayFromBase64,
   /** Of what `hello` has asked, with the address that was called. */
   signature: Schema.Uint8ArrayFromBase64,
@@ -57,15 +57,14 @@ export const Program = Schema.Struct({
   hasRuntime: Schema.Boolean,
   /** Why else no machine can run there, as a person is to read it. */
   problem: Schema.NullOr(Schema.String),
-  // An older program says neither. `null` as well, as the types in Rust have it so.
   /** One that Loft was told of and has not said to have. */
   next: Schema.optionalKey(Schema.NullOr(NextKey)),
   /** Whether its key is so old that Loft should ask for the next one. */
-  wantsNewKey: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  wantsNewKey: Schema.Boolean,
   /** Whether it knows `resize`. */
-  resizes: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  resizes: Schema.Boolean,
   /** Whether it knows `update`: its service starts it again. */
-  updates: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  updates: Schema.Boolean,
   /** What it goes by until it hears `limits`, on somebody's own computer. Without this it knows nothing of that. */
   usual: Schema.optionalKey(Schema.NullOr(Together)),
   /** Why the one that was to take its place did not come up, until Loft has let it in. */
@@ -80,7 +79,7 @@ type MachineState = typeof MachineState.Type;
 const Machine = Schema.Struct({
   id: MachineId,
   state: MachineState,
-  /** How much of the disk it takes, in bytes. An older program does not say it. */
+  /** How much of the disk it takes, in bytes. */
   takes: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }).annotate({ identifier: "Machine" });
 type Machine = typeof Machine.Type;

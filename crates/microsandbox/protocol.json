@@ -764,14 +764,7 @@
           "type": "string"
         },
         "system": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "string"
         },
         "key": {
           "type": "string",
@@ -817,34 +810,13 @@
           ]
         },
         "wantsNewKey": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "boolean"
         },
         "resizes": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "boolean"
         },
         "updates": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "boolean"
         },
         "usual": {
           "anyOf": [
@@ -872,11 +844,15 @@
         "version",
         "name",
         "arch",
+        "system",
         "key",
         "signature",
         "invitation",
         "hasRuntime",
-        "problem"
+        "problem",
+        "wantsNewKey",
+        "resizes",
+        "updates"
       ]
     },
     "Reason": {
