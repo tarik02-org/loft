@@ -15,6 +15,7 @@ import type { ProgramCall } from "@loft/plugin/server/Programs";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
 import { Updatables, UpdateFailed } from "@loft/plugin/server/Updatables";
 import { STATUSES } from "@loft/plugin/statuses";
+import { compat } from "@loft/utils/Compat";
 import * as Iso from "@loft/utils/Iso";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -98,7 +99,15 @@ const roomIn = ({ keepsRoom, roomBelowGb, roomUntilGb }: Most): SaidRoom => ({
   untilGb: roomUntilGb,
 });
 /** One from before there were others does not say it. */
-const systemOf = ({ system }: Pick<Program, "system">) => system ?? "linux";
+const systemOf = compat(
+  {
+    since: "2026-12-31",
+    kind: "rpc",
+    description: "Only Linux programs could connect before they reported the system",
+    removeWhen: "All supported sandbox programs report their system",
+  },
+  ({ system }: Pick<Program, "system">) => system ?? "linux",
+);
 const namedBy = ({ id, name, ...most }: Pick<StoredProgram, "id" | "name" | keyof Most>) => ({
   id: ProviderId.make(`${PLUGIN}:${id}`),
   name: `microsandbox on ${name}`,

@@ -130,6 +130,12 @@ const WatchEvents = Effect.gen(function* () {
   yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN watch_events jsonb`;
 });
 
+// The last writer naming the literal key cannot run past core migration 0029.
+const OneLinkKey = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links DROP CONSTRAINT links_thread_id_address_repository_kind_number_key`;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: [] },
@@ -148,4 +154,5 @@ export const migrations = {
   "0003_Ends": Ends,
   "0004_LinkIdentity": LinkIdentity,
   "0005_WatchEvents": WatchEvents,
+  "0006_OneLinkKey": OneLinkKey,
 };

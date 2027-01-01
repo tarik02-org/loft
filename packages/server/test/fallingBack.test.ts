@@ -154,6 +154,22 @@ it.effect("takes what a profile names, one after the other, and leaves out what 
   }),
 );
 
+it.effect("ends a chain at an ordered pool even when an older writer left a next model there", () =>
+  Effect.gen(function* () {
+    const { failed, give, profiles, says, threadNow } = yield* begun;
+    const pool = yield* profiles.create(profileOf({ model: SECOND, targets: [THIRD], next: OTHER }));
+    const first = yield* profiles.create(profileOf({ model: FIRST, next: { profile: pool.id } }));
+    says.settings = { providers: { two: false, three: false } };
+    yield* give({ profile: first.id });
+    expect(yield* failed(unable())).toBe(false);
+    expect(yield* threadNow).toMatchObject({ model: FIRST, profile: { id: first.id } });
+
+    says.settings = { providers: { two: false } };
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id: pool.id } });
+  }),
+);
+
 it.effect("goes back to what it had of a profile that was deleted meanwhile, and not to what may not be used", () =>
   Effect.gen(function* () {
     const { failed, give, goBack, profiles, says, threadNow } = yield* begun;

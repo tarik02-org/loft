@@ -31,12 +31,10 @@ export interface AuditedCompatShim {
   readonly removeWhen?: string;
 }
 
-export interface AuditedUnusedSince {
-  readonly file: string;
-  readonly line: number;
-  readonly target: string;
-  readonly since: string;
-}
+const SchemaException = Schema.Struct({ file: Schema.String, line: Schema.Int, target: Schema.String });
+
+const UnusedSince = Schema.Struct({ ...SchemaException.fields, since: Schema.String });
+export type AuditedUnusedSince = typeof UnusedSince.Type;
 
 export interface CompatAuditWarning {
   readonly file: string;
@@ -47,6 +45,7 @@ export interface CompatAuditWarning {
 export interface CompatAuditReport {
   readonly shims: ReadonlyArray<AuditedCompatShim>;
   readonly unusedSince: ReadonlyArray<AuditedUnusedSince>;
+  readonly existingWriters: ReadonlyArray<typeof SchemaException.Type>;
   readonly warnings: ReadonlyArray<CompatAuditWarning>;
 }
 
@@ -61,14 +60,8 @@ const CompatAuditReportSchema = Schema.Struct({
       removeWhen: Schema.optionalKey(Schema.String),
     }),
   ),
-  unusedSince: Schema.Array(
-    Schema.Struct({
-      file: Schema.String,
-      line: Schema.Int,
-      target: Schema.String,
-      since: Schema.String,
-    }),
-  ),
+  unusedSince: Schema.Array(UnusedSince),
+  existingWriters: Schema.Array(SchemaException),
   warnings: Schema.Array(
     Schema.Struct({
       file: Schema.String,
@@ -233,26 +226,78 @@ export const extractCompatEntries = (
   return { shims, warnings };
 };
 
-/** Extracts `UNUSED_SINCE` entries from `packages/server/test/addingMigrations.test.ts` via the TS AST. */
-export const extractUnusedSince = (
-  source: string,
-  file = ADDING_MIGRATIONS_PATH,
+const declarationOf = (sourceFile: ts.SourceFile, name: string) => {
+  for (const statement of sourceFile.statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.name.text === name) {
+          return declaration;
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
+const setElements = (initializer: ts.Expression | undefined): ReadonlyArray<ts.Expression> | undefined => {
+  const init = initializer === undefined ? undefined : unwrapExpression(initializer);
+  if (
+    init === undefined ||
+    !ts.isNewExpression(init) ||
+    !ts.isIdentifier(init.expression) ||
+    init.expression.text !== "Set"
+  ) {
+    return undefined;
+  }
+  const argument = init.arguments?.[0];
+  if (argument === undefined) {
+    return [];
+  }
+  const list = unwrapExpression(argument);
+  return ts.isArrayLiteralExpression(list) ? list.elements : undefined;
+};
+
+const existingWritersIn = (sourceFile: ts.SourceFile) => {
+  const file = sourceFile.fileName;
+  const entries: Array<typeof SchemaException.Type> = [];
+  const warnings: Array<CompatAuditWarning> = [];
+  const declaration = declarationOf(sourceFile, "EXISTING_WRITERS");
+  if (declaration === undefined) {
+    warnings.push({ file, line: 1, message: "Could not find `EXISTING_WRITERS` declaration" });
+    return { entries, warnings };
+  }
+
+  const elements = setElements(declaration.initializer);
+  if (elements === undefined) {
+    warnings.push({
+      file,
+      line: lineOf(sourceFile, declaration),
+      message: "Expected `EXISTING_WRITERS` to be new Set([...])",
+    });
+    return { entries, warnings };
+  }
+
+  for (const item of elements) {
+    const line = lineOf(sourceFile, item);
+    const target = staticStringOf(item);
+    if (target === undefined) {
+      warnings.push({ file, line, message: "Entry in `EXISTING_WRITERS` is not a static string" });
+    } else {
+      entries.push({ file, line, target });
+    }
+  }
+
+  return { entries, warnings };
+};
+
+export const extractUnusedSince = (source: string, file = ADDING_MIGRATIONS_PATH) =>
+  unusedSinceIn(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+
+const unusedSinceIn = (
+  sourceFile: ts.SourceFile,
 ): { readonly entries: ReadonlyArray<AuditedUnusedSince>; readonly warnings: ReadonlyArray<CompatAuditWarning> } => {
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  let declaration: ts.VariableDeclaration | undefined;
-
-  const find = (node: ts.Node) => {
-    if (declaration !== undefined) {
-      return;
-    }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "UNUSED_SINCE") {
-      declaration = node;
-      return;
-    }
-    ts.forEachChild(node, find);
-  };
-
-  find(sourceFile);
+  const file = sourceFile.fileName;
+  const declaration = declarationOf(sourceFile, "UNUSED_SINCE");
 
   if (declaration === undefined) {
     return {
@@ -329,7 +374,7 @@ export const ageLabel = (since: string, todayMs: number): string => {
   return `${days}d ago`;
 };
 
-/** Scans the repository for registered `compat(...)` shims and `UNUSED_SINCE` schema entries. */
+/** Scans the repository for registered `compat(...)` shims and migration exceptions. */
 export const auditCompat = Effect.fn("CompatAudit.auditCompat")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const prefix = root.endsWith("/") ? root : `${root}/`;
@@ -346,16 +391,28 @@ export const auditCompat = Effect.fn("CompatAudit.auditCompat")(function* (root:
 
   // Let missing/unreadable file errors propagate instead of silently reporting zero entries.
   const addingMigrationsText = yield* fs.readFileString(`${prefix}${ADDING_MIGRATIONS_PATH}`);
-  const unused = extractUnusedSince(addingMigrationsText);
+  const migrations = ts.createSourceFile(ADDING_MIGRATIONS_PATH, addingMigrationsText, ts.ScriptTarget.Latest, true);
+  const unused = unusedSinceIn(migrations);
+  const writers = existingWritersIn(migrations);
+  const shims = scanned.flatMap((entry) => entry.shims);
+  const missingRetirement = shims
+    .filter(({ removeWhen }) => removeWhen === undefined || removeWhen.trim() === "")
+    .map(({ file, line }) => ({ file, line, message: "Give this shim a static `removeWhen` condition" }));
 
   return {
-    shims: scanned.flatMap(({ shims }) => shims),
+    shims,
     unusedSince: unused.entries,
-    warnings: [...scanned.flatMap(({ warnings }) => warnings), ...unused.warnings],
+    existingWriters: writers.entries,
+    warnings: [
+      ...scanned.flatMap(({ warnings }) => warnings),
+      ...missingRetirement,
+      ...unused.warnings,
+      ...writers.warnings,
+    ],
   } satisfies CompatAuditReport;
 });
 
-/** Formats a human-readable audit report listing all compat shims and `UNUSED_SINCE` entries with age/version. */
+/** Lists migration exceptions and compat shims, with ages where a date is known. */
 export const formatAuditReport = (report: CompatAuditReport, todayMs: number): string => {
   const lines: Array<string> = ["Compat Audit", "============", ""];
 
@@ -366,7 +423,7 @@ export const formatAuditReport = (report: CompatAuditReport, todayMs: number): s
     for (const shim of report.shims) {
       lines.push(`  [${shim.kind}] ${shim.since} (${ageLabel(shim.since, todayMs)})  ${shim.file}:${shim.line}`);
       lines.push(`    ${shim.description}`);
-      if (shim.removeWhen !== undefined) {
+      if (shim.removeWhen !== undefined && shim.removeWhen.trim() !== "") {
         lines.push(`    Remove when: ${shim.removeWhen}`);
       }
     }
@@ -379,6 +436,17 @@ export const formatAuditReport = (report: CompatAuditReport, todayMs: number): s
   } else {
     for (const entry of report.unusedSince) {
       lines.push(`  ${entry.since} (${ageLabel(entry.since, todayMs)})  ${entry.file}:${entry.line}`);
+      lines.push(`    ${entry.target}`);
+    }
+  }
+
+  lines.push("");
+  lines.push(`Schema EXISTING_WRITERS (${report.existingWriters.length}):`);
+  if (report.existingWriters.length === 0) {
+    lines.push("  (none)");
+  } else {
+    for (const entry of report.existingWriters) {
+      lines.push(`  ${entry.file}:${entry.line}`);
       lines.push(`    ${entry.target}`);
     }
   }
