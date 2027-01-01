@@ -161,7 +161,7 @@ it.prop("tells again only what is new, and takes back only what is over", [Names
 it("uses enforced notification settings before a thread mute or its parent's mute", () => {
   const source = { kind: "preset", id: "office", name: "Office", enforced: true } as const;
   const settings = resolve([{ source, settings: { isQuiet: false } }]);
-  const quiet = { ...thread, isQuiet: true };
+  const quiet: Thread = { ...thread, isQuiet: true };
   expect(tellOf({ ...done, thread: quiet, settings })?.kind).toBe("done");
   expect(tellOf({ ...done, parent: quiet, settings })?.kind).toBe("done");
   expect(

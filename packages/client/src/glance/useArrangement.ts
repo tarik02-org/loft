@@ -14,7 +14,7 @@ interface Arranging {
   readonly home: Project | undefined;
   /** Whether that has one of its own. */
   readonly isOwn: boolean;
-  /** A project around that one which it is from, and that a change is made for. */
+  /** The project it came from, or a preset which stays as it is. */
   readonly from: Source | undefined;
   /** Changes it where it is from, or only at home. */
   readonly change: (next: Arrangement, isOnlyHere?: boolean) => void;
@@ -40,7 +40,7 @@ export function useArrangement(project: Project | undefined): Arranging {
     project &&
     lineTo(byId(projects), project.id).findLast(({ isNamed, settings: own }) => isNamed || own.glance !== undefined);
   const isOwn = home !== undefined && said?.source.id === home.id;
-  const from = !isOwn && said?.source.kind === "project" ? said.source : undefined;
+  const from = !isOwn && (said?.source.kind === "project" || said?.source.kind === "preset") ? said.source : undefined;
   // What a zone says is for more than one can see from here, so it is left as it is.
   const isFixed = said?.source.kind === "zone" || said?.source.kind === "preset";
   return {
@@ -55,7 +55,7 @@ export function useArrangement(project: Project | undefined): Arranging {
       const place =
         project !== undefined && (isOnlyHere || isOwn || isFixed)
           ? (home ?? project).id
-          : projects.find(({ id }) => id === from?.id)?.id;
+          : projects.find(({ id }) => from?.kind === "project" && id === from.id)?.id;
       mutate({ place, glance: place === undefined && isUsual(glance) ? undefined : glance }, { failed: FAILED });
     },
     giveUp: () => {

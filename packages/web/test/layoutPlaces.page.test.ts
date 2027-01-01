@@ -133,4 +133,5 @@ it("can choose Normal and the usual blocks over defaults attached to Everywhere"
   window.history.pushState(null, "", "/?settings=appearance");
   await app.press("Use default layout");
   await app.until("explicit layout", () => everywhere.glance?.hidden.length === 0);
+  expect(everywhere).toEqual({ view: { look: "normal" }, glance: { order: [], hidden: [] } });
 });

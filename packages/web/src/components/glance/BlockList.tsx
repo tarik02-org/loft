@@ -7,7 +7,7 @@ import type { MenuEntry } from "@loft/ui/ContextMenu";
 import { BlockContext } from "@loft/ui/glance";
 import { within } from "@loft/ui/kept";
 import { slide } from "@loft/ui/slide";
-import { EyeOffIcon, GripVerticalIcon, ListIcon } from "lucide-react";
+import { EyeOffIcon, GripVerticalIcon, ListIcon, LockKeyholeIcon } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
@@ -29,7 +29,8 @@ interface BlockListProps {
 /** The blocks beside a thread as the person has arranged them. Each says by itself whether it has anything to say. */
 export function BlockList({ thread, project, onArrange }: BlockListProps) {
   const blocks = useBlocks();
-  const { arrangement, home, isOwn, change } = useArrangement(project);
+  const { arrangement, home, isOwn, change, from } = useArrangement(project);
+  const isLocked = from?.enforced === true;
   const list = useRef<HTMLDivElement>(null);
   const { drawn, setDrawn } = useDrawn();
   const shown = arranged(blocks, arrangement).filter(({ isHidden }) => !isHidden);
@@ -52,14 +53,15 @@ export function BlockList({ thread, project, onArrange }: BlockListProps) {
     move(stepped(blocks, arrangement, id, { by, among: [...seenNow().keys()] }));
   };
   const entriesOf = ({ id }: Block): ReadonlyArray<MenuEntry> => [
-    {
+    !isLocked && {
       label: "Hide",
       icon: EyeOffIcon,
       onSelect: () => {
         change(withShown(arrangement, id, false));
       },
     },
-    home !== undefined &&
+    !isLocked &&
+      home !== undefined &&
       !isOwn && {
         label: `Hide only in ${home.name}`,
         icon: EyeOffIcon,
@@ -88,7 +90,7 @@ export function BlockList({ thread, project, onArrange }: BlockListProps) {
               project={project}
               setDrawn={setDrawn}
               entriesOf={entriesOf}
-              onStep={step}
+              onStep={isLocked ? undefined : step}
             />
           ))}
         </div>
@@ -101,7 +103,7 @@ interface BlockPlaceProps extends Omit<BlockListProps, "onArrange"> {
   readonly block: Block;
   readonly setDrawn: SetDrawn;
   readonly entriesOf: (block: Block) => ReadonlyArray<MenuEntry>;
-  readonly onStep: (id: string, by: 1 | -1) => void;
+  readonly onStep: ((id: string, by: 1 | -1) => void) | undefined;
 }
 
 function BlockPlace({ block, thread, project, setDrawn, entriesOf, onStep }: BlockPlaceProps) {
@@ -143,7 +145,7 @@ function BlockPlace({ block, thread, project, setDrawn, entriesOf, onStep }: Blo
       event.preventDefault();
       event.stopPropagation();
       keepFocus();
-      onStep(id, by);
+      onStep?.(id, by);
     }
   };
   return (
@@ -176,16 +178,19 @@ function BlockPlace({ block, thread, project, setDrawn, entriesOf, onStep }: Blo
               setHandle(button);
             }}
             type="button"
-            aria-label={`${title}: move or hide`}
-            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            aria-label={`${title}: ${onStep === undefined ? "menu" : "move or hide"}`}
+            aria-keyshortcuts={onStep === undefined ? undefined : "Alt+ArrowUp Alt+ArrowDown"}
             className="absolute start-0 top-0 z-1 grid h-7 w-3.5 cursor-grab touch-none place-items-center rounded-sm text-muted-foreground/70 opacity-0 outline-none group-focus-within/block:opacity-100 group-hover/block:opacity-100 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:opacity-100 pointer-coarse:h-9 pointer-coarse:w-6 pointer-coarse:opacity-60"
             onClick={showMenu}
-            onKeyDown={onKeyDown}
-            {...listeners}
+            {...(onStep === undefined ? { style: { cursor: "pointer" } } : { onKeyDown, ...listeners })}
           />
         }
       >
-        <GripVerticalIcon aria-hidden className="size-3" />
+        {onStep === undefined ? (
+          <LockKeyholeIcon aria-hidden className="size-3" />
+        ) : (
+          <GripVerticalIcon aria-hidden className="size-3" />
+        )}
       </MenuButton>
       <div data-view="">
         <BlockBoundary block={block}>

@@ -47,17 +47,10 @@ function Skills() {
   const drafts = useFormDrafts("skill", ({ name = "", description }) => ({ title: name, detail: description }));
   const folded = useFoldedGroups();
   const [choosing, setChoosing] = useState<Extract<SkillRow, { readonly _tag: "Source" }>>();
-  const levels = new Map<string, ReturnType<typeof levelsOf>>();
-  const levelsAt = (row: SkillRow) => {
+  const levelsOfRow = (row: SkillRow) => {
     const key = spokenOf(row);
-    const known = levels.get(key);
-    if (known !== undefined) {
-      return known;
-    }
     const instance = lists.equipment.find(({ ref }) => ref === key);
-    const level = levelsOf({ ...lists, settings }, instance ?? { ref: key, usual: null, zones: ALL_ZONES });
-    levels.set(key, level);
-    return level;
+    return levelsOf({ ...lists, settings }, instance ?? { ref: key, usual: null, zones: ALL_ZONES });
   };
   const say = (row: SkillRow, level: Level | undefined) => {
     change(withSaid(settings, { equipment: withSaid(said, { [spokenOf(row)]: level }) }));
@@ -66,6 +59,9 @@ function Skills() {
     skills,
     ({ source, current }) => `${describeSource(source, calledServer)} · ${versionText(current)}`,
   );
+  const levels = new Map(rows.map((row) => [row, levelsOfRow(row)]));
+  const levelsAt = (row: SkillRow) => levels.get(row) ?? levelsOfRow(row);
+
   /** What settings say of a row, and of what goes with it, each with what it is said of. */
   const saidOfAll = (row: SkillRow) =>
     rows
