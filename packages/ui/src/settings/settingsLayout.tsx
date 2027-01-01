@@ -311,7 +311,7 @@ function From({ said, source }: FromProps) {
     "inline-flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm bg-muted px-1.5 py-px text-start text-2xs wrap-anywhere text-muted-foreground";
   const text = (
     <>
-      <span>From {typeof said === "string" ? said : sourceName(said)}</span>
+      From {typeof said === "string" ? said : sourceName(said)}
       {source?.enforced && (
         <span className="inline-flex items-center gap-1 font-medium text-foreground">
           <LockKeyholeIcon aria-hidden className="size-3" />

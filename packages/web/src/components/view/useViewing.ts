@@ -63,7 +63,7 @@ export function useViewing({ project, resolved, inputNow, open, root, scroll }: 
   // The menu of a step asks for these once it opens.
   useEffect(() => {
     here.setState({
-      change,
+      change: resolved?.source.enforced ? undefined : change,
       openFields: () => {
         setIsOpen(true);
       },
@@ -82,6 +82,7 @@ export function useViewing({ project, resolved, inputNow, open, root, scroll }: 
     here,
     point,
     local,
+    preset: resolved?.source.kind === "preset" ? resolved.source : undefined,
     isOpen,
     setIsOpen,
     says,

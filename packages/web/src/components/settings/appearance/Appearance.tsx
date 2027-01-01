@@ -744,7 +744,7 @@ function GlanceSettings() {
             <BlockChoices
               arrangement={settings.glance ?? inherited.glance?.value ?? USUAL_ARRANGEMENT}
               change={(glance) => {
-                if (kind === "global" && isUsualGlance(glance)) {
+                if (kind === "global" && inherited.glance === undefined && isUsualGlance(glance)) {
                   reset();
                 } else {
                   change({ ...settings, glance });

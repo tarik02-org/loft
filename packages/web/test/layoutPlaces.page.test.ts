@@ -1,6 +1,7 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { PresetId } from "@loft/domain/Preset";
 import type { GlobalSettings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
@@ -110,4 +111,26 @@ it("disables a plugin for agents everywhere without stopping the plugin", async 
   await flip("Coding for agents", true);
   await app.until("the global choice", () => everywhere.plugins?.["coding"] === false);
   expect(app.server.asked("plugins.turn")).toEqual([]);
+});
+
+it("can choose Normal and the usual blocks over defaults attached to Everywhere", async () => {
+  everywhere = {};
+  app.server.answer("presets.list", () => [
+    {
+      id: PresetId.make("office"),
+      name: "Office",
+      mode: "default",
+      priority: 1,
+      holds: [{ _tag: "Everywhere" }],
+      settings: { view: { look: "full" }, glance: { order: [], hidden: ["cost"] } },
+    },
+  ]);
+  app.server.tell("changes.watch", [["settings", "presets"]]);
+  window.history.pushState(null, "", "/?settings=view");
+  await app.button("From preset “Office”");
+  await app.press("Normal");
+  await app.until("explicit Normal", () => everywhere.view?.look === "normal");
+  window.history.pushState(null, "", "/?settings=appearance");
+  await app.press("Use default layout");
+  await app.until("explicit layout", () => everywhere.glance?.hidden.length === 0);
 });
