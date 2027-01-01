@@ -1,3 +1,4 @@
+import type { Panels } from "@loft/domain/Panels";
 import type { DockviewApi, DockviewGroupPanel } from "dockview-react";
 import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
@@ -70,6 +71,7 @@ const FIRST: State = {
 /** A dock with what is remembered of it, for those who arrange it. */
 export interface Arranging {
   readonly api: DockviewApi;
+  readonly panels: () => Panels;
   /** As it is at this moment. While something is done to the tabs, that is ahead of what the store says. */
   readonly state: State;
   readonly set: (part: Partial<State>) => void;
@@ -78,11 +80,12 @@ export interface Arranging {
   readonly store: StoreApi<State>;
 }
 
-export function makeArranging(api: DockviewApi): Arranging {
+export function makeArranging(api: DockviewApi, panels: () => Panels): Arranging {
   const store = createStore<State>(() => FIRST);
   let state = FIRST;
   return {
     api,
+    panels,
     get state() {
       return state;
     },

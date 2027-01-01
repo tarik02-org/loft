@@ -11,7 +11,6 @@ import * as Equal from "effect/Equal";
 import type { Arrangement, Taken } from "#/dock/Arrangement.ts";
 import { focusPanel } from "#/dock/panel.ts";
 import type { At, Press } from "@loft/client/tabs/placement";
-import { opensAtSide } from "#/dock/placing.ts";
 import type { NewTab } from "#/dock/placing.ts";
 import { pressNow } from "#/dock/press.ts";
 import { decodeDraftTab, decodePluginTab, decodeTerminalTab, decodeThreadTab } from "@loft/client/tabs/tabParams";
@@ -210,7 +209,7 @@ export function showOrHideSide(dock: Arrangement) {
     }
     return;
   }
-  const files = opensAtSide("files") && dock.api.getPanel(FILES.id) === undefined;
+  const files = dock.opensFilesAtSide() && dock.api.getPanel(FILES.id) === undefined;
   const conversation = dock.conversation();
   const isThread = conversation?.api.component === "thread";
   activate(

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { Settings } from "./Settings.ts";
+import { PlaceSettings, Settings } from "./Settings.ts";
 import { ZoneId } from "./ZoneId.ts";
 
 export { ZoneId };
@@ -15,5 +15,5 @@ export const Zone = Schema.Struct({
 });
 export type Zone = typeof Zone.Type;
 
-export const SaveZone = Schema.Struct({ name: Schema.NonEmptyString, settings: Settings });
+export const SaveZone = Schema.Struct({ name: Schema.NonEmptyString, settings: PlaceSettings });
 export type SaveZone = typeof SaveZone.Type;

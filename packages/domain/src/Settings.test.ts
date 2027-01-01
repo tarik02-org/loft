@@ -73,6 +73,33 @@ it("accepts waits in whole minutes without changing stored hours", () => {
   expect([-1, 0.001, 366 * 24].some(acceptsWait)).toBe(false);
 });
 
+it("keeps instance settings out of the cascade and attributes each override to its place", () => {
+  const global = {
+    files: { keepDays: 3 },
+    updates: { kinds: {} },
+    plugins: { coding: true, notes: false },
+    approver: "helper",
+    view: { look: "full" },
+    panels: { isQuiet: true },
+  } as const;
+  const zone = place("Work", {
+    plugins: { coding: false },
+    approver: "nobody",
+    glance: { order: [], hidden: ["notes"] },
+  });
+  const parent = place("Site", { view: { look: "calm" }, panels: { isQuiet: false } });
+  const child = place("Page", { plugins: { notes: true } });
+  const values = resolve(layersOf(global, zone, [parent, child]));
+  expect(values).not.toHaveProperty("files");
+  expect(values).not.toHaveProperty("updates");
+  expect(values.approver).toMatchObject({ value: "nobody", source: { id: "work" } });
+  expect(values.view).toMatchObject({ value: { look: "calm" }, source: { id: "site" } });
+  expect(values.panels).toMatchObject({ value: { isQuiet: false }, source: { id: "site" } });
+  expect(values.glance).toMatchObject({ value: { hidden: ["notes"] }, source: { id: "work" } });
+  expect(values.plugins.get("coding")).toMatchObject({ value: false, source: { id: "work" } });
+  expect(values.plugins.get("notes")).toMatchObject({ value: true, source: { id: "page" } });
+});
+
 it("inherits each failover choice separately and replaces the whole order, even with no backups", () => {
   expect(resolve([]).failover).toEqual({ profiles: [], allowHarnessSwitch: false, maxFailoversPerTurn: 2 });
 

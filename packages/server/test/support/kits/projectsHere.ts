@@ -19,6 +19,7 @@ import type { PluginInstance } from "@loft/plugin/server/Equipment";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Result from "effect/Result";
 
 import { Access } from "../../../src/access/Access.ts";
@@ -34,6 +35,7 @@ import { TurnedOff } from "../../../src/equipment/TurnedOff.ts";
 import { Folders } from "../../../src/folders/Folders.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
+import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { makePluginEquipment } from "../../../src/plugins/equipment.ts";
 import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
@@ -74,6 +76,11 @@ export const makeProjectsHere = Effect.gen(function* () {
     WithoutDatabase,
     projectStoreTest(around),
     PluginRegistryLive,
+    Layer.mock(Plugins, {
+      ofHost: () => undefined,
+      hooks: { answer: () => Effect.succeed(HttpServerResponse.empty()), list: Effect.succeed([]) },
+      usedIn: () => Effect.succeed(new Set([RADIO])),
+    }),
     Layer.mock(Catalog, {
       zones: Effect.sync(zonesNow),
       usualZone: Effect.suspend(() => Effect.orDie(Effect.fromNullishOr(zonesNow()[0]))),

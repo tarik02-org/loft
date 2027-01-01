@@ -144,8 +144,8 @@ it("tells of the way to hand over as of all else that a project has from where i
     ["handover", "", "record"],
     ["handoverOptions", "handover/summary", { model: ModelId.make("demo/echo") }],
   ]);
-  // They count for everywhere alone, or are only about looks.
+  // These are only about looks.
   expect(
-    facts("one", { files: { keepDays: 3 }, glance: { order: [], hidden: [] }, panels: { isQuiet: true } }),
+    facts("one", { view: { look: "full" }, glance: { order: [], hidden: [] }, panels: { isQuiet: true } }),
   ).toHaveLength(EVERYWHERE.length);
 });

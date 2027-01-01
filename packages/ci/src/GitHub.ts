@@ -80,6 +80,11 @@ export class GitHub extends Context.Service<
     /** Every version of the repository's image, all pages. */
     readonly packageVersions: Effect.Effect<ReadonlyArray<PackageVersion>, GitHubError | PackageNotFound>;
     readonly deletePackageVersion: (id: number) => Effect.Effect<void, GitHubError>;
+    readonly releaseDigests: (
+      owner: string,
+      repo: string,
+      tag: string,
+    ) => Effect.Effect<ReadonlyMap<string, string>, GitHubError>;
     readonly hasTag: (tag: string) => Effect.Effect<boolean, GitHubError>;
     readonly createTag: (tag: string, commit: string) => Effect.Effect<void, GitHubError>;
     readonly nightlies: Effect.Effect<ReadonlyArray<string>, GitHubError>;
@@ -283,6 +288,19 @@ export const make = Effect.fn("GitHub.make")(function* () {
   });
   const publishNightly = (id: number) => publishDraft(id, false);
 
+  const releaseDigests = (owner: string, repo: string, tag: string) =>
+    ask(`read ${owner}/${repo} ${tag}`, Repos.getReleaseByTag({ owner, repo, tag })).pipe(
+      Effect.map(({ assets }) => {
+        const digests = new Map<string, string>();
+        for (const { name, digest } of assets) {
+          if (digest) {
+            digests.set(name, digest);
+          }
+        }
+        return digests;
+      }),
+    );
+
   const shownRelease = (tag: string) =>
     ask(
       `look for the release ${tag}`,
@@ -415,6 +433,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     deletePackageVersion,
     hasTag,
     createTag,
+    releaseDigests,
     createRelease,
     nightlies,
     draftNightly,

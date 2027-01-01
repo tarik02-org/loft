@@ -245,6 +245,20 @@ const drop = async (name: string, target = field()) => {
 };
 const sent = () => app.server.asked("threads.send").map(({ message }) => message.text);
 
+it("shows the wake limit only when raised, not for a temporary mute", async () => {
+  const until = Date.now() + 3_600_000;
+  app.know("tides", { settings: { settings: { isQuiet: true, eventWakesPerHour: 90 }, until } });
+  await openCard();
+  await press("2 more things");
+  await app.until("the temporary limit", () => card()?.textContent.includes("Higher wake-up limit") === true);
+  app.know("tides", { settings: { settings: { isQuiet: true }, until } });
+  await app.until(
+    "a mute without a raised limit",
+    () => card()?.textContent.includes("Higher wake-up limit") === false,
+  );
+  expect(find("acme/tides#38")).toBeDefined();
+});
+
 it("puts whatever a message can speak of into it, as it is spoken of from elsewhere", async () => {
   await openCard();
   await press("2 more running");

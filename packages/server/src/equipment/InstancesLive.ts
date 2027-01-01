@@ -17,13 +17,15 @@ export const makeInstances = Effect.fn("makeInstances")(function* () {
   const all = oncePerMoment(() =>
     Effect.zipWith(told, turnedOff.list, (lists, off) =>
       lists
-        .flatMap(({ list }) => list)
-        .map((one) =>
-          off.some(({ page, row }) => page === one.place.page && row === one.place.row)
-            ? Object.assign({ isTurnedOff: true as const }, one)
-            : one,
+        .flatMap(({ source, list }) =>
+          list.map((one) => ({
+            plugin: source.plugin,
+            instance: off.some(({ page, row }) => page === one.place.page && row === one.place.row)
+              ? Object.assign({ isTurnedOff: true as const }, one)
+              : one,
+          })),
         )
-        .toSorted((one, other) => (one.ref < other.ref ? -1 : 1)),
+        .toSorted((one, other) => (one.instance.ref < other.instance.ref ? -1 : 1)),
     ),
   );
   return Instances.of({
@@ -34,7 +36,8 @@ export const makeInstances = Effect.fn("makeInstances")(function* () {
         }),
         () => Effect.sync(() => sources.delete(source)),
       ),
-    list: all(undefined),
+    list: Effect.map(all(undefined), (items) => items.map(({ instance }) => instance)),
+    provided: all(undefined),
     rename: Effect.fn("Instances.rename")(function* (instance: Instance, name: string) {
       const owner = (yield* told).find(({ list }) => list.some(({ ref }) => ref === instance.ref));
       yield* owner?.source.rename?.(instance, name) ?? new NotFound({ entity: "Equipment", id: instance.ref });

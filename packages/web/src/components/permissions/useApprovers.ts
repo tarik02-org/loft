@@ -1,15 +1,11 @@
 import { usePluginInfos } from "@loft/client/plugins/plugins";
-import { useSettings } from "@loft/client/queries/lists";
+import { NO_APPROVER } from "@loft/domain/Settings";
 
-/** In place of a plugin: the person decides all themselves. */
-export const NOBODY = "nobody";
-
-/** Who can decide before the person is asked: the first that there is does, unless they say otherwise. */
-export const useApprovers = () =>
-  (usePluginInfos() ?? []).flatMap(({ id, approver }) => (approver === undefined ? [] : [[id, approver] as const]));
-
-/** Whether one of them does. */
-export function useHasApprover(): boolean {
-  const { approver } = useSettings();
-  return useApprovers().length > 0 && approver !== NOBODY;
+/** Without a choice the first approver decides. One that is missing leaves it to the person. */
+export function useApprovers(said: string | undefined) {
+  const choices = (usePluginInfos() ?? []).flatMap(({ id, approver }) =>
+    approver === undefined || id === NO_APPROVER ? [] : [[id, approver] as const],
+  );
+  const chosen = said ?? choices[0]?.[0];
+  return { choices, chosen, isOn: choices.some(([id]) => id === chosen) };
 }

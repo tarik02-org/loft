@@ -2,7 +2,7 @@ import { useProjectChanges } from "@loft/client/finding/projectChanges";
 import { namingNow, NOT_ASKED, useRenameRow } from "@loft/client/finding/renaming";
 import { nameOf } from "@loft/client/projects/listed";
 import { isPressing } from "@loft/client/projects/standing";
-import { everyBranch, isAt } from "@loft/client/projects/threadList";
+import { isAt } from "@loft/client/projects/threadList";
 import type { ProjectId } from "@loft/domain/Project";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import { FoldChevron } from "@loft/ui/FoldChevron";
@@ -50,6 +50,7 @@ interface Renaming {
 export function DesktopRow({
   branch,
   at,
+  isAncestorOfActive,
   row,
   level,
   isSnoozed,
@@ -68,7 +69,7 @@ export function DesktopRow({
   });
   const entries = useProjectMenu(branch, { onRename: rename });
   const isFolded = canFold && !isOpen;
-  const isCurrent = isAt(branch, at) || (isFolded && everyBranch(branch.children).some((one) => isAt(one, at)));
+  const isCurrent = isAt(branch, at) || (isFolded && isAncestorOfActive);
   const card: Parameters<typeof carded> = alone === undefined ? ["project", id] : ["thread", alone.id];
 
   return (

@@ -179,8 +179,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   /** What the keychain has to know of those that run. */
   const secrets = new Set<Added<KeychainUses>>();
 
-  const isByPlace = (id: PluginId) =>
-    !equipment.hasInstances(id) && [...offers(), ...contexts.values()].some(({ plugin }) => plugin === id);
+  const isByPlace = (id: PluginId) => [...offers(), ...contexts.values()].some(({ plugin }) => plugin === id);
   /** A set may be offered in parts. */
   const toolsOf = (id: PluginId): PluginInfo["tools"] =>
     [

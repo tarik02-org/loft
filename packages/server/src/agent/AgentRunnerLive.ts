@@ -193,8 +193,11 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   /** Has another server close what it has open of a thread that rests. */
   const closeElsewhere = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     // With calls that go on it would be summed up there instead, and those keep it there anyway.
-    if ((yield* sessions.isElsewhere(id)) && (yield* threads.get(id)).leftCalls === undefined) {
-      yield* orders.ask(id, { _tag: "Compact" }, Effect.void);
+    if (yield* sessions.isElsewhere(id)) {
+      const thread = yield* threads.get(id);
+      if (thread.state !== "running" && thread.leftCalls === undefined) {
+        yield* orders.ask(id, { _tag: "Compact" }, Effect.void);
+      }
     }
   });
 
@@ -209,6 +212,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         Effect.flatten(
           sessions.whileClosed(ids, Effect.exit(change)).pipe(
             Effect.catchTags({
+              CannotPause: inUse("Couldn't pause the agent. Try again."),
               CannotClose: inUse(
                 "A call of the agent still runs and can't be interrupted. Wait until it's done, or end it.",
               ),

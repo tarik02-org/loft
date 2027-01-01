@@ -323,6 +323,14 @@ const ResetButton = ({ title, onReset }: { readonly title: string; readonly onRe
   </Button>
 );
 
+/** When a whole section is inherited and reset as one. */
+export function SectionSource({ title, from, onReset }: Pick<SettingsRowProps, "title" | "from" | "onReset">) {
+  if (onReset !== undefined) {
+    return <ResetButton title={title} onReset={onReset} />;
+  }
+  return from === undefined ? null : <From said={from} source={typeof from === "string" ? undefined : from} />;
+}
+
 interface ListFilterProps {
   /** What is searched, such as "Search memories". */
   readonly label: string;

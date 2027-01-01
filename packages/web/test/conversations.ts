@@ -621,7 +621,13 @@ export function makeConversations(names: ReadonlyArray<string>) {
       change(threadId, "idle", []);
     },
     "threads.fork": ({ threadId, position }) => fork(threadId, position),
-    "threads.previewProject": () => ({ problem: null, files: 2, sandboxes: [], hasGuests: true }),
+    "threads.previewProject": ({ threadId }) => ({
+      problem: null,
+      files: 2,
+      sandboxes: [],
+      hasGuests: true,
+      pausesRunning: of(threadId).state === "running",
+    }),
     "threads.makeProject": ({ threadId }) => makeProject(threadId),
     "handover.preview": () => null,
     "notifications.seen": () => undefined,
