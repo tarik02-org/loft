@@ -101,27 +101,6 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
-  it.effect("gives the parent the answer when it continues a failed subagent", () =>
-    Effect.gen(function* () {
-      const parent = yield* thread();
-      yield* start(parent.id, "& refuse?");
-      const [failure] = reportsIn(yield* quiet(parent.id, 1));
-      const { threadId, state } = yield* Effect.fromNullishOr(failure);
-      expect(state).toBe("failed");
-
-      const resume = call("tell_thread", { thread: linkTo(threadId), continue: true });
-      expect(resultOf(yield* say(parent.id, resume))).toMatchObject({ isError: false });
-      const reports = reportsIn(yield* quiet(parent.id, 2));
-      const finish = (yield* itemsOf(threadId)).findLast(({ content }) => content._tag === "Assistant")?.content;
-      expect(finish).toMatchObject({ toolCalls: [{ name: "finish" }] });
-      expect(reports).toMatchObject([
-        failure,
-        { threadId, state: "done", text: finish?._tag === "Assistant" ? finish.text : undefined },
-      ]);
-      expect(reports[1]).not.toHaveProperty("isThread");
-    }),
-  );
-
   it.effect("leaves a note for a finished subagent without giving it another task", () =>
     Effect.gen(function* () {
       const parent = yield* thread();

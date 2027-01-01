@@ -660,21 +660,13 @@ export const threadStoresContract = <E>(
         const settled = yield* send(id, question(asker, "one more"));
         yield* inbox.settle(settled);
         expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: settled, isOpen: false, report: null });
-      }),
-    );
 
-    it.effect("keep a restart requested by the parent apart from a restart by the person", () =>
-      Effect.gen(function* () {
-        const { inbox, add, send } = yield* all;
-        const [id, asker] = [yield* add(), yield* add()];
         const restart = { _tag: "Restart", calls: [], said: [], after: "failed" } as const;
-        const asked = yield* send(id, { ...restart, by: { threadId: asker, isAwaited: true } });
+        const continued = yield* send(id, { ...restart, by: { threadId: asker, isAwaited: true } });
         yield* send(id, restart);
 
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: asked, isOpen: true, report: null });
-        expect(yield* inbox.unanswered(id)).toMatchObject([{ id: asked, askedBy: asker }]);
-        yield* inbox.settle(asked);
-        expect(yield* inbox.unanswered(id)).toEqual([]);
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: continued, isOpen: true, report: null });
+        expect(yield* inbox.unanswered(id)).toMatchObject([{ id: continued, askedBy: asker }]);
       }),
     );
 

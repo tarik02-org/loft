@@ -36,7 +36,7 @@ import { askedFor, environment, quiet, say, start } from "./support/loft/acting.
 import { LoftThatStops, onServer, restart, runOutside } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
-import { call } from "./support/plain.ts";
+import { call, reportsIn } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
 import { itemsOf } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
@@ -581,6 +581,33 @@ layer(
         yield* (yield* AgentRunner).stop(id);
         yield* quiet(id, 0);
         expect(error).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+      }),
+    ),
+  );
+
+  it.effect.each(["before", "after"])("returns the answer of a subagent that failed %s taking its task", (when) =>
+    onServer(
+      Effect.gen(function* () {
+        const parentId = yield* threadOn(PI);
+        if (when === "before") {
+          failures = 4;
+          failureCause = yield* oversizedRowError;
+          const task = { title: "Review", task: "Inspect the pier", model: SHAKY.model, agent: SHAKY.engine };
+          yield* start(parentId, call("delegate", task));
+        } else {
+          yield* start(parentId, "& refuse?");
+        }
+
+        const failure = yield* Effect.fromNullishOr(reportsIn(yield* quiet(parentId, 1))[0]);
+        expect(failure.state).toBe("failed");
+        const { threadId } = failure;
+        yield* say(parentId, call("tell_thread", { thread: threadId, continue: true }));
+        const reports = reportsIn(yield* quiet(parentId, 2));
+        const words = (yield* itemsOf(threadId)).map(({ content }) => content);
+        const finish = words.findLast((one) => one._tag === "Assistant");
+        expect(finish).toMatchObject({ toolCalls: [{ name: "finish" }] });
+        expect(reports).toMatchObject([failure, { threadId, state: "done", text: finish?.text }]);
+        expect(reports[1]).not.toHaveProperty("isThread");
       }),
     ),
   );
