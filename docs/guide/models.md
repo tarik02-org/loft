@@ -46,6 +46,8 @@ What you choose is for this thread. Defaults for new threads and for subagents a
 
 The harness is the program that runs the agent. **Pi** comes with Loft and works with every provider that has an API key. Claude Agent, OpenCode and Antigravity run the models of their accounts.
 
+When several harnesses offer a model, the mark beside the vendor shows which harness runs it. Hover over the model in the picker to see the harness name.
+
 The agent has the same tools, permissions and files on each of them. If you move a thread from one harness to another, the new agent gets a record of what happened so far.
 
 ## Defaults and restrictions

@@ -7,7 +7,7 @@ import { NotFound } from "@loft/domain/error";
 import { ProjectId } from "@loft/domain/Project";
 import { MESSAGE_KINDS } from "@loft/domain/Thread";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
-import { ContextPart, PartHandover, PartSource } from "@loft/domain/ThreadContext";
+import { ContextPart, INSTRUCTIONS_CONTEXT_ID, PartHandover, PartSource } from "@loft/domain/ThreadContext";
 import type { PartPlace } from "@loft/domain/ThreadContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -93,6 +93,12 @@ const InstructedPart = Schema.Struct({
   bytes: Schema.NullOr(Schema.Uint8Array),
 });
 
+const KnownOnly = Schema.Struct({
+  known: Schema.NullOr(Schema.Json),
+  isSummedUp: Schema.Boolean,
+});
+
+const asKnownOnly = rows(KnownOnly);
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
@@ -250,6 +256,21 @@ export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
         ))
         ORDER BY p.ordinal, p.id
       `.pipe(fitting),
+    knownPart: (sessionId: EngineSessionId, id: string, position: number) =>
+      Effect.map(
+        sql`
+          WITH line AS (
+            SELECT b.id, b.seq FROM engine_sessions s
+            JOIN engine_sessions b ON b.id = s.id OR (b.branch_id = s.branch_id AND b.seq < s.seq)
+            WHERE s.id = ${sessionId}
+          )
+          SELECT p.details->'details' AS known, l.id <> ${sessionId} OR p.position < ${position} AS "isSummedUp"
+          FROM line l JOIN session_parts p ON p.session_id = l.id AND p.place = 'message'
+          WHERE p.id = ${id} AND p.details IS NOT NULL
+          ORDER BY l.seq DESC LIMIT 1
+        `.pipe(asKnownOnly),
+        ([part]) => part,
+      ),
     lastSaid: (id: ThreadId) =>
       sql`
         SELECT ${millisOf(sql, "i.created_at")} AS at FROM branches b JOIN items i ON i.branch_id = b.id
@@ -426,6 +447,26 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
   return Contexts.of({
     instructed: (sessionId, parts) => write(store.replace(sessionId, "instructions", parts)),
     instructions: (sessionId) => ask(store.instructions(sessionId)),
+    knownInstructions: Effect.fn("Contexts.knownInstructions")(function* (id) {
+      yield* lastOf(id);
+      const branchId = yield* history.branch(id);
+      const { sessionId, summary: summedAt, first } = yield* lastKnowing(branchId);
+      if (sessionId === undefined) {
+        return undefined;
+      }
+
+      const prompt = yield* ask(store.instructions(sessionId));
+      if (prompt === undefined) {
+        return undefined;
+      }
+
+      const entry = yield* ask(store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, summedAt > 0 ? first : 0));
+      return {
+        prompt,
+        known: entry?.known ?? undefined,
+        isForgotten: entry?.isSummedUp === true,
+      };
+    }),
     equipped: (sessionId, tools) => write(store.replace(sessionId, "tools", tools)),
     began: (sessionId, part) => write(store.add(sessionId, "beginning", [part])),
     beginning: Effect.fn("Contexts.beginning")(function* (sessionId, id = RECORDED) {

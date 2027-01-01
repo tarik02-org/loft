@@ -61,6 +61,7 @@ const LINKS = {
   Environment: null,
   Handover: null,
   Failure: null,
+  Instructions: null,
 } satisfies { readonly [Of in Kind]: Links<Extract<ItemContent, { readonly _tag: Of }>> };
 
 /** Of the items that `spokenLinks` finds anything in, so that all of these come to it. */

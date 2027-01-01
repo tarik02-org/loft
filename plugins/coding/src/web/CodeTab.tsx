@@ -49,21 +49,18 @@ function useShownChanges(latest: Pull, shown: boolean, choose: Versions["choose"
     data: kept.data,
     error: null,
     news: (
-      <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1">There are new commits.</span>
-        <Button
-          size="xs"
-          variant="outline"
-          className={OF_FINGERS}
-          disabled={now.error === null && now.data === undefined}
-          onClick={() => {
-            choose(undefined);
-            setCommit(latest.commit);
-          }}
-        >
-          Show them
-        </Button>
-      </span>
+      <Button
+        size="xs"
+        variant="glass"
+        className={`rounded-full px-3 ${OF_FINGERS}`}
+        disabled={now.error === null && now.data === undefined}
+        onClick={() => {
+          choose(undefined);
+          setCommit(latest.commit);
+        }}
+      >
+        New commits · Show
+      </Button>
     ),
   };
 }

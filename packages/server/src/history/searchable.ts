@@ -102,6 +102,7 @@ export function searchableIn(content: Thread.ItemContent): ReadonlyArray<Searcha
     case "Environment":
     case "Handover":
     case "Failure":
+    case "Instructions":
       return [];
   }
 }

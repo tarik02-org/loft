@@ -630,6 +630,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
     }),
     "threads.makeProject": ({ threadId }) => makeProject(threadId),
     "handover.preview": () => null,
+    "context.pendingInstructions": () => null,
     "notifications.seen": () => undefined,
     "notifications.inSight": () => undefined,
     "requests.hold": () => undefined,

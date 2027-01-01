@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { pendingInstructionsOf } from "../src/agent/instructionsSince.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { History } from "../src/history/History.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -316,5 +318,110 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         expect(secondAfterCompactMessages).not.toContain("Updated after start.");
       }),
     ),
+  );
+
+  it.effect(
+    "tracks pending instructions across edits, reverts, project moves, delivery, stops, and compaction, and records delivered timeline notes",
+    () =>
+      onServer(
+        Effect.gen(function* () {
+          const projects = yield* Projects;
+          const threads = yield* Threads;
+          const history = yield* History;
+          const runner = yield* AgentRunner;
+          const gateway = yield* makeGateway;
+          const z = yield* zone;
+
+          const parentA = yield* projects.make({ name: "Parent A", parentId: null, zoneId: z.id, settings: {} });
+          const parentB = yield* projects.make({ name: "Parent B", parentId: null, zoneId: z.id, settings: {} });
+          const child = yield* projects.make({ name: "Child", parentId: parentA.id, settings: {} });
+
+          yield* configure(parentA.id, { settings: { instructions: "Parent A rule." } });
+          yield* configure(parentB.id, { settings: { instructions: "Parent B rule." } });
+          yield* configure(child.id, { settings: { instructions: "Use tabs." } });
+
+          const instructionNotes = (id: typeof created.id) =>
+            Effect.map(history.itemsAfter(id, 0), (items) =>
+              items.flatMap(({ content }) => (content._tag === "Instructions" ? [content] : [])),
+            );
+
+          // Initial turn: instructions are in the system prompt -> nothing pending, no delivered timeline note.
+          const created = yield* startWith(gateway.model, "first", { projectId: child.id });
+          expect(yield* pendingInstructionsOf(created.id)).toBeNull();
+          expect(yield* instructionNotes(created.id)).toEqual([]);
+
+          // Unchanged turn: still nothing pending and still zero timeline notes.
+          yield* say(created.id, "second");
+          expect(yield* pendingInstructionsOf(created.id)).toBeNull();
+          expect(yield* instructionNotes(created.id)).toEqual([]);
+
+          // Edit project instructions -> pending appears; revert back -> pending disappears automatically.
+          yield* configure(child.id, { settings: { instructions: "Use spaces." } });
+          const afterEdit = yield* pendingInstructionsOf(created.id);
+          expect(afterEdit).not.toBeNull();
+          expect(afterEdit?.cleared).toBe(false);
+          expect(afterEdit?.text).toContain("Use spaces.");
+
+          yield* configure(child.id, { settings: { instructions: "Use tabs." } });
+          expect(yield* pendingInstructionsOf(created.id)).toBeNull();
+
+          // Move project to Parent B -> pending appears; next turn delivers and records one timeline note.
+          yield* projects.move(child.id, parentB.id);
+          const afterMove = yield* pendingInstructionsOf(created.id);
+          expect(afterMove).not.toBeNull();
+          expect(afterMove?.cleared).toBe(false);
+          expect(afterMove?.text).toContain("Parent B rule.");
+
+          yield* say(created.id, "after move");
+          expect(yield* pendingInstructionsOf(created.id)).toBeNull();
+          const notesAfterMove = yield* instructionNotes(created.id);
+          expect(notesAfterMove).toHaveLength(1);
+          expect(notesAfterMove[0]?.cleared).toBeUndefined();
+          expect(notesAfterMove[0]?.text).toContain("Parent B rule.");
+          expect(notesAfterMove[0]?.text).toContain("Use tabs.");
+
+          // Clear all instructions -> pending has cleared: true; next turn delivers a cleared note.
+          yield* configure(parentB.id, { settings: {} });
+          yield* configure(child.id, { settings: {} });
+          const afterClear = yield* pendingInstructionsOf(created.id);
+          expect(afterClear).not.toBeNull();
+          expect(afterClear?.cleared).toBe(true);
+          expect(afterClear?.text).toContain("no custom instructions");
+
+          yield* say(created.id, "after clear");
+          expect(yield* pendingInstructionsOf(created.id)).toBeNull();
+          const notesAfterClear = yield* instructionNotes(created.id);
+          expect(notesAfterClear).toHaveLength(2);
+          expect(notesAfterClear[1]?.cleared).toBe(true);
+          expect(notesAfterClear[1]?.text).toContain("no custom instructions");
+
+          // Stop before the agent takes the message carrying a new rule -> pending remains and no false note is recorded.
+          const stopProject = yield* projects.make({ name: "Stop Check", parentId: null, zoneId: z.id, settings: {} });
+          yield* configure(stopProject.id, { settings: { instructions: "Rule 1." } });
+          const stopThread = yield* thread([], stopProject.id);
+          yield* say(stopThread.id, "?");
+          expect(yield* pendingInstructionsOf(stopThread.id)).toBeNull();
+
+          const handedOver = pending(yield* ThreadInbox, stopThread.id).pipe(
+            waitUntil("the message to be handed over", (all) => all.length === 0),
+          );
+          yield* start(stopThread.id, `= ${"Working. ".repeat(1000)}`);
+          yield* handedOver;
+          yield* configure(stopProject.id, { settings: { instructions: "Rule 2." } });
+          yield* start(stopThread.id, "And this?");
+          yield* handedOver;
+          yield* runner.stop(stopThread.id);
+          yield* threads.get(stopThread.id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
+
+          expect((yield* pendingInstructionsOf(stopThread.id))?.text).toContain("Rule 2.");
+          expect(yield* instructionNotes(stopThread.id)).toEqual([]);
+
+          yield* say(stopThread.id, "?");
+          expect(yield* pendingInstructionsOf(stopThread.id)).toBeNull();
+          const stopNotes = yield* instructionNotes(stopThread.id);
+          expect(stopNotes).toHaveLength(1);
+          expect(stopNotes[0]?.text).toContain("Rule 2.");
+        }),
+      ),
   );
 });

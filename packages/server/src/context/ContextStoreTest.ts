@@ -165,6 +165,22 @@ export const contextStoreTest = (around: AroundContexts): ContextQueries => {
             return bytes === null && known === null ? [] : [{ id, source, title, bytes, isSummedUp, known }];
           });
       }),
+    knownPart: (sessionId, id, position) =>
+      Effect.sync(() => {
+        const ofThread = [...around.sessions].flatMap(([one, thread]) =>
+          thread === around.sessions.get(sessionId) ? [one] : [],
+        );
+        const line = ofThread.slice(0, ofThread.indexOf(sessionId) + 1);
+        const found = line
+          .toReversed()
+          .map((one) =>
+            rows.find((row) => row.sessionId === one && row.place === "message" && row.id === id && row.known !== null),
+          )
+          .find((row) => row !== undefined);
+        return found === undefined
+          ? undefined
+          : { known: found.known, isSummedUp: found.sessionId !== sessionId || found.position < position };
+      }),
     lastSaid: (id) =>
       Effect.sync(() => around.threads.get(id)?.said.findLast(({ sessionId }) => sessionId !== undefined)?.at),
     forgetFrom: (sessionId, position) =>
