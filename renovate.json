@@ -1,0 +1,154 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "semanticCommits": "enabled",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "5 days",
+  "internalChecksFilter": "strict",
+  "prHourlyLimit": 0,
+  "automerge": false,
+  "vulnerabilityAlerts": {
+    "schedule": [],
+    "minimumReleaseAge": null,
+    "dependencyDashboardApproval": false,
+    "prCreation": "immediate"
+  },
+  "packageRules": [
+    {
+      "description": "Google publishes no date, nor do all registries and Git refs.",
+      "matchDatasources": ["custom.antigravity", "docker", "git-refs", "github-runners"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "matchManagers": ["npm"],
+      "groupName": "npm packages"
+    },
+    {
+      "matchManagers": ["cargo"],
+      "groupName": "rust crates",
+      "prBodyNotes": [
+        "Apply the notices from `dependencies.patch` on this branch and check `cargo deny --locked check` in `crates/`."
+      ]
+    },
+    {
+      "matchManagers": ["github-actions", "docker-compose", "dockerfile", "mise", "rust-toolchain"],
+      "groupName": "tools and images"
+    },
+    {
+      "matchPackageNames": [
+        "pnpm",
+        "node",
+        "docker.io/library/node",
+        "playwright-core",
+        "mcr.microsoft.com/playwright",
+        "electronuserland/builder"
+      ],
+      "groupName": "tools and images",
+      "prBodyNotes": ["Match Node and pnpm to mise, and the Playwright image to playwright-core."]
+    },
+    {
+      "matchPackageNames": [
+        "effect",
+        "@effect/**",
+        "@aperture-browser/**",
+        "@earendil-works/**",
+        "quickjs-wasi",
+        "tsrs",
+        "vite-plus",
+        "@voidzero-dev/vite-plus-core",
+        "electron",
+        "electron-builder",
+        "@electron-internal/extract-zip",
+        "@electric-sql/pglite",
+        "embedded-postgres",
+        "@dnd-kit/core",
+        "just-bash"
+      ],
+      "groupName": "reviewed pins and patches",
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "Check the pins in `pnpm-workspace.yaml`: keep Effect and chat, Pi and QuickJS, Aperture and its server, and Vite Plus and its core compatible. Test desktop packaging and existing databases for Electron and database updates.",
+        "Reapply or remove the versioned patches for @dnd-kit/core, @earendil-works/pi-env and just-bash. Check `patchedDependencies` and the lockfile."
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "@anthropic-ai/claude-agent-sdk*",
+        "anomalyco/opencode",
+        "antigravity",
+        "bitwarden/clients"
+      ],
+      "groupName": "plugin programs",
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "Apply `dependencies.patch` for OpenCode and Bitwarden. Match OpenCode and Antigravity to mise.ci.toml, including Google's build ID and SHA-512 hashes for Antigravity.",
+        "For Claude Agent, check the Code version and copy the platform integrities from the program lockfile into builds.ts. Test session resume with the real programs (docs/internals/harnesses.md)."
+      ]
+    },
+    {
+      "matchPackageNames": ["microsandbox", "microsandbox-image", "microsandbox-protocol"],
+      "groupName": "microsandbox",
+      "prBodyNotes": [
+        "- [ ] Check all three exact Cargo pins and all four release digests. Download the dependencies artifact, run `git apply dependencies.patch` on this branch, commit and push for CI.",
+        "- [ ] Test the Windows WHP workarounds.",
+        "- [ ] Put a sandbox to sleep and wake it. Check its files and running processes."
+      ],
+      "separateMajorMinor": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["plugins/microsandbox/src/Runtime.ts"],
+      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "crate",
+      "depNameTemplate": "microsandbox",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["plugins/bitwarden/src/server/Program.ts"],
+      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "bitwarden/clients",
+      "extractVersionTemplate": "^cli-v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["plugins/opencode/src/server/builds.ts"],
+      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "anomalyco/opencode",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["plugins/claude/src/server/builds.ts"],
+      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "@anthropic-ai/claude-agent-sdk"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["plugins/antigravity/src/server/builds.ts"],
+      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "custom.antigravity",
+      "depNameTemplate": "antigravity"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [".github/workflows/files.yml"],
+      "matchStrings": [
+        "container: (?<depName>electronuserland/builder):(?<currentValue>wine)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
+  "customDatasources": {
+    "antigravity": {
+      "defaultRegistryUrlTemplate": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+      "transformTemplates": ["{ 'releases': [{ 'version': version }] }"]
+    }
+  }
+}
