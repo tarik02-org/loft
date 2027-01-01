@@ -243,3 +243,38 @@ it("pages the directory and opens just one editor, even beyond the first thousan
   await app.sees("No results");
   await close("Cancel");
 });
+
+it("does not give a direct chat's limit to Everywhere", async () => {
+  rules = [{ about: { _tag: "Direct" }, says: { may: "nothing" } }];
+  app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
+  await app.press("Chats & channels");
+  await app.sees("Members: Nothing");
+  await app.press("Defaults & setup");
+  expect(app.buttonsSaying("Everywhere")[0]?.textContent).not.toContain("Members: Nothing");
+});
+
+it("does not save over a revoked level while editing what a chat reads", async () => {
+  const about = place("Family");
+  rules = [{ about, says: { may: "read", listensTo: "everybody" } }];
+  app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
+  await app.press("Chats & channels");
+  await app.sees("Members: Read only");
+  await app.touch("Family");
+  await change("Family", "Mentions");
+  rules = [{ about, says: { may: "nothing", listensTo: "everybody" } }];
+  app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
+  await app.until(
+    "the new limit",
+    () => app.buttonsSaying("Family")[0]?.textContent.includes("Members: Nothing") === true,
+  );
+  expect((await app.button("Save")).matches(":disabled")).toBe(true);
+  await close("Cancel");
+});
+
+it("looks up older destinations before opening an editor", async () => {
+  await app.press("Chats & channels");
+  rules = [{ about: place("Family"), says: { goesTo: { _tag: "Thread", threadId: ThreadId.make("archived") } } }];
+  app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
+  await app.until("a destination", () => app.buttonsSaying("Family")[0]?.textContent.includes("Thread “") === true);
+  expect(app.buttonsSaying("Family")[0]?.textContent).toContain("Thread “gone”");
+});

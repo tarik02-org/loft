@@ -21,7 +21,7 @@ import type { Names } from "../client/ruleWords.ts";
 import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
 import type { ShownConnection } from "../contract/Chat.ts";
 import type { ChatAction } from "../contract/ChatServices.ts";
-import { settle, keyOf, type About, type Rule } from "../rules.ts";
+import { settle, keyOf, type About, type Rule, type Says } from "../rules.ts";
 import { LINK, useConnectionsOf, useDetailOf } from "./ChatsKnown.tsx";
 import type { OfServiceProps } from "./ChatsKnown.tsx";
 import { LinkAccount } from "./LinkAccount.tsx";
@@ -163,10 +163,11 @@ function RulesForBot({
   const [tab, setTab] = useState(0);
   const panel = useId();
   const save = useSaveRule(id);
-  const [dialog, setDialog] = useState<"add" | "all" | Rule>();
-  const editing = typeof dialog === "object" ? dialog : undefined;
+  const [dialog, setDialog] = useState<"add" | "all" | About>();
+  const [draft, setDraft] = useState<{ original: Says; rule: Rule }>();
   const close = () => {
     save.reset();
+    setDraft(undefined);
     setDialog(undefined);
   };
 
@@ -177,7 +178,7 @@ function RulesForBot({
     project: (project) => projects.find((one) => one.id === project)?.name ?? "Deleted project",
     thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "gone",
   };
-  useBringThreads(editing === undefined ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
+  useBringThreads(typeof dialog !== "object" ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
   const { rules = [], known = [] } = data ?? {};
   const named = new Map(known.map((one) => [keyOf(one.about), one]));
   const nameOf = (about: About) => named.get(keyOf(about))?.name;
@@ -203,17 +204,12 @@ function RulesForBot({
   const candidates = entries.filter((about) => !stored.has(keyOf(about)));
   const browse = tab === 0 ? "All known chats" : "All known people";
   const searchLabel = tab === 0 ? "Find a chat" : "Find a person";
+  const original = typeof dialog === "object" ? (stored.get(keyOf(dialog))?.says ?? {}) : {};
+  const editing = typeof dialog === "object" ? (draft?.rule ?? { about: dialog, says: original }) : undefined;
+  const changed = draft !== undefined && !Equal.equals(draft.original, original) && !save.isPending;
   const preview =
     editing === undefined ? rules : [editing, ...rules.filter((rule) => !Equal.equals(rule.about, editing.about))];
-  const isAsked = useBringThreads(
-    editing === undefined
-      ? []
-      : rules.flatMap(({ says: { goesTo, writesFirst } }) =>
-          [goesTo, writesFirst].map((one) =>
-            typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
-          ),
-        ),
-  );
+  const isAsked = useBringThreads(editing === undefined ? [] : rules.flatMap(({ says }) => destinations(says)));
 
   const rows = (list: ReadonlyArray<About>) => (
     <div className="divide-y divide-border/60 rounded-xl border border-border/60 bg-card empty:hidden">
@@ -233,26 +229,23 @@ function RulesForBot({
           result === undefined
             ? "Unknown level"
             : `${person ? "Direct chats" : "Members"}: ${settledInWords(result, "may", names)}${keyOf(result.may.from) === key ? "" : ` · ${titleOf(result.may.from)}`}`;
-        const summary = saysInWords(says, {
-          ...names,
-          thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "Chosen thread",
-        });
         return (
           <button
             type="button"
             key={key}
             className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted"
             onClick={() => {
-              setDialog({ about, says: stored.get(key)?.says ?? {} });
+              setDialog(about);
             }}
           >
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
               <span className="font-medium wrap-anywhere">{titleOf(about)}</span>
-              <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
-              {summary &&
-                (says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
-                  <span className="basis-full truncate text-xs text-muted-foreground">Rule: {summary}</span>
-                )}
+              {about._tag !== "Everywhere" && (
+                <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
+              )}
+              {(says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
+                <Summary says={says} names={names} />
+              )}
             </span>
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
           </button>
@@ -343,7 +336,7 @@ function RulesForBot({
       <DialogPresence>
         {dialog !== undefined && data !== undefined && (editing === undefined || available(editing.about)) ? (
           <Modal
-            className="sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
+            className="sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:top-(--phone-top,0px) max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
             onClose={() => {
               if (!save.isPending) {
                 close();
@@ -364,6 +357,10 @@ function RulesForBot({
                   rows={rows}
                   searchable
                 />
+              ) : changed ? (
+                <Note tone="warning">
+                  This rule changed elsewhere. Close it and open it again to edit the latest version.
+                </Note>
               ) : isAsked ? (
                 <SettingsOutline />
               ) : (
@@ -373,7 +370,7 @@ function RulesForBot({
                       title={titleOf(editing.about)}
                       about={editing.about}
                       onChange={(says) => {
-                        setDialog({ ...editing, says });
+                        setDraft({ original, rule: { ...editing, says } });
                       }}
                       hasGroups={hasGroups}
                       zoneId={zoneId}
@@ -403,7 +400,7 @@ function RulesForBot({
               {editing !== undefined && (
                 <Button
                   isBusy={save.isPending}
-                  disabled={isAsked || Equal.equals(editing.says, stored.get(keyOf(editing.about))?.says ?? {})}
+                  disabled={changed || isAsked || Equal.equals(editing.says, original)}
                   onClick={() => {
                     save.mutate(editing, { failed: SHOWN_HERE, onSuccess: close });
                   }}
@@ -417,6 +414,17 @@ function RulesForBot({
       </DialogPresence>
     </>
   );
+}
+
+const destinations = ({ goesTo, writesFirst }: Says) =>
+  [goesTo, writesFirst].flatMap((one) => (typeof one === "object" && one?._tag === "Thread" ? [one.threadId] : []));
+
+function Summary({ says, names }: { readonly says: Says; readonly names: Names }) {
+  const loading = useBringThreads(destinations(says));
+  const summary = loading ? undefined : saysInWords(says, names);
+  return summary ? (
+    <span className="basis-full truncate text-xs text-muted-foreground">Rule: {summary}</span>
+  ) : undefined;
 }
 
 const PAGE_SIZE = 20;
