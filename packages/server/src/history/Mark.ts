@@ -184,10 +184,7 @@ export const canJoin = (turn: Mark | null, coming: Mark | null, chosenAt: number
   const held = countingIn(turn, chosenAt) ?? [];
   const together = countingIn(joined([turn, coming]), chosenAt) ?? [];
   return together.every(
-    (party) =>
-      party.place !== undefined ||
-      held.some(
-        (before) => before.id === party.id && before.level === party.level && before.isLifted === party.isLifted,
-      ),
+    ({ place, id, level, isLifted }) =>
+      place !== undefined || held.some((p) => p.id === id && p.level === level && p.isLifted === isLifted),
   );
 };

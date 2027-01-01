@@ -63,10 +63,10 @@ const isCounted = ({ message, isThrottled }: WaitingMessage) => isThrottled && i
  * it would be answered with no more than they may, and their answer with all that the person may.
  */
 const goingWith =
-  ({ id, levelChosenAt }: ThreadMeta, mark: Mark | null, isRunning: boolean) =>
+  ({ id, levelChosenAt }: ThreadMeta, mark: Mark | null, isRunning: boolean, starts: boolean) =>
   ({ isThrottled, ceiling, message }: WaitingMessage): boolean => {
     if (isThrottled) {
-      if (!isRunning && !canWake(message)) {
+      if (starts && !canWake(message)) {
         return ceiling === null || isOfSame(ceiling, mark);
       }
       return canJoin(mark, saidTo(mark, { ceiling, isNewWord: isNewWord(message) }), levelChosenAt);
@@ -225,7 +225,8 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     const { isRunning } = going;
     const isTurn = isBegun || isRunning;
     const mark = isTurn ? going.mark : null;
-    const isMine = goingWith(thread, mark, isRunning);
+    const starter = all.find((one) => !one.isThrottled && !isEmpty(one.message));
+    const isMine = goingWith(thread, mark, isRunning, !isRunning && starter?.message._tag === "User");
     const mine = all.filter(isMine);
     if (isTurn) {
       // The others that were to go with a message wait for a turn of their own now. What begins one does anyway.

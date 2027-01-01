@@ -75,6 +75,10 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(yield* (yield* Waiting).of(other.id)).toEqual([]);
       expect(yield* threads.get(other.id)).toMatchObject({ state: "idle", closedAt: expect.anything() });
       expect(yield* itemsOf(other.id)).toHaveLength(2);
+      const answer = { threadId: asker.id, title: "Pilot", state: "done", text: "Clear" } as const;
+      yield* threads.report(other.id, crypto.randomUUID(), answer);
+      yield* (yield* AgentRunner).wake(other.id);
+      expect((yield* atRest(other.id, 2)).some(({ content }) => content._tag === "User")).toBe(false);
       const next = yield* say(other.id, "Plan the crossing");
       expect(next.filter(({ content }) => content._tag === "Assistant")).toHaveLength(1);
       expect(next.map(({ content }) => content).filter(({ _tag }) => _tag === "User")).toMatchObject([
