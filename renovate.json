@@ -126,8 +126,8 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["plugins/opencode/src/server/builds.ts"],
-      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "managerFilePatterns": ["plugins/opencode/src/server/builds.json"],
+      "matchStrings": ["\"version\"\\s*:\\s*\"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "anomalyco/opencode",
       "extractVersionTemplate": "^v(?<version>.+)$"
@@ -141,8 +141,8 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["plugins/antigravity/src/server/builds.ts"],
-      "matchStrings": ["const VERSION = \"(?<currentValue>[^\"]+)\""],
+      "managerFilePatterns": ["plugins/antigravity/src/server/builds.json"],
+      "matchStrings": ["\"version\"\\s*:\\s*\"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "custom.antigravity",
       "depNameTemplate": "antigravity"
     },

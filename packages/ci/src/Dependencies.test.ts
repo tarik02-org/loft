@@ -62,30 +62,3 @@ it.effect("requires all three exact pins before regenerating the manifest", () =
     }
   }),
 );
-
-it.effect("keeps both Linux tools on the same Antigravity build as the plugin", () =>
-  Effect.gen(function* () {
-    const root = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.2.3-456";
-    const plugin =
-      'const VERSION = "1.2.3";\nconst RELEASE = UrlPath.make`https://storage.googleapis.com/antigravity-public/antigravity-cli/${VERSION}-123`;\n' +
-      ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]
-        .map((name) => `"${name}": ["${name}/cli.tar.gz", "${before.repeat(2)}",]`)
-        .join(",\n");
-    const mise = '"http:antigravity" = { version = "1.2.2" }';
-    const manifest = (name: string, version = "1.2.3") =>
-      Effect.succeed({
-        version,
-        url: `${root}/${name}/cli.tar.gz`,
-        sha512: (name === "linux-x64" ? linux : mac).repeat(2),
-      });
-    const next = yield* Dependencies.antigravityPins(plugin, mise, manifest);
-    expect(next.source).toContain("${VERSION}-456");
-    expect(next.source).toContain(`"linux-x64/cli.tar.gz", "${linux.repeat(2)}"`);
-    expect(next.source).toContain(`"darwin-arm64/cli.tar.gz", "${mac.repeat(2)}"`);
-    expect(next.mise).toContain('"http:antigravity" = { version = "1.2.3"');
-    expect(next.mise).toContain(`${root}/linux-arm64/cli.tar.gz", checksum = "sha512:${mac.repeat(2)}`);
-    expect(next.mise).toContain(`${root}/linux-x64/cli.tar.gz", checksum = "sha512:${linux.repeat(2)}`);
-    expect(yield* Dependencies.antigravityPins(next.source, next.mise, manifest)).toEqual(next);
-    yield* Effect.flip(Dependencies.antigravityPins(plugin, mise, (name) => manifest(name, "1.2.4")));
-  }),
-);
