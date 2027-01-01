@@ -19,6 +19,7 @@ export interface Seeker {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly zoneId: ZoneId;
+  readonly family?: { readonly projects: ReadonlySet<ProjectId>; readonly tell: Telling } | undefined;
   /** They hold for all but its own thread. */
   readonly limits?: Limits | undefined;
 }

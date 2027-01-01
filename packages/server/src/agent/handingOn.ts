@@ -15,7 +15,7 @@ import { References } from "../references/References.ts";
 import { linksToWords } from "../search/markdownText.ts";
 import { Forwards } from "../threads/Forwards.ts";
 import type { HandedOn } from "../threads/Forwards.ts";
-import { makeReadable } from "../threads/readable.ts";
+import { makeFamilyRead, makeReadable } from "../threads/readable.ts";
 import type { Asker } from "../threads/readable.ts";
 import { baseName } from "./copyTools.ts";
 import { Places } from "./Places.ts";
@@ -68,12 +68,16 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
   const forwards = yield* Forwards;
   const places = yield* Places;
   const references = yield* References;
+  const authorize = yield* makeFamilyRead;
   const readable = yield* makeReadable(projectId);
 
-  const placesOf = Effect.fnUntraced(function* (given: string, call: Asker) {
+  type Checks = Array<Effect.Effect<void, Tool.ToolFailure>>;
+  const placesOf = Effect.fnUntraced(function* (given: string, call: Asker, checks?: Checks) {
     const gone = Tool.failed(`There is no such message, or it is in a zone you cannot reach: ${given}`);
     const mayRead = (id: Thread.ThreadId) =>
-      Effect.flatMap(readable.thread(id, call), (thread) => (thread === undefined ? gone : Effect.void));
+      Effect.flatMap(readable.thread(id, call), (thread) =>
+        thread === undefined ? gone : authorize(call, thread, checks),
+      );
     const wholeAt = (id: Thread.ThreadId, position: number) =>
       Effect.andThen(
         mayRead(id),
@@ -109,8 +113,8 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
     return CUT.test(given) ? yield* wholeAt(threadId, reference.position) : [fragmentId(reference)];
   });
 
-  const toldPlacesOf = Effect.fnUntraced(function* (given: string, call: Asker) {
-    const found = yield* placesOf(given.trim(), call);
+  const toldPlacesOf = Effect.fnUntraced(function* (given: string, call: Asker, checks?: Checks) {
+    const found = yield* placesOf(given.trim(), call, checks);
     for (const id of found) {
       const place = parseFragmentId(id);
       if (place === undefined || !(yield* readable.isTold(place, call))) {
@@ -119,11 +123,13 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
     }
     return found;
   });
-  const allPlacesOf = (forward: ReadonlyArray<string>, call: Asker) =>
-    Effect.map(
-      Effect.forEach(forward, (one) => toldPlacesOf(one, call)),
-      (all) => all.flat(),
-    );
+  const allPlacesOf = Effect.fnUntraced(function* (forward: ReadonlyArray<string>, call: Asker) {
+    const checks: Checks = [];
+    const places = yield* Effect.forEach(forward, (one) => toldPlacesOf(one, call, checks));
+    // While someone decided about a later link, an earlier one could have moved.
+    yield* Effect.all(checks.slice(0, -1), { discard: true });
+    return places.flat();
+  });
 
   const opened = Effect.fnUntraced(function* ({ at, path }: { readonly at: string; readonly path: string }) {
     const file = yield* (yield* places.named(threadId, at)).openFile(path, MAX_SIZE);

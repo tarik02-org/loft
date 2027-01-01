@@ -138,6 +138,40 @@ const textWithin = (text: string, { thread: isKnown, project: isProjectKnown }: 
         renderMention({ ...mention, id: NOWHERE, label: BEYOND });
   });
 
+/** Keep a thread's own files and tool calls, but not the titles and links of other work. */
+export function mentionsWithin(content: ItemContent, reach: Reach): ItemContent {
+  switch (content._tag) {
+    case "User": {
+      const { by, text, citations } = content;
+      return {
+        ...content,
+        text: textWithin(text, reach),
+        ...(by === undefined || reach.thread(by.threadId) ? {} : { by: { ...by, threadId: NOWHERE, title: BEYOND } }),
+        ...quotedWithin(citations, reach.thread),
+      };
+    }
+    case "Report": {
+      const { project, ...rest } = content;
+      return {
+        ...rest,
+        text: textWithin(content.text, reach),
+        ...(reach.thread(content.threadId)
+          ? project === undefined
+            ? {}
+            : { project }
+          : { threadId: NOWHERE, title: BEYOND }),
+        ...quotedWithin(content.citations, reach.thread),
+      };
+    }
+    case "Assistant":
+      return { ...content, text: textWithin(content.text, reach), ...quotedWithin(content.citations, reach.thread) };
+    case "Compaction":
+      return { ...content, summary: textWithin(content.summary, reach) };
+    default:
+      return content;
+  }
+}
+
 const messageWithin = ({ text, from, by, access, citations, attachments }: UserItem, reach: Reach): UserItem => ({
   _tag: "User",
   text: textWithin(text, reach),

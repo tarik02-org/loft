@@ -5,6 +5,7 @@ import type { Resolved } from "@loft/domain/Settings";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
@@ -13,7 +14,7 @@ import { StartOptions, worksWith } from "../starting/StartOptions.ts";
 import type { Asked, Offers } from "../starting/whoIsMeant.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { makeModelChoice } from "../threads/modelChoice.ts";
-import { makeReadable } from "../threads/readable.ts";
+import { makeReadable, makeFamilySearch, SearchScope } from "../threads/readable.ts";
 import { Threads } from "../threads/Threads.ts";
 import { roleOf } from "./role.ts";
 import { AT_ONCE } from "./Subagents.ts";
@@ -27,6 +28,7 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   const ceilings = yield* Ceilings;
   const profiles = yield* Profiles;
   const readable = yield* makeReadable(projectId);
+  const search = yield* makeFamilySearch;
   const starting = yield* makeStarting;
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
@@ -66,11 +68,17 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
       name: "start_options",
       rareFor: "other threads and projects",
       description: OPTIONS,
-      input: LOOK_HERE,
+      input: Schema.Struct({ ...LOOK_HERE.fields, scope: SearchScope }),
       output: StartOptions,
       resumable: true,
       readOnly: true,
       run: Effect.fnUntraced(function* (asked, { callId }) {
+        const { family } = yield* search(
+          { threadId, callId },
+          projectId,
+          asked.scope,
+          `Find projects: ${asked.project ?? ""}`,
+        );
         const levels = yield* levelsOf(callId);
         const about = Effect.fnUntraced(function* ({ id }: { readonly id: ProjectId }, offers: Offers) {
           const { settings } = offers;
@@ -91,7 +99,7 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
         });
         const reached = yield* readable.projects({ threadId, callId });
         return yield* starting.options(asked, {
-          projects: reached,
+          projects: reached.filter((one) => family === undefined || family.has(one.id)),
           here: projectId,
           levelsIn: () => Effect.succeed(levels),
           seesSetup: true,

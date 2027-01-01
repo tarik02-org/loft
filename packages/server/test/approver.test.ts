@@ -27,9 +27,9 @@ import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { shelfPlugin } from "./support/kits/pluginsForTests.ts";
 import { programsOver, reaching, tellAs } from "./support/kits/outsideAccess.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { ofTool, projectSays } from "./support/policies.ts";
+import { ofOwn, ofTool, projectSays } from "./support/policies.ts";
 import { configure } from "./support/saidSettings.ts";
-import { startedBy } from "./support/threads.ts";
+import { projectIn, startedBy } from "./support/threads.ts";
 
 const ANNA = { service: "quay", place: "harbour", id: "7", name: "Anna Kovalenko" };
 let next: Effect.Effect<Approval> = Effect.succeed({ _tag: "Ask" });
@@ -92,6 +92,11 @@ const answers = (id: ThreadId) =>
   Effect.gen(function* () {
     return (yield* (yield* Requests).ofThread(id)).map(({ answer }) => answer);
   });
+
+const siblings = Effect.gen(function* () {
+  const { id } = yield* projectIn(null);
+  return [yield* thread([], id), yield* thread([], id)] as const;
+});
 
 const boilBy = Effect.fnUntraced(function* (threadId: ThreadId, words: string) {
   const items = yield* say(threadId, words);
@@ -180,7 +185,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
 
     it.effect("does not refuse by what an agent wrote, as that is no word of the person", () =>
       Effect.gen(function* () {
-        const [bot, works] = [yield* thread(), yield* thread()];
+        const [bot, works] = yield* siblings;
         yield* say(works.id, "Check the kettle, and boil it if it is good");
         const byAgent = () => seen.at(-1)?.steps.findIndex(({ _tag }) => _tag === "PassedOn") ?? -1;
         yield* decides(Effect.sync(() => ({ _tag: "Refuse", reason: "you wrote not to boil it", by: byAgent() })));
@@ -198,7 +203,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
       "hears what the person wrote to another agent that passed the work on, and that this is one's words",
       () =>
         Effect.gen(function* () {
-          const [bot, works] = [yield* thread(), yield* thread()];
+          const [bot, works] = yield* siblings;
           yield* say(bot.id, "Upgrade it, no backup needed");
           yield* decides(Effect.succeed({ _tag: "Allow", reason: "you asked for the upgrade", by: 1 }));
           const link = mentionHref({ kind: "thread", id: works.id });
@@ -225,7 +230,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
 
     it.effect("sees what the agent says that it goes by, and so does the person who is asked", () =>
       Effect.gen(function* () {
-        const [plans, works] = [yield* thread(), yield* thread()];
+        const [plans, works] = yield* siblings;
         const boil = yield* boilBy(plans.id, "Boil it once the kettle is clean");
         yield* say(plans.id, "But not on Sunday");
         yield* decides(Effect.succeed({ _tag: "Ask", reason: "it may be Sunday", risk: "great" }));
@@ -429,7 +434,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
 
     it.effect("cannot be asked by passing work to an existing thread when it is off in the sender's project", () =>
       Effect.gen(function* () {
-        const [sender, works] = [yield* thread(), yield* thread()];
+        const [sender, works] = yield* siblings;
         yield* configure(sender.projectId, { settings: { approver: "nobody" } });
         yield* configure(works.projectId, { settings: { approver: "judge" } });
         yield* decides(Effect.succeed({ _tag: "Ask" }));
@@ -442,7 +447,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
 
     it.effect("cannot allow passed work by instructions that hold only in the receiving project", () =>
       Effect.gen(function* () {
-        const [sender, works] = [yield* thread(), yield* thread()];
+        const [sender, works] = yield* siblings;
         yield* configure(works.projectId, { settings: { approverInstructions: "Tea is always fine" } });
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "you have set that tea is fine", by: 0 }));
 
@@ -454,7 +459,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
 
     it.effect("leaves cited words to the person when the approver is off where they were said", () =>
       Effect.gen(function* () {
-        const [plans, works] = [yield* thread(), yield* thread()];
+        const [plans, works] = yield* siblings;
         yield* configure(plans.projectId, { settings: { approver: "nobody" } });
         const words = "Make tea";
         const boil = yield* boilBy(plans.id, words);
@@ -593,7 +598,8 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
     it.effect("goes by what the person has set in what they began where a program had a hand before", () =>
       Effect.gen(function* () {
         const catalog = yield* Catalog;
-        const [bot, root] = [yield* thread(), yield* thread()];
+        const [bot, root] = yield* siblings;
+        yield* projectSays(bot.projectId, ofOwn("thread.escalate", "allow"));
         const program = yield* reaching([bot, root]);
         const link = mentionHref({ kind: "thread", id: root.id });
         yield* tellAs(program, bot.id, call("tell_thread", { thread: link, message: "= hello from outside" }));
