@@ -23,7 +23,9 @@ export const handlers = ContactRpcs.toLayer(
       search: Effect.fnUntraced(function* ({ zoneId, words, ...at }) {
         const found = yield* people
           .search(at, words, [zoneId])
-          .pipe(Effect.mapError(({ detail }) => new Rejected({ reason: "Unavailable", detail })));
+          .pipe(
+            Effect.catchTag("PeopleProblem", ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail })),
+          );
         const ids = yield* contacts.idsOf(found);
         const serviceName = (yield* people.services).get(at.service) ?? at.service;
         return found.flatMap((who, index) => {

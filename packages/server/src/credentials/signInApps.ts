@@ -34,7 +34,10 @@ export const makeSignInApps = Effect.fn("makeSignInApps")(function* (directory: 
   /** People tell apps apart by their names, so no two have the same. */
   const checkName = Effect.fnUntraced(function* (name: string | null | undefined, of?: OAuthApp["id"]) {
     if (name !== null && name !== undefined && (yield* shown).some((app) => app.id !== of && app.name === name)) {
-      return yield* new Rejected({ reason: "NameTaken", detail: `An OAuth app called ${name} already exists` });
+      return yield* new Rejected({
+        reason: { _tag: "NameTaken" },
+        detail: `An OAuth app called ${name} already exists`,
+      });
     }
     return undefined;
   });

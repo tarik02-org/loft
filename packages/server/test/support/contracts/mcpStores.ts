@@ -78,7 +78,7 @@ export const mcpStoresContract = <E>(where: Layer.Layer<McpRegistry | SentCalls 
         expect(yield* registry.get(one.name)).toEqual(kept);
         expect((yield* registry.madeAs(newId))?.name).toBe(one.name);
         expect(yield* registry.madeAs("00000000-0000-4000-8000-000000000008")).toBeUndefined();
-        expect(again).toMatchObject({ reason: "NameTaken" });
+        expect(again).toMatchObject({ reason: { _tag: "NameTaken" } });
         yield* registry.remove(one.name);
         expect(yield* Effect.flip(registry.get(one.name))).toMatchObject({ _tag: "NotFound", id: one.name });
         expect(yield* Effect.flip(registry.save(one))).toMatchObject({ _tag: "NotFound", id: one.name });

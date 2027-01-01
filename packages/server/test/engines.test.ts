@@ -589,7 +589,7 @@ layer(
         );
         yield* (yield* AgentRunner).stop(id);
         yield* quiet(id, 0);
-        expect(error).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+        expect(error).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
       }),
     ),
   );

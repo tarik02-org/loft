@@ -74,7 +74,7 @@ export const makePerforming = Effect.fn("makePerforming")(function* () {
         atomically,
         orDieAway,
         Effect.map((threadId): NewRun => ({ state: "Started", threadId })),
-        Effect.catch((error) =>
+        Effect.catchTag(["NotFound", "Rejected"], (error) =>
           Effect.as(Effect.logWarning("An automation did not run", { automationId: id, error }), {
             state: "Failed" as const,
             detail: error.message,

@@ -31,7 +31,10 @@ export const makePorts = Effect.fn("makePorts")(function* () {
     const found = (yield* environments.ofProject(projectId)).all.find(({ id }) => id === environmentId);
     return (
       found ??
-      (yield* new ApertureProblem({ reason: "Missing", detail: "This conversation does not have the environment" }))
+      (yield* new ApertureProblem({
+        reason: { _tag: "Missing" },
+        detail: "This conversation does not have the environment",
+      }))
     );
   });
 
@@ -89,7 +92,7 @@ export const makePorts = Effect.fn("makePorts")(function* () {
       const parts = readAddress(address);
       if (parts === undefined || isOwnName(parts.name)) {
         return yield* new ApertureProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail:
             parts === undefined
               ? `${address} is no address of a site`
@@ -124,7 +127,7 @@ export const makePorts = Effect.fn("makePorts")(function* () {
       if (environment === undefined) {
         const { all } = yield* environments.ofProject(projectId);
         return yield* new ApertureProblem({
-          reason: "Missing",
+          reason: { _tag: "Missing" },
           detail:
             all.length === 0
               ? `This conversation has no environment that ${host} could be`

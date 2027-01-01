@@ -129,7 +129,7 @@ export const takes = { ...TAKES };
 const putPicture = (to: string, { name, type }: NewPicture) =>
   Effect.suspend(() =>
     takes.isBroken
-      ? Effect.fail(new ForgeProblem({ reason: "Unavailable", detail: "The storage is full." }))
+      ? Effect.fail(new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: "The storage is full." }))
       : Effect.succeed(`/pictures/${uploaded.push({ to, name, type })}`),
   );
 /** The last commits of branches. */
@@ -137,15 +137,15 @@ export const heads = new Map<string, string>();
 /** Branches that not everybody may push to, or of which the host does not say so. */
 export const guarded = new Map<string, true | undefined>();
 
-const missing = Effect.fail(new ForgeProblem({ reason: "Missing", detail: "There is no such thing" }));
+const missing = Effect.fail(new ForgeProblem({ reason: { _tag: "Missing" }, detail: "There is no such thing" }));
 const signedIn = <A>(token: Redacted.Redacted, effect: Effect.Effect<A, ForgeProblem>, what = "") =>
   Effect.suspend(() => {
     const access = tokens.get(Redacted.value(token));
     asked.push({ what, token: Redacted.value(token) });
     return access === undefined
-      ? Effect.fail(new ForgeProblem({ reason: "SignIn", detail: "The token is not good" }))
+      ? Effect.fail(new ForgeProblem({ reason: { _tag: "SignIn" }, detail: "The token is not good" }))
       : access === "unknown"
-        ? Effect.fail(new ForgeProblem({ reason: "Unavailable", detail: "The host does not answer" }))
+        ? Effect.fail(new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: "The host does not answer" }))
         : access === "none"
           ? missing
           : effect;
@@ -337,7 +337,7 @@ export const adapter: ForgeAdapter = {
       Effect.suspend(() => {
         const pull = pulls.get(number);
         if (pull !== undefined && was?.commit !== undefined && was.commit !== pull.commit) {
-          return Effect.fail(new ForgeProblem({ reason: "Changed", detail: "There are new commits" }));
+          return Effect.fail(new ForgeProblem({ reason: { _tag: "Changed" }, detail: "There are new commits" }));
         }
         const again = (pull?.checks ?? []).filter((one) => (check === undefined ? hasFailed(one) : one.id === check));
         if (pull === undefined || again.length === 0) {
@@ -425,7 +425,7 @@ export const adapter: ForgeAdapter = {
             return missing;
           }
           if (change.reviewers?.add.includes(STRANGER) === true) {
-            return Effect.fail(new ForgeProblem({ reason: "Refused", detail: "Somebody is nobody here" }));
+            return Effect.fail(new ForgeProblem({ reason: { _tag: "Refused" }, detail: "Somebody is nobody here" }));
           }
           const { title = pull.title, body = pull.body, base = pull.base, state = pull.state, isDraft } = change;
           const seen = asSeen(change.was, pull);
@@ -498,7 +498,7 @@ export const adapter: ForgeAdapter = {
         Effect.suspend(() => {
           const found = inSearch.get(query);
           return found === undefined
-            ? Effect.fail(new ForgeProblem({ reason: "Refused", detail: `"${query}" is no search` }))
+            ? Effect.fail(new ForgeProblem({ reason: { _tag: "Refused" }, detail: `"${query}" is no search` }))
             : Effect.succeed(found);
         }),
         "search",
@@ -725,7 +725,7 @@ export const trackerHost: ForgeAdapter = {
       Effect.flatMap(issueAt(at), ({ moves = [] }) => {
         const way = moves.find(({ name, to: { name: status } }) => name === to || status === to);
         if (way === undefined) {
-          return Effect.fail(new ForgeProblem({ reason: "Refused", detail: "There is no such way" }));
+          return Effect.fail(new ForgeProblem({ reason: { _tag: "Refused" }, detail: "There is no such way" }));
         }
         change(at.number, { status: way.to, state: way.to.stage === "done" ? "closed" : "open" });
         return Effect.succeed(way.to);

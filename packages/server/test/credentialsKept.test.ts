@@ -106,7 +106,9 @@ layer(credentialsHere({ zones: new Set([ZONE]) }))("credentials", (it) => {
       const credentials = yield* Credentials;
       const first = named("only-one");
       yield* credentials.create(first, secret("the first"));
-      expect(yield* Effect.flip(credentials.create(first, secret("another")))).toMatchObject({ reason: "NameTaken" });
+      expect(yield* Effect.flip(credentials.create(first, secret("another")))).toMatchObject({
+        reason: { _tag: "NameTaken" },
+      });
       const beside = [
         yield* credentials.put(null, first, secret("the second")),
         yield* credentials.put(null, first, secret("the third")),

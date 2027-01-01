@@ -197,6 +197,7 @@ export const openSession = Effect.fn("ClaudeSession.open")(function* ({
     Effect.tapCause((cause) =>
       state.isOver ? Effect.void : breakWith(new EngineFailed({ operation: "work", cause })),
     ),
+    // BOUNDARY: breakWith reports the entire worker fiber failure to the session before this fork ends.
     Effect.ignoreCause,
     Effect.forkScoped,
   );

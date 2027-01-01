@@ -276,12 +276,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         // The thread is another server's: its state is not ours to change.
         Effect.as(true),
         Effect.catchTag("LeaseLost", () => Effect.succeed(false)),
-        Effect.catch((error) =>
-          Effect.logError("A run broke", { error }).pipe(
-            Effect.andThen(sayBroke(id, error)),
-            Effect.andThen(throughOutages(giveUp(id))),
-            Effect.as(true),
-          ),
+        Effect.catchTag(
+          ["EngineFailed", "SessionLost", "SessionReplaced", "EngineGone", "NotFound", "RunBroke"],
+          (error) =>
+            Effect.logError("A run broke", { error }).pipe(
+              Effect.andThen(sayBroke(id, error)),
+              Effect.andThen(throughOutages(giveUp(id))),
+              Effect.as(true),
+            ),
         ),
       ),
   );

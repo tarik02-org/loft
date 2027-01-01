@@ -129,6 +129,7 @@ export const makeHearing = Effect.fn("makeHearing")(function* ({
         }
       }).pipe(
         Effect.tapCause((cause) => Effect.logWarning("A message from a chat was not kept", { error: cause })),
+        // BOUNDARY: Any failure to store an incoming message, including a defect, must withhold acknowledgement for redelivery.
         Effect.catchCause(() => Effect.fail(new NotAccepted({}))),
       ),
   };

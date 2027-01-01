@@ -108,7 +108,10 @@ function Watched({ id, tab, shown, active, onChoose }: WatchedProps) {
   const isUsed = isSeen && active;
   useFork(
     // It counts also for who leaves before the server has answered.
-    () => (isUsed ? Effect.uninterruptible(Effect.ignore(client.keepTab({ id, tab }))) : undefined),
+    () =>
+      isUsed
+        ? Effect.uninterruptible(Effect.catchTag(client.keepTab({ id, tab }), "ServerAway", () => Effect.void))
+        : undefined,
     [isUsed, client, id, tab],
   );
 

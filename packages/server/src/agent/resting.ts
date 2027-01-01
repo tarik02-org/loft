@@ -255,6 +255,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     }
   });
   yield* look.pipe(
+    // BOUNDARY: Keep polling for resting threads even if an entire scan crashes.
     Effect.ignoreCause({ log: "Warn", message: "Threads that rest were not looked for" }),
     Effect.repeat(Schedule.spaced(LOOK)),
     Effect.forkScoped,

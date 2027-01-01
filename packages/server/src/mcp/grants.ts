@@ -79,7 +79,7 @@ export const keychainGrant = Effect.fn("keychainGrant")(function* (ref: Credenti
           .renew(ref, valueOf(stored), (current) =>
             change(grantOf(current)).pipe(
               Effect.map((next) => (next === null ? current : valueOf(next))),
-              // Told apart from the store's own failures, whatever it is.
+              // BOUNDARY: The caller’s generic error must stay distinct from store failures even if their tags coincide.
               Effect.mapError((error) => ({ _tag: "ChangeFailed" as const, error })),
             ),
           )

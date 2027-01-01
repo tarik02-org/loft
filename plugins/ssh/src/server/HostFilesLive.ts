@@ -3,6 +3,7 @@ import type { Folder } from "@loft/domain/FilePlace";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Stats } from "ssh2";
 
@@ -11,8 +12,8 @@ import type { HostId } from "../Host.ts";
 import type { HostFile } from "../HostFile.ts";
 import { Connections } from "./Connections.ts";
 import { HostFiles } from "./HostFiles.ts";
-import { sftpOf } from "./NodeSftp.ts";
-import type { Sftp, SftpRefusal } from "./NodeSftp.ts";
+import { sftpOf, SftpRefusal } from "./NodeSftp.ts";
+import type { Sftp } from "./NodeSftp.ts";
 import { openSftp } from "./NodeSsh.ts";
 
 /** Of a folder with more, the first by their names. */
@@ -23,13 +24,13 @@ const AT_ONCE = 16;
 const refused = (user: string, path: string) => (refusal: SftpRefusal) =>
   new HostProblem({
     detail:
-      refusal.reason === "Missing"
+      refusal.reason._tag === "Missing"
         ? `There is no ${path}`
-        : refusal.reason === "Forbidden"
+        : refusal.reason._tag === "Forbidden"
           ? `${user} may not do that with ${path}`
           : `${path}: ${refusal.message}`,
   });
-const isMissing = ({ reason }: SftpRefusal) => reason === "Missing";
+const isRefusal = Schema.is(SftpRefusal);
 const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
   name,
   kind: stats.isDirectory() ? "directory" : "file",
@@ -39,7 +40,8 @@ const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
 });
 
 /** Nothing where there is none. */
-const statOf = (sftp: Sftp, path: string) => Effect.catchIf(sftp.stat(path), isMissing, () => Effect.undefined);
+const statOf = (sftp: Sftp, path: string) =>
+  Effect.catchReason(sftp.stat(path), "SftpRefusal", "Missing", () => Effect.undefined);
 
 const readText = (bytes: Uint8Array): string | undefined => {
   try {
@@ -49,6 +51,16 @@ const readText = (bytes: Uint8Array): string | undefined => {
     return undefined;
   }
 };
+
+export const replaceExisting = Effect.fnUntraced(function* (
+  sftp: Pick<Sftp, "setMode" | "renameOver">,
+  from: string,
+  to: string,
+  mode: number,
+) {
+  yield* sftp.setMode(from, mode & 0o7777);
+  return yield* sftp.renameOver(from, to);
+});
 
 export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
   const connections = yield* Connections;
@@ -68,12 +80,8 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
   /** Asks for something about a path, and says what is wrong with that in words for a person. */
   const about = <A, E>(id: HostId, path: string, ask: (sftp: Sftp) => Effect.Effect<A, SftpRefusal | E>) =>
     Effect.flatMap(sftpTo(id), ({ sftp, user }) =>
-      Effect.catchIf(
-        ask(sftp),
-        (error): error is SftpRefusal =>
-          typeof error === "object" && error !== null && "_tag" in error && error._tag === "SftpRefusal",
-        (refusal) => Effect.fail(refused(user, path)(refusal)),
-      ),
+      // BOUNDARY: The caller’s stream can fail with any E, even another error tagged SftpRefusal.
+      Effect.catchIf(ask(sftp), isRefusal, (refusal) => Effect.fail(refused(user, path)(refusal))),
     ).pipe(Effect.scoped);
 
   const readNow = Effect.fnUntraced(function* (sftp: Sftp, path: string) {
@@ -140,12 +148,16 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
     open: Effect.fn("HostFiles.open")(function* (id, path) {
       const { sftp, user } = yield* sftpTo(id);
       const say = refused(user, path);
-      const stats = yield* Effect.mapError(sftp.stat(path), say);
+      const stats = yield* Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) => Effect.fail(say(error)));
       if (stats.isDirectory()) {
         return yield* new HostProblem({ detail: `${path} is a folder` });
       }
       return {
-        source: { size: stats.size, read: (from, length) => Stream.mapError(sftp.read(path, from, length), say) },
+        source: {
+          size: stats.size,
+          read: (from, length) =>
+            Stream.catchTag(sftp.read(path, from, length), "SftpRefusal", (error) => Stream.fail(say(error))),
+        },
         modifiedAt: stats.mtime * 1000,
       };
     }),
@@ -184,7 +196,9 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
     remove: Effect.fn("HostFiles.remove")((id, path) =>
       path === "/"
         ? Effect.fail(new HostProblem({ detail: "All of the host is not deleted" }))
-        : about(id, path, (sftp) => Effect.catchIf(removeAll(sftp, path), isMissing, () => Effect.void)),
+        : about(id, path, (sftp) =>
+            Effect.catchReason(removeAll(sftp, path), "SftpRefusal", "Missing", () => Effect.void),
+          ),
     ),
     isThere: Effect.fn("HostFiles.isThere")((id, path) =>
       about(id, path, (sftp) => Effect.map(statOf(sftp, path), (stats) => stats !== undefined)),
@@ -200,10 +214,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
           if (before === undefined) {
             return yield* sftp.rename(from, to);
           }
-          yield* Effect.ignore(sftp.setMode(from, before.mode & 0o7777));
-          return yield* Effect.catch(sftp.renameOver(from, to), () =>
-            Effect.andThen(sftp.removeFile(to), sftp.rename(from, to)),
-          );
+          return yield* replaceExisting(sftp, from, to, before.mode);
         }),
       ),
     ),

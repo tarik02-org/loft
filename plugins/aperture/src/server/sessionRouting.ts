@@ -68,12 +68,9 @@ export const makeSessionRouting = Effect.gen(function* () {
       if (way._tag !== "Port") {
         return nowhere;
       }
-      const meant = yield* ports.meant(projectId, way.to === undefined ? address : `http://${way.to}/`).pipe(
-        Effect.catchIf(
-          ({ reason }) => reason === "Missing",
-          () => Effect.undefined,
-        ),
-      );
+      const meant = yield* ports
+        .meant(projectId, way.to === undefined ? address : `http://${way.to}/`)
+        .pipe(Effect.catchReason("ApertureProblem", "Missing", () => Effect.undefined));
       return meant === undefined
         ? nowhere
         : { _tag: "Port", environmentId: meant.environmentId, environment: meant.environment, port: meant.port };

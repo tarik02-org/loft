@@ -112,7 +112,7 @@ export const makeThreads = (quota: Quota) => {
     const threads = (yield* readThreads(askedOf(at))) ?? [];
     const thread = threads.find(({ comments: [comment] }) => comment === first);
     if (thread === undefined) {
-      return yield* new ForgeProblem({ reason: "Missing", detail: "GitHub has no such thread any more" });
+      return yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: "GitHub has no such thread any more" });
     }
     yield* (isResolved ? settle : reopen)(thread.id);
     kept.delete(keyOf(at));

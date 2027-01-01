@@ -37,7 +37,9 @@ export const makeAlong = Effect.fn("makeAlong")(function* (
           }
         }),
       ),
-      Effect.catch((error) => Effect.logWarning("A plugin that came along cannot be added", { plugin: name, error })),
+      Effect.catchTag(["PlatformError", "Rejected"], (error) =>
+        Effect.logWarning("A plugin that came along cannot be added", { plugin: name, error }),
+      ),
     );
   }
   return {

@@ -345,7 +345,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       yield* (yield* Credentials).create({ ref, description: "", zones: NO_ZONE }, LOGIN);
       const keychain = yield* makeKeychain();
       expect((yield* keychain.tryMove(moved, toZone(zoneId))).problem).toContain("already");
-      expect(yield* Effect.flip(move(moved, toZone(zoneId)))).toMatchObject({ reason: "NameTaken" });
+      expect(yield* Effect.flip(move(moved, toZone(zoneId)))).toMatchObject({ reason: { _tag: "NameTaken" } });
       expect(yield* found(moved)).toMatchObject({ projectId: own.id });
     }),
   );
@@ -365,7 +365,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
         UPDATE credentials SET renewal = gen_random_uuid(), renewal_until = ${yield* now} + interval '1 minute'
         WHERE name = ${name}
       `;
-      expect(yield* Effect.flip(move(ref, toProject(own.id)))).toMatchObject({ reason: "Unavailable" });
+      expect(yield* Effect.flip(move(ref, toProject(own.id)))).toMatchObject({ reason: { _tag: "Unavailable" } });
       expect(yield* found(ref)).toBeDefined();
       yield* sql`UPDATE credentials SET renewal = NULL WHERE name = ${name}`;
       const moved = yield* move(ref, toProject(own.id));
@@ -458,7 +458,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       const given = yield* GivenCredentials;
       const { projectId } = yield* threads.get(own.thread);
       const to = { id: own.thread, projectId };
-      expect(yield* Effect.flip(given.give(to, [sent(beside.id)]))).toMatchObject({ reason: "OutsideZone" });
+      expect(yield* Effect.flip(given.give(to, [sent(beside.id)]))).toMatchObject({ reason: { _tag: "OutsideZone" } });
       expect(yield* found(refInProject(name, beside.id))).toBeUndefined();
       const [kept] = yield* given.give(to, [sent(above.id)]);
       expect(kept).toEqual({ ref: refInProject(name, above.id), kind: "secret" });
@@ -466,7 +466,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
       expect(yield* isIn(beside.thread, name)).toBe(true);
       const ofBeside = yield* keep(beside.id);
       expect(yield* Effect.flip(given.give(to, [{ _tag: "Stored", ref: ofBeside }]))).toMatchObject({
-        reason: "OutsideZone",
+        reason: { _tag: "OutsideZone" },
       });
       expect(yield* found(ofBeside)).toMatchObject({ projectId: beside.id });
     }),

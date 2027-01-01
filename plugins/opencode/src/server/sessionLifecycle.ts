@@ -101,6 +101,7 @@ export const makeSessionLifecycle = (
           }),
         ),
         Effect.tapCause((cause) => breakWith("start", cause)),
+        // BOUNDARY: breakWith reports the entire startup fiber failure to the session before this fork ends.
         Effect.ignoreCause,
         Effect.forkIn(scope),
       );

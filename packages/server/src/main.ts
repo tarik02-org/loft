@@ -114,6 +114,7 @@ Effect.gen(function* () {
         : Effect.logFatal("Loft did not start", cause),
     ),
     Effect.withSpan("server start"),
+    // BOUNDARY: Startup has logged the entire cause above. The launcher needs only the exit status.
     Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause) }))),
   );
   http.begin();

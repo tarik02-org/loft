@@ -73,7 +73,7 @@ const read =
         "SchemaError",
         () =>
           new ForgeProblem({
-            reason: "Unavailable",
+            reason: { _tag: "Unavailable" },
             detail: "Confluence answered with something that Loft cannot read",
           }),
       ),

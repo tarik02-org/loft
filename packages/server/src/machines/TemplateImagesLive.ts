@@ -108,7 +108,7 @@ export const makeTemplateImages = Effect.fn("makeTemplateImages")(function* () {
     }
     const there = imagesOf((yield* followers).get(questionOf({ ...input, follows: tag })));
     const image = yield* Effect.catchTag(askFor(input, tag, there), "ProviderError", ({ reason, detail }) =>
-      Effect.fail(new Rejected({ reason: reason === "Unavailable" ? reason : "Invalid", detail })),
+      Effect.fail(new Rejected({ reason: { _tag: reason === "Unavailable" ? reason : "Invalid" }, detail })),
     );
     return { ...input, image, follows: tag };
   });

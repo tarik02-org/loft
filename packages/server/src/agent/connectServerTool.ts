@@ -318,7 +318,9 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
           .pipe(
             // The person has agreed to just that. What an agent takes by itself is not here where it is Off.
             Effect.andThen(equipment.bring(projectId, refOf(MCP, name), "person")),
-            Effect.mapError(({ message }) => Tool.failed(`${name} was not added: ${message}`)),
+            Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+              Tool.failed(`${name} was not added: ${message}`),
+            ),
           );
         if (before !== undefined) {
           yield* servers.remove(before.name);
@@ -334,12 +336,12 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
       return yield* servers.connect(own).pipe(
         Effect.flatMap((connection) => Effect.provideService(report(name, connection), Digest.Digest, digest)),
         Effect.scoped,
-        Effect.mapError((error) =>
-          error._tag === "ToolFailure"
-            ? error
-            : Tool.failed(
-                `\`${name}\` is not connected. ${problemOf(asServer(own), error).text} Once that is mended, connect it again with its name alone.`,
-              ),
+        Effect.catchTag(
+          ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+          (error) =>
+            Tool.failed(
+              `\`${name}\` is not connected. ${problemOf(asServer(own), error).text} Once that is mended, connect it again with its name alone.`,
+            ),
         ),
         Effect.ensuring(servers.refresh),
       );

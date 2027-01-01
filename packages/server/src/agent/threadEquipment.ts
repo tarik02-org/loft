@@ -262,7 +262,11 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
     );
     yield* files
       .answer({ projectId, added: [{ folderId, file, entry, digest, values: {} }], declined: [] })
-      .pipe(Effect.mapError(({ message }) => Tool.failed(`${name} was not brought in: ${message}`)));
+      .pipe(
+        Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+          Tool.failed(`${name} was not brought in: ${message}`),
+        ),
+      );
     const ref = refOf(MCP, name);
     known.add(ref);
     const one = (yield* hereNow).find(({ instance }) => instance.ref === ref);
@@ -342,7 +346,7 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       const environment =
         paths.length === 0 || row === null
           ? undefined
-          : yield* Effect.mapError(catalog.environment(EnvironmentId.make(row)), Tool.toFailure);
+          : yield* Effect.catchTag(catalog.environment(EnvironmentId.make(row)), "NotFound", Tool.toFailure);
       const folders = environment && (yield* taking.before(environment, paths, make));
       const leave =
         asked === undefined
@@ -372,7 +376,9 @@ export const makeThreadEquipment = Effect.fn("makeThreadEquipment")(function* ({
       if (asked !== undefined) {
         yield* equipment.bring(projectId, ref, "agent", threadId).pipe(
           // It may have been removed, or the project tied to another zone, while the person was thinking.
-          Effect.mapError(({ message }) => Tool.failed(`${ref} was not brought in: ${message}`)),
+          Effect.catchTag(["NotFound", "Rejected"], ({ message }) =>
+            Tool.failed(`${ref} was not brought in: ${message}`),
+          ),
         );
       }
       known.add(ref);

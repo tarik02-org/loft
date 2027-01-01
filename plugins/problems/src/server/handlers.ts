@@ -13,7 +13,7 @@ export const Answered = ProblemRpcs.middleware(Asked);
 const mustBePerson = (standing: Standing) =>
   standing === null
     ? Effect.void
-    : new Rejected({ reason: "Invalid", detail: "Only a person can do this, signed in to Loft." });
+    : new Rejected({ reason: { _tag: "Invalid" }, detail: "Only a person can do this, signed in to Loft." });
 
 const person = Effect.flatMap(Asker, ({ standing }) => mustBePerson(standing));
 

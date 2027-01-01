@@ -168,7 +168,9 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
       run: Effect.fnUntraced(function* ({ problem, text }, call) {
         const { zoneId, threadId } = yield* callerOf(call);
         const { id } = yield* single(zoneId, problem);
-        yield* problems.comment(id, text, { by: threadId }).pipe(Effect.mapError(Tool.toFailure));
+        yield* problems
+          .comment(id, text, { by: threadId })
+          .pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure));
         return "Comment added.";
       }),
     }),
@@ -182,7 +184,7 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
       run: Effect.fnUntraced(function* ({ problem, ...change }, call) {
         const { zoneId } = yield* callerOf(call);
         const { id } = yield* single(zoneId, problem);
-        yield* problems.update(id, change).pipe(Effect.mapError(Tool.toFailure));
+        yield* problems.update(id, change).pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure));
         return "Problem updated.";
       }),
     }),
@@ -210,7 +212,7 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
         const told = yield* Effect.forEach(yield* named(zoneId, names), (one) =>
           problems
             .answer(one.id, { state, answer: answer ?? one.answer ?? "", by: threadId })
-            .pipe(Effect.mapError(Tool.toFailure)),
+            .pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure)),
         );
         const count = told.reduce((sum, some) => sum + some, 0);
         return `${Plural.count(told.length, "problem")} answered. ${Plural.count(count, "blocked thread")} told.`;
@@ -233,9 +235,13 @@ export const managing = ({ problems, callerOf }: Options): ReadonlyArray<PluginT
         if (stays === undefined || others.length === 0) {
           return yield* Tool.failed("Name others than the one that they go into.");
         }
-        yield* Effect.forEach(others, ({ id }) => problems.join(id, stays.id).pipe(Effect.mapError(Tool.toFailure)), {
-          discard: true,
-        });
+        yield* Effect.forEach(
+          others,
+          ({ id }) => problems.join(id, stays.id).pipe(Effect.catchTag(["ProblemGone", "Rejected"], Tool.toFailure)),
+          {
+            discard: true,
+          },
+        );
         const count = all.reduce((sum, { reports }) => sum + reports.length, 0);
         return `Merged: ${shortOf(stays.id)} has ${Plural.count(count, "report")} now.`;
       }),

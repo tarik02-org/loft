@@ -112,7 +112,9 @@ layer(NodeServices.layer)((it) => {
       yield* Effect.scoped(ofServer(machine, 44_761));
       yield* Deferred.succeed(off, undefined);
       yield* Deferred.await(isKilled);
-      expect(yield* Effect.flip(Effect.scoped(ofServer(machine, 44_761)))).toMatchObject({ reason: "TurnedOff" });
+      expect(yield* Effect.flip(Effect.scoped(ofServer(machine, 44_761)))).toMatchObject({
+        reason: { _tag: "TurnedOff" },
+      });
     }),
   );
 

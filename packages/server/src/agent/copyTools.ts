@@ -98,7 +98,7 @@ export const makeFileTools = Effect.fn("makeFileTools")(function* (options: {
         const { id: threadId, projectId } = options.thread;
         const [saved] = yield* store.savedBy(threadId, callId);
         if (saved !== undefined) {
-          const { link } = yield* Effect.mapError(store.get(saved.id), Tool.toFailure);
+          const { link } = yield* Effect.catchTag(store.get(saved.id), "NotFound", Tool.toFailure);
           return link === null ? `Saved ${saved.name}` : linked(saved.name, link.environment);
         }
         const place = yield* options.place(at);

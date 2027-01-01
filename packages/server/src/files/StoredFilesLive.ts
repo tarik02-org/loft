@@ -91,10 +91,7 @@ export const makeStoredFileQueries = Effect.fn("makeStoredFileQueries")(function
       Effect.flatMap(now, (time) =>
         sql`UPDATE stored_files SET fingerprint = ${fingerprint}, used_at = ${time} WHERE id = ${uuid(id)}`.pipe(
           Effect.as(true),
-          Effect.catchIf(
-            ({ reason }) => reason._tag === "UniqueViolation",
-            () => Effect.succeed(false),
-          ),
+          Effect.catchReason("SqlError", "UniqueViolation", () => Effect.succeed(false)),
         ),
       ),
     hideUnused: Effect.fn("StoredFiles.hideUnused")(function* (after: Duration.Duration) {
@@ -148,10 +145,7 @@ export const makeStoredFileQueries = Effect.fn("makeStoredFileQueries")(function
       `.pipe(
         asIds,
         Effect.map(({ length }) => (length > 0 ? ("Moved" as const) : ("NoMore" as const))),
-        Effect.catchIf(
-          ({ reason }) => reason._tag === "UniqueViolation",
-          () => Effect.succeed("Like" as const),
-        ),
+        Effect.catchReason("SqlError", "UniqueViolation", () => Effect.succeed("Like" as const)),
       ),
     join: Effect.fn("StoredFiles.join")(function* (id: StoredFileId, storage: StorageId, after: Duration.Duration) {
       const time = yield* now;
@@ -254,7 +248,8 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
 
   const rowOf = Effect.fnUntraced(function* (id: StoredFileId) {
     return (
-      (yield* ask(files.get(id))) ?? (yield* new BlobProblem({ reason: "Missing", detail: "It's no longer stored" }))
+      (yield* ask(files.get(id))) ??
+      (yield* new BlobProblem({ reason: { _tag: "Missing" }, detail: "It's no longer stored" }))
     );
   });
 
@@ -335,13 +330,11 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
         const from = (storage: StorageId) => sealedBlobs(storage, key).get(nameOf(id, number));
         return from(row.storage).pipe(
           // It may have been moved since it was opened.
-          Effect.catchIf(
-            ({ reason }) => reason === "Missing",
-            (problem) =>
-              Effect.flatMap(ask(files.get(id)), (current) =>
-                current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
-              ),
-          ),
+          Effect.catchReason("BlobProblem", "Missing", (_, problem) => {
+            return Effect.flatMap(ask(files.get(id)), (current) =>
+              current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
+            );
+          }),
         );
       };
       return {

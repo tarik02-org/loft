@@ -234,7 +234,7 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
     /** Links something with a thread, as it is now. */
     link: Effect.fnUntraced(function* (threadId: ThreadId, ref: ItemRef, by: Exclude<LinkedBy, "branch">) {
       if (!(yield* isForThread(threadId, ref))) {
-        return yield* new ForgeProblem({ reason: "Refused", detail: NOT_FOR_THREAD });
+        return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: NOT_FOR_THREAD });
       }
       const it = { threadId, ref };
       const one = inserted(ask(store.list(it)));

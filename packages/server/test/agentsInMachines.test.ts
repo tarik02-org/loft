@@ -285,7 +285,7 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
       expect(asleep).toMatchObject({ state: "cold", problem: null, next: { state: "archived" } });
 
       const look = yield* Effect.flip((yield* EnvironmentConnections).status(box));
-      expect(look.reason).toBe("Asleep");
+      expect(look.reason._tag).toBe("Asleep");
       yield* Effect.exit((yield* Terminals).shells(created.projectId));
       expect(yield* made(of)).toMatchObject([{ asleep: true }]);
 

@@ -145,6 +145,7 @@ export function CloneFolder({ environmentId, folder, home, onChoose, onBack }: F
         clone.run(wanted).pipe(
           tell((elsewhere) => elsewhere),
           // Whoever is still here reads why in the box.
+          // BOUNDARY: Choosing the cloned folder can fail with a Reason that has only a message, no tag.
           Effect.catchIf(
             () => isHere.current,
             () => Effect.void,

@@ -195,7 +195,9 @@ it.effect("doesn't take a registry that says nothing for one that has nothing ne
     yield* updates.check;
     expect(yield* thing).toMatchObject({ newer: null, problem: expect.stringContaining("answered 503") });
     expect(image()).toBe(pin("nightly-1"));
-    expect(yield* Effect.flip(save({ image: "127.0.0.1:1/kim/box:nightly" }))).toMatchObject({ reason: "Unavailable" });
+    expect(yield* Effect.flip(save({ image: "127.0.0.1:1/kim/box:nightly" }))).toMatchObject({
+      reason: { _tag: "Unavailable" },
+    });
     state.isAway = false;
     release("nightly-2");
     yield* updates.check;
@@ -213,7 +215,7 @@ it.effect("has the digest alone where nobody can say what the build is called, a
     expect(yield* save()).toMatchObject({ image: `${repository}@${digestFor("nightly-1")}` });
     for (const image of [`${repository}/../other:nightly`, `${repository}:..`]) {
       expect(yield* Effect.flip(save({ image }))).toMatchObject({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail: expect.stringContaining("isn't the name of an image"),
       });
     }

@@ -147,7 +147,11 @@ export const makeActingTools = Effect.gen(function* () {
                   .pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
           yield* outside
             .tell(who, id, text, { wake })
-            .pipe(Effect.mapError((error) => (error._tag === "NotFound" ? gone : Tool.failed(error.message))));
+            .pipe(
+              Effect.catchTag(["NotFound", "Rejected"], (error) =>
+                error._tag === "NotFound" ? gone : Tool.failed(error.message),
+              ),
+            );
           const target = { id, title: thread?.title ?? "the thread" };
           if (!wake) {
             return sentTo(target, WITHOUT_WAKING);
@@ -164,7 +168,7 @@ export const makeActingTools = Effect.gen(function* () {
           const { projectId, choice } = yield* startingIn(link, asked);
           const started = yield* outside
             .start(who, { ...choice, projectId, title, text: task })
-            .pipe(Effect.mapError(notStarted));
+            .pipe(Effect.catchTag(["NotFound", "Rejected"], notStarted));
           return startedText(started);
         }),
       ),
@@ -173,7 +177,7 @@ export const makeActingTools = Effect.gen(function* () {
           const { projectId: parentId, choice } = yield* startingIn(link, asked);
           const started = yield* outside
             .startProject(who, { ...choice, parentId, name, text: task, environments })
-            .pipe(Effect.mapError(notStarted));
+            .pipe(Effect.catchTag(["NotFound", "Rejected"], notStarted));
           // The thread comes first: that is what the other tools take of an answer.
           return `${startedText(started)} in the new project ${renderMention({ kind: "project", id: started.projectId, label: name })}`;
         }),
@@ -181,7 +185,7 @@ export const makeActingTools = Effect.gen(function* () {
       stop: STOP(
         Effect.fnUntraced(function* ({ thread: name }) {
           const thread = yield* named(name);
-          yield* Effect.mapError(outside.stop(who, thread.id), (error) =>
+          yield* Effect.catchTag(outside.stop(who, thread.id), ["NotFound", "Rejected"], (error) =>
             error._tag === "NotFound" ? gone : Tool.failed(error.message),
           );
           const title = yield* titleFor(thread.id);

@@ -85,7 +85,7 @@ const beginAnew = async () => {
 
 it("gives the message back to its field where the thread was not started", async () => {
   app.server.answer("threads.start", () => {
-    throw new Refused(new Rejected({ reason: "Unavailable", detail: "The model is gone" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: "The model is gone" }));
   });
   await beginAnew();
   await app.write("Paint the hull");

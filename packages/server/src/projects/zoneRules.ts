@@ -10,7 +10,7 @@ import type { Brought } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 import type { Obstacle } from "./ProjectStore.ts";
 
-const outside = (detail: string) => new Rejected({ reason: "OutsideZone", detail });
+const outside = (detail: string) => new Rejected({ reason: { _tag: "OutsideZone" }, detail });
 
 const inWords = (obstacles: ReadonlyArray<Obstacle>): string =>
   [...new Map(obstacles.map((one) => [`${one.name} ${one.what}`, one])).values()]

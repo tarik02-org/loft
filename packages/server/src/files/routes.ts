@@ -29,7 +29,7 @@ import { WorkspaceFiles } from "./WorkspaceFiles.ts";
 const notStored = (error: BlobProblem) =>
   Effect.as(
     Effect.logWarning("Files cannot be stored or read", { error }),
-    HttpServerResponse.text(STORE_SAID[error.reason], { status: 503 }),
+    HttpServerResponse.text(STORE_SAID[error.reason._tag], { status: 503 }),
   );
 
 /** Of files in environments. */

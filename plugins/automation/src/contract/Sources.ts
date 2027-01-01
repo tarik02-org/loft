@@ -52,7 +52,10 @@ export const makeSource = <Wanted extends Schema.Json>({
     describe: (wanted) => decode(wanted).pipe(Effect.orDie, Effect.flatMap(describe)),
     look: (wanted, projectId) =>
       decode(wanted).pipe(
-        Effect.catchTag("SchemaError", () => new Rejected({ reason: "Invalid", detail: "This can't be checked" })),
+        Effect.catchTag(
+          "SchemaError",
+          () => new Rejected({ reason: { _tag: "Invalid" }, detail: "This can't be checked" }),
+        ),
         Effect.flatMap((known) => look(known, projectId)),
       ),
   };

@@ -131,7 +131,9 @@ export const makeMentionedPlaces = Effect.fn("makeMentionedPlaces")(function* (p
           ? [
               yield* placeFiles.folder(of, place, path).pipe(
                 Effect.map(({ entries, isCut }) => topOf(entries, isCut)),
-                Effect.catch(({ message }) => Effect.succeed(`It could not be looked into: ${message}`)),
+                Effect.catchTag(["NotFound", "FileUnreadable", "EnvironmentUnavailable"], ({ message }) =>
+                  Effect.succeed(`It could not be looked into: ${message}`),
+                ),
               ),
             ]
           : []),

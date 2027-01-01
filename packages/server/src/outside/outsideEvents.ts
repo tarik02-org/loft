@@ -214,7 +214,7 @@ export const makeOutsideEventsWith = Effect.fn("makeOutsideEvents")(function* (t
 
   /** What a subscription is about, if it is there and in reach; or else what is wrong. */
   const subject = Effect.fnUntraced(function* (who: Outsider, input: JsonObject): Effect.fn.Return<Heard, string> {
-    const about = yield* decodeAbout(input).pipe(Effect.mapError(({ message }) => message));
+    const about = yield* decodeAbout(input).pipe(Effect.catchTag("SchemaError", ({ message }) => Effect.fail(message)));
     const projects = yield* outside.projects(who);
     const projectIds = projects.map(({ id }) => id);
     if (about.thread !== undefined) {

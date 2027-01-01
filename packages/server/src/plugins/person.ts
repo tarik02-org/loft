@@ -125,7 +125,7 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
       hears: history.endsForPerson,
       answer: (id, answer) =>
         isGiven(answer)
-          ? new Rejected({ reason: "Invalid", detail: "A secret is only given in the app." })
+          ? new Rejected({ reason: { _tag: "Invalid" }, detail: "A secret is only given in the app." })
           : requests.answer(id, answer),
       describe: (approval, foreign) => Effect.map(actions, (all) => wordsOfApproval(approval, all, foreign)),
       linkTo: (id) => `${site.home}/threads/${id}`,

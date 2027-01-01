@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { AccountId, ForgeProblem, accountName, isAboutAccess, isNotSeen } from "../contract/Forge.ts";
+import { AccountId, ForgeProblem, accountName } from "../contract/Forge.ts";
 import type { Access, Account, RepositoryChoice, RepositoryRef } from "../contract/Forge.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { Repositories } from "./Repositories.ts";
@@ -61,7 +61,12 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
   const askAccess = Effect.fn("Repositories.askAccess")(function* ({ accountId, repository }: RepositoryRef) {
     const access = yield* accounts
       .ask(accountId, (adapter, host) => adapter.access({ ...host, repository }))
-      .pipe(Effect.catchIf(isNotSeen, () => Effect.succeed("none" as const)));
+      .pipe(
+        Effect.catchReasons("ForgeProblem", {
+          Forbidden: () => Effect.succeed<Access>("none"),
+          Missing: () => Effect.succeed<Access>("none"),
+        }),
+      );
     yield* query(sql`
       INSERT INTO plugin_coding.repositories (account_id, repository, access, asked_at)
       -- The account may be gone by now.
@@ -135,20 +140,17 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
   });
 
   const using: Repositories["Service"]["using"] = (find, use) =>
-    Effect.flatMap(find, (ref) =>
-      use(ref).pipe(
-        Effect.catchIf(
-          isAboutAccess,
-          Effect.fnUntraced(function* (problem) {
-            // It may be the repository, or only what is in it. An account that is not let in was noted already.
-            const access = yield* Effect.orElseSucceed(askAccess(ref), (): Access => "unknown");
-            yield* Effect.logDebug("A host refused", { repository: ref.repository, access, error: problem });
-            const other = yield* find;
-            return other.accountId === ref.accountId ? yield* problem : yield* use(other);
-          }),
-        ),
-      ),
-    );
+    Effect.flatMap(find, (ref) => {
+      const retry = Effect.fnUntraced(function* (_: ForgeProblem["reason"], problem: ForgeProblem) {
+        // It may be the repository, or only what is in it. An account that is not let in was noted already.
+        const access = yield* Effect.orElseSucceed(askAccess(ref), (): Access => "unknown");
+        yield* Effect.logDebug("A host refused", { repository: ref.repository, access, error: problem });
+        const other = yield* find;
+        return other.accountId === ref.accountId ? yield* problem : yield* use(other);
+      });
+
+      return use(ref).pipe(Effect.catchReasons("ForgeProblem", { SignIn: retry, Forbidden: retry, Missing: retry }));
+    });
 
   return Repositories.of({
     access: accessThere,
@@ -160,7 +162,7 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
       if ((yield* askAccess(ref)) === "none") {
         const account = (yield* accounts.list).find(({ id }) => id === accountId);
         return yield* new ForgeProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail: `${account === undefined ? "The account" : accountName(account)} cannot see ${repository}`,
         });
       }

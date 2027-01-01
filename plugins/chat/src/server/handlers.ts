@@ -26,7 +26,7 @@ const LATELY = 90;
 const mustBePerson = (standing: Standing) =>
   standing === null
     ? Effect.void
-    : new Rejected({ reason: "Invalid", detail: "Only a person can do this, signed in to Loft." });
+    : new Rejected({ reason: { _tag: "Invalid" }, detail: "Only a person can do this, signed in to Loft." });
 
 /** What the app is answered. */
 export const handlers = Answered.toLayer(

@@ -47,7 +47,7 @@ export const makeQueueing = Effect.gen(function* () {
       }
       if (queued >= MOST_QUEUED) {
         return yield* new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: `${atWork} threads and projects that you started are at work, and ${queued} more wait for their turn. No more can wait: start this one once some of them are done.`,
         });
       }

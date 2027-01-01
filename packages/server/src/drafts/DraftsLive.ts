@@ -153,6 +153,7 @@ export const DraftsLive = Layer.effect(
   Effect.flatMap(makeDraftQueries(), makeDrafts).pipe(
     Effect.tap(({ tidy }) =>
       tidy.pipe(
+        // BOUNDARY: A broken sweep must not stop future attempts to reclaim removed drafts.
         Effect.catchCause((cause) => Effect.logError("Drafts that were removed long ago were not forgotten", cause)),
         Effect.repeat(Schedule.spaced(Duration.hours(1))),
         Effect.forkScoped,

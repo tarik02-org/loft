@@ -87,7 +87,10 @@ export const personWith = Effect.fnUntraced(function* (site: Site, id: string) {
   const [named] = users.flatMap(namedOf);
   return (
     named ??
-    (yield* new ForgeProblem({ reason: "Missing", detail: "Jira has nobody with this ID, or does not say who" }))
+    (yield* new ForgeProblem({
+      reason: { _tag: "Missing" },
+      detail: "Jira has nobody with this ID, or does not say who",
+    }))
   );
 });
 

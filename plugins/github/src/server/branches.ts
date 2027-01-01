@@ -62,7 +62,7 @@ export const deleteBranch = Effect.fn("GitHub.deleteBranch")(function* (at: Repo
   }
   if (now !== commit) {
     return yield* new ForgeProblem({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
       detail: "The branch has commits that are not in this pull request.",
     });
   }
@@ -76,6 +76,6 @@ export const revert = Effect.fn("GitHub.revert")(function* (at: ItemAt) {
   const { node_id: id } = yield* Pulls.get({ ...placeOf(at), pull_number: at.number });
   const made = yield* revertOne(id);
   return made === null || made.number === null || made.url === null
-    ? yield* new ForgeProblem({ reason: "Unavailable", detail: "GitHub did not say what became of it" })
+    ? yield* new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: "GitHub did not say what became of it" })
     : { number: made.number, url: made.url };
 });

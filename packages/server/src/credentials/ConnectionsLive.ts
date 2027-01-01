@@ -131,7 +131,8 @@ export const makeConnections = Effect.fn("makeConnections")(function* (signIns: 
         Effect.catchTags({
           NotTaken: () =>
             Effect.fail(invalid(`${service.name} doesn't accept it. Check that it's correct and hasn't expired.`)),
-          ServiceAway: ({ message }) => Effect.fail(new Rejected({ reason: "Unavailable", detail: `${message}.` })),
+          ServiceAway: ({ message }) =>
+            Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: `${message}.` })),
         }),
       );
       return yield* Effect.catchTag(

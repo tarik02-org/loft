@@ -126,7 +126,7 @@ export function useReadWhole() {
       Effect.flatMap((file) =>
         file._tag === "Text"
           ? Effect.succeed({ now: file.text })
-          : Effect.fail(new ForgeProblem({ reason: "Refused", detail: WHY_NO_TEXT[file.why] })),
+          : Effect.fail(new ForgeProblem({ reason: { _tag: "Refused" }, detail: WHY_NO_TEXT[file.why] })),
       ),
     );
   };

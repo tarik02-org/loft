@@ -83,11 +83,8 @@ export const peopleSource = People.addMade(
         return place === teamId
           ? yield* who(id).pipe(
               Effect.map((person) => person.known),
-              Effect.catchIf(
-                ({ reason }) => reason._tag === "NotFound",
-                () => Effect.undefined,
-              ),
-              Effect.mapError(problemOf),
+              Effect.catchReason("ChatError", "NotFound", () => Effect.undefined),
+              Effect.catchTag("ChatError", problemOf),
             )
           : undefined;
       }),

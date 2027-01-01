@@ -21,7 +21,7 @@ export const STORE_SAID = {
   Missing: "It's missing from the storage",
   Damaged: "It was changed where files are stored",
   Unavailable: "The file storage isn't responding",
-} as const satisfies Record<BlobProblem["reason"], string>;
+} as const satisfies Record<BlobProblem["reason"]["_tag"], string>;
 
 /** What the protocol answers. */
 const answerTo = (
@@ -35,7 +35,7 @@ const answerTo = (
     case "BlobProblem":
       return Effect.andThen(
         Effect.logWarning("Files cannot be stored or read", { error: problem }),
-        Effect.fail({ status_code: 503, body: STORE_SAID[problem.reason] }),
+        Effect.fail({ status_code: 503, body: STORE_SAID[problem.reason._tag] }),
       );
   }
 };
@@ -48,7 +48,7 @@ export const makeTus = Effect.fn("makeTus")(function* (path: string) {
     runHere(
       effect.pipe(
         Effect.tapDefect((defect) => Effect.logError("An upload failed", { error: defect })),
-        Effect.catch(answerTo),
+        Effect.catchTag(["NotFound", "BlobProblem", "UploadMoved"], answerTo),
       ),
     );
   const datastore = Object.assign(new DataStore(), {

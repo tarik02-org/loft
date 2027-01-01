@@ -241,13 +241,13 @@ export const makeGitTools = Effect.fn("makeGitTools")(function* () {
               )
               .pipe(
                 Stream.runDrain,
-                Effect.mapError((problem) =>
+                Effect.catchTag(["CloneProblem", "NotFound", "EnvironmentUnavailable"], (problem) =>
                   problem._tag === "CloneProblem"
                     ? new ForgeProblem({
-                        reason: problem.reason === "NotFound" ? "Missing" : "Refused",
+                        reason: { _tag: problem.reason === "NotFound" ? "Missing" : "Refused" },
                         detail: problem.message,
                       })
-                    : new ForgeProblem({ reason: "Unavailable", detail: problem.message }),
+                    : new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: problem.message }),
                 ),
               );
             const { top, current = null, submodules, lacksLfs } = yield* syncing.look(environment, full);

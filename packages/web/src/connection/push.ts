@@ -154,7 +154,7 @@ export const keepPush = Effect.gen(function* () {
     yield* unsubscribe(subscription);
   }
 }).pipe(
-  Effect.catch((error) =>
+  Effect.catchTag(["PushRefused", "RpcClientError", "Rejected"], (error) =>
     Effect.sync(() => {
       log.info("It is not certain that this browser is notified", { error });
     }),

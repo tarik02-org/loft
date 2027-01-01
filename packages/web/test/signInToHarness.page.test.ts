@@ -52,7 +52,7 @@ const app = await openApp(["waiting"], (loft) => {
   loft.answer("harnesses.signIn", () => {
     if (isAway) {
       throw new Refused(
-        new EnvironmentUnavailable({ environment: "attic", reason: "Unreachable", detail: "nobody answers" }),
+        new EnvironmentUnavailable({ environment: "attic", reason: { _tag: "Unreachable" }, detail: "nobody answers" }),
       );
     }
     return TerminalId.make("00000000-0000-4000-8000-00000000000b");

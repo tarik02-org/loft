@@ -276,7 +276,7 @@ it.live("does not say that there are no checks when it was asked too much for th
     const route = Object.keys(answers).find((one) => one.endsWith("/jobs")) ?? "";
     const reading = (answer: Reply) =>
       adapterFor({ ...answers, [route]: answer }).adapter.code.pull({ ...APP, number: 5 });
-    expect((yield* Effect.flip(reading(refusal(429)))).reason).toBe("Busy");
+    expect((yield* Effect.flip(reading(refusal(429)))).reason._tag).toBe("Busy");
     // Those of a fork that the account may not see.
     expect(yield* reading(refusal(404))).toMatchObject({ number: 5 });
   }),
@@ -373,10 +373,12 @@ it.live("changes nothing that is otherwise by now than who wants to has seen", (
     const at = { ...APP, number: 5 };
     const wanted = { body: "Three" };
     for (const was of [{ body: "One" }, { title: "Faster" }, { commit: "abd" }]) {
-      expect(yield* Effect.flip(adapter.code.update(at, { ...wanted, was }))).toMatchObject({ reason: "Changed" });
+      expect(yield* Effect.flip(adapter.code.update(at, { ...wanted, was }))).toMatchObject({
+        reason: { _tag: "Changed" },
+      });
     }
     expect(yield* Effect.flip(adapter.code.rerun(at, undefined, { commit: "abd" }))).toMatchObject({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
     });
     expect(asked.map(({ route }) => route)).not.toContain("PUT /merge_requests/5");
     // A line break is the same however a host writes it.
@@ -454,7 +456,9 @@ it.live("reads a file as it is with a commit", () =>
     const at = { ...APP, commit: "73a1f85a", path: "src/a b.ts" };
     expect(yield* adapter.code.file(at)).toEqual({ _tag: "Text", text: "one\n" });
     expect(asked[0]).toMatchObject({ query: { ref: "73a1f85a" }, authorization: "Bearer secret" });
-    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "b.ts" }))).toMatchObject({ reason: "Missing" });
+    expect(yield* Effect.flip(adapter.code.file({ ...at, path: "b.ts" }))).toMatchObject({
+      reason: { _tag: "Missing" },
+    });
   }),
 );
 
@@ -495,7 +499,7 @@ it.live("writes once, also when the answer is lost", () =>
     ];
     for (const write of writes) {
       const problem = yield* Effect.flip<unknown, ForgeProblem, never>(write);
-      expect(problem.reason).toBe("Unavailable");
+      expect(problem.reason._tag).toBe("Unavailable");
     }
     expect(asked.map(({ route }) => route).filter((route) => !route.startsWith("GET"))).toEqual([
       "POST /merge_requests/5/notes",
@@ -546,7 +550,7 @@ it.live("asks again for what it only reads, but not a host that was asked too mu
     expect(reading.asked.length).toBeGreaterThan(1);
     const busy = adapterFor({ "GET ": refusal(429, { "retry-after": "60" }) });
     const problem = yield* Effect.flip(busy.adapter.access(APP));
-    expect(problem).toMatchObject({ reason: "Busy", wait: 60_000 });
+    expect(problem).toMatchObject({ reason: { _tag: "Busy" }, wait: 60_000 });
     expect(busy.asked).toHaveLength(1);
   }),
 );
@@ -555,7 +559,7 @@ it.live("says that GitLab refused what it does not merge now", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({ "PUT /merge_requests/5/merge": refusal(405) });
     const problem = yield* Effect.flip(adapter.code.merge({ ...APP, number: 5 }, { method: "squash", commit: "abc" }));
-    expect(problem).toMatchObject({ reason: "Refused", message: expect.stringContaining("405") });
+    expect(problem).toMatchObject({ reason: { _tag: "Refused" }, message: expect.stringContaining("405") });
     expect(asked.at(-1)?.json).toMatchObject({ sha: "abc" });
   }),
 );
@@ -690,7 +694,7 @@ it.live("reviews part by part, the approval of the commit first, and says which 
 
     const count = asked.length;
     const refused = yield* Effect.flip(adapter.code.review(at, { ...review, verdict: "requestChanges" }));
-    expect(refused).toMatchObject({ reason: "Refused", detail: expect.stringContaining("`comment`") });
+    expect(refused).toMatchObject({ reason: { _tag: "Refused" }, detail: expect.stringContaining("`comment`") });
     expect(asked).toHaveLength(count);
   }),
 );
@@ -704,7 +708,7 @@ it.live("says nothing where the approval is refused, as for another commit", () 
     });
     const review = { verdict: "approve", body: "Good", commit: "old", comments: [] } as const;
     const refused = yield* Effect.flip(adapter.code.review({ ...APP, number: 5 }, review));
-    expect(refused).toMatchObject({ reason: "Refused" });
+    expect(refused).toMatchObject({ reason: { _tag: "Refused" } });
     expect(asked.map(({ route }) => route)).not.toContain("POST /merge_requests/5/notes");
   }),
 );
@@ -724,7 +728,7 @@ it.live("runs what failed in the pipeline again, or one job", () =>
       "POST /pipelines/70/retry",
       "POST /jobs/1/retry",
     ]);
-    expect(yield* Effect.flip(adapter.code.rerun(at, "9"))).toMatchObject({ reason: "Refused" });
+    expect(yield* Effect.flip(adapter.code.rerun(at, "9"))).toMatchObject({ reason: { _tag: "Refused" } });
   }),
 );
 
@@ -910,7 +914,7 @@ it.live("runs a pipeline with inputs and variables, and reads how it is", () =>
       ],
     });
     expect(yield* Effect.flip(adapter.repos.start(APP, { ...wanted, workflow: "release.yml" }))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
     });
   }),
 );
@@ -954,7 +958,7 @@ it.live("refuses what is no list there, and a filter that it does not know, as m
       ["label:bug", "https://gitlab.com/acme/app/-/issues", `${LIST}/pipelines`, `${LIST}/issues?weight=3`],
       (query) => Effect.flip(adapter.searches.all(APP, query)),
     );
-    expect(refusals.map(({ reason }) => reason)).toEqual(["Refused", "Refused", "Refused", "Refused"]);
+    expect(refusals.map(({ reason }) => reason._tag)).toEqual(["Refused", "Refused", "Refused", "Refused"]);
     expect(refusals.at(-1)?.detail).toContain("`weight`");
     expect(asked).toEqual([]);
   }),
@@ -997,7 +1001,7 @@ it.live("gets uploads and files of a project by its API, and uploads of an older
     expect((yield* get(`acme/web/app/uploads/${SECRET}/old.png`)).status).toBe(200);
     expect((yield* get("acme/web/app/-/raw/feature/tides/docs/map.png")).status).toBe(200);
     expect(asked[0]?.authorization).toBe("Bearer secret");
-    expect(yield* Effect.flip(get("acme/web/app/-/raw/main/none.png"))).toMatchObject({ reason: "Missing" });
+    expect(yield* Effect.flip(get("acme/web/app/-/raw/main/none.png"))).toMatchObject({ reason: { _tag: "Missing" } });
   }),
 );
 
@@ -1047,7 +1051,7 @@ it.live("says that a picture is too large for a server that has a limit of its o
     const { adapter } = adapterFor({ "POST /uploads": refusal(413) });
     const picture = { name: "map.png", type: "image/png", bytes: new Uint8Array(3000) } as const;
     expect(yield* Effect.flip(adapter.uploads.put(APP, picture))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: expect.stringMatching(/map\.png.*2\.9 KB.*smaller/),
     });
   }),
@@ -1095,14 +1099,14 @@ it.live("asks GitLab nothing for a search of too many combinations", () =>
     const { adapter, asked } = adapterFor({});
     const repositories = Array.from({ length: 13 }, (_, index) => `acme/app-${index}`);
     const problem = yield* Effect.flip(adapter.searches.find(APP, { kind: "issue", text: "x", repositories, by: {} }));
-    expect(problem).toMatchObject({ reason: "Refused" });
+    expect(problem).toMatchObject({ reason: { _tag: "Refused" } });
     expect(asked).toEqual([]);
   }),
 );
 
 const AT = { ...APP, number: 5 };
 const outcomeOf = <A>(run: Effect.Effect<A, ForgeProblem>) =>
-  Effect.match(run, { onSuccess: () => "done" as const, onFailure: ({ reason }) => reason });
+  Effect.match(run, { onSuccess: () => "done" as const, onFailure: ({ reason }) => reason._tag });
 const writesIn = (asked: ReturnType<typeof adapterFor>["asked"]) =>
   asked.filter(({ route }) => !route.startsWith("GET")).map(({ route, json }) => [route, json]);
 
@@ -1146,7 +1150,7 @@ it.live("says why GitLab could not rebase, which it tells only after it has answ
       "PUT /merge_requests/5/rebase": reply(202, { rebase_in_progress: true }),
     });
     expect(yield* Effect.flip(adapter.code.updateBranch(AT, { way: "rebase", commit: "abc" }))).toMatchObject({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: "Rebase locally",
     });
   }),

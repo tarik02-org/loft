@@ -28,7 +28,7 @@ export const makeReaching = Effect.gen(function* () {
       const state = stateOf(session);
       if (state === "failed" || state === "gone") {
         return yield* new ApertureProblem({
-          reason: state === "gone" ? "Missing" : "Refused",
+          reason: { _tag: state === "gone" ? "Missing" : "Refused" },
           detail:
             state === "gone"
               ? "Aperture has lost this session. Open another browser."
@@ -36,7 +36,7 @@ export const makeReaching = Effect.gen(function* () {
         });
       }
       if (state === "suspended" && !resume && !wasAsked) {
-        return yield* new ApertureProblem({ reason: "Suspended", detail: "This browser is suspended" });
+        return yield* new ApertureProblem({ reason: { _tag: "Suspended" }, detail: "This browser is suspended" });
       }
       if ((state === "suspended" || state === "asleep") && !wasAsked) {
         wasAsked = true;
@@ -49,7 +49,9 @@ export const makeReaching = Effect.gen(function* () {
       Effect.timeoutOrElse({
         duration: PATIENCE,
         orElse: () =>
-          Effect.fail(new ApertureProblem({ reason: "Unavailable", detail: "The browser took too long to start" })),
+          Effect.fail(
+            new ApertureProblem({ reason: { _tag: "Unavailable" }, detail: "The browser took too long to start" }),
+          ),
       }),
     );
     if (onResume !== undefined) {

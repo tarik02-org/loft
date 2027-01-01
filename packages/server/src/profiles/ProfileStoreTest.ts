@@ -24,7 +24,7 @@ export const profileStoreTest = (
           (one) => one.id !== id && lower(one) === lower(input) && overlap(one, input, projects),
         )
       ) {
-        return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
+        return Effect.fail(new Rejected({ reason: { _tag: "NameTaken" }, detail: "This name is taken" }));
       }
       profiles.set(id, decode(encode({ ...input, id })));
       return Effect.void;

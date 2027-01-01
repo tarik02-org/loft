@@ -21,7 +21,8 @@ export const leavingNothing = <R>(
 ): Effect.Effect<CommandEnd, Tool.ToolFailure, R> =>
   run.pipe(
     Effect.map((end) => ({ ...end, note: LEFT_NOTHING })),
-    Effect.mapError(
+    Effect.catchTag(
+      "ToolFailure",
       (failure) => new Tool.ToolFailure({ ...factsOf(failure), message: `${failure.message}\n\n${LEFT_NOTHING}` }),
     ),
   );

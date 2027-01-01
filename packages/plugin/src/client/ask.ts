@@ -13,10 +13,15 @@ export const isServerAway = Schema.is(ServerAway);
 
 export const isLost = Schema.is(RpcClientError);
 export const away = (cause: RpcClientError) => new ServerAway({ cause });
+
+// A plugin can use the same tag for an error of its own.
+export const orOriginal = <E>(cause: E | RpcClientError): E | ServerAway => (isLost(cause) ? away(cause) : cause);
+
 /** Without a connection a request waits a while for one, and then fails in words for a person. */
 export const orAway = <A, E, R>(
   request: Effect.Effect<A, E | RpcClientError, R>,
-): Effect.Effect<A, E | ServerAway, R> => Effect.catchIf(request, isLost, (cause) => Effect.fail(away(cause)));
+): Effect.Effect<A, E | ServerAway, R> =>
+  Effect.catchTag(request, "RpcClientError", (cause) => Effect.fail(orOriginal<E>(cause)));
 
 /** A suspense query always runs, so it takes no `skipToken`. */
 export const askingAlways =

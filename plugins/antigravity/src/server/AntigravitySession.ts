@@ -279,6 +279,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
     Effect.flatMap(act),
     Effect.forever,
     Effect.tapCause((cause) => (state.isOver ? Effect.void : breakWith("work", cause))),
+    // BOUNDARY: breakWith reports the entire worker fiber failure to the session before this fork ends.
     Effect.ignoreCause,
     Effect.forkScoped,
   );

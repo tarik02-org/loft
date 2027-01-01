@@ -160,7 +160,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(seen.told?.byPerson).toEqual([`With ${seen.ref}`]);
       expect(seen.answers).toMatchObject([{ _tag: "Said", credentials: [{ ref: seen.ref, kind: "secret" }] }]);
       expect(seen.isUsed).toBe(true);
-      expect(seen.tooLate).toMatchObject({ reason: "Answered" });
+      expect(seen.tooLate).toMatchObject({ reason: { _tag: "Answered" } });
       expect(seen.names).toContain(seen.ref);
       expect(seen.names).not.toContain(seen.late);
       expect(seen.values).toEqual([]);

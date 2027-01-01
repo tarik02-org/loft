@@ -38,7 +38,7 @@ const makeSteps = () => {
     isWanted
       ? step.pipe(
           answered("GitHub"),
-          Effect.mapError((problem) =>
+          Effect.catchTag("ForgeProblem", (problem) =>
             done.length === 0
               ? problem
               : new ForgeProblem({
@@ -75,7 +75,10 @@ const changeIssue = Effect.fnUntraced(function* (
       const left = assignees.add.filter((name) => !(now.assignees ?? []).some(({ login }) => same(login, name)));
       return left.length === 0
         ? undefined
-        : yield* new ForgeProblem({ reason: "Refused", detail: `GitHub did not assign ${left.join(", ")} there.` });
+        : yield* new ForgeProblem({
+            reason: { _tag: "Refused" },
+            detail: `GitHub did not assign ${left.join(", ")} there.`,
+          });
     }),
   );
   const unassigned = thereOf(before.assignees, assignees.remove);
@@ -154,7 +157,7 @@ export const updatePull = Effect.fn("GitHub.updatePull")(function* (
     Effect.flatMap(stackOnto(at, at.number, into), (stack) =>
       stack === undefined
         ? new ForgeProblem({
-            reason: "Refused",
+            reason: { _tag: "Refused" },
             detail: `It cannot be stacked: ${into} is not the branch of an open pull request, or GitHub has no stacks there.`,
           })
         : Effect.void,

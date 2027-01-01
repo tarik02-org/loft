@@ -9,7 +9,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { away, isLost, orAway } from "./ask.ts";
+import { orAway, orOriginal } from "./ask.ts";
 import type { ServerAway } from "./ask.ts";
 
 /** The plugin's half in the server. */
@@ -29,7 +29,9 @@ export class OtherHalf extends Context.Service<
 const withAway = <A, E, R>(
   asked: Effect.Effect<A, E | RpcClientError, R> | Stream.Stream<A, E | RpcClientError, R>,
 ): Effect.Effect<A, E | ServerAway, R> | Stream.Stream<A, E | ServerAway, R> =>
-  Stream.isStream(asked) ? Stream.catchIf(asked, isLost, (cause) => Stream.fail(away(cause))) : orAway(asked);
+  Stream.isStream(asked)
+    ? Stream.catchTag(asked, "RpcClientError", (cause) => Stream.fail(orOriginal<E>(cause)))
+    : orAway(asked);
 
 /**
  * Asks the plugin's half in the server. A request in `sentAgain` is sent once more if the connection was gone before its

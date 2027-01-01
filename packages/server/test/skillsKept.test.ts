@@ -182,7 +182,7 @@ it.effect("has one skill for a name", () =>
     yield* bring(at(), ["one/twin", "twin"]);
     const refused = [yield* Effect.flip(bring(at(), ["two/twin", "twin"])), yield* Effect.flip(write("twin"))];
     yield* bring(at(), ["two/twin", "twin-two"]);
-    expect(refused).toMatchObject([{ reason: "NameTaken" }, { reason: "NameTaken" }]);
+    expect(refused).toMatchObject([{ reason: { _tag: "NameTaken" } }, { reason: { _tag: "NameTaken" } }]);
     expect(yield* texts("twin")).toEqual({ "SKILL.md": manifest("twin", "one") });
     expect(yield* texts("twin-two")).toEqual({ "SKILL.md": manifest("twin", "two") });
   }),
@@ -202,8 +202,8 @@ it.effect("goes by the name of one that is new, from another branch or uploaded"
     });
     yield* upload("uploaded");
     yield* upload("uploaded-again");
-    expect(fromBranch).toMatchObject({ reason: "NameTaken" });
-    expect(yield* Effect.flip(upload("uploaded"))).toMatchObject({ reason: "NameTaken" });
+    expect(fromBranch).toMatchObject({ reason: { _tag: "NameTaken" } });
+    expect(yield* Effect.flip(upload("uploaded"))).toMatchObject({ reason: { _tag: "NameTaken" } });
     expect((yield* find("uploaded-again"))?.source).toEqual({ _tag: "Own" });
     expect((yield* Effect.flip(skills.unpack(new TextEncoder().encode("not a zip")))).message).toContain(
       "can't be read",

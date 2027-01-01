@@ -46,7 +46,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     credentials.read(credential, threadId).pipe(
       Effect.map(({ token }) => token),
       Effect.catchTag("CredentialMissing", ({ message }) =>
-        Effect.fail(new ApertureProblem({ reason: "SignIn", detail: message })),
+        Effect.fail(new ApertureProblem({ reason: { _tag: "SignIn" }, detail: message })),
       ),
     );
   const callAt = <A, E extends Failed>(
@@ -65,11 +65,14 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   const open = Effect.fn("Servers.open")(function* (id: ServerId, threadId?: ThreadId) {
     const server = (yield* stored).find((one) => one.id === id);
     if (server === undefined) {
-      return yield* new ApertureProblem({ reason: "Missing", detail: "This Aperture was removed from the settings" });
+      return yield* new ApertureProblem({
+        reason: { _tag: "Missing" },
+        detail: "This Aperture was removed from the settings",
+      });
     }
     if (yield* turnedOff.has(id)) {
       return yield* new ApertureProblem({
-        reason: "Refused",
+        reason: { _tag: "Refused" },
         detail: isOffText(`${server.account} on ${new URL(server.address).host}`),
       });
     }
@@ -88,10 +91,10 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         return liveness.heard(id);
       }),
       Effect.tapError(({ reason, detail }) => {
-        if (reason === "Unavailable") {
+        if (reason._tag === "Unavailable") {
           return liveness.down(id, detail);
         }
-        if (reason === "SignIn") {
+        if (reason._tag === "SignIn") {
           refusing.set(id, detail);
         }
         return liveness.heard(id);
@@ -118,7 +121,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const { name, scopes } = yield* callAt(at, Accounts.current({}));
       if (!covers(scopes, "sessions:write")) {
         return yield* new ApertureProblem({
-          reason: "Forbidden",
+          reason: { _tag: "Forbidden" },
           detail: "The token may not make sessions. Make one with the scope sessions:write.",
         });
       }
@@ -126,7 +129,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       const placeId = places.find((one) => one.name === place || one.id === place)?.id ?? null;
       if (place !== null && placeId === null) {
         return yield* new ApertureProblem({
-          reason: "Missing",
+          reason: { _tag: "Missing" },
           detail: `${name} is in no workspace "${place}" at ${address}. Admit the account there first.`,
         });
       }

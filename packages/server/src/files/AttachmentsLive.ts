@@ -42,7 +42,7 @@ const kept = (row: StoredAttachment): KeptAttachment => ({
 
 /** What to say of a link whose environment does not answer. */
 const stateBy = ({ reason }: EnvironmentUnavailable): Attachment.AttachmentState =>
-  reason === "Gone" ? "Gone" : reason === "Asleep" || reason === "Waking" ? "Asleep" : "Away";
+  reason._tag === "Gone" ? "Gone" : reason._tag === "Asleep" || reason._tag === "Waking" ? "Asleep" : "Away";
 
 export const makeAttachments = Effect.fn("makeAttachments")(function* () {
   const store = yield* AttachmentStore;

@@ -246,7 +246,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
       yield* query(store.forgetOld);
       const found = yield* Effect.forEach(due, (one) =>
         look(one).pipe(
-          Effect.catch((error) =>
+          Effect.catchTag(["NotFound", "Rejected"], (error) =>
             Effect.as(Effect.logWarning("Nothing newer of a plugin was found", { plugin: one.id, error }), false),
           ),
         ),

@@ -44,7 +44,7 @@ export function mayLeadTo(address: string): boolean {
   return protocol === "http:" ? LOCAL.has(hostname) : !NEVER.has(protocol) && !OF_SYSTEM.test(protocol);
 }
 
-export const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 /** SHA-256 in Base64url, and a verifier as long as the protocol wants it. */
 const CHALLENGE = /^[\w-]{43}$/;

@@ -56,6 +56,7 @@ export const orTell =
     Effect.gen(function* () {
       const teller = yield* Teller;
       yield* teller.again(what);
+      // BOUNDARY: The UI supervises the whole action to report untagged Reasons and defects without reporting cancellation.
       return yield* Effect.catchCause(effect, (cause) => {
         if (Cause.hasInterruptsOnly(cause)) {
           return Effect.interrupt;
