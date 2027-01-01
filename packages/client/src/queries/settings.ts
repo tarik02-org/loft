@@ -2,6 +2,7 @@ import type { ChangedRows } from "@loft/domain/Change";
 import type { Reason } from "@loft/utils/Reason";
 import type { Arrangement } from "@loft/domain/Glance";
 import type { Panels } from "@loft/domain/Panels";
+import type { PresetId } from "@loft/domain/Preset";
 import type * as Project from "@loft/domain/Project";
 import { layersOf, resolve } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
@@ -31,10 +32,11 @@ export const appearanceQuery = queryOptions({
   queryFn: () => ask(loft["themes.appearance"]()),
 });
 
-/** Whose settings they are: everywhere's, a zone's or a project's. */
+/** Whose settings are being edited. */
 export type Holder =
   | { readonly kind: "global"; readonly id: null }
   | { readonly kind: "zone"; readonly id: ZoneId }
+  | { readonly kind: "preset"; readonly id: PresetId }
   | { readonly kind: "project"; readonly id: Project.ProjectId };
 const EVERYWHERE: Holder = { kind: "global", id: null };
 
@@ -47,6 +49,8 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
   switch (of.kind) {
     case "global":
       return Effect.as(loft["settings.change"](changeOf(shown, wanted)), KEYS.settings);
+    case "preset":
+      return Effect.as(loft["presets.configure"]({ presetId: of.id, settings: changeOf(shown, wanted) }), KEYS.presets);
     case "project":
       return Effect.as(
         loft["projects.configure"]({ projectId: of.id, settings: changeOf(shown, wanted) }),
@@ -72,7 +76,7 @@ export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers:
 
   const save = useChange(saved, {
     reads: (key) => [key],
-    scope: of.kind === "project" ? `project ${of.id}` : "settings",
+    scope: of.kind === "project" || of.kind === "preset" ? `${of.kind} ${of.id}` : "settings",
   });
   const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
   const shown = save.isPending && isOfThis ? save.variables.wanted : kept;

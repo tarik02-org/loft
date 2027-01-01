@@ -267,14 +267,23 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), mustBeThere());
     }),
     updatePreset: Effect.fn("Catalog.updatePreset")(function* (id, input) {
-      const settings = yield* Effect.orDie(encodeSettings(input.settings));
       const row = asIds(sql`
         UPDATE settings_presets SET name = ${input.name}, description = ${input.description ?? null},
-          mode = ${input.mode}, priority = ${input.priority}, settings = ${settings}::text::jsonb, updated_at = ${yield* now}
+          mode = ${input.mode}, priority = ${input.priority}, updated_at = ${yield* now}
         WHERE id = ${uuid(id)} RETURNING id::text
       `);
       return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), updated("Preset", id));
     }),
+    configurePreset: Effect.fn("Catalog.configurePreset")(
+      function* (id, change) {
+        if (!(yield* changeSettings(["settings_presets", id], change))) {
+          return yield* new NotFound({ entity: "Preset", id });
+        }
+        return yield* Effect.flatMap(written([{ id }], presetRows), mustBeThere());
+      },
+      atomically,
+      provideSql,
+    ),
     removePreset: (id) => sql`DELETE FROM settings_presets WHERE id = ${uuid(id)}`.pipe(query, Effect.asVoid),
     toolWords: sql`SELECT words || jsonb_build_object('set', name) AS words FROM tool_words ORDER BY name`.pipe(
       asToolWords,

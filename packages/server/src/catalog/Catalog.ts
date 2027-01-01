@@ -6,7 +6,7 @@ import type { LevelId } from "@loft/domain/LevelId";
 import type * as Policy from "@loft/domain/Policy";
 import type * as Preset from "@loft/domain/Preset";
 import type * as Settings from "@loft/domain/Settings";
-import type { GlobalSettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
+import type { GlobalSettingsChange, SettingsChange, ZoneChange } from "@loft/domain/SettingsChange";
 import type { SayOfTools, ToolWords } from "@loft/domain/ToolWords";
 import type * as Zone from "@loft/domain/Zone";
 import * as Context from "effect/Context";
@@ -51,8 +51,9 @@ export class Catalog extends Context.Service<
     ) => Effect.Effect<Preset.Preset, NotFound | Rejected>;
     readonly updatePreset: (
       id: Preset.PresetId,
-      input: Preset.SavePreset,
+      input: Preset.UpdatePreset,
     ) => Effect.Effect<Preset.Preset, NotFound | Rejected>;
+    readonly configurePreset: (id: Preset.PresetId, change: SettingsChange) => Effect.Effect<Preset.Preset, NotFound>;
     readonly removePreset: (id: Preset.PresetId) => Effect.Effect<void>;
     /** What is said of tools where they are set up. */
     readonly toolWords: Effect.Effect<ReadonlyArray<ToolWords>>;

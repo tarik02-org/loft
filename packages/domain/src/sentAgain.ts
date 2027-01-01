@@ -160,6 +160,7 @@ export const SENT_AGAIN = {
   "policies.list": "read",
   "policies.remove": "gone",
   "policies.update": "same",
+  "presets.configure": "same",
   "presets.create": "once",
   "presets.list": "read",
   "presets.remove": "gone",

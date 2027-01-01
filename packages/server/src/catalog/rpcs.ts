@@ -45,6 +45,7 @@ export const settingsRpcs = SettingsRpcs.toLayer(
           store.createPreset(preset, newId),
         ),
       "presets.update": ({ presetId, ...preset }) => store.updatePreset(presetId, preset),
+      "presets.configure": ({ presetId, settings }) => store.configurePreset(presetId, settings),
       "presets.remove": ({ presetId }) => store.removePreset(presetId),
       "tools.words": () => store.toolWords,
       "tools.say": (change) => store.sayOfTools(change),

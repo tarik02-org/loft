@@ -11,7 +11,7 @@ import { environment, unasked, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
-  it.effect("replaces a preset and all its places together, or neither when a place is missing", () =>
+  it.effect("changes a preset and its places together, independently of its settings", () =>
     Effect.gen(function* () {
       const catalog = yield* Catalog;
       const { projectId } = yield* unasked();
@@ -35,7 +35,6 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         name: "Before shipping",
         mode: "enforced",
         priority: Number.MAX_SAFE_INTEGER,
-        settings: { instructions: "Run the tests" },
       } as const;
       const missing = ProjectId.make("gone");
       const refused = yield* Effect.flip(
@@ -45,10 +44,20 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect((yield* catalog.defaults).presets).toContainEqual(made);
 
       const updated = yield* catalog.updatePreset(id, { ...changed, holds: [everywhere, everywhere] });
-      expect(updated).toEqual({ ...changed, id, holds: [everywhere] });
+      expect(updated).toEqual({ ...changed, id, holds: [everywhere], settings: input.settings });
       expect(yield* read).toEqual(updated);
+
+      const configured = yield* catalog.configurePreset(id, { instructions: "Run the tests" });
+      expect(configured).toEqual({ ...updated, settings: { isQuiet: true, instructions: "Run the tests" } });
+      expect(yield* read).toEqual(configured);
+
       yield* catalog.removePreset(id);
       expect(yield* read).toBeUndefined();
+      expect(yield* Effect.flip(catalog.configurePreset(id, { isQuiet: null }))).toMatchObject({
+        _tag: "NotFound",
+        entity: "Preset",
+        id,
+      });
       expect(yield* Effect.flip(catalog.updatePreset(id, updated))).toMatchObject({
         _tag: "NotFound",
         entity: "Preset",

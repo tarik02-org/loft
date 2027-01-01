@@ -11,8 +11,14 @@ interface Saving {
 
 export const useSavePreset = () =>
   useChange(
-    ({ presetId, wanted }: Saving) =>
-      presetId === undefined ? loft["presets.create"](wanted) : loft["presets.update"]({ presetId, ...wanted }),
+    ({ presetId, wanted }: Saving) => {
+      if (presetId === undefined) {
+        return loft["presets.create"](wanted);
+      }
+
+      const { settings: _settings, ...details } = wanted;
+      return loft["presets.update"]({ presetId, ...details });
+    },
     { reads: [KEYS.presets] },
   );
 

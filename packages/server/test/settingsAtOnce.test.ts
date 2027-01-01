@@ -17,14 +17,26 @@ interface Place {
   readonly settings: Effect.Effect<Settings, unknown>;
 }
 
-/** Everywhere, a zone and a project, each with nothing to say yet. */
+/** One of each kind, with nothing to say yet. */
 const places = Effect.gen(function* () {
   const catalog = yield* Catalog;
   const projects = yield* Projects;
   const { id: zoneId } = yield* zone;
   const { projectId } = yield* thread();
+  const { id: presetId } = yield* catalog.createPreset({
+    name: `Preset for ${zoneId}`,
+    mode: "default",
+    priority: 1,
+    settings: {},
+    holds: [],
+  });
+
   return {
     everywhere: { change: catalog.changeSettings, settings: catalog.settings },
+    preset: {
+      change: (settings) => catalog.configurePreset(presetId, settings),
+      settings: Effect.map(catalog.presets, (all) => all.find(({ id }) => id === presetId)?.settings ?? {}),
+    },
     zone: {
       change: (settings) => catalog.updateZone(zoneId, { settings }),
       settings: Effect.map(catalog.zones, (all) => all.find(({ id }) => id === zoneId)?.settings ?? {}),
@@ -126,7 +138,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           }),
       );
       const each = { effort: "low", settleAfterDays: undefined };
-      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, zone: each, project: each });
+      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, preset: each, zone: each, project: each });
     }),
   );
 
@@ -157,7 +169,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           }),
       );
       const each = { effort: "low", settleAfterDays: 3 };
-      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, zone: each, project: each });
+      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, preset: each, zone: each, project: each });
     }),
   );
 });
