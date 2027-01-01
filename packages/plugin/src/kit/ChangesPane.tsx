@@ -74,8 +74,6 @@ export function ChangesPane(props: ChangesPaneProps) {
         </div>
       )}
       {files !== undefined && problem !== undefined && <Line isError>{problem}</Line>}
-      {notice !== undefined && <Line isNews>{notice}</Line>}
-      {news !== undefined && <Line isNews>{news}</Line>}
       {isCut && <Line>There are more files than are shown here.</Line>}
       {files === undefined && problem !== undefined ? (
         <Said error>{problem}</Said>
@@ -119,6 +117,25 @@ export function ChangesPane(props: ChangesPaneProps) {
               }}
             />
           )}
+        </div>
+      )}
+      {(notice !== undefined || news !== undefined) && (
+        <div className="relative h-0 shrink-0">
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center gap-1.5 px-2">
+            {notice !== undefined && (
+              <div
+                role="status"
+                className="max-w-full rounded-xl border border-edge bg-popover px-3 py-1 text-center text-xs wrap-anywhere shadow-sm"
+              >
+                {notice}
+              </div>
+            )}
+            {news !== undefined && (
+              <div role="status" className="pointer-events-auto">
+                {news}
+              </div>
+            )}
+          </div>
         </div>
       )}
       {hasBar && isPhone && (hasFiles || left !== undefined) && (
@@ -175,16 +192,11 @@ const marking = ({ of, onMark }: SeenFiles, onMarked: (path: string) => void): S
 
 interface LineProps {
   readonly isError?: boolean;
-  /** Whether it comes while somebody looks, and so is read out. */
-  readonly isNews?: boolean;
   readonly children: ReactNode;
 }
 
-const Line = ({ isError = false, isNews = false, children }: LineProps) => (
-  <div
-    role={isNews ? "status" : undefined}
-    className={cn(CHANGES_LINE, "text-2xs", isError ? "text-error-foreground" : "text-muted-foreground")}
-  >
+const Line = ({ isError = false, children }: LineProps) => (
+  <div className={cn(CHANGES_LINE, "text-2xs", isError ? "text-error-foreground" : "text-muted-foreground")}>
     {children}
   </div>
 );
