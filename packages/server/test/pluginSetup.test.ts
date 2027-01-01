@@ -68,7 +68,7 @@ layer(LoftTest({ plugins: [latePlugin] }), { excludeTestServices: true, timeout:
     Effect.gen(function* () {
       const there = Latch.makeUnsafe();
       yield* until("the program to be there", ({ setup }) => setup === undefined);
-      const { id } = yield* (yield* Threads).start({
+      const { id } = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [] },
         engine: EngineId.make(LATE),
         model: ModelId.make("simple/echo"),

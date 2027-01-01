@@ -19,7 +19,7 @@ import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, reportsIn, resultOf, texts } from "./support/plain.ts";
 import { EVERYTHING, zoneSays } from "./support/policies.ts";
 import { saveZone } from "./support/saidSettings.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 endMachines();
 
@@ -40,12 +40,10 @@ const workplace = Effect.fnUntraced(function* (of: Folders) {
 });
 /** What a thread was told of sandboxes. */
 const toldTo = (id: ThreadId) =>
-  Effect.map(
-    Effect.flatMap(Threads, ({ itemsAfter }) => itemsAfter(id, 0)),
-    (items) =>
-      items.flatMap(({ content }) =>
-        content._tag === "Wake" ? content.happenings.filter(({ _tag }) => _tag === "Sandbox") : [],
-      ),
+  Effect.map(itemsOf(id), (items) =>
+    items.flatMap(({ content }) =>
+      content._tag === "Wake" ? content.happenings.filter(({ _tag }) => _tag === "Sandbox") : [],
+    ),
   );
 const waitsOf = (id: ThreadId) => Effect.flatMap(Waiting, ({ of }) => of(id));
 /** A command, as most try it: from a script, which only says what came of it. */
@@ -127,7 +125,7 @@ layer(LoftThatStops(QUICK), { excludeTestServices: true, timeout: "2 minutes" })
             yield* Scope.close(here, Exit.void);
             const task = `${TRY}\nthen = I wait for it`;
             yield* say(all.id, call("start_thread", { title: "Part", task }));
-            const [found] = yield* (yield* Threads).startedBy(all.id);
+            const [found] = yield* startedBy(all.id);
             const { id: part } = yield* Effect.fromNullishOr(found);
             yield* quiet(part, 0);
             yield* say(all.id, call("tell_thread", { thread: linkTo(part), message: "= Still waiting" }));
@@ -158,7 +156,7 @@ layer(LoftThatStops(QUICK), { excludeTestServices: true, timeout: "2 minutes" })
           const { id, box } = yield* workplace(of);
           const threads = yield* Threads;
           const { projectId } = yield* threads.get(id);
-          yield* threads.start({
+          yield* threads.start("user", {
             place: { projectId },
             model: ModelId.make("demo/echo"),
             effort: null,

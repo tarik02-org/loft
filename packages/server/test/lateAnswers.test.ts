@@ -1,5 +1,6 @@
 // @module-tag database
-import { answeredKey } from "../src/history/ThreadInbox.ts";
+import { answeredKey, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { ask } from "@loft/database/Store";
 import type { Answer } from "@loft/domain/Request";
 import { Approvers } from "@loft/plugin/server/Approvers";
 import type { Approval, ToApprove } from "@loft/plugin/server/Approvers";
@@ -21,6 +22,7 @@ import { askedBy, quiet, say, settled, start, thread } from "./support/loft/acti
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { call, reportsIn, resultOf, texts } from "./support/plain.ts";
+import { childrenOf, itemsOf, lastPosition } from "./support/threads.ts";
 
 // What is there of all parts together: the engine, scripts, subagents and what wakes them, which no smaller test has.
 
@@ -85,7 +87,7 @@ layer(LoftThatStops(options).pipe(Layer.provide(SHORT)), { excludeTestServices: 
               text: expect.stringContaining("Nothing was done by that"),
             });
             expect(more).toEqual([]);
-            expect(yield* (yield* Threads).wasSent(id, answeredKey(card.id))).toBe(true);
+            expect(yield* ask((yield* ThreadInbox).has(id, answeredKey(card.id)))).toBe(true);
           }),
         );
         yield* restart(options);
@@ -104,7 +106,7 @@ layer(LoftThatStops(options).pipe(Layer.provide(SHORT)), { excludeTestServices: 
         const { id } = yield* thread();
         // Nobody says anything with it.
         const again = Effect.fnUntraced(function* (text: string) {
-          const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+          const position = yield* lastPosition(id);
           yield* (yield* Threads).enqueue(id, { source: "automation", text, ceiling: null });
           yield* (yield* AgentRunner).wake(id);
           return resultOf(yield* settled(id, position));
@@ -169,7 +171,7 @@ layer(LoftThatStops(options).pipe(Layer.provide(SHORT)), { excludeTestServices: 
       Effect.gen(function* () {
         const { id } = yield* thread();
         yield* say(id, call("delegate", { title: "Tea", task: BOIL }));
-        const child = yield* Effect.fromNullishOr((yield* (yield* Threads).children(id))[0]);
+        const child = yield* Effect.fromNullishOr((yield* childrenOf(id))[0]);
         const first = reportsIn(yield* quiet(id, 1));
         expect(first).toHaveLength(1);
         const card = yield* left(child.id);
@@ -203,7 +205,7 @@ layer(LoftThatStops(options).pipe(Layer.provide(SHORT)), { excludeTestServices: 
         yield* quiet(id, 0);
         yield* runner.endStrays(id);
         expect(yield* open).toHaveLength(1);
-        const items = yield* (yield* Threads).itemsAfter(id, 0);
+        const items = yield* itemsOf(id);
         const { position } = yield* Effect.fromNullishOr(
           items.findLast(({ content }) => content._tag === "User" && content.text === BOIL),
         );

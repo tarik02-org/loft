@@ -11,7 +11,6 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
@@ -26,10 +25,10 @@ import type { AroundContexts, SaidAt } from "../../../src/context/ContextStoreTe
 import { instructionsOf } from "../../../src/context/part.ts";
 import { Attachments } from "../../../src/files/Attachments.ts";
 import { History } from "../../../src/history/History.ts";
-import { ItemKinds } from "../../../src/history/ItemKinds.ts";
 import type { Mark } from "../../../src/history/Mark.ts";
 import { SessionStore } from "../../../src/history/SessionStore.ts";
 import type { Session } from "../../../src/history/SessionStore.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { Places } from "../../../src/repositories/Places.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
@@ -88,7 +87,7 @@ export const makeToldHere = Effect.gen(function* () {
       itemsAt: () => Effect.succeed([]),
     }),
     Layer.mock(Changes, { threads: Stream.never, server: "here" }),
-    Layer.mock(ItemKinds, { readingOf: () => Option.none() }),
+    PluginRegistryLive,
     Layer.mock(Attachments, {}),
     Layer.mock(Plugins, {
       ofHost: () => undefined,

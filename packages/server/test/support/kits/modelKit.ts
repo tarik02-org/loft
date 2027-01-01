@@ -59,7 +59,7 @@ export const startWith = Effect.fnUntraced(function* (
   text = "hello",
   place: Thread.StartThread["place"] = { parentId: null, environmentIds: [] },
 ) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place,
     model,
     effort: null,

@@ -22,7 +22,6 @@ import { Attachments } from "../files/Attachments.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { History } from "../history/History.ts";
 import type { PluginNews } from "../history/History.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { makeLines } from "../history/lines.ts";
 import { textOf } from "../history/parts.ts";
 import { boundaryOf } from "../history/render/message.ts";
@@ -30,6 +29,7 @@ import { SessionStore } from "../history/SessionStore.ts";
 import type { Session } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { storeContents } from "../history/store.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import type { Inherited, News, Tools } from "./Contexts.ts";
 import { LOFT, RECORDED } from "./part.ts";
@@ -341,7 +341,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
   const { threads: changed } = yield* Changes;
   const written = makeBoard<ReadonlySet<ThreadId> | "all">();
   yield* changed.pipe(Stream.runForEach(written.tell), Effect.forkScoped);
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const attachments = yield* Attachments;
 
   /** Of a session, by what its branch shows. */

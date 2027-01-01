@@ -27,7 +27,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
       const env = yield* environment(zoneId);
-      const created = yield* (yield* Threads).start({
+      const created = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [], zoneId },
         model: ModelId.make("demo/echo"),
         effort: null,

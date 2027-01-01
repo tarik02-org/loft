@@ -17,6 +17,7 @@ import { settled, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
 import { profile, provide, startWith } from "./support/kits/modelKit.ts";
+import { lastPosition } from "./support/threads.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -146,7 +147,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
       const { id, position } = yield* onServer(
         Effect.gen(function* () {
           const { id: made } = yield* thread();
-          return { id: made, position: (yield* (yield* Threads).itemsAfter(made, 0)).at(-1)?.position ?? 0 };
+          return { id: made, position: yield* lastPosition(made) };
         }),
       );
       yield* stopServer;

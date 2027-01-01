@@ -19,7 +19,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
 import { added } from "./support/kits/mcpServer.ts";
 import { serveSkills } from "./support/fakes/skillServer.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 
 const forms = SkillName.make("forms");
 const link = (server: string, name = "forms") => `[$${server}/${name}](loft:skill/${server}/${name})`;
@@ -40,7 +40,7 @@ const talking = Effect.fnUntraced(function* (files: Record<string, string>, leve
   return { ...served, name, id, projectId: project.id };
 });
 const send = Effect.fnUntraced(function* (id: ThreadId, text: string) {
-  const items = yield* (yield* Threads).itemsAfter(id, 0);
+  const items = yield* itemsOf(id);
   yield* sendMessage(id, { text, attachmentIds: [] });
   return yield* settled(id, items.at(-1)?.position ?? 0);
 });

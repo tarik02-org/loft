@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
-import { ProjectOutcomes } from "../projects/ProjectOutcomes.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { OldThreadStore } from "./OldThreadStore.ts";
 import { settlingProjects } from "./settledProjects.ts";
@@ -28,7 +28,7 @@ export const settledNow = Effect.gen(function* () {
     zones: yield* catalog.zones,
     settings: yield* catalog.settings,
     threads,
-    outcomes: yield* (yield* ProjectOutcomes).all,
+    outcomes: yield* (yield* PluginRegistry).outcomes.all,
   };
   return { projects: known.projects, threads, ...settlingProjects(known, yield* Clock.currentTimeMillis) };
 }).pipe(Effect.withSpan("settledNow"));

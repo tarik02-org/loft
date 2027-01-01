@@ -1,3 +1,4 @@
+import { ask as askStore } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { Request } from "@loft/domain/Request";
 import { isWaitedFor } from "@loft/domain/Request";
@@ -15,8 +16,9 @@ import { Requests } from "../access/Requests.ts";
 import { allowedFrom, HOUR } from "../events/wakeLimits.ts";
 import { History } from "../history/History.ts";
 import { isOfSame } from "../history/Mark.ts";
+import { MarkStore } from "../history/MarkStore.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { Projects } from "../projects/Projects.ts";
-import { Threads } from "../threads/Threads.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { mayLeave } from "./heldCall.ts";
 import type { HeldCall } from "./heldCall.ts";
@@ -85,12 +87,13 @@ export const makeWhenRead = Effect.gen(function* () {
   const history = yield* History;
   const projects = yield* Projects;
   const requests = yield* Requests;
-  const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const marks = yield* MarkStore;
 
   const callsInTheWay = Effect.fnUntraced(function* (id: Thread.ThreadId, by: Writes, isToldOf: boolean) {
     const { turns } = yield* history.turns(yield* history.branch(id), { size: LAST_TURN });
     const from = turns.at(-1)?.first ?? 0;
-    const open = openCallsIn(yield* threads.itemsAfter(id, from - 1));
+    const open = openCallsIn(yield* history.itemsAfter(id, from - 1));
     if (open.length === 0) {
       return [];
     }
@@ -133,13 +136,13 @@ export const makeWhenRead = Effect.gen(function* () {
       const isStopped =
         by !== "itsAgent" &&
         thread.state === "idle" &&
-        (yield* threads.pending(thread.id)).some(({ isThrottled }) => !isThrottled);
+        (yield* pending(inbox, thread.id)).some(({ isThrottled }) => !isThrottled);
       if (isStopped) {
         return "It was stopped, and reads this once the person has it go on.";
       }
       if (by === "outside" || (by === "agent" && !isWorking)) {
         const limits = wakeLimitsIn(yield* projects.settingsOf(thread));
-        const before = yield* threads.wokeAt(thread.id, now - HOUR, Math.max(limits.perMinute, limits.perHour));
+        const before = yield* askStore(inbox.wokeAt(thread.id, now - HOUR, Math.max(limits.perMinute, limits.perHour)));
         const at = allowedFrom(before, limits);
         if (at > now) {
           return `It reads this from ${Iso.minute(at)} UTC on, as it is woken only so often.`;
@@ -153,8 +156,8 @@ export const makeWhenRead = Effect.gen(function* () {
     }),
     /** After it was sent: what somebody else has a hand in goes into no turn that is without them. */
     isApart: Effect.fnUntraced(function* (id: Thread.ThreadId, isIt: (message: Thread.MessageItem) => boolean) {
-      const { isRunning, mark } = yield* threads.goingTurn(id);
-      const sent = isRunning ? (yield* threads.pending(id)).findLast(({ message }) => isIt(message)) : undefined;
+      const { isRunning, mark } = yield* askStore(marks.going(id));
+      const sent = isRunning ? (yield* pending(inbox, id)).findLast(({ message }) => isIt(message)) : undefined;
       return sent !== undefined && sent.isThrottled && !isOfSame(sent.ceiling, mark);
     }),
   };

@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask as askStore } from "@loft/database/Store";
 import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import type { ThreadId } from "@loft/domain/Thread";
 import type { Rule } from "@loft/plugin-chat/rules";
@@ -19,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { Requests } from "../src/access/Requests.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { forFile } from "./support/forFile.ts";
 import { hastenedTo } from "./support/hastened.ts";
@@ -55,7 +57,7 @@ const wants = Effect.fnUntraced(function* (text: string, { by = ME, channel = "P
   return ChatThread.make("quay", `${at.id}/${event._tag === "MessageCreated" ? event.message.id : ""}`);
 });
 const named = (title: string) =>
-  Effect.flatMap(Threads, ({ list }) => list).pipe(
+  Effect.flatMap(ThreadStore, ({ list }) => askStore(list)).pipe(
     Effect.map((all) => all.find((one) => one.title === title && one.startedBy !== null)),
   );
 /** The one that an agent has started, for which the person may have to give leave first. */

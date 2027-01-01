@@ -16,6 +16,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { History } from "../src/history/History.ts";
 import { atRest } from "../src/patientStop.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { leftCall, start, thread } from "./support/loft/acting.ts";
@@ -77,7 +78,7 @@ const itemsOf = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
     const threads = yield* Threads;
     const { state } = yield* threads.get(id);
-    return { state, contents: (yield* threads.itemsAfter(id, 0)).map(({ content }) => content) };
+    return { state, contents: (yield* (yield* History).itemsAfter(id, 0)).map(({ content }) => content) };
   });
 type Seen = Effect.Success<ReturnType<typeof itemsOf>>;
 const answersIn = ({ contents }: Seen) => contents.filter(({ _tag }) => _tag === "Assistant").length;

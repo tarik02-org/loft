@@ -20,7 +20,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { quiet, say, settled } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, texts } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { childrenOf, projectIn } from "./support/threads.ts";
 
 const simplePlugin = ServerPlugin.make({
   id: "simple",
@@ -49,7 +49,7 @@ const link = (name: string) => `[$${name}](loft:skill/${name})`;
 /** A thread where skills are so usual. */
 const talking = Effect.fnUntraced(function* (level: Level, on: On = PI) {
   const project = yield* projectIn(null, { name: "project", settings: { equipment: { "skill/*": level } } });
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { projectId: project.id },
     effort: null,
     message: { text: "hello", attachmentIds: [] },
@@ -112,7 +112,7 @@ layer(LoftTest({ plugins: [simplePlugin] }), { excludeTestServices: true, timeou
       yield* (yield* Threads).enqueue(id, { source: "agent", text: task, sender: { threadId: id } });
       yield* (yield* AgentRunner).wake(id);
       yield* quiet(id, 1);
-      const [child] = yield* (yield* Threads).children(id);
+      const [child] = yield* childrenOf(id);
       const seen = { away, told: child === undefined ? "" : yield* known(child.id) };
       expect(seen.told).toContain("Only here.");
       expect(seen.told).toContain(`Bring it in with \`equip\`, as \`skill/${seen.away}\``);

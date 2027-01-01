@@ -1,8 +1,10 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
 import { MessageItem, ReportItem, ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { MarkColumn } from "./Mark.ts";
 import type { TokenId } from "@loft/domain/Auth";
@@ -225,3 +227,6 @@ export class ThreadInbox extends Context.Service<
     readonly place: (messageId: string, position: number) => Stored<void>;
   }
 >()("@loft/server/history/ThreadInbox") {}
+
+export const pending = (inbox: ThreadInbox["Service"], id: ThreadId) =>
+  Effect.map(ask(inbox.waiting(id)), ({ fitting }) => fitting);

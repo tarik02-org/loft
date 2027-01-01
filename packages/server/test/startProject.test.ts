@@ -2,7 +2,6 @@
 import type { Line } from "@loft/domain/Permission";
 import { stays, waitForSome } from "@loft/domain/testing/waiting";
 import type { Settings } from "@loft/domain/Settings";
-import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
@@ -10,11 +9,10 @@ import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
 import { Projects } from "../src/projects/Projects.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { askedBy, environment, quiet, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade, utf8 } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn, startedBy } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
 const FREE = ofOwn("projects", "allow");
@@ -25,7 +23,6 @@ const within = Effect.fnUntraced(function* (settings: Settings, ...lines: Readon
   yield* projectSays(parent.id, ...lines);
   return { env, parent, asker: yield* thread([env], parent.id) };
 });
-const startedBy = (id: ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
 
 // What is asked, handed over and refused is in `startingProjects.test.ts`. Here agents work, and hear of each other.
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
@@ -62,7 +59,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           mode: kept.mode,
           said: settings.instructions.map(({ value }) => value),
           reports: reportsIn(items),
-          later: reportsIn(yield* (yield* Threads).itemsAfter(asker.id, 0)).length,
+          later: reportsIn(yield* itemsOf(asker.id)).length,
         };
         expect(seen.asked).toMatchObject({ action: { kind: "project.start", target: "test" } });
         expect(JSON.stringify(seen.asked)).toMatch(/Fix login.*kit.*Answer with done/);
@@ -88,7 +85,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         Effect.map(startedBy(asker.id), ([one]) => (one !== undefined && one.state !== "running" ? one : undefined)),
       );
       const nested = resultOf(yield* say(child.id, call("start_project", { name: "Deeper", task: "hello" })));
-      const reports = yield* (yield* Threads).itemsAfter(asker.id, 0).pipe(
+      const reports = yield* itemsOf(asker.id).pipe(
         Effect.map((items) => reportsIn(items).length),
         stays((count) => count === 0),
       );

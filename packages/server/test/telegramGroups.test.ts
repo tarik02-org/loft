@@ -1,4 +1,5 @@
 // @module-tag database
+import type { ThreadId } from "@loft/domain/Thread";
 import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import {
   ANNA,
@@ -17,13 +18,13 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { Threads } from "../src/threads/Threads.ts";
 import { chats, chatStore, WITH_CHAT } from "./support/kits/chatKit.ts";
 import { wantedBot } from "./support/kits/telegramKit.ts";
 import { forFile } from "./support/forFile.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const telegram = await forFile(startTelegram());
 const telegramPlugin = makeTelegramPlugin(telegram.origin);
@@ -36,8 +37,8 @@ const inGroup = (id: number, words: string, chat: object, more: object = {}) => 
   return messageOf(id, text, { chat, from: ANNA, ...mentionIn(text), ...more });
 };
 /** What the person has said of a group, and what the agent there was told. */
-const heardIn = Effect.fnUntraced(function* (threadId: Parameters<Threads["Service"]["get"]>[0]) {
-  const items = yield* (yield* Threads).itemsAfter(threadId, 0);
+const heardIn = Effect.fnUntraced(function* (threadId: ThreadId) {
+  const items = yield* itemsOf(threadId);
   return items.flatMap(({ content }) => (content._tag === "User" ? [content.text] : []));
 });
 

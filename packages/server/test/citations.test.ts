@@ -13,6 +13,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** A citation of words that a thread has in the message at a position. */
 const citing = Effect.fnUntraced(function* (
@@ -21,7 +22,7 @@ const citing = Effect.fnUntraced(function* (
   words: string,
   comment?: string,
 ) {
-  const items = yield* (yield* Threads).itemsAfter(at.id, 0);
+  const items = yield* itemsOf(at.id);
   const position = items.findLast(({ content }) => "text" in content && content.text === said)?.position ?? 0;
   const reference = yield* (yield* References).find({ threadId: at.id, place: { _tag: "Text", position }, words });
   return renderMention({
@@ -50,7 +51,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const last = yield* say(to.id, "?");
       const found = yield* (yield* Search).find({ words: "empty" });
       yield* (yield* Projects).remove([from.projectId]);
-      const left = yield* (yield* Threads).itemsAfter(to.id, 0);
+      const left = yield* itemsOf(to.id);
       const again = yield* say(to.id, text);
       const sent = sentIn(first)[0];
       const told = given(last);
@@ -110,7 +111,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         const matches = yield* (yield* Search).inThread(from.id, words);
         return matches.find(({ place }) => place.position === position)?.count ?? 0;
       });
-      const items = yield* (yield* Threads).itemsAfter(from.id, 0);
+      const items = yield* itemsOf(from.id);
       const position = items.find(({ content }) => content._tag === "User" && content.text === text)?.position ?? 0;
       // The words that it cites are another message's.
       const counts = [yield* count("third"), yield* count("see second"), yield* count("the second one")];

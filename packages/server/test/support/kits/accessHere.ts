@@ -43,6 +43,7 @@ import { CredentialUses } from "../../../src/credentials/CredentialUses.ts";
 import { GivenCredentials } from "../../../src/credentials/GivenCredentials.ts";
 import { givenStoreTest } from "../../../src/credentials/GivenStoreTest.ts";
 import { KeyLeaves } from "../../../src/credentials/KeyLeaves.ts";
+import { History } from "../../../src/history/History.ts";
 import { joined } from "../../../src/history/Mark.ts";
 import type { Mark, Party } from "../../../src/history/Mark.ts";
 import { MarkStore } from "../../../src/history/MarkStore.ts";
@@ -123,10 +124,18 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
   const given = givenStoreTest(work.threads);
 
   const around = Layer.mergeAll(
+    Layer.mock(History, {}),
     WithoutDatabase,
     requestStoreTest(work.threads),
     saidByHandTest(work.threads),
-    Layer.mock(ThreadStore, { openWithParent: () => Effect.void }),
+    Layer.mock(ThreadStore, {
+      openWithParent: () => Effect.void,
+      some: (ids) =>
+        Effect.forEach(
+          ids.filter((id) => work.threads.has(id)),
+          threadHere,
+        ),
+    }),
     accessLimitsTest(accesses),
     Layer.mock(MarkStore, {
       of: ({ threadId, callId }) =>
@@ -139,11 +148,6 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     }),
     Layer.mock(Threads, {
       get: threadHere,
-      some: (ids) =>
-        Effect.forEach(
-          ids.filter((id) => work.threads.has(id)),
-          threadHere,
-        ),
       workFrom: Effect.fnUntraced(function* (id) {
         const all = [yield* threadHere(id)];
         for (let next = (yield* whereIs(id)).begunFrom; next !== undefined; next = (yield* whereIs(next)).begunFrom) {

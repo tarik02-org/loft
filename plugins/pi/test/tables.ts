@@ -7,5 +7,5 @@ import { migrations } from "../src/server/migrations.ts";
 export const migrateTables = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`CREATE SCHEMA plugin_pi`;
-  yield* migrations["0001_Tables"];
+  yield* Effect.all(Object.values(migrations), { discard: true });
 });

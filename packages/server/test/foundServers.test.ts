@@ -15,6 +15,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 // How a file is read is in `serversInFile.test.ts`. Here is what becomes of its servers in a project.
 
@@ -141,7 +142,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("servers t
       const { id } = created;
       yield* write({ [name]: SERVER });
       yield* (yield* Threads).update(id, { level: "full" });
-      const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       const ref = refOf(MCP, name);
       const request = yield* askedFor(id, call("equip", { what: ref, why: "To see the tides." }));
       expect(request.ask).toMatchObject({

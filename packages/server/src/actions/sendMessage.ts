@@ -1,9 +1,11 @@
+import { ask } from "@loft/database/Store";
 import { withLineComments } from "@loft/domain/LineComment";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import type { Party } from "../history/Mark.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { withServerSkills } from "./serverSkills.ts";
@@ -24,7 +26,7 @@ export const sendMessage = Effect.fn("sendMessage")(function* (
     (yield* AgentRunner).wake(id),
     through === undefined ? Effect.void : (yield* ThreadEvents).publish({ _tag: "Wakes" }),
   );
-  if (key !== undefined && (yield* (yield* Threads).wasSent(id, key))) {
+  if (key !== undefined && (yield* ask((yield* ThreadInbox).has(id, key)))) {
     // Whoever sent it may have been gone before its agent was woken.
     return yield* wake;
   }

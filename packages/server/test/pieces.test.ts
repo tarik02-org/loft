@@ -29,6 +29,7 @@ import { lettingOut } from "./support/lettingOut.ts";
 import { attach, say, settled } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { PIXEL, call, texts, utf8 } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** The way of plugins into threads. */
 const door = lettingOut([], ThreadsOfPlugins);
@@ -48,7 +49,7 @@ const ENGINES = {
   pi: { model: ModelId.make("demo/echo"), engine: EngineId.make("pi") },
 };
 const begin = Effect.fnUntraced(function* (engine: keyof typeof ENGINES, message: Partial<SentMessage>) {
-  const { id } = yield* (yield* Threads).start({
+  const { id } = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     ...ENGINES[engine],
@@ -80,7 +81,7 @@ layer(LoftTest({ plugins: [notesPlugin, door.plugin, simplePlugin] }), {
         const command = "printf 'é%.0s' $(seq 4500)";
         const input = { at: "workspace", command };
         const id = yield* begin(engine, { text: call("bash", input) });
-        const items = yield* (yield* Threads).itemsAfter(id, 0);
+        const items = yield* itemsOf(id);
         const pieces = yield* piecesOf(id);
         const seen = {
           items,
@@ -122,7 +123,7 @@ layer(LoftTest({ plugins: [notesPlugin, door.plugin, simplePlugin] }), {
   it.effect("counts to a message all that came with it, as the agent has it", () =>
     Effect.gen(function* () {
       const id = yield* begin("simple", { text: "Take the second one" });
-      const [first] = yield* (yield* Threads).itemsAfter(id, 0);
+      const [first] = yield* itemsOf(id);
       const place = { _tag: "Text", position: first?.position ?? 0 } as const;
       const reference = yield* (yield* References).find({ threadId: id, place, words: "second one" });
       const mention = renderMention({

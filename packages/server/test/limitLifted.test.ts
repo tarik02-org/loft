@@ -16,13 +16,13 @@ import { sessionOf, written } from "./support/kits/writtenThreads.ts";
 import { askedBy, environment, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { linkTo } from "./support/threads.ts";
+import { childrenOf, lastPosition, linkTo, startedBy } from "./support/threads.ts";
 
 const lift = Effect.fnUntraced(function* (id: Thread.ThreadId, { id: asker }: Access, isLifted = true) {
   yield* (yield* Threads).lift(id, asker, isLifted);
 });
 const lastOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 const lastTurn = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const history = yield* History;
@@ -121,7 +121,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a limit t
       `;
       yield* write(who, at.id, call("codemode", { code }));
       yield* askedBy(at.id);
-      const [child] = yield* (yield* Threads).children(at.id);
+      const [child] = yield* childrenOf(at.id);
       const { id: below } = yield* Effect.fromNullishOr(child);
       yield* askedBy(below);
       yield* lift(at.id, who);
@@ -153,7 +153,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a limit t
         yield* settled(at.id, position);
       }
       yield* settled(other.id, told);
-      const [begun] = yield* threads.startedBy(at.id);
+      const [begun] = yield* startedBy(at.id);
       expect(yield* programsOver((yield* Effect.fromNullishOr(begun)).id)).toEqual([]);
       expect(yield* programsOver(other.id)).toEqual([who.name]);
       expect(yield* programsOver(at.id)).toEqual([]);

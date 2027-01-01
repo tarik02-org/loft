@@ -21,11 +21,9 @@ import { Approving } from "../access/Approving.ts";
 import { Changes } from "../changes/Changes.ts";
 import type { ItemStore } from "../history/ItemStore.ts";
 import { ItemStoreLive } from "../history/ItemStoreLive.ts";
-import { MarkStoreLive } from "../history/MarkStoreLive.ts";
 import type { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
-import { ThreadInboxLive } from "../history/ThreadInboxLive.ts";
-import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { NotificationStoreLive } from "../notifications/NotificationStoreLive.ts";
 import { Projections } from "../projections/Projections.ts";
 import { OPEN_HOOKS } from "../site/openRoutes.ts";
 import { TerminalStoreLive } from "../terminals/TerminalStoreLive.ts";
@@ -295,7 +293,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     offers: Effect.fn("Plugins.offers")(function* (thread) {
       const used = yield* usedIn(thread.projectId);
       return yield* Effect.filter(
-        [...offers].filter(({ plugin }) => used.has(plugin)),
+        offers().filter(({ plugin }) => used.has(plugin)),
         ({ plugin }) => equipment.hasTools(plugin, thread),
       );
     }),
@@ -348,12 +346,10 @@ export const PluginsLive = (installed: ReadonlyArray<ServerPlugin>, openHooks = 
         HappeningStoreLive,
         InstanceNamesLive,
         ItemStoreLive,
-        MarkStoreLive,
+        NotificationStoreLive,
         PluginStoreLive,
         SessionStoreLive,
         TerminalStoreLive,
-        ThreadInboxLive,
-        ThreadStoreLive,
       ),
     ),
   );

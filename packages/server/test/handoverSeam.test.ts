@@ -19,6 +19,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { say, settled } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { configure } from "./support/saidSettings.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** Hands over nothing but a few words, as many as somebody has set. */
 const words = makeWay({
@@ -56,7 +57,7 @@ const switching = Effect.fnUntraced(function* (
   said?: Thread.UpdateThread["handover"],
 ) {
   const threads = yield* Threads;
-  const { id, projectId } = yield* threads.start({
+  const { id, projectId } = yield* threads.start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     message: { text: LONG, attachmentIds: [] },
@@ -74,9 +75,7 @@ const switching = Effect.fnUntraced(function* (
   const need = yield* (yield* EngineSessions).need(now);
   const preview = need === undefined ? null : yield* (yield* Handovers).preview(now, need);
   yield* say(id, "go on");
-  const notes = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
-    content._tag === "Handover" ? [content] : [],
-  );
+  const notes = (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "Handover" ? [content] : []));
   const contexts = yield* Contexts;
   return {
     preview,

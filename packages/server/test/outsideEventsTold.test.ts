@@ -23,11 +23,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { Requests } from "../src/access/Requests.ts";
 import { Changes } from "../src/changes/Changes.ts";
 import { History } from "../src/history/History.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { endedTurnStoreTest } from "../src/outside/EndedTurnStoreTest.ts";
 import type { StoredTurn } from "../src/outside/EndedTurnStoreTest.ts";
 import { Outside } from "../src/outside/Outside.ts";
 import { makeOutsideEventsWith } from "../src/outside/outsideEvents.ts";
-import { Threads } from "../src/threads/Threads.ts";
 
 // What a program outside hears of threads, and that nothing tells it of what it does not reach. What it reaches is in
 // `outsideRules.test.ts`.
@@ -55,7 +55,7 @@ const desk = Effect.gen(function* () {
           itemsOf: (id, after) => Effect.sync(() => (items.get(id) ?? []).filter(({ position }) => position > after)),
         }),
         Layer.mock(Requests, { open: Effect.sync(() => requests) }),
-        Layer.mock(Threads, { some: (ids) => Effect.sync(() => some(ids)) }),
+        Layer.mock(ThreadStore, { some: (ids) => Effect.sync(() => some(ids)) }),
         Layer.mock(Outside, {
           projects: () => Effect.sync(() => [...projects.values()].filter(({ id }) => reached.has(id))),
           threads: (_who, ids = [...threads.keys()]) => Effect.sync(() => some(ids).filter(isReached)),

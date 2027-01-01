@@ -13,7 +13,7 @@ import { environment, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call } from "./support/plain.ts";
-import { linkTo, projectIn } from "./support/threads.ts";
+import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
 
 const HOUR = 3_600_000;
 const { clock, put } = await forFile(makeAheadClock);
@@ -38,7 +38,7 @@ const tell = (from: Thread.ThreadId, to: Thread.ThreadId, message: string) =>
 const looked = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const threads = yield* Threads;
   const { state, wakesAt, wakesCount } = yield* threads.get(id);
-  const messages = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
+  const messages = (yield* itemsOf(id)).flatMap(({ content }) =>
     content._tag === "User" && content.by !== undefined ? [content.text] : [],
   );
   return { state, wakesAt, wakesCount, messages };
