@@ -1,15 +1,11 @@
 import { useZones } from "@loft/client/queries/lists";
-import { WELL } from "@loft/domain/ConnectionStatus";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
-import { useIsUsableHere } from "@loft/plugin/kit/usableHere";
 import { OpenConnectionItemContext } from "@loft/plugin/web/Connections";
-import type { Connected } from "@loft/plugin/web/Connections";
 import type { Icon } from "@loft/plugin/web/Tab";
 import { AppPage } from "@loft/ui/AppPage";
 import { PartBoundary } from "@loft/ui/Boundary";
-import { ConnectionMark } from "@loft/ui/ConnectionStatus";
 import { Empty } from "@loft/ui/notes";
-import { ListFilter, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { besideButtons } from "@loft/ui/titleBar";
@@ -21,18 +17,16 @@ import { CableIcon } from "lucide-react";
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
 
+import { AddTo, Choices, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
+import type { Selection } from "#/components/connections/AddTo.tsx";
+import { Rows, useItemsHere } from "#/components/connections/KindPage.tsx";
+import type { Item } from "#/components/connections/KindPage.tsx";
+import { PlaceContext } from "#/components/settings/place.tsx";
 import { waitingFor } from "#/components/connections/ConnectionsCount.tsx";
 import { PageParts } from "#/components/frame/PageParts.tsx";
-import { Adding, AddTo } from "#/components/settings/connections/AddTo.tsx";
-import type { Chosen } from "#/components/settings/connections/AddTo.tsx";
-import { Choices } from "#/components/settings/connections/KindPage.tsx";
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
-import type { KnownService } from "#/components/settings/connections/KnownConnections.tsx";
-import { KINDS } from "#/components/settings/connections/kinds.ts";
-import type { Service } from "#/components/settings/connections/service.ts";
-import { allServices } from "#/components/settings/connections/services.ts";
+import { KINDS } from "#/components/connections/kinds.ts";
+import { allServices } from "#/components/connections/services.ts";
 import { connectionPages, hasPlaces } from "#/components/settings/pages.ts";
-import { PlaceContext, useChosenPlace } from "#/components/settings/place.tsx";
 import { PlacePicker } from "#/components/settings/PlacePicker.tsx";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
 
@@ -42,76 +36,88 @@ interface Destination {
   readonly row?: string | undefined;
 }
 
-export function ConnectionsPage({ section, bot }: Destination) {
-  const { row, place, settings } = useSearch({ from: "__root__" });
-  const { contributed } = usePlugins();
-  const zones = useZones();
+function useDestination({ section: requested, bot }: Destination) {
+  const search = useSearch({ from: "__root__" });
+  const row = search.settings === undefined ? search.row : undefined;
   const isPhone = useIsPhone();
-  const overview =
-    section === "overview" || (!isPhone && section === undefined && bot === undefined && row === undefined);
-  const chosen = useChosenPlace(place);
-  const page = connectionPages(contributed).find((one) => one.name === section);
+  const railOnly = isPhone && requested === undefined && bot === undefined && row === undefined;
+  const section = requested ?? (railOnly || bot !== undefined ? undefined : "overview");
+  const services = allServices(usePlugins().contributed);
+  const page = connectionPages(services).find((one) => one.name === section);
+  const zones = useZones();
   const canChoose = page === undefined ? zones.length > 1 : hasPlaces(page, zones.length);
-  const zone = canChoose ? chosen?.id : undefined;
+  const place = canChoose ? zones.find((zone) => zone.id === search.place)?.id : undefined;
+  return { section, bot, row, services, page, place, canChoose, railOnly, isPhone };
+}
+
+export function ConnectionsPage(destination: Destination) {
+  const route = useDestination(destination);
+  const { place, services, page, section } = route;
+  const inspected = section === "overview" ? "all" : page?.under === undefined ? page?.services?.[0]?.for : undefined;
   return (
-    <PlaceContext value={zone}>
-      <ZoneHereContext value={zone}>
-        <KnownConnections services={allServices(contributed)} isLookedAt={overview}>
-          {(known) => (
-            <Workspace
-              known={known}
-              section={section}
-              bot={bot}
-              row={settings === undefined ? row : undefined}
-              place={zone}
-              canChoose={canChoose}
-            />
-          )}
-        </KnownConnections>
+    <PlaceContext value={place}>
+      <ZoneHereContext value={place}>
+        <Connecting services={services} inspect={inspected}>
+          {(selection) => <Workspace route={route} {...selection} />}
+        </Connecting>
       </ZoneHereContext>
     </PlaceContext>
   );
 }
 
-interface Item {
-  readonly service: Service;
-  readonly item: Connected;
-}
 const needs = ({ item }: Item) => waitingFor(item) > 0;
 
-interface WorkspaceProps extends Destination {
-  readonly known: ReadonlyArray<KnownService>;
-  readonly place: string | undefined;
-  readonly canChoose: boolean;
+interface WorkspaceProps extends Selection {
+  readonly route: ReturnType<typeof useDestination>;
 }
 
-function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProps) {
+function Workspace({ route, ...selection }: WorkspaceProps) {
+  const { section, bot, row, page, place, canChoose, railOnly, isPhone } = route;
+  const { known, onChoose } = selection;
   const navigate = useNavigate();
-  const isPhone = useIsPhone();
   const ready = useArePluginsHere();
-  const pages = connectionPages(usePlugins().contributed);
-  const usable = useIsUsableHere();
-  const items = known.flatMap(({ service, connected }) =>
-    connected.filter(({ inZones }) => usable(inZones)).map((item) => ({ service, item })),
-  );
+  const items = useItemsHere(known);
   const bots = items.filter(({ service }) => service.Item !== undefined);
-  const page = pages.find(({ name }) => name === section);
   const selected = bots.find(({ item }) => item.key === bot);
-  const title =
-    selected?.item.name ??
-    page?.title ??
-    (bot === undefined && (section === undefined || section === "overview") ? "Overview" : undefined);
-  const atRoot = section === undefined && bot === undefined && row === undefined;
+  const byName = new Map(known.map((one) => [one.service.name, one]));
+  const shown = page?.services?.flatMap(({ name }) => byName.get(name) ?? []);
+  const overview = section === "overview" && bot === undefined;
+  const current = selected === undefined ? (page?.under?.name ?? page?.name) : undefined;
+  const title = selected?.item.name ?? page?.title ?? (overview ? "Overview" : undefined);
+
   const go = (next: Destination) => {
     void navigate({ to: "/connections", search: { place, ...next } });
   };
   const openBot = (key: string) => {
     go({ bot: key });
   };
-  const services = known.map(({ service }) => service);
+
+  const content = () => {
+    if (selected?.service.Item !== undefined) {
+      return (
+        <Suspense fallback={<SettingsOutline />}>
+          <PartBoundary plugin={selected.service.plugin} says={`Something went wrong in “${selected.service.title}”`}>
+            <selected.service.Item itemKey={selected.item.key} />
+          </PartBoundary>
+        </Suspense>
+      );
+    }
+    if (page !== undefined && shown !== undefined) {
+      return (
+        <PageConnections value={{ known: shown, onChoose }}>
+          <PageParts key={place} page={page} />
+        </PageConnections>
+      );
+    }
+    if (!ready || (bot !== undefined && !known.every((one) => one.isKnown))) {
+      return <SettingsOutline />;
+    }
+    return overview ? <Overview items={items} {...selection} /> : <Empty>This connection isn't available here.</Empty>;
+  };
+
   return (
     <div className="flex min-w-0 flex-1">
-      {(!isPhone || atRoot) && (
+      {(!isPhone || railOnly) && (
         <aside
           aria-label="Connections"
           className="flex w-52 shrink-0 flex-col border-e bg-sidebar/40 lg:w-60 max-md:w-full max-md:border-e-0"
@@ -121,7 +127,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
             className="flex min-h-12 items-center justify-between gap-2 border-b px-3 pt-(--room-above) ps-[max(--spacing(3),var(--room-start,0px)+--spacing(1))] max-md:min-h-(--strip-height)"
           >
             <h1 className="text-sm font-semibold max-md:text-base">Connections</h1>
-            <AddTo services={services} label="Add" />
+            <AddTo {...selection} label="Add" />
           </header>
           <nav
             aria-label="Connection categories"
@@ -130,7 +136,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
             <RailRow
               icon={CableIcon}
               title="Overview"
-              current={(!isPhone && atRoot) || section === "overview"}
+              current={overview}
               onOpen={() => {
                 go({ section: "overview" });
               }}
@@ -174,7 +180,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
                     key={kind.name}
                     icon={kind.icon}
                     title={kind.title}
-                    current={selected === undefined && (page?.under?.name ?? page?.name) === kind.name}
+                    current={current === kind.name}
                     onOpen={() => {
                       go({ section: kind.name });
                     }}
@@ -190,7 +196,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
           </nav>
         </aside>
       )}
-      {(!isPhone || !atRoot) && (
+      {!railOnly && (
         <div data-anchor="connections" className="flex min-w-0 flex-1">
           <AppPage
             key={selected?.item.key ?? page?.name ?? "overview"}
@@ -212,8 +218,8 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
             actions={
               selected === undefined && (
                 <>
-                  {page?.services !== undefined && (
-                    <AddTo services={page.services} hasChoices={page.under === undefined} />
+                  {shown !== undefined && (
+                    <AddTo known={shown} onChoose={onChoose} hasChoices={page?.under === undefined} />
                   )}
                   {canChoose && <PlacePicker of={place} />}
                 </>
@@ -221,37 +227,7 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
             }
           >
             <OpenConnectionItemContext value={openBot}>
-              <ShownThing value={{ id: row, visit: 0 }}>
-                {selected?.service.Item !== undefined ? (
-                  <Suspense fallback={<SettingsOutline />}>
-                    <PartBoundary
-                      plugin={selected.service.plugin}
-                      says={`Something went wrong in “${selected.service.title}”`}
-                    >
-                      <selected.service.Item itemKey={selected.item.key} />
-                    </PartBoundary>
-                  </Suspense>
-                ) : page !== undefined ? (
-                  <PageParts key={place} page={page} />
-                ) : !ready || (!known.every((one) => one.isKnown) && bot !== undefined) ? (
-                  <SettingsOutline />
-                ) : bot !== undefined || (section !== undefined && section !== "overview") ? (
-                  <Empty>This connection isn't available here.</Empty>
-                ) : (
-                  <Overview
-                    items={items}
-                    known={known}
-                    onOpen={({ item, service }) => {
-                      if (service.Item !== undefined) {
-                        openBot(item.key);
-                      } else {
-                        const target = pages.find(({ name }) => name === service.name);
-                        go({ section: target?.name ?? service.for, row: item.key });
-                      }
-                    }}
-                  />
-                )}
-              </ShownThing>
+              <ShownThing value={{ id: row, visit: 0 }}>{content()}</ShownThing>
             </OpenConnectionItemContext>
           </AppPage>
         </div>
@@ -295,14 +271,18 @@ const RailRow = ({ icon: Mark, title, current, onOpen, children }: RailRowProps)
   </button>
 );
 
-interface OverviewProps {
+const overviewGroup = (title: string, rows: ReadonlyArray<Item>) =>
+  rows.length === 0 ? null : <Rows key={title} title={title} rows={rows} overview />;
+
+interface OverviewProps extends Selection {
   readonly items: ReadonlyArray<Item>;
-  readonly known: ReadonlyArray<KnownService>;
-  readonly onOpen: (one: Item) => void;
 }
-function Overview({ items, known, onOpen }: OverviewProps) {
+
+function Overview({ items, ...selection }: OverviewProps) {
   const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState<Chosen>();
+  if (items.length === 0) {
+    return <Choices title="Connect a service" {...selection} />;
+  }
   const words = SearchWords.of(query);
   const found =
     words.length === 0
@@ -310,47 +290,18 @@ function Overview({ items, known, onOpen }: OverviewProps) {
       : items.filter(({ service, item }) =>
           SearchWords.areIn(`${service.title} ${item.title} ${item.detail ?? ""} ${item.words ?? ""}`, words),
         );
-  const group = (title: string, rows: ReadonlyArray<Item>) =>
-    rows.length === 0 ? null : (
-      <SettingsSection key={title} id={null} title={title}>
-        {rows.map((one) => (
-          <SettingsRow
-            key={`${one.service.name}:${one.item.key}`}
-            id={null}
-            title={one.item.title}
-            icon={one.item.icon ?? one.service.icon}
-            description={one.item.detail}
-            state={<ConnectionMark state={one.item.state ?? WELL} />}
-            onOpen={() => {
-              onOpen(one);
-            }}
-          />
-        ))}
-      </SettingsSection>
-    );
+
   return (
     <>
-      {items.length === 0 ? (
-        <Choices title="Connect a service" known={known} onChoose={setChosen} />
-      ) : (
-        <>
-          <ListFilter label="Filter connections" value={query} onChange={setQuery} />
-          {found.length === 0 && <Empty>No connections match “{query}”.</Empty>}
-          {group("Needs attention", found.filter(needs))}
-          {KINDS.map((kind) =>
-            group(
-              kind.title,
-              found.filter((one) => one.service.for === kind.for && !needs(one)),
-            ),
-          )}
-        </>
+      <ListFilter label="Filter connections" value={query} onChange={setQuery} />
+      {found.length === 0 && <Empty>No connections match “{query}”.</Empty>}
+      {overviewGroup("Needs attention", found.filter(needs))}
+      {KINDS.map((kind) =>
+        overviewGroup(
+          kind.title,
+          found.filter((one) => one.service.for === kind.for && !needs(one)),
+        ),
       )}
-      <Adding
-        chosen={chosen}
-        onClose={() => {
-          setChosen(undefined);
-        }}
-      />
     </>
   );
 }

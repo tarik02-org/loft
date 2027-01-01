@@ -25,7 +25,7 @@ import { EquipmentLevel } from "#/components/equipment/EquipmentLevel.tsx";
 import { Foldable } from "#/components/kit/Foldable.tsx";
 import { ToolsOfSet } from "#/components/permissions/ToolsOfSet.tsx";
 import { MCP_MARK } from "@loft/ui/mcpMark";
-import type { Service } from "#/components/settings/connections/service.ts";
+import type { Service } from "#/components/connections/service.ts";
 import { McpServerDialog } from "#/components/settings/connections/McpServerDialog.tsx";
 import { McpSignInDialog } from "#/components/settings/connections/McpSignInDialog.tsx";
 

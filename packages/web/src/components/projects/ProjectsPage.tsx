@@ -56,7 +56,7 @@ import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { FoundRows, useProjectRows } from "#/components/projects/ProjectRows.tsx";
 import { RecentlyDeleted } from "#/components/projects/RecentlyDeleted.tsx";
-import { useDelete } from "#/components/projects/useDelete.ts";
+import { useSelectedProjects } from "#/components/projects/useSelectedProjects.ts";
 import type { Page } from "#/components/settings/pages.ts";
 import { SubscriptionList } from "#/components/subscriptions/SubscriptionList.tsx";
 import { useOfWork } from "@loft/client/queries/together";
@@ -129,7 +129,6 @@ function ProjectList({
   const { now, shownZone, open, done, all } = list;
   const ask = useAsk();
   const newProject = useNewProject();
-  const removeProjects = useDelete();
   const { settle } = useListDoings();
   const [filter, setFilter] = useView("projects/filter", ProjectFilter, ALL_PROJECTS);
   const zones = useZones();
@@ -178,6 +177,14 @@ function ProjectList({
     </Button>
   );
 
+  const known = byId(allProjects);
+  const chosenBranches = visibleBranches.filter(({ project }) => several.ids.has(project.id));
+  // Outermost selected branches: actions on a parent already cover its nested subprojects.
+  const outermost = chosenBranches.filter(
+    ({ project }) => !lineTo(known, project.parentId).some((ancestor) => several.ids.has(ancestor.id)),
+  );
+  const selected = useSelectedProjects(outermost, settle, several.none);
+
   if (all.length === 0) {
     return (
       <>
@@ -190,15 +197,11 @@ function ProjectList({
     );
   }
 
-  const known = byId(allProjects);
-  const chosenBranches = visibleBranches.filter(({ project }) => several.ids.has(project.id));
-  // Outermost selected branches: actions on a parent already cover its nested subprojects.
-  const outermost = chosenBranches.filter(
-    ({ project }) => !lineTo(known, project.parentId).some((ancestor) => several.ids.has(ancestor.id)),
-  );
-  const outermostProjects = outermost.map(({ project }) => project);
   const openOutermost = outermost.filter(({ isSettled }) => !isSettled);
   const toReopen = chosenBranches.filter(({ isSettled }) => isSettled);
+
+  const reopen = () => selected.settle(toReopen, false);
+  const canSettle = openOutermost.length > 0;
 
   return (
     <section aria-label="Projects" className="flex flex-1 flex-col">
@@ -226,63 +229,21 @@ function ProjectList({
         onAll={several.all}
         onNone={several.none}
       >
-        {openOutermost.length > 0 ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              settle(openOutermost, true);
-              several.none();
-            }}
-          >
-            <CircleCheckIcon />
-            Settle
+        {(canSettle || toReopen.length > 0) && (
+          <Button size="sm" variant="outline" onClick={canSettle ? () => selected.settle(openOutermost, true) : reopen}>
+            {canSettle ? <CircleCheckIcon /> : <RotateCcwIcon />}
+            {canSettle ? "Settle" : "Reopen"}
           </Button>
-        ) : (
-          toReopen.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                settle(toReopen, false);
-                several.none();
-              }}
-            >
-              <RotateCcwIcon />
-              Reopen
-            </Button>
-          )
         )}
-        <Button
-          size="sm"
-          variant="destructive-outline"
-          aria-label="Delete selected projects"
-          onClick={() => {
-            removeProjects(outermostProjects, several.none);
-          }}
-        >
+        <Button size="sm" variant="destructive-outline" aria-label="Delete selected projects" onClick={selected.remove}>
           <Trash2Icon />
           Delete…
         </Button>
         <MenuButton
           side="top"
           entries={[
-            openOutermost.length > 0 &&
-              toReopen.length > 0 && {
-                label: "Reopen",
-                icon: RotateCcwIcon,
-                onSelect: () => {
-                  settle(toReopen, false);
-                  several.none();
-                },
-              },
-            {
-              label: "Move…",
-              icon: FolderInputIcon,
-              onSelect: () => {
-                ask({ kind: "move", projects: outermostProjects, onDone: several.none });
-              },
-            },
+            canSettle && toReopen.length > 0 && { label: "Reopen", icon: RotateCcwIcon, onSelect: reopen },
+            { label: "Move…", icon: FolderInputIcon, onSelect: selected.move },
             {
               label: "Snooze…",
               icon: AlarmClockIcon,

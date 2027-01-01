@@ -1,40 +1,15 @@
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
-import { useThreadDrafts } from "@loft/client/drafts/useThreadDrafts";
-import { useFolds } from "@loft/client/finding/folds";
-import { ofDone, ofProject } from "@loft/client/projects/homes";
-import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
-import { isPressing } from "@loft/client/projects/standing";
-import { isEmpty, isUnfolded } from "@loft/client/projects/threadList";
-import type { Branch } from "@loft/client/projects/threadList";
-import { ButtonDot } from "@loft/ui/ButtonDot";
-import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
 import { slides } from "@loft/ui/Slides";
-import { Spinner } from "@loft/ui/spinner";
-import { SquarePenIcon } from "lucide-react";
-import { useState } from "react";
 
-import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { cardOfProject, cardOfThread } from "#/components/cards/PhoneCard.tsx";
-import { PhoneRow, ShortRow, toThread } from "#/components/phone/ThreadRow.tsx";
+import { PhoneRow, ShortRow } from "#/components/phone/ThreadRow.tsx";
 import { useDoings } from "#/components/phone/useDoings.ts";
-import { BranchContent } from "#/components/rows/BranchContent.tsx";
+import type { BranchRowProps, FoldRowProps } from "#/components/sidebar/BranchRows.tsx";
 import { useDraftRow } from "#/components/sidebar/DraftRows.tsx";
 
 /** What unfolds, with how many there are in it. */
-export function FoldRow({
-  name,
-  title,
-  count,
-  isOpen,
-  onToggle,
-}: {
-  readonly name: string;
-  readonly title: string;
-  readonly count: number;
-  readonly isOpen: boolean;
-  readonly onToggle: () => void;
-}) {
+export function FoldRow({ name, title, count, isOpen, onToggle }: FoldRowProps) {
   return (
     <div {...slides(name)} className="flex items-center">
       <button
@@ -54,134 +29,27 @@ export function FoldRow({
 }
 
 export function PhoneDraftRow({ draft }: { readonly draft: BegunThread }) {
-  const { title, link, entries } = useDraftRow(draft);
-
+  const { title, link, entries, mark, state } = useDraftRow(draft, "mobile");
   return (
-    <PhoneRow name={`draft:${draft.id}`} title={title} to={{ ...link, search: { draft: draft.id } }} entries={entries}>
-      <ShortRow
-        title={title}
-        mark={draft.isStarting ? <Spinner size="sm" /> : <SquarePenIcon aria-hidden className="size-3.5" />}
-        below={draft.isStarting ? "Starting" : "Draft"}
-      />
+    <PhoneRow name={`draft:${draft.id}`} title={title} to={link} entries={entries}>
+      <ShortRow title={title} mark={mark} below={state} />
     </PhoneRow>
   );
 }
 
-interface BranchRowsProps {
-  readonly branch: Branch;
-  readonly now: number;
-  readonly level?: number;
-  /** Whether it stands by itself, and not under what it is inside of. */
-  readonly isApart?: boolean;
-  readonly isSnoozed?: boolean;
-  /** Those that stand above all, as they wait for the person. They are not here a second time. */
-  readonly above?: ReadonlySet<string>;
-}
-
-const NONE: ReadonlySet<string> = new Set();
-
-/** A project, or a thread that is alone in its own, with all that is below it. */
-export function BranchRows({
-  branch,
-  now,
-  level = 1,
-  isApart = false,
-  isSnoozed = false,
-  above = NONE,
-}: BranchRowsProps) {
-  const { project, children, done } = branch;
-  const { id } = project;
-
-  const [folds, setFolds] = useFolds();
-  const [showsDone, setShowsDone] = useState(false);
-  const { entries, quick, swipe } = useDoings(branch, now);
-  const drafts = useThreadDrafts(({ at, isBeside }) => !isBeside && at === id);
-
-  const canFold = children.length + done.length > 0;
-  const isOpen = canFold && isUnfolded(folds, project, level);
-
-  const lead = leadOfRow(branch, {});
-  const alone = aloneIn(branch);
-  const name = nameOf(branch);
-  const own = standIn(branch, {}, now);
-  const below = isOpen ? undefined : standAmong(children, {}, now);
-
-  const draw = (one: Branch) => (
-    <BranchRows key={one.project.id} branch={one} now={now} level={level + 1} above={above} />
-  );
-  const isAbove = alone !== undefined && above.has(alone.id) && !canFold;
-
+export function PhoneBranchRow({ branch, now, above, row, alone, canFold, children }: BranchRowProps) {
+  const doings = useDoings(branch, now);
+  const isAbove = alone !== undefined && above?.has(alone.id) === true && !canFold;
   return (
     <>
       {!isAbove && (
         <PhoneRow
-          name={ofProject(id)}
-          isLeaving={branch.ending?._tag === "Leaving"}
-          title={name}
-          to={
-            lead !== undefined
-              ? toThread({ id: lead })
-              : isEmpty(branch)
-                ? projectWork(id)
-                : { to: "/projects/$projectId", params: { projectId: id }, search: {} }
-          }
-          fold={
-            canFold && (
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-label={`${isOpen ? "Fold" : "Unfold"} ${name}${below?.state === "needsYou" ? ". Something there needs you" : ""}`}
-                className="absolute inset-y-0 start-0 flex w-9 cursor-pointer items-start justify-center rounded-(--control-radius) pt-3 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                onClick={() => {
-                  setFolds((current) => ({ ...current, [id]: !isOpen }));
-                }}
-              >
-                <span className="relative -mt-1 flex size-6 items-center justify-center">
-                  <FoldChevron isOpen={isOpen} className="size-4" />
-                  {isPressing(below) && <ButtonDot tone={below?.state === "needsYou" ? "asks" : "new"} />}
-                </span>
-              </button>
-            )
-          }
-          entries={entries}
-          quick={quick}
-          card={alone === undefined ? cardOfProject(project) : cardOfThread(alone)}
-          swipe={swipe}
-        >
-          {canFold && <span className="w-4.5 shrink-0" />}
-          <BranchContent
-            surface="mobile"
-            branch={branch}
-            stand={own}
-            now={now}
-            isApart={isApart}
-            isSnoozed={isSnoozed}
-          />
-        </PhoneRow>
+          {...row}
+          {...doings}
+          card={alone === undefined ? cardOfProject(branch.project) : cardOfThread(alone)}
+        />
       )}
-
-      <Fold open={canFold ? isOpen : drafts.length > 0}>
-        <div className="ms-4 border-s border-edge ps-1">
-          {children.map(draw)}
-          {drafts.map((draft) => (
-            <PhoneDraftRow key={draft.id} draft={draft} />
-          ))}
-          {done.length > 0 && (
-            <>
-              <FoldRow
-                name={ofDone(id)}
-                title="Settled"
-                count={done.length}
-                isOpen={showsDone}
-                onToggle={() => {
-                  setShowsDone(!showsDone);
-                }}
-              />
-              <Fold open={showsDone}>{done.map(draw)}</Fold>
-            </>
-          )}
-        </div>
-      </Fold>
+      {children}
     </>
   );
 }
