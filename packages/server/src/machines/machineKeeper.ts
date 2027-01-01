@@ -23,7 +23,7 @@ import { makeRoomKeeper } from "./roomKeeper.ts";
 
 export interface Snapshot {
   readonly all: ReadonlyArray<EnvironmentProvider>;
-  readonly alive: ReadonlyArray<MachineRecord>;
+  readonly alive: Effect.Effect<ReadonlyArray<MachineRecord>>;
 }
 
 const LOOK_AGAIN = Duration.minutes(1);
@@ -95,9 +95,9 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     );
   });
 
-  const snapshot = Effect.all({ all: providers.all, alive: records.alive });
+  const snapshot = Effect.all({ all: providers.all, alive: Effect.cached(records.alive) });
   const round = Effect.fnUntraced(function* ({ all, alive: before }: Snapshot) {
-    for (const { id } of before.filter(isAbandoned)) {
+    for (const { id } of (yield* before).filter(isAbandoned)) {
       yield* records.change(id, (now) => (isAbandoned(now) ? { ...AFRESH, wanted: "deleted" } : undefined));
     }
 
@@ -175,8 +175,8 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     Stream.runForEach(
       Effect.fnUntraced(function* () {
         const now = yield* providers.all;
-        for (const { id } of now.filter((one) => !known.has(one))) {
-          comparing.forget(id);
+        for (const provider of now.filter((one) => !known.has(one))) {
+          comparing.forget(provider);
           comparison.at = 0;
         }
         known = new Set(now);

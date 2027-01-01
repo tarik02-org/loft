@@ -77,7 +77,7 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
 
   const lookAt = Effect.fnUntraced(function* (
     provider: EnvironmentProvider,
-    own: ReadonlyArray<MachineRecord>,
+    alive: Snapshot["alive"],
     isOpen: boolean,
   ) {
     const { id } = provider;
@@ -90,6 +90,7 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
       }
       return;
     }
+    const own = (yield* alive).filter(({ spec }) => spec.provider === id);
     const sleeping = yield* sleepingOn(provider, own);
     if (!sleeping) {
       pace.set(id, "free");
@@ -155,11 +156,10 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     const open = new Set(
       (yield* ask(store.rooms)).filter((one) => one._tag !== "Idle").map(({ provider }) => provider),
     );
-    const own = Map.groupBy(alive, (one) => one.spec.provider);
     yield* Effect.forEach(
       present,
       (provider) =>
-        lookAt(provider, own.get(provider.id) ?? [], open.has(provider.id)).pipe(
+        lookAt(provider, alive, open.has(provider.id)).pipe(
           Effect.catchTag("ProviderError", (error) =>
             Effect.logDebug("A provider did not say how much room it has", { provider: provider.id, error }),
           ),

@@ -112,7 +112,8 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
     yield* seeStrangers(provider, seen);
   });
 
-  const compared = new Map<ProviderId, number>();
+  // An older snapshot can finish after a replacement with the same ID has arrived.
+  const compared = new WeakMap<EnvironmentProvider, number>();
   /** How each that was asked has answered, since it is so. */
   const standings = new Map<ProviderId, ProviderStanding>();
   const answered = (id: ProviderId, problem: string | null) =>
@@ -127,14 +128,15 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   /** Providers without a machine that is awake are asked now and then only, as that may cost a connection. */
   const compareAll = Effect.fnUntraced(function* ({ all, alive }: Snapshot, isEach = false) {
     const now = yield* Clock.currentTimeMillis;
-    const own = Map.groupBy(alive, (one) => one.spec.provider);
+    const own = Map.groupBy(yield* alive, (one) => one.spec.provider);
     const due = all.filter(
-      ({ id }) => isEach || own.get(id)?.some(isAwake) || now - (compared.get(id) ?? 0) >= STRANGERS_STAY_MS / 2,
+      (provider) =>
+        isEach || own.get(provider.id)?.some(isAwake) || now - (compared.get(provider) ?? 0) >= STRANGERS_STAY_MS / 2,
     );
     yield* Effect.forEach(
       due,
       (provider) => {
-        compared.set(provider.id, now);
+        compared.set(provider, now);
         return compare(provider, own.get(provider.id) ?? []).pipe(
           Effect.andThen(answered(provider.id, null)),
           Effect.catchTag("ProviderError", (error) =>
@@ -157,9 +159,9 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   return {
     compareAll,
     /** It came anew, and what it said before says nothing of it. */
-    forget: (id: ProviderId): void => {
-      compared.delete(id);
-      standings.delete(id);
+    forget: (provider: EnvironmentProvider): void => {
+      compared.delete(provider);
+      standings.delete(provider.id);
     },
     takenBy: (id: EnvironmentId) => taken.get(id),
     standingOf: (id: ProviderId) => standings.get(id) ?? NOT_ASKED,

@@ -15,9 +15,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Scope from "effect/Scope";
 
 import { changeIn } from "../src/blobs/StorageStoreTest.ts";
+import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { TurnedOff } from "../src/equipment/TurnedOff.ts";
 import { makeFolderMachines } from "../src/machines/folderMachines.ts";
+import { makeMachineComparing } from "../src/machines/machineComparing.ts";
+import { makeMachineSteps } from "../src/machines/machineSteps.ts";
+import { makeMachineWork } from "../src/machines/machineWork.ts";
 import { makeMachineHolds } from "../src/machines/machineHolds.ts";
 import { makeMachineKeeper } from "../src/machines/machineKeeper.ts";
 import { makeMachineLimits } from "../src/machines/machineLimits.ts";
@@ -307,6 +311,23 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       expect(after).toMatchObject({ state: "archived", wanted: "archived", isAway: false });
       // Within the moments that the test itself took.
       expect(Math.abs((after?.next?.at ?? 0) - (before?.next?.at ?? 0))).toBeLessThan(20_000);
+    }),
+  );
+
+  it.effect("compares a replacement even if an old snapshot was still being read when it arrived", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const providers = yield* EnvironmentProviders;
+      const steps = yield* makeMachineSteps(yield* makeMachineLimits());
+      const comparing = yield* makeMachineComparing(steps, yield* makeMachineWork(steps), Effect.void);
+      const old = yield* makeFolderMachines(of);
+      const current = { ...old, list: Effect.fail(new ProviderError({ reason: "Unavailable", detail: "Offline" })) };
+      yield* providers.register(current);
+
+      // The first pass has the provider from before the reconnect and no awake machines.
+      yield* comparing.compareAll({ all: [old], alive: Effect.succeed([]) });
+      yield* comparing.compareAll({ all: [current], alive: Effect.succeed([]) });
+      expect(comparing.standingOf(of.id).problem).toBe("Offline");
     }),
   );
 
