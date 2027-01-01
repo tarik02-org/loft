@@ -296,7 +296,7 @@ it("reads as one turn that goes on, with every answer that it gave in sight", ()
     "fold: Worked for 1m 4s",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "answer: It has finished.",
   ]);
   // Each can be copied, and only the end says what the turn took.
@@ -315,7 +315,7 @@ it("reads as one turn that goes on, with every answer that it gave in sight", ()
     "steer: still waiting?",
     "work",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "answer: It has finished.",
   ]);
 });
@@ -331,7 +331,7 @@ it("keeps folded what was folded while it rested, as it goes on, and its line ov
     "work",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
     "text: It has",
   ]);
   expect(rowsFor(ended.slice(0, -1)).map(brief)).toEqual([
@@ -340,7 +340,7 @@ it("keeps folded what was folded while it rested, as it goes on, and its line ov
     "work",
     "steer: still waiting?",
     "answer: Yes, it still runs.",
-    "note: sleep 60 · done",
+    "note: Done · sleep 60",
   ]);
   const [rested, resumed] = [rowsFor(asked), goesOn()];
   const fold = rested.find(({ kind }) => kind === "turn-fold")?.id;
@@ -1192,7 +1192,7 @@ it("shows what such a call came to where it is, and that it has ended where the 
       status: "done",
       content: { result: { text: "12 passed" }, goesOn: false },
     });
-    expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["pnpm test · done"]);
+    expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · pnpm test"]);
   }
   const failed = leftRows([turnOf([...leftItems, outcome("failed")])], [], open);
   expect(worksIn(failed)[0]?.status).toBe("failed");
@@ -1211,8 +1211,8 @@ it("calls what has ended by what was asked, once the turn with that is loaded", 
       look: USUAL_LOOK,
       expanded: new Set(["fold:1:end", "group:one"]),
     }).flatMap((row) => (row.kind === "note" ? [row.label] : []));
-  expect(notes([later])).not.toEqual(["pnpm test · done"]);
-  expect(notes([turnOf(leftItems), later])).toEqual(["pnpm test · done"]);
+  expect(notes([later])).not.toEqual(["Done · pnpm test"]);
+  expect(notes([turnOf(leftItems), later])).toEqual(["Done · pnpm test"]);
 });
 
 it("says of such a call that it is silent, which is not its end", () => {
