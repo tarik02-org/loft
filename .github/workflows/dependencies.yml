@@ -23,34 +23,19 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Refresh release checksums
-        id: releases
-        run: |
-          mapfile -d '' changed < <(git diff --name-only -z HEAD^ HEAD)
-          python3 .github/dependencies.py "${changed[@]}"
-          if ! git diff --quiet HEAD^ -- crates/Cargo.lock crates/microsandbox/Cargo.toml plugins/microsandbox/src/Runtime.ts; then
-            echo 'cargo=true' >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: ./.github/actions/setup
-        if: steps.releases.outputs.cargo
-
-      - name: Generate the runtime manifest
-        if: steps.releases.outputs.cargo
-        run: pnpm protocol
 
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
-        if: steps.releases.outputs.cargo
         with:
           install_args: github:EmbarkStudios/cargo-about
           working_directory: crates
 
-      - name: Refresh license notices
-        if: steps.releases.outputs.cargo
+      - name: Refresh checksums, runtime manifest and notices
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for crate in cli microsandbox; do
-            (cd "crates/$crate" && cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES.json)
-          done
+          mapfile -d '' changed < <(git diff --name-only -z HEAD^ HEAD)
+          node packages/ci/src/main.ts refresh-dependencies -- "${changed[@]}"
 
       # Pushing with GITHUB_TOKEN would leave the new commit without CI and stop Renovate rebasing it.
       - name: Prepare the patch

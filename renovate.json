@@ -1,9 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
-  "semanticCommits": "enabled",
+  "semanticCommits": "disabled",
+  "commitMessagePrefix": "",
+  "commitMessageAction": "update",
+  "pin": { "commitMessageAction": "pin" },
+  "pinDigest": { "commitMessageAction": "pin" },
+  "rollback": { "commitMessageAction": "roll back" },
+  "replacement": { "commitMessageAction": "replace" },
+  "groupSingleUpdates": true,
+  "group": { "commitMessageTopic": "{{{groupName}}}", "commitMessageExtra": "" },
   "schedule": ["before 6am on monday"],
-  "minimumReleaseAge": "5 days",
+  "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "automerge": false,
@@ -11,6 +19,8 @@
     "schedule": [],
     "minimumReleaseAge": null,
     "dependencyDashboardApproval": false,
+    "commitMessageTopic": "{{lowercase depName}}",
+    "commitMessageSuffix": "for security",
     "prCreation": "immediate"
   },
   "packageRules": [
