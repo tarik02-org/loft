@@ -9,8 +9,12 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@loft/ui/popover";
 import { Sheet } from "@loft/ui/Sheet";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { Fragment, useState } from "react";
+
+import { targetSummary } from "#/components/models/targetSummary.ts";
+
+import { OrderRow } from "./OrderRow.tsx";
 
 interface BackupProfilesProps {
   readonly profiles: ReadonlyArray<Profile>;
@@ -114,7 +118,7 @@ function Picker({ profiles, order, nameOf, onChange }: BackupProfilesProps) {
         </span>
         {profile && (
           <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
-            {profile.model} · {engineName(profile.engine)}
+            {[profile.model, engineName(profile.engine), targetSummary(profile)].filter(Boolean).join(" · ")}
           </span>
         )}
       </span>
@@ -149,40 +153,16 @@ function Picker({ profiles, order, nameOf, onChange }: BackupProfilesProps) {
                 const at = order.indexOf(id);
                 const name = nameOf(id);
                 return (
-                  <li key={id} className="flex items-center gap-2 rounded-md py-2 pr-1 pl-2 hover:bg-muted/50">
-                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-medium text-primary">
-                      {at + 1}
-                    </span>
+                  <OrderRow
+                    key={id}
+                    at={at}
+                    name={name}
+                    up={at === 0 ? undefined : () => move(id, at - 1)}
+                    down={at === order.length - 1 ? undefined : () => move(id, at + 1)}
+                    remove={() => onChange(order.filter((one) => one !== id))}
+                  >
                     {details(id)}
-                    <div className="flex gap-1 sm:gap-0.5">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Move ${name} up`}
-                        disabled={at === 0}
-                        onClick={() => move(id, at - 1)}
-                      >
-                        <ArrowUpIcon aria-hidden />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Move ${name} down`}
-                        disabled={at === order.length - 1}
-                        onClick={() => move(id, at + 1)}
-                      >
-                        <ArrowDownIcon aria-hidden />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Remove ${name}`}
-                        onClick={() => onChange(order.filter((one) => one !== id))}
-                      >
-                        <XIcon aria-hidden />
-                      </Button>
-                    </div>
-                  </li>
+                  </OrderRow>
                 );
               })}
             </ol>

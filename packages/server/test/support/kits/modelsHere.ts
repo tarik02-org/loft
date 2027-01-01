@@ -87,6 +87,7 @@ export const makeModelsHere = Effect.gen(function* () {
   const thread: {
     choice: ThreadChoice;
     insteadOf: KeptInstead | null;
+    handed: boolean;
     lastTurn: Thread.TurnState;
     /** What it ends with, notes aside. */
     last: Thread.ItemContent | undefined;
@@ -104,6 +105,7 @@ export const makeModelsHere = Effect.gen(function* () {
     },
     insteadOf: null,
     lastTurn: "done",
+    handed: false,
     last: undefined,
     sent: [],
   };
@@ -170,6 +172,10 @@ export const makeModelsHere = Effect.gen(function* () {
         Effect.sync(() => {
           thread.choice = choice;
           thread.insteadOf = null;
+        }),
+      setHandover: () =>
+        Effect.sync(() => {
+          thread.handed = true;
         }),
       standIn: (_id, choice, insteadOf) =>
         Effect.sync(() => {

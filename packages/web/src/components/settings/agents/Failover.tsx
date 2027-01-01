@@ -12,7 +12,7 @@ export const BACKUPS = settingsParts({
   failover: {
     title: "Automatic failover",
     description:
-      "If a provider can't answer, the thread tries these profiles in order and stays with the first that works.",
+      "If a provider can't answer, threads try the rest of their profile first, then these backups in order.",
     words: "backup fallback outage rate limit quota",
   },
   backupProfiles: { title: "Backup profiles", words: "fallback order" },

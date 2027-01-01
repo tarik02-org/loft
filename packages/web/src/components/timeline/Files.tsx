@@ -46,7 +46,7 @@ import { pressNow } from "#/dock/press.ts";
 import { TakeAway } from "#/components/environments/TakeAway.tsx";
 import { saysOf, useTickets } from "#/components/environments/useTickets.ts";
 import { nameIn } from "@loft/client/files/nameIn";
-import { AddPluginDialog } from "#/components/settings/AddPluginDialog.tsx";
+import { AddPluginDialog } from "#/components/kit/laterDialogs.ts";
 import { download } from "@loft/ui/download";
 import { copyPicture } from "@loft/ui/pictures";
 import { PART } from "@loft/ui/flight";

@@ -137,7 +137,7 @@ export function TabPage(address: TabPageProps) {
                     <div className="flex min-w-0 flex-1 flex-col">
                       <header
                         ref={besideButtons}
-                        className="flex h-(--strip-height) shrink-0 items-center border-b md:h-12 ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(2)+var(--room-end,0px))]"
+                        className="flex min-h-(--strip-height) shrink-0 items-center border-b pt-(--room-above) ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(2)+var(--room-end,0px))] md:min-h-12"
                       >
                         <Label params={params} projectId={undefined}>
                           {({ title, head }) =>

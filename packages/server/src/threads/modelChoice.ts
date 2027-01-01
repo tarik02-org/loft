@@ -117,12 +117,13 @@ export const makeModelChoice = Effect.gen(function* () {
     parent: Pick<Thread.Thread, "engine">,
     settings: Resolved,
     { model, engine, effort }: AskedWork = {},
+    starting = false,
   ) {
     const asked = model ?? settings.subagentModel?.value;
     // What the settings say may be gone or turned off since.
     return asked === undefined
       ? undefined
-      : yield* usableChoice(asked, { settings, engine, preferred: parent.engine, effort: effort ?? null });
+      : yield* usableChoice(asked, { starting, settings, engine, preferred: parent.engine, effort: effort ?? null });
   });
 
   return { checkModel, checkThread, usableChoice, choiceBy, choiceForChild };

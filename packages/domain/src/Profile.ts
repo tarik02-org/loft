@@ -71,6 +71,9 @@ const work = {
 
 export const LONGEST_PURPOSE = 200;
 
+export const Strategy = Schema.Literals(["failover", "balance"]);
+export const Targets = Schema.Array(Chosen);
+
 const said = {
   name: Schema.NonEmptyString,
   /** What it is for, in a line: an agent that starts another one chooses by it. */
@@ -81,7 +84,10 @@ const said = {
   effort: Schema.NullOr(Effort),
   speed: Schema.optionalKey(Speed),
   ...work,
-  /** What a thread goes on with while this cannot. */
+  /** After the primary model, in order. */
+  targets: Schema.optionalKey(Targets),
+  strategy: Schema.optionalKey(Strategy),
+  /** The single fallback saved before ordered targets. */
   next: Schema.optionalKey(Chosen),
 };
 
@@ -91,6 +97,9 @@ export type Profile = typeof Profile.Type;
 
 export const SaveProfile = Schema.Struct(said);
 export type SaveProfile = typeof SaveProfile.Type;
+
+export const targetsOf = ({ targets, next }: SaveProfile): ReadonlyArray<Chosen> =>
+  targets ?? (next === undefined ? [] : [next]);
 
 /** What a thread has of its profile, beside the model: it goes on with this when the profile is deleted. */
 export const Setup = Schema.Struct({ profile: Schema.String, ...work });

@@ -1,10 +1,10 @@
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { useEffect, useEffectEvent } from "react";
+import { useEffectEvent } from "react";
 import type { DependencyList } from "react";
 
-import { useRuntime } from "../host/runtime.ts";
+import { useFork as useHostFork } from "../host/runtime.ts";
 import { useGiven } from "../host/services.ts";
 import type { Anywhere } from "./services.ts";
 
@@ -18,18 +18,10 @@ export function useFork(
   effect: () => Effect.Effect<unknown, never, Anywhere | Scope.Scope> | undefined,
   deps: DependencyList,
 ): void {
-  const runtime = useRuntime();
   const given = useGiven();
-  const begin = useEffectEvent(() => {
+  useHostFork(() => {
     const wanted = effect();
-    return wanted && runtime.runFork(given(Effect.andThen(wanted, Effect.never)).pipe(Effect.scoped));
-  });
-  useEffect(() => {
-    const fiber = begin();
-    return () => {
-      fiber?.interruptUnsafe();
-    };
-    // oxlint-disable-next-line react/exhaustive-deps -- whoever calls this says them, and lint looks there
+    return wanted && given(wanted);
   }, deps);
 }
 
