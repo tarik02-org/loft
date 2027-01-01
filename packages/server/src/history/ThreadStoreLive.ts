@@ -68,7 +68,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const metaColumns = sql`
     o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
     CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
-    o.instead_of AS "insteadOf", o.pending_failover AS "pendingFailover", o.state, o.unread, o.is_quiet AS "isQuiet",
+    o.instead_of AS "insteadOf", o.pending_failover AS "pendingFailover", o.state, o.result, o.unread, o.is_quiet AS "isQuiet",
     CASE WHEN o.parent_id IS NOT NULL
       THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
     CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
@@ -256,7 +256,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     `),
     queue: Effect.fn("ThreadStore.queue")(function* (id, by) {
       yield* sql`
-        UPDATE threads SET state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
+        UPDATE threads SET result = NULL, state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
       `;
     }),
     leaveQueue: Effect.fn("ThreadStore.leaveQueue")(function* (id, state) {
@@ -505,9 +505,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         )
       `;
     }),
-    setState: Effect.fn("ThreadStore.setState")(function* (id, state) {
+    setState: Effect.fn("ThreadStore.setState")(function* (id, state, result) {
       yield* sql`
-        UPDATE threads SET state = ${state}, resume_at = NULL, wakes_at = NULL,
+        UPDATE threads SET state = ${state}, result = ${result ?? null}, resume_at = NULL, wakes_at = NULL,
           woken = woken AND ${state} = 'running',
           updated_at = CASE WHEN woken AND ${state} = 'running' THEN updated_at ELSE ${yield* now} END,
           closed_at = CASE WHEN NOT woken OR ${state} = 'running' THEN closed_at END,
@@ -517,7 +517,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     showState: Effect.fn("ThreadStore.showState")(function* (id, state) {
       // Who follows the thread is told by the write, also if this is no other state.
-      yield* sql`UPDATE threads SET state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE threads SET result = NULL, state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
     }),
     endQuietly: Effect.fn("ThreadStore.endQuietly")(function* (id) {
       yield* sql`UPDATE threads SET state = 'idle', woken = false WHERE id = ${uuid(id)}`;
@@ -534,7 +534,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const isOnlyWoken =
         isPersons || by === "message" ? sql`false` : by === "woke" ? sql`(woken OR state <> 'running')` : sql`woken`;
       yield* sql`
-        UPDATE threads SET state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
+        UPDATE threads SET result = NULL, state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
           queued_at = CASE WHEN NOT ${isPersons}::boolean THEN queued_at END,
           queued_for = CASE WHEN NOT ${isPersons}::boolean THEN queued_for END,
           resume_at = NULL, wakes_at = NULL, woken = ${isOnlyWoken},

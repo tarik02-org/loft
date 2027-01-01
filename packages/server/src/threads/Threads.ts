@@ -237,7 +237,7 @@ export class Threads extends Context.Service<
     readonly finishFailover: (
       id: Thread.ThreadId,
       pendingId: string,
-    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | NextAttempt, NotFound>;
+    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | "stopped" | NextAttempt, NotFound>;
     readonly cancelFailover: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     readonly resetHealth: (key: HealthKey) => Effect.Effect<void>;
     /** Has what the thread was given run it again, if it is time for that and no turn goes on. */
@@ -314,6 +314,7 @@ export class Threads extends Context.Service<
       id: Thread.ThreadId,
       state: Exclude<Thread.ThreadState, "running">,
       isAtWork?: () => boolean,
+      result?: Thread.Thread["result"],
     ) => Effect.Effect<boolean>;
     /**
      * Answers whether it was new. If it was, the thread is open and running from then on: its agent has to be woken. A person's message opens the project again, and attaches environments it mentions.

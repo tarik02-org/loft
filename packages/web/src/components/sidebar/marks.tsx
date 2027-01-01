@@ -4,9 +4,16 @@ import { Spinner } from "@loft/ui/spinner";
 import { Tip } from "@loft/ui/Tip";
 import { useNow } from "@loft/ui/useNow";
 import { cn } from "@loft/ui/utils";
-import { CircleQuestionMarkIcon, HourglassIcon } from "lucide-react";
+import {
+  CircleQuestionMarkIcon,
+  HourglassIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  RadioIcon,
+  CircleStopIcon,
+} from "lucide-react";
 
-import { awaitsWords, MARK_WORDS } from "@loft/client/projects/markWords";
+import { awaitsWords } from "@loft/client/projects/markWords";
 import { isFailedWorking, standOf, standWords, whileUnsure } from "@loft/client/projects/standing";
 import type { Stand } from "@loft/client/projects/standing";
 import type { Mark } from "@loft/client/projects/threadList";
@@ -38,8 +45,14 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
   const label = shown === undefined ? "" : standWords(shown, now);
   return (
     <span className="flex size-4 shrink-0 items-center justify-center">
-      {shown === undefined ? null : shown.state === "working" ? (
-        <Spinner size="xs" className="text-primary" aria-label={MARK_WORDS.running} />
+      {stand?.unread && <span className="sr-only" role="note" aria-label="Unread" />}
+      {stand?.isBack && <span className="sr-only" role="note" aria-label="Back from snooze" />}
+      {shown === undefined || shown.state === "idle" ? null : shown.state === "working" ? (
+        <Tip says={label}>
+          <span className="flex">
+            <Spinner size="xs" className="text-primary" aria-label={label} />
+          </span>
+        </Tip>
       ) : isFailedWorking(shown) ? (
         <Tip says={label}>
           <span role="status" aria-label={label} className="flex shrink-0">
@@ -52,8 +65,14 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
             <CircleQuestionMarkIcon role="img" aria-label={label} className="size-4 shrink-0 text-warning" />
           ) : shown.state === "waiting" ? (
             <HourglassIcon role="img" aria-label={label} className="size-3 shrink-0 opacity-70" />
+          ) : shown.state === "listening" ? (
+            <RadioIcon role="img" aria-label={label} className="size-4 opacity-70" />
+          ) : shown.state === "failed" ? (
+            <CircleXIcon role="img" aria-label={label} className="size-4 text-destructive" />
+          ) : shown.state === "stopped" ? (
+            <CircleStopIcon role="img" aria-label={label} className="size-4 text-muted-foreground" />
           ) : (
-            <span role="img" aria-label={label} data-planned="" className="size-2 rounded-full bg-primary" />
+            <CircleCheckIcon role="img" aria-label={label} className="size-4 text-success-foreground" />
           )}
         </Tip>
       )}

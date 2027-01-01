@@ -66,7 +66,10 @@ layer(
         const { id } = yield* thread();
         yield* start(id, "& The tide");
         const reports = reportsIn(yield* quiet(id, 1));
-        const { items } = yield* childOf(id);
+        const { id: child, items } = yield* childOf(id);
+        expect(
+          (yield* (yield* Threads).get(child).pipe(waitUntil("at rest", (one) => one.state === "idle"))).result,
+        ).toBe("done");
         expect(tagsOf(items)).toEqual(["User", "Assistant", "ToolResult"]);
         // It is what the agent says there, and not hidden in a call.
         expect(items[1]?.content).toMatchObject({

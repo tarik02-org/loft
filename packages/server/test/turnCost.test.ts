@@ -17,7 +17,8 @@ import { lastPosition } from "./support/threads.ts";
  * several statements is noticed. If this fails, look first whether somebody asks again and again for the same:
  * `oncePerMoment` is for that, and `together` for what several plugins ask of their own tables.
  */
-const MOST_TRIPS = 114;
+// Waiting.of also checks Loft and both plugins before calling a plain answer final.
+const MOST_TRIPS = 117;
 const ROUNDS = 3;
 
 const spans: Array<Tracer.NativeSpan> = [];

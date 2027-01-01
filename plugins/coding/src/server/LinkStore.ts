@@ -17,6 +17,7 @@ export const StoredLink = Schema.Struct({
   ...Link.fields,
   /** Of its host. */
   address: Schema.String,
+  passive: Schema.Boolean,
   note: Schema.NullOr(Schema.String),
   on: Schema.NullOr(WatchEvents),
   seen: Schema.NullOr(Seen),
@@ -51,6 +52,7 @@ export type PullOfProject = typeof PullOfProject.Type;
 /** One that a thread waits for, and when it last asked to watch it. A renewed watch belongs to the new task. */
 export const WatchedLink = Schema.Struct({
   ...Struct.pick(Link.fields, ["id", "threadId", "ref"]),
+  passive: Schema.Boolean,
   since: Schema.Finite,
 });
 export type WatchedLink = typeof WatchedLink.Type;
@@ -182,6 +184,12 @@ export class LinkStore extends Context.Service<
     /** It is known all the same, so that a branch does not bring it back. */
     readonly hide: (id: LinkId) => Stored<void>;
     /** One that is over is not waited for. */
-    readonly watch: (id: LinkId, isWatched: boolean, note: string | undefined, on?: WatchEvents) => Stored<void>;
+    readonly watch: (
+      id: LinkId,
+      isWatched: boolean,
+      note: string | undefined,
+      on?: WatchEvents,
+      passive?: boolean,
+    ) => Stored<void>;
   }
 >()("@loft/plugin-coding/server/LinkStore") {}

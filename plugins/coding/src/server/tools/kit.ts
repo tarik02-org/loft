@@ -245,10 +245,12 @@ export const makeKit = Effect.fn("makeKit")(function* () {
         account,
         note,
         on,
+        passive,
       }: {
         readonly name: string | undefined;
         readonly account: string | undefined;
         readonly note: string;
+        readonly passive: boolean | undefined;
         readonly on: WatchEvents | undefined;
       },
     ) {
@@ -263,7 +265,7 @@ export const makeKit = Effect.fn("makeKit")(function* () {
       if (link.glance !== null && isOver(link.glance.state)) {
         return { now: { ...link.glance, isWatched: false }, said: "It is over, so you are not woken by it" };
       }
-      yield* links.watch(link.id, true, note, on);
+      yield* links.watch(link.id, true, note, on, passive);
       return { now: { ...link.glance, isWatched: true } };
     }),
     stopWatching: Effect.fnUntraced(function* (kind: ItemRef["kind"], name: string | undefined) {
