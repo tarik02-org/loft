@@ -96,6 +96,7 @@ export const SubscriptionStoreTest = Layer.effect(
             (state === undefined || isActive(row)),
         ),
       get: (id) => Effect.map(kept(isOne(id)), ([one]) => one),
+      lockProject: ({ threadId, projectId }) => Effect.sync(() => threads.get(threadId)?.projectId === projectId),
       ofHook: (key) =>
         Effect.map(
           kept(({ hookKey }) => hookKey === key),

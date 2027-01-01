@@ -23,6 +23,14 @@ export const SaveLevel = Schema.Struct({
 });
 export type SaveLevel = typeof SaveLevel.Type;
 
+const preferences = {
+  hideOriginal: Schema.optionalKey(LevelId),
+  makeDefault: Schema.optionalKey(Schema.Boolean),
+};
+
+export const CreateLevel = Schema.Struct({ ...SaveLevel.fields, ...preferences });
+export type CreateLevel = typeof CreateLevel.Type;
+
 const CREDENTIALS = ["credentials.use", "credentials.see", "credentials.add"] as const satisfies ReadonlyArray<Own>;
 const LINES: Readonly<Record<(typeof BUILT_IN_IDS)[number], ReadonlyArray<Line>>> = {
   read: [
@@ -116,6 +124,7 @@ export const isWithin = (one: Level, other: Level): boolean => {
 
 /** The level as it was shown, not instructions for replacing it. */
 export const LevelChoice = Schema.Struct({
+  ...preferences,
   source: Level,
   copy: Schema.optionalKey(SaveLevel.fields.name),
   things: Schema.Array(Thing),

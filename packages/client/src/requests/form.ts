@@ -97,7 +97,14 @@ export const Draft = Schema.Struct({
         step: Schema.Int,
         place: Schema.String,
         howLong: HowLong,
-        level: Schema.optionalKey(Schema.Struct({ source: Level, copy: Schema.optionalKey(Schema.String) })),
+        level: Schema.optionalKey(
+          Schema.Struct({
+            source: Level,
+            copy: Schema.optionalKey(Schema.String),
+            hideOriginal: Schema.optionalKey(Schema.Boolean),
+            makeDefault: Schema.optionalKey(Schema.Boolean),
+          }),
+        ),
       }),
     ),
   ),

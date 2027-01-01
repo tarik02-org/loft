@@ -1,11 +1,12 @@
-import { useLevels } from "#/queries/lists.ts";
 import { isWithin, levelNamed } from "@loft/domain/Level";
+import { visibleLevels } from "@loft/domain/LevelList";
 import { USUAL_LEVEL } from "@loft/domain/LevelId";
 import type { LevelId } from "@loft/domain/LevelId";
 import * as Settings from "@loft/domain/Settings";
 import type { Asker, ThreadId, Turn } from "@loft/domain/Thread";
 
 import { useTitlesOf } from "#/queries/broughtThreads.ts";
+import { useLevels, useSettings } from "#/queries/lists.ts";
 
 /** Somebody who limits a turn, or another thread by its level. */
 export interface Limiter extends Asker {
@@ -69,6 +70,7 @@ const othersOf = (
 /** What counts now. */
 export function useLevelNow({ own, above, turn }: Pick<LevelChoice, "own" | "above" | "turn">) {
   const made = useLevels();
+  const visible = visibleLevels(made, useSettings());
   const inherited = levelNamed(made, above?.value ?? USUAL_LEVEL);
   const chosen = above?.source.enforced || own === undefined ? inherited : levelNamed(made, own);
   const { askedBy = [], levels = [], heldBy = [] } = turn ?? {};
@@ -95,6 +97,7 @@ export function useLevelNow({ own, above, turn }: Pick<LevelChoice, "own" | "abo
   const others = turn !== undefined && isSaid ? othersOf(limit, limiters, turn) : undefined;
   return {
     made,
+    visible,
     inherited,
     chosen,
     /** Of the choice to say nothing in the thread itself. */

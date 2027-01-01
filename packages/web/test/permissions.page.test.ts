@@ -9,7 +9,7 @@ import type { MayAsk, Tagged } from "@loft/domain/MayAsk";
 import { whoKey } from "@loft/domain/Who";
 import type { Policy } from "@loft/domain/Policy";
 import { PolicyId } from "@loft/domain/Policy";
-import type { Settings } from "@loft/domain/Settings";
+import type { GlobalSettings as Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { wordsAfter } from "@loft/domain/ToolWords";
 import type { ToolWords } from "@loft/domain/ToolWords";
@@ -224,6 +224,27 @@ it("does not pretend nobody has a tag when tagged accounts fail to load", async 
   expect(document.querySelector(`[data-setting="${mayAsk[0]?.id}"]`)?.textContent).toContain(
     "Couldn’t load who has this tag",
   );
+});
+
+it("can show a level again even with every choice hidden", async () => {
+  settings = { level: "work", hiddenLevels: ["work", "ask", "read", "full", "colleague"] };
+  window.history.pushState(null, "", "/?settings=permissions");
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.until("hidden choices", () => sections().includes("Hidden"));
+  await press("More for Standard");
+  await press("Show in pickers");
+  await app.until("shown again", () => !settings.hiddenLevels?.includes("work"));
+  expect(settings.level).toBe("work");
+  expect(usual()).toEqual(["work"]);
+});
+
+it("saves the order from the row menu without changing the default", async () => {
+  window.history.pushState(null, "", "/?settings=permissions");
+  await app.until("no levels hidden", () => usual().join() === "work" && !sections().includes("Hidden"));
+  await press("More for Standard");
+  await press("Move up");
+  await app.until("saved order", () => settings.levelOrder !== undefined);
+  expect(settings).toEqual({ levelOrder: ["read", "ask", "work", "colleague", "full"] });
 });
 
 it("marks the enforced default and disables the alternative editor in the level dialog", async () => {

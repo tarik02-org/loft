@@ -111,7 +111,9 @@ export const useZones = (): ReadonlyArray<Zone> => useContext(ZonesContext) ?? m
 /** The zone of a project that somebody begins now, where the form does not ask for one. */
 export const useZoneForNew = (): (() => ZoneId) => useContext(ZoneForNewContext) ?? missing();
 /** How far agents go: those that a person has made, as `Level` of the domain reads them. */
-export const useLevels = (): ReadonlyArray<Level> => useContext(LevelsContext) ?? missing();
+export const useLevels = (): ReadonlyArray<Level> => useContext(LevelsContext)?.made ?? missing();
+/** Levels offered in pickers, including built-ins, in the order chosen in Settings. */
+export const useVisibleLevels = (): ReadonlyArray<Level> => useContext(LevelsContext)?.visible ?? missing();
 /** Those that some provider offers now. */
 export const useModels = (): ReadonlyArray<Model> => useContext(ModelsContext) ?? missing();
 export const useEnvironments = (): ReadonlyArray<Environment> => useContext(EnvironmentsContext) ?? missing();
