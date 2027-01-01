@@ -8,5 +8,11 @@
     "types": ["node", "vite-plus/client"]
   },
   "include": ["src", "pages", "test", "build", "vite.config.ts"],
-  "references": [{ "path": "../domain" }, { "path": "../plugin-build" }, { "path": "../ui" }, { "path": "../utils" }]
+  "references": [
+    { "path": "../domain" },
+    { "path": "../plugin" },
+    { "path": "../plugin-build" },
+    { "path": "../ui" },
+    { "path": "../utils" }
+  ]
 }
