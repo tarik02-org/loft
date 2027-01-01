@@ -10,7 +10,7 @@ import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 import type { ProjectId } from "@loft/domain/Project";
 import type { MachineHolds } from "./machineHolds.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
-import { AFRESH } from "./machineSteps.ts";
+import { AFRESH } from "./machinePhase.ts";
 import { restOf } from "./retention.ts";
 
 const asCandidates = rows(Schema.Struct({ id: EnvironmentId, lastActiveAt: Schema.Finite }));

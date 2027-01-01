@@ -7,6 +7,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
+import type { MachineRecord } from "../environments/MachineStore.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
 
 /** Shorter than the shortest time after which a machine goes to sleep. */
@@ -41,9 +42,15 @@ export const makeMachineHolds = Effect.fn("makeMachineHolds")(function* () {
 
   const isInUse = (id: EnvironmentId, now: number) =>
     [...(holds.get(id) ?? [])].some(({ projectId, until }) => projectId === undefined && until > now);
-  /** Whether it was awake, and stays so for a while. */
-  const touchAwake = (id: EnvironmentId) =>
-    records.change(id, (now) => (isAwake(now) ? { lastActiveAt: "now" } : undefined));
+  /** Reuse the locked row when deciding whether it has to wake. */
+  const touchAwake = Effect.fnUntraced(function* (id: EnvironmentId) {
+    let before: MachineRecord | undefined;
+    yield* records.change(id, (now) => {
+      before = now;
+      return isAwake(now) ? { lastActiveAt: "now" } : undefined;
+    });
+    return before;
+  });
 
   const beat = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
