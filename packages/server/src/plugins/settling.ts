@@ -63,39 +63,33 @@ const notAdded = (manifest: PluginManifest): Seen => ({
   alone: [aloneAs(manifest, { _tag: "Off" })],
 });
 
-/** The plugins that came with Loft, and the others as they were looked up last. One of these may be in the place of one of those. */
+/** Plugins of this server, including those that have taken the place of one of Loft's own. */
 export const makeInstalled = (own: ReadonlyArray<ServerPlugin>) => {
-  let others: ReadonlyArray<ServerPlugin> = [];
+  let all = own;
   let versions: ReadonlyMap<PluginId, string> = new Map();
   return {
-    all: () => [...own.filter(({ id }) => !others.some((plugin) => plugin.id === id)), ...others],
-    /** Of one that did not come with Loft. */
+    all: () => all,
     versionOf: (id: PluginId) => versions.get(id),
-    /** Has these in the place of the others. Answers which of them went, and which came. */
-    replace: (now: ReadonlyArray<ServerPlugin>, versionsNow: ReadonlyMap<PluginId, string>) => {
-      const before = others;
-      others = now;
-      versions = versionsNow;
-      return {
-        gone: before.filter(({ id }) => ![...now, ...own].some((plugin) => plugin.id === id)),
-        came: [
-          ...now.filter((plugin) => !before.includes(plugin)),
-          // Nobody is in their place any more.
-          ...own.filter(
-            ({ id }) => before.some((plugin) => plugin.id === id) && !now.some((plugin) => plugin.id === id),
-          ),
-        ],
-      };
+    withBuilds: (builds: ReadonlyArray<Loaded>) => {
+      const others = builds.flatMap(codeOf);
+      return [...own.filter(({ id }) => !others.some((plugin) => plugin.id === id)), ...others];
+    },
+    replace: (plugins: ReadonlyArray<ServerPlugin>, builds: ReadonlyArray<Loaded>) => {
+      all = plugins;
+      versions = new Map(builds.flatMap(({ manifest, isOwn }) => (isOwn ? [] : [[manifest.id, manifest.version]])));
     },
   };
 };
+
 type Installed = ReturnType<typeof makeInstalled>;
 
 interface PluginRunner<E> {
   readonly infos: SubscriptionRef.SubscriptionRef<ReadonlyArray<PluginInfo>>;
-  readonly want: (ids: ReadonlySet<PluginId>, again?: PluginId) => Effect.Effect<void, E>;
-  readonly install: (plugin: ServerPlugin) => Effect.Effect<void, E>;
-  readonly remove: (id: PluginId) => Effect.Effect<void, E>;
+  readonly want: (
+    ids: ReadonlySet<PluginId>,
+    again: PluginId | undefined,
+    plugins: ReadonlyArray<ServerPlugin>,
+  ) => Effect.Effect<void, E>;
 }
 
 /** Has those run that a person wants, each in the newest build that starts. */
@@ -106,7 +100,7 @@ export const makeSettling = Effect.fn("makeSettling")(function* <E>({
   along,
   setups,
   agentsAt,
-  runner: { infos, want, install, remove },
+  runner: { infos, want },
 }: {
   readonly installed: Installed;
   readonly builds: Effect.Success<ReturnType<typeof makePluginBuilds>>;
@@ -121,12 +115,15 @@ export const makeSettling = Effect.fn("makeSettling")(function* <E>({
   const { isStopping } = yield* Stopping;
   /** The builds of the last time. */
   let last: ReadonlyArray<Loaded> = [];
-  /** What people see of the others beside what the runner knows. */
-  const seen = yield* SubscriptionRef.make<ReadonlyArray<Seen>>([]);
+  /** Publish the runner's state and the matching build information together. */
+  const seen = yield* SubscriptionRef.make<{
+    readonly all: ReadonlyArray<PluginInfo>;
+    readonly more: ReadonlyArray<Seen>;
+  }>({ all: [], more: [] });
 
-  const thoseOn = Effect.gen(function* () {
+  const thoseOn = Effect.fnUntraced(function* (plugins: ReadonlyArray<ServerPlugin>) {
     const turned = yield* query(store.turned);
-    return new Set(installed.all().flatMap(({ id, isOffAtFirst }) => ((turned.get(id) ?? !isOffAtFirst) ? [id] : [])));
+    return new Set(plugins.flatMap(({ id, isOffAtFirst }) => ((turned.get(id) ?? !isOffAtFirst) ? [id] : [])));
   });
   /** How many agents would lose something with it, and with those that need it. */
   const losing = Effect.fnUntraced(function* (id: PluginId) {
@@ -151,28 +148,33 @@ export const makeSettling = Effect.fn("makeSettling")(function* <E>({
     // The version that takes the place of this one brings builds of its own, and an agent that is still at work here would
     // lose the one that it runs on.
     const now = isStopping() ? last : yield* Effect.forEach(yield* builds.all, (one) => inItsTime(one, turned));
-    last = now;
-    const { gone, came } = installed.replace(
-      now.flatMap(codeOf),
-      new Map(now.flatMap(({ manifest, isOwn }) => (isOwn ? [] : [[manifest.id, manifest.version]]))),
-    );
+    const plugins = installed.withBuilds(now);
+    const ids = yield* thoseOn(plugins);
     const said = yield* found.said;
     const ofBuilds = yield* Effect.forEach(now, (one) =>
       Effect.map(builds.signers.shown(one.signedBy), (signer) => seenOf(one, said.get(one.manifest.id), signer)),
     );
-    // It is looked up often, and told only if it is another way.
-    yield* SubscriptionRef.updateSome(seen, (told) => {
-      const next = [
-        ...ofBuilds,
-        ...along.filter(({ id }) => !now.some(({ manifest }) => manifest.id === id)).map(notAdded),
-      ];
-      return Equal.equals(told, next) ? Option.none() : Option.some(next);
-    });
-    yield* Effect.forEach(gone, ({ id }) => remove(id), { discard: true });
-    yield* Effect.forEach(came, install, { discard: true });
-    yield* want(yield* thoseOn, turned);
+    const more = [
+      ...ofBuilds,
+      ...along.filter(({ id }) => !now.some(({ manifest }) => manifest.id === id)).map(notAdded),
+    ];
+
+    // The runner installs the whole set even when a migration has to wait to start one of them.
+    const settled = yield* Effect.gen(function* () {
+      const applied = yield* Effect.result(want(ids, turned, plugins));
+      const all = yield* SubscriptionRef.get(infos);
+
+      last = now;
+      installed.replace(plugins, now);
+      const next = { all, more };
+      yield* SubscriptionRef.updateSome(seen, (told) => (Equal.equals(told, next) ? Option.none() : Option.some(next)));
+
+      yield* Effect.fromResult(applied);
+      return all;
+    }).pipe(Effect.uninterruptible);
+
     yield* turned === undefined ? Effect.void : setups.again(turned);
-    const states = new Map((yield* SubscriptionRef.get(infos)).map(({ id, state }) => [id, state]));
+    const states = new Map(settled.map(({ id, state }) => [id, state]));
     const wentBack = yield* Effect.forEach(now, ({ manifest, broke }) => {
       const state = states.get(manifest.id);
       return state?._tag === "Broken" ? broke(state.detail) : Effect.succeed(false);
@@ -182,7 +184,7 @@ export const makeSettling = Effect.fn("makeSettling")(function* <E>({
 
   return {
     seen,
-    thoseOn,
+    thoseOn: Effect.suspend(() => thoseOn(installed.all())),
     losing,
     /** One that was `turned` is tried again if it broke. */
     settle: (turned?: PluginId) =>

@@ -52,10 +52,10 @@ const partsUnder = (item: Thread.ItemHead, prefix: string) => item.parts.filter(
 
 /**
  * An answer was on the page while it was written. What was seen of it stays, or the row would shrink to its beginning for
- * a moment; the last words may be missing, so it is still read unless it is all.
+ * a moment. Even the same beginning and byte count cannot identify the stored answer.
  */
-export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live: Thread.AssistantItem | null): void {
-  if (live === null || item.content._tag !== "Assistant") {
+export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live: Thread.AssistantItem): void {
+  if (item.content._tag !== "Assistant") {
     return;
   }
   const { text, thinking } = item.content;
@@ -66,12 +66,10 @@ export function keepSaid(threadId: Thread.ThreadId, item: Thread.ItemHead, live:
   for (const { path, beginning, seen } of said) {
     const part = item.parts.find((one) => one.path === path);
     if (part !== undefined && seen.length > beginning.length && seen.startsWith(beginning)) {
-      const isAll = new TextEncoder().encode(seen).length === part.size;
-      queryClient.setQueryData(
-        partQuery(threadId, item.position, path).queryKey,
-        { mediaType: "text/plain", text: seen },
-        isAll ? {} : { updatedAt: SEEN },
-      );
+      const { queryKey } = partQuery(threadId, item.position, path);
+      if (queryClient.getQueryData(queryKey) === undefined) {
+        queryClient.setQueryData(queryKey, { mediaType: "text/plain", text: seen }, { updatedAt: SEEN });
+      }
     }
   }
 }

@@ -68,13 +68,18 @@ export const makeNotificationsHere = Effect.gen(function* () {
   const registry = yield* makePluginRegistry;
   const { channels } = registry;
   let settings: Settings = {};
+  const reads = { lists: 0, settings: 0 };
 
   const of = <A>(id: ThreadId, what: (known: Known) => A) =>
     Effect.orDie(Effect.map(Effect.fromNullishOr(known.get(id)), what));
   const Around = Layer.mergeAll(
     Layer.succeed(NotificationStore, store),
     Layer.mock(ThreadStore, {
-      some: (ids) => Effect.sync(() => ids.flatMap((id) => known.get(id)?.thread ?? [])),
+      some: (ids) =>
+        Effect.sync(() => {
+          reads.lists++;
+          return ids.flatMap((id) => known.get(id)?.thread ?? []);
+        }),
       get: (id) =>
         Effect.suspend(() =>
           known.get(id)?.isBroken === true
@@ -100,14 +105,15 @@ export const makeNotificationsHere = Effect.gen(function* () {
     Layer.mock(Catalog, { defaults: Effect.sync(() => ({ settings, presets: [] })) }),
     Layer.mock(Projects, {
       settingsOf: (thread) =>
-        Effect.map(Clock.currentTimeMillis, (now) =>
-          resolve([
+        Effect.map(Clock.currentTimeMillis, (now) => {
+          reads.settings++;
+          return resolve([
             ...layersOf(settings, undefined, [
               { id: thread.projectId, name: thread.title, settings: known.get(thread.id)?.projectSettings ?? {} },
             ]),
             ...layerOfThread(thread, now),
-          ]),
-        ),
+          ]);
+        }),
     }),
     Layer.mock(Requests, { ofThread: (id) => of(id, ({ requests }) => requests) }),
     Layer.mock(Waiting, { of: (id) => of(id, ({ waits }) => waits) }),
@@ -159,6 +165,7 @@ export const makeNotificationsHere = Effect.gen(function* () {
 
   return {
     ...service,
+    reads,
     store,
     /** Has a plugin with this ID tell people too. */
     addChannel: (id: PluginId, channel: NotificationChannel) =>

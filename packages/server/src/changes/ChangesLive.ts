@@ -55,30 +55,43 @@ type News =
 /** What a watcher was not told yet. Of a topic there is all, or some rows. */
 interface Untold {
   readonly topics: ReadonlySet<Change>;
+  readonly onlyUnread: boolean;
   readonly rows: ReadonlyMap<ChangedRows["topic"], ReadonlySet<string>>;
 }
-const NOTHING: Untold = { topics: new Set(), rows: new Map() };
+const NOTHING: Untold = { topics: new Set(), rows: new Map(), onlyUnread: true };
 
-const withTopic = ({ topics, rows }: Untold, topic: Change): Untold => ({
+const withTopic = ({ topics, rows, onlyUnread }: Untold, topic: Change): Untold => ({
+  onlyUnread,
   topics: new Set(topics).add(topic),
   rows: new Map([...rows].filter(([of]) => of !== topic)),
 });
-const withRow = (untold: Untold, { topic, ids }: ChangedRows): Untold => {
+const withRow = (untold: Untold, row: ChangedRows): Untold => {
+  const { topic, ids } = row;
   if (untold.topics.has(topic)) {
     return untold;
   }
   const all = new Set([...(untold.rows.get(topic) ?? []), ...ids]);
-  return all.size > MOST_ROWS ? withTopic(untold, topic) : { ...untold, rows: new Map(untold.rows).set(topic, all) };
+  return all.size > MOST_ROWS
+    ? withTopic(untold, topic)
+    : {
+        ...untold,
+        onlyUnread: untold.onlyUnread && (row.topic !== "threads" || row.onlyUnread === true),
+        rows: new Map(untold.rows).set(topic, all),
+      };
 };
-const asTold = ({ topics, rows }: Untold): ReadonlyArray<Told> => [
+const asTold = ({ topics, rows, onlyUnread }: Untold): ReadonlyArray<Told> => [
   ...topics,
-  ...[...rows].map(([topic, ids]) => ({ topic, ids: [...ids] })).filter(isRows),
+  ...[...rows]
+    .map(([topic, ids]) =>
+      topic === "threads" && onlyUnread ? { topic, ids: [...ids], onlyUnread: true } : { topic, ids: [...ids] },
+    )
+    .filter(isRows),
 ];
 
 /** As the database says it: the topic, and the ID behind it. */
 const rowIn = (told: string): unknown => {
-  const [topic, id] = told.slice(ROW.length).split(":");
-  return { topic, ids: [id] };
+  const [topic, id, change] = told.slice(ROW.length).split(":");
+  return { topic, ids: [id], ...(change === "unread" ? { onlyUnread: true } : {}) };
 };
 
 const SignalText = Schema.fromJsonString(OwnSignal.mapMembers(Tuple.map(Schema.fieldsAssign({ from: Schema.String }))));

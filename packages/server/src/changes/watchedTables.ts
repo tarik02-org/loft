@@ -207,6 +207,12 @@ const FUNCTIONS: Readonly<Record<Trigger["tells"], string>> = {
   // Of a row that is gone the topic is told: others may have spoken of it, as a fork does of where it is from.
   row: `
     BEGIN
+      IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'threads' AND TG_ARGV[0] = 'threads' THEN
+        IF OLD.unread IS DISTINCT FROM NEW.unread AND to_jsonb(OLD) - 'unread' = to_jsonb(NEW) - 'unread' THEN
+          PERFORM pg_notify('${CHANNEL}', '${ROW}threads:' || NEW.id || ':unread');
+          RETURN NULL;
+        END IF;
+      END IF;
       PERFORM pg_notify('${CHANNEL}', CASE
         WHEN TG_OP = 'DELETE' AND TG_ARGV[1] = 'id' THEN TG_ARGV[0]
         ELSE '${ROW}' || TG_ARGV[0] || ':'

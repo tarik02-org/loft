@@ -188,6 +188,7 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
     let untold: ReadonlyArray<Thread.ThreadEvent> = [];
     let isWhole = false;
     const ask = () => {
+      seen = null;
       untold = [];
       isWhole = false;
       return loft["threads.events"]({ threadId, after: cursorOf(lastKnown()) });
@@ -215,9 +216,11 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
         if (event._tag === "Live") {
           seen = event.live.partial ?? seen;
         }
-        if (event._tag === "Turns") {
-          for (const item of event.turns.flatMap(({ items }) => items)) {
-            keepSaid(threadId, item, seen);
+        if (event._tag === "Turns" && seen !== null) {
+          const answer = event.turns.flatMap(({ items }) => items).find(({ content }) => content._tag === "Assistant");
+          if (answer !== undefined) {
+            keepSaid(threadId, answer, seen);
+            seen = null;
           }
         }
       }

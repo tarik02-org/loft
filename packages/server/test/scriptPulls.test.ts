@@ -1,4 +1,5 @@
 // @module-tag database
+import { waitForSome } from "@loft/domain/testing/waiting";
 import type { ThreadId } from "@loft/domain/Thread";
 import { codingPlugin } from "@loft/plugin-coding/server/plugin";
 import { aPull, fakeForgePlugin, merged, pulls, resetForge } from "@loft/plugin-coding/testing/fakeForge";
@@ -8,7 +9,7 @@ import { afterEach, expect, layer } from "@effect/vitest";
 
 import { hastened } from "./support/hastened.ts";
 import { codingApp, untilSome, working } from "./support/kits/forgeKit.ts";
-import { outcomeIn, say } from "./support/loft/acting.ts";
+import { say, settled } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { ofTool } from "./support/policies.ts";
@@ -44,6 +45,17 @@ const turns = (id: ThreadId) =>
     (sql) =>
       sql`SELECT t.first_position FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = ${id} ORDER BY t.first_position`,
   );
+
+// A script resumes the same turn. Even a quiet script leaves an Outcome, but only a wake gets an answer.
+const answered = Effect.fnUntraced(function* (id: ThreadId) {
+  const outcome = yield* itemsOf(id).pipe(
+    Effect.map((items) => items.find(({ content }) => content._tag === "Outcome")),
+    waitForSome("the result of the script"),
+  );
+  const after = yield* settled(id, outcome.position);
+  expect(after.at(-1)?.content).toMatchObject({ _tag: "Assistant", error: null });
+  return outcome.content;
+});
 
 const start = Effect.fnUntraced(function* (merge: "allow" | "never" = "allow") {
   check("pending");
@@ -117,7 +129,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       Effect.gen(function* () {
         const id = yield* start();
         yield* finish(id, "failure");
-        expect(yield* outcomeIn(id)).toMatchObject({ state: "failed", text: expect.stringContaining("CI: failing") });
+        expect(yield* answered(id)).toMatchObject({ state: "failed", text: expect.stringContaining("CI: failing") });
         expect(merged).toEqual([]);
       }),
     ),
@@ -128,7 +140,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       Effect.gen(function* () {
         const id = yield* start("never");
         yield* finish(id, "success");
-        expect(yield* outcomeIn(id)).toMatchObject({ state: "failed", text: expect.stringContaining("pulls__merge") });
+        expect(yield* answered(id)).toMatchObject({ state: "failed", text: expect.stringContaining("pulls__merge") });
         expect(merged).toEqual([]);
       }),
     ),
@@ -141,7 +153,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         const { accounts, links } = yield* codingApp.services;
         const link = yield* Effect.fromNullishOr((yield* links.ofThread(id))[0]);
         yield* accounts.remove(link.ref.accountId);
-        expect(yield* outcomeIn(id)).toMatchObject({
+        expect(yield* answered(id)).toMatchObject({
           state: "failed",
           text: expect.stringMatching(/wait_for_pull: .*(removed|no longer available)/),
         });
@@ -162,7 +174,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
             code: 'await tools.wait_for_pull({ pull: "acme/app#12" }, { timeout: 100 }); done({ wake: false });',
           }),
         );
-        expect(yield* outcomeIn(id)).toMatchObject({
+        expect(yield* answered(id)).toMatchObject({
           state: "failed",
           text: expect.stringContaining("Its time was over"),
         });

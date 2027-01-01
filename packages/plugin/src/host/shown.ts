@@ -1,8 +1,7 @@
-import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
+import type { PluginId } from "@loft/domain/Plugin";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { createStore } from "zustand";
 
@@ -20,7 +19,7 @@ const NOT_YET: ReadonlyArray<Plugin> = [];
 /** What takes the halves of plugins as they come and go. */
 export interface Runner {
   readonly install: (plugin: Plugin) => Effect.Effect<void>;
-  readonly remove: (id: PluginId) => Effect.Effect<void>;
+  readonly remove: (id: PluginId, failed?: string) => Effect.Effect<void>;
 }
 
 /** The halves of plugins where Loft is drawn, and what they add there. */
@@ -72,13 +71,6 @@ export const makeShown = ({
         }),
     );
   const openings = makeOpenings(take);
-  const tellBroken = (all: ReadonlyArray<PluginInfo>) =>
-    Effect.sync(() => {
-      notStarted.setState(
-        new Map(all.flatMap(({ id, state }) => (state._tag === "Broken" ? [[id, state.detail]] : []))),
-        true,
-      );
-    });
 
   /** Runs them until its scope closes. Then nothing of them is left. */
   const run = Effect.gen(function* () {
@@ -96,16 +88,30 @@ export const makeShown = ({
           Context.add(OtherHalf, otherHalfOf(id)),
         ),
     });
-    yield* Effect.forkScoped(Stream.runForEach(SubscriptionRef.changes(infos), tellBroken));
+    const notLoaded = new Map<PluginId, string>();
     yield* follow(
-      (ids) =>
-        Effect.andThen(
-          showingOnce(want(ids)),
-          Effect.sync(() => {
-            here.setState(true, true);
-          }),
-        ),
-      { install, remove },
+      Effect.fnUntraced(function* (ids) {
+        yield* showingOnce(want(ids));
+        const failed = new Map([...notLoaded].filter(([id]) => ids.has(id)));
+        for (const { id, state } of yield* SubscriptionRef.get(infos)) {
+          if (state._tag === "Broken") {
+            failed.set(id, state.detail);
+          }
+        }
+        notStarted.setState(failed, true);
+        here.setState(true, true);
+      }),
+      {
+        install: (plugin) => Effect.tap(install(plugin), () => Effect.sync(() => notLoaded.delete(plugin.id))),
+        remove: Effect.fnUntraced(function* (id, failed) {
+          yield* remove(id);
+          if (failed === undefined) {
+            notLoaded.delete(id);
+          } else {
+            notLoaded.set(id, failed);
+          }
+        }),
+      },
     );
   });
 

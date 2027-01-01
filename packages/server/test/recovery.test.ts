@@ -279,6 +279,16 @@ it.effect("gives a turn up in which the server has stopped three times already",
   }),
 );
 
+it.effect("does not start a resumable call when a stop was waiting for this session", () =>
+  Effect.gen(function* () {
+    const { asked, ran, recorded, recovery, stop } = yield* begun([says("m", "tea"), calls(["c1", "boil"])]);
+    yield* stop;
+    yield* recovery;
+    expect([asked, ran]).toEqual([[], []]);
+    expect(recorded).toEqual([{ _tag: "Ended", state: "stopped" }]);
+  }),
+);
+
 it.live("ends what is left when a person stops the agent, and asks nothing of it", () =>
   Effect.gen(function* () {
     const { asked, ran, recorded, recovery, stop } = yield* begun([says("m", "tea"), calls(["c1", "wait"])]);

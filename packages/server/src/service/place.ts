@@ -66,6 +66,8 @@ export const makePlace = Effect.fn("makePlace")(function* (system: System) {
     logs: path.join(root, "logs"),
     log: path.join(root, "logs", "server.log"),
     config: path.join(root, "service.json"),
+    /** The configuration after removal, so that the person can still delete their data later. */
+    retained: path.join(root, ".loft-removed.json"),
     /** Where the launcher answers. Windows has a name for all of its users there. */
     control: system === "windows" ? `\\\\.\\pipe\\loft-server-${id}` : path.join(root, "control"),
     make: Effect.gen(function* () {

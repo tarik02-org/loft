@@ -20,7 +20,7 @@ const open = (...links: ReadonlyArray<string>) => {
   const did: Array<string> = [];
   const follow = makeBuiltApart({
     install: ({ name }: Plugin) => Effect.sync(() => void did.push(name)),
-    remove: (id) => Effect.sync(() => void did.push(`no ${id}`)),
+    remove: (id, failed) => Effect.sync(() => void did.push(failed ?? `no ${id}`)),
   });
   return { did, follow };
 };
@@ -69,4 +69,19 @@ it("has none where the one in its place has none", () =>
     yield* follow([swapped()], false);
     yield* follow([swapped()], true);
     expect(did).toEqual([]);
+  }).pipe(Effect.runPromise));
+
+it("removes the old half when the new module fails to load, until a working build arrives", () =>
+  Effect.gen(function* () {
+    const failed = "data:text/javascript,throw new Error('not available')";
+    const { did, follow } = open(
+      linkTo("data-plugin", OWN),
+      linkTo("data-in-place", FIRST),
+      `<link data-plugins="${failed}">`,
+    );
+    yield* follow([swapped(FIRST)], false);
+    yield* follow([swapped(failed)], true);
+    yield* follow([swapped(failed)], true);
+    yield* follow([coding], true);
+    expect(did).toEqual(["the first", expect.stringContaining("Reload the page"), "of Loft"]);
   }).pipe(Effect.runPromise));

@@ -203,6 +203,28 @@ it.live("keeps for components what another plugin gives, for as long as it does"
   }),
 );
 
+it.live("resumes a set of replacements after one of them had to wait to start", () =>
+  Effect.gen(function* () {
+    const next = [moon(2), boats(2)];
+    let mustWait = true;
+    const runner = yield* runPlugins({
+      plugins: [moon(1), boats(1)],
+      hostOf: ({ id }) => Context.make(Host, { id }),
+      prepare: (plugin) => (plugin === next[1] && mustWait ? Effect.fail("wait") : Effect.void),
+    });
+    const both = ids("moon", "boats");
+    yield* runner.want(both);
+    const replace = runner.want(both, undefined, next);
+
+    expect((yield* Effect.exit(replace))._tag).toBe("Failure");
+    expect((yield* SubscriptionRef.get(runner.infos)).map(({ state }) => state._tag)).toEqual(["Running", "Broken"]);
+
+    mustWait = false;
+    yield* replace;
+    expect(log).toEqual(["+moon 1", "+boats 1", "-boats 1", "-moon 1", "+moon 2", "+boats 2"]);
+  }),
+);
+
 it.live("takes a new build in place of the old one, and starts anew only what depends on it", () =>
   Effect.gen(function* () {
     const seen = yield* running([harbour, boats(1), tides, moon(1)], (all) => ({

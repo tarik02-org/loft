@@ -41,7 +41,7 @@ export class OwnServer extends Context.Service<
     readonly start: Effect.Effect<LocalServerState, ServiceProblem>;
     /** Takes away the service and the program. What Loft keeps goes only if that is wanted. */
     readonly remove: (withData: boolean) => Effect.Effect<void, ServiceProblem>;
-    readonly state: Effect.Effect<LocalServerState>;
+    readonly state: Effect.Effect<LocalServerState, ServiceProblem>;
     /** Lets whoever asks sign in once: they can read the person's files, so they are the person. */
     readonly signIn: Effect.Effect<
       { readonly address: string; readonly pin: string; readonly secret: string },
@@ -67,6 +67,7 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
 
   const onDisk = unchanged(`the files of Loft in ${place.root}`);
   const config = Effect.provideContext(readConfig(place), services);
+  const retained = Effect.provideContext(readConfig({ config: place.retained }), services);
   const keep = (now: ServiceConfig) => Effect.provideContext(writeConfig(place, now), services);
   const installed = Effect.filterOrFail(
     config,
@@ -103,6 +104,11 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
     return undefined;
   });
 
+  const remove = (file: string) => fs.remove(file, { force: true });
+  const tree = (folder: string) => fs.remove(folder, { force: true, recursive: true });
+  const ifEmpty = (folder: string) =>
+    remove(folder).pipe(Effect.catchReason("PlatformError", "DirectoryNotEmpty", () => Effect.void));
+
   return OwnServer.of({
     install: Effect.fn("OwnServer.install")(function* (wanted, say) {
       const before = yield* config;
@@ -119,6 +125,7 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
         return yield* taken(port);
       }
       yield* place.make;
+      yield* onDisk(fs.remove(place.retained, { force: true }));
       const programs = yield* Effect.provideContext(pathOfShell, services).pipe(
         Effect.orElseSucceed(() => before?.path ?? ""),
       );
@@ -183,29 +190,50 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
       }
       return yield* stateNow;
     }).pipe(Effect.withSpan("OwnServer.start")),
-    remove: Effect.fn("OwnServer.remove")(function* (withData) {
-      if ((yield* config) !== undefined) {
+    remove: Effect.fn("OwnServer.remove")(function* (withData: boolean) {
+      const hasService = (yield* config) !== undefined;
+      if (!hasService && (yield* retained) === undefined) {
+        return yield* notInstalled;
+      }
+
+      for (const file of [place.root, place.config, place.retained, place.bin, place.data, place.logs]) {
+        const info = yield* fs
+          .lstat(file)
+          .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
+        if (info?.type === "SymbolicLink") {
+          return yield* new ServiceProblem({ words: `Can't remove Loft through the link ${file}` });
+        }
+      }
+
+      if (hasService) {
         yield* end;
         yield* manager.remove;
+        if (place.system !== "windows") {
+          yield* remove(place.control);
+        }
+        yield* tree(place.coming);
+        yield* tree(place.next);
+        yield* remove(place.program);
+        yield* remove(`${place.program}.before`);
+        yield* remove(`${place.program}.new`);
+        yield* remove(place.about);
+        yield* ifEmpty(place.bin);
+        if (!withData) {
+          yield* tree(path.join(place.data, "program"));
+          yield* tree(path.join(place.data, VERSIONS));
+        }
+        yield* fs.rename(place.config, place.retained);
       }
-      const all = withData
-        ? [place.root]
-        : [
-            place.config,
-            place.coming,
-            place.control,
-            place.bin,
-            ...["program", VERSIONS].map((one) => path.join(place.data, one)),
-          ];
-      yield* onDisk(
-        Effect.forEach(
-          // Windows has a name in the place of a file.
-          all.filter((one) => one !== place.control || place.system !== "windows"),
-          (one) => fs.remove(one, { recursive: true, force: true }),
-          { discard: true },
-        ),
-      );
-    }),
+
+      if (withData) {
+        yield* tree(place.data);
+        yield* remove(place.log);
+        yield* remove(`${place.log}.before`);
+        yield* ifEmpty(place.logs);
+        yield* remove(place.retained);
+        yield* ifEmpty(place.root);
+      }
+    }, onDisk),
     state: stateNow,
     signIn: Effect.gen(function* () {
       const kept = yield* installed;

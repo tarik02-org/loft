@@ -7,6 +7,7 @@ import { History } from "../history/History.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import type { Delivery } from "./delivery.ts";
+import { makeLeftStops } from "./leftStops.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import { makeWithFreshSession } from "./freshSession.ts";
 
@@ -20,6 +21,7 @@ export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }
   const history = yield* History;
   const sessions = yield* AgentSessions;
   const liveThreads = yield* LiveThreads;
+  const leftStops = yield* makeLeftStops;
 
   return Effect.fn("AgentRunner.compact")(function* (id: Thread.ThreadId, keep?: string) {
     yield* threads.meta(id);
@@ -31,7 +33,8 @@ export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }
     yield* withFreshSession(
       id,
       Effect.fnUntraced(function* (session) {
-        const { isStale } = yield* Semaphore.withPermits(session.delivering, 1)(prepare(id, session));
+        const ready = Effect.andThen(leftStops.obey(id, session), prepare(id, session));
+        const { isStale } = yield* Semaphore.withPermits(session.delivering, 1)(ready);
         if (!isStale) {
           yield* session.compact?.(keep) ?? Effect.fail(new Rejected({ reason: "Invalid", detail: CANNOT_COMPACT }));
         }

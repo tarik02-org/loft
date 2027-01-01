@@ -10,8 +10,12 @@ import { loft } from "#/connection/rpc.ts";
 import { dropAsked, dropFolders, keptAsked } from "#/queries/lastLists.ts";
 import { queries } from "#/queries/lists.ts";
 import { dropLayouts } from "#/queries/projects.ts";
+import { retainThreads } from "#/queries/rows.ts";
 import { dropThread, keptThreads } from "#/thread/keptThread.ts";
 import { dropViews } from "#/views/ownedViews.ts";
+
+/** Offline conversations still need their rows after the next full list. */
+export const retainKeptThreads = Effect.map(keptThreads, retainThreads);
 
 const idsOf = (all: ReadonlyArray<{ readonly id: string }>): ReadonlySet<string> => new Set(all.map(({ id }) => id));
 

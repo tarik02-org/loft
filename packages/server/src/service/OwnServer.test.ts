@@ -172,6 +172,86 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
     }),
   );
 
+  for (const config of ["missing", "invalid", "unreadable"]) {
+    it.effect(`does not remove files when service.json is ${config}`, () =>
+      Effect.gen(function* () {
+        const { app, fs, place, done } = yield* computer();
+        const own = yield* app("2");
+        yield* fs.makeDirectory(place.bin, { recursive: true });
+        yield* fs.writeFileString(place.program, "another program");
+        if (config === "invalid") {
+          yield* fs.writeFileString(place.config, "{");
+        } else if (config === "unreadable") {
+          yield* fs.makeDirectory(place.config);
+        }
+
+        for (const withData of [false, true]) {
+          const result = yield* Effect.exit(own.remove(withData));
+          expect(yield* fs.readFileString(place.program)).toBe("another program");
+          expect(Exit.isFailure(result)).toBe(true);
+        }
+        expect(done).toEqual([]);
+        if (config === "missing") {
+          expect(yield* own.state).toMatchObject({ state: "none" });
+        } else {
+          expect((yield* Effect.flip(own.state)).words).toContain(place.config);
+        }
+      }),
+    );
+  }
+
+  it.effect("does not follow a link to somebody else's data", () =>
+    Effect.gen(function* () {
+      const { app, fs, place } = yield* computer();
+      const own = yield* app("2");
+      yield* own.install(yield* freePort);
+      const other = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(`${other}/program`);
+      yield* fs.writeFileString(`${other}/program/other`, "mine");
+      yield* fs.remove(place.data);
+      yield* fs.symlink(other, place.data);
+
+      const result = yield* Effect.exit(own.remove(false));
+      expect(yield* fs.readFileString(`${other}/program/other`)).toBe("mine");
+      expect(Exit.isFailure(result)).toBe(true);
+    }),
+  );
+
+  it.effect("does not treat a broken reinstall as data left by an earlier removal", () =>
+    Effect.gen(function* () {
+      const { app, fs, place } = yield* computer();
+      const own = yield* app("2");
+      yield* own.install(yield* freePort);
+      yield* own.remove(false);
+      yield* own.install(yield* freePort);
+      yield* fs.remove(place.config);
+
+      const result = yield* Effect.exit(own.remove(true));
+      expect(yield* fs.exists(place.data)).toBe(true);
+      expect(Exit.isFailure(result)).toBe(true);
+    }),
+  );
+
+  it.effect("can delete retained data later without deleting unrelated files", () =>
+    Effect.gen(function* () {
+      const { app, fs, place } = yield* computer();
+      const own = yield* app("2");
+      yield* own.install(yield* freePort);
+      yield* fs.writeFileString(`${place.root}/notes`, "mine");
+      yield* fs.writeFileString(`${place.bin}/other`, "mine");
+      yield* fs.writeFileString(`${place.data}/secrets.key`, "key");
+      yield* fs.writeFileString(place.log, "log");
+      yield* own.remove(false);
+      expect(yield* fs.exists(`${place.data}/secrets.key`)).toBe(true);
+
+      yield* (yield* app("3")).remove(true);
+      expect(yield* fs.exists(place.data)).toBe(false);
+      expect(yield* fs.exists(place.log)).toBe(false);
+      expect(yield* fs.readFileString(`${place.root}/notes`)).toBe("mine");
+      expect(yield* fs.readFileString(`${place.bin}/other`)).toBe("mine");
+    }),
+  );
+
   it.effect("stays stopped until somebody starts it, and is removed without what Loft keeps", () =>
     Effect.gen(function* () {
       const { app, fs, place } = yield* computer();

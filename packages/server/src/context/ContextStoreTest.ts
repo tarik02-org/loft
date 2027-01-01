@@ -224,7 +224,11 @@ export const contextStoreTest = (around: AroundContexts): ContextQueries => {
           }),
       ),
 
-    lastPosition: (id) => Effect.sync(() => (around.threads.has(id) ? lastOf(around, id) : undefined)),
+    revision: (id) =>
+      Effect.sync(() => {
+        const thread = around.threads.get(id);
+        return thread === undefined ? undefined : { branchId: thread.branchId, position: lastOf(around, id) };
+      }),
     marks: (branchId, after) =>
       Effect.sync(() =>
         shownBy(around, branchId)

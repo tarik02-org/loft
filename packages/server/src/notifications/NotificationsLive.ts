@@ -1,9 +1,8 @@
-import { makeMoment } from "@loft/database/Moment";
 import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { MANY, TRIAL } from "@loft/domain/Notification";
-import type { DeviceId } from "@loft/domain/Notification";
+import type { ChannelId, DeviceId } from "@loft/domain/Notification";
 import { usesChannel } from "@loft/domain/NotificationChoice";
 import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { ItemContent, ThreadId } from "@loft/domain/Thread";
@@ -31,7 +30,7 @@ import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
-import { ASKED_LASTS, makeGroupedOn, makeSaying } from "./saying.ts";
+import { ASKED_LASTS, makeVisibility, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
@@ -124,16 +123,28 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       : ({ ...news, channels: settings.notificationChannels?.value ?? "all" } as const);
   });
 
-  const groupedOn = yield* makeGroupedOn;
+  const visibility = yield* makeVisibility;
   const individual = Effect.fnUntraced(function* (id: ThreadId) {
+    const channels = yield* store.channels;
+    if (channels.length === 0) {
+      return { threadId: id, channels: [] };
+    }
     const recent = (yield* store.recent(FLOOD.within)).filter((one) => one.threadId !== id);
-    const single = [];
-    for (const channel of yield* store.channels) {
-      const visible = yield* groupedOn(channel.id, recent);
-      if (visible.length < FLOOD.threads) {
-        single.push(channel.id);
+    const visible = yield* visibility(recent);
+    let all = 0;
+    const counts = new Map<ChannelId, number>();
+    for (const active of visible.values()) {
+      if (active === "all") {
+        all++;
+      } else {
+        for (const channel of active) {
+          counts.set(channel, (counts.get(channel) ?? 0) + 1);
+        }
       }
     }
+    const single = channels.flatMap(({ id: channel }) =>
+      all + (counts.get(channel) ?? 0) < FLOOD.threads ? [channel] : [],
+    );
     return { threadId: id, channels: single };
   });
 
@@ -184,7 +195,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       isQuiet: isMany && lately.many > 0,
       kind: news.kind,
       channels: news.channels,
-      ...(isMany ? { individual: yield* makeMoment().within(individual(id)) } : {}),
+      ...(isMany ? { individual: yield* individual(id) } : {}),
     });
   });
 

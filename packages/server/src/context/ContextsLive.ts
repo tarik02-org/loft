@@ -7,9 +7,16 @@ import { NotFound } from "@loft/domain/error";
 import { ProjectId } from "@loft/domain/Project";
 import { MESSAGE_KINDS } from "@loft/domain/Thread";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
-import { ContextPart, INSTRUCTIONS_CONTEXT_ID, PartHandover, PartSource } from "@loft/domain/ThreadContext";
+import {
+  ContextPart,
+  ContextRevision,
+  INSTRUCTIONS_CONTEXT_ID,
+  PartHandover,
+  PartSource,
+} from "@loft/domain/ThreadContext";
 import type { PartPlace } from "@loft/domain/ThreadContext";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -103,7 +110,7 @@ const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
 const asInstructedParts = rows(InstructedPart);
-const asPositions = rows(Schema.Struct({ position: Schema.Int }));
+const asRevisions = rows(ContextRevision);
 const asMarks = rows(Mark);
 const asTimes = rows(Schema.Struct({ at: Schema.Finite }));
 const asCounts = rows(Schema.Struct({ count: Schema.Int }));
@@ -321,10 +328,14 @@ export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
         ORDER BY array_position(ARRAY['instructions', 'tools', 'beginning', 'message'], p.place), p.ordinal, p.id
       `.pipe(asShown),
 
-    lastPosition: (id: ThreadId) =>
+    revision: (id: ThreadId) =>
       Effect.map(
-        asPositions(sql`SELECT last_position::float8 AS position FROM threads WHERE id = ${uuid(id)}`),
-        ([found]) => found?.position,
+        asRevisions(sql`
+          SELECT b.id::text AS "branchId", t.last_position::float8 AS position
+          FROM threads t JOIN branches b ON b.thread_id = t.id AND b.is_current
+          WHERE t.id = ${uuid(id)}
+        `),
+        ([found]) => found,
       ),
     marks: (branchId: BranchId, after: number) =>
       sql`
@@ -435,8 +446,8 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
     return Stream.concat(Stream.succeed(true), Stream.fromEffectRepeat(take));
   });
 
-  const lastOf = Effect.fnUntraced(function* (id: ThreadId) {
-    return (yield* ask(store.lastPosition(id))) ?? (yield* new NotFound({ entity: "Thread", id }));
+  const revisionOf = Effect.fnUntraced(function* (id: ThreadId) {
+    return (yield* ask(store.revision(id))) ?? (yield* new NotFound({ entity: "Thread", id }));
   });
 
   /** As several are told by it before a message. */
@@ -448,8 +459,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
     instructed: (sessionId, parts) => write(store.replace(sessionId, "instructions", parts)),
     instructions: (sessionId) => ask(store.instructions(sessionId)),
     knownInstructions: Effect.fn("Contexts.knownInstructions")(function* (id) {
-      yield* lastOf(id);
-      const branchId = yield* history.branch(id);
+      const { branchId } = yield* revisionOf(id);
       const { sessionId, summary: summedAt, first } = yield* lastKnowing(branchId);
       if (sessionId === undefined) {
         return undefined;
@@ -495,8 +505,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
     lost: (sessionId, position) => ask(store.forgetFrom(sessionId, position)),
     inherited: (inherited) => write(Effect.andThen(sessions.inherit(inherited), store.inherit(inherited))),
     thread: Effect.fn("Contexts.thread")(function* (id) {
-      yield* lastOf(id);
-      const branchId = yield* history.branch(id);
+      const { branchId } = yield* revisionOf(id);
       const knowing = yield* lastKnowing(branchId);
       const { sessionId, summary: summedAt, first, message } = knowing;
       const summedUpTo = summedAt === 0 ? 0 : first;
@@ -530,8 +539,8 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
       Stream.unwrap(
         Effect.map(stepsOf(id), (steps) =>
           steps.pipe(
-            Stream.mapEffect(() => lastOf(id)),
-            Stream.changes,
+            Stream.mapEffect(() => revisionOf(id)),
+            Stream.changesWith<ContextRevision>(Equal.equals),
           ),
         ),
       ),
@@ -548,8 +557,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
               }
             | undefined;
           const more = Effect.gen(function* () {
-            yield* lastOf(id);
-            const branchId = yield* history.branch(id);
+            const { branchId } = yield* revisionOf(id);
             const knowing = yield* lastKnowing(branchId);
             const { sessionId, began, missed, summary, first, message } = knowing;
             const of = [branchId, sessionId, began, missed.length, summary].join(" ");
@@ -574,8 +582,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
         }),
       ),
     piece: Effect.fn("Contexts.piece")(function* ({ threadId, position, kind, index }) {
-      yield* lastOf(threadId);
-      const branchId = yield* history.branch(threadId);
+      const { branchId } = yield* revisionOf(threadId);
       const [item] = yield* history.itemsAt(branchId, [position]);
       const message = yield* ask(store.messageAt(threadId, branchId, position));
       const news = (yield* history.putAfter(threadId, message?.before ?? position)).filter(
@@ -593,8 +600,8 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
       return read ?? (yield* new NotFound({ entity: "Part", id: `${position}/${kind}/${index}` }));
     }),
     text: Effect.fn("Contexts.text")(function* ({ threadId, place, id }) {
-      yield* lastOf(threadId);
-      const { sessionId, summary } = yield* lastKnowing(yield* history.branch(threadId));
+      const { branchId } = yield* revisionOf(threadId);
+      const { sessionId, summary } = yield* lastKnowing(branchId);
       if (place === "summary") {
         const found = summary === 0 ? undefined : yield* history.itemAt(threadId, summary);
         return found?.item.content._tag === "Compaction"
