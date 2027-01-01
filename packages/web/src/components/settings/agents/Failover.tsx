@@ -3,9 +3,10 @@ import type * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { NumberSetting } from "@loft/ui/NumberSetting";
-import { Select } from "@loft/ui/select";
 import { fromOrReset, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
+
+import { BackupProfiles } from "./BackupProfiles.tsx";
 
 export const BACKUPS = settingsParts({
   failover: {
@@ -37,8 +38,6 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
   const order = own.profiles ?? failover.profiles;
   const names = new Map(profiles.map(({ id, name }) => [id, name]));
   const nameOf = (id: ProfileId) => names.get(id) ?? "Unavailable profile";
-  const listed = order.map((id, at) => [id, `${at + 1}. ${nameOf(id)}`] as const);
-  const left = [...names].filter(([id]) => !order.includes(id));
 
   return (
     <SettingsSection {...BACKUPS.failover}>
@@ -50,37 +49,14 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
         })}
         description={profiles.length === 0 ? "Add a profile before choosing a backup." : undefined}
         control={
-          <div className="flex flex-col gap-1.5">
-            {order.map((id, at) => (
-              <Select<ProfileId | "">
-                key={id}
-                className="w-34 sm:w-44"
-                aria-label={`Backup profile ${at + 1}`}
-                value={id}
-                options={[["", "Remove"], ...listed, ...left]}
-                onChange={(next) => {
-                  const changed =
-                    next === ""
-                      ? order.filter((one) => one !== id)
-                      : order.map((one) => (one === id ? next : one === next ? id : one));
-                  onChange({ ...own, profiles: changed });
-                }}
-              />
-            ))}
-            {left.length > 0 && (
-              <Select<ProfileId | "">
-                className="w-34 sm:w-44"
-                aria-label="Add backup profile"
-                value=""
-                options={[["", "Add…"], ...left]}
-                onChange={(next) => {
-                  if (next !== "") {
-                    onChange({ ...own, profiles: [...order, next] });
-                  }
-                }}
-              />
-            )}
-          </div>
+          (profiles.length > 0 || order.length > 0) && (
+            <BackupProfiles
+              profiles={profiles}
+              order={order}
+              nameOf={nameOf}
+              onChange={(next) => onChange({ ...own, profiles: next })}
+            />
+          )
         }
       />
       <SettingsRow
