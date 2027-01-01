@@ -275,6 +275,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         .map((one) =>
           renderMessage(one.message, {
             boundary: boundaryOf(one.id),
+            inbox: one.id,
             paths,
             images: imageNumbers(images),
             undecodable,

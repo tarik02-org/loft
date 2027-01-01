@@ -335,13 +335,14 @@ export class Threads extends Context.Service<
     /**
      * What another thread answered to the last thing that the asker's agent, or a script of it, wrote there. The script has
      * it then, and the agent is not told of it. While there is no answer yet, the script is who gets it. Nothing if nobody
-     * is to answer.
+     * is to answer; restricted if its answer cannot join the turn. Only take consumes a report.
      */
     readonly answerFor: (
       script: CallId,
       asker: Thread.ThreadId,
       thread: Pick<Thread.Thread, "id" | "parent" | "startedBy" | "state">,
-    ) => Effect.Effect<Thread.ReportItem | "open" | undefined>;
+      mode: "look" | "take",
+    ) => Effect.Effect<Thread.ReportItem | "open" | "restricted" | undefined>;
     /**
      * Has the agent told of what a script hands out that it went on without, `call` being what it knows that by. Each is
      * told once, by its number.

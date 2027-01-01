@@ -156,7 +156,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     const signal =
       told === undefined || told.isForScript
         ? Effect.void
-        : Effect.andThen(wake(to), report.isThread === true ? events.publish({ _tag: "Wakes" }) : Effect.void);
+        : Effect.andThen(wake(to), events.publish({ _tag: "Wakes" }));
     return { isNew: told?.isNew === true, signal };
   });
   const answerQuestion = Effect.fnUntraced(function* (

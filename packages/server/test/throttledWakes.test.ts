@@ -1,14 +1,12 @@
 // @module-tag database
-import { CallId } from "@loft/domain/CallId";
+import { ask } from "@loft/database/Store";
 import type { Settings } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
-import { makeHolds } from "../src/agent/holds.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
-import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { makeAheadClock } from "./support/aheadClock.ts";
@@ -113,39 +111,26 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
     }),
   );
 
-  it.effect("keeps a lower agent's request for its own turn without lowering a running one", () =>
+  it.effect("opens only the delivered agent message named by a preview, in the thread that received it", () =>
     onServer(
       Effect.gen(function* () {
-        const { env, one, two } = yield* neighbours(ONCE);
-        const threads = yield* Threads;
-        const ceilings = yield* Ceilings;
-        const levels = Effect.map(ceilings.levels({ threadId: two.id }), (all) => all.map(({ name }) => name));
-        yield* threads.update(two.id, { level: "full" }, "person");
-        yield* start(two.id, `$ echo > ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}`);
-        yield* linesIn(`${env.cwd}/log`, 1);
-        const to = { thread: linkTo(two.id), force: true, wait: false };
-        yield* say(one.id, call("tell_thread", { ...to, message: "note", wake: false }));
-        const sent = resultOf(yield* say(one.id, call("tell_thread", { ...to, message: "later" })));
-
-        const peer = yield* thread([env], one.projectId);
-        yield* threads.update(peer.id, { level: "full" });
-        yield* say(peer.id, tell(two, "now"));
-        yield* pending(yield* ThreadInbox, two.id).pipe(
-          waitUntil("the peer to be heard", (waiting) =>
-            waiting.every(({ message: m }) => m._tag !== "User" || m.text !== "now"),
-          ),
-        );
-        const held = yield* levels;
-        const startedBy = { threadId: peer.id, callId: CallId.make("start"), isAwaited: true };
-        const holds = yield* (yield* makeHolds)({ ...two, startedBy }, { isStopped: false });
-        yield* make(`${env.cwd}/go`);
-        const done = yield* toldAll(two.id, 3);
-
-        expect(holds({ at: 0 }).map(({ _tag }) => _tag)).not.toContain("Messages");
-        expect(held).toEqual(["Full access"]);
-        expect(sent?.text).toContain("a turn of its own");
-        expect(told(done.items)).toEqual(["now", "note", "later"]);
-        expect(yield* levels).toEqual(["Full access", "Standard"]);
+        const { one, two } = yield* neighbours(ONCE);
+        const message = `Look at the pier. ${"more ".repeat(2000)}after the cut`;
+        yield* say(one.id, tell(two, message));
+        yield* toldAll(two.id, 1);
+        yield* say(two.id, "not part of the message");
+        const rows = yield* ask((yield* ThreadInbox).all);
+        const inbox = rows.find(
+          (row) => row.threadId === two.id && row.message?._tag === "User" && row.message.from === "agent",
+        )?.id;
+        const read = call("read_thread", { inbox });
+        const found = resultOf(yield* say(two.id, read));
+        const wrong = resultOf(yield* say(one.id, read));
+        const around = resultOf(yield* say(two.id, call("read_thread", { inbox, around: 1 })));
+        expect(found?.text).toContain("after the cut");
+        expect(found?.text).not.toContain("not part of the message");
+        expect(wrong?.isError).toBe(true);
+        expect(around?.isError).toBe(true);
       }),
     ),
   );

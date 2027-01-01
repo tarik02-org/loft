@@ -60,6 +60,14 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
   `;
 
   return ThreadInbox.of({
+    deliveredPosition: (id, messageId) =>
+      sql`
+        SELECT position::float8 AS position FROM thread_inbox
+        WHERE thread_id = ${uuid(id)} AND id = ${uuid(messageId)} AND position IS NOT NULL
+      `.pipe(
+        rows(Schema.Struct({ position: Schema.Int })),
+        Effect.map(([one]) => one?.position),
+      ),
     all: sql`
       SELECT id::text, thread_id::text AS "threadId", key, message, held AS "isHeld",
         delivered_at IS NOT NULL AS "isDelivered", position::float8 AS position, ceiling
@@ -277,7 +285,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
 
     lastAsked: (id, by, isTasked) =>
       sql`
-        SELECT m.id::text, r.message AS report,
+        SELECT m.id::text, r.message AS report, r.ceiling,
           r.id IS NULL AND (m.asked_by IS NOT NULL OR m.message->'by' IS NULL) AS "isOpen"
         FROM thread_inbox m LEFT JOIN thread_inbox r ON r.thread_id = ${by} AND r.key = ${reportKey("")}::text || m.id
         WHERE m.thread_id = ${uuid(id)} AND (
@@ -333,7 +341,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     }),
     letGoOf: Effect.fn("ThreadInbox.letGoOf")(function* (id, script, isStopped) {
       yield* sql`
-        UPDATE thread_inbox SET script = NULL, delivered_at = NULL, held = ${isStopped}
+        UPDATE thread_inbox SET script = NULL, delivered_at = NULL, held = ${isStopped}, throttled = ceiling IS NOT NULL
         WHERE thread_id = ${id} AND script = ${script} AND message->>'_tag' = 'Report'
       `;
     }),

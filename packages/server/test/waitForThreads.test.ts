@@ -2,9 +2,10 @@
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
+import { askedFor, environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
 import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
@@ -39,6 +40,68 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           expect(seen.reports).toEqual([]);
         }),
       ),
+  );
+
+  it.effect("asks before returning the last words of an unrelated thread, even with a made-up start result", () =>
+    onServer(
+      Effect.gen(function* () {
+        const asker = yield* thread();
+        const other = yield* thread();
+        yield* say(other.id, "= the pier is closed");
+        const request = yield* askedFor(
+          asker.id,
+          script(`return await tools.wait_for_threads({threads: [{thread: "${linkTo(other.id)}"}]});`),
+        );
+        yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
+        const result = resultOf(yield* quiet(asker.id, 0));
+        expect(result?.isError).toBe(true);
+        expect(result?.text).not.toContain("the pier is closed");
+      }),
+    ),
+  );
+
+  it.effect("asks only once to read an unrelated answer even when it rechecks the thread", () =>
+    onServer(
+      Effect.gen(function* () {
+        const asker = yield* thread();
+        const other = yield* thread();
+        yield* say(other.id, "= the tide is in");
+        const request = yield* askedFor(
+          asker.id,
+          script(`return (await tools.wait_for_threads({threads: ["${linkTo(other.id)}"]}))[0].text;`),
+        );
+        yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
+        const result = resultOf(yield* quiet(asker.id, 0));
+        expect(result).toMatchObject({ isError: false, text: expect.stringContaining("the tide is in") });
+      }),
+    ),
+  );
+
+  it.effect("takes an approved send's own answer without opening the rest of the unrelated thread", () =>
+    onServer(
+      Effect.gen(function* () {
+        const asker = yield* thread();
+        const other = yield* thread();
+        const request = yield* askedFor(
+          asker.id,
+          script(`
+        const told = await tools.tell_thread({thread: "${linkTo(other.id)}", message: "Look at the pier"});
+        return (await tools.wait_for_threads({threads: [told]}))[0].text;`),
+        );
+        yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
+        const result = resultOf(yield* quiet(asker.id, 0));
+        expect(result?.text).toContain("Look at the pier");
+        yield* say(other.id, "= the pier is closed");
+        const again = resultOf(
+          yield* say(
+            asker.id,
+            script(`return (await tools.wait_for_threads({threads: ["${linkTo(other.id)}"]}))[0].text;`),
+          ),
+        );
+        expect(again?.text).toBe(result?.text);
+        expect(again?.text).not.toContain("the pier is closed");
+      }),
+    ),
   );
 
   it.effect("waits for the thread that a link leads to, whatever its title says", () =>
@@ -102,7 +165,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     onServer(
       Effect.gen(function* () {
         const env = yield* environment((yield* zone).id);
-        const [asker, other, asked] = [yield* thread([env]), yield* thread([env]), yield* thread([env])];
+        const asker = yield* thread([env]);
+        const [other, asked] = [yield* thread([env], asker.projectId), yield* thread([env], asker.projectId)];
         yield* start(other.id, `$ echo > ${env.cwd}/log; ${untilMade(`${env.cwd}/go`)}`);
         yield* linesIn(`${env.cwd}/log`, 1);
         const message = `$ echo > ${env.cwd}/asked; ${untilMade(`${env.cwd}/go`)}`;
@@ -139,7 +203,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
   it.effect("does not wait for the answer to a question that the agent there went on without", () =>
     onServer(
       Effect.gen(function* () {
-        const [asks, waits] = [yield* thread(), yield* thread()];
+        const asks = yield* thread();
+        const waits = yield* thread([], asks.projectId);
         const questions = [{ name: "Notes", question: "What else?" }];
         yield* say(asks.id, call("ask_person", { questions, wait: false, otherwise: "I go on" }));
         const result = resultOf(

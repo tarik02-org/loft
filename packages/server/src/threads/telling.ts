@@ -1,8 +1,12 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import type { CallId } from "@loft/domain/CallId";
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { flow } from "effect/Function";
 import * as Option from "effect/Option";
 
+import { canJoin, goingOnFrom } from "../history/Mark.ts";
+import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { reportKey, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
@@ -20,6 +24,14 @@ export const makeTelling = Effect.gen(function* () {
   const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
   const { post, reportFor, answered, isForOutside } = yield* makePosting;
+
+  const compatible = Effect.fnUntraced(function* (asker: ThreadId, script: CallId, mark: Mark | null) {
+    if (mark === null) {
+      return true;
+    }
+    const current = yield* ask(marks.of({ threadId: asker, callId: script }));
+    return canJoin(current, goingOnFrom(current, mark), undefined);
+  });
 
   return {
     enqueue: Effect.fn("Threads.enqueue")(function* (id, message) {
@@ -63,10 +75,10 @@ export const makeTelling = Effect.gen(function* () {
         }
         const key = reportKey(messageId);
         const script = yield* ask(inbox.scriptFor(messageId, asker));
-        if (script === undefined) {
+        const ceiling = script === undefined ? null : yield* answered(report.threadId);
+        if (script === undefined || !(yield* compatible(asker, script, ceiling))) {
           return { isNew: yield* post(thread, { source: "subagent", report, key }), isForScript: false };
         }
-        const ceiling = yield* answered(asker, report.threadId);
         const isNew = yield* ask(inbox.keepFor(asker, yield* reportFor(thread, report), key, script, ceiling));
         yield* ask(store.touch(asker));
         return { isNew, isForScript: true };
@@ -74,29 +86,25 @@ export const makeTelling = Effect.gen(function* () {
       transaction,
       Effect.orDie,
     ),
-    answerFor: Effect.fn("Threads.answerFor")(function* (script, asker, { id, parent, startedBy, state }) {
+    answerFor: Effect.fn("Threads.answerFor")(function* (script, asker, { id, parent, startedBy, state }, mode) {
       yield* turn(asker);
-      /** What it says last is read where nobody asked it anything, and may be a program's word all the same. */
-      const heard = Effect.gen(function* () {
-        if (state !== "running") {
-          yield* ask(marks.join({ threadId: asker, callId: script }, yield* answered(asker, id)));
-        }
-        return undefined;
-      });
       const isTasked = (parent ?? startedBy)?.threadId === asker;
       const asked = yield* ask(
         inbox.lastAsked(id, asker, isTasked && (parent !== null || startedBy?.isAwaited === true)),
       );
-      if (asked === undefined) {
-        return yield* heard;
+      if (asked === undefined || (asked.report === null && !asked.isOpen)) {
+        return mode === "take" && state !== "running" && !(yield* compatible(asker, script, yield* answered(id)))
+          ? "restricted"
+          : undefined;
       }
       if (asked.report !== null) {
-        const mark = yield* ask(inbox.takeKept(asker, reportKey(asked.id)));
-        yield* ask(marks.join({ threadId: asker, callId: script }, mark));
+        if (asked.report.threadId !== id || !(yield* compatible(asker, script, asked.ceiling))) {
+          return "restricted";
+        }
+        if (mode === "take") {
+          yield* ask(inbox.takeKept(asker, reportKey(asked.id)));
+        }
         return asked.report;
-      }
-      if (!asked.isOpen) {
-        return yield* heard;
       }
       yield* ask(inbox.answerTo(asked.id, script));
       return "open";
