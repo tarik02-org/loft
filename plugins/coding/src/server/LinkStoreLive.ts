@@ -198,7 +198,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       yield* sql`UPDATE plugin_coding.links SET glance = NULL, seen = NULL, mark = NULL WHERE ${isMeant(of)}`;
     }),
     hide: Effect.fn("LinkStore.hide")(function* (id) {
-      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false, seen = seen - 'passive' WHERE id = ${uuid(id)}`;
     }),
     watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note, on) {
       yield* sql`

@@ -43,7 +43,7 @@ export const PassiveEvent = Schema.Literals([
 /** What was known of something at the last look. */
 export const Seen = Schema.Struct({
   state: PullState,
-  /** Compared with the counts at the last turn, even after a watch ends. */
+  /** When each passive change was last seen, even after a watch ends. */
   passive: Schema.optionalKey(Schema.Record(PassiveEvent, Schema.optionalKey(Schema.Int))),
   /** The last commit of a pull request, as checks are of one. */
   commit: Schema.NullOr(Schema.String),
@@ -221,7 +221,7 @@ export function look(
     if (on === null || on.includes(kind)) {
       return true;
     }
-    passive[what] = (passive[what] ?? 0) + 1;
+    passive[what] = at;
     return false;
   };
 

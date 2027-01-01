@@ -118,7 +118,11 @@ export function sinceLast(
     const changes = news.filter(({ what, who }) => who !== threadId && !(isOwn(row) && isToldAnyway(row, what)));
     if (passive !== undefined) {
       for (const what of PassiveEvent.literals) {
-        if ((passive[what] ?? 0) > (last?.passive?.[what] ?? 0) && !changes.some((one) => one.what === what)) {
+        if (
+          passive[what] !== undefined &&
+          passive[what] !== last?.passive?.[what] &&
+          !changes.some((one) => one.what === what)
+        ) {
           changes.push({ what });
         }
       }
