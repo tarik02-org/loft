@@ -125,13 +125,19 @@ Effect.gen(function* () {
     : () => false;
   // A span of the start alone: that of a layer goes on for as long as the layer.
   const services = yield* Layer.build(ServerLive).pipe(
-    Effect.tapCause((cause) =>
-      startsLater(cause)
-        ? Effect.logInfo("Loft starts once the server before has ended")
-        : Effect.logFatal("Loft did not start", cause),
-    ),
     Effect.withSpan("server start"),
-    Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause), cause }))),
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      (cause) => {
+        const later = startsLater(cause);
+        return Effect.andThen(
+          later
+            ? Effect.logInfo("Loft starts once the server before has ended")
+            : Effect.logFatal("Loft did not start", cause),
+          Effect.fail(new DidNotStart({ isNotAlone: later, cause })),
+        );
+      },
+    ),
   );
   http.begin();
   const isHere = yield* isOnOwnComputer;

@@ -1,8 +1,10 @@
 import { expect, it } from "@effect/vitest";
+import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { modelIdOf } from "@loft/domain/Model";
 import type { PendingFailover } from "@loft/domain/Thread";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -10,7 +12,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
 import { ProviderHealth } from "./ProviderHealth.ts";
-import { ProviderHealthMemory } from "./ProviderHealthLive.ts";
+import { ProviderHealthLive, ProviderHealthMemory } from "./ProviderHealthLive.ts";
 
 const THREAD = ThreadId.make("one");
 const ANOTHER = ThreadId.make("two");
@@ -222,4 +224,18 @@ it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth 
     expect(yield* health.blocked(MODEL)).toMatchObject({ reason: "rate_limit", until: 60_000 });
     expect(yield* health.blocked(OTHER)).toBeUndefined();
   }).pipe(Effect.provide(ProviderHealthMemory)),
+);
+
+it.effect("reports an invalid cluster port as a configuration failure", () =>
+  Effect.gen(function* () {
+    const result = yield* ProviderHealth.pipe(
+      Effect.provide(ProviderHealthLive),
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromUnknown({ LOFT_CLUSTER_PORT: "invalid" }),
+      ),
+      Effect.result,
+    );
+    expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ConfigError" } });
+  }).pipe(Effect.provide(WithoutDatabase)),
 );

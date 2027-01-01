@@ -1,5 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster entities. */
 import { Live, ThreadId } from "@loft/domain/Thread";
+import { runnerFailures } from "@loft/plugin/server/Programs";
 import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
@@ -9,8 +10,6 @@ import * as PubSub from "effect/PubSub";
 import * as Rpc from "effect/rpc/Rpc";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-
-const failures = ["MailboxFull", "AlreadyProcessingMessage", "PersistenceError", "EntityNotAssignedToRunner"] as const;
 
 const Thread = Entity.make("LoftThread", [Rpc.make("wake")]);
 const Output = Entity.make("LoftOutput", [
@@ -42,10 +41,12 @@ export const routeWake = Effect.fn("routeWake")(function* (local: (id: ThreadId)
       .wake()
       .pipe(
         Effect.timeout("10 seconds"),
-        Effect.catchTag([...failures, "TimeoutError"], (error) =>
-          Effect.andThen(Effect.logWarning("Using the database lease to wake a thread", { id, error }), local(id)),
+        Effect.catchTag([...runnerFailures, "TimeoutError"], (error) =>
+          Effect.andThen(
+            Effect.logWarning("Using the database lease to wake a thread", { id, reason: error._tag }),
+            local(id),
+          ),
         ),
-        Effect.catchCauseIf(Cause.hasInterruptsOnly, () => local(id)),
         Effect.forkIn(scope),
         Effect.asVoid,
       );
@@ -79,16 +80,18 @@ export const threadOutput = Effect.gen(function* () {
         .pipe(
           Effect.timeout("2 seconds"),
           Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.logDebug("Live output moved", { id })),
-          Effect.catchTag([...failures, "TimeoutError"], (error) =>
-            Effect.logWarning("Could not relay live output", { id, error }),
+          Effect.catchTag([...runnerFailures, "TimeoutError"], (error) =>
+            Effect.logWarning("Could not relay live output", { id, reason: error._tag }),
           ),
         ),
     follow: (id: ThreadId) =>
       client(id)
         .follow()
         .pipe(
-          Stream.catchTag(failures, (error) =>
-            Stream.fromEffectDrain(Effect.logWarning("Lost live output from another server", { id, error })),
+          Stream.catchTag(runnerFailures, (error) =>
+            Stream.fromEffectDrain(
+              Effect.logWarning("Lost live output from another server", { id, reason: error._tag }),
+            ),
           ),
           // A shard move interrupts the old stream without an RPC error.
           Stream.catchCauseIf(Cause.hasInterruptsOnly, () => Stream.empty),

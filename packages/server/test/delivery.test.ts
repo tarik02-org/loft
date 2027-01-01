@@ -183,7 +183,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         ...session,
         lease: mine.lease,
         submit: () =>
-          Effect.orDie(
+          ask(
             Effect.asVoid(
               sql`UPDATE thread_leases SET epoch = epoch + 1, expires_at = ${databaseNow} WHERE thread_id = ${id}`,
             ),

@@ -1,5 +1,6 @@
 import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -8,6 +9,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 
 import { engineOf } from "../engines/engineOf.ts";
@@ -55,7 +57,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const sessions = yield* RcMap.make({
     lookup: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const session = yield* openSession(id).pipe(
-        Effect.tapErrorTag("LeaseLost", () => Effect.forkIn(retire(id), scope)),
+        Effect.tapErrorTag("LeaseLost", (lost) => Effect.forkIn(retire(id, lost), scope)),
       );
       const { lastCall } = session;
       lastCalls.set(id, lastCall);
@@ -76,14 +78,14 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     idleTimeToLive: Duration.minutes(5),
   });
 
-  function retire(id: Thread.ThreadId, previous?: AgentSession): Effect.Effect<void> {
+  function retire(id: Thread.ThreadId, previous: AgentSession | LeaseLost): Effect.Effect<void> {
     return Effect.scoped(
       Effect.gen(function* () {
-        const current = yield* RcMap.getOption(sessions, id).pipe(
-          Effect.map(Option.getOrUndefined),
-          Effect.orElseSucceed(() => undefined),
-        );
-        if (current === previous) {
+        const current = yield* Effect.result(RcMap.getOption(sessions, id));
+        const same = Result.isFailure(current)
+          ? current.failure === previous
+          : Option.getOrUndefined(current.success) === previous;
+        if (same) {
           yield* RcMap.invalidate(sessions, id);
         }
       }),

@@ -23,7 +23,6 @@ export type Reservation =
 
 export interface Health {
   readonly blocked: (model: ModelId) => Effect.Effect<Issue | undefined>;
-  readonly current: (key: HealthKey) => Effect.Effect<ProviderIssue | undefined>;
   readonly answered: (id: ThreadId) => Effect.Effect<void>;
   readonly reserve: (model: ModelId, id: ThreadId) => Effect.Effect<Reservation, never, Scope.Scope>;
   readonly list: Effect.Effect<ReadonlyArray<ProviderIssue>>;

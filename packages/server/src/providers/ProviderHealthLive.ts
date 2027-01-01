@@ -320,7 +320,7 @@ const make = (shared?: Access): Health => {
     return result;
   });
 
-  return { blocked, current, reserve, list, reset, resetWithWaits, resetIfCurrent, answered, restore };
+  return { blocked, reserve, list, reset, resetWithWaits, resetIfCurrent, answered, restore };
 };
 
 export const ProviderHealthMemory = Layer.sync(ProviderHealth, () => make());
@@ -329,5 +329,5 @@ export const ProviderHealthLive = Layer.effect(
   ProviderHealth,
   Effect.gen(function* () {
     return (yield* clustered) ? make(yield* database) : make();
-  }).pipe(Effect.orDie),
+  }),
 );

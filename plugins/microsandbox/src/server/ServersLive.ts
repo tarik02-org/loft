@@ -23,7 +23,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";
@@ -158,8 +158,11 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   /** Who had the last word that was spent, and where its script was. */
   let came: { readonly path: string; readonly id: ProviderId } | undefined;
 
-  const changes = yield* SubscriptionRef.make(0);
-  const changed = SubscriptionRef.update(changes, (n) => n + 1);
+  // Each notification reads a full snapshot, so a slow runner only needs the latest.
+  const changes = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
+  const changed = Effect.asVoid(PubSub.publish(changes, undefined));
+  yield* changed;
+
   const show = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
     const before = shown.get(provider.id);
     const scope = yield* Scope.fork(own);

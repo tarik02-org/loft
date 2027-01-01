@@ -13,12 +13,85 @@ import * as Stream from "effect/Stream";
 import { joiningRunner, type RunnerServices } from "../../test/support/joiningRunner.ts";
 import { makeComputerInvitation } from "./computerInvitation.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
+import { MachineClosed } from "./failures.ts";
 import { routeComputers } from "./routeComputers.ts";
 
 const computer = { id: EnvironmentId.make("harbour"), name: "harbour" };
 
 layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCrypto), { excludeTestServices: true })(
   (it) => {
+    for (const scenario of ["read", "write", "disconnect"]) {
+      it.effect(
+        scenario === "disconnect"
+          ? "ends an idle daemon when its runner goes away"
+          : `ends a daemon on ${scenario} overflow and releases the remote channel without waiting for close`,
+        () =>
+          Effect.gen(function* () {
+            const { before, after } = yield* joiningRunner("computers");
+            const local = yield* ComputerLinks.pipe(
+              Effect.provide(
+                Layer.mock(ComputerLinks, {
+                  uninvite: Effect.void,
+                  transport: () => expect.unreachable("unrouted daemon"),
+                }),
+              ),
+            );
+            const ended = yield* Deferred.make<boolean>();
+            const released = yield* Deferred.make<void>();
+            const bytes = new Uint8Array(1024);
+            const burst = (write: (data: Uint8Array) => void) => {
+              for (let i = 0; i < 2048; i++) {
+                write(bytes);
+              }
+            };
+
+            const start = (services: RunnerServices) =>
+              routeComputers(local, {
+                open: (_environment, _token, events) =>
+                  Effect.sync(() => {
+                    if (scenario === "read") {
+                      burst((chunk) => events.data(chunk));
+                      events.end("finished");
+                    }
+
+                    return {
+                      write: () => events.end("finished"),
+                      close: () => {
+                        Deferred.doneUnsafe(released, Effect.void);
+                      },
+                    };
+                  }),
+              }).pipe(Effect.provideContext(services));
+
+            const links = yield* start(yield* before);
+            const connect = Effect.promise((signal) =>
+              links.transport(computer)(
+                "0",
+                {
+                  data: () => {},
+                  end: (reason) => {
+                    Deferred.doneUnsafe(ended, Effect.succeed(reason instanceof MachineClosed));
+                  },
+                  log: () => {},
+                },
+                signal,
+              ),
+            );
+
+            const connected = Effect.andThen(Effect.flatMap(after, start), connect);
+            const daemon = yield* scenario === "disconnect" ? Effect.scoped(connected) : connected;
+
+            if (scenario === "write") {
+              burst((chunk) => daemon.write(chunk));
+            }
+
+            expect(yield* Deferred.await(ended)).toBe(true);
+            yield* Deferred.await(released);
+            yield* Effect.promise(() => Promise.resolve(daemon.close()));
+          }),
+      );
+    }
+
     it.effect("does not revive a cancelled computer invitation when its shard returns", () =>
       Effect.gen(function* () {
         const { before, after } = yield* joiningRunner("computers");

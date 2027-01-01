@@ -1,10 +1,11 @@
-import type { Stored } from "@loft/database/Store";
+import type { DatabaseAway } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import type { LeaseLost } from "@loft/engine/Engine";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as RcMap from "effect/RcMap";
 import type * as Scope from "effect/Scope";
+import type { SqlError } from "effect/sql/SqlError";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { Changes } from "../changes/Changes.ts";
@@ -19,7 +20,9 @@ export interface KeptLease {
   readonly check: Effect.Effect<void, LeaseLost>;
   /** Fails once that is known. */
   readonly gone: Deferred.Deferred<never, LeaseLost>;
-  readonly guarded: <A>(write: Stored<A>) => Effect.Effect<A, LeaseLost>;
+  readonly guarded: <A, E>(
+    write: Effect.Effect<A, E>,
+  ) => Effect.Effect<A, LeaseLost | Exclude<Exclude<E, SqlError>, DatabaseAway>>;
 }
 
 /** The leases that this server has, and what it knows of those of others. */

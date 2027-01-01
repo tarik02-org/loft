@@ -1,7 +1,19 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Only the runner boundary sees the cluster protocol. */
+import * as Cause from "effect/Cause";
+import {
+  AlreadyProcessingMessage,
+  EntityNotAssignedToRunner,
+  MailboxFull,
+  PersistenceError,
+  RunnerUnavailable,
+} from "effect/cluster/ClusterError";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 
 import { Opening } from "../Opening.ts";
 import type { SetupFailed } from "./Setup.ts";
@@ -76,3 +88,56 @@ export const runnerFailures = [
   "PersistenceError",
   "EntityNotAssignedToRunner",
 ] as const;
+
+export type RunnerFailure = MailboxFull | AlreadyProcessingMessage | PersistenceError | EntityNotAssignedToRunner;
+
+const deadline = <A, E, R>(call: Effect.Effect<A, E, R>, duration: Duration.Input) =>
+  Effect.timeoutOrElse(call, {
+    duration,
+    orElse: () => Effect.fail(new PersistenceError({ cause: new Cause.TimeoutError() })),
+  });
+
+const isRunnerFailure = Schema.is(
+  Schema.Union([MailboxFull, AlreadyProcessingMessage, PersistenceError, EntityNotAssignedToRunner]),
+);
+
+// A runner error can carry an entire envelope. Never log payloads, tokens or headers.
+const report = (operation: string, failure: RunnerFailure) => {
+  const cause = failure._tag === "PersistenceError" ? failure.cause : failure;
+  if (EntityNotAssignedToRunner.is(cause)) {
+    return Effect.logDebug("Program route moved", { operation });
+  }
+  const reason = RunnerUnavailable.is(cause) || Cause.isTimeoutError(cause) ? cause._tag : failure._tag;
+  return Effect.logError("Program route failed", { operation, reason });
+};
+
+export const remote = <A, E, R>(
+  operation: string,
+  call: Effect.Effect<A, E, R>,
+  duration: Duration.Input = "15 seconds",
+) =>
+  Effect.tapError(deadline(call, duration), (error) =>
+    isRunnerFailure(error) ? report(operation, error) : Effect.void,
+  );
+
+/** An infallible local API cannot return a fabricated empty list or acknowledge a lost write. */
+export const required = <A, R>(
+  operation: string,
+  call: Effect.Effect<A, RunnerFailure, R>,
+  duration?: Duration.Input,
+) => remote(operation, call, duration).pipe(Effect.catchTag(runnerFailures, Effect.die));
+
+/** The handshake must arrive promptly. Once open, a silent terminal may be perfectly healthy. */
+export const remoteStream = <A, E, R>(operation: string, stream: Stream.Stream<A, E, R>) =>
+  Stream.transformPull(stream, (pull) =>
+    Effect.sync(() => {
+      let opening = true;
+      return Effect.suspend(() => {
+        if (!opening) {
+          return pull;
+        }
+        opening = false;
+        return deadline(pull, "15 seconds");
+      });
+    }),
+  ).pipe(Stream.tapError((error) => (isRunnerFailure(error) ? report(operation, error) : Effect.void)));

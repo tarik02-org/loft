@@ -1,5 +1,7 @@
 // @module-tag database
 import { databaseNow } from "@loft/database/time";
+import { waitUntil } from "@loft/domain/testing/waiting";
+import * as Fiber from "effect/Fiber";
 import * as Deferred from "effect/Deferred";
 import * as TestClock from "effect/testing/TestClock";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -61,6 +63,33 @@ layer(MigratedDatabase)("the lease of a thread", (it) => {
       const mine = yield* acquireLease(id, newHolder());
       yield* expire(id);
       expect(yield* Effect.flip(mine.check)).toMatchObject({ _tag: "LeaseLost" });
+    }),
+  );
+
+  it.effect("checks expiry after a guarded write has waited for the lease row", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const id = yield* newThread;
+      const mine = yield* acquireLease(id, newHolder());
+      const locked = yield* Deferred.make<void>();
+
+      const holding = yield* Effect.gen(function* () {
+        yield* sql`SELECT 1 FROM thread_leases WHERE thread_id = ${id} FOR UPDATE`;
+        yield* Deferred.succeed(locked, undefined);
+        yield* Effect.andThen(
+          sql`SELECT pg_stat_clear_snapshot()`,
+          sql`
+            SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          `,
+        ).pipe(waitUntil("the guarded write to wait", (found) => found.length > 0));
+        yield* sql`UPDATE thread_leases SET expires_at = ${databaseNow} WHERE thread_id = ${id}`;
+      }).pipe(sql.withTransaction, Effect.forkChild);
+
+      yield* Deferred.await(locked);
+      const result = yield* Effect.result(mine.guarded(Effect.void));
+      yield* Fiber.join(holding);
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "LeaseLost" } });
     }),
   );
 

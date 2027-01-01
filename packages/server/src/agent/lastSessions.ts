@@ -1,5 +1,4 @@
 import type * as Thread from "@loft/domain/Thread";
-import type { LeaseLost } from "@loft/engine/Engine";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
@@ -8,7 +7,7 @@ import { SessionReplaced } from "./AgentSessions.ts";
 /** A session that is not closed yet. */
 interface OpenSession {
   /** Fails once nobody has to wait for it any more. */
-  readonly lost: Deferred.Deferred<never, SessionReplaced | LeaseLost>;
+  readonly lost: Deferred.Deferred<never, SessionReplaced>;
   readonly closed: Deferred.Deferred<void>;
 }
 
@@ -33,7 +32,7 @@ export const makeLastSessions = () => {
      */
     replace: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const own: OpenSession = {
-        lost: yield* Deferred.make<never, SessionReplaced | LeaseLost>(),
+        lost: yield* Deferred.make<never, SessionReplaced>(),
         closed: yield* Deferred.make<void>(),
       };
       const before = last.get(id);

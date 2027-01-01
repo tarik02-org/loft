@@ -169,14 +169,12 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       }
 
       const next = yield* lease.guarded(
-        Effect.orDie(
-          threads.fallBack(id, () => (working.has(id) ? "working" : stops() !== before ? "stopped" : "ready"), {
-            model,
-            reservation,
-            trace,
-            retried,
-          }),
-        ),
+        threads.fallBack(id, () => (working.has(id) ? "working" : stops() !== before ? "stopped" : "ready"), {
+          model,
+          reservation,
+          trace,
+          retried,
+        }),
       );
       if (next === "end") {
         if (reservation._tag === "Blocked" && !working.has(id)) {
@@ -207,7 +205,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     );
 
     for (;;) {
-      const { pendingFailover: choice, model } = yield* Effect.orDie(threads.meta(id));
+      const { pendingFailover: choice, model } = yield* threads.meta(id);
       if (choice?.id !== seen.id) {
         return "gone" as const;
       }
@@ -221,7 +219,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         yield* Queue.take(changed).pipe(Effect.timeoutOption(Math.min(left, 60_000)));
         continue;
       }
-      const result = yield* lease.guarded(Effect.orDie(threads.finishFailover(id, choice.id)));
+      const result = yield* lease.guarded(threads.finishFailover(id, choice.id));
       if (result !== "pending") {
         return result;
       }
@@ -236,13 +234,13 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return;
       }
       let model = work.model;
-      let waiting = work.pendingFailover === undefined ? undefined : yield* Effect.orDie(threads.resumeFailover(id));
+      let waiting = work.pendingFailover === undefined ? undefined : yield* lease.guarded(threads.resumeFailover(id));
       if (work.pendingFailover !== undefined && waiting === undefined) {
         return;
       }
       if (work.standsIn && !waiting) {
-        yield* lease.guarded(Effect.orDie(threads.goBack(id)));
-        model = (yield* Effect.orDie(threads.meta(id))).model;
+        yield* lease.guarded(threads.goBack(id));
+        model = (yield* threads.meta(id)).model;
       }
       let { isShown } = work;
       let trace: ReadonlyArray<string> = [];
@@ -273,9 +271,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           return;
         }
         trace = [];
-        model = (yield* Effect.orDie(threads.meta(id))).model;
+        model = (yield* threads.meta(id)).model;
       }
     },
+    // A deleted thread needs neither another run nor a failure report.
+    (effect, id) =>
+      Effect.catchTag(effect, "NotFound", (missing) =>
+        missing.entity === "Thread" && missing.id === id ? Effect.void : Effect.fail(missing),
+      ),
     // Whatever broke, nobody waits here to hear of it, and the thread must not look as if it still worked.
     Effect.catchDefect((defect) => Effect.fail(new RunBroke({ cause: defect }))),
     // A failed session is dropped, so the next attempt opens it again from the database.

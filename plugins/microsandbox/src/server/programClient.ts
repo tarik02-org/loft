@@ -30,6 +30,7 @@ export const makeProgramClient = Effect.fnUntraced(function* (socket: Socket.Soc
     closed: Deferred.await(closed),
   };
 });
+
 export type ProgramClient = Effect.Success<ReturnType<typeof makeProgramClient>>["client"];
 
 /** Only what a provider can do after the server has signed in. */

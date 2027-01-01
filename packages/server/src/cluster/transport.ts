@@ -1,15 +1,15 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster is isolated here. */
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import { PersistenceError } from "effect/cluster/ClusterError";
+import type { Envelope } from "effect/cluster/Envelope";
+import * as MessageStorage from "effect/cluster/MessageStorage";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as RunnerHealth from "effect/cluster/RunnerHealth";
 import * as Runners from "effect/cluster/Runners";
 import * as RunnerServer from "effect/cluster/RunnerServer";
 import * as Sharding from "effect/cluster/Sharding";
 import * as ShardingConfig from "effect/cluster/ShardingConfig";
-import * as SqlMessageStorage from "effect/cluster/SqlMessageStorage";
 import * as SqlRunnerStorage from "effect/cluster/SqlRunnerStorage";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -54,26 +54,60 @@ const clientProtocol = (credentials: Credentials) =>
             Effect.provideService(Socket.Socket, socket),
             Effect.provideService(RpcSerialization.RpcSerialization, serialization),
           );
-        }, Effect.orDie),
+        }),
       });
     }),
   );
 
-// A lost reply is not proof that a command or a write never ran. Sharding retries
-// RunnerUnavailable, so surface uncertain delivery through its terminal error channel.
-const sharding = Sharding.layer.pipe(
-  Layer.updateService(Runners.Runners, (runners) => ({
-    ...runners,
-    send(options) {
-      const { entityType } = options.message.envelope.address;
-      const send = runners.send(options);
-      if (entityType !== "LoftComputerLinks" && entityType !== "LoftMicrosandbox") {
-        return send;
-      }
+const computerReads = new Set([
+  "list",
+  "waiting",
+  "check",
+  "besides",
+  "invitation",
+  "present",
+  "whyNoWay",
+  "measure",
+  "traceless",
+]);
+const sandboxReads = new Set(["servers", "statuses", "calledBy", "updating", "list", "vitals"]);
 
-      return Effect.catchTag(send, "RunnerUnavailable", (cause) => Effect.fail(new PersistenceError({ cause })));
-    },
-  })),
+const safeToRepeat = (entity: string, method: string) => {
+  switch (entity) {
+    case "LoftComputerLinks":
+      return computerReads.has(method);
+    case "LoftMicrosandbox":
+      return sandboxReads.has(method);
+    case "LoftThread":
+      return method === "wake";
+    default:
+      return false;
+  }
+};
+
+// Sharding.sendOutgoing retries the same message on RunnerUnavailable and on
+// pre-dispatch rejection. Let it re-resolve the owner, but never replay a lost
+// write or stream. PersistenceError is its terminal, cause-preserving channel.
+const sharding = Sharding.layer.pipe(
+  Layer.updateService(Runners.Runners, (runners) => {
+    const attempts = new WeakMap<Envelope.Any, number>();
+
+    return Runners.Runners.of({
+      ...runners,
+      send(options) {
+        const { message } = options;
+        const attempt = (attempts.get(message.envelope) ?? 0) + 1;
+        attempts.set(message.envelope, attempt);
+        const request = message._tag === "OutgoingRequest";
+        const repeat = request && safeToRepeat(message.envelope.address.entityType, message.envelope.tag);
+
+        return Effect.catchTag(runners.send(options), ["RunnerUnavailable", "EntityNotAssignedToRunner"], (cause) => {
+          const retry = attempt < 3 && request && (cause._tag === "EntityNotAssignedToRunner" || repeat);
+          return Effect.fail(retry ? cause : new PersistenceError({ cause }));
+        });
+      },
+    });
+  }),
 );
 
 export const transportWith = (listen = makeServer) =>
@@ -95,6 +129,7 @@ export const transportWith = (listen = makeServer) =>
         runnerAddress: address,
         runnerListenAddress: address,
         shardsPerGroup: 300,
+        sendRetryInterval: "750 millis",
         shardLockExpiration: "12 seconds",
         entityTerminationTimeout: "5 seconds",
         shardLockRefreshInterval: "3 seconds",
@@ -107,11 +142,12 @@ export const transportWith = (listen = makeServer) =>
         Layer.provide(RpcServer.layerProtocolSocketServer),
         Layer.provide([server, health]),
         Layer.provide(clientProtocol(credentials)),
-        Layer.provide(SqlMessageStorage.layer.pipe(Layer.provide(NodeCrypto.layerDigest))),
+        // The inbox and orders are the durable work. Do not persist or replay the transport.
+        Layer.provide(MessageStorage.layerNoop),
         Layer.provide(SqlRunnerStorage.layer),
         Layer.provide([config, RpcSerialization.layerSchemaBinary()]),
       );
     }),
   );
 
-export const transport = transportWith(makeServer);
+export const transport = transportWith();

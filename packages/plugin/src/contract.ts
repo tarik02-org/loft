@@ -273,6 +273,7 @@ export const EFFECT = {
     "chat/ChatMessage",
     "chat/ChatThread",
     "chat/ChatUi",
+    "cluster/ClusterError",
     "cluster/Entity",
     "cluster/Sharding",
     "crypto/Digest",

@@ -15,6 +15,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Rpc from "effect/rpc/Rpc";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Socket from "effect/socket/Socket";
 import * as SocketServer from "effect/socket/SocketServer";
 
@@ -69,55 +71,112 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
   );
 });
 
+const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
+  Effect.gen(function* () {
+    let calls = 0;
+    let dropped = yield* Deferred.make<void>();
+    const loseReply = transportWith((address, credentials) =>
+      Effect.map(makeServer(address, credentials), (server) =>
+        SocketServer.SocketServer.of({
+          address: server.address,
+          run: (handle) =>
+            server.run((socket) => {
+              const connection = dropped;
+              return Effect.raceFirst(handle(socket), Deferred.await(connection));
+            }),
+        }),
+      ),
+    );
+    const id = "servers";
+    const { before, after } = yield* joiningRunner(id, loseReply);
+    const owner = Entity.make("LoftMicrosandbox", [
+      Rpc.make("run"),
+      Rpc.make("servers"),
+      Rpc.make("connect", { success: Schema.String, stream: true }),
+    ]);
+    const first = Context.get(yield* before, Sharding.Sharding);
+    yield* first.registerEntity(
+      owner,
+      Effect.succeed(
+        owner.of({
+          run: () => expect.unreachable("wrong owner"),
+          servers: () => expect.unreachable("wrong owner"),
+          connect: () => expect.unreachable("wrong owner"),
+        }),
+      ),
+    );
+    const second: Sharding.Sharding["Service"] = Context.get(yield* after, Sharding.Sharding);
+
+    const execute = () =>
+      Effect.gen(function* () {
+        calls++;
+        if (calls <= losses) {
+          const connection = dropped;
+          dropped = yield* Deferred.make<void>();
+          yield* Deferred.succeed(connection, undefined);
+          return yield* Effect.never;
+        }
+      });
+
+    const connect = () =>
+      Stream.suspend(() => {
+        calls++;
+        return Stream.concat(Stream.make("connected"), Stream.never);
+      });
+    yield* second.registerEntity(owner, Effect.succeed(owner.of({ run: execute, servers: execute, connect })));
+
+    const client = (yield* first.makeClient(owner))(id);
+    const frames: string[] = [];
+    const call =
+      method === "connect"
+        ? Stream.runForEach(client.connect(), (frame) => {
+            frames.push(frame);
+            return Deferred.succeed(dropped, undefined);
+          })
+        : client[method]();
+    const result = yield* Effect.result(call);
+    return { result, calls, frames };
+  });
+
 layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true })((it) => {
   it.effect("does not repeat a program request after losing the runner connection before the reply", () =>
     Effect.gen(function* () {
-      const dropped = yield* Deferred.make<void>();
-      const loseReply = transportWith((address, credentials) =>
-        Effect.map(makeServer(address, credentials), (server) =>
-          SocketServer.SocketServer.of({
-            address: server.address,
-            run: (handle) =>
-              server.run((socket) =>
-                Deferred.isDone(dropped).pipe(
-                  Effect.flatMap((done) =>
-                    done
-                      ? Effect.andThen(second.pollStorage, handle(socket))
-                      : Effect.raceFirst(handle(socket), Deferred.await(dropped)),
-                  ),
-                ),
-              ),
-          }),
-        ),
-      );
-      const id = "servers";
-      const { before, after } = yield* joiningRunner(id, loseReply);
-      const owner = Entity.make("LoftMicrosandbox", [Rpc.make("run")]);
-      const first = Context.get(yield* before, Sharding.Sharding);
-      yield* first.registerEntity(owner, Effect.succeed(owner.of({ run: () => expect.unreachable("wrong owner") })));
-      const second: Sharding.Sharding["Service"] = Context.get(yield* after, Sharding.Sharding);
-      let calls = 0;
-      yield* second.registerEntity(
-        owner,
-        Effect.succeed(
-          owner.of({
-            run: () =>
-              Effect.gen(function* () {
-                calls++;
-                if (yield* Deferred.succeed(dropped, undefined)) {
-                  return yield* Effect.never;
-                }
-              }),
-          }),
-        ),
-      );
-      const client = (yield* first.makeClient(owner))(id);
-      const result = yield* Effect.result(client.run());
+      const { result, calls } = yield* dropReply("run");
       expect(calls).toBe(1);
       expect(result).toMatchObject({
         _tag: "Failure",
         failure: { _tag: "PersistenceError", cause: { _tag: "RunnerUnavailable" } },
       });
+    }),
+  );
+
+  it.effect("recovers a read after losing the runner connection before the reply", () =>
+    Effect.gen(function* () {
+      const { result, calls } = yield* dropReply("servers");
+      expect(result._tag).toBe("Success");
+      expect(calls).toBe(2);
+    }),
+  );
+
+  it.effect("never restarts a stream after delivering its first frame", () =>
+    Effect.gen(function* () {
+      const { result, calls, frames } = yield* dropReply("connect");
+      expect(frames).toEqual(["connected"]);
+      expect(calls).toBe(1);
+      expect(result._tag).toBe("Failure");
+    }),
+  );
+
+  it.effect("bounds attempts when every read reply is lost", () =>
+    Effect.gen(function* () {
+      const { result, calls } = yield* dropReply("servers", 3);
+      expect(result).toMatchObject({
+        _tag: "Failure",
+        failure: { _tag: "PersistenceError", cause: { _tag: "RunnerUnavailable" } },
+      });
+      // A send during reconnection fails before reaching the handler.
+      expect(calls).toBeGreaterThan(0);
+      expect(calls).toBeLessThanOrEqual(3);
     }),
   );
 

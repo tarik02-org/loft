@@ -66,12 +66,22 @@ export const acquireLease = Effect.fn("acquireLease")(function* (threadId: Threa
   const lost = new LeaseLost({ threadId });
   const notify = Deferred.fail(gone, lost);
 
+  // Most checks need just one statement. If another transaction has the lock, wait for it
+  // before asking for a fresh statement timestamp, as for renewal below.
+  const held = query(sql`
+    SELECT 1 FROM thread_leases WHERE ${ours} AND expires_at > ${databaseNow} FOR SHARE SKIP LOCKED
+  `);
+
   const check = Effect.gen(function* () {
     if (yield* Deferred.isDone(gone)) {
       return yield* lost;
     }
-    const held = yield* query(sql`SELECT 1 FROM thread_leases WHERE ${ours} AND expires_at > ${databaseNow} FOR SHARE`);
-    if (held.length === 0) {
+    if ((yield* held).length > 0) {
+      return;
+    }
+
+    yield* query(sql`SELECT 1 FROM thread_leases WHERE ${ours} FOR SHARE`);
+    if ((yield* Deferred.isDone(gone)) || (yield* held).length === 0) {
       yield* notify;
       return yield* lost;
     }
@@ -97,6 +107,7 @@ export const acquireLease = Effect.fn("acquireLease")(function* (threadId: Threa
     ),
     Effect.forkScoped,
   );
+
   const writeTogether = yield* makeAtomically;
   const guarded = Effect.fn("ThreadLease.guarded")(<A, E>(write: Effect.Effect<A, E>) =>
     orDieAway(writeTogether(Effect.andThen(check, write))),

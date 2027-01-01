@@ -1,4 +1,5 @@
 import { ZoneId } from "@loft/domain/Zone";
+import { ask } from "@loft/database/Store";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { CallId } from "@loft/domain/CallId";
 import { FINISH_TOOL } from "@loft/domain/OwnTool";
@@ -240,7 +241,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       Context.get(context, Resumes),
       Context.get(context, Subagents),
     ];
-    const lease = { guarded: Effect.orDie };
+    const lease = { guarded: ask };
     const ends = yield* makeRunEnds(
       () => false,
       () => Effect.succeed(lease),
