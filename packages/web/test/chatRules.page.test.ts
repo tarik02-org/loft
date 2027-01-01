@@ -6,6 +6,7 @@ import { PluginTopic } from "@loft/domain/Change";
 import { NOTHING_KNOWN } from "@loft/domain/ConnectionStatus";
 import { PluginId } from "@loft/domain/Plugin";
 import { ThreadId } from "@loft/domain/Thread";
+import { threadOf } from "@loft/domain/testing/threads";
 import { ChatRpcs } from "@loft/plugin-chat/ChatRpcs";
 import { ConnectionId } from "@loft/plugin-chat/contract/Chat";
 import type { Rule } from "@loft/plugin-chat/rules";
@@ -273,8 +274,9 @@ it("does not save over a revoked level while editing what a chat reads", async (
 
 it("looks up older destinations before opening an editor", async () => {
   await app.press("Chats & channels");
+  app.server.answer("threads.some", () => [threadOf("archived", { title: "First tide" })]);
   rules = [{ about: place("Family"), says: { goesTo: { _tag: "Thread", threadId: ThreadId.make("archived") } } }];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
   await app.until("a destination", () => app.buttonsSaying("Family")[0]?.textContent.includes("Thread “") === true);
-  expect(app.buttonsSaying("Family")[0]?.textContent).toContain("Thread “gone”");
+  expect(app.buttonsSaying("Family")[0]?.textContent).toContain("Thread “First tide”");
 });
