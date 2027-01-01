@@ -20,13 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/scripts
           persist-credentials: false
 
-      - name: Test the title rules
-        run: bash .github/scripts/pr-title.test.sh
+      - uses: ./.github/actions/setup
+        with:
+          packages: --prod --ignore-scripts --filter @loft/ci...
 
       - name: Check the title
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: bash .github/scripts/pr-title.sh "$TITLE"
+        run: node packages/ci/src/main.ts check-pr-title -- "$TITLE"
