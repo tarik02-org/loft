@@ -232,7 +232,10 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
               { discard: true },
             ).pipe(
               Effect.andThen(folders.beginIn(id, seen, "agent")),
-              Effect.catchTag("FileProblem", ({ message }) => new Rejected({ reason: "Invalid", detail: message })),
+              Effect.catchTag(
+                "FileProblem",
+                ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
+              ),
             ),
         })
         .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));

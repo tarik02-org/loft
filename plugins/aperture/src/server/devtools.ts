@@ -67,7 +67,7 @@ const plain = (text: string) =>
     .replaceAll("_", "/")
     .padEnd(Math.ceil(text.length / 4) * 4, "=");
 
-const broken = (detail: string) => new ApertureProblem({ reason: "Unavailable", detail });
+const broken = (detail: string) => new ApertureProblem({ reason: { _tag: "Unavailable" }, detail });
 
 /**
  * Holds a key in a tab until the scope closes, with a passkey if one is given. It is there for pages that load from then
@@ -171,7 +171,7 @@ export const holdKey = Effect.fn("holdKey")(
     Effect.fail(
       reason._tag === "SocketOpenError" && (reason.status === 403 || reason.status === 404)
         ? new ApertureProblem({
-            reason: "Forbidden",
+            reason: { _tag: "Forbidden" },
             detail: "Browsers of this Aperture take no passkeys: its sessions are without the feature “cdp”",
           })
         : broken(`The browser's DevTools broke off: ${message}`),

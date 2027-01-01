@@ -86,7 +86,7 @@ export const makeResting = Effect.gen(function* () {
       return yield* done;
     }
     if (after === undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: "The agent has nothing to continue with." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The agent has nothing to continue with." });
     }
     yield* post(thread, {
       source: "restart",
@@ -160,7 +160,7 @@ export const makeResting = Effect.gen(function* () {
         return yield* new NotFound({ entity: "Message", id: messageId });
       }
       if (became === "had") {
-        return yield* new Rejected({ reason: "Invalid", detail: "The agent has it by now." });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The agent has it by now." });
       }
       // Pages hear only of the thread itself.
       yield* ask(store.touch(id));
@@ -169,7 +169,7 @@ export const makeResting = Effect.gen(function* () {
     lift: Effect.fn("Threads.lift")(function* (id, asker, isLifted) {
       yield* meta(id);
       if (!(yield* lift(id, asker, isLifted))) {
-        return yield* new Rejected({ reason: "Invalid", detail: "They have no hand in what it does now." });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "They have no hand in what it does now." });
       }
       return yield* liftBelow(id, asker, isLifted);
     }),

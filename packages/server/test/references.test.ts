@@ -86,7 +86,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       }
       expect(refused.isError).toBe(true);
       expect(refused.text).not.toMatch(/Acme|Fridays/);
-      expect(sent).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(sent).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
     }).pipe(tidied),
   );
 

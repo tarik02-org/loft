@@ -10,7 +10,7 @@ import * as Scope from "effect/Scope";
 import { environmentMeant } from "../src/projects/environmentMeant.ts";
 import { makeProjectsHere, RADIO } from "./support/kits/projectsHere.ts";
 
-const REJECTED = { _tag: "Rejected", reason: "OutsideZone" };
+const REJECTED = { _tag: "Rejected", reason: { _tag: "OutsideZone" } };
 const bringing = (ref: InstanceRef, word: "allow" | "ask" | "never") =>
   ({ thing: { _tag: "Equipment", ref }, word }) as const;
 

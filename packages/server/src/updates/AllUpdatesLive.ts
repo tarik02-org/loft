@@ -237,7 +237,10 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
         return yield* new NotFound({ entity: "Updatable", id });
       }
       if (one.thing.newer === undefined || typeof one.thing.update !== "function") {
-        return yield* new Rejected({ reason: "Invalid", detail: `There is nothing to update of ${one.thing.name}` });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `There is nothing to update of ${one.thing.name}`,
+        });
       }
       yield* begin(one, isNow);
       return undefined;

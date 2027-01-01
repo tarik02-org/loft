@@ -302,8 +302,6 @@ const updateIssue = Effect.fnUntraced(function* (site: Site, at: ItemAt, { was, 
   return itemOf(at.address, yield* Jira.getIssue({ issueIdOrKey, fields: ListedNames }).pipe(read(decodeIssue)));
 });
 
-const NOTHING = Effect.succeed<ReadonlyArray<string>>([]);
-
 export const makeAdapter = Effect.fn("makeJiraAdapter")(function* (atlassian: Atlassian) {
   const { asking, askingConfluence, look, openedBy, siteOf } = yield* makeSites(atlassian);
 
@@ -333,7 +331,7 @@ export const makeAdapter = Effect.fn("makeJiraAdapter")(function* (atlassian: At
     return opens.length > 0
       ? opens
       : yield* new ForgeProblem({
-          reason: "Missing",
+          reason: { _tag: "Missing" },
           detail: `${new URL(host.address).host} has neither Jira nor Confluence, or this account may use none of them`,
         });
   });
@@ -350,19 +348,25 @@ export const makeAdapter = Effect.fn("makeJiraAdapter")(function* (atlassian: At
     },
     sites: { signInAt: atlassian.auth, openedBy },
     opens: opensOn,
-    me: (host) =>
-      meIn(host).pipe(
-        Effect.catchTag("ForgeProblem", (problem) =>
-          Effect.flatMap(
-            // One that was asked too much is not asked more.
-            problem.reason === "Busy" ? NOTHING : Effect.orElseSucceed(opensOn(host), (): ReadonlyArray<string> => []),
-            (opens) =>
-              opens.includes(CONFLUENCE) && !opens.includes(JIRA)
-                ? askingConfluence(host, Confluence.me)
-                : Effect.fail(problem),
-          ),
-        ),
-      ),
+    me: (host) => {
+      const tryConfluence = (_: ForgeProblem["reason"], problem: ForgeProblem) =>
+        Effect.flatMap(
+          Effect.orElseSucceed(opensOn(host), (): ReadonlyArray<string> => []),
+          (opens) =>
+            opens.includes(CONFLUENCE) && !opens.includes(JIRA)
+              ? askingConfluence(host, Confluence.me)
+              : Effect.fail(problem),
+        );
+      return Effect.catchReasons(meIn(host), "ForgeProblem", {
+        SignIn: tryConfluence,
+        Forbidden: tryConfluence,
+        Missing: tryConfluence,
+        Refused: tryConfluence,
+        Early: tryConfluence,
+        Changed: tryConfluence,
+        Unavailable: tryConfluence,
+      });
+    },
     access: (at) =>
       asking(at, () =>
         Effect.gen(function* () {

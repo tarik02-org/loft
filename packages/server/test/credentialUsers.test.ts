@@ -96,8 +96,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         [["Skill", "users-skill", true]],
       ]);
       expect(seen.refused).toMatchObject([
-        { reason: "InUse", detail: expect.stringContaining("users-machine") },
-        { reason: "InUse", detail: expect.stringContaining("The harbour") },
+        { reason: { _tag: "InUse" }, detail: expect.stringContaining("users-machine") },
+        { reason: { _tag: "InUse" }, detail: expect.stringContaining("The harbour") },
       ]);
     }),
   );
@@ -171,9 +171,15 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       );
       yield* remove(ref);
       expect(seen).toMatchObject([
-        { holding: ["Skill"], error: { reason: "InUse", detail: expect.stringContaining("users-skill") } },
-        { holding: ["GitHub account"], error: { reason: "InUse", detail: expect.stringContaining("users-account") } },
-        { holding: ["Storage"], error: { reason: "InUse", detail: expect.stringContaining("users-storage") } },
+        { holding: ["Skill"], error: { reason: { _tag: "InUse" }, detail: expect.stringContaining("users-skill") } },
+        {
+          holding: ["GitHub account"],
+          error: { reason: { _tag: "InUse" }, detail: expect.stringContaining("users-account") },
+        },
+        {
+          holding: ["Storage"],
+          error: { reason: { _tag: "InUse" }, detail: expect.stringContaining("users-storage") },
+        },
       ]);
     }),
   );

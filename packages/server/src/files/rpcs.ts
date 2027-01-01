@@ -36,11 +36,7 @@ export const fileRpcs = FileRpcs.toLayer(
         yield* projects.get(projectId);
         const now = yield* files
           .read(projectId, path)
-          .pipe(
-            Effect.catchTag("FileProblem", (problem) =>
-              problem.code === "ENOENT" ? Effect.undefined : Effect.fail(problem),
-            ),
-          );
+          .pipe(Effect.catchReason("FileProblem", "ENOENT", () => Effect.undefined));
         const bytes = yield* editedBytes(now, edited);
         if (bytes !== undefined) {
           yield* files.write(projectId, path, bytes);

@@ -4,7 +4,7 @@ import type { MachineSize } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import * as Effect from "effect/Effect";
 
-const refuse = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const refuse = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 const gigabytes = (memoryMb: number) => `${Number((memoryMb / 1024).toFixed(1))} GB`;
 
 /**

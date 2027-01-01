@@ -10,7 +10,7 @@ type FileError = Effect.Error<ReturnType<FileSystem.FileSystem["readFile"]>>;
 
 const problem = (error: FileError) =>
   new BlobProblem({
-    reason: error.reason._tag === "NotFound" ? "Missing" : "Unavailable",
+    reason: { _tag: error.reason._tag === "NotFound" ? "Missing" : "Unavailable" },
     detail: `The server's folder can't be used: ${error.message}`,
     cause: error,
   });

@@ -91,7 +91,7 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
           times: 1,
           while: (error) =>
             error._tag === "McpUnreachable" &&
-            (error.reason === "Closed" || error.reason === "Ended" || error.reason === "Network"),
+            (error.reason._tag === "Closed" || error.reason._tag === "Ended" || error.reason._tag === "Network"),
         }),
         Effect.catchTag(
           [
@@ -105,7 +105,7 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
           ],
           Effect.fnUntraced(function* (error) {
             // A call wakes where it is, so nothing is wrong with one whose tools are known.
-            const isAsleep = error._tag === "McpUnreachable" && error.reason === "Asleep";
+            const isAsleep = error._tag === "McpUnreachable" && error.reason._tag === "Asleep";
             return isAsleep && (yield* seen(server)) !== null ? null : problemOf(server, error);
           }),
         ),

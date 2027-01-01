@@ -28,7 +28,10 @@ const BEAT = Duration.seconds(20);
 const RECHECK = Duration.minutes(1);
 
 const notReached = (name: string) =>
-  new Rejected({ reason: "Invalid", detail: `There's no environment ${name} that you can open with this sign-in` });
+  new Rejected({
+    reason: { _tag: "Invalid" },
+    detail: `There's no environment ${name} that you can open with this sign-in`,
+  });
 
 export const makeSshVisits = Effect.fn("makeSshVisits")(function* () {
   const catalog = yield* Catalog;

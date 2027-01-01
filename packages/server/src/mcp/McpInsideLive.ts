@@ -54,11 +54,11 @@ const makePassedOver = (tell: (line: string) => void) => {
 };
 
 const isUnavailable = Schema.is(EnvironmentUnavailable);
-const network = (detail: string) => new McpUnreachable({ reason: "Network", detail });
+const network = (detail: string) => new McpUnreachable({ reason: { _tag: "Network" }, detail });
 
 const unavailable = ({ environment, reason, detail }: EnvironmentUnavailable) =>
-  reason === "Asleep" || reason === "Waking"
-    ? new McpUnreachable({ reason: "Asleep", detail: `${environment} is asleep` })
+  reason._tag === "Asleep" || reason._tag === "Waking"
+    ? new McpUnreachable({ reason: { _tag: "Asleep" }, detail: `${environment} is asleep` })
     : network(`${environment} is unavailable: ${detail}`);
 
 export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
@@ -91,9 +91,7 @@ export const makeMcpInside = Effect.fn("makeMcpInside")(function* () {
           },
         }).pipe(
           // Whoever has given up says so itself.
-          Effect.catchTag("McpUnreachable", (error) =>
-            init?.signal?.aborted === true ? Effect.never : Effect.fail(error),
-          ),
+          Effect.tapErrorTag("McpUnreachable", () => (init?.signal?.aborted === true ? Effect.never : Effect.void)),
         );
       const ask: McpAsk = Effect.fnUntraced(function* (at, init): Effect.fn.Return<Response, McpError> {
         const response = yield* once(at, init);

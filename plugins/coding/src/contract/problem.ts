@@ -20,7 +20,7 @@ interface Failed {
   readonly retryAfter?: Duration.Duration | undefined;
 }
 
-const reasonOf = ({ _tag, status = 0 }: Failed): Exclude<ForgeProblem["reason"], "Changed" | "Early"> => {
+const reasonOf = ({ _tag, status = 0 }: Failed): Exclude<ForgeProblem["reason"]["_tag"], "Changed" | "Early"> => {
   switch (_tag) {
     case "Unauthorized":
       return "SignIn";
@@ -60,7 +60,7 @@ export const problemOf = (host: string, failed: Failed): ForgeProblem => {
     Unavailable: `${host} gave an unexpected answer: ${message}`,
   };
   return new ForgeProblem({
-    reason,
+    reason: { _tag: reason },
     detail: details[reason],
     ...(reason === "Busy" && retryAfter !== undefined ? { wait: Duration.toMillis(retryAfter) } : {}),
   });

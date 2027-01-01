@@ -115,7 +115,7 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
   ): Effect.fn.Return<ReadSkill, Rejected> {
     const refused = (why: string) =>
       new Rejected({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: `The skill ${name} of the MCP server ${server} could not be read. ${why}`,
       });
     const known = yield* serverCalled(server).pipe(
@@ -166,7 +166,7 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
           ["off", "outside"].includes(standingIn(view, instanceOf(server)).standing)
         ) {
           return yield* new Rejected({
-            reason: "TurnedOff",
+            reason: { _tag: "TurnedOff" },
             detail: `The skill ${skill.name} is of the MCP server ${skill.server}, which is turned off here.`,
           });
         }

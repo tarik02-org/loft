@@ -35,7 +35,7 @@ export const OAuthAppsTest = Layer.sync(OAuthApps, () => {
       Effect.suspend(() => {
         if (apps.some((one) => isBy(one, app))) {
           return Effect.fail(
-            new Rejected({ reason: "NameTaken", detail: "There is an app with this client ID already" }),
+            new Rejected({ reason: { _tag: "NameTaken" }, detail: "There is an app with this client ID already" }),
           );
         }
         const id = OAuthAppId.make(newId);

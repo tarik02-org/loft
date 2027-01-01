@@ -90,7 +90,7 @@ describe.each(eras)("a server of $version", ({ version, start }) => {
       const connection = yield* connect(yield* start(() => makeTracker()), { limits: { silenceMs: 200 } });
       expect(yield* Effect.flip(connection.callTool("hang", {}))).toMatchObject({
         _tag: "McpUnreachable",
-        reason: "Timeout",
+        reason: { _tag: "Timeout" },
       });
     }),
   );

@@ -230,7 +230,7 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
       late: (time) =>
         new EnvironmentUnavailable({
           environment: environment.name,
-          reason: "Unreachable",
+          reason: { _tag: "Unreachable" },
           detail: `it gave no answer in ${time}`,
         }),
     });

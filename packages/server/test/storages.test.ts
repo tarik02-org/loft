@@ -33,7 +33,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("storages"
       expect(new TextDecoder().decode(yield* attached(id))).toBe("high at noon");
       expect(yield* Effect.flip((yield* makeKeychain()).remove(credential))).toMatchObject({
         _tag: "Rejected",
-        reason: "InUse",
+        reason: { _tag: "InUse" },
       });
     }),
   );
@@ -72,7 +72,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("storages"
       expect([bytes.length, bytes[2_999_999]]).toEqual([3_000_000, 7]);
       yield* Effect.forEach(names, store.remove);
       yield* store.remove("some/3");
-      expect((yield* Effect.flip(store.get("some/3"))).reason).toBe("Missing");
+      expect((yield* Effect.flip(store.get("some/3"))).reason._tag).toBe("Missing");
       expect(yield* store.list("some/")).toEqual([]);
     }),
   );

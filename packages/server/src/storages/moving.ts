@@ -56,22 +56,20 @@ export const makeMoving = Effect.fn("makeMoving")(function* () {
       }
     });
     /** What is wrong with one alone does not keep the others. */
-    const one = (left: Left, move: Effect.Effect<boolean, BlobProblem>) =>
-      move.pipe(
-        Effect.retry({ ...AGAIN, while: ({ reason }) => reason === "Unavailable" }),
-        Effect.tap(tell),
-        Effect.catchTag("BlobProblem", (error) =>
-          Effect.gen(function* () {
-            if (error.reason === "Unavailable") {
-              return yield* error;
-            }
+    const one = (left: Left, move: Effect.Effect<boolean, BlobProblem>) => {
+      const skip = (_reason: BlobProblem["reason"], error: BlobProblem) =>
+        Effect.gen(function* () {
+          yield* Effect.logWarning("Something was not moved to another storage", { what: left, error });
+          unmoved.set(left.id, left);
+          return true;
+        });
 
-            yield* Effect.logWarning("Something was not moved to another storage", { what: left, error });
-            unmoved.set(left.id, left);
-            return true;
-          }),
-        ),
+      return move.pipe(
+        Effect.retry({ ...AGAIN, while: ({ reason }) => reason._tag === "Unavailable" }),
+        Effect.tap(tell),
+        Effect.catchReasons("BlobProblem", { Missing: skip, Damaged: skip }),
       );
+    };
 
     while (yield* isOurs) {
       const later = new Set<StoredFileId>();

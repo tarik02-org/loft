@@ -71,7 +71,7 @@ export interface Release {
 
 type Sign = (request: HttpClientRequest.HttpClientRequest) => HttpClientRequest.HttpClientRequest;
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 export const hostOf = (place: ReleasePlace): string =>
   place._tag === "GitHub" ? "GitHub" : new URL(place.origin).host;
 

@@ -43,7 +43,7 @@ beforeAll(async () => {
     loft.answerFor("aperture", ApertureRpcs, {
       shoot: ({ id, tab, width }) => {
         if (id !== "browser-known" || (tab !== 4 && tab !== 3) || width !== 320) {
-          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "no tab" }));
+          throw new Refused(new ApertureProblem({ reason: { _tag: "Missing" }, detail: "no tab" }));
         }
         return { image: PIXEL, title: "Low water", url: "https://tides.example/low" };
       },
@@ -59,7 +59,7 @@ beforeAll(async () => {
       attach: (wanted) => {
         attached = [...attached, wanted];
         if (wanted.sessionId === "gone") {
-          throw new Refused(new ApertureProblem({ reason: "Missing", detail: "session not found" }));
+          throw new Refused(new ApertureProblem({ reason: { _tag: "Missing" }, detail: "session not found" }));
         }
         const made = browser(wanted.sessionId);
         browsers = [...browsers, made];

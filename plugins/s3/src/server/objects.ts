@@ -58,7 +58,7 @@ export const sourceOf = (
                 Body,
                 (cause) =>
                   new S3Refusal({
-                    reason: "Other",
+                    reason: { _tag: "Other" },
                     detail: `${name} stopped responding while ${key} was read`,
                     cause,
                   }),

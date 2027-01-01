@@ -45,7 +45,7 @@ const KNOWN = Duration.seconds(5);
 
 const isProxy = (way: WayId) => partsOfWay(way).kind === "proxy";
 const NO_TOKEN = "A tunnel needs a token";
-const refused = (detail: string) => new ApertureProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ApertureProblem({ reason: { _tag: "Refused" }, detail });
 
 export const makeWays = Effect.fn("makeWays")(function* () {
   const store = yield* WayStore;

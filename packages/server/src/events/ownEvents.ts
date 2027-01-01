@@ -34,7 +34,7 @@ export const ENDED = "thread.ended";
 export const FAILED = "thread.failed";
 export const ASKS = "thread.asks";
 
-export const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 const About = Schema.Struct({
   thread: Schema.optionalKey(Schema.String),

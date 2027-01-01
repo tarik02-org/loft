@@ -42,7 +42,7 @@ it.live("does not reach the private network unless it was allowed", () =>
     ];
     for (const address of [url, ...hosts.map((host) => `https://${host}:${port}`)]) {
       const error = yield* Effect.flip(connect(address, { privateHosts: [] }));
-      expect([address, error]).toMatchObject([address, { _tag: "McpUnreachable", reason: "Blocked" }]);
+      expect([address, error]).toMatchObject([address, { _tag: "McpUnreachable", reason: { _tag: "Blocked" } }]);
     }
     expect(requests).toBe(0);
   }),
@@ -151,7 +151,7 @@ it.live("stops a call that goes on for ever, however busy the server is", () =>
     );
     const connection = yield* connect(url, { limits: { silenceMs: 1000, callMs: 2000 } });
     const startedAt = Date.now();
-    expect(yield* Effect.flip(connection.callTool("add", {}))).toMatchObject({ reason: "Timeout" });
+    expect(yield* Effect.flip(connection.callTool("add", {}))).toMatchObject({ reason: { _tag: "Timeout" } });
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1900);
   }),
 );
@@ -164,20 +164,20 @@ it.live("fails a call whose answer breaks off, instead of waiting for it", () =>
     expect(yield* Effect.flip(connection.callTool("add", {}))).toMatchObject({ reason: "TooLarge" });
     line = "hello";
     const call = Effect.flip(connection.callTool("add", {})).pipe(waitFor("the end of a call whose answer broke off"));
-    expect(yield* call).toMatchObject({ _tag: "McpUnreachable", reason: "Closed" });
+    expect(yield* call).toMatchObject({ _tag: "McpUnreachable", reason: { _tag: "Closed" } });
   }),
 );
 
 it.live("tells a server that is away from one that breaks the protocol", () =>
   Effect.gen(function* () {
     const gone = yield* Effect.scoped(serve(() => () => Effect.succeed(new Response())));
-    expect(yield* Effect.flip(connect(gone))).toMatchObject({ _tag: "McpUnreachable", reason: "Network" });
+    expect(yield* Effect.flip(connect(gone))).toMatchObject({ _tag: "McpUnreachable", reason: { _tag: "Network" } });
     const page = yield* serve(
       () => () => Effect.succeed(new Response("<h1>Hi</h1>", { headers: { "content-type": "text/html" } })),
     );
     expect(yield* Effect.flip(connect(page))).toMatchObject({ _tag: "McpProtocolBroken" });
     const down = yield* serve(() => () => Effect.succeed(new Response("", { status: 503 })));
-    expect(yield* Effect.flip(connect(down))).toMatchObject({ _tag: "McpUnreachable", reason: "Http" });
+    expect(yield* Effect.flip(connect(down))).toMatchObject({ _tag: "McpUnreachable", reason: { _tag: "Http" } });
   }),
 );
 

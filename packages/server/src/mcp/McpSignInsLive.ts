@@ -68,7 +68,7 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: Si
       const { at, signIn: chosen } = server;
       if (at._tag !== "Address") {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: "This server runs in an environment, so its sign-in page can't be opened",
         });
       }
@@ -102,13 +102,14 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: Si
       }).pipe(
         Effect.catchTag(
           ["McpProtocolBroken", "McpRefused", "McpSignInNeeded", "McpStoreFailed", "McpUnreachable", "McpUnsupported"],
-          (error) => Effect.fail(new Rejected({ reason: "Unavailable", detail: problemOf(server, error).text })),
+          (error) =>
+            Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: problemOf(server, error).text })),
         ),
         Effect.catchTag("McpSignInFailed", ({ reason, message }) =>
           Effect.fail(
             reason === "ClientNeeded"
               ? new McpClientNeeded({ redirectUrl })
-              : new Rejected({ reason: "Unavailable", detail: message }),
+              : new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
           ),
         ),
       );

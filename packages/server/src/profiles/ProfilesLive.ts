@@ -118,7 +118,7 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     const places = new Map(projects.map((one) => [one.id, one]));
     if (others.some((other) => overlap(input, scopeOf(other), places))) {
       return yield* new Rejected({
-        reason: "NameTaken",
+        reason: { _tag: "NameTaken" },
         detail: "A profile with this name is already available there.",
       });
     }
@@ -128,7 +128,7 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     setZones(PLACES, id, input.projectId === undefined ? (input.zones ?? ALL_ZONES) : NO_ZONE).pipe(
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.catchTag("NotFound", () =>
-        Effect.fail(new Rejected({ reason: "Invalid", detail: "Choose a zone that still exists." })),
+        Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: "Choose a zone that still exists." })),
       ),
     );
 
@@ -191,7 +191,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
   /** One of an engine that is turned off is kept as it is: it knows its options best. */
   const checkProfile = Effect.fnUntraced(function* ({ engine, options, projectId, zones }: Profile.SaveProfile) {
     if (projectId !== undefined && (zones !== undefined || uuid(projectId) === null)) {
-      return yield* new Rejected({ reason: "Invalid", detail: "Choose zones or one project." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Choose zones or one project." });
     }
 
     const running = yield* engines.find(engine);
@@ -203,7 +203,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
         "SchemaError",
         ({ message }) =>
           new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: `${running.engine.name} doesn't accept these options: ${message}`,
           }),
       ),

@@ -30,7 +30,7 @@ interface Fetched {
   readonly page: string | null;
 }
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 
 const bytesOf = (response: HttpClientResponse.HttpClientResponse, whose: string) =>
   HttpClientResponse.matchStatus(response, {

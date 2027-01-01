@@ -53,13 +53,7 @@ export const makePluginFiles = Effect.fn("makePluginFiles")(function* () {
   const stat = Effect.fnUntraced(function* (id: ProjectId, { place, path }: FileAddress) {
     const found =
       place === null
-        ? yield* files
-            .stat(id, path)
-            .pipe(
-              Effect.catchTag("FileProblem", (problem) =>
-                problem.code === "ENOENT" ? Effect.succeed(null) : Effect.fail(problem),
-              ),
-            )
+        ? yield* files.stat(id, path).pipe(Effect.catchReason("FileProblem", "ENOENT", () => Effect.succeed(null)))
         : yield* places.stat(id, place, path);
     return found?.kind === "file" ? { size: found.size, modifiedAt: found.modifiedAt } : undefined;
   });

@@ -4,7 +4,7 @@ import type { Environment } from "@loft/domain/Environment";
 import * as ErrorText from "@loft/utils/ErrorText";
 
 type Named = Pick<Environment, "name">;
-type Reason = EnvironmentUnavailable["reason"];
+type Reason = EnvironmentUnavailable["reason"]["_tag"];
 
 /** With what it came of, for the log. That is no field of it, so no app is sent it. */
 export const unavailable = (
@@ -13,7 +13,7 @@ export const unavailable = (
   detail: string,
   cause?: unknown,
 ): EnvironmentUnavailable => {
-  const failure = new EnvironmentUnavailable({ environment: name, reason, detail });
+  const failure = new EnvironmentUnavailable({ environment: name, reason: { _tag: reason }, detail });
   return cause === undefined ? failure : Object.defineProperty(failure, "cause", { value: cause, enumerable: false });
 };
 

@@ -17,7 +17,7 @@ const meantBy = ({ comment }: Pick<OfComment, "comment">) => {
   const [kind = "", id = ""] = comment.split(":");
   return { kind, id: Number(id) };
 };
-const refused = (detail: string) => new ForgeProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ForgeProblem({ reason: { _tag: "Refused" }, detail });
 
 export const editComment = Effect.fn("GitHub.editComment")(function* (
   at: OfComment,

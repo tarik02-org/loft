@@ -217,7 +217,7 @@ it.effect("opens no part of a file that was changed, or that is another one", ()
     const [one, two] = [yield* here.attach("one", bytesOf(100, 1)), yield* here.attach("two", bytesOf(100, 2))];
     const [first = "", second = ""] = [...objects.keys()];
     const whole = objects.get(first) ?? new Uint8Array();
-    const problemOf = (id: AttachmentId) => Effect.map(Effect.flip(here.attached(id)), ({ reason }) => reason);
+    const problemOf = (id: AttachmentId) => Effect.map(Effect.flip(here.attached(id)), ({ reason }) => reason._tag);
     objects.set(first, objects.get(second) ?? new Uint8Array());
     expect(yield* problemOf(one)).toBe("Damaged");
     objects.set(

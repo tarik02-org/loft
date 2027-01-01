@@ -60,7 +60,7 @@ export const UNREADABLE = ["BlobProblem", "EnvironmentUnavailable", "FileFailed"
 export const unreadable =
   (before: string) =>
   ({ message }: { readonly message: string }) =>
-    Effect.fail(new Rejected({ reason: "Unavailable", detail: `${before}${message}` }));
+    Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: `${before}${message}` }));
 
 /** Files of conversations: those that the server keeps for projects, and links to those that it does not. */
 export class Attachments extends Context.Service<

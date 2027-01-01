@@ -27,7 +27,6 @@ import { refusalOf, S3Refusal } from "./refusal.ts";
 import { signedAs } from "./signedAs.ts";
 
 const problem = (detail: string) => new S3Problem({ detail });
-const toProblem = ({ detail }: S3Refusal) => Effect.fail(problem(detail));
 const GONE = problem("The connection no longer exists");
 const closedTo = (bucket: string) => `Loft keeps its own files in ${bucket}, so agents can't use it`;
 const isName = Schema.is(SaveBucket.fields.bucket);
@@ -68,10 +67,13 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
       const { username, token } = yield* Effect.catchTag(
         keychain.read(credential, threadId),
         "CredentialMissing",
-        ({ detail }) => Effect.fail(new S3Refusal({ reason: "Other", detail: `${name}: ${detail}` })),
+        ({ detail }) => Effect.fail(new S3Refusal({ reason: { _tag: "Other" }, detail: `${name}: ${detail}` })),
       );
       if (username === null) {
-        return yield* new S3Refusal({ reason: "Other", detail: `${credential} isn't a login with an access key` });
+        return yield* new S3Refusal({
+          reason: { _tag: "Other" },
+          detail: `${credential} isn't a login with an access key`,
+        });
       }
       const key = { username, token };
       return yield* operation.pipe(
@@ -235,7 +237,8 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         yield* askAt(way)(Api.listObjectsV2({ Bucket: said.bucket, Prefix: said.prefix, MaxKeys: 1 })).pipe(
           Effect.asVoid,
           // A key may be for writing alone.
-          Effect.catchTag("S3Refusal", (error) => (error.reason === "Forbidden" ? Effect.void : toProblem(error))),
+          Effect.catchReason("S3Refusal", "Forbidden", () => Effect.void),
+          Effect.catchTag("S3Refusal", ({ detail }) => Effect.fail(problem(detail))),
         );
       }
       return yield* Effect.gen(function* () {
@@ -285,7 +288,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         const open = connection.buckets.find((one) => one.name === name && by.rows.has(one.id));
         if (open !== undefined) {
           return isClosed(all, open.bucket, open.prefix)
-            ? yield* new S3Refusal({ reason: "Forbidden", detail: closedTo(name) })
+            ? yield* new S3Refusal({ reason: { _tag: "Forbidden" }, detail: closedTo(name) })
             : reachedIn(connection, open, by, all);
         }
         if (connection.hasAll && by.rows.has(connection.id) && name.startsWith(`${connection.name}/`)) {
@@ -296,7 +299,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         }
       }
       return yield* new S3Refusal({
-        reason: "NoBucket",
+        reason: { _tag: "NoBucket" },
         detail: `There is no bucket ${name} here. \`s3__buckets\` names those that you can use.`,
       });
     }),

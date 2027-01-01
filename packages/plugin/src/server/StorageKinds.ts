@@ -1,4 +1,5 @@
 import type { PluginPlace, StorageKindId, StorageSettings } from "@loft/domain/Storage";
+import { taggedReason } from "@loft/utils/Reason";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -7,7 +8,7 @@ import type { SignInWith } from "./Keychain.ts";
 
 /** `Missing`: there is no such blob. `Damaged`: it is not what was put there. `Unavailable`: the store does not answer, or refuses. */
 export class BlobProblem extends Schema.TaggedError<BlobProblem>()("BlobProblem", {
-  reason: Schema.Literals(["Missing", "Damaged", "Unavailable"]),
+  reason: Schema.Union([taggedReason("Missing"), taggedReason("Damaged"), taggedReason("Unavailable")]),
   /** Shown to people. */
   detail: Schema.String,
   /** What the store answered, for the log. */
@@ -56,7 +57,11 @@ export const storageKind = <Settings>({ id, name, settings, open }: StorageKindO
       read(said).pipe(
         Effect.catchTag("SchemaError", (cause) =>
           Effect.fail(
-            new BlobProblem({ reason: "Unavailable", detail: `These settings aren't valid for ${name}`, cause }),
+            new BlobProblem({
+              reason: { _tag: "Unavailable" },
+              detail: `These settings aren't valid for ${name}`,
+              cause,
+            }),
           ),
         ),
         Effect.map((one) => open(one, signIn)),

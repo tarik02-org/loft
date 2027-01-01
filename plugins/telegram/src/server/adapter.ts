@@ -58,14 +58,16 @@ export const makeAdapter = ({ shape, telegram, accountId, messages, isKept }: Ad
             }),
           );
     const quote = yield* Quote;
-    const { id, timestamp } = yield* send(target).pipe(
-      // Telegram refuses all of it if the words are not in the message as they stand, also for a word in bold.
-      Effect.catchReason("ChatError", "InvalidRequest", (_, error) =>
-        quote !== undefined ? Effect.provideService(send(target), Quote, undefined) : Effect.fail(error),
-      ),
-      Effect.catchReason("ChatError", "NotFound", (reason, error) =>
-        reason.detail === "reply_target_not_found" ? send(undefined) : Effect.fail(error),
-      ),
+    const first = send(target);
+    // Telegram refuses all of it if the words are not in the message as they stand, also for a word in bold.
+    const sent =
+      quote === undefined
+        ? first
+        : Effect.catchReason(first, "ChatError", "InvalidRequest", () =>
+            Effect.provideService(send(target), Quote, undefined),
+          );
+    const { id, timestamp } = yield* Effect.catchReason(sent, "ChatError", "NotFound", (reason, error) =>
+      reason.detail === "reply_target_not_found" ? send(undefined) : Effect.fail(error),
     );
     // Without it nobody would know what a reply to it is about.
     yield* messages.keep({

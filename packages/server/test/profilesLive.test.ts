@@ -49,14 +49,14 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const away = yield* profile({ name: "LOCAL", model, zones: onlyIn(work.id) });
       expect(away.zones).toEqual(onlyIn(work.id));
       const both = { ...away, zones: onlyIn(home.id, work.id) };
-      expect(yield* Effect.flip(profiles.update(away.id, both))).toMatchObject({ reason: "NameTaken" });
+      expect(yield* Effect.flip(profiles.update(away.id, both))).toMatchObject({ reason: { _tag: "NameTaken" } });
       expect(yield* Effect.flip(profile({ name: "local", model, projectId: child.id }))).toMatchObject({
-        reason: "NameTaken",
+        reason: { _tag: "NameTaken" },
       });
       expect(yield* Effect.flip(profile({ name: "local", model, zones: onlyIn(work.id) }))).toMatchObject({
-        reason: "NameTaken",
+        reason: { _tag: "NameTaken" },
       });
-      expect(yield* Effect.flip(profile({ name: "LOCAL", model }))).toMatchObject({ reason: "NameTaken" });
+      expect(yield* Effect.flip(profile({ name: "LOCAL", model }))).toMatchObject({ reason: { _tag: "NameTaken" } });
       expect((yield* profiles.list).find(({ id }) => id === away.id)?.zones).toEqual(onlyIn(work.id));
     }),
   );
@@ -171,7 +171,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* (yield* Profiles).update(allowed, { ...said, model: model("claude-a") });
       const later = yield* Effect.flip(threads.enqueue(id, { source: "user", text: "and now?" }));
       const seen = { name, refused, later };
-      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+      expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
       expect(seen.refused.message).toBe(
         `The profile “Off ${seen.name}” uses a model of ${seen.name}, and those are turned off by the zone strict ${seen.name}. Choose another profile or model.`,
       );

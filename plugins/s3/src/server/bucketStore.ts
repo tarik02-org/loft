@@ -11,7 +11,7 @@ import { signedAs } from "./signedAs.ts";
 import type { Operation } from "./signedAs.ts";
 
 const unavailable = (detail: string, cause?: unknown) =>
-  new BlobProblem({ reason: "Unavailable", detail, ...(cause === undefined ? {} : { cause }) });
+  new BlobProblem({ reason: { _tag: "Unavailable" }, detail, ...(cause === undefined ? {} : { cause }) });
 
 const bucketStore = (
   { endpoint, region, bucket, prefix }: Bucket,
@@ -31,7 +31,7 @@ const bucketStore = (
       // BOUNDARY: Each S3 operation has a different SDK error union; storage distinguishes only missing keys from unavailability.
       Effect.mapError((error) => {
         if (error._tag === "NoSuchKey") {
-          return new BlobProblem({ reason: "Missing", detail: "The file isn't in the bucket" });
+          return new BlobProblem({ reason: { _tag: "Missing" }, detail: "The file isn't in the bucket" });
         }
         // The raw response may repeat the access key, even in the cause kept for the log.
         const cause = { name: withoutKey(error._tag, key), message: withoutKey(error.message, key) };
@@ -63,9 +63,7 @@ const bucketStore = (
     remove: (name) =>
       signedIn(Api.deleteObject(object(name))).pipe(
         Effect.asVoid,
-        Effect.catchTag("BlobProblem", (problem) =>
-          problem.reason === "Missing" ? Effect.void : Effect.fail(problem),
-        ),
+        Effect.catchReason("BlobProblem", "Missing", () => Effect.void),
       ),
   };
 };

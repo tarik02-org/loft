@@ -346,7 +346,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a prog
       );
       expect(yield* Effect.flip(asleep.print(here, ["true"], asked))).toMatchObject({
         _tag: "EnvironmentUnavailable",
-        reason: "Asleep",
+        reason: { _tag: "Asleep" },
       });
       const wrong = yield* Effect.forEach([`${here.cwd}/none`, `${here.cwd}/file`], (cwd) =>
         Effect.flip(print(here, ["true"], { ...asked, cwd })),

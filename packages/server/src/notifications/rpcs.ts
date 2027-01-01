@@ -19,7 +19,10 @@ export const notificationRpcs = NotificationRpcs.middleware(SignedIn).toLayer(
       "notifications.add": Effect.fnUntraced(function* (device) {
         const sessionId = yield* sessionHere;
         if (sessionId === undefined) {
-          return yield* new Rejected({ reason: "Invalid", detail: "Only a signed-in browser can get notifications" });
+          return yield* new Rejected({
+            reason: { _tag: "Invalid" },
+            detail: "Only a signed-in browser can get notifications",
+          });
         }
         return yield* notifications.add({ ...device, sessionId });
       }),

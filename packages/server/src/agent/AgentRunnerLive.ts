@@ -42,7 +42,7 @@ const LOOK_FOR_WAITING = Duration.minutes(5);
 /** What another server asks is said at once, but a word is lost while the connection for these is made anew. */
 const LOOK_FOR_ORDERS = Duration.seconds(5);
 
-const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: "InUse", detail }));
+const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: { _tag: "InUse" }, detail }));
 
 export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const threads = yield* Threads;

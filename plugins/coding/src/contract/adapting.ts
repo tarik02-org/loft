@@ -31,7 +31,7 @@ export const upTo = <A, E, R>(items: Stream.Stream<A, E, R>, most = MOST): Effec
   Stream.runCollect(Stream.take(items, most));
 
 export const tooMany = () =>
-  new ForgeProblem({ reason: "Refused", detail: `This finds more than ${MOST}. Narrow it down.` });
+  new ForgeProblem({ reason: { _tag: "Refused" }, detail: `This finds more than ${MOST}. Narrow it down.` });
 /** All of a search that is compared with the last time. */
 export const allOf = <A, E, R>(items: Stream.Stream<A, E, R>): Effect.Effect<Array<A>, E | ForgeProblem, R> =>
   Effect.filterOrFail(upTo(items, MOST + 1), (found) => found.length <= MOST, tooMany);
@@ -49,7 +49,7 @@ export const asSeen = (
         : body !== undefined && !isSameText(body, now.body)
           ? "Somebody has changed the description since you began."
           : undefined;
-  return detail === undefined ? Effect.void : Effect.fail(new ForgeProblem({ reason: "Changed", detail }));
+  return detail === undefined ? Effect.void : Effect.fail(new ForgeProblem({ reason: { _tag: "Changed" }, detail }));
 };
 
 export const saidOf = (comments: ReadonlyArray<Comment>): ReadonlyArray<Entry> =>
@@ -171,7 +171,7 @@ export const pictureFrom = ({
         return found;
       }
     }
-    return yield* new ForgeProblem({ reason: "Missing", detail: `${name} has no such picture.` });
+    return yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: `${name} has no such picture.` });
   }).pipe(answered(name));
 };
 
@@ -254,4 +254,4 @@ export const logOf = ({ http, name, token, check, at, wanted, meaning }: LogAt):
         );
         return log.read();
       }).pipe(answered(name))
-    : Effect.fail(new ForgeProblem({ reason: "Missing", detail: `${name} keeps no output of this check` }));
+    : Effect.fail(new ForgeProblem({ reason: { _tag: "Missing" }, detail: `${name} keeps no output of this check` }));

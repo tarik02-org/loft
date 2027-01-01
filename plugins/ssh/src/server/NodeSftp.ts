@@ -1,19 +1,20 @@
 import type { SFTPWrapper, Stats } from "ssh2";
 
+import { taggedReason } from "@loft/utils/Reason";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 /** What a host says of a file, by the numbers of the protocol. */
 export class SftpRefusal extends Schema.TaggedError<SftpRefusal>()("SftpRefusal", {
-  reason: Schema.Literals(["Missing", "Forbidden", "Other"]),
+  reason: Schema.Union([taggedReason("Missing"), taggedReason("Forbidden"), taggedReason("Other")]),
   message: Schema.String,
 }) {}
 
-const REASONS: Readonly<Record<number, SftpRefusal["reason"]>> = { 2: "Missing", 3: "Forbidden" };
+const REASONS: Readonly<Record<number, SftpRefusal["reason"]>> = { 2: { _tag: "Missing" }, 3: { _tag: "Forbidden" } };
 const refusalOf = (error: Error): SftpRefusal =>
   new SftpRefusal({
-    reason: ("code" in error && typeof error.code === "number" ? REASONS[error.code] : undefined) ?? "Other",
+    reason: ("code" in error && typeof error.code === "number" ? REASONS[error.code] : undefined) ?? { _tag: "Other" },
     message: error.message,
   });
 
@@ -65,7 +66,7 @@ export const sftpOf = (sftp: SFTPWrapper) => {
         });
         if (count === 0) {
           return yield* new SftpRefusal({
-            reason: "Other",
+            reason: { _tag: "Other" },
             message: "the file became shorter meanwhile",
           });
         }

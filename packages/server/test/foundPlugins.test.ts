@@ -107,7 +107,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("newer versions of plug
       }).pipe(Effect.scoped, Effect.provide([Outside, PluginStoreTest]));
       expect(seen.hidden).toMatchObject({ _tag: "NotFound", entity: "Repository" });
       expect(seen.none).toMatchObject({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: "mira/loft-sails has no release with a file that ends with .loft",
       });
       expect(seen.found).toMatchObject({
@@ -305,7 +305,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("newer versions of plug
       world.there.set(url, yield* Effect.flatMap(fileOf("1.1.0"), mira.sign));
       const found = yield* find({ _tag: "Address", url });
       expect(found.signer).toEqual({ ...theirs, name: null });
-      expect(yield* Effect.flip(take(found.hash, { isPerson: true }))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(take(found.hash, { isPerson: true }))).toMatchObject({ reason: { _tag: "Invalid" } });
       expect(yield* Effect.flip(take(found.hash, { isPerson: false, publisher: "Mira" }))).toMatchObject({
         _tag: "SessionNeeded",
       });
@@ -339,7 +339,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("newer versions of plug
       const changed = signed.map((byte, at) => (at === 40 ? byte ^ 1 : byte));
       expect((yield* open(signed)).signer).toMatchObject({ _tag: "Publisher" });
       expect(yield* Effect.flip(open(changed))).toMatchObject({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail: expect.stringContaining("signature isn't valid"),
       });
     }).pipe(Effect.provide([Outside, PluginStoreTest])),

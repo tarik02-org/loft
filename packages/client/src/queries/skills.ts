@@ -96,14 +96,13 @@ export const foundAt = (place: Skill.SkillPlace) =>
 export const useSkillsThere = (source: Skill.SkillPlace, within: string) =>
   useQuery({
     queryKey: [...KEYS.skillsThere, source, within],
-    queryFn: () =>
-      ask(
-        Effect.catchTag(foundAt(source), "Rejected", (error) =>
-          within !== "" && error.reason === "Invalid" && source._tag === "Repository"
-            ? foundAt({ ...source, folder: within })
-            : Effect.fail(error),
-        ),
-      ),
+    queryFn: () => {
+      const found = foundAt(source);
+      if (within === "" || source._tag !== "Repository") {
+        return ask(found);
+      }
+      return ask(Effect.catchReason(found, "Rejected", "Invalid", () => foundAt({ ...source, folder: within })));
+    },
     staleTime: Infinity,
     gcTime: 0,
     retry: false,

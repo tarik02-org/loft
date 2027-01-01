@@ -98,14 +98,18 @@ export const LoftHere = Layer.mergeAll(
       Effect.succeed(id === PROJECT ? { main: STUDIO, all: [STUDIO, ASLEEP] } : { main: undefined, all: [] }),
     listening: ({ id, name }) =>
       id === ASLEEP.id
-        ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: "Asleep", detail: "it sleeps" }))
+        ? Effect.fail(
+            new EnvironmentUnavailable({ environment: name, reason: { _tag: "Asleep" }, detail: "it sleeps" }),
+          )
         : Effect.succeed([
             { port: 22, program: "sshd", isOwn: false },
             { port: 5173, program: undefined, isOwn: true },
           ]),
     connect: ({ id, name }, port) =>
       id === ASLEEP.id
-        ? Effect.fail(new EnvironmentUnavailable({ environment: name, reason: "Asleep", detail: "it sleeps" }))
+        ? Effect.fail(
+            new EnvironmentUnavailable({ environment: name, reason: { _tag: "Asleep" }, detail: "it sleeps" }),
+          )
         : Effect.mapError(connect(port), () => new PortClosed({ port })),
   }),
   Layer.mock(Projects, {

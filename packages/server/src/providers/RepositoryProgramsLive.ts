@@ -105,7 +105,7 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
       const releases = yield* all(yield* placeOf(repository), repository.credential);
       const newest = releases.find(({ isPrerelease }) => !isPrerelease) ?? releases[0];
       return newest === undefined
-        ? yield* new Rejected({ reason: "Unavailable", detail: `${repository.address} has no release yet` })
+        ? yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: `${repository.address} has no release yet` })
         : {
             tag: newest.tag,
             notes: notesOf(newest.body, newest.page),

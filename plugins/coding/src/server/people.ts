@@ -123,9 +123,7 @@ export const makePeopleSource = Effect.fn("makePeopleSource")(function* (forge: 
               .ask(account.id, (_adapter, host) => people.lookUp(host, who.id))
               .pipe(
                 Effect.map((named) => knownAt(account, place, named)),
-                Effect.catchTag("ForgeProblem", (error) =>
-                  error.reason === "Missing" ? Effect.undefined : Effect.fail(error),
-                ),
+                Effect.catchReason("ForgeProblem", "Missing", () => Effect.undefined),
               )
           : Effect.undefined,
       ),

@@ -20,7 +20,7 @@ const LOOK = `await page.goto("${WHO_ASKS}", { timeout: 20000 });
 const said = await page.evaluate(() => document.body.innerText);
 return "<" + (/^ip=(.+)$/m.exec(said)?.[1] ?? "") + ">";`;
 
-const refused = (detail: string) => new ApertureProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ApertureProblem({ reason: { _tag: "Refused" }, detail });
 
 /** Has a new browser ask through a proxy, as all others will, and says which address a site saw. */
 export const makeTrying = Effect.gen(function* () {

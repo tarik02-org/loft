@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
 import { EnvironmentTerminals, FIRST_SIZE } from "../environments/EnvironmentTerminals.ts";
-import { isAtRest } from "./terminalFollowing.ts";
 import type { TerminalFollowing } from "./terminalFollowing.ts";
 import { TerminalStore } from "./TerminalStore.ts";
 
@@ -68,10 +67,12 @@ export const makeTerminalState = Effect.fn("makeTerminalState")(function* (
     isAtWork: Effect.fn("Terminals.isAtWork")(function* (id: TerminalId) {
       const found = yield* running(id).pipe(
         // What does not live through the sleep of its environment is not worth waking that for.
-        Effect.catchTag("EnvironmentUnavailable", (error) =>
-          // On a server that is only turned off, it goes on.
-          error.reason !== "TurnedOff" && isAtRest(error.reason) ? Effect.undefined : Effect.fail(error),
-        ),
+        // On a server that is only turned off, it goes on.
+        Effect.catchReasons("EnvironmentUnavailable", {
+          Asleep: () => Effect.undefined,
+          Waking: () => Effect.undefined,
+          Gone: () => Effect.undefined,
+        }),
       );
       if (found === undefined) {
         return false;

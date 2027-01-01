@@ -85,7 +85,7 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     Effect.scoped,
     Effect.catchTag(
       "EnvironmentUnavailable",
-      ({ message }) => new ForgeProblem({ reason: "Unavailable", detail: message }),
+      ({ message }) => new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: message }),
     ),
   );
   /** What it prints, or why it failed. */
@@ -143,7 +143,10 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
   ) {
     const login = yield* loginOf(account).pipe(
       Effect.provideService(Keychain, keychain),
-      Effect.catchTag("CredentialMissing", ({ message }) => new ForgeProblem({ reason: "SignIn", detail: message })),
+      Effect.catchTag(
+        "CredentialMissing",
+        ({ message }) => new ForgeProblem({ reason: { _tag: "SignIn" }, detail: message }),
+      ),
     );
     // Whatever the checkout has as the address, this is where the account is for.
     const remote = remoteOf(account, repository);
@@ -155,7 +158,7 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
       .filter((one) => one !== undefined)
       .join("\n")
       .replaceAll(login.password, "***");
-    return yield* new ForgeProblem({ reason: isNotFound(why) ? "Missing" : "Refused", detail: why });
+    return yield* new ForgeProblem({ reason: { _tag: isNotFound(why) ? "Missing" : "Refused" }, detail: why });
   });
 
   return {

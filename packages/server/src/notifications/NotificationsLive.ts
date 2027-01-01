@@ -60,8 +60,8 @@ export interface NotificationOptions {
   readonly privateHosts?: PrivateHosts;
 }
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 const hasBytes = (text: string, length: number) =>
   Result.match(Base64Url.decode(text), { onFailure: () => false, onSuccess: (bytes) => bytes.length === length });
 

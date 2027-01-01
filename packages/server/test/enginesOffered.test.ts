@@ -92,11 +92,14 @@ it.effect(
       );
       expect(refused).toMatchObject([
         {
-          reason: "TurnedOff",
+          reason: { _tag: "TurnedOff" },
           detail: "pier is turned off in Settings → Models. Turn it on, or choose another model.",
         },
-        { reason: "TurnedOff", detail: expect.stringContaining("The profile “Careful” uses a model of pier") },
-        { reason: "TurnedOff", detail: "Models of pier are turned off there." },
+        {
+          reason: { _tag: "TurnedOff" },
+          detail: expect.stringContaining("The profile “Careful” uses a model of pier"),
+        },
+        { reason: { _tag: "TurnedOff" }, detail: "Models of pier are turned off there." },
       ]);
       here.offers.off = [];
       yield* checkModel(settings, of);

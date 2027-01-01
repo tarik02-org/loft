@@ -40,7 +40,7 @@ const messageOf = (plugin: PluginId, { standing, attachmentIds = [], place, ...s
 const notStored =
   (name: string) =>
   ({ message }: { readonly message: string }) =>
-    new Rejected({ reason: "Unavailable", detail: `Couldn't store ${name}: ${message}` });
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: `Couldn't store ${name}: ${message}` });
 
 export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Asked) {
   const attachments = yield* Attachments;
@@ -58,7 +58,10 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
       nearer: [neverIn(yield* byHand.list, { own, parents })],
     });
     return said?.word === "never"
-      ? yield* new Rejected({ reason: "Invalid", detail: `The person never lets a thread be started in ${own.name}.` })
+      ? yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `The person never lets a thread be started in ${own.name}.`,
+        })
       : said?.word === "always";
   });
 

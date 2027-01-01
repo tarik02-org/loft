@@ -123,11 +123,17 @@ export const makeMarks = (http: HttpClient.HttpClient) => {
       Effect.flatMap(accepted("GitLab")),
     );
     const { data, errors = [] } = yield* readAnswer(response).pipe(
-      Effect.catchTag("SchemaError", ({ message }) => new ForgeProblem({ reason: "Refused", detail: message })),
+      Effect.catchTag(
+        "SchemaError",
+        ({ message }) => new ForgeProblem({ reason: { _tag: "Refused" }, detail: message }),
+      ),
     );
     const projects = data?.projects?.nodes;
     if (projects === undefined || projects === null) {
-      return yield* new ForgeProblem({ reason: "Refused", detail: errors.map(({ message }) => message).join(" ") });
+      return yield* new ForgeProblem({
+        reason: { _tag: "Refused" },
+        detail: errors.map(({ message }) => message).join(" "),
+      });
     }
     // The same number may be in several of the projects, so there can be more than was asked for.
     const merges = new Map(
@@ -144,17 +150,16 @@ export const makeMarks = (http: HttpClient.HttpClient) => {
     if ((without.get(key) ?? 0) > now) {
       return items.map(() => null);
     }
+    const unavailable = () =>
+      Effect.sync(() => {
+        without.set(key, now + WITHOUT);
+        return items.map(() => null);
+      });
+
     return yield* Effect.forEach(Arr.chunksOf(items, AT_ONCE), (some) => ask(host, some)).pipe(
       Effect.map((all) => all.flat()),
       answered("GitLab"),
-      Effect.catchTag("ForgeProblem", (error) =>
-        error.reason === "Refused" || error.reason === "Forbidden" || error.reason === "Missing"
-          ? Effect.sync(() => {
-              without.set(key, now + WITHOUT);
-              return items.map(() => null);
-            })
-          : Effect.fail(error),
-      ),
+      Effect.catchReasons("ForgeProblem", { Refused: unavailable, Forbidden: unavailable, Missing: unavailable }),
     );
   });
 

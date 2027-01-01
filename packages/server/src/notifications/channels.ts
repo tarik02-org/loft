@@ -166,7 +166,7 @@ export const makeChannels = Effect.fn("makeChannels")(function* (say: Effect.Suc
       yield* Effect.catchTag(
         tellApart(id, channel, { title: "Loft", body: "Notifications work here", url: home }),
         "NotTold",
-        ({ detail }) => new Rejected({ reason: "Unavailable", detail }),
+        ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail }),
       );
     }),
     /** News without a thread follows the choice for Everywhere. */

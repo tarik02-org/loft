@@ -6,7 +6,7 @@ import type { Checkout } from "@loft/plugin/server/Threads";
 import * as Effect from "effect/Effect";
 
 import type { ForgeAdapter } from "../contract/Adapters.ts";
-import { isFor, isNotSeen, isSameRepository } from "../contract/Forge.ts";
+import { isFor, isSameRepository } from "../contract/Forge.ts";
 import type { Account, ForgeProblem, ItemRef } from "../contract/Forge.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { Forges } from "./Forges.ts";
@@ -145,7 +145,7 @@ export const makeFinding = Effect.fn("makeFinding")(function* ({ onFound }: Find
       .askIssues(accountId, (issues, host) => issues.read({ ...host, repository: project, number }), threadId)
       .pipe(
         Effect.as(ref),
-        Effect.catchTag("ForgeProblem", (error) => (isNotSeen(error) ? Effect.undefined : Effect.fail(error))),
+        Effect.catchReasons("ForgeProblem", { Forbidden: () => Effect.undefined, Missing: () => Effect.undefined }),
       );
   });
 

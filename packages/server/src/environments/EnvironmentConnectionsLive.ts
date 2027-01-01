@@ -201,7 +201,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
           away.add(environment.id);
           return isKnown
             ? Effect.void
-            : Effect.logWarning("An environment cannot be reached", { reason: error.reason, error });
+            : Effect.logWarning("An environment cannot be reached", { reason: error.reason._tag, error });
         }),
         Effect.annotateLogs({ environment: environment.name, environmentId: environment.id }),
       ),

@@ -119,7 +119,8 @@ class ReportingClient extends Client {
   }
   faultNow(): Carried {
     return (
-      this.fault ?? new Carried({ error: new McpUnreachable({ reason: "Closed", detail: "the answer broke off" }) })
+      this.fault ??
+      new Carried({ error: new McpUnreachable({ reason: { _tag: "Closed" }, detail: "the answer broke off" }) })
     );
   }
 }
@@ -201,7 +202,7 @@ const openConnection = Effect.fn("McpConnection.open")(function* (
     for (const change of told) {
       tell(change);
     }
-    return yield* new McpUnreachable({ reason: "Closed", detail: "it stopped to tell of changes" });
+    return yield* new McpUnreachable({ reason: { _tag: "Closed" }, detail: "it stopped to tell of changes" });
   }).pipe(Effect.scoped, Effect.retry({ schedule: retries, while: ({ _tag }) => _tag === "McpUnreachable" }));
 
   const changes = Stream.suspend(() => {
@@ -311,7 +312,7 @@ const makeAuthorizedFetch = (
       });
     }
     if (response.status === 404 && new Headers(init?.headers).has(SESSION_HEADER)) {
-      return yield* new McpUnreachable({ reason: "Ended", detail: "the server ended the session" });
+      return yield* new McpUnreachable({ reason: { _tag: "Ended" }, detail: "the server ended the session" });
     }
     return response;
   });
@@ -327,7 +328,7 @@ const isListRequest = (body: string | undefined): boolean =>
 export const connectHttp = Effect.fn("connectHttp")(function* (options: McpHttpOptions) {
   const url = URL.parse(options.url);
   if (url === null) {
-    return yield* new McpUnreachable({ reason: "Network", detail: "its address is not a URL" });
+    return yield* new McpUnreachable({ reason: { _tag: "Network" }, detail: "its address is not a URL" });
   }
   const session = makeSession(options);
   const maxBytesOf = (body: string | undefined) =>
@@ -399,11 +400,12 @@ export const connectProgram = Effect.fn("connectProgram")(function* (options: Mc
   });
   return yield* once("auto").pipe(
     // Some of before 2026 end at the first word that they do not know, and that is the one by which newer ones are told.
-    Effect.catchTag("McpUnreachable", (error) =>
-      error.reason === "Closed" || error.reason === "Ended" ? once("legacy") : Effect.fail(error),
-    ),
-    Effect.catchTag("McpUnreachable", (error) =>
-      Effect.fail(error.reason === "Ended" ? new McpUnreachable({ reason: "Closed", detail: error.detail }) : error),
+    Effect.catchReasons("McpUnreachable", {
+      Closed: () => once("legacy"),
+      Ended: () => once("legacy"),
+    }),
+    Effect.catchReason("McpUnreachable", "Ended", (_, { detail }) =>
+      Effect.fail(new McpUnreachable({ reason: { _tag: "Closed" }, detail })),
     ),
   );
 });

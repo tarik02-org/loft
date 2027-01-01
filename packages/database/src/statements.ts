@@ -139,10 +139,13 @@ export const rejectable = <A, E, R>(
     (error) => {
       switch (error.reason._tag) {
         case "UniqueViolation":
-          return Effect.fail(new Rejected({ reason: "NameTaken", detail: "This name is taken" }));
+          return Effect.fail(new Rejected({ reason: { _tag: "NameTaken" }, detail: "This name is taken" }));
         case "ConstraintError":
           return Effect.fail(
-            new Rejected({ reason: "InUse", detail: "Something still uses this, or it uses something that is gone" }),
+            new Rejected({
+              reason: { _tag: "InUse" },
+              detail: "Something still uses this, or it uses something that is gone",
+            }),
           );
         case "ConnectionError":
         case "AuthenticationError":

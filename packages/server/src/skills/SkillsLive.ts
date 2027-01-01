@@ -42,9 +42,9 @@ const CHECKED_EVERY = Duration.days(1);
 const encoder = new TextEncoder();
 
 const missing = (name: string) => new NotFound({ entity: "Skill", id: name });
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 const unavailable = (error: SkillSourceError) =>
-  Effect.fail(new Rejected({ reason: "Unavailable", detail: explain(error) }));
+  Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: explain(error) }));
 
 /** One that is only instructions. */
 const written = (input: Skill.WriteSkill) =>
@@ -95,7 +95,7 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
   ) {
     if ((yield* store.get(name)) !== undefined) {
       return yield* new Rejected({
-        reason: "NameTaken",
+        reason: { _tag: "NameTaken" },
         detail: `A skill called ${name} already exists. Choose another name.`,
       });
     }

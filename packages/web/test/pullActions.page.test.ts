@@ -101,7 +101,7 @@ beforeAll(async () => {
       update: ({ ref, change, was }) => {
         const now = pulls.get(ref.number) ?? pullOf(ref.number);
         if (was?.body !== undefined && was.body !== now.body) {
-          throw new Refused(new ForgeProblem({ reason: "Changed", detail: "Somebody has changed it" }));
+          throw new Refused(new ForgeProblem({ reason: { _tag: "Changed" }, detail: "Somebody has changed it" }));
         }
         told.push(["update", change]);
         const { isDraft, title = now.title, body = now.body, state = now.state } = change;

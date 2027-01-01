@@ -47,7 +47,7 @@ export interface Found extends Omit<typeof Released.Type, "file" | keyof Release
   readonly request: HttpClientRequest.HttpClientRequest;
 }
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 /** GitHub gives a file of a release by the address of the API, and says else only what it knows of it. */
 const asFile = HttpClientRequest.setHeader("accept", "application/octet-stream");
 

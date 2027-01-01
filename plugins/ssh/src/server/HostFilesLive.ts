@@ -24,14 +24,13 @@ const AT_ONCE = 16;
 const refused = (user: string, path: string) => (refusal: SftpRefusal) =>
   new HostProblem({
     detail:
-      refusal.reason === "Missing"
+      refusal.reason._tag === "Missing"
         ? `There is no ${path}`
-        : refusal.reason === "Forbidden"
+        : refusal.reason._tag === "Forbidden"
           ? `${user} may not do that with ${path}`
           : `${path}: ${refusal.message}`,
   });
 const isRefusal = Schema.is(SftpRefusal);
-const isMissing = ({ reason }: SftpRefusal) => reason === "Missing";
 const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
   name,
   kind: stats.isDirectory() ? "directory" : "file",
@@ -42,9 +41,7 @@ const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
 
 /** Nothing where there is none. */
 const statOf = (sftp: Sftp, path: string) =>
-  Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) =>
-    isMissing(error) ? Effect.undefined : Effect.fail(error),
-  );
+  Effect.catchReason(sftp.stat(path), "SftpRefusal", "Missing", () => Effect.undefined);
 
 const readText = (bytes: Uint8Array): string | undefined => {
   try {
@@ -200,9 +197,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
       path === "/"
         ? Effect.fail(new HostProblem({ detail: "All of the host is not deleted" }))
         : about(id, path, (sftp) =>
-            Effect.catchTag(removeAll(sftp, path), "SftpRefusal", (error) =>
-              isMissing(error) ? Effect.void : Effect.fail(error),
-            ),
+            Effect.catchReason(removeAll(sftp, path), "SftpRefusal", "Missing", () => Effect.void),
           ),
     ),
     isThere: Effect.fn("HostFiles.isThere")((id, path) =>

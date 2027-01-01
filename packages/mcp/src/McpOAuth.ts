@@ -170,7 +170,9 @@ const withFetch = <A, E>(privateHosts: PrivateHosts, use: (ask: Ask) => Effect.E
     Effect.timeoutOrElse({
       duration: TIMEOUT_MS,
       orElse: () =>
-        Effect.fail(new McpUnreachable({ reason: "Timeout", detail: "the authorization server does not answer" })),
+        Effect.fail(
+          new McpUnreachable({ reason: { _tag: "Timeout" }, detail: "the authorization server does not answer" }),
+        ),
     }),
   );
 
@@ -464,7 +466,9 @@ export const authorizeWith = (options: {
             // The client is still good for the next sign-in.
             GrantEnded: () => Effect.succeed({ ...stored, refreshToken: null }),
             McpSignInFailed: ({ detail }) =>
-              Effect.fail(new McpUnreachable({ reason: "Http", detail: `the sign-in was not renewed: ${detail}` })),
+              Effect.fail(
+                new McpUnreachable({ reason: { _tag: "Http" }, detail: `the sign-in was not renewed: ${detail}` }),
+              ),
           }),
         );
       }),

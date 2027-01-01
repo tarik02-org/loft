@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { ProblemUpdate } from "../Problem.ts";
 
-export const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 export const checkedText = Effect.fnUntraced(function* (value: string) {
   const text = withoutHidden(value).trim();

@@ -238,7 +238,7 @@ layer(PlacesHere, { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const seen = { before, looks, known, machine: yield* machine(box.id), made: yield* made(of) };
       expect(seen.before.names).toContain("notes");
       expect(seen.before.text).toBe("hi\n");
-      expect(seen.looks).toMatchObject(Array.from({ length: 5 }, () => ({ reason: "Asleep" })));
+      expect(seen.looks).toMatchObject(Array.from({ length: 5 }, () => ({ reason: { _tag: "Asleep" } })));
       expect(seen.known).toEqual([]);
       expect(seen.machine).toMatchObject({ state: "cold", wanted: "cold" });
       expect(seen.made).toMatchObject([{ asleep: true }]);

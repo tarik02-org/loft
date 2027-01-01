@@ -63,9 +63,9 @@ const request = Effect.fnUntraced(function* (
   );
   return yield* HttpClientResponse.matchStatus(response, {
     200: (answer) => Effect.succeed(answer),
-    403: refused(response, "Forbidden"),
-    404: refused(response, "Missing"),
-    orElse: refused(response, "Unavailable"),
+    403: refused(response, { _tag: "Forbidden" }),
+    404: refused(response, { _tag: "Missing" }),
+    orElse: refused(response, { _tag: "Unavailable" }),
   });
 });
 
@@ -126,7 +126,7 @@ export const keepOpen = Effect.fnUntraced(function* ({ url, token }: SessionRout
   );
   yield* HttpClientResponse.matchStatus(response, {
     "2xx": () => Effect.void,
-    orElse: refused(response, "Unavailable"),
+    orElse: refused(response, { _tag: "Unavailable" }),
   });
 }, answered("The browser"));
 

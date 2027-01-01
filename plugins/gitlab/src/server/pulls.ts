@@ -140,7 +140,7 @@ export const rerun = Effect.fn("GitLab.rerun")(function* (
 
   if (pipeline?.id === undefined || (wanted.length === 0 && (check !== undefined || pipeline.status !== "failed"))) {
     return yield* new ForgeProblem({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: check === undefined ? "No check of its last commit has failed." : "Its last commit has no such check.",
     });
   }
@@ -332,7 +332,10 @@ export const discussOnPull = Effect.fnUntraced(function* (
   const note = yield* discuss(at, pull, said);
 
   return note === undefined
-    ? yield* new ForgeProblem({ reason: "Unavailable", detail: "GitLab did not say what became of the comment" })
+    ? yield* new ForgeProblem({
+        reason: { _tag: "Unavailable" },
+        detail: "GitLab did not say what became of the comment",
+      })
     : commentOf(note, titled(pull).url);
 });
 

@@ -28,7 +28,10 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { id } = made;
       const read = Effect.map(catalog.presets, (all) => all.find((one) => one.id === id));
       expect(made).toEqual({ ...input, id, holds: [project, inZone] });
-      expect(yield* Effect.flip(catalog.createPreset(made))).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
+      expect(yield* Effect.flip(catalog.createPreset(made))).toMatchObject({
+        _tag: "Rejected",
+        reason: { _tag: "NameTaken" },
+      });
 
       const everywhere = { _tag: "Everywhere" } as const;
       const changed = {

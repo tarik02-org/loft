@@ -34,7 +34,7 @@ export const rebase = Effect.fn("GitLab.rebase")(function* ({ repository: id, nu
     Effect.repeat({ schedule: Schedule.spaced("1 second"), times: 5, until: (now) => now.rebase_in_progress !== true }),
   );
   if ((problem ?? "") !== "" && problem !== read.merge_error) {
-    return yield* new ForgeProblem({ reason: "Refused", detail: problem ?? "" });
+    return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: problem ?? "" });
   }
   return undefined;
 });
@@ -51,7 +51,7 @@ export const deleteBranch = Effect.fn("GitLab.deleteBranch")(function* (at: Repo
   }
   if (now !== commit) {
     return yield* new ForgeProblem({
-      reason: "Changed",
+      reason: { _tag: "Changed" },
       detail: "The branch has commits that are not in this merge request.",
     });
   }
@@ -68,7 +68,7 @@ export const revert = Effect.fn("GitLab.revert")(function* ({ repository: id, nu
   const target = read.target_branch ?? "";
   if (sha === undefined) {
     return yield* new ForgeProblem({
-      reason: "Refused",
+      reason: { _tag: "Refused" },
       detail: "It was merged without a commit of its own, so GitLab can't revert it as one.",
     });
   }

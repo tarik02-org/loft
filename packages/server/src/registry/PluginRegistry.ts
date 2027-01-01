@@ -45,7 +45,7 @@ const makeStorageKinds = () => {
     const kind = kinds.get(id);
     if (kind === undefined) {
       return yield* new BlobProblem({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: `The plugin that opens this storage (${pluginOfKind(id)}) isn't available`,
       });
     }

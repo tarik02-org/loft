@@ -100,7 +100,11 @@ it("does one at once whose word is written out", async () => {
 
 it("has the words in the field again if it was refused", async () => {
   await canSumUp();
-  app.server.refuse("threads.compact", new Rejected({ reason: "Unavailable", detail: "Not now." }), () => true);
+  app.server.refuse(
+    "threads.compact",
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: "Not now." }),
+    () => true,
+  );
   await say("/compact and keep this");
   await app.until("why", () => document.body.textContent.includes("Not now."));
   await app.until("the words", () => app.written() === "/compact and keep this");

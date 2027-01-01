@@ -31,7 +31,7 @@ export const secretRpcs = SecretRpcs.middleware(SignedIn)
               Effect.map((now) => (now === undefined ? null : { code: Redacted.value(now.code), lasts: now.lasts })),
               Effect.catchTag(
                 ["StoreUnavailable", "PlaceClosed"],
-                ({ message }) => new Rejected({ reason: "Unavailable", detail: message }),
+                ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
               ),
             ),
           ),
@@ -41,7 +41,7 @@ export const secretRpcs = SecretRpcs.middleware(SignedIn)
               places.place(place)?.lock?.open(password, choice) ??
                 Effect.fail(new PlaceClosed({ detail: `${place} no longer exists` })),
               "PlaceClosed",
-              ({ message }) => new Rejected({ reason: "Invalid", detail: message }),
+              ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
             ),
           ),
         "secrets.list": () => forPeople(list.all),

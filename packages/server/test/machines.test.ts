@@ -112,7 +112,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* machines.create({ templateId: (yield* template(of, [zoneId])).id, projectId });
       yield* saveZone(zoneId, { name: `one ${zoneId}`, settings: { machines: { atOnce: 1 } } });
       const { id: templateId } = yield* template(other, [zoneId]);
-      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({ reason: "InUse" });
+      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({
+        reason: { _tag: "InUse" },
+      });
       yield* Scope.close(scope, Exit.void);
       yield* arrived((yield* machines.create({ templateId, projectId })).id, "hot");
     }),
@@ -145,7 +147,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* machines.update(box.id, { wanted: "archived" });
       yield* arrived(box.id, "archived");
       const refused = yield* Effect.flip(machines.update(box.id, { kept: true, wanted: "cold" }));
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
       expect(yield* machine(box.id)).toMatchObject({ kept: false, state: "archived" });
     }),
   );
@@ -352,7 +354,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* Deferred.await(isWaking).pipe(waitFor("a wake while the comparison is blocked"));
       yield* Scope.close(slow, Exit.void);
       expect(yield* Fiber.join(waiting).pipe(waitFor("who waits to be told"))).toMatchObject({
-        reason: "Unreachable",
+        reason: { _tag: "Unreachable" },
         detail: expect.stringContaining("isn't available now"),
       });
       expect(yield* machine(box.id)).toMatchObject({ state: "cold", wanted: "hot", isAway: true, problem: null });
@@ -395,7 +397,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       const { id: projectId } = yield* projectIn(one.id);
       yield* make([one.id]);
       expect((yield* make([one.id, other.id])).zones).toEqual(onlyIn(one.id));
-      expect(yield* Effect.flip(make([other.id]))).toMatchObject({ _tag: "Rejected", reason: "OutsideZone" });
+      expect(yield* Effect.flip(make([other.id]))).toMatchObject({ _tag: "Rejected", reason: { _tag: "OutsideZone" } });
     }),
   );
 });

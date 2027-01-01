@@ -61,7 +61,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           isStopped,
           left: (yield* projects.list).filter(({ id }) => [top.id, child.projectId].includes(id)).length,
         };
-        expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: "InUse" });
+        expect(seen.refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "InUse" } });
         expect(seen.working).toBe("running");
         expect(seen.lifted).toEqual({ parentId: seen.top, said: ["Top."] });
         expect(seen.isStopped).toBe(true);

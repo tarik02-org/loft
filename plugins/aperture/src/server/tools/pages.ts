@@ -20,7 +20,6 @@ import { Ports } from "../Ports.ts";
 import { Servers } from "../Servers.ts";
 import { openTab, runCode, sizeTab } from "../session.ts";
 import type { SessionRoutes, Target } from "../session.ts";
-import { isMissing } from "../sessionStates.ts";
 import { shownTab } from "../shownTab.ts";
 import { Tabs } from "../Tabs.ts";
 import { Tunnels } from "../Tunnels.ts";
@@ -198,15 +197,13 @@ export const makePageTools = Effect.gen(function* () {
         const meant = url === undefined ? undefined : yield* mustLead(projectId, url);
         const [last] = wanted === undefined ? yield* usable({ projectId, threadId }) : [yield* chosen(wanted)];
         const isLast = last !== undefined && !isNew && !(yield* isElsewhere(last, aperture));
-        const found = isLast
-          ? yield* browsers
-              .reach(last, { threadId, resume: true })
-              .pipe(
-                Effect.catchTag("ApertureProblem", (problem) =>
-                  wanted === undefined && isMissing(problem) ? Effect.undefined : Effect.fail(problem),
-                ),
-              )
-          : undefined;
+        const reach = isLast ? browsers.reach(last, { threadId, resume: true }) : undefined;
+        const found =
+          reach === undefined
+            ? undefined
+            : wanted === undefined
+              ? yield* Effect.catchReason(reach, "ApertureProblem", "Missing", () => Effect.undefined)
+              : yield* reach;
         const isGone = isLast && found === undefined;
         const browser =
           last === undefined || found === undefined ? yield* browsers.create(projectId, threadId, aperture) : last;

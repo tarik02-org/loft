@@ -248,7 +248,8 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
 
   const rowOf = Effect.fnUntraced(function* (id: StoredFileId) {
     return (
-      (yield* ask(files.get(id))) ?? (yield* new BlobProblem({ reason: "Missing", detail: "It's no longer stored" }))
+      (yield* ask(files.get(id))) ??
+      (yield* new BlobProblem({ reason: { _tag: "Missing" }, detail: "It's no longer stored" }))
     );
   });
 
@@ -329,11 +330,7 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
         const from = (storage: StorageId) => sealedBlobs(storage, key).get(nameOf(id, number));
         return from(row.storage).pipe(
           // It may have been moved since it was opened.
-          Effect.catchTag("BlobProblem", (problem) => {
-            if (problem.reason !== "Missing") {
-              return Effect.fail(problem);
-            }
-
+          Effect.catchReason("BlobProblem", "Missing", (_, problem) => {
             return Effect.flatMap(ask(files.get(id)), (current) =>
               current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
             );

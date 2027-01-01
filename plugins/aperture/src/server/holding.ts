@@ -95,7 +95,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
       const holdOn = attach.pipe(
         Effect.tapError((error) => Effect.logDebug("A tunnel to a browser ended", { browser: id, error })),
         // Its sessions take none, or the token is not good: neither gets better by itself.
-        Effect.retry({ while: ({ reason }) => reason === "Unavailable", schedule: Schedule.spaced(AGAIN) }),
+        Effect.retry({ while: ({ reason }) => reason._tag === "Unavailable", schedule: Schedule.spaced(AGAIN) }),
       );
       const untilUnused = Effect.sleep(LOOKS).pipe(
         Effect.andThen(Effect.all([isUsed(id), throughOutages(isMine(id))])),
@@ -108,7 +108,7 @@ export const makeHolding = Effect.fn("makeHolding")(function* ({ routeOurs }: Se
       effect.pipe(
         Effect.catchTag("ApertureProblem", (problem) =>
           Effect.suspend(() => {
-            if (problem.reason === "Forbidden") {
+            if (problem.reason._tag === "Forbidden") {
               unable.add(serverId);
             }
             return Deferred.fail(held.ready, problem);

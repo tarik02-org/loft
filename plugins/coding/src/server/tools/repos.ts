@@ -45,7 +45,7 @@ const PATIENCE = { schedule: LOOKS, times: 30 };
 const FRESH = {
   schedule: Schedule.spaced("3 seconds"),
   times: 5,
-  while: ({ reason }: ForgeProblem) => reason === "Missing",
+  while: ({ reason }: ForgeProblem) => reason._tag === "Missing",
 };
 const runAs = ({ id, url, ref, commit }: Pick<Run, "id" | "url" | "ref" | "commit">) => ({
   run: id,
@@ -400,7 +400,7 @@ export const repoTools = Tools.addMade(
               ? look.pipe(
                   Effect.retry({
                     ...PATIENCE,
-                    while: ({ reason }) => reason === "Unavailable" || reason === "Busy",
+                    while: ({ reason }) => reason._tag === "Unavailable" || reason._tag === "Busy",
                   }),
                   Effect.repeat({ schedule: LOOKS, until: (now) => checkedOf([now]) !== "pending" }),
                 )

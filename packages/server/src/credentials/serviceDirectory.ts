@@ -11,7 +11,7 @@ import type { Method } from "./described.ts";
 import { makeOtherServices } from "./otherServices.ts";
 import type { DescribedService } from "./otherServices.ts";
 
-export const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 type Place = Pick<StartSignIn, "service" | "address" | "method">;
 
@@ -85,7 +85,7 @@ export const makeServiceDirectory = Effect.fn("makeServiceDirectory")(function* 
           (one.other?.authorize !== authorize || one.other.token !== token || one.other.who?.at !== who?.at),
       );
       return isTaken
-        ? yield* new Rejected({ reason: "NameTaken", detail: `A service called ${name} already exists` })
+        ? yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: `A service called ${name} already exists` })
         : shownService(yield* others.save(other));
     }),
   };

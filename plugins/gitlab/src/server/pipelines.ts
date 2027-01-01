@@ -1,5 +1,4 @@
 import * as Pipelines from "@distilled.cloud/gitlab/pipelines";
-import { isNotSeen } from "@loft/plugin-coding/contract/Forge";
 import type { Check, CheckState } from "@loft/plugin-coding/contract/Forge";
 import { upTo } from "@loft/plugin-coding/contract/adapting";
 import { answered } from "@loft/plugin-coding/contract/problem";
@@ -42,6 +41,6 @@ export const jobsOf = (project: string, pipeline: number) => {
   const all = upTo(Pipelines.getProjectPipelineJobs.items({ id: project, pipeline_id: pipeline, per_page: 100 }));
   return all.pipe(
     answered("GitLab"),
-    Effect.catchTag("ForgeProblem", (error) => (isNotSeen(error) ? Effect.succeed([]) : Effect.fail(error))),
+    Effect.catchReasons("ForgeProblem", { Forbidden: () => Effect.succeed([]), Missing: () => Effect.succeed([]) }),
   );
 };

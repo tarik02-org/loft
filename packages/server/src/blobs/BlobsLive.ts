@@ -21,7 +21,7 @@ import type { StorageRow } from "./StorageStore.ts";
 import { StorageStoreLive } from "./StorageStoreLive.ts";
 
 const unavailable = (detail: string, cause?: unknown) =>
-  new BlobProblem({ reason: "Unavailable", detail, ...(cause === undefined ? {} : { cause }) });
+  new BlobProblem({ reason: { _tag: "Unavailable" }, detail, ...(cause === undefined ? {} : { cause }) });
 
 export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   const storages = yield* StorageStore;
@@ -87,15 +87,15 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
           yield* store
             .get(known)
             .pipe(
-              Effect.catchTag("BlobProblem", (error) =>
-                error.reason === "Missing"
-                  ? new BlobProblem({ reason: "Missing", detail: "What is in this storage is not there" })
-                  : Effect.fail(error),
+              Effect.catchReason(
+                "BlobProblem",
+                "Missing",
+                (reason) => new BlobProblem({ reason, detail: "What is in this storage is not there" }),
               ),
             );
         }
       },
-      Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: "Unavailable", detail })),
+      Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail })),
     ),
     areThere: Effect.fnUntraced(function* (ids) {
       const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));
@@ -111,9 +111,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
         .get(name)
         .pipe(
           Effect.as(true),
-          Effect.catchTag("BlobProblem", (error) =>
-            error.reason === "Missing" ? Effect.succeed(false) : Effect.fail(error),
-          ),
+          Effect.catchReason("BlobProblem", "Missing", () => Effect.succeed(false)),
           Effect.ensuring(Effect.ignore(at(one).remove(name))),
         );
     }),

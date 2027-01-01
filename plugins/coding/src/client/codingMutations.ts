@@ -112,7 +112,7 @@ function useChangeOf<Input extends { readonly ref: ItemRef }, Output>(
       Effect.tap(() => readAgain(input)),
       // Why it was refused is said together with what is there now.
       Effect.tapError((error) =>
-        isForgeProblem(error) && error.reason === "Changed" ? readAgain(input) : Effect.void,
+        isForgeProblem(error) && error.reason._tag === "Changed" ? readAgain(input) : Effect.void,
       ),
     ),
   );
@@ -199,7 +199,7 @@ export function useRerun() {
         }),
       ),
       Effect.tapError((error) =>
-        isForgeProblem(error) && error.reason === "Changed"
+        isForgeProblem(error) && error.reason._tag === "Changed"
           ? Effect.promise(() => cache.invalidateQueries({ queryKey: [ALL, "pull", wanted.ref] }))
           : Effect.void,
       ),

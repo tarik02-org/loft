@@ -24,7 +24,7 @@ const handlers = NtfyRpcs.toLayer(
       save: Effect.fnUntraced(function* ({ address, credential }) {
         if (partsOf(address) === undefined) {
           return yield* new Rejected({
-            reason: "Invalid",
+            reason: { _tag: "Invalid" },
             detail: "Enter the address of a topic, such as https://ntfy.sh/my-loft",
           });
         }

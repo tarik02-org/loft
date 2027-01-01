@@ -115,7 +115,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       ["PlatformError", "SetupFailed"],
       ({ message }) =>
         new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: getting === undefined ? message : didNotWork(getting.step, message),
         }),
     ),
@@ -190,12 +190,15 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       function* (server, mode) {
         if (!canRestart) {
           return yield* new Rejected({
-            reason: "Unavailable",
+            reason: { _tag: "Unavailable" },
             detail: "Start Loft with a launcher that supports restarts.",
           });
         }
         if (mode === "hard" && !canHardRestart) {
-          return yield* new Rejected({ reason: "Unavailable", detail: "The launcher doesn't allow hard restarts." });
+          return yield* new Rejected({
+            reason: { _tag: "Unavailable" },
+            detail: "The launcher doesn't allow hard restarts.",
+          });
         }
         if (server !== changes.server || stopping.isStopping()) {
           return;
@@ -211,7 +214,10 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         yield* fs
           .makeDirectory(folder, { recursive: true })
           .pipe(
-            Effect.catchTag("PlatformError", ({ message }) => new Rejected({ reason: "Unavailable", detail: message })),
+            Effect.catchTag(
+              "PlatformError",
+              ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
+            ),
           );
         problem = null;
         yield* start(version);

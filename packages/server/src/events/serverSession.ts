@@ -85,7 +85,7 @@ export const makeServerSession = Effect.fn("makeServerSession")(function* ({
         }),
       ),
     );
-    return yield* new McpUnreachable({ reason: "Closed", detail: "it stopped to tell of events" });
+    return yield* new McpUnreachable({ reason: { _tag: "Closed" }, detail: "it stopped to tell of events" });
   });
 
   const refuse = (subscription: Kept, { message }: { readonly message: string }) =>

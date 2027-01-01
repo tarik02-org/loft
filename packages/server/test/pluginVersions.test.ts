@@ -136,8 +136,8 @@ layer(NodeServices.layer)("a plugin that did not come with Loft", (it) => {
       const files = [yield* pluginFile({ contract: CONTRACT_VERSION + 1, code }), new TextEncoder().encode("no zip")];
       const refused = yield* Effect.forEach(files, (file) => Effect.flip(plugins.open(file)));
       expect(refused).toMatchObject([
-        { reason: "Invalid", detail: expect.stringContaining(`Built for contract ${CONTRACT_VERSION + 1}`) },
-        { reason: "Invalid", detail: "This isn't a plugin file" },
+        { reason: { _tag: "Invalid" }, detail: expect.stringContaining(`Built for contract ${CONTRACT_VERSION + 1}`) },
+        { reason: { _tag: "Invalid" }, detail: "This isn't a plugin file" },
       ]);
       expect((yield* infos).map(({ id }) => id)).toEqual(["notes"]);
     }),

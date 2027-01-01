@@ -347,20 +347,19 @@ export const pullTools = Tools.addMade(
               return written;
             }
             // Threads hear nothing of it, so nothing has to be noted.
-            return yield* using(meant.item(pull, "pull", account), (ref) =>
+            const resolved = using(meant.item(pull, "pull", account), (ref) =>
               accounts.askCode(
                 ref.accountId,
                 (code, host) => code.resolve({ ...host, ...ref }, { discussion, isResolved }),
                 threadId,
               ),
-            ).pipe(
-              Effect.as(written),
-              // The answer stands there by now, and must not be written again.
-              Effect.catchTag("ForgeProblem", (error) =>
-                text !== undefined
-                  ? Effect.succeed({ ...written, refused: [`isResolved: ${error.detail}`] })
-                  : Effect.fail(error),
-              ),
+            ).pipe(Effect.as(written));
+            if (text === undefined) {
+              return yield* resolved;
+            }
+            // The answer stands there by now, and must not be written again.
+            return yield* Effect.catchTag(resolved, "ForgeProblem", (error) =>
+              Effect.succeed({ ...written, refused: [`isResolved: ${error.detail}`] }),
             );
           }),
         }),
@@ -422,10 +421,8 @@ export const pullTools = Tools.addMade(
             const names = yield* using(meant.item(pull, "pull", account), (ref) =>
               links.rerun(ref, check, { threadId }),
             ).pipe(
-              Effect.catchTag("ForgeProblem", (error) =>
-                error.reason !== "Early"
-                  ? Effect.fail(error)
-                  : refused(`${error.detail} End your turn with \`pulls__watch\`: it wakes you then.`),
+              Effect.catchReason("ForgeProblem", "Early", (_, error) =>
+                refused(`${error.detail} End your turn with \`pulls__watch\`: it wakes you then.`),
               ),
             );
             return `Runs again: ${names.join(", ")}`;

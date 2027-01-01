@@ -73,7 +73,10 @@ const updated =
 const checkName = (name: string) =>
   name === WORKSPACE
     ? Effect.fail(
-        new Rejected({ reason: "NameTaken", detail: `"${WORKSPACE}" is what the server's own files are called` }),
+        new Rejected({
+          reason: { _tag: "NameTaken" },
+          detail: `"${WORKSPACE}" is what the server's own files are called`,
+        }),
       )
     : Effect.void;
 
@@ -200,7 +203,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       const [zone] = yield* zoneRows(sql`o.id = ${uuid(id)} AND o.is_usual`);
       if (zone !== undefined) {
         return yield* new Rejected({
-          reason: "InUse",
+          reason: { _tag: "InUse" },
           detail: `New projects are in ${zone.name}. Use another zone for them first`,
         });
       }
@@ -327,7 +330,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
     removeLevel: Effect.fn("Catalog.removeLevel")(function* (id, replacedBy) {
       const left = (yield* levelRows(sql`true`)).filter((level) => level.id !== id);
       if (levelNamed(left, replacedBy).id !== replacedBy) {
-        return yield* new Rejected({ reason: "Invalid", detail: "Name another level that is there" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Name another level that is there" });
       }
       yield* query(sql`UPDATE policies SET replaced_by = ${replacedBy} WHERE id = ${uuid(id)} AND is_level`);
       return undefined;

@@ -19,7 +19,7 @@ const Written = Schema.Struct({ search: Schema.NonEmptyString, account: Schema.o
 const decodeWritten = Schema.decodeUnknownEffect(Written);
 
 const toRejected = ({ reason, detail }: ForgeProblem) =>
-  new Rejected({ reason: reason === "Refused" ? "Invalid" : "Unavailable", detail });
+  new Rejected({ reason: { _tag: reason._tag === "Refused" ? "Invalid" : "Unavailable" }, detail });
 
 /** What automations may look at: a search of a host. */
 export const makeSearch = Effect.gen(function* () {
@@ -64,7 +64,7 @@ export const makeSearch = Effect.gen(function* () {
       const { search, account } = yield* Effect.catchTag(
         decodeWritten(written),
         "SchemaError",
-        () => new Rejected({ reason: "Invalid", detail: "`wanted` is `{ search, account }`, both texts" }),
+        () => new Rejected({ reason: { _tag: "Invalid" }, detail: "`wanted` is `{ search, account }`, both texts" }),
       );
       const { id } = yield* Effect.catchTag(meant.host("searches", account), "ForgeProblem", toRejected);
       return { accountId: id, query: search };
@@ -78,7 +78,7 @@ export const makeSearch = Effect.gen(function* () {
       if (account === undefined) {
         const known = (yield* accounts.list).find(({ id }) => id === accountId);
         return yield* new Rejected({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail:
             known === undefined
               ? "The account that searches was removed"
