@@ -72,8 +72,11 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (place === undefined) {
       return OUT_OF_REACH;
     }
-    const refused = yield* access.refusalOf(call, { kind: by, target: place.name, detail: "" });
-    return refused === undefined ? undefined : forbidden(refused);
+    const { refusal } = yield* access.evaluate(call, {
+      _tag: "Action",
+      action: { kind: by, target: place.name, detail: "" },
+    });
+    return refusal === undefined ? undefined : forbidden(refusal);
   });
 
   /** Whether there was a place for it. */

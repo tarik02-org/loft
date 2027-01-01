@@ -10,7 +10,7 @@ import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Access } from "../access/Access.ts";
+import { Access, ownLook } from "../access/Access.ts";
 import { History } from "../history/History.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
@@ -96,7 +96,7 @@ export const makeSearchTools = Effect.fn("makeSearchTools")(function* ({
     }),
     thread: (id, { callId }) => readable.thread(id, { threadId, callId }),
     threads: ask(threadStore.list),
-    leave: ({ callId }, tool) => access.checkLook({ threadId, callId }, tool),
+    leave: ({ callId }, tool) => access.check({ threadId, callId }, ownLook(tool)),
     items: (items, of, { callId }) => readable.items(items, of, { threadId, callId }),
     gone,
   });
