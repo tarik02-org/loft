@@ -6,7 +6,6 @@ import * as Checks from "@distilled.cloud/github/checks";
 import * as Git from "@distilled.cloud/github/git";
 import * as Issues from "@distilled.cloud/github/issues";
 import * as Packages from "@distilled.cloud/github/packages";
-import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
 import { publishedNightlies } from "@loft/domain/Update";
 import * as Config from "effect/Config";
@@ -81,8 +80,6 @@ export class GitHub extends Context.Service<
     /** Every version of the repository's image, all pages. */
     readonly packageVersions: Effect.Effect<ReadonlyArray<PackageVersion>, GitHubError | PackageNotFound>;
     readonly deletePackageVersion: (id: number) => Effect.Effect<void, GitHubError>;
-    /** The numbers of the repository's open pull requests. */
-    readonly openPullRequests: Effect.Effect<ReadonlyArray<number>, GitHubError>;
     readonly hasTag: (tag: string) => Effect.Effect<boolean, GitHubError>;
     readonly createTag: (tag: string, commit: string) => Effect.Effect<void, GitHubError>;
     readonly nightlies: Effect.Effect<ReadonlyArray<string>, GitHubError>;
@@ -174,14 +171,6 @@ export const make = Effect.fn("GitHub.make")(function* () {
     Effect.asVoid(
       ask(`delete version ${id}`, Packages.deletePackageVersionForOrg({ ...image, package_version_id: id })),
     );
-
-  const openPullRequests = ask(
-    "list the pull requests",
-    Pulls.list.items({ ...here, state: "open", per_page: 100 }).pipe(
-      Stream.map((pull) => pull.number),
-      Stream.runCollect,
-    ),
-  );
 
   const hasTag = (tag: string) =>
     ask(
@@ -424,7 +413,6 @@ export const make = Effect.fn("GitHub.make")(function* () {
   return GitHub.of({
     packageVersions,
     deletePackageVersion,
-    openPullRequests,
     hasTag,
     createTag,
     createRelease,

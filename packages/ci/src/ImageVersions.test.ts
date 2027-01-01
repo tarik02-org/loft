@@ -34,10 +34,6 @@ describe("ImageVersions", () => {
     expect(names(ImageVersions.previews(versions, 12, "sha256:pr12"))).toEqual(["sha256:pr12-old"]);
   });
 
-  it("picks the previews of pull requests not open", () => {
-    expect(names(ImageVersions.closedPreviews(versions, [12]))).toEqual(["sha256:pr123", "sha256:pr7"]);
-  });
-
   it("prunes all nightlies but the newest, in any order", () => {
     const nightlies = [
       version("sha256:n2", ["0.2.0-nightly.20260102.c0ffee1"], "2026-01-02T00:00:00Z"),
