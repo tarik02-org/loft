@@ -353,7 +353,12 @@ it.effect("has one run at a time write to a storage: another one that was before
       ways: [
         undefined,
         undefined,
-        (method, key) => Effect.sync(() => void (method === "PUT" && isFile(key) && puts.push(key))),
+        (method, key) =>
+          Effect.sync(() => {
+            if (method === "PUT" && isFile(key)) {
+              puts.push(key);
+            }
+          }),
       ],
     });
     const [before, now] = [crypto.randomUUID(), crypto.randomUUID()];

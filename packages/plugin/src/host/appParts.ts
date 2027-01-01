@@ -39,7 +39,6 @@ export const AppPartsContext = createContext<Partial<DrawnByApp>>({});
 
 export const fromApp = <Name extends keyof AppParts>(name: Name) =>
   function FromApp(props: AppParts[Name]): ReactNode {
-    // SAFETY: what stands under a name takes the props of that name, which TypeScript does not follow through a variable.
-    const Part = useContext(AppPartsContext)[name] as ComponentType<AppParts[Name]> | undefined;
+    const Part = useContext(AppPartsContext)[name];
     return createElement(Part ?? missing(), props);
   };

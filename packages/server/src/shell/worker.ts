@@ -217,11 +217,10 @@ const runScript = Effect.fnUntraced(function* (
   ask: Ask,
 ) {
   const system = new InMemoryFs();
-  // It fills an empty file system with programs and devices, but only one of its own.
-  const filled = new Bash({ fs: system, python: true });
+  // oxlint-disable-next-line no-new -- only the constructor fills an InMemoryFs with programs and devices.
+  new Bash({ fs: system, python: true });
   const env = { HOME: home, USER: "agent", LANG: "C.UTF-8", TMPDIR: "/tmp", ...given };
   const bash = new Bash({ fs: forBash(system, ask), python: true, cwd, env, executionLimits: LIMITS });
-  void filled;
   return yield* Effect.tryPromise({
     try: () => bash.exec(command, { rawScript: true }),
     // Such as a redirection to where nothing can be written, which ends the script.
