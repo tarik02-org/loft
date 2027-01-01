@@ -1,8 +1,8 @@
 import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
-import { PresetId } from "@loft/domain/Preset";
 import { MadeLevelId } from "@loft/domain/LevelId";
 import { MayAskId, Tag } from "@loft/domain/MayAsk";
 import type { MayAsk, Tagged } from "@loft/domain/MayAsk";
@@ -228,17 +228,7 @@ it("does not pretend nobody has a tag when tagged accounts fail to load", async 
 
 it("marks the enforced default and disables the alternative editor in the level dialog", async () => {
   settings = { level: "ask" };
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("office"),
-      name: "Office",
-      priority: 1,
-      mode: "enforced",
-      holds: [{ _tag: "Everywhere" }],
-      settings: { level: "read" },
-    },
-  ]);
-  app.server.tell("changes.watch", [["settings", "presets"]]);
+  setPresets(app.server, [preset({ level: "read" })], "settings");
   window.history.pushState(null, "", "/?settings=permissions");
   await app.until("the enforced level", () => usual().join() === "read");
   await app.press("From preset “Office”Enforced");

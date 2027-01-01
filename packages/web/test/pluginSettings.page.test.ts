@@ -1,8 +1,8 @@
 import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { coding } from "./runningPlugin.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
-import { PresetId } from "@loft/domain/Preset";
 import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
 import { RELEASES } from "@loft/plugin-microsandbox/Runtime";
@@ -77,17 +77,7 @@ it("shows a plugin address enforced by a preset instead of editing the hidden lo
   go("settings=plugins&row=microsandbox");
   await app.until("the field", () => field() !== null);
   const url = "https://office.example/releases";
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("one"),
-      name: "Office",
-      mode: "enforced",
-      priority: 1,
-      holds: [{ _tag: "Everywhere" }],
-      settings: { pluginOptions: { [NAME]: url } },
-    },
-  ]);
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ pluginOptions: { [NAME]: url } }, { id: "one" })]);
   await app.until("the enforced URL", () => field()?.value === url);
   expect(field()?.closest("fieldset[disabled]")).toBeTruthy();
 });

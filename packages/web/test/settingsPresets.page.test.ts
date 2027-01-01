@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
+import { editableZones, preset } from "./settingsServer.ts";
 
 import { ModelId } from "@loft/domain/Model";
 import { refOf } from "@loft/domain/Equipment";
@@ -7,21 +8,15 @@ import { ALL_ZONES } from "@loft/domain/Zones";
 import { PresetId } from "@loft/domain/Preset";
 import type { Preset } from "@loft/domain/Preset";
 import { changedBy } from "@loft/domain/SettingsChange";
-import { ZoneId } from "@loft/domain/Zone";
-import type { Zone } from "@loft/domain/Zone";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
-const work = ZoneId.make("work");
-let zone: Zone = { id: work, name: "Work", isUsual: false, settings: {} };
-const original: Preset = {
-  id: PresetId.make("shipping"),
-  name: "Shipping",
-  mode: "default",
-  priority: 2,
-  holds: [{ _tag: "Zone", zoneId: work }],
-  settings: { isQuiet: true, pluginOptions: { "offline/option": "keep" }, plugins: { coding: false } },
-};
+const zones = editableZones();
+const work = () => zones.get("work");
+const original = preset(
+  { isQuiet: true, pluginOptions: { "offline/option": "keep" }, plugins: { coding: false } },
+  { name: "Shipping", mode: "default", priority: 2, holds: [{ _tag: "Zone", zoneId: work().id }] },
+);
 let presets: ReadonlyArray<Preset> = [
   original,
   { ...original, id: PresetId.make("test"), name: "Test", priority: 3, settings: { notifications: { names: false } } },
@@ -46,14 +41,7 @@ const app = await openApp(["Tides"], (server) => {
   server.answer("handover.ways", () => []);
   server.answer("providers.imageModels", () => []);
   server.answer("plugins.watch", () => [[{ ...coding, isByPlace: true, approver: "Small model" }]]);
-  server.answer("zones.list", () => [
-    { id: ZoneId.make("personal"), name: "Personal", isUsual: true, settings: {} },
-    zone,
-  ]);
-  server.answer("zones.update", ({ settings = {} }) => {
-    zone = { ...zone, settings: changedBy(zone.settings, settings) };
-    return zone;
-  });
+  zones.answer(server);
   server.answer("notifications.devices", () => []);
   server.answer("notifications.key", () => "key");
   server.answer("notifications.channels", () => []);
@@ -214,22 +202,13 @@ it("uses a preset for a zone’s notifications unless the zone chooses otherwise
   expect(showsTitle()).toBe("false");
 
   await flip("Thread title");
-  await app.until("the zone’s own choice", () => zone.settings.notifications?.names === true);
+  await app.until("the zone’s own choice", () => work().settings.notifications?.names === true);
   await app.press("Reset Thread title");
-  await app.until("the preset again", () => zone.settings.notifications === undefined && showsTitle() === "false");
+  await app.until("the preset again", () => work().settings.notifications === undefined && showsTitle() === "false");
 });
 
 it("opens a project’s task model lock in the Models part of the selected preset", async () => {
-  presets = [
-    {
-      ...original,
-      id: PresetId.make("tasks"),
-      name: "Small tasks",
-      mode: "enforced",
-      holds: [{ _tag: "Everywhere" }],
-      settings: { smallModel: ModelId.make("acme/fast") },
-    },
-  ];
+  presets = [preset({ smallModel: ModelId.make("acme/fast") }, { id: "tasks", name: "Small tasks", priority: 2 })];
   app.server.tell("changes.watch", [["presets"]]);
   const project = encodeURIComponent("project of Tides");
   window.history.pushState(null, "", `/projects/${project}?projectSettings=${project}&projectPage=agents`);

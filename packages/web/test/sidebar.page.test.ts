@@ -1,6 +1,6 @@
 import { openApp } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
-import { PresetId } from "@loft/domain/Preset";
 import { CallId } from "@loft/domain/CallId";
 import { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
@@ -153,18 +153,8 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
 
 it("omits mute actions for an enforced choice", async () => {
   await app.open("charts");
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("office"),
-      name: "Office",
-      priority: 1,
-      mode: "enforced",
-      holds: [{ _tag: "Everywhere" }],
-      settings: { isQuiet: false },
-    },
-  ]);
   const reads = app.server.asked("presets.list").length;
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ isQuiet: false })]);
   await app.until("the preset", () => app.server.asked("presets.list").length > reads);
   await app.until("the sidebar", () => app.besides("Settle charts") !== undefined);
   app

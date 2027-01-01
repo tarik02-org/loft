@@ -1,6 +1,6 @@
 import { allHere, openApp } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
-import { PresetId } from "@loft/domain/Preset";
 import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { bash, says } from "@loft/client/testing/turns";
@@ -124,17 +124,7 @@ it("uses a project's view for its steps without changing the global view", async
 
 it("shows the lock on the view card when a preset takes over", async () => {
   await choose("cat tides.txt", "View…");
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("office"),
-      name: "Office",
-      mode: "enforced",
-      priority: 1,
-      holds: [{ _tag: "Everywhere" }],
-      settings: { view: EACH },
-    },
-  ]);
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ view: EACH })]);
   await app.until("view card locked", () =>
     allHere("span").some((one) => one.textContent.startsWith("From preset “Office”")),
   );

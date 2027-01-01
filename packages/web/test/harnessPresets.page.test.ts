@@ -1,27 +1,30 @@
 import { allHere, openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 import { MODEL } from "./conversations.ts";
+import { editableZones, preset } from "./settingsServer.ts";
 
 import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
-import { PresetId } from "@loft/domain/Preset";
-import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
-import type { Zone } from "@loft/domain/Zone";
 import { flushSync } from "react-dom";
 import { beforeEach, expect, it } from "vite-plus/test";
 
 let enforced: Readonly<Record<string, number>> = { pace: 2 };
 const previous = { engine: EngineId.make("earlier") };
-let zone: Zone = {
-  id: ZoneId.make("work"),
-  name: "Work",
-  isUsual: true,
-  settings: {
-    engines: { GPT: previous },
-    modelSettings: { Claude: { context: 200_000, effort: "low" }, GPT: { options: { demo: { pace: 1, crew: 4 } } } },
+const work = ZoneId.make("work");
+const holds = [{ _tag: "Zone", zoneId: work }] as const;
+const zones = editableZones([
+  {
+    id: work,
+    name: "Work",
+    isUsual: true,
+    settings: {
+      engines: { GPT: previous },
+      modelSettings: { Claude: { context: 200_000, effort: "low" }, GPT: { options: { demo: { pace: 1, crew: 4 } } } },
+    },
   },
-};
+]);
+const local = () => zones.get(work).settings;
 
 const app = await openApp(["Harbour"], (server) => {
   server.answer("harnesses.kinds", () => []);
@@ -35,32 +38,17 @@ const app = await openApp(["Harbour"], (server) => {
     },
   ]);
   server.answer("providers.models", () => [{ ...MODEL, id: ModelId.make("demo/gpt-6") }]);
-  server.answer("zones.list", () => [zone]);
+  zones.answer(server);
   server.answer("presets.list", () => [
-    {
-      id: PresetId.make("speed"),
-      name: "Speed",
-      priority: 0,
-      mode: "enforced",
-      holds: [{ _tag: "Zone", zoneId: zone.id }],
-      settings: { modelSettings: { GPT: { options: { demo: enforced } } } },
-    },
-    {
-      id: PresetId.make("shipping"),
-      name: "Shipping",
-      priority: 1,
-      mode: "enforced",
-      holds: [{ _tag: "Zone", zoneId: zone.id }],
-      settings: {
+    preset({ modelSettings: { GPT: { options: { demo: enforced } } } }, { name: "Speed", priority: 0, holds }),
+    preset(
+      {
         engines: { GPT: { engine: MODEL.engine } },
         modelSettings: { Claude: { effort: "high" }, GPT: { effort: "medium" }, Gemini: { cache: 60 } },
       },
-    },
+      { name: "Shipping", holds },
+    ),
   ]);
-  server.answer("zones.update", ({ settings = {} }) => {
-    zone = { ...zone, settings: changedBy(zone.settings, settings) };
-    return zone;
-  });
 });
 
 beforeEach(async () => {
@@ -76,7 +64,7 @@ it("does not replace a locked harness through Add", async () => {
   await app.press("Save");
   await app.sees("Enforced by preset “Shipping”");
 
-  expect(zone.settings.engines?.["GPT"]).toEqual(previous);
+  expect(local().engines?.["GPT"]).toEqual(previous);
   expect(app.server.asked("zones.update")).toEqual([]);
   await app.press("Cancel");
 });
@@ -111,8 +99,8 @@ it("keeps local context in Changed and editable when the preset sets only reason
   flushSync(() => reset()?.click());
   await app.press("Save");
 
-  await app.until("context reset", () => zone.settings.modelSettings?.["Claude"]?.context === undefined);
-  expect(zone.settings.modelSettings?.["Claude"]).toEqual({ effort: "low" });
+  await app.until("context reset", () => local().modelSettings?.["Claude"]?.context === undefined);
+  expect(local().modelSettings?.["Claude"]).toEqual({ effort: "low" });
   await app.until("the hidden local reasoning in Changed", () =>
     allHere(`[aria-label="${how}"]`).some((one) => one.textContent === "Change"),
   );
@@ -143,12 +131,12 @@ it("combines enforced options and reasoning from different presets without locki
   flushSync(() => typeInto(crew, "8"));
   await app.press("Save");
 
-  await app.until("the crew", () => zone.settings.modelSettings?.["GPT"]?.options?.["demo"]?.["crew"] === 8);
-  expect(zone.settings.modelSettings?.["GPT"]).toEqual({ options: { demo: { pace: 1, crew: 8 } } });
+  await app.until("the crew", () => local().modelSettings?.["GPT"]?.options?.["demo"]?.["crew"] === 8);
+  expect(local().modelSettings?.["GPT"]).toEqual({ options: { demo: { pace: 1, crew: 8 } } });
 });
 
 it("saves only unlocked edits when the preset changes while the form is open", async () => {
-  const before = zone.settings.modelSettings?.["GPT"]?.options?.["demo"];
+  const before = local().modelSettings?.["GPT"]?.options?.["demo"];
   await app.press("How it works: All GPT models");
   await app.sees("Demo options");
   flushSync(() => typeInto(input("Crew"), "6"));
@@ -162,6 +150,6 @@ it("saves only unlocked edits when the preset changes while the form is open", a
   flushSync(() => typeInto(pace, "3"));
   await app.press("Save");
 
-  await app.until("the new pace", () => zone.settings.modelSettings?.["GPT"]?.options?.["demo"]?.["pace"] === 3);
-  expect(zone.settings.modelSettings?.["GPT"]?.options?.["demo"]).toEqual({ ...before, pace: 3 });
+  await app.until("the new pace", () => local().modelSettings?.["GPT"]?.options?.["demo"]?.["pace"] === 3);
+  expect(local().modelSettings?.["GPT"]?.options?.["demo"]).toEqual({ ...before, pace: 3 });
 });

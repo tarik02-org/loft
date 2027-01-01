@@ -2,6 +2,7 @@ import { allHere, calls, openApp, user } from "./app.ts";
 import { haveDrags, pickUp, roomInDock } from "./dragEvents.ts";
 import { coding } from "./runningPlugin.ts";
 import { letGo, moveTo, placeRows, say } from "./sidebarRows.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { CallId } from "@loft/domain/CallId";
 import { CredentialRef } from "@loft/domain/Credential";
@@ -11,7 +12,6 @@ import type { Machine } from "@loft/domain/Machine";
 import { mentionsIn, renderMention } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import { PluginId } from "@loft/domain/Plugin";
-import { PresetId } from "@loft/domain/Preset";
 import { ProjectId } from "@loft/domain/Project";
 import { RepositoryId } from "@loft/domain/Repository";
 import { ProviderId, TemplateId } from "@loft/domain/Template";
@@ -400,17 +400,7 @@ it("orders the blocks by their handles, and puts none into a message by that", a
 
 it("does not offer to move or hide a block locked by a preset", async () => {
   await openCard();
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("office"),
-      name: "Office",
-      priority: 1,
-      mode: "enforced",
-      holds: [{ _tag: "Everywhere" }],
-      settings: { glance: { order: [], hidden: ["context"] } },
-    },
-  ]);
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ glance: { order: [], hidden: ["context"] } })]);
   await app.until("the preset's order", () => !names().includes("Context"));
   expect(find("Browsers: move or hide")).toBeUndefined();
   expect(find("Browsers: menu")).toBeDefined();

@@ -1,10 +1,10 @@
 import { typeInto } from "./draw.ts";
 import { openApp } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import type { Settings } from "@loft/domain/Settings";
-import { PresetId } from "@loft/domain/Preset";
 import { groupFrom, SkillName } from "@loft/domain/Skill";
 import type { Skill, SkillSource } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -116,17 +116,9 @@ it("has the skills of a source below it, with what is said of all of them", { ti
   await come({ "tides/skills": "On demand", charts: "On demand", knots: "On", "own-rules": "On demand" });
   expect(server.asked("settings.change")).toEqual([{ equipment: { [TIDES]: null } }]);
 
-  server.answer("presets.list", () => [
-    {
-      id: PresetId.make("11111111-2222-4333-8444-555555555555"),
-      name: "Safety",
-      priority: 1,
-      mode: "enforced",
-      holds: [{ _tag: "Everywhere" }],
-      settings: { equipment: { [TIDES]: "off" } },
-    },
+  setPresets(server, [
+    preset({ equipment: { [TIDES]: "off" } }, { name: "Safety", id: "11111111-2222-4333-8444-555555555555" }),
   ]);
-  server.tell("changes.watch", [["presets"]]);
   await come({ "tides/skills": "Off", charts: "Off", knots: "Off", "own-rules": "On demand" });
   expect(button("For agents: knots")?.closest("fieldset[disabled]")).toBeTruthy();
   expect(button("Reset knots")).toBeUndefined();

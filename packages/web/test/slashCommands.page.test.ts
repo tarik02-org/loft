@@ -1,10 +1,10 @@
 import { oneHere, openApp, user } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { Rejected } from "@loft/domain/error";
 import { offerOf } from "@loft/client/commands/offers";
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
-import { PresetId } from "@loft/domain/Preset";
 import { ThreadId } from "@loft/domain/Thread";
 import { NOTHING_SPENT } from "@loft/domain/Usage";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -159,17 +159,7 @@ it("forks the thread, and sends the message there", async () => {
 });
 
 it("shows the enforced level instead of changing it by name", async () => {
-  app.server.answer("presets.list", () => [
-    {
-      id: PresetId.make("office"),
-      name: "Office",
-      mode: "enforced",
-      priority: 1,
-      holds: [{ _tag: "Everywhere" }],
-      settings: { level: "full" },
-    },
-  ]);
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ level: "full" })]);
   await app.button("Model: Echo, permission level Full access");
 
   const before = app.server.asked("threads.update").length;

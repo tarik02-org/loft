@@ -4,12 +4,12 @@ import { EngineId } from "@loft/domain/Engine";
 import type { HandoverPreview } from "@loft/domain/Handover";
 import { ModelId } from "@loft/domain/Model";
 import { PluginId } from "@loft/domain/Plugin";
-import { PresetId } from "@loft/domain/Preset";
 import { ProjectId } from "@loft/domain/Project";
 import { expect, it } from "vite-plus/test";
 
 import { MODEL } from "./conversations.ts";
 import { coding } from "./runningPlugin.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 const PREVIEW: HandoverPreview = {
   engine: "Pi",
@@ -62,26 +62,18 @@ it("refreshes an open handoff and locks only what the preset enforces", async ()
   expect(method()).toBe(false);
 
   const way = "handover/summary";
-  const preset = {
-    id: PresetId.make("office"),
-    name: "Office",
-    mode: "enforced",
-    priority: 1,
-    holds: [{ _tag: "Project", projectId: ProjectId.make("project of locked") }],
-  } as const;
-  app.server.answer("presets.list", () => [{ ...preset, settings: { handover: way } }]);
+  const holds = [{ _tag: "Project", projectId: ProjectId.make("project of locked") }] as const;
   previews.set("locked", {
     ...PREVIEW,
     way,
     options: [...PREVIEW.options, { id: way, name: "Summary", tokens: 1000, cost: null, options: {} }],
   });
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ handover: way }, { holds })]);
   await app.sees("gets a summary");
   await app.until("the handoff method to be locked", () => method() === true);
   expect(options()).toBe(false);
 
-  app.server.answer("presets.list", () => [{ ...preset, settings: { handoverOptions: { [way]: {} } } }]);
-  app.server.tell("changes.watch", [["presets"]]);
+  setPresets(app.server, [preset({ handoverOptions: { [way]: {} } }, { holds })]);
   await app.until("only the summary options to be locked", () => options() === true && method() === false);
 });
 
