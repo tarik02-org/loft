@@ -22,7 +22,7 @@ const goTo = (path: string) => {
 };
 const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 const empty = () =>
-  [...document.querySelectorAll("[data-start] button")].find((button) => button.textContent === "Create empty project");
+  [...document.querySelectorAll("[data-start] button")].find((button) => button.textContent === "Create empty");
 const work = () =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === "Work");
 const taken = () => oneHere("[data-start]")?.textContent.includes("There is one with this name already") === true;
@@ -72,12 +72,13 @@ it("opens an empty project with Enter at the top in the chosen zone", async () =
 
 it("warns about a duplicate but lets a named project start empty inside its parent", async () => {
   await inside();
-  expect(empty()?.matches(":disabled")).toBe(true);
+  await app.press("Create empty");
+  expect(document.activeElement).toBe(oneHere("[data-start] [aria-label='Project name']"));
   await app.fill("Project name", "Moorings");
   expect(taken()).toBe(false);
   await app.fill("Project name", "harbour ");
   await app.until("that it is taken", taken);
-  await app.press("Create empty project");
+  await app.press("Create empty");
   await comesToPageOf("harbour");
   expect(made()).toMatchObject({ parentId: HARBOUR, name: "harbour" });
   expect(made()).not.toHaveProperty("zoneId");
@@ -101,6 +102,7 @@ it("starts the first thread in a new project named after the message", async () 
     "the caret in the message",
     () => document.activeElement?.matches("[data-start] [contenteditable=true]") === true,
   );
+  expect(oneHere("[data-start] [aria-label='Project name']")?.getAttribute("placeholder")).toBe("New project");
   const place = await send();
   expect(place).toMatchObject({ parentId: HARBOUR });
   expect(place).not.toHaveProperty("name");
@@ -114,7 +116,8 @@ it("uses the chosen name instead of the message for the new project", async () =
   app.besides("North channelDraft")?.click();
   await app.until("the project name again", () => empty() !== undefined);
   await app.fill("Project name", "");
-  expect(empty()?.matches(":disabled")).toBe(true);
+  await app.press("Create empty");
+  expect(document.activeElement?.getAttribute("placeholder")).toBe("Name your project");
   await app.fill("Project name", " South channel ");
   expect(await send()).toMatchObject({ parentId: HARBOUR, name: "South channel" });
 });
