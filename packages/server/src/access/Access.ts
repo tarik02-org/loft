@@ -1,15 +1,21 @@
-import type { CallId } from "@loft/domain/CallId";
-import type * as Tool from "@loft/engine/Tool";
 import type { Action } from "@loft/domain/Access";
-import type { OfTool, Word } from "@loft/domain/Permission";
-import type * as Thread from "@loft/domain/Thread";
+import type { CallId } from "@loft/domain/CallId";
 import type { CredentialRef } from "@loft/domain/Credential";
-import type { KeyAsk } from "@loft/domain/KeyUse";
+import type { KeyAsk, KeyUse } from "@loft/domain/KeyUse";
+import type { OfTool, Word } from "@loft/domain/Permission";
 import type { FolderAsk, Installed, Letter, PictureSent, SignUpAsk } from "@loft/domain/Request";
+import type * as Thread from "@loft/domain/Thread";
+import type * as Tool from "@loft/engine/Tool";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { KeyLeave } from "../credentials/KeyLeaves.ts";
+
+/** Identifies the call that is being decided for. */
+export interface AccessCall {
+  readonly threadId: Thread.ThreadId;
+  readonly callId: CallId;
+}
 
 /** What a key or a login is to be used for, by a command of an agent or by Loft for it. */
 export interface KeyWanted extends KeyAsk {
@@ -91,6 +97,31 @@ export interface Intended extends Action {
   readonly folders?: FolderAsk | undefined;
 }
 
+/** What `Access.evaluate` inspects without asking anybody. */
+export type Subject =
+  | { readonly _tag: "Action"; readonly action: Intended }
+  | { readonly _tag: "Key"; readonly ref: CredentialRef; readonly use: KeyUse }
+  /** Policy-only check for a key or credential (ignoring levels), used when giving a key to a command or showing a card. */
+  | { readonly _tag: "KeyPolicy"; readonly ref: CredentialRef };
+
+export interface Evaluated {
+  readonly word: Word;
+  /** What to tell the agent if `word === "never"`. */
+  readonly refusal: string | undefined;
+}
+
+/**
+ * A look by a tool of Loft's own, by its name: finds only what the call reaches anyway, whoever stands behind it, so
+ * general tool rules do not block it.
+ */
+export const ownLook = ({ name, detail }: { readonly name: string; readonly detail: string }): Intended => ({
+  kind: "tool.call",
+  target: `loft/${name}`,
+  detail,
+  of: { tool: `loft/${name}`, category: "read" },
+  isAnswer: true,
+});
+
 /**
  * Decides what agents may do: by what policies, levels and people have said, and by the person where those leave it to
  * them. The one place that does. Others look at `Projects.saidIn` too, but only for what is refused anyway: to offer
@@ -103,54 +134,15 @@ export class Access extends Context.Service<
      * Returns once the action may be done, however long the person takes; fails with what to tell the agent if it may
      * not. The call must be `resumable`, and must do nothing before this returns that may not be done twice.
      */
-    readonly check: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      action: Intended,
-    ) => Effect.Effect<Leave, Tool.ToolFailure>;
-    /**
-     * What an agent is told if the call may never do this, by what is said now; nothing if it may, or if the person would
-     * be asked. For what was allowed before and is only done now. Nobody is asked.
-     */
-    readonly refusalOf: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      action: Intended,
-    ) => Effect.Effect<string | undefined>;
-    /**
-     * The same as `check` for a look by a tool of Loft's own, by its name. It finds only what the call reaches anyway, whoever
-     * stands behind it, so it is no use of others' tools. What it is, is said here, and not by a name that others may
-     * have too.
-     */
-    readonly checkLook: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      tool: { readonly name: string; readonly detail: string },
-    ) => Effect.Effect<Leave, Tool.ToolFailure>;
+    readonly check: (call: AccessCall, action: Intended) => Effect.Effect<Leave, Tool.ToolFailure>;
     /**
      * The same for several of one kind, or for the sides of one thing, that are done together or not at all. Each is
      * decided by itself, and the person is asked once, about all that they have to decide. Without any, nobody is asked.
      */
-    readonly checkAll: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      actions: ReadonlyArray<Intended>,
-    ) => Effect.Effect<Leave, Tool.ToolFailure>;
-    /**
-     * Refuses a key that may be used for nothing here. For all else a command gets it, and is asked about each signature
-     * by itself: `checkKeyUse`.
-     */
-    readonly checkKey: (threadId: Thread.ThreadId, ref: CredentialRef) => Effect.Effect<void, Tool.ToolFailure>;
-    /** The same for commits of a command, before it runs and without asking anybody. */
-    readonly commitsWith: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      ref: CredentialRef,
-    ) => Effect.Effect<Word>;
-    /** Whether somebody says never. */
-    readonly isDenied: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      wanted: Pick<KeyWanted, "ref" | "use">,
-    ) => Effect.Effect<boolean>;
+    readonly checkAll: (call: AccessCall, actions: ReadonlyArray<Intended>) => Effect.Effect<Leave, Tool.ToolFailure>;
+    /** Evaluates an action, a key use, or a credential policy without asking anybody. */
+    readonly evaluate: (call: AccessCall, subject: Subject) => Effect.Effect<Evaluated>;
     /** Whether a key may sign this, however long the person takes. A call asks once for each thing that is signed. */
-    readonly checkKeyUse: (
-      call: { readonly threadId: Thread.ThreadId; readonly callId: CallId },
-      wanted: KeyWanted,
-    ) => Effect.Effect<KeyLeave>;
+    readonly checkKeyUse: (call: AccessCall, wanted: KeyWanted) => Effect.Effect<KeyLeave>;
   }
 >()("@loft/server/access/Access") {}

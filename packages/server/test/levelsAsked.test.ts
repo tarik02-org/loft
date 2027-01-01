@@ -11,6 +11,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
+import { ownLook } from "../src/access/Access.ts";
 import type { Intended } from "../src/access/Access.ts";
 import { asking, comesTo, makeAccessHere, outcome } from "./support/kits/accessHere.ts";
 import { forTurn } from "./support/longer.ts";
@@ -71,7 +72,7 @@ it.effect("looks around on Read, runs what leaves nothing behind, and is refused
     expect(yield* comesTo(here, id, READ)).toBe("may");
     const call = { threadId: id, callId: yield* here.call };
     expect(yield* here.access.check(call, RUN)).toEqual({ inSandbox: true });
-    expect(yield* here.access.checkLook(call, { name: "list_events", detail: "" })).toEqual({});
+    expect(yield* here.access.check(call, ownLook({ name: "list_events", detail: "" }))).toEqual({});
     for (const action of [WRITE, START]) {
       const refused = yield* Effect.flip(here.access.check(call, action));
       expect(refused).toMatchObject({ isRefused: true });
@@ -170,7 +171,7 @@ it.effect("looks around by itself on Colleague, where it asks for what others ha
   Effect.gen(function* () {
     const { here, id } = yield* working("colleague");
     const call = { threadId: id, callId: yield* here.call };
-    expect(yield* here.access.checkLook(call, { name: "list_events", detail: "" })).toEqual({});
+    expect(yield* here.access.check(call, ownLook({ name: "list_events", detail: "" }))).toEqual({});
     const theirs: Intended = {
       kind: "tool.call",
       target: "tracker/list",
