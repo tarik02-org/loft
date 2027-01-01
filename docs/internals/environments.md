@@ -138,7 +138,7 @@ It signs in and renews its key like [Loft Link](loft-link.md#how-it-calls).
 
 The program on a person's computer opens a WebSocket to Loft, and Loft starts `loft ssh serve` in the environment, over the daemon's plain pipes. So nothing listens on a port, and no key is needed: Loft already knows who it is. The program is copied there once for each version (`BroughtProgram`), and unused ones are removed after a week.
 
-In a sandbox it also listens on the sockets by which commands [sign with keys](credentials.md#the-way-to-the-socket) that stay on the server. Loft itself is connected to it then.
+In a sandbox it stays beside `pi-env` in `~/.local/share/loft`, so clearing caches leaves both programs in place. It also listens on the sockets by which commands [sign with keys](credentials.md#the-way-to-the-socket) that stay on the server. Loft itself is connected to it then.
 
 ## How they are doing
 

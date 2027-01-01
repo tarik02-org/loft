@@ -10,6 +10,7 @@ import { EnvironmentConnections } from "./EnvironmentConnections.ts";
 import { EnvironmentFiles } from "./EnvironmentFiles.ts";
 import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
 import { unavailable, unreachable } from "./failures.ts";
+import { sandboxPrograms } from "./paths.ts";
 import { ProgramFiles, PROGRAMS } from "./ProgramFiles.ts";
 
 /** By how Pi's daemon describes a system. */
@@ -43,7 +44,8 @@ export const makeBroughtProgram = Effect.fn("makeBroughtProgram")(function* () {
             : "this Loft was built without it";
         return yield* unavailable(environment, "Unreachable", `this needs the program loft there, and ${why}`);
       }
-      const path = os === "windows" ? `${home}\\.cache\\loft\\loft-${hash}.exe` : `${home}/.cache/loft/loft-${hash}`;
+      const folder = environment.target._tag === "Made" ? sandboxPrograms(home) : `${home}/.cache/loft`;
+      const path = os === "windows" ? `${home}\\.cache\\loft\\loft-${hash}.exe` : `${folder}/loft-${hash}`;
       // One that is not there, or not whole, says no.
       const isThere = programs
         .print(environment, [path, "ssh", "serve", "--check", hash], {

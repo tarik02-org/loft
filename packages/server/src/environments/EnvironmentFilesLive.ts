@@ -41,7 +41,7 @@ const MOST_LINKS = 200;
 const DEFERRED = ["node_modules", ".cache", ".npm", ".cargo", ".rustup", ".local", ".venv", "*.app"];
 
 export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* () {
-  const { ask, files } = yield* EnvironmentConnections;
+  const { opened: openedAt, files } = yield* EnvironmentConnections;
   const { printedBy } = yield* EnvironmentPrograms;
   const random = yield* SecureRandom.SecureRandom;
 
@@ -105,15 +105,20 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
       const beside = `${target}.loft-${yield* random.uuidV4()}`;
       yield* Effect.gen(function* () {
         yield* onFiles((context) => env.writeFile(beside, new Uint8Array(), context));
-        // While it is empty, as what comes may be private. macOS has the second `stat`, and Windows none of this.
-        yield* printedBy(environment, [
-          "sh",
-          "-c",
-          '[ ! -e "$1" ] || chmod "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" "$2"',
-          "sh",
-          target,
-          beside,
-        ]);
+
+        const { os } = yield* openedAt(environment);
+        if (os !== "windows") {
+          // While it is empty, as what comes may be private. macOS has the second `stat`.
+          yield* printedBy(environment, [
+            "sh",
+            "-c",
+            '[ ! -e "$1" ] || chmod "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" "$2"',
+            "sh",
+            target,
+            beside,
+          ]);
+        }
+
         yield* Stream.runForEach(ByteSource.inParts(ByteSource.content(file), PIECE), (bytes) =>
           onFiles((context) => env.appendFile(beside, bytes, context)),
         );
@@ -148,7 +153,12 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
           return yield* new FileFailed({ message: `${path} has more than ${most} files` });
         }
       }
-      const programs = yield* printedBy(environment, ["find", top, "-type", "f", "-perm", "-100", "-print0"]);
+
+      const { os } = yield* openedAt(environment);
+      const programs =
+        os === "windows"
+          ? undefined
+          : yield* printedBy(environment, ["find", top, "-type", "f", "-perm", "-100", "-print0"]);
       const executable = new Set(programs?.split("\0"));
       return {
         isFolder,
@@ -206,7 +216,7 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
         );
     }),
     makeExecutable: Effect.fn("EnvironmentFiles.makeExecutable")(function* (environment, paths) {
-      const { os } = yield* ask(environment, (connection) => connection.info());
+      const { os } = yield* openedAt(environment);
       if (os === "windows" || paths.length === 0) {
         return;
       }
