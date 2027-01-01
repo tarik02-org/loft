@@ -11,6 +11,7 @@ import {
   EllipsisIcon,
   FlagIcon,
   ForwardIcon,
+  MailIcon,
   MessagesSquareIcon,
   PlugIcon,
   Redo2Icon,
@@ -83,7 +84,7 @@ import * as RowId from "@loft/client/timeline/rowId";
 
 export function UserMessage({ row }: { readonly row: RowOf<"user"> }) {
   return row.fromAgent || row.access !== undefined || row.writer !== undefined || row.isReport ? (
-    <AgentMessage row={row} />
+    <ReceivedMessage row={row} />
   ) : (
     <OwnMessage row={row} />
   );
@@ -438,7 +439,7 @@ function Along({ row }: { readonly row: RowOf<"user"> }) {
     <>
       <Before row={row} />
       {row.captures.length > 0 && (
-        <ul aria-label="Captures" className="flex max-w-[80%] flex-wrap justify-end gap-2">
+        <ul aria-label="Captures" className={cn("flex max-w-[80%] flex-wrap gap-2", !row.fromAgent && "justify-end")}>
           {row.captures.map((capture, index) => (
             <li key={capture.id} {...{ [PART]: capture.id }}>
               <CaptureOf
@@ -452,7 +453,7 @@ function Along({ row }: { readonly row: RowOf<"user"> }) {
       )}
       {row.files.length > 0 && (
         <div className="max-w-[80%]">
-          <Files files={row.files} end />
+          <Files files={row.files} end={!row.fromAgent} />
         </div>
       )}
       {row.folders.length > 0 && (
@@ -598,24 +599,60 @@ function Quotations({
   );
 }
 
-/** What another agent wrote, a program or somebody outside, folds to one line, so a person's own messages stay easy to find. */
-function AgentMessage({ row }: { readonly row: RowOf<"user"> }) {
-  const { asker, openThread, open } = useContext(TimelineContext);
-  const { access, writer, isReport } = row;
+function AgentSender({ row }: { readonly row: RowOf<"user"> }) {
+  const { asker, openThread } = useContext(TimelineContext);
   const from = row.by === undefined ? asker : { id: row.by.threadId, title: row.by.title };
-  const Icon = isReport
-    ? FlagIcon
-    : writer !== undefined
-      ? UserRoundIcon
-      : access === undefined
-        ? MessagesSquareIcon
-        : PlugIcon;
+
+  return (
+    <>
+      <MailIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <h3 className="shrink-0 font-medium">Agent</h3>
+      {from !== undefined && (
+        <Tip whenCut says={from.title}>
+          <button
+            {...OPENS}
+            type="button"
+            className="relative z-1 max-w-[40%] shrink-0 cursor-pointer truncate rounded-sm text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => {
+              openThread(from.id);
+            }}
+          >
+            {from.title}
+          </button>
+        </Tip>
+      )}
+    </>
+  );
+}
+
+function OutsideSender({ row: { writer, access, isReport } }: { readonly row: RowOf<"user"> }) {
+  const Icon = isReport ? FlagIcon : writer !== undefined ? UserRoundIcon : PlugIcon;
+
+  return (
+    <>
+      <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />
+      {isReport ? (
+        <span className="shrink-0 text-muted-foreground">Report</span>
+      ) : writer !== undefined ? (
+        <WrittenBy writer={writer} />
+      ) : (
+        <span className="max-w-1/2 shrink-0 truncate text-muted-foreground">{access}</span>
+      )}
+    </>
+  );
+}
+
+function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
+  const { open } = useContext(TimelineContext);
+  const threadId = useThreadId();
+  const { fromAgent } = row;
   const expanded = open.has(row.id);
   const long = textOf(row.item, row.text);
   const { text, isPartial } = useLongText(long, expanded);
   const { body, citations } = citedBelow(text);
+
   return (
-    <div className="flex flex-col items-end gap-1" data-partial={isPartial ? "" : undefined}>
+    <div className={cn("flex flex-col gap-1", !fromAgent && "items-end")} data-partial={isPartial ? "" : undefined}>
       <Via row={row} />
       <ForwardedFrom row={row} />
       <Along row={row} />
@@ -623,50 +660,38 @@ function AgentMessage({ row }: { readonly row: RowOf<"user"> }) {
         position={row.item?.position}
         long={long}
         className={cn(
-          "relative max-w-[80%] min-w-0 rounded-2xl bg-message text-message-foreground",
+          "relative min-w-0",
+          fromAgent ? "border-s-2 border-border ps-2" : "max-w-[80%] rounded-2xl bg-message text-message-foreground",
           expanded && "w-full",
         )}
       >
-        <div className="relative flex w-full min-w-0 items-center gap-1.5 pl-3 text-sm">
-          <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />
-          {isReport ? (
-            <span className="shrink-0 text-muted-foreground">Report</span>
-          ) : writer !== undefined ? (
-            <WrittenBy writer={writer} />
-          ) : access !== undefined ? (
-            <span className="max-w-1/2 shrink-0 truncate text-muted-foreground">{access}</span>
-          ) : from === undefined ? (
-            <span className="shrink-0 text-muted-foreground">Agent</span>
-          ) : (
-            <Tip whenCut says={from.title}>
-              <button
-                {...OPENS}
-                type="button"
-                className="relative z-1 max-w-1/2 shrink-0 cursor-pointer truncate rounded-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => {
-                  openThread(from.id);
-                }}
-              >
-                {from.title}
-              </button>
-            </Tip>
-          )}
+        <div className={cn("relative flex w-full min-w-0 items-center gap-1.5 text-sm", !fromAgent && "pl-3")}>
+          {fromAgent ? <AgentSender row={row} /> : <OutsideSender row={row} />}
           <button
             type="button"
             aria-expanded={expanded}
+            aria-label={fromAgent && (expanded || row.text === "") ? "Agent message" : undefined}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-2xl py-2 pr-3 text-left text-sm before:absolute before:inset-0 focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => {
               open.toggle(row.id);
             }}
           >
-            <span className="min-w-0 flex-1 truncate">{Excerpt.line(withPlainMentions(row.text))}</span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                fromAgent && "text-muted-foreground",
+                fromAgent && expanded && "invisible",
+              )}
+            >
+              {Excerpt.line(withPlainMentions(row.text))}
+            </span>
             <Waits row={row} />
             <FoldChevron isOpen={expanded} points="down" className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </div>
         <Fold open={expanded}>
           <div className="overflow-hidden rounded-b-2xl">
-            <div className="max-h-96 overflow-auto px-3 pb-3">
+            <div className={cn("max-h-96 overflow-auto pb-3", !fromAgent && "px-3")}>
               <WithAttached
                 files={row.files}
                 captures={row.captures}
@@ -678,12 +703,18 @@ function AgentMessage({ row }: { readonly row: RowOf<"user"> }) {
                   text={body}
                   lineBreaks
                   wraps={within(open, row.id)}
-                  className="prose-typed text-message-foreground"
+                  className={cn("prose-typed", !fromAgent && "text-message-foreground")}
                 />
                 <CitedContext value={citedIn(row)}>
                   <Quotations citations={citations} hasText={body !== ""} />
                 </CitedContext>
               </WithAttached>
+              {fromAgent && (
+                <div className="mt-1 flex items-center gap-2 text-xs">
+                  <CopyButton text={() => wholeText(threadId, long)} label="Copy message" />
+                  <Timestamp at={row.at} />
+                </div>
+              )}
             </div>
           </div>
         </Fold>
