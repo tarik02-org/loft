@@ -5,7 +5,7 @@ import * as UrlPath from "@loft/utils/UrlPath";
 /**
  * The version that all here was tried with. Its API has no promise for another one: see `docs/internals/harnesses.md`.
  */
-export const VERSION = "2.6.7";
+export const VERSION = "2.7.0";
 const REPOSITORY = "anomalyco/opencode";
 const RELEASES = UrlPath.make`https://github.com/${UrlPath.segments(REPOSITORY)}/releases/download`;
 const INSIDE = "opencode";

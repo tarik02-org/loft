@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 /** The version that all here was tried with. What it is told by its own switches may change with any other. */
-export const VERSION = "1.6.4";
+export const VERSION = "1.6.7";
 const RELEASE = UrlPath.make`https://storage.googleapis.com/antigravity-public/antigravity-cli/${VERSION}-4620199824064512`;
 
 const INSIDE = "antigravity";
