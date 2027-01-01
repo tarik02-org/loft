@@ -10,7 +10,7 @@ import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
-import { AFRESH } from "./machineSteps.ts";
+import { AFRESH } from "./machinePhase.ts";
 import type { StillWaits } from "./machineQueue.ts";
 import type { Resizing } from "./resizing.ts";
 import { checkRoom } from "./room.ts";

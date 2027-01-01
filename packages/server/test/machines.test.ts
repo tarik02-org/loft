@@ -318,13 +318,16 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* (yield* Machines).update(box.id, { wanted: "cold" });
       yield* arrived(box.id, "cold");
       yield* Scope.close(scope, Exit.void);
+      const comparing = yield* Deferred.make<void>();
       const isWaking = yield* Deferred.make<void>();
       const slow = yield* bringProvider(of, (provider) => ({
         ...provider,
+        list: Effect.andThen(Deferred.succeed(comparing, undefined), Effect.never),
         start: () => Effect.andThen(Deferred.succeed(isWaking, undefined), Effect.never),
       }));
+      yield* Deferred.await(comparing);
       const waiting = yield* Effect.forkScoped(Effect.flip(using(box, Effect.void)));
-      yield* Deferred.await(isWaking);
+      yield* Deferred.await(isWaking).pipe(waitFor("a wake while the comparison is blocked"));
       yield* Scope.close(slow, Exit.void);
       expect(yield* Fiber.join(waiting).pipe(waitFor("who waits to be told"))).toMatchObject({
         reason: "Unreachable",

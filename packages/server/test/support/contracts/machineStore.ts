@@ -239,13 +239,14 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
         const { rooms, changeRoom } = yield* MachineStore;
         const [one, other] = [ProviderId.make("room:1"), ProviderId.make("room:2")];
         const room: MakingRoom = {
+          _tag: "Stuck",
           provider: one,
           since: 1_700_000_000_123,
           until: null,
           archived: 2,
           bytes: 40 * 1024 ** 3,
           stuck: { why: "failed", detail: "It's full", at: 1_700_000_000_234, again: 1_700_000_001_234 },
-          going: { id: yield* machineHere(), bytes: 1024 },
+          going: null,
           endedAt: 0,
           tried: { free: 14 * 1024 ** 3, archived: 1, bytes: 20 },
           failed: [yield* machineHere()],
@@ -255,15 +256,19 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
         };
         const own = Effect.map(rooms, (all) => all.filter(({ provider }) => provider === one || provider === other));
         yield* changeRoom(one, (now) => (now === undefined ? room : undefined));
-        yield* changeRoom(other, () => ({ ...room, provider: other }));
-        expect(yield* own).toEqual([room, { ...room, provider: other }]);
-        const ended = { until: 1_700_000_002_345, stuck: null, going: null };
+        const active: MakingRoom = {
+          ...room,
+          _tag: "Archiving",
+          provider: other,
+          stuck: null,
+          going: { id: yield* machineHere(), bytes: 1024 },
+        };
+        yield* changeRoom(other, () => active);
+        expect(yield* own).toEqual([room, active]);
+        const ended = { _tag: "Idle" as const, until: 1_700_000_002_345, stuck: null, going: null };
         yield* changeRoom(one, (now) => now && { ...now, ...ended });
         yield* changeRoom(other, () => undefined);
-        expect(yield* own).toEqual([
-          { ...room, ...ended },
-          { ...room, provider: other },
-        ]);
+        expect(yield* own).toEqual([{ ...room, ...ended }, active]);
       }),
     );
 

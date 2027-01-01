@@ -62,6 +62,8 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 - **An archive is read back and compared** before the machine is deleted.
 - **A machine nobody knows** is left alone. It may belong to another Loft on a copy of the database.
 
+`machineKeeper.ts` schedules machine changes, provider comparisons and disk checks on one clock. Checks due together share a first read, not a lock: a slow provider must not delay a wake. `machinePhase.ts` reads the row for each decision. Changes that could put a machine to sleep or archive it check the row again under lock.
+
 **Who is refused one is told later.** An agent that can't have a sandbox, as its server is away or too many are awake, gets the reason and a row in `machine_waits`. `MachineTurnsLive.ts` tells it once it can, by the same way as events, so nobody polls or sets a timer.
 
 - **The first one refused comes first.** Its place is kept for five minutes. Until then, `checkLimit` refuses other agents, but never a person.
@@ -96,7 +98,7 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 - **One that fails sleeps on.** It isn't tried again and again as others are, as each try takes that much room.
 - **Who may need one** is asked of `AtWork`. Machines know nothing of threads, so `threads/AtWorkLive.ts` says it.
 
-What was done is in `making_room`, a row for each provider. `RoomToldLive.ts` notifies once each time, and says for how long that holds: browsers close a notification that isn't in `notifications.told`.
+What was done is in `making_room`, a row for each provider. `MakingRoom` reads it as `Idle` (finished), `Archiving` (including the wait for space to show up) or `Stuck` (nothing safe to try now). `RoomToldLive.ts` notifies once each time, and says for how long that holds: browsers close a notification that isn't in `notifications.told`.
 
 The folders could be read without waking a sandbox, but that isn't just unpacking a file. Its disk is a chain of layers with an ext4 on them, whose journal may have to be replayed. It has only what differs from the image, so both have to be put together as OverlayFS does. And what programs had written but the kernel hadn't is only in the memory.
 
