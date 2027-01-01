@@ -190,11 +190,11 @@ catalogs:
       specifier: 0.3.358
       version: 0.3.358
     '@aperture-browser/control-api':
-      specifier: 1.0.0-beta.20
-      version: 1.0.0-beta.20
+      specifier: 1.0.0-beta.25
+      version: 1.0.0-beta.25
     '@aperture-browser/session-react':
-      specifier: 1.0.0-beta.20
-      version: 1.0.0-beta.20
+      specifier: 1.0.0-beta.25
+      version: 1.0.0-beta.25
     '@base-ui/react':
       specifier: ^1.9.0
       version: 1.10.0
@@ -589,8 +589,8 @@ catalogs:
       specifier: ^4.3.1
       version: 4.3.1
     typescript:
-      specifier: 5.9.3
-      version: 5.9.3
+      specifier: 7.1.2
+      version: 7.1.2
     unbash:
       specifier: ^6.0.6
       version: 6.0.6
@@ -614,11 +614,11 @@ catalogs:
       version: 5.1.1
 
 overrides:
+  '@electron/rebuild@4.2.1>node-gyp': ^13.2.0
   '@electron/universal@2.0.3>minimatch': ^11.0.31
   app-builder-lib@26.18.0>minimatch: ^11.0.31
   app-builder-lib@26.18.0>semver: ^7.8.6
   app-builder-lib@26.18.0>tar: ^8.2.3
-  '@electron/rebuild@4.2.1>node-gyp': ^13.2.0
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64': '-'
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-x64': '-'
@@ -653,9 +653,12 @@ importers:
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   crates/cli: {}
 
@@ -684,7 +687,7 @@ importers:
         version: 4.2.2
       typescript:
         specifier: 'catalog:'
-        version: 5.9.3
+        version: 7.1.2
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
@@ -694,7 +697,7 @@ importers:
         version: 26.6.12
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/client:
     dependencies:
@@ -740,7 +743,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/database:
     dependencies:
@@ -831,7 +834,7 @@ importers:
         version: 4.3.5
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/docs:
     dependencies:
@@ -885,7 +888,7 @@ importers:
         version: 5.2.0
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
@@ -945,7 +948,7 @@ importers:
         version: link:../plugin
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/mcp:
     dependencies:
@@ -1095,7 +1098,7 @@ importers:
         version: 6.12.0
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
@@ -1355,7 +1358,7 @@ importers:
         version: 4.3.5
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/ui:
     dependencies:
@@ -1455,7 +1458,7 @@ importers:
         version: 19.3.0(@types/react@19.3.4)
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   packages/utils:
     dependencies:
@@ -1718,7 +1721,7 @@ importers:
         version: 4.3.5
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/antigravity:
     dependencies:
@@ -1767,10 +1770,10 @@ importers:
     dependencies:
       '@aperture-browser/control-api':
         specifier: 'catalog:'
-        version: 1.0.0-beta.20(effect@4.2.2)
+        version: 1.0.0-beta.25(effect@4.2.2)
       '@aperture-browser/session-react':
         specifier: 'catalog:'
-        version: 1.0.0-beta.20(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.0.0-beta.25(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1831,7 +1834,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
       yamux-js:
         specifier: 0.2.1
         version: 0.2.1
@@ -1962,7 +1965,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/bitwarden:
     dependencies:
@@ -2008,7 +2011,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/chat:
     dependencies:
@@ -2063,7 +2066,7 @@ importers:
         version: 11.0.5
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/claude:
     dependencies:
@@ -2122,7 +2125,7 @@ importers:
     devDependencies:
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/coding:
     dependencies:
@@ -2192,7 +2195,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/compaction:
     dependencies:
@@ -2251,7 +2254,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/cpa:
     dependencies:
@@ -2294,7 +2297,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/crafts:
     dependencies:
@@ -2346,7 +2349,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/github:
     dependencies:
@@ -2482,7 +2485,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/microsandbox:
     dependencies:
@@ -2528,7 +2531,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/models-dev:
     dependencies:
@@ -2571,7 +2574,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/ntfy:
     dependencies:
@@ -2614,7 +2617,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/open-in:
     dependencies:
@@ -2645,7 +2648,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/openai-images:
     dependencies:
@@ -2799,7 +2802,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/portal:
     dependencies:
@@ -2854,7 +2857,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/problems:
     dependencies:
@@ -2900,7 +2903,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/s3:
     dependencies:
@@ -2949,7 +2952,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/slack:
     dependencies:
@@ -3001,7 +3004,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/ssh:
     dependencies:
@@ -3062,7 +3065,7 @@ importers:
         version: 1.15.6
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/suggestions:
     dependencies:
@@ -3151,7 +3154,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/titles:
     dependencies:
@@ -3182,7 +3185,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   plugins/usage:
     dependencies:
@@ -3222,7 +3225,7 @@ importers:
         version: 19.3.4
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
 packages:
 
@@ -3252,18 +3255,18 @@ packages:
       zod:
         optional: true
 
-  '@aperture-browser/control-api@1.0.0-beta.20':
-    resolution: {integrity: sha512-0f6sT/0dHRXJo4MVW0lSldkJtxbAQAeULdymcWTw1TolaDYZ7R7jWDWV0Tdv/XZZzEPatly5uCxwxHMXu3nhfA==}
+  '@aperture-browser/control-api@1.0.0-beta.25':
+    resolution: {integrity: sha512-Xk3Y8WOKtBO8r1QLi0JGNIB0zWnWo8xj/iRaYIiZsd4UeF2nF3NELgNrIthf+h2xgHXS/3+0x1HUmkVN/zJVRA==}
     peerDependencies:
       effect: ^4.0.0
 
-  '@aperture-browser/session-client@1.0.0-beta.20':
-    resolution: {integrity: sha512-I7FNsTkH1nhsEfuKkf4vwedXYWwDWEvmrZufkUnhP4MOzLptpoJi/VkhEhJzyRDarmGh1Yv9lWANn9T7DZFTNg==}
+  '@aperture-browser/session-client@1.0.0-beta.25':
+    resolution: {integrity: sha512-lo237FPen8hRYMsnauhptA94M7GC9mpgDoqjoETVmfQh2Yx4ArLtWzmxrtd9IjnfTEDPp4mJGPWZqzeCjo49IQ==}
     peerDependencies:
       effect: ^4.0.0
 
-  '@aperture-browser/session-react@1.0.0-beta.20':
-    resolution: {integrity: sha512-Agn6nJ1qetwYSXH9J2Gv1MIXDGuibb+Hq3eO4sObPn27zq5dvIashb16c57pUFIS4n3XZmG2PIPX4TkBZ5pnag==}
+  '@aperture-browser/session-react@1.0.0-beta.25':
+    resolution: {integrity: sha512-SqVXq0U8dSPbIhVX8r3y0jemYMU2dMFEP5MVvGBxcCfL3Y0HbFeAMXCWdNx4SUbo5nd56UsexT6i7tKjLqa9Bg==}
     peerDependencies:
       effect: ^4.0.0
       react: ^19.2.7
@@ -4636,23 +4639,12 @@ packages:
     resolution: {integrity: sha512-2OhfbIrTd4op25wMunjAIqdBpTzcI5aBMy95x+5XdRJdtqKcP2/M/A0ODKmcfCz7GriNsOX24UYt2zK3qJY+0A==}
     engines: {node: '>=20.19'}
 
-  '@tanstack/hotkeys@0.36.0':
-    resolution: {integrity: sha512-kgpt1ri0zpEJ6zAzPtngKDhxU/SWRnMGTb/Re/5iJyXKO9+D6fn7+vvJNYFEnD2ss+oZDTUFAS87NwoFcfYUWw==}
-    engines: {node: '>=20'}
-
   '@tanstack/hotkeys@1.1.0':
     resolution: {integrity: sha512-p3/D+XIgHS3x3JVD6zD14z13INQsBoPAzIMkB8byrp1uLKxg5PIy2dLthC2foq6ZXTWHv3gRI6TTfVewJQA9Gw==}
     engines: {node: '>=20'}
 
   '@tanstack/query-core@5.109.0':
     resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
-
-  '@tanstack/react-hotkeys@0.27.5':
-    resolution: {integrity: sha512-ncJbgmkRTnVy3LKWOkSc7//zupmcoJfpd5yjtcWfgG7NnDxfH5WgiB3jwxq56vGl0BzIwY/DA1fAsL8V5924fA==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      react: '>=18.0.0'
-      react-dom: '>=18.0.0'
 
   '@tanstack/react-hotkeys@1.1.0':
     resolution: {integrity: sha512-jG1hB+4OCkh/um9PKasiJH2YxCX/nSSKeN7LXISSNzcLQ/D2dFzcDsKaUGhZdSBRAxOUrAbTKiMXRlN4lcBUvQ==}
@@ -5019,6 +5011,132 @@ packages:
 
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
+  '@typescript/typescript-aix-ppc64@7.1.2':
+    resolution: {integrity: sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [ppc64]
+    os: [aix]
+
+  '@typescript/typescript-android-arm64@7.1.2':
+    resolution: {integrity: sha512-n2PyVOnlJtU4vqVxi2U3DknIcKjuGwGgXBiOjo3UOmF2isK3a14iZGTeNBjUZSGcmaU2t8OBuEXOtq3oPv5Iqw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [android]
+
+  '@typescript/typescript-darwin-arm64@7.1.2':
+    resolution: {integrity: sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@typescript/typescript-darwin-x64@7.1.2':
+    resolution: {integrity: sha512-M6lYqP/RRk/R7qhC1/1w529Ta9j+xPmPC07VVqJffPRDcSeV6gapFu3z6kpjv8pt5D3ukjjonG7OZ+6laa4A9Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@typescript/typescript-freebsd-arm64@7.1.2':
+    resolution: {integrity: sha512-HwXqnoIqGZw5Tqkg6rErOfs2LSsvQDJ1+QwoPVVVlS5UI9mUIc0/h+yAO6guvSn4gg9RqfcvxP2kcIIV4CxGGw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [freebsd]
+
+  '@typescript/typescript-freebsd-x64@7.1.2':
+    resolution: {integrity: sha512-rrb0b6dPAgqvLCu6/dz7+urwmnikpWlbo7f75GjZTL1yZzM0KTiDH3o+2uKorWW0U2+EoUHnzDxMKKWOFXB/0A==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@typescript/typescript-linux-arm64@7.1.2':
+    resolution: {integrity: sha512-zq0kYEeJC23DfgGqh8muxOJEAhNxbWpsHpjz1iSex7sO7mX5tGZsLPmIGQO7IkJPQYNLxSQRX4FHpvH094uT1w==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@typescript/typescript-linux-arm@7.1.2':
+    resolution: {integrity: sha512-FyanH4+/SarhqHEKDgTEObfKxoIWAlyMCwU37gAoZY9S3Fz6IOttqXQzL4QWac2hGZglbLw8RWyNiDcU9gGO0Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm]
+    os: [linux]
+
+  '@typescript/typescript-linux-loong64@7.1.2':
+    resolution: {integrity: sha512-0KSGwfqibTsLMvWZ7Y7jqZNeGYLpi8ckcbW9Ucm9/nuyIrbo305TcQcpDw0Cr+Mq5+LNnCLyYBjAsqtOb9q13w==}
+    engines: {node: '>=16.20.0'}
+    cpu: [loong64]
+    os: [linux]
+
+  '@typescript/typescript-linux-mips64el@7.1.2':
+    resolution: {integrity: sha512-XOOBsphHfdsTli6N7YE7NjkEVimdEABnlM1uebgI7nkmPJfJNjWcx9+y90UnKL/vY6w84XriVtClZySTb4VUTQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [mips64el]
+    os: [linux]
+
+  '@typescript/typescript-linux-ppc64@7.1.2':
+    resolution: {integrity: sha512-39qp4v0NxL4XMmTpFks6IMSgsDmJnXKXCF7X/QQav3saRdETDIqd2CVN+z3zr/h9xywlwSt3/d+Wf7lmcn3Yow==}
+    engines: {node: '>=16.20.0'}
+    cpu: [ppc64]
+    os: [linux]
+
+  '@typescript/typescript-linux-riscv64@7.1.2':
+    resolution: {integrity: sha512-DLoZiLLG20x0PijSJ6dNzxrrzyTNRSzxg5tJQitP1kUp7noNuaZgVR2LGBnv0/wZQzvTNJZZ1JY5Accsu5GLXQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [riscv64]
+    os: [linux]
+
+  '@typescript/typescript-linux-s390x@7.1.2':
+    resolution: {integrity: sha512-QM2qw0r6ipAknjGP+MAudLz8A6AWOy+Omy0MI7sFGRfP4XqcHOStZLS4IQa24wyfB6IilEo0jBnEcBpmIcRwyQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [s390x]
+    os: [linux]
+
+  '@typescript/typescript-linux-x64@7.1.2':
+    resolution: {integrity: sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+
+  '@typescript/typescript-netbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-SIdelBM3Ez7gnKRKX7E+G3amRZxOfFOXNBG1+ctQ2o1WwXu1xv9vFUJZMNtEphmAA+X/kn1qMICra3Ere6xnBw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [netbsd]
+
+  '@typescript/typescript-netbsd-x64@7.1.2':
+    resolution: {integrity: sha512-2ARc0RcV2C4ZMk5IGY2F7CwxQG109haDqKhW/ipjcqwcpirBA6Hsco80Fd1BEmEsEZZxRCNRsOTYDmry4hmvjg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [netbsd]
+
+  '@typescript/typescript-openbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-7jGJg4ONS55EDZ1XM9NjAh8KMzs12d8Z5D9fNmXZCENUV9w9DsbTi6+tuJkZz+duv/2qwG4DN/uAjl/Hjld/mw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [openbsd]
+
+  '@typescript/typescript-openbsd-x64@7.1.2':
+    resolution: {integrity: sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [openbsd]
+
+  '@typescript/typescript-sunos-x64@7.1.2':
+    resolution: {integrity: sha512-o38jupUDH8Q+JE1i8CKZU4Qo54LTmpwXec0zajQ9L/hxSR/C/9NRYWa1oTM5KOBIAiPKThx5zCWNs0UNEfIeLg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [sunos]
+
+  '@typescript/typescript-win32-arm64@7.1.2':
+    resolution: {integrity: sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@typescript/typescript-win32-x64@7.1.2':
+    resolution: {integrity: sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [win32]
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
@@ -6928,8 +7046,8 @@ packages:
       '@types/react': '>=18'
       react: '>=18'
 
-  react-resizable-panels@4.28.1:
-    resolution: {integrity: sha512-MhZDec3uecjpBppPfxTWovfVNHXaH4mojLmoOPUIjqvo/KHTyRa9xpXM9PbPIRRaaRj7z5cSPVqKViZI1aK6tA==}
+  react-resizable-panels@4.28.2:
+    resolution: {integrity: sha512-Pb8LJPjQnlGwk5BOQvZkFewcme5II+uonn8toIoaAF298b7I2eUts26qvqszhqF0FuFNqUu/e6pSLyHyu+UVaA==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -7364,6 +7482,11 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
+  typescript@7.1.2:
+    resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
+
   uint8array-extras@1.6.0:
     resolution: {integrity: sha512-8iAasVS4wUx0gPLjH8Xtz2PeDzTSiy8QiLGu2DT3X5GU+egFEQhpnbtkehbAwjvDcxIERmCYcysiODFmE3Ud0Q==}
     engines: {node: '>=18'}
@@ -7646,24 +7769,24 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@aperture-browser/control-api@1.0.0-beta.20(effect@4.2.2)':
+  '@aperture-browser/control-api@1.0.0-beta.25(effect@4.2.2)':
     dependencies:
       effect: 4.2.2
 
-  '@aperture-browser/session-client@1.0.0-beta.20(effect@4.2.2)':
+  '@aperture-browser/session-client@1.0.0-beta.25(effect@4.2.2)':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
       effect: 4.2.2
       tus-js-client: 4.3.1
 
-  '@aperture-browser/session-react@1.0.0-beta.20(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@aperture-browser/session-react@1.0.0-beta.25(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@aperture-browser/session-client': 1.0.0-beta.20(effect@4.2.2)
+      '@aperture-browser/session-client': 1.0.0-beta.25(effect@4.2.2)
       '@base-ui/react': 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/abstract': 0.5.4
       '@dnd-kit/dom': 0.5.4
       '@dnd-kit/react': 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-hotkeys': 0.27.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-hotkeys': 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@use-gesture/react': 10.3.1(react@19.3.1)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
@@ -7672,7 +7795,7 @@ snapshots:
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-resizable-panels: 4.28.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-resizable-panels: 4.28.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sonner: 2.0.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tailwind-merge: 3.7.3
     transitivePeerDependencies:
@@ -8288,7 +8411,7 @@ snapshots:
   '@effect/vitest@4.2.2(effect@4.2.2)(vitest@5.1.2)':
     dependencies:
       effect: 4.2.2
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4)
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4)
 
   '@electric-sql/pglite@0.5.17': {}
 
@@ -9124,17 +9247,9 @@ snapshots:
 
   '@tanstack/history@1.162.6': {}
 
-  '@tanstack/hotkeys@0.36.0': {}
-
   '@tanstack/hotkeys@1.1.0': {}
 
   '@tanstack/query-core@5.109.0': {}
-
-  '@tanstack/react-hotkeys@0.27.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@tanstack/hotkeys': 0.36.0
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
 
   '@tanstack/react-hotkeys@1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -9519,6 +9634,69 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
+  '@typescript/typescript-aix-ppc64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-android-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-darwin-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-darwin-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-freebsd-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-freebsd-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-arm@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-loong64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-mips64el@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-ppc64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-riscv64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-s390x@7.1.2':
+    optional: true
+
+  '@typescript/typescript-linux-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-netbsd-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-netbsd-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-openbsd-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-openbsd-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-sunos-x64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-win32-arm64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-win32-x64@7.1.2':
+    optional: true
+
   '@ungap/structured-clone@1.4.0': {}
 
   '@use-gesture/core@10.3.1': {}
@@ -9534,29 +9712,29 @@ snapshots:
     optionalDependencies:
       oxc-transform-react: 0.164.0
 
-  '@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)':
+  '@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@testing-library/dom': 10.4.2
       '@testing-library/user-event': 14.6.15(@testing-library/dom@10.4.2)
-      '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4)
+      '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4)
     transitivePeerDependencies:
       - bufferutil
       - msw
       - utf-8-validate
       - vite
 
-  '@vitest/browser@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)':
+  '@vitest/browser@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@blazediff/core': 1.10.0
-      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
       '@vitest/ui': 5.1.2(vitest@5.1.2)
       '@vitest/utils': 5.1.2
       magic-string: 1.5.3
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4)
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4)
       ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
@@ -9564,14 +9742,14 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@vitest/mocker@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.5.3
     optionalDependencies:
-      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)'
+      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)'
 
   '@vitest/pretty-format@5.1.2':
     dependencies:
@@ -9594,7 +9772,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4)
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4)
 
   '@vitest/utils@5.1.2':
     dependencies:
@@ -9602,7 +9780,7 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.1
 
-  '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)':
+  '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)':
     dependencies:
       '@oxc-project/types': 0.163.0
       lightningcss: 1.33.0
@@ -9622,7 +9800,7 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
-      typescript: 5.9.3
+      typescript: 7.1.2
       yaml: 2.9.1
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
@@ -11458,7 +11636,7 @@ snapshots:
       '@oxc-transform-react/binding-win32-ia32-msvc': 0.164.0
       '@oxc-transform-react/binding-win32-x64-msvc': 0.164.0
 
-  oxfmt@0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)):
+  oxfmt@0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -11481,9 +11659,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.84.0
       '@oxfmt/binding-win32-ia32-msvc': 0.84.0
       '@oxfmt/binding-win32-x64-msvc': 0.84.0
-      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
-  oxlint@1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)):
+  oxlint@1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.99.0
       '@oxlint/binding-android-arm64': 1.99.0
@@ -11504,7 +11682,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.99.0
       '@oxlint/binding-win32-ia32-msvc': 1.99.0
       '@oxlint/binding-win32-x64-msvc': 1.99.0
-      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)
+      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)
 
   p-cancelable@2.1.1: {}
 
@@ -11767,7 +11945,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  react-resizable-panels@4.28.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-resizable-panels@4.28.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -12218,6 +12396,30 @@ snapshots:
 
   typescript@5.9.3: {}
 
+  typescript@7.1.2:
+    optionalDependencies:
+      '@typescript/typescript-aix-ppc64': 7.1.2
+      '@typescript/typescript-android-arm64': 7.1.2
+      '@typescript/typescript-darwin-arm64': 7.1.2
+      '@typescript/typescript-darwin-x64': 7.1.2
+      '@typescript/typescript-freebsd-arm64': 7.1.2
+      '@typescript/typescript-freebsd-x64': 7.1.2
+      '@typescript/typescript-linux-arm': 7.1.2
+      '@typescript/typescript-linux-arm64': 7.1.2
+      '@typescript/typescript-linux-loong64': 7.1.2
+      '@typescript/typescript-linux-mips64el': 7.1.2
+      '@typescript/typescript-linux-ppc64': 7.1.2
+      '@typescript/typescript-linux-riscv64': 7.1.2
+      '@typescript/typescript-linux-s390x': 7.1.2
+      '@typescript/typescript-linux-x64': 7.1.2
+      '@typescript/typescript-netbsd-arm64': 7.1.2
+      '@typescript/typescript-netbsd-x64': 7.1.2
+      '@typescript/typescript-openbsd-arm64': 7.1.2
+      '@typescript/typescript-openbsd-x64': 7.1.2
+      '@typescript/typescript-sunos-x64': 7.1.2
+      '@typescript/typescript-win32-arm64': 7.1.2
+      '@typescript/typescript-win32-x64': 7.1.2
+
   uint8array-extras@1.6.0: {}
 
   unbash@6.0.6: {}
@@ -12305,23 +12507,23 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.4
 
-  vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1):
+  vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1):
     dependencies:
       '@oxc-project/runtime': 0.163.0
       '@oxc-project/types': 0.163.0
       '@oxlint/plugins': 1.99.0
-      '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)
-      '@vitest/browser-preview': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)
-      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))
+      '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/browser-preview': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
       '@vitest/pretty-format': 5.1.2
       '@vitest/snapshot': 5.1.2
       '@vitest/spy': 5.1.2
       '@vitest/utils': 5.1.2
-      oxfmt: 0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))
-      oxlint: 1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))
+      oxfmt: 0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
+      oxlint: 1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
       tsrs: 7.1.0
-      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)'
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4)
+      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)'
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4)
     optionalDependencies:
       '@voidzero-dev/vite-plus-darwin-arm64': 1.12.0
       '@voidzero-dev/vite-plus-darwin-x64': 1.12.0
@@ -12367,10 +12569,10 @@ snapshots:
       - vue-tsc
       - yaml
 
-  vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(happy-dom@21.0.4):
+  vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(happy-dom@21.0.4):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -12381,12 +12583,12 @@ snapshots:
       tinybench: 6.2.6
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1)'
+      vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)'
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@types/node': 26.6.12
-      '@vitest/browser-preview': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/browser-preview': 5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/ui': 5.1.2(vitest@5.1.2)
       happy-dom: 21.0.4
     transitivePeerDependencies:

@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { Access } from "../access/Access.ts";
 import { Folders } from "../folders/Folders.ts";
 import { describeKept } from "../folders/folderTool.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
@@ -23,6 +22,7 @@ import { alongOf } from "../threads/Forwards.ts";
 import type { HandedOn } from "../threads/Forwards.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { Threads } from "../threads/Threads.ts";
+import { makeSendingWork } from "./sendingWork.ts";
 import { Forward, makeHandingOn, shownWith } from "./handingOn.ts";
 import type { Place } from "./Places.ts";
 import { makeBegin, StartedInTurn, startedInTurn, turnText } from "./starts.ts";
@@ -61,7 +61,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
   readonly forThread: WhatToStart["forThread"];
 }) {
   const { id: threadId, projectId } = options.thread;
-  const access = yield* Access;
+  const sending = yield* makeSendingWork;
   const folders = yield* Folders;
   const handingOver = yield* makeHandingOver;
   const handing = yield* makeHandingOn(options.thread);
@@ -185,7 +185,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
         // It may have been cut off before it was woken.
         return yield* startedAs(begun);
       }
-      const { own, settings } = yield* Effect.orDie(projects.equipped(projectId));
+      const { settings } = yield* Effect.orDie(projects.equipped(projectId));
       const { work, inWords } = yield* options.forThread(asked, settings, callId);
       if ((yield* readable.project(projectId, { threadId, callId }, "act")) === undefined) {
         return yield* Tool.failed("Whoever wrote here from outside does not reach this project any more.");
@@ -196,48 +196,65 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
       yield* foldersIn(begins);
       const asker = { threadId, callId };
       const looked = yield* handing.look({ forward }, asker);
-      yield* access.check(asker, {
-        kind: "project.start",
-        target: own.name,
-        detail: [
-          name,
-          ...(inWords === undefined ? [] : [`With: ${inWords}`]),
-          ...(names.length === 0 ? [] : [`Works in: ${names.join(", ")}`]),
-          ...(begins.length === 0 ? [] : [`Starts in: ${begins.map(({ at, path }) => `${path} at ${at}`).join(", ")}`]),
-          ...(paths.length === 0 ? [] : [`Gets: ${paths.join(", ")}`]),
-          shownWith(task, looked),
-        ].join("\n\n"),
-      });
+      const guard = yield* sending.allow(
+        asker,
+        projectId,
+        Effect.gen(function* () {
+          const now = yield* readable.project(projectId, asker, "act");
+          if (now === undefined) {
+            return yield* Tool.failed("Whoever wrote here from outside does not reach this project any more.");
+          }
+          return [
+            {
+              kind: "project.start",
+              target: now.name,
+              approvalScope: [now.zoneId, now.id, now.parentId].join(":"),
+              detail: [
+                name,
+                ...(inWords === undefined ? [] : [`With: ${inWords}`]),
+                ...(names.length === 0 ? [] : [`Works in: ${names.join(", ")}`]),
+                ...(begins.length === 0
+                  ? []
+                  : [`Starts in: ${begins.map(({ at, path }) => `${path} at ${at}`).join(", ")}`]),
+                ...(paths.length === 0 ? [] : [`Gets: ${paths.join(", ")}`]),
+                shownWith(task, looked),
+              ].join("\n\n"),
+            } as const,
+          ];
+        }),
+      );
       // Days may have passed since they were looked at.
       const handed = yield* read(paths);
       const seen = yield* foldersIn(begins);
       const along = yield* handing.take({ forward }, asker);
-      const started = yield* threads
-        .start("project", {
-          by: { threadId, callId, isAwaited },
-          title: name,
-          task,
-          handed: along,
-          work,
-          environmentIds: yield* Effect.orDie(handingOver.withUsual(projectId, yield* machinesOf(names))),
-          script: scriptOf(call),
-          prepare: (id) =>
-            Effect.forEach(
-              handed,
-              ({ path, bytes, isExecutable }) =>
-                Effect.andThen(
-                  kept.makeFolder(id, PosixPath.parent(path), { parents: true }),
-                  kept.write(id, path, bytes, isExecutable ? { mode: 0o755 } : {}),
+      const started = yield* guard
+        .deliver(
+          threads.start("project", {
+            by: { threadId, callId, isAwaited },
+            title: name,
+            task,
+            handed: along,
+            work,
+            environmentIds: yield* Effect.orDie(handingOver.withUsual(projectId, yield* machinesOf(names))),
+            script: scriptOf(call),
+            prepare: (id) =>
+              Effect.forEach(
+                handed,
+                ({ path, bytes, isExecutable }) =>
+                  Effect.andThen(
+                    kept.makeFolder(id, PosixPath.parent(path), { parents: true }),
+                    kept.write(id, path, bytes, isExecutable ? { mode: 0o755 } : {}),
+                  ),
+                { discard: true },
+              ).pipe(
+                Effect.andThen(folders.beginIn(id, seen, "agent")),
+                Effect.catchTag(
+                  "FileProblem",
+                  ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
                 ),
-              { discard: true },
-            ).pipe(
-              Effect.andThen(folders.beginIn(id, seen, "agent")),
-              Effect.catchTag(
-                "FileProblem",
-                ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
               ),
-            ),
-        })
+          }),
+        )
         .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
       const notes = begins.flatMap(({ at, path }, index) => {
         const instead = seen[index]?.keptInstead;

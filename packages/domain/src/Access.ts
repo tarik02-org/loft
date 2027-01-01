@@ -26,6 +26,11 @@ export const OwnActionKind = Schema.Literals([
   "project.start",
   /** Write to the agent of a thread that is no subagent of one's own, by the name of its project. */
   "thread.tell",
+  "thread.search",
+  "thread.read",
+  "thread.send",
+  "thread.escalate",
+
   /** Start a thread of its own in a project there is, by the name of that. */
   "thread.start",
   /** Stop the agent of a thread that is no subagent of one's own, by the name of its project. */

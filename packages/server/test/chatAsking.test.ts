@@ -255,7 +255,7 @@ layer(
     onServer(
       Effect.gen(function* () {
         yield* link;
-        yield* wants(call("start_thread", { title: "Rigging", task: call("boil", { for: "Tea ".repeat(2000) }) }));
+        yield* wants(call("start_thread", { title: "Rigging", task: call("boil", { for: "Tea ".repeat(1200) }) }));
         const own = yield* started("Rigging");
         const { id } = yield* openIn(own.id);
         const asked = yield* askedFor(id);

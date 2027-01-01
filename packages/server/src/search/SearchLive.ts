@@ -54,13 +54,19 @@ interface ShownKey {
   readonly branchId: BranchId;
 }
 
+const withinReach = (seeker: Seeker | SeekerOutside | undefined) => {
+  const family = seeker !== undefined && "threadId" in seeker ? seeker.family?.projects : undefined;
+  const within = seeker?.limits?.within;
+  return family === undefined ? within : within === undefined ? [...family] : within.filter((id) => family.has(id));
+};
+
 export const makeSearch = Effect.fn("makeSearch")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const history = yield* History;
   const { isShown, line } = makeLines(sql);
 
   const reachable = (seeker: Seeker | SeekerOutside | undefined) => {
-    const within = seeker?.limits?.within;
+    const within = withinReach(seeker);
     const isWithin = within === undefined ? sql`true` : sql`w.id = ANY(${uuids(within)}::text[]::uuid[])`;
     return seeker !== undefined && "threadId" in seeker
       ? sql`(t.id = ${seeker.threadId}::uuid OR (${isWithin} AND (
@@ -96,8 +102,8 @@ export const makeSearch = Effect.fn("makeSearch")(function* () {
         return nothing;
       }
       const limits = seeker?.limits;
-      const isKnown = (id: string) =>
-        limits === undefined ? sql`true` : sql`${sql(id)}::text = ANY(${limits.within})`;
+      const known = withinReach(seeker);
+      const isKnown = (id: string) => (known === undefined ? sql`true` : sql`${sql(id)}::text = ANY(${known})`);
       const own = seeker !== undefined && "threadId" in seeker ? seeker.threadId : null;
       const visible = sql`w.deleted_at IS NULL AND ${reachable(seeker)} AND ${projectIds === undefined ? sql`true` : sql`w.id = ANY(${uuids(projectIds)}::text[]::uuid[])`}`;
 
@@ -163,12 +169,14 @@ export const makeSearch = Effect.fn("makeSearch")(function* () {
       const byThread = Map.groupBy(found.slice(0, MOST_HITS), ({ threadId }) => threadId);
       const items = yield* history.at(found);
       const contents = new Map(items.map((item) => [itemKey(item), item.content]));
-      const heard = limits === undefined ? [] : yield* limits.tell(items);
+      const family = seeker !== undefined && "threadId" in seeker ? seeker.family : undefined;
+      const allowed = limits === undefined ? items : yield* limits.tell(items);
+      const heard = family === undefined ? allowed : yield* family.tell(allowed);
       const told = new Map(items.map((item, index) => [itemKey(item), heard[index]?.content]));
       const threads = [...new Set([...isNamed, ...byThread.keys()])].map((threadId): FoundThread => {
         const ofThread = byThread.get(threadId) ?? [];
         const hits = ofThread.flatMap(({ branchId, position, part, at }): ReadonlyArray<Hit> => {
-          const isLimited = limits !== undefined && threadId !== own;
+          const isLimited = (limits !== undefined || family !== undefined) && threadId !== own;
           const content = (isLimited ? told : contents).get(itemKey({ branchId, position }));
           const match = content === undefined ? undefined : searchableIn(content).find((one) => one.part === part);
           return content === undefined ||

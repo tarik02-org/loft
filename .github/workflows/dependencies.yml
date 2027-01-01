@@ -6,7 +6,8 @@ on:
       - crates/Cargo.lock
       - crates/microsandbox/Cargo.toml
       - plugins/microsandbox/src/Runtime.ts
-      - plugins/opencode/src/server/builds.ts
+      - plugins/antigravity/src/server/builds.json
+      - plugins/opencode/src/server/builds.json
       - plugins/bitwarden/src/server/Program.ts
 
 permissions:
@@ -37,7 +38,7 @@ jobs:
           mapfile -d '' changed < <(git diff --name-only -z HEAD^ HEAD)
           node packages/ci/src/main.ts refresh-dependencies -- "${changed[@]}"
 
-      # Pushing with GITHUB_TOKEN would leave the new commit without CI and stop Renovate rebasing it.
+      # An extra commit stops Renovate rebasing. A GITHUB_TOKEN push requires approval for pull request CI.
       - name: Prepare the patch
         run: git diff > dependencies.patch
 

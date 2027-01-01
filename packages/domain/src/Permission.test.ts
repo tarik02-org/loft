@@ -259,3 +259,12 @@ it("takes a sandbox for commands alone", () => {
   expect(isLine({ thing: { _tag: "Own", what: "commands" }, word: "sandbox" })).toBe(true);
   expect(isLine({ thing: WRITES, word: "sandbox" })).toBe(false);
 });
+
+it("asks separately to search, read, send outside the family and escalate, even on Full access", () => {
+  const full = sayingOf(levelNamed([], "full"));
+  const allowed = said("Nearby", [{ _tag: "Own", what: "thread.search" }, "allow"]);
+  const kinds = ["thread.search", "thread.read", "thread.send", "thread.escalate"] as const;
+  const actions = kinds.map((kind) => chainOf({ kind, target: "Pier" }));
+  expect(actions.map((chain) => word(chain, [full]))).toEqual(["ask", "ask", "ask", "ask"]);
+  expect(actions.map((chain) => word(chain, [allowed], [full]))).toEqual(["allow", "ask", "ask", "ask"]);
+});

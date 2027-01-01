@@ -17,13 +17,23 @@ const AWAITED =
 const UNAWAITED = "It does not wait for an answer.";
 
 /** What the agent of another thread wrote, as this one reads it. */
-export const renderTold = (text: string, { threadId, title, isAwaited }: Teller, boundary: string): string =>
+export const renderTold = (text: string, by: Teller | undefined, boundary: string, more?: string): string =>
   [
     text,
-    bounded("from-agent", boundary, [`${ABOUT} ${isAwaited ? AWAITED : UNAWAITED}`], {
-      thread: mentionHref({ kind: "thread", id: threadId }),
-      title,
-    }),
+    bounded(
+      "from-agent",
+      boundary,
+      [
+        `${ABOUT} ${by === undefined ? "This is the task it gave you." : by.isAwaited ? AWAITED : UNAWAITED}`,
+        ...(more === undefined ? [] : [more]),
+      ],
+      by === undefined
+        ? {}
+        : {
+            thread: mentionHref({ kind: "thread", id: by.threadId }),
+            title: by.title,
+          },
+    ),
   ].join("\n\n");
 
 const FROM_OUTSIDE =

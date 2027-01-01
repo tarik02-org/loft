@@ -113,6 +113,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
+      escalation: () => Effect.succeed({ lowering: undefined, fingerprint: "" }),
       evaluate: (_call, subject) =>
         Effect.sync(() =>
           subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))
@@ -144,6 +145,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       forget: () => {},
     }),
     Layer.mock(MarkStore, {
+      going: (id) => Effect.sync(() => ({ mark: marks.get(id) ?? null, isRunning: turns.get(id) === "running" })),
       of: ({ threadId }) => Effect.sync(() => marks.get(threadId) ?? null),
       join: ({ threadId }, mark) =>
         Effect.sync(() => void marks.set(threadId, joined([marks.get(threadId) ?? null, mark]))),
@@ -170,6 +172,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
         }),
     }),
     Layer.mock(Projects, {
+      withTree: (effect) => effect,
       get: (id) => Effect.sync(() => projectOf(id, { name: id })),
       equipped: (id) =>
         Effect.sync(() => ({

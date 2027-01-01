@@ -1,4 +1,4 @@
-import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { parseMentionHref, renderMention } from "@loft/domain/Mention";
@@ -8,7 +8,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
-import type { Intended } from "../access/Access.ts";
 import { isOfOthers } from "../history/Mark.ts";
 import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
@@ -18,13 +17,13 @@ import { makeStarting } from "../starting/starting.ts";
 import type { Picked } from "../starting/whoIsMeant.ts";
 import { MODEL_CHOICE } from "../starting/whoIsMeant.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
-import type { Lowering } from "../threads/Ceilings.ts";
 import { alongOf } from "../threads/Forwards.ts";
 import type { HandedOn } from "../threads/Forwards.ts";
 import { Threads } from "../threads/Threads.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { ThreadWakes } from "../threads/ThreadWakes.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { makeSendingWork } from "./sendingWork.ts";
 import { untilOver } from "./endings.ts";
 import { makeBeginOnce } from "./sending.ts";
 import { Subagents } from "./Subagents.ts";
@@ -51,12 +50,6 @@ export const threadNamed = (name: string): Thread.ThreadId | undefined => {
   return target.plugin === undefined && target.kind === "thread" ? Thread.ThreadId.make(target.id) : undefined;
 };
 
-/** Why it is not sent: the person has chosen that level by hand, and nobody but them lowers it without a word. */
-const lowersIt = ({ from, to }: Lowering) =>
-  Tool.failed(
-    `Nothing was sent. The person has set that thread to “${from}” by hand, and with a message of yours its agent would go no further than “${to.join("” and “")}”, as you do. If that is enough for what you want there, send it again with \`force: true\`. If not, use \`keep_level: true\`: its level stays, once that is allowed.`,
-  );
-
 /** With when its agent reads it, where that is known. */
 export const sentTo = ({ id, title }: Pick<Thread.Thread, "id" | "title">, read?: string): string =>
   `Sent to ${renderMention({ kind: "thread", id, label: title })}${read === undefined ? "" : `. ${read}`}`;
@@ -76,7 +69,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   const beginOnce = yield* makeBeginOnce(threadId);
   const { stopFor } = yield* Subagents;
   const starting = yield* makeStarting;
-  const atomically = yield* makeAtomically;
+  const sending = yield* makeSendingWork;
   const access = yield* Access;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
@@ -119,16 +112,6 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           description: "With `false` its answer does not come to you, unless it is a subagent of yours",
         }),
       ),
-      force: Schema.optionalKey(
-        Schema.Boolean.annotate({
-          description: "Only once you were told to: send it though its agent goes no further than you with it",
-        }),
-      ),
-      keep_level: Schema.optionalKey(
-        Schema.Boolean.annotate({
-          description: "Its agent goes as far as the level of its thread, where you may not: this is asked first",
-        }),
-      ),
     }),
     output: Started,
     // A message is found by the call, so a call that runs again sends no second one.
@@ -143,8 +126,6 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         files,
         wake: wakes = true,
         wait: isAwaited = wakes,
-        force = false,
-        keep_level: keepsLevel = false,
         ...asked
       },
       call,
@@ -161,8 +142,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       if (continues === (message !== undefined)) {
         return yield* Tool.failed("Give either a `message` or `continue: true`.");
       }
-      if (continues && (forward !== undefined || files !== undefined || force)) {
-        return yield* Tool.failed("`forward`, `files` and `force` need a message.");
+      if (continues && (forward !== undefined || files !== undefined)) {
+        return yield* Tool.failed("`forward` and `files` need a message.");
       }
       const { callId } = call;
       const script = scriptOf(call);
@@ -174,13 +155,6 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       if (target.id === threadId) {
         return yield* Tool.failed("That is this conversation itself.");
-      }
-      if (force && keepsLevel) {
-        return yield* Tool.failed("Give either `force` or `keep_level`.");
-      }
-      const lowering = yield* ceilings.lowers(asker, target);
-      if (!continues && lowering !== undefined && target.levelChosenAt !== undefined && !force && !keepsLevel) {
-        return yield* lowersIt(lowering);
       }
       const looked = yield* handing.look({ forward, files }, asker);
       const isToldOf = (yield* ceilings.of(asker)) === undefined;
@@ -200,37 +174,56 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         text: sentTo(target, read),
         ...alongOf(handed),
       });
-      const { name: project } = yield* Effect.orDie(projects.get(target.projectId));
-      const isFurther = (continues || keepsLevel) && lowering !== undefined;
-      const telling: Intended = {
-        kind: "thread.tell",
-        target: project,
-        detail: [
-          target.title,
-          ...(when === "now" ? ["Stop the current turn if running, including its calls and subagents."] : []),
-          ...(choice === undefined ? [] : [changeOf(target, choice)]),
-          message === undefined ? "Continue without a message" : shownWith(message, looked),
-        ].join("\n\n"),
-        ...(isFurther
-          ? {
-              isFurther: true,
-              doubt: `Its agent then works with “${lowering.from}”, and the one that writes has only “${lowering.to.join("” and “")}”.`,
-            }
-          : {}),
-      };
       const child = target.parent?.threadId === threadId;
-      if (!child || isFurther || changes || continues) {
-        yield* access.check(asker, telling);
-      }
-      // The person may have taken days to allow it: it may be out of reach since, or gone.
-      const now = yield* readable.thread(target.id, asker, "act");
-      if (now === undefined) {
-        return yield* gone;
-      }
-      const since = lowering === undefined && !force ? yield* ceilings.lowers(asker, now) : undefined;
-      if (since !== undefined && (continues || now.levelChosenAt !== undefined)) {
-        return yield* lowersIt(since);
-      }
+      const detail = [
+        target.title,
+        ...(when === "now" ? ["Stop the current turn if running, including its calls and subagents."] : []),
+        ...(choice === undefined ? [] : [changeOf(target, choice)]),
+        message === undefined ? "Continue without a message" : shownWith(message, looked),
+      ].join("\n\n");
+      const current = Effect.gen(function* () {
+        const now = yield* readable.thread(target.id, asker, "act");
+        if (
+          now === undefined ||
+          now.projectId !== target.projectId ||
+          now.parent?.threadId !== target.parent?.threadId ||
+          (choice !== undefined && changeOf(now, choice) !== changeOf(target, choice))
+        ) {
+          return yield* gone;
+        }
+        if ((changes || continues) && isOfOthers(yield* threads.markSent(asker, target.id))) {
+          return yield* Tool.failed("Only the person's agents can change a thread's model or continue its work.");
+        }
+        return now;
+      });
+      const guard = yield* sending.allow(
+        asker,
+        projectId,
+        Effect.gen(function* () {
+          const now = yield* current;
+          const project = yield* projects.get(now.projectId).pipe(Effect.catchTag("NotFound", refusedBy));
+          const { lowering, fingerprint } = yield* access.escalation(asker, now);
+          const { actions, placement } = yield* sending.across(projectId, project, detail);
+          actions.unshift({ kind: "thread.tell", target: project.name, detail });
+          if (when === "now") {
+            actions.push({ kind: "thread.stop", target: project.name, detail });
+          }
+          if (lowering !== undefined) {
+            actions.push({
+              kind: "thread.escalate",
+              target: now.id,
+              called: now.title,
+              detail,
+              doubt: `Its agent can do more with this work than the one asking. The receiving thread is on “${lowering.from}”, the sender on “${lowering.to.join("” and “")}”.`,
+            });
+          }
+          return actions.map((action) =>
+            Object.assign({}, action, { approvalScope: `${placement}:${target.id}`, authority: fingerprint }),
+          );
+        }),
+        target.id,
+      );
+      const now = yield* current;
       const key = child ? callId : `tell:${threadId}:${callId}`;
       const already = yield* ask(inbox.has(target.id, continues ? `goOn:${key}` : key));
       const handed = already ? undefined : yield* handing.take({ forward, files }, asker);
@@ -240,6 +233,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           return yield* Tool.failed('A subagent cannot stop a turn. Use `when: "next_turn"`.');
         }
         yield* beginOnce(callId);
+        yield* guard.verify;
         yield* stopFor(threadId, now);
         // Stop can return while the run still ends. Until then goOn would do nothing.
         const ended = yield* untilOver(Effect.map(ask(threadStore.workOf(target.id)), (work) => work.isUnfinished));
@@ -249,10 +243,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const deliver = <A>(action: Effect.Effect<A, NotFound | Rejected>) => {
         const changed =
-          choice === undefined || already
-            ? action
-            : orDieAway(atomically(Effect.andThen(threads.update(target.id, choice.work), action)));
-        return changed.pipe(Effect.catchTag(["NotFound", "Rejected"], refusedBy));
+          choice === undefined || already ? action : Effect.andThen(threads.update(target.id, choice.work), action);
+        return guard.deliver(changed).pipe(Effect.catchTag(["NotFound", "Rejected"], refusedBy));
       };
       if (message === undefined) {
         yield* deliver(threads.goOn(target.id, key, child ? { threadId, script } : undefined));
@@ -270,11 +262,12 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         : wakes
           ? yield* reads(before, { by: child ? "itsAgent" : "agent", isToldOf })
           : WITHOUT_WAKING;
-      const letter = { text: message, handed, key, script, keepsLevel: isFurther };
+      const letter = { text: message, handed, key, script };
       // A message without a teller is a new task for a subagent, which always owes an answer.
       if (child && wakes) {
         yield* deliver(threads.enqueue(target.id, { ...letter, source: "agent", sender: asker }));
         yield* wake(target.id);
+        yield* events.publish({ _tag: "Wakes" });
         return sent(read, handed);
       }
       const tell = threads.tell(target.id, { ...letter, by: { ...asker, isAwaited }, wake: wakes });
@@ -286,7 +279,11 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         return sent(read, handed);
       }
       yield* events.publish({ _tag: "Wakes" });
-      const isApart = yield* whenRead.isApart(target.id, (one) => one._tag === "User" && one.by?.threadId === threadId);
+      const isApart = yield* whenRead.isApart(
+        target.id,
+        (one) => one._tag === "User" && one.by?.threadId === threadId,
+        now.levelChosenAt,
+      );
       return sent(isApart ? APART : read, handed);
     }),
   });

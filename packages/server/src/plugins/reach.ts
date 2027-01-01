@@ -9,7 +9,8 @@ import { MarkStore } from "../history/MarkStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
-import { makeReadable } from "../threads/readable.ts";
+import type { ThreadStore } from "../history/ThreadStore.ts";
+import { familyOf, makeReadable } from "../threads/readable.ts";
 import { countingIn, joined, levelParty } from "../history/Mark.ts";
 import { markOf, standingOf } from "./standing.ts";
 
@@ -18,7 +19,7 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
   const marks = yield* MarkStore;
   const projects = yield* Projects;
   const threads = yield* Threads;
-  const services = yield* Effect.context<Ceilings | History | Projects | Threads>();
+  const services = yield* Effect.context<Ceilings | History | Projects | Threads | ThreadStore>();
   return {
     reachOf: Effect.fn("Work.reachOf")(function* (call) {
       const caller = yield* Effect.orDie(threads.meta(call.threadId));
@@ -28,6 +29,7 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
         Effect.map(Effect.orDie(projects.equipped(projectId)), ({ settings }) => settings),
       ]);
       const ceiling = yield* ceilings.of(call);
+      const family = yield* familyOf(projects, projectId);
       const reached = new Set(ceiling === undefined ? [] : (yield* ceiling.projects).map(({ id }) => id));
       const readable = yield* Effect.provideContext(makeReadable(projectId), services);
       return {
@@ -50,7 +52,9 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
             // It says that there is none, also where whoever wrote may not read at all.
             Effect.orElseSucceed(readable.thread(id, call), () => undefined),
           );
-          return new Set(found.flatMap((thread) => (thread === undefined ? [] : [thread.id])));
+          return new Set(
+            found.flatMap((thread) => (thread === undefined || !family.has(thread.projectId) ? [] : [thread.id])),
+          );
         }),
       };
     }),

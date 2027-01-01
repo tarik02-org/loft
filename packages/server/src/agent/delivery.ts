@@ -20,12 +20,12 @@ import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { shownImages } from "../files/shownImages.ts";
 import { History } from "../history/History.ts";
-import { isOfSame, placesIn, outsidersIn } from "../history/Mark.ts";
+import { canJoin, isOfSame, placesIn, outsidersIn, saidTo } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
 import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
-import { aroundMessage, canWake, isFromOutside } from "../history/throttled.ts";
+import { aroundMessage, canWake, isFromOutside, isNewWord } from "../history/throttled.ts";
 import { boundaryOf, renderMessage } from "../history/render/message.ts";
 import { imageNumbers } from "../history/render/spokenOf.ts";
 import type { Machines } from "../machines/Machines.ts";
@@ -63,10 +63,13 @@ const isCounted = ({ message, isThrottled }: WaitingMessage) => isThrottled && i
  * it would be answered with no more than they may, and their answer with all that the person may.
  */
 const goingWith =
-  (id: Thread.ThreadId, mark: Mark | null, isRunning: boolean) =>
+  ({ id, levelChosenAt }: ThreadMeta, mark: Mark | null, isRunning: boolean, starts: boolean) =>
   ({ isThrottled, ceiling, message }: WaitingMessage): boolean => {
     if (isThrottled) {
-      return ceiling === null || isOfSame(ceiling, mark);
+      if (starts && !canWake(message)) {
+        return ceiling === null || isOfSame(ceiling, mark);
+      }
+      return canJoin(mark, saidTo(mark, { ceiling, isNewWord: isNewWord(message) }), levelChosenAt);
     }
     const isPersonsFromPlace =
       message._tag === "User" && writerOf(message) === "person" && placesIn(id, ceiling).length > 0;
@@ -224,7 +227,8 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     const { isRunning } = going;
     const isTurn = isBegun || isRunning;
     const mark = isTurn ? going.mark : null;
-    const isMine = goingWith(id, mark, isRunning);
+    const starter = all.find((one) => !one.isThrottled && !isEmpty(one.message));
+    const isMine = goingWith(thread, mark, isRunning, !isRunning && starter?.message._tag === "User");
     const mine = all.filter(isMine);
     if (isTurn) {
       // The others that were to go with a message wait for a turn of their own now. What begins one does anyway.
@@ -273,6 +277,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         .map((one) =>
           renderMessage(one.message, {
             boundary: boundaryOf(one.id),
+            inbox: one.id,
             paths,
             images: imageNumbers(images),
             undecodable,

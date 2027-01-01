@@ -46,10 +46,13 @@ For the rest it is like a reply. Where it may go is decided the same way, and no
 
 **A channel read in batches** is quoted text on the level Read only. The only thing beyond reading is asking whether to hand a message on.
 
+**Each Telegram bot and each Slack socket has its own listener.** Every server registers it with Effect Cluster as a singleton named by plugin and row ID (`makeListener`). There is no RPC: the shard owner starts the listener and stops it when the shard moves. Turning a connection off, changing its settings or unloading the plugin closes the registration. Slack webhooks still work on every server.
+
+The listener still takes the database lease, just as it does without a cluster. A new owner waits for release or expiry, and the lease tells other servers whether the connection is up. A stalled owner can resume late, so accepting an event twice must still be safe.
+
 **Slack**
 
 - **Socket Mode or webhook** are both supported, and everything after that is the same. An event is accepted only once it's stored, so Slack sends it again otherwise.
-- **One server holds the socket**, and another takes over within ten seconds, or thirty if it was killed.
 - **The app doesn't say that it's an agent** (`agent_view`), because Slack lets nobody take that back.
 - **Finding people** reads the whole list of the workspace, as Slack has no search for bots. It is kept in memory for an hour and never stored.
 - **"Slack as you"** is separate from the bot. Direct chats are held back at one place, `seenIn`. What Loft sends in the person's name is written down first, so the bot doesn't take it for the person's own order.

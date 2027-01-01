@@ -108,7 +108,7 @@ layer(LoftTest({ plugins: [diaryPlugin] }), { excludeTestServices: true, timeout
     }),
   );
 
-  it.effect("says what a program outside reaches, and that nothing is out of reach for the person", () =>
+  it.effect("limits plugin thread lookups to family and intersects that with outside reach", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
       const [one, two] = [yield* projectIn(zoneId), yield* projectIn(zoneId)];
@@ -134,7 +134,7 @@ layer(LoftTest({ plugins: [diaryPlugin] }), { excludeTestServices: true, timeout
         isForOutside: false,
         projects: [true, true],
         zone: true,
-        readable: [true, true, true],
+        readable: [true, true, false],
       });
       expect(seen.outside).toEqual({
         isForOutside: true,

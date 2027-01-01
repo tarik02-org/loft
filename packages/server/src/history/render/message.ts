@@ -1,3 +1,4 @@
+import * as Excerpt from "@loft/utils/Excerpt";
 import type { Attachment, AttachmentId } from "@loft/domain/Attachment";
 import { writerOf } from "@loft/domain/Speaker";
 import type * as Thread from "@loft/domain/Thread";
@@ -20,6 +21,7 @@ import { renderTickets } from "./tickets.ts";
 import { renderWake } from "./wake.ts";
 
 export interface RenderOptions {
+  readonly inbox?: string;
   /** Stands in the tags around what is from outside, whose writers cannot know it. */
   readonly boundary: string;
   /** Where files are for the agent. */
@@ -91,7 +93,7 @@ export function partsOfMessage(
                 ? { text: renderReported(said, { at: report.at, via }, boundary), quotations: undefined }
                 : from === "outside"
                   ? { text: renderProgram(said, access ?? "", boundary), quotations: undefined }
-                  : by === undefined
+                  : by === undefined && from !== "agent"
                     ? via === undefined
                       ? quoted
                       : forwarded === undefined
@@ -195,8 +197,22 @@ export function partsOfMessage(
   }
 }
 
-/** A message as an agent reads it. It is never read back. */
+/** Only a delivered message has an inbox ID the agent can use to read it in full. */
 export function renderMessage(message: Thread.MessageItem, options: RenderOptions): string {
   const { text, beside } = partsOfMessage(message, options);
-  return [text, ...beside.map((one) => one.text)].filter((one) => one !== "").join("\n\n");
+  const whole = [text, ...beside.map((one) => one.text)].filter((one) => one !== "").join("\n\n");
+  if (
+    options.inbox !== undefined &&
+    (message._tag === "Report" || (message._tag === "User" && message.from === "agent"))
+  ) {
+    const { boundary, inbox } = options;
+    if (whole.length > 6000) {
+      const preview = message.text.length > 1500 ? `${Excerpt.clip(message.text, 1500)}…` : message.text;
+      const more = `Only the beginning is shown. Read the whole message with \`read_thread({ inbox: "${inbox}" })\`.`;
+      return message._tag === "Report"
+        ? renderReport({ ...message, text: preview }, boundary, more)
+        : renderTold(preview, message.by, boundary, more);
+    }
+  }
+  return whole;
 }

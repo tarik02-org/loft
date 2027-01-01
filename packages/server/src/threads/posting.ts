@@ -1,4 +1,3 @@
-import { mustBeThere } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import type { Attachment } from "@loft/domain/Attachment";
 import type { Citation } from "@loft/domain/Citation";
@@ -11,16 +10,7 @@ import * as Effect from "effect/Effect";
 
 import { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import { Attachments } from "../files/Attachments.ts";
-import {
-  answeredIn,
-  isOfOthers,
-  joined,
-  outsidersIn,
-  placeParty,
-  REPORTED,
-  restored,
-  withoutLevels,
-} from "../history/Mark.ts";
+import { answeredIn, isOfOthers, joined, outsidersIn, placeParty, REPORTED, restored } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { ThreadInbox } from "../history/ThreadInbox.ts";
@@ -77,9 +67,8 @@ export const makePosting = Effect.gen(function* () {
 
   const sentMark = yield* makeSentMark;
   /** That of what a thread hears of others whom its agent had asked. */
-  const answered = Effect.fnUntraced(function* (id: Thread.ThreadId, from: Thread.ThreadId) {
-    const { levelChosenAt } = yield* Effect.flatMap(ask(store.meta(id)), mustBeThere());
-    return answeredIn(restored(yield* ask(marks.of({ threadId: from }))), levelChosenAt);
+  const answered = Effect.fnUntraced(function* (from: Thread.ThreadId) {
+    return answeredIn(restored(yield* ask(marks.of({ threadId: from }))));
   });
   /** Whose word from outside comes with a message, and what level. */
   const markOf = Effect.fnUntraced(function* (id: Thread.ThreadId, message: NewMessage) {
@@ -93,12 +82,10 @@ export const makePosting = Effect.gen(function* () {
       // rules of a place that its reports go to this project. Whoever wrote them has a hand in nothing here.
       case "report":
         return REPORTED;
-      case "agent": {
-        const sent = yield* sentMark(message.sender, id, message.begins);
-        return message.keepsLevel === true && !isOfOthers(sent) ? withoutLevels(sent) : sent;
-      }
+      case "agent":
+        return yield* sentMark(message.sender, id, message.begins, message.by === undefined);
       case "subagent":
-        return yield* answered(id, message.report.threadId);
+        return yield* answered(message.report.threadId);
       case "call":
         return yield* ask(marks.of({ threadId: id, callId: message.outcome.callId }));
       case "automation":
@@ -125,7 +112,11 @@ export const makePosting = Effect.gen(function* () {
       ceiling,
     }: Pick<NewMessage, "source" | "key" | "script" | "begins" | "isQuiet"> & { readonly ceiling: Mark | null },
   ) {
-    const isLater = begins !== true && isThrottled(message);
+    const isLater =
+      begins !== true &&
+      (isThrottled(message) ||
+        (source === "agent" && ceiling !== null) ||
+        (source === "subagent" && isOfOthers(ceiling)));
     const outcomes = source === "user" || (source === "agent" && canWake(message)) ? yield* outcomesFor(thread.id) : [];
     const isNew = yield* ask(inbox.add(thread.id, message, key ?? null, { script, isThrottled: isLater, ceiling }));
     if (isNew && isLater) {

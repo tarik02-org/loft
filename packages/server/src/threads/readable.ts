@@ -1,3 +1,5 @@
+import { ask } from "@loft/database/Store";
+import { inFamily } from "@loft/domain/projectTree";
 import type { CallId } from "@loft/domain/CallId";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import type { Fragment } from "@loft/domain/Reference";
@@ -6,7 +8,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { History } from "../history/History.ts";
-import { isTold } from "../history/told.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
+import { isTold, mentionsWithin, projectsBeside, threadsBeside } from "../history/told.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "./Ceilings.ts";
 import type { ToldOf } from "./Forwards.ts";
@@ -32,6 +35,14 @@ export const readableFrom = (projects: Projects["Service"], projectId: ProjectId
   });
 };
 
+export const familyOf = Effect.fnUntraced(function* (projects: Projects["Service"], projectId: ProjectId) {
+  const all = yield* projects.list;
+  const own = all.find((one) => one.id === projectId);
+  return new Set(
+    all.filter((one) => own !== undefined && one.zoneId === own.zoneId && inFamily(own, one)).map((one) => one.id),
+  );
+});
+
 /**
  * What an agent in a project reaches with a call: those projects and their threads, as far as whoever wrote to it from
  * outside reaches them too.
@@ -43,7 +54,21 @@ export const makeReadable = Effect.fn("makeReadable")(function* (projectId: Proj
   const projects = yield* Projects;
   const readableProject = readableFrom(projects, projectId);
 
+  const store = yield* ThreadStore;
+  const familyItems = Effect.fnUntraced(function* (items: ReadonlyArray<Thread.Item>, family?: ReadonlySet<ProjectId>) {
+    const ids = new Set(items.flatMap(({ content }) => threadsBeside(content)));
+    if (ids.size === 0 && !items.some(({ content }) => projectsBeside(content).length > 0)) {
+      return items;
+    }
+    const near = family ?? (yield* familyOf(projects, projectId));
+    const found = ids.size === 0 ? [] : yield* ask(store.some([...ids]));
+    const known = new Set(found.filter((one) => near.has(one.projectId)).map((one) => one.id));
+    const reach = { thread: (id: Thread.ThreadId) => known.has(id), project: (id: ProjectId) => near.has(id) };
+    return items.map((item) => ({ ...item, content: mentionsWithin(item.content, reach) }));
+  });
+
   return {
+    familyItems,
     /** Beside its own conversation, what can be found; none if nobody from outside wrote. */
     limits: Effect.fnUntraced(function* (call: Asker) {
       const ceiling = yield* ceilings.of(call);
@@ -59,7 +84,9 @@ export const makeReadable = Effect.fn("makeReadable")(function* (projectId: Proj
       call: Asker,
     ): Effect.fn.Return<ReadonlyArray<Thread.Item>> {
       const ceiling = of === call.threadId ? undefined : yield* ceilings.of(call);
-      return ceiling === undefined ? items : yield* ceiling.items(items);
+      return of === call.threadId
+        ? items
+        : yield* familyItems(ceiling === undefined ? items : yield* ceiling.items(items));
     }),
     /**
      * What may be handed on of the threads in reach; nothing said where that is all of it. An answer in its own conversation
@@ -67,13 +94,12 @@ export const makeReadable = Effect.fn("makeReadable")(function* (projectId: Proj
      */
     told: Effect.fnUntraced(function* (call: Asker): Effect.fn.Return<ToldOf | undefined> {
       const ceiling = yield* ceilings.of(call);
-      return ceiling === undefined
-        ? undefined
-        : (of) =>
-            Effect.fnUntraced(function* (items) {
-              const isOwn = of === call.threadId && items.every(({ content }) => content._tag !== "Assistant");
-              return isOwn ? items : yield* ceiling.items(items);
-            });
+      return (of) =>
+        Effect.fnUntraced(function* (items) {
+          const isOwn = of === call.threadId && items.every(({ content }) => content._tag !== "Assistant");
+          const told = ceiling === undefined || isOwn ? items : yield* ceiling.items(items);
+          return of === call.threadId ? told : yield* familyItems(told);
+        });
     }),
     /** Whether words at a place may be handed on or shown: of a thread in reach, what is told of it. */
     isTold: Effect.fnUntraced(function* (

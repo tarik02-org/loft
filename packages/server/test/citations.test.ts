@@ -105,7 +105,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* say(from.id, "use the second one");
       const text = `See ${yield* citing(from, "use the second one", "second", "what of the third?")}!`;
       yield* say(from.id, text);
-      const beside = yield* thread([env]);
+      const beside = yield* thread([], from.projectId);
       const read = resultOf(yield* say(beside.id, call("read_mention", { link: `loft:thread/${from.id}` })));
       const count = Effect.fnUntraced(function* (words: string) {
         const matches = yield* (yield* Search).inThread(from.id, words);

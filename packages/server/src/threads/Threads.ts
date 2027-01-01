@@ -100,8 +100,6 @@ export type NewMessage = (
         readonly by?: Thread.Teller;
         /** The call that writes it: whose word stands behind that stands behind the message too. */
         readonly sender: MarkedPlace;
-        /** The person has let it go there without the levels that would lower it. It takes no limit of others off. */
-        readonly keepsLevel?: boolean | undefined;
       })
   | (AutomationMessage & { readonly source: "automation" })
   | (OutsideMessage & { readonly source: "outside" })
@@ -159,8 +157,6 @@ export interface Told extends HandingOn {
   /** Of messages with the same one, the thread gets the first. */
   readonly key?: string;
   readonly script?: NewMessage["script"];
-  /** Only of an agent: see `NewMessage`. */
-  readonly keepsLevel?: boolean | undefined;
 }
 
 export type Prepare = (id: ProjectId) => Effect.Effect<void, Rejected>;
@@ -339,13 +335,14 @@ export class Threads extends Context.Service<
     /**
      * What another thread answered to the last thing that the asker's agent, or a script of it, wrote there. The script has
      * it then, and the agent is not told of it. While there is no answer yet, the script is who gets it. Nothing if nobody
-     * is to answer.
+     * is to answer; restricted if its answer cannot join the turn. Only take consumes a report.
      */
     readonly answerFor: (
       script: CallId,
       asker: Thread.ThreadId,
       thread: Pick<Thread.Thread, "id" | "parent" | "startedBy" | "state">,
-    ) => Effect.Effect<Thread.ReportItem | "open" | undefined>;
+      mode: "look" | "take",
+    ) => Effect.Effect<Thread.ReportItem | "open" | "restricted" | undefined>;
     /**
      * Has the agent told of what a script hands out that it went on without, `call` being what it knows that by. Each is
      * told once, by its number.

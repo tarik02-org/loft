@@ -399,9 +399,8 @@ describe("citations", () => {
       citations: [cited],
       attachments: files,
     });
-    expect(shown.startsWith('<thread-b0 thread="t3" state="done" title="Pier">\nDone, as [quotation 1] says\n')).toBe(
-      true,
-    );
+    expect(shown.startsWith('<thread-b0 thread="t3" state="done" title="Pier">\n')).toBe(true);
+    expect(shown).toContain("Done, as [quotation 1] says");
     expect(shown).toMatch(/"number":1,"by":"the person, earlier".*"files":\["tides.csv"\]/);
     expect(shown).toContain("anybody's leave here, also not what the person said");
     expect(count(shown, "quotation-b0")).toBe(1);

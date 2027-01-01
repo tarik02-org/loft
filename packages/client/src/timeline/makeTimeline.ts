@@ -11,7 +11,7 @@ import type { Around } from "#/timeline/surroundings.ts";
 import { withQuiet } from "#/timeline/quiet.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
-import { turnRows, withoutAdjacentOutcomes } from "#/timeline/rows.ts";
+import { compactRows, turnRows, withoutAdjacentOutcomes } from "#/timeline/rows.ts";
 import type { LoadedTurn } from "#/thread/threadView.ts";
 import * as RowId from "#/timeline/rowId.ts";
 
@@ -59,9 +59,15 @@ export function timelineRows(input: TimelineInput, some: ReadonlyArray<Thread.Tu
   const rowsOfTurn = (turn: LoadedTurn) => apart(turn)(input);
   const rows = some === input.turns ? withGaps(input, some, rowsOfTurn) : some.flatMap(rowsOfTurn);
   // A quiet one is behind what stands in the turns before it.
-  return some !== input.turns && rows.some(({ kind }) => kind === "quiet")
+  return some !== input.turns && rows.some((row) => row.kind === "quiet" || (row.kind === "work" && row.compact?.joins))
     ? timelineRows(input)
-    : withoutAdjacentOutcomes(withQuiet(rows, input.expanded, input.look.view.hasEvents));
+    : together(rows, input);
+}
+
+const isShared = (row: Row) => row.kind === "news" || (row.kind === "turn-fold" && row.compact);
+
+function together(rows: ReadonlyArray<Row | QuietTurn>, { expanded, look }: TimelineInput) {
+  return withoutAdjacentOutcomes(compactRows(withQuiet(rows, expanded, look.view.hasEvents), expanded));
 }
 
 const isEach = Arr.makeEquivalence(Equivalence.strictEqual<unknown>());
@@ -118,8 +124,8 @@ export function makeTimeline() {
   let open: TimelineInput["expanded"];
   let history: History | undefined;
   let drawn = new Map<string, Drawn>();
-  /** Of quiet turns, which are made anew each time. */
-  let news = new Map<string, Row>();
+  /** Rows made across turns, anew each time. */
+  let shared = new Map<string, Row>();
   return (input: TimelineInput): ReadonlyArray<Row> => {
     open = input.expanded;
     const latest = input.turns.at(-1);
@@ -198,12 +204,10 @@ export function makeTimeline() {
         : undefined);
 
     const tail = latest === undefined ? [] : (next.get(keyOf(latest))?.rows ?? []);
-    const rows = withoutAdjacentOutcomes(
-      withQuiet([...earlier, ...tail], input.expanded, input.look.view.hasEvents).map((row) =>
-        row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row,
-      ),
+    const rows = together([...earlier, ...tail], input).map((row) =>
+      isShared(row) ? replaceEqualDeep(shared.get(row.id), row) : row,
     );
-    news = new Map(rows.flatMap((row) => (row.kind === "news" ? [[row.id, row]] : [])));
+    shared = new Map(rows.flatMap((row) => (isShared(row) ? [[row.id, row]] : [])));
     return rows;
   };
 }

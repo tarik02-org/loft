@@ -217,7 +217,7 @@ it.live("begins no more once it was stopped, of which the one who asked hears, a
     yield* here.runs(asker, SCRIPT);
     const one = yield* start("one");
     const [two, three] = [yield* start("two"), yield* start("three", { script: SCRIPT })];
-    const answer = Effect.flatMap(threads.get(three.id), (now) => threads.answerFor(SCRIPT, asker, now));
+    const answer = Effect.flatMap(threads.get(three.id), (now) => threads.answerFor(SCRIPT, asker, now, "take"));
     expect(yield* answer).toBe("open");
     expect(yield* stop(two.id)).toBe(true);
     expect((yield* threads.get(two.id)).result).toBe("stopped");

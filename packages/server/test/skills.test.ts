@@ -21,6 +21,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { manifest } from "./support/fakes/manifest.ts";
 import { environment, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { ofOwn, projectSays } from "./support/policies.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
 
@@ -53,6 +54,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const parent = yield* thread([], null, zoneId);
       const child = yield* thread([], parent.projectId);
       const beside = yield* thread([], null, zoneId);
+      yield* projectSays(beside.projectId, ofOwn("thread.read", "allow"));
       const ref = InstanceRef.make("skill/mooring");
       const path = "/skills/mooring/SKILL.md";
       const link = "[$mooring](loft:skill/mooring)";

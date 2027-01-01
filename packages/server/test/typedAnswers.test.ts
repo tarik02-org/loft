@@ -48,7 +48,8 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
 
   it.effect("lets a script go from what it found to what was said there, without a word to take apart", () =>
     Effect.gen(function* () {
-      const [said, asks] = [yield* thread(), yield* thread()];
+      const said = yield* thread();
+      const asks = yield* thread([], said.projectId);
       yield* say(said.id, "The periwinkle is high at noon");
       const result = resultOf(
         yield* say(

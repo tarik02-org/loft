@@ -13,7 +13,6 @@ export const nobodyOutside = Layer.succeed(
     of: () => Effect.undefined,
     under: () => Effect.undefined,
     levels: () => Effect.succeed([levelNamed([], USUAL_LEVEL)]),
-    lowers: () => Effect.undefined,
     hadMade: () => Effect.succeed(true),
     behind: () => Effect.succeed([]),
   }),

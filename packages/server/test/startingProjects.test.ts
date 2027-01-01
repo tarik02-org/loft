@@ -72,7 +72,11 @@ const makeStartsHere = Effect.fnUntraced(function* (settings: Settings = {}, ...
     Layer.mergeAll(
       nothingHandedOn,
       Layer.mock(History, {}),
-      Layer.mock(ThreadStore, { startedBy: () => Effect.sync(() => started) }),
+      Layer.mock(ThreadStore, {
+        meta: () => Effect.succeed(threadOf(thread.id, { projectId })),
+        takePositions: () => Effect.succeed(0),
+        startedBy: () => Effect.sync(() => started),
+      }),
       Layer.mock(Threads, {
         start: (...[origin, input]: Start | LimitedStart) =>
           Effect.gen(function* () {
