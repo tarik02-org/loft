@@ -1,4 +1,5 @@
 import { openApp } from "./app.ts";
+import { bridge } from "./shell.ts";
 
 import type { ShellBridge, ShellDesktop, ShellMessage } from "@loft/domain/Shell";
 import { expect, it } from "vite-plus/test";
@@ -14,6 +15,7 @@ const desktop: ShellDesktop = {
 };
 let update: ((next: ShellDesktop) => void) | undefined;
 const shell: ShellBridge = {
+  ...bridge,
   tell: (message) => {
     messages.push(message);
   },

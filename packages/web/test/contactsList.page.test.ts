@@ -6,7 +6,7 @@ import { coding } from "./runningPlugin.ts";
 import { PluginId } from "@loft/domain/Plugin";
 import { ZoneId } from "@loft/domain/Zone";
 import type { Zone } from "@loft/domain/Zone";
-import { ContactId, HandleId } from "@loft/plugin-contacts/Contact";
+import { ContactId, HandleId, ProposalId } from "@loft/plugin-contacts/Contact";
 import type { ContactLine } from "@loft/plugin-contacts/Contact";
 import { ContactRpcs } from "@loft/plugin-contacts/ContactRpcs";
 import { flushSync } from "react-dom";
@@ -127,7 +127,17 @@ beforeAll(async () => {
     loft.answer("plugins.watch", () => [[{ ...coding, id: PluginId.make("contacts"), name: "Contacts" }]]);
     loft.answerFor("contacts", ContactRpcs, {
       list: () => lines,
-      proposals: () => [],
+      proposals: () => [
+        {
+          id: ProposalId.make("00000000-0000-4000-8000-000000000201"),
+          contactId: OLENA,
+          about: { _tag: "Note" as const, note: "Lead" },
+          reason: "New role",
+          threadId: null,
+          isFromOutside: false,
+          at: 1,
+        },
+      ],
       remove: ({ contactId }) => {
         removed.push(contactId);
         lines = lines.filter(({ id }) => id !== contactId);
@@ -202,6 +212,10 @@ beforeEach(async () => {
     press(chip);
   }
   await app.until("known contacts shown", () => rowOf(OLENA) !== null && rowOf(DMYTRO) !== null);
+});
+
+it("counts proposals, not the contacts in the list", () => {
+  expect(document.querySelector("nav[aria-label=Pages] a[href*=contacts]")?.textContent).toContain("1 waiting for you");
 });
 
 it("keeps actions at the bottom of the page on a short list", () => {

@@ -1,7 +1,7 @@
 import { useStart } from "@loft/plugin/client/start";
 import { withWords, wordsOf } from "@loft/client/equipment/ofThread";
 import { useBringAround } from "@loft/client/queries/broughtThreads";
-import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
+import { useEnvironments, useOfThreads, useProjects, useThreadFamily } from "@loft/client/queries/lists";
 import { useChosen } from "#/appearance/appearance.ts";
 import { NotReadYet } from "#/components/frame/Away.tsx";
 import type { EquipmentWord } from "@loft/domain/Equipment";
@@ -124,7 +124,7 @@ function Page({ thread, project, words }: PageProps) {
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
   const isUnsure = useIsUnsure();
-  const opening = useThreadOpening(thread.id);
+  const opening = useThreadOpening(open);
   const { isInSight } = useConversation();
   const start = useStart();
   const openTerminal = (callId: CallId) => {
@@ -148,12 +148,7 @@ function Page({ thread, project, words }: PageProps) {
   useSeen(thread, project, requests);
   useBringAround(thread.id);
 
-  const { parent, startedBy, forkedFrom, subagents } = useOfThreads((threads) => ({
-    parent: threads.find(({ id }) => id === thread.parent?.threadId),
-    startedBy: threads.find(({ id }) => id === thread.startedBy?.threadId),
-    forkedFrom: threads.find(({ id }) => id === thread.forkedFrom?.threadId),
-    subagents: threads.filter((other) => other.parent?.threadId === thread.id),
-  }));
+  const { parent, startedBy, forkedFrom, subagents } = useThreadFamily(thread);
   const settings = useSettingsFor(project);
   const viewing = useViewing({
     project,

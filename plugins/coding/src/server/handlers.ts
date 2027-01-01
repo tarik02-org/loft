@@ -102,6 +102,9 @@ export const handlers = CodingRpcs.toLayer(
       myIssues: () => mine.issues,
       lookAtMyIssues: () => mine.lookAtIssues,
       pull: (ref) => reading.pull(ref),
+      pushes: (ref) => accounts.askCode(ref.accountId, (code, host) => code.pushes({ ...host, ...ref })),
+      compare: ({ ref, range }) =>
+        accounts.askCode(ref.accountId, (code, host) => code.compare({ ...host, ...ref }, range)),
       files: (ref) => reading.files(ref),
       commit: (ref) => reading.commit(ref),
       file: ({ accountId, ...of }) => accounts.askCode(accountId, (code, host) => code.file({ ...host, ...of })),

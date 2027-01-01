@@ -4,7 +4,7 @@ import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
+import { Checked, PullState, MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
 import type { ItemRef, PullItem } from "../../contract/Forge.ts";
 import { PullEvent } from "../news.ts";
 import { refused } from "../usable.ts";
@@ -62,7 +62,7 @@ export const pullTools = Tools.addMade(
     return {
       set: "pulls",
       areUseful: areUseful("code"),
-      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. After you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
+      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. In a script, \`await tools.wait_for_pull({ pull })\` waits for checks instead of waking you. Otherwise after you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
       tools: [
         tool({
           name: "list",
@@ -284,17 +284,25 @@ export const pullTools = Tools.addMade(
           category: "dangerous",
           description:
             "Merges a pull request, and with one of a stack all open ones below it. Without `method`, in the first way that its repository allows. You are not woken for it.",
-          input: Schema.Struct({ ...Pull, method: Schema.optionalKey(MergeMethod) }),
+          input: Schema.Struct({
+            ...Pull,
+            method: Schema.optionalKey(MergeMethod),
+            commit: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Merge only this commit" })),
+          }),
           output: Schema.String,
           shows: Effect.fnUntraced(function* ({ pull, account }) {
             const { threadId } = yield* Caller;
             const read = yield* using(meant.item(pull, "pull", account), (ref) => reading.pull(ref, threadId));
             return { about: `${read.title} (${read.head} → ${read.base})`, doubt: mergesToo(read, yield* naming) };
           }),
-          run: Effect.fnUntraced(function* ({ pull, account, method }) {
+          run: Effect.fnUntraced(function* ({ pull, account, method, commit }) {
             const { threadId } = yield* Caller;
             const outcome = yield* using(meant.item(pull, "pull", account), (ref) =>
-              links.merge(ref, method === undefined ? {} : { method }, threadId),
+              links.merge(
+                ref,
+                { ...(method === undefined ? {} : { method }), ...(commit === undefined ? {} : { commit }) },
+                threadId,
+              ),
             );
             return outcome === "merged"
               ? "Merged"
@@ -418,6 +426,25 @@ export const pullTools = Tools.addMade(
               ),
             );
             return `Runs again: ${names.join(", ")}`;
+          }),
+        }),
+        tool({
+          name: "wait_for_pull",
+          knownAs: "wait_for_pull",
+          rareFor: "waiting for checks in a script",
+          category: "read",
+          description:
+            "Only in a script: waits until the checks pass or fail, or the pull request closes or merges. Answers at once if so already. Does not replace or stop a separate watch. Give its commit to `pulls__merge` to merge only that revision.",
+          input: Schema.Struct(Pull),
+          output: Schema.Struct({ state: PullState, checked: Schema.NullOr(Checked), commit: Schema.String }),
+          run: Effect.fnUntraced(function* ({ pull, account }, { inScript }) {
+            if (!inScript) {
+              return yield* refused("Use `wait_for_pull` in a script, or `pulls__watch` and end your turn.");
+            }
+            const { threadId } = yield* Caller;
+            return yield* using(meant.item(pull, "pull", account), (ref) =>
+              Effect.catchTag(links.waitForPull(threadId, ref), "NotFound", Effect.die),
+            );
           }),
         }),
         tool({

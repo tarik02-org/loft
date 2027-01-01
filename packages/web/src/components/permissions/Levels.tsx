@@ -10,6 +10,7 @@ import { Things } from "@loft/ui/Things";
 import { Badge } from "@loft/ui/badge";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { Labeled } from "@loft/ui/fields";
+import { SectionSource } from "@loft/ui/settingsLayout";
 import { Select } from "@loft/ui/select";
 import { CopyIcon } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +19,7 @@ import { isBuiltIn, LevelDialog, useUsualLevel } from "#/components/permissions/
 
 /** How far agents can go: what came with Loft, then a person's own. */
 export function Levels({ part }: { readonly part: SettingsPart }) {
-  const usual = useUsualLevel();
+  const { id: usual, from } = useUsualLevel();
   const [copied, setCopied] = useState<Level>();
   return (
     <>
@@ -30,7 +31,14 @@ export function Levels({ part }: { readonly part: SettingsPart }) {
         nameOf={({ name }) => name}
         iconOf={({ id }) => levelIcon(id)}
         detail={aboutLevel}
-        state={({ id }) => id === usual && <Badge variant="secondary">Default</Badge>}
+        state={({ id }) =>
+          id === usual && (
+            <>
+              <SectionSource title="Default for new threads" from={from} />
+              <Badge variant="secondary">Default</Badge>
+            </>
+          )
+        }
         opens={(level) => (isBuiltIn(level) ? "look" : "change")}
         entries={(level) => [
           {

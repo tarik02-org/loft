@@ -2,6 +2,8 @@ import { fits } from "@loft/plugin/client/facets";
 import { useIsAway } from "@loft/plugin/client/known";
 import { useViewRef } from "@loft/plugin/client/view";
 import { AnchoredScroll } from "@loft/ui/AnchoredScroll";
+import { Fold } from "@loft/ui/Fold";
+import { FoldChevron } from "@loft/ui/FoldChevron";
 import { Anchor } from "@loft/ui/anchor";
 import { STEPS } from "@loft/ui/stepAlong";
 import { cn } from "@loft/ui/utils";
@@ -14,6 +16,8 @@ import { useOverview, useSearchAgain } from "../client/coding.ts";
 import { hasWords, textOf, unsaid } from "../client/facets.ts";
 import type { HostFacet } from "../client/facets.ts";
 import { furtherOf } from "../client/further.ts";
+import { GROUPS, groupsOf } from "../client/groups.ts";
+import type { Group, Work } from "../client/groups.ts";
 import { together } from "../client/mine.ts";
 import { inOrder } from "../client/myFilter.ts";
 import { itemKey } from "../contract/Forge.ts";
@@ -39,7 +43,8 @@ interface MyListProps<One extends MyPull | MyIssue> {
   /** "pull requests" */
   readonly what: string;
   readonly areInProjects?: boolean;
-  readonly sections: ReadonlyArray<{ readonly why: One["why"]; readonly title: string }>;
+  readonly sections: Readonly<Record<Group, string>>;
+  readonly groupOf: (one: One, work: Work) => Group;
   readonly facets: ReadonlyArray<HostFacet<One>>;
   readonly rowOf: (one: One) => RowOf;
 }
@@ -55,6 +60,7 @@ export function MyList<One extends MyPull | MyIssue>({
   what,
   areInProjects,
   sections,
+  groupOf,
   facets,
   rowOf,
 }: MyListProps<One>) {
@@ -88,9 +94,31 @@ export function MyList<One extends MyPull | MyIssue>({
     searchAgain();
     setAsked(search);
   };
-  const rows = wanted.map((one) => ({ one, row: rowOf(one) }));
+
   const threadsOn = useThreadsOn(wanted.map(({ ref }) => ref));
-  const hasRoom = rows.some(({ one, row }) => row.onNewThread !== undefined || threadsOn(one.ref).threads.length > 0);
+  const rows = wanted.map((one) => {
+    const { ref } = one;
+    const work = threadsOn(ref);
+    const row = rowOf(one);
+
+    return {
+      ref,
+      address: addressAt(ref.accountId),
+      group: groupOf(one, work),
+      stack: row.stack ?? work.stack,
+      row: {
+        ...row,
+        of: ref,
+        title: one.title,
+        updatedAt: one.updatedAt,
+        knownAs: work.knownAs,
+        threads: work.threads,
+      },
+    };
+  });
+  const groups = groupsOf(rows);
+  const hasRoom = rows.some(({ row }) => row.onNewThread !== undefined || row.threads.length > 0);
+
   if (!isAway && !isPending && !accounts.some((account) => forgeOf(account.kind)?.can.includes(needs) === true)) {
     return <NoAccount says={`No ${host} is connected yet.`} />;
   }
@@ -127,27 +155,13 @@ export function MyList<One extends MyPull | MyIssue>({
           {all.length === 0 ? `No ${host} is connected in this zone.` : filter.isAny ? `No open ${what}` : "No results"}
         </p>
       )}
-      {sections.map(({ why, title: name }) => {
-        const own = rows.filter(({ one }) => one.why === why);
-        return (
-          own.length > 0 && (
-            <section key={why} aria-label={name}>
-              <h2 className="px-2 pt-3.5 pb-1 text-sm font-medium text-faint-foreground">{name}</h2>
-              {own.map(({ one: { ref, title: called, updatedAt }, row }) => (
-                <MyRow
-                  key={`${ref.accountId} ${ref.repository} ${ref.number}`}
-                  of={ref}
-                  title={called}
-                  updatedAt={updatedAt}
-                  hasRoom={hasRoom}
-                  {...row}
-                  {...threadsOn(ref)}
-                />
-              ))}
-            </section>
-          )
-        );
-      })}
+      {GROUPS.map((group) => (
+        <Section key={group} name={sections[group]} count={groups[group].length}>
+          {groups[group].map(({ ref, row, stack }) => (
+            <MyRow key={`${ref.accountId} ${ref.repository} ${ref.number}`} hasRoom={hasRoom} {...row} stack={stack} />
+          ))}
+        </Section>
+      ))}
       {unsaid(facets, withWords, filter.more).map(({ what: about, count }) => (
         <p key={about} className="px-2 pt-3 text-sm text-muted-foreground">
           {count === 1
@@ -166,5 +180,39 @@ export function MyList<One extends MyPull | MyIssue>({
         ))}
       <MissingOf all={filter.ofAccount} />
     </AnchoredScroll>
+  );
+}
+
+interface SectionProps {
+  readonly name: string;
+  readonly count: number;
+  readonly children: ReactNode;
+}
+
+function Section({ name, count, children }: SectionProps) {
+  const [open, setOpen] = useState(true);
+
+  if (count === 0) {
+    return null;
+  }
+
+  return (
+    <section aria-label={name} className="mt-2">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+          className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-2 text-sm font-medium text-muted-foreground outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:min-h-8"
+        >
+          <FoldChevron isOpen={open} className="size-4" />
+          {name}
+          <span className="text-xs text-faint-foreground tabular-nums">{count}</span>
+        </button>
+      </h2>
+      <Fold open={open}>{children}</Fold>
+    </section>
   );
 }

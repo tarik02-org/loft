@@ -78,6 +78,7 @@ function LaunchesWaiting({ children }: ComponentProps<WaitingCount>) {
 }
 ```
 
+- An app page can use `approvalsFor` instead of `Count` to count open requests for one action, such as `memory.change`. A `Mark` draws a sign other than a number, such as the ring on Usage. It can appear on **Show more**, too, so use only what is known already.
 - **`Count`** of a page draws a number beside it in the list of the settings, too, for what waits for the person there.
 - **A setting for each zone and project** is one of `PlaceOptions`. Loft resolves it like all others, and your server half reads it with `option` of `Projects`.
 - **A section in Project settings → Work** is a block `at: "project"` after Events, or `at: "project.byItself"` before it.

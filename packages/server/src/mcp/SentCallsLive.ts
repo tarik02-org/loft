@@ -8,6 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { query } from "@loft/database/statements";
 import { rows } from "@loft/database/Store";
+import { callPlace, outputPlace } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { SentCalls } from "./SentCalls.ts";
 import type { SentCallId, SentCallState } from "./SentCalls.ts";
@@ -20,13 +21,7 @@ const FRESH: SentCallState = { isLost: false, round: 0, waiting: null };
 const asCalls = rows(
   Schema.Struct({ sent: Schema.Boolean, round: Schema.Int, sealed: Schema.NullOr(Schema.Uint8Array) }),
 );
-const asOutputs = rows(
-  Schema.Struct({ callId: CallId, output: Schema.String, sealed: Schema.NullOr(Schema.Uint8Array) }),
-);
-
-export const callPlace = ({ threadId, callId }: SentCallId) => `mcp-call:${threadId}:${callId}`;
-
-export const outputPlace = ({ threadId, callId }: SentCallId) => `script-output:${threadId}:${callId}`;
+const asOutputs = rows(Schema.Struct({ callId: CallId, sealed: Schema.Uint8Array }));
 
 export const makeSentCalls = Effect.fn("makeSentCalls")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -36,8 +31,8 @@ export const makeSentCalls = Effect.fn("makeSentCalls")(function* () {
 
   const outputsOf = ({ threadId, callId }: SentCallId) =>
     sql`
-      SELECT call_id AS "callId", coalesce(output, '') AS output, sealed_output AS sealed FROM mcp_calls
-      WHERE thread_id = ${threadId} AND starts_with(call_id, ${`${callId}/`}) AND (output IS NOT NULL OR sealed_output IS NOT NULL)
+      SELECT call_id AS "callId", sealed_output AS sealed FROM mcp_calls
+      WHERE thread_id = ${threadId} AND starts_with(call_id, ${`${callId}/`}) AND sealed_output IS NOT NULL
     `.pipe(asOutputs);
 
   return SentCalls.of({
@@ -74,9 +69,9 @@ export const makeSentCalls = Effect.fn("makeSentCalls")(function* () {
     outputs: Effect.fn("SentCalls.outputs")(function* (script) {
       const outputs = yield* outputsOf(script);
       const result = new Map<CallId, string>();
-      for (const { callId, output, sealed } of outputs) {
+      for (const { callId, sealed } of outputs) {
         const place = outputPlace({ threadId: script.threadId, callId });
-        result.set(callId, sealed === null ? output : Redacted.value(yield* Effect.orDie(secrets.open(sealed, place))));
+        result.set(callId, Redacted.value(yield* Effect.orDie(secrets.open(sealed, place))));
       }
       return result;
     }, query),

@@ -24,6 +24,8 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { KEYS } from "@loft/client/connection/keys";
 
+import { preset } from "./settingsServer.ts";
+
 // What the server answers when the settings are drawn, with something of each kind, as it is sent.
 
 const asked = LoftRpcs.merge(CodingRpcs, MemoryRpcs, ModelsDevRpcs, PortalRpcs, UsageRpcs);
@@ -126,6 +128,9 @@ export const known = [
     limits: [{ models: "Gemini", most: { effort: "low" } }],
   }),
   answered("policies.list", KEYS.policies, []),
+  answered("presets.list", KEYS.presets, [
+    preset({ isQuiet: true }, { name: "Shipping", holds: [{ _tag: "Zone", zoneId: ZoneId.make(zone.id) }] }),
+  ]),
   answered("levels.list", KEYS.levels, []),
   answered("providers.list", KEYS.providers, [
     {
@@ -226,6 +231,7 @@ export const known = [
       lastAt: TIME,
       severity: "blocked",
       tool: "change_environment",
+      blocked: [],
       count: 2,
     },
   ]),
@@ -369,7 +375,6 @@ export const known = [
   ]),
   answered("connections.list", KEYS.connections, { services: [], apps: [], connections: [] }),
   answered("secrets.list", KEYS.secrets, {
-    stores: ["loft"],
     secrets: [
       {
         id: "loft/npm",

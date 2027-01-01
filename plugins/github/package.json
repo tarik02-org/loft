@@ -14,6 +14,7 @@
     "@loft/plugin": "workspace:^",
     "@loft/plugin-coding": "workspace:^",
     "@loft/utils": "workspace:^",
+    "diff": "catalog:",
     "effect": "catalog:",
     "lru-cache": "catalog:"
   },

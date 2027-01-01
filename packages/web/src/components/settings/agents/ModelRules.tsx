@@ -1,9 +1,6 @@
-import * as Effect from "effect/Effect";
 import { useModels, useProfiles, useSettings } from "@loft/client/queries/lists";
 import { offeredBy } from "@loft/client/models/modelChoice";
-import { withOwn } from "@loft/client/settings/settingsFor";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
-import type * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsThing } from "@loft/plugin/web/SettingsPage";
@@ -37,76 +34,27 @@ const PARTS = settingsParts({
   },
 });
 
-interface ModelRulesProps {
-  readonly value: Settings.Settings;
-  /** What the places above this one say. */
-  readonly inherited: Settings.Resolved;
-  readonly onChange: (value: Settings.Settings) => void;
-  /** The same, where each change is kept at once, and answers when it is, or why it is not. */
-  readonly onSave?: ((value: Settings.Settings) => Promise<unknown>) | undefined;
-}
-
 /** Which harness runs which models in a place, and what to try next. */
-export function ModelRules({ value, inherited, onChange, onSave }: ModelRulesProps) {
+export function ModelRules() {
+  const { settings: value, inherited, there: settings, changed: onSave, problem, kind } = usePlaceSettings();
   const models = useModels();
   const names = useProviderNames();
-  const settings = withOwn(inherited, value);
   const { profiles } = offeredBy({ models, profiles: useProfiles() }, settings);
   const openSource = useOpenSource(agentsPage.name);
   return (
     <OpenSource value={openSource}>
-      <Failover
-        profiles={profiles}
-        own={value.failover}
-        inherited={inherited}
-        onChange={(failover) => {
-          onChange(withSaid(value, { failover }));
-        }}
-        onSave={(failover) => (onSave ?? onChange)(withSaid(value, { failover }))}
-      />
-      <Agents
-        part={PARTS.agents}
-        models={models}
-        providers={names}
-        own={value.engines ?? {}}
-        inherited={inherited.engines}
-        settings={settings}
-        ownWork={value.modelSettings ?? {}}
-        inheritedWork={inherited.modelSettings}
-        onChange={(engines) => {
-          onChange(withSaid(value, { engines }));
-        }}
-        onWork={(modelSettings) => {
-          onChange(withSaid(value, { modelSettings }));
-        }}
-      />
+      {kind !== "project" && <Problem error={problem} />}
+      <Failover profiles={profiles} />
+      <Agents part={PARTS.agents} models={models} providers={names} />
       <Restrictions
         part={PARTS.restrictions}
         models={models}
         providers={names}
         own={value}
         inherited={inherited}
-        onSave={(said) => {
-          const next = withSaid(value, said);
-          return onSave === undefined
-            ? Effect.sync(() => {
-                onChange(next);
-              })
-            : onSave(next);
-        }}
+        onSave={(said) => onSave(withSaid(value, said))}
       />
     </OpenSource>
-  );
-}
-
-/** What the place says that the settings are shown for. */
-function PlaceRules() {
-  const { settings, inherited, change, changed, problem } = usePlaceSettings();
-  return (
-    <>
-      <Problem error={problem} />
-      <ModelRules value={settings} inherited={inherited} onChange={change} onSave={changed} />
-    </>
   );
 }
 
@@ -143,5 +91,5 @@ export const agentsPage: OwnPage = {
   words: "agents harness engine default restrictions which model runs",
   Things: thingsOf(useListed, (listed) => listed),
   isByPlace: true,
-  body: PlaceRules,
+  body: ModelRules,
 };

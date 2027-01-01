@@ -1,4 +1,5 @@
-import { openApp, user } from "./app.ts";
+import { oneHere, openApp, user } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { Rejected } from "@loft/domain/error";
 import { offerOf } from "@loft/client/commands/offers";
@@ -155,4 +156,16 @@ it("forks the thread, and sends the message there", async () => {
   expect(app.server.asked("threads.fork")).toMatchObject([{ threadId: "tides" }]);
   expect(sent().slice(before)).toEqual([[ThreadId.make("fork-of-tides"), "And at the other harbour?"]]);
   await app.comesTo("Fork of tides");
+});
+
+it("shows the enforced level instead of changing it by name", async () => {
+  setPresets(app.server, [preset({ level: "full" })]);
+  await app.button("Model: Echo, permission level Full access");
+
+  const before = app.server.asked("threads.update").length;
+  await say("/level Read only");
+  await app.until("an empty field", () => app.written() === "");
+  await app.until("the level menu", () => oneHere("[role=menu]") !== null);
+  expect(app.server.asked("threads.update")).toHaveLength(before);
+  expect(oneHere("[role=menu]")?.textContent).toContain("Full access is from preset “Office” · Enforced");
 });

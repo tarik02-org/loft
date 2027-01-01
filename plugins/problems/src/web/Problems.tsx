@@ -15,7 +15,7 @@ import { useContext, useState } from "react";
 
 import { isWaiting } from "../Problem.ts";
 import type { ProblemLine } from "../Problem.ts";
-import { useDeleteProblem, useProblems } from "../client/problems.ts";
+import { useDeleteProblem, useProblems, useSeenProblems } from "../client/problems.ts";
 import { BeginDialog } from "./BeginDialog.tsx";
 import { JoinDialog } from "./JoinDialog.tsx";
 import { Links } from "./ProblemDetails.tsx";
@@ -51,6 +51,8 @@ export function Problems() {
   const [doing, setDoing] = useState<Doing>();
   const all = data ?? NONE;
   const zone = zones.some(({ id }) => id === filter.zone) ? filter.zone : "";
+  useSeenProblems(searched === undefined ? data : undefined, zone);
+
   const words = SearchWords.of(filter.words);
   const listed = all
     .filter(

@@ -2363,6 +2363,9 @@ importers:
       '@loft/utils':
         specifier: workspace:^
         version: link:../../packages/utils
+      diff:
+        specifier: 'catalog:'
+        version: 9.0.0
       effect:
         specifier: 'catalog:'
         version: 4.2.2

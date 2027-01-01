@@ -17,6 +17,7 @@ import * as Equal from "effect/Equal";
 import { useState } from "react";
 
 import { effortsOf, sizesOf } from "#/components/settings/agents/HowDialog.tsx";
+import { isLocal } from "#/components/settings/place.tsx";
 import { WhichMark } from "#/components/settings/agents/WhichMark.tsx";
 import { WhichModels } from "#/components/settings/agents/WhichModels.tsx";
 import { familiesIn } from "@loft/client/settings/standing";
@@ -103,6 +104,7 @@ export function Restrictions({ part, models, providers, own, inherited, onSave }
       detail={() => ""}
       markOf={({ rule }) => <WhichMark which={rule.models} models={models} />}
       from={({ source }) => source}
+      isChanged={isLocal}
       opens={({ source }) => (source === undefined ? "change" : "nothing")}
       dialog={(listed, onClose) => (
         <RuleDialog

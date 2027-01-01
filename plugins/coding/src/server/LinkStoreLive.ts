@@ -65,12 +65,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
           FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
         )
       )`),
-    watched: (threads) =>
+    watched: (threads, scripts = []) =>
       sql`
         SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
           ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
         FROM plugin_coding.links
-        WHERE watched AND NOT hidden
+        WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
           AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
         ORDER BY created_at, number
       `.pipe(asWatched),
@@ -87,11 +87,11 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
-    due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {
+    due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) => {
       const [rarely, less] = quiet;
       const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
       const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
-      const isWaited = sql`(watched AND NOT ${isAmong(putAway.keys())})`;
+      const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
       return shown(sql`
         (${isWaited} OR (
           ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
@@ -119,26 +119,19 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     add: Effect.fn("LinkStore.add")(function* (threadId, ref, by) {
       const { accountId, repository, kind, number } = ref;
       const time = yield* now;
-      // Neither unique index alone catches both races while the old server still needs its literal key.
-      const added = yield* sql`
-        INSERT INTO plugin_coding.links (
+      yield* sql`
+        INSERT INTO plugin_coding.links AS existing (
           thread_id, account_id, address, repository, kind, number, by, is_own, created_at, stirred_at
         )
         SELECT ${threadId}, id, address, ${repository}, ${kind}, ${number}, ${by === "watch" ? "agent" : by},
           ${by !== "watch"}, ${time}, ${time}
         FROM plugin_coding.accounts WHERE id = ${uuid(accountId)}
-        ON CONFLICT DO NOTHING RETURNING 1
+        ON CONFLICT (thread_id, address, lower(repository), kind, number) DO UPDATE SET
+          hidden = existing.hidden AND excluded.by = 'branch',
+          is_own = excluded.is_own OR (existing.is_own AND NOT existing.hidden),
+          account_id = CASE WHEN existing.hidden AND excluded.by <> 'branch' THEN excluded.account_id ELSE existing.account_id END
       `;
-      if (added.length === 0) {
-        yield* sql`
-          UPDATE plugin_coding.links SET
-            hidden = hidden AND ${by} = 'branch',
-            is_own = ${by !== "watch"}::boolean OR (is_own AND NOT hidden),
-            account_id = CASE WHEN hidden AND ${by} <> 'branch' THEN ${uuid(accountId)} ELSE account_id END
-          WHERE ${isMeant({ threadId, ref })}
-        `;
-      }
-    }, sql.withTransaction),
+    }),
     see: Effect.fn("LinkStore.see")(function* (id, { glance, seen, mark, isOver, at, endedAt = at }) {
       const next = { glance: sql`${encodeGlance(glance)}::text::jsonb`, seen: sql`${encodeSeen(seen)}::text::jsonb` };
       yield* sql`

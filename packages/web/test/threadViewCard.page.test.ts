@@ -1,4 +1,5 @@
 import { allHere, openApp } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
@@ -119,4 +120,14 @@ it("uses a project's view for its steps without changing the global view", async
     () => app.server.asked("projects.configure").at(-1)?.settings.view === null,
   );
   expect(settings.view).toEqual(EACH);
+});
+
+it("shows the lock on the view card when a preset takes over", async () => {
+  await choose("cat tides.txt", "View…");
+  setPresets(app.server, [preset({ view: EACH })]);
+  await app.until("view card locked", () =>
+    allHere("span").some((one) => one.textContent.startsWith("From preset “Office”")),
+  );
+  expect((await app.button("Expand content of commands: never")).closest("fieldset[disabled]")).toBeTruthy();
+  expect((await app.button("Reset")).matches(":disabled")).toBe(true);
 });

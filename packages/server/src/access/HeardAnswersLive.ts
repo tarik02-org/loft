@@ -6,7 +6,7 @@ import type { Change } from "@loft/domain/Change";
 import { Changes } from "../changes/Changes.ts";
 import { Requests } from "./Requests.ts";
 
-const WAITS_BY: ReadonlySet<Change> = new Set(["requests", "settings", "zones", "projects"]);
+const WAITS_BY: ReadonlySet<Change> = new Set(["requests", "settings", "presets", "zones", "projects"]);
 
 /**
  * Has what waits here for a person hear of an answer that another server on the same database was given, and of settings

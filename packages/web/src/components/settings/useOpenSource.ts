@@ -1,3 +1,4 @@
+import { presetPlace } from "#/components/settings/place.tsx";
 import { unheard } from "@loft/utils/answering";
 import { useOpenProjectSettings, EVERYWHERE, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { ProjectId } from "@loft/domain/Project";
@@ -9,9 +10,11 @@ export function useOpenSource(page: SettingsPageName = "general") {
   const openProject = useOpenProjectSettings();
   const openSettings = useOpenSettings();
   return ({ kind, id }: Source, row?: string) => {
-    if (kind === "project" && id !== null) {
+    if (kind === "preset" && id !== null) {
+      openSettings(page, row, presetPlace(id));
+    } else if (kind === "project" && id !== null) {
       const shared = page === "view" || page === "panels" || page === "appearance" || page === "plugins";
-      unheard(openProject(ProjectId.make(id), shared ? page : undefined, row));
+      unheard(openProject(ProjectId.make(id), shared ? page : page === "notifications" ? "general" : undefined, row));
     } else if (kind !== "thread") {
       openSettings(page, row, id ?? EVERYWHERE);
     }

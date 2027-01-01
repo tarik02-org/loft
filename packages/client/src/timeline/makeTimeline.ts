@@ -79,6 +79,36 @@ interface Drawn {
   readonly rows: ReadonlyArray<Row | QuietTurn>;
 }
 
+interface History {
+  readonly input: TimelineInput;
+  readonly open: ReadonlySet<string>;
+  readonly rows: ReadonlyArray<Row | QuietTurn>;
+  readonly around: ReturnType<typeof surroundings>;
+}
+
+/** A live update belongs only to the last turn unless a call left running elsewhere has changed. */
+function unchanged({ input: before, open }: History, input: TimelineInput) {
+  const expanded = input.expanded;
+  return (
+    input.turns === before.turns &&
+    input.gaps === before.gaps &&
+    input.later === before.later &&
+    input.models === before.models &&
+    input.look === before.look &&
+    isEach(input.ended ?? [], before.ended ?? []) &&
+    isEach(input.children, before.children) &&
+    isEach(input.requests, before.requests) &&
+    isEach(input.waiting ?? [], before.waiting ?? []) &&
+    isEach(
+      input.live.tools.filter((tool) => tool.isLeft),
+      before.live.tools.filter((tool) => tool.isLeft),
+    ) &&
+    expanded instanceof Set &&
+    open.size === expanded.size &&
+    [...open].every((name) => expanded.has(name))
+  );
+}
+
 /**
  * As `timelineRows`, for one thread again and again: a turn in which nothing has changed is not gone through, and a row
  * in which nothing has changed is the same object.
@@ -86,15 +116,19 @@ interface Drawn {
 export function makeTimeline() {
   // A quiet turn may ask for the first time on a later draw.
   let open: TimelineInput["expanded"];
+  let history: History | undefined;
   let drawn = new Map<string, Drawn>();
   /** Of quiet turns, which are made anew each time. */
   let news = new Map<string, Row>();
   return (input: TimelineInput): ReadonlyArray<Row> => {
     open = input.expanded;
-    const around = surroundings(input);
+    const latest = input.turns.at(-1);
+    const same = history !== undefined && unchanged(history, input) ? history : undefined;
+    const around = same?.around ?? surroundings(input);
     const callOf = callIn(input.turns);
-    const next = new Map<string, Drawn>();
-    for (const turn of input.turns) {
+    const next = same === undefined ? new Map<string, Drawn>() : drawn;
+
+    for (const turn of same === undefined ? input.turns : input.turns.slice(-1)) {
       const isLatest = turn === input.turns.at(-1);
       const live = liveIn(turn, isLatest, input);
       const beside = around(turn);
@@ -152,13 +186,22 @@ export function makeTimeline() {
       );
       next.set(key, { turn, isLatest, live, around: beside, look: input.look, asked, called, rows });
     }
+
     drawn = next;
+    const earlier =
+      same?.rows ??
+      withGaps(input, input.turns, (turn) => (turn === latest ? [] : (next.get(keyOf(turn))?.rows ?? [])));
+    history =
+      same ??
+      (input.expanded instanceof Set
+        ? { input, open: new Set<string>(input.expanded), rows: earlier, around }
+        : undefined);
+
+    const tail = latest === undefined ? [] : (next.get(keyOf(latest))?.rows ?? []);
     const rows = withoutAdjacentOutcomes(
-      withQuiet(
-        withGaps(input, input.turns, (turn) => next.get(keyOf(turn))?.rows ?? []),
-        input.expanded,
-        input.look.view.hasEvents,
-      ).map((row) => (row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row)),
+      withQuiet([...earlier, ...tail], input.expanded, input.look.view.hasEvents).map((row) =>
+        row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row,
+      ),
     );
     news = new Map(rows.flatMap((row) => (row.kind === "news" ? [[row.id, row]] : [])));
     return rows;

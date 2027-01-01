@@ -1,3 +1,4 @@
+import type { Preset } from "@loft/domain/Preset";
 import { ENV, kindOf, refOf } from "@loft/domain/Equipment";
 import type { EquipmentWord, InstanceRef, Level } from "@loft/domain/Equipment";
 import type * as Environment from "@loft/domain/Environment";
@@ -57,12 +58,43 @@ export interface Written extends Project.NewPlace {
   readonly equipment: ReadonlyArray<EquipmentWord>;
 }
 
+const pages = new WeakMap<ReadonlyArray<Instance>, ReadonlyMap<SettingsPageId, ReadonlyMap<string, Instance>>>();
+const references = new WeakMap<ReadonlyArray<Instance>, ReadonlyMap<InstanceRef, ReadonlyArray<Instance>>>();
+
+const withRef = (equipment: ReadonlyArray<Instance>, ref: InstanceRef) => {
+  let known = references.get(equipment);
+  if (known === undefined) {
+    known = Map.groupBy(equipment, (one) => one.ref);
+    references.set(equipment, known);
+  }
+  return known.get(ref) ?? [];
+};
+
 /** What a row on a page of the settings stands for. */
-export const equipmentAt = (
+export function equipmentAt(
   equipment: ReadonlyArray<Instance>,
   page: SettingsPageId,
   row: string,
-): Instance | undefined => equipment.find(({ place }) => place.page === page && place.row === row);
+): Instance | undefined {
+  let known = pages.get(equipment);
+  if (known === undefined) {
+    const index = new Map<SettingsPageId, Map<string, Instance>>();
+    for (const instance of equipment) {
+      const place = instance.place;
+      if (place.row === null) {
+        continue;
+      }
+      const rows = index.get(place.page) ?? new Map<string, Instance>();
+      if (!rows.has(place.row)) {
+        rows.set(place.row, instance);
+        index.set(place.page, rows);
+      }
+    }
+    pages.set(equipment, index);
+    known = index;
+  }
+  return known.get(page)?.get(row);
+}
 
 /** How everything is for the threads there. What is of other zones is left out. */
 export function placed(known: Places, at: Written, settings: Settings.Resolved): ReadonlyArray<Placed> {
@@ -99,7 +131,7 @@ export const saidFor = <Word extends Pick<EquipmentWord, "ref">>(
   words: ReadonlyArray<Word>,
 ): ReadonlyArray<Word> =>
   words.filter(({ ref }) => {
-    const instance = known.equipment.find((one) => one.ref === ref);
+    const instance = withRef(known.equipment, ref)[0];
     return instance !== undefined && isIn(instance.zones, zoneId);
   });
 
@@ -110,7 +142,7 @@ export const environmentsAtFirst = (
   settings: Settings.Resolved,
 ): ReadonlyArray<Environment.EnvironmentId> =>
   known.environments.flatMap(({ id, name, zones }) => {
-    const instance = known.equipment.find(({ ref }) => ref === `${ENV}/${name}`);
+    const instance = withRef(known.equipment, refOf(ENV, name))[0];
     return instance !== undefined &&
       !instance.isTemporary &&
       isIn(zones, zoneId) &&
@@ -122,6 +154,7 @@ export const environmentsAtFirst = (
 type Placing = Pick<Project.Project, "id" | "parentId" | "name" | "zoneId" | "settings">;
 
 interface Configured {
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings.Settings;
   readonly zones: ReadonlyArray<Zone.Zone>;
   readonly projects: ReadonlyArray<Placing>;
@@ -132,19 +165,29 @@ export function levelsOf(
   all: Configured,
   /** Or a group, by its key. */
   instance: Pick<Instance, "usual" | "zones" | "group"> & { readonly ref: string },
-): { readonly usual: Level; readonly elsewhere: ReadonlyArray<string> } {
-  const levelAt = (zone?: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
-    levelIn(resolve(layersOf(all.settings, zone, line)), instance).level;
-  const usual = levelAt();
+): { readonly usual: Level; readonly source: Settings.Source | undefined; readonly elsewhere: ReadonlyArray<string> } {
+  const levelAt = (zone: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
+    levelIn(resolve(layersOf(all.settings, zone, line, all.presets)), instance).level;
+  const { level: usual, source } = levelIn(resolve(layersOf(all.settings, undefined, [], all.presets)), instance);
   const zones = all.zones.filter(({ id }) => isIn(instance.zones, id));
   const known = byId(all.projects);
+  const attached = new Set(
+    all.presets?.flatMap(({ holds, settings }) =>
+      settings.equipment === undefined && settings.plugins === undefined
+        ? []
+        : holds.flatMap((hold) => (hold._tag === "Project" ? [hold.projectId] : [])),
+    ),
+  );
   const others = [
     ...zones
       .map((zone) => ({ level: levelAt(zone), name: `zone ${zone.name}` }))
       .filter(({ level }) => level !== usual),
     ...all.projects.flatMap(({ id, name, zoneId, settings }) => {
       const zone = zones.find((one) => one.id === zoneId);
-      if (zone === undefined || settings.equipment === undefined) {
+      if (
+        zone === undefined ||
+        (settings.equipment === undefined && settings.plugins === undefined && !attached.has(id))
+      ) {
         return [];
       }
       const line = lineTo(known, id);
@@ -154,6 +197,7 @@ export function levelsOf(
   ];
   return {
     usual,
+    source,
     elsewhere: [...Map.groupBy(others, ({ level }) => level)].map(
       ([level, places]) => `${LEVELS[level]} in ${places.map(({ name }) => name).join(", ")}`,
     ),
@@ -164,6 +208,7 @@ const inWords = (level: Level | undefined, where: string) => (level === undefine
 /** What settings say of just this, an instance or a group by its key, in words with each place. */
 export const saidOf = (all: Configured, key: string): ReadonlyArray<string> => [
   ...inWords(all.settings.equipment?.[key], ""),
+  ...(all.presets ?? []).flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in preset “${name}”`)),
   ...all.zones.flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in zone ${name}`)),
   ...all.projects.flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in project ${name}`)),
 ];
@@ -176,7 +221,7 @@ export const whereItIs = (all: Configured, instance: Instance): string => {
 
 /** The same for a row of the settings; nothing if it is no instance now. */
 export const whereOf = (all: Configured & Pick<Places, "equipment">, ref: InstanceRef): ReadonlyArray<string> =>
-  all.equipment.filter((instance) => instance.ref === ref).map((instance) => whereItIs(all, instance));
+  withRef(all.equipment, ref).map((instance) => whereItIs(all, instance));
 
 /** Those with words of `query` in their names or in what they are for. */
 export const matching = <One extends { readonly instance: Instance }>(all: ReadonlyArray<One>, query: string) => {

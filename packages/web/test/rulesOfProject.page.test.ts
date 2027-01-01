@@ -24,7 +24,7 @@ const byHand: Policy = {
 
 let policies: ReadonlyArray<Policy> = [];
 const app = await openApp(["Tides"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("requests.byHand", () => []);
   server.answer("policies.list", () => policies);
   server.answer("policies.create", ({ newId: _newId, ...wanted }) => {

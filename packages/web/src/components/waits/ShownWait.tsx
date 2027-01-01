@@ -23,7 +23,7 @@ import type { ComponentType, ReactNode } from "react";
 import { useState } from "react";
 
 import { NOT_STARTED, NOT_STOPPED, TURN } from "@loft/client/projects/turnWords";
-import { useSubscriptions, useThreads } from "@loft/client/queries/lists";
+import { useSubscriptions, useThreadAtHand } from "@loft/client/queries/lists";
 import { useEndSubscription } from "@loft/client/queries/subscriptions";
 import { useContinue, useEndCall, useResumeAtReset, useStop, useWakeNow } from "@loft/client/queries/threads";
 import { SubscriptionsDialog } from "#/components/kit/laterDialogs.ts";
@@ -62,7 +62,7 @@ type Tagged<Tag extends WaitsFor["_tag"]> = Extract<WaitsFor, { readonly _tag: T
 
 function OtherThread({ wait: { threadId, name, _tag }, ways, children }: Of<Tagged<"Subagent" | "Thread">>) {
   const stop = useStop(threadId);
-  const title = useThreads().find(({ id }) => id === threadId)?.title ?? name;
+  const title = useThreadAtHand(threadId)?.title ?? name;
   return children({
     mention: { kind: "thread", id: threadId, label: title },
     icon: _tag === "Subagent" ? BotIcon : MessagesSquareIcon,

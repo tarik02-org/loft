@@ -1,10 +1,11 @@
 import { typeInto } from "./draw.ts";
 import { openApp } from "./app.ts";
+import { editableZones, preset, setPresets } from "./settingsServer.ts";
 
+import { ModelId } from "@loft/domain/Model";
 import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
-import type { Zone } from "@loft/domain/Zone";
 import { flushSync } from "react-dom";
 import { beforeEach, expect, it } from "vite-plus/test";
 
@@ -14,41 +15,21 @@ const WORK = ZoneId.make("00000000-0000-4000-8000-0000000000aa");
 const HOME = ZoneId.make("00000000-0000-4000-8000-0000000000bb");
 
 let everywhere: Settings = {};
-let zones: ReadonlyArray<Zone> = [];
-const zoneOf = (id: ZoneId): Zone => {
-  const found = zones.find((one) => one.id === id);
-  if (found === undefined) {
-    throw new Error(`There is no zone ${id}`);
-  }
-  return found;
-};
+const zones = editableZones([]);
+const zoneOf = zones.get;
+const quiet = { id: "quiet", name: "Safety", holds: [{ _tag: "Zone", zoneId: WORK }] } as const;
 
 const app = await openApp(["Tidewatch"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
+  server.answer("harnesses.kinds", () => []);
+  server.answer("providers.imageModels", () => []);
+  server.answer("handover.ways", () => []);
   server.answer("settings.get", () => everywhere);
   server.answer("settings.change", (change) => {
     everywhere = changedBy(everywhere, change);
     return everywhere;
   });
-  server.answer("zones.list", () => zones);
-  server.answer("zones.create", ({ newId, ...zone }) => {
-    const made = { ...zone, isUsual: false, id: ZoneId.make(newId ?? "new") };
-    zones = [...zones, made];
-    return made;
-  });
-  server.answer("zones.update", ({ zoneId, name, isUsual, settings = {} }) => {
-    if (isUsual === true) {
-      zones = zones.map((one) => Object.assign({}, one, { isUsual: one.id === zoneId }));
-    }
-    const before = zoneOf(zoneId);
-    const after: Zone = {
-      ...before,
-      name: name ?? before.name,
-      settings: changedBy(before.settings, settings),
-    };
-    zones = zones.map((one) => (one.id === zoneId ? after : one));
-    return after;
-  });
+  zones.answer(server);
   server.answer("policies.list", () => []);
 });
 
@@ -83,13 +64,32 @@ const address = () => new URLSearchParams(window.location.search);
 const focused = () => document.activeElement?.getAttribute("aria-label");
 beforeEach(async () => {
   everywhere = { isQuiet: true };
-  zones = [
+  zones.list = [
     { id: WORK, name: "Work", isUsual: true, settings: {} },
     { id: HOME, name: "Home", isUsual: false, settings: {} },
   ];
   window.history.pushState(null, "", "/");
-  app.server.tell("changes.watch", [["zones", "settings"]]);
+  setPresets(app.server, [], "zones", "settings");
   await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+});
+
+it("locks the enforced choice live and restores the local choice after detaching", async () => {
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await isShownFor("Work");
+  await flip("Muted");
+  await app.until("the local choice", () => zoneOf(WORK).settings.isQuiet === false);
+
+  const safety = preset({ isQuiet: true }, { ...quiet, name: "Prod safety", priority: 5 });
+  setPresets(app.server, [safety]);
+  await app.sees("From preset “Prod safety”");
+  await app.sees("Enforced");
+  expect(isOn("Muted")).toBe(true);
+  expect(find("[role=switch]", "Muted")?.closest("fieldset[disabled]")).toBeTruthy();
+  expect(find("button", "Reset Muted")).toBeUndefined();
+  expect(zoneOf(WORK).settings.isQuiet).toBe(false);
+
+  setPresets(app.server, [{ ...safety, holds: [] }]);
+  await app.until("the stored choice", () => !isOn("Muted") && find("button", "Reset Muted") !== undefined);
 });
 
 it("begins in the search, but for who came for one thing", async () => {
@@ -158,14 +158,14 @@ it("goes to the settings of a zone that was just made", async () => {
     field?.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
   await isShownFor("Errands");
-  expect(zones.find((zone) => zone.name === "Errands")).toMatchObject({ settings: {} });
+  expect(zones.list.find((zone) => zone.name === "Errands")).toMatchObject({ settings: {} });
 });
 
 it("keeps what another page has said of the same zone meanwhile", async () => {
   window.history.pushState(null, "", `/?settings=general&place=${HOME}`);
   await isShownFor("Home");
   // The page does not know of it yet.
-  zones = [{ ...zoneOf(HOME), settings: { settleAfterDays: 3 } }];
+  zones.list = [{ ...zoneOf(HOME), settings: { settleAfterDays: 3 } }];
   await flip("Muted");
   await app.until("the change", () => zoneOf(HOME).settings.isQuiet === false);
   expect(zoneOf(HOME).settings).toEqual({ isQuiet: false, settleAfterDays: 3 });
@@ -194,7 +194,7 @@ it("says which zone new projects are in, lets another one be that, and keeps it 
 });
 
 it("has one choice for when a project settles whose work is done, never too, and gives it back", async () => {
-  zones = [zoneOf(WORK), { ...zoneOf(HOME), settings: { settleWhenDone: false } }];
+  zones.replace({ ...zoneOf(HOME), settings: { settleWhenDone: false } });
   window.history.pushState(null, "", "/?settings=zones");
   await app.until("the zones", () => address().get("settings") === "zones");
   app.server.tell("changes.watch", [["zones"]]);
@@ -236,4 +236,87 @@ it("has one choice for when a project settles whose work is done, never too, and
   await take("Never");
   await app.until("that to be kept", () => zoneOf(HOME).settings.settleWhenDone === false);
   expect(zoneOf(HOME).settings).toEqual({ settleWhenDone: false });
+});
+
+const found = () => [...document.querySelectorAll("[role=option]")].map((one) => one.textContent);
+
+it("follows a lock into the preset, and filters to its explicit choices, not those of the zone", async () => {
+  setPresets(app.server, [preset({ isQuiet: false, notifications: { names: false } }, quiet)]);
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.press("From preset “Safety”Enforced");
+  await isShownFor("Safety");
+  expect(address().get("place")).toBe("preset:quiet");
+  await app.press("Changed");
+  await app.until("two changed pages", () => found().length === 2);
+  expect(found()).toEqual(["General1", "Notifications1"]);
+  expect(find("button", "Reset Muted")).toBeDefined();
+  expect(waitField()).toBeNull();
+  await app.fill("Search settings", "Notifications Thread title");
+  await app.until("the changed notification by page name", () => found().join() === "Notifications1");
+  await app.fill("Search settings", "General Muted");
+  await app.until("one matching change", () => found().join() === "General1");
+  await app.fill("Search settings", "Thread title");
+  await app.until("by row name", () => found().join() === "Notifications1");
+  await app.press("Clear search");
+  await choose("Work");
+  await app.sees("No settings changed here.");
+  expect(found()).toEqual([]);
+  await app.press("Changed");
+  await app.sees("From preset “Safety”");
+});
+
+it("counts, locks and resets each picker as one choice", async () => {
+  const settings = {
+    model: ModelId.make("demo/local"),
+    effort: "low",
+    speed: "fast",
+    handover: "record",
+    handoverOptions: { record: {} },
+    settleWhenDone: true,
+    settleDoneAfterHours: 0,
+  } as const;
+  zones.list = [{ ...zoneOf(WORK), settings }];
+  setPresets(
+    app.server,
+    [preset({ model: ModelId.make("demo/team"), handover: "automatic", settleWhenDone: false }, quiet)],
+    "zones",
+  );
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.sees("From preset “Safety”");
+  await app.press("Changed");
+  await app.until("three choices", () => found().join() === "General3");
+  const titles = ["New threads", "Handoff", "Settle when the work is done"];
+  for (const title of titles) {
+    expect(find("button", `Reset ${title}`)).toBeUndefined();
+  }
+  expect(zoneOf(WORK).settings).toEqual(settings);
+  setPresets(app.server, []);
+  for (const title of titles) {
+    await app.press(`Reset ${title}`);
+  }
+  await app.sees("No settings changed here.");
+  expect(zoneOf(WORK).settings).toEqual({});
+});
+
+it("keeps explicit local settings in Changed while a preset locks them, without counting its other values", async () => {
+  zones.list = [{ ...zoneOf(WORK), settings: { isQuiet: false, failover: { delaySeconds: 0 } } }];
+  const safety = preset(
+    {
+      isQuiet: true,
+      failover: { delaySeconds: 10, allowHarnessSwitch: false },
+      notifications: { names: false },
+    },
+    quiet,
+  );
+  setPresets(app.server, [safety], "zones");
+
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.sees("From preset “Safety”");
+  await app.press("Changed");
+  await app.until("only the two locked local settings", () => found().length === 2);
+  expect(found()).toEqual(["General1", "Models1"]);
+  expect(find("[role=switch]", "Muted")?.closest("fieldset[disabled]")).toBeTruthy();
+  expect(find("button", "Reset Muted")).toBeUndefined();
+  expect(find("[role=switch]", "Allow a different harness")).toBeUndefined();
+  expect(zoneOf(WORK).settings).toEqual({ isQuiet: false, failover: { delaySeconds: 0 } });
 });

@@ -46,6 +46,8 @@ it.effect("goes on through the same hosts where each had only the one before it,
     const shelf = yield* add("shelf", gate);
     yield* add("lamp", shelf);
     yield* migrations["0003_Jumps"];
+    yield* migrations["0004_DropJumpForeignKey"];
+
     const store = yield* makeHostStore();
     const ways = Effect.map(store.all, (hosts) =>
       Object.fromEntries(hosts.map(({ name, jumpIds }) => [name, jumpIds])),

@@ -158,6 +158,11 @@ const cases: Readonly<Record<Once, Case | "elsewhere">> = {
     payload: () => Effect.sync(() => ({ name: "careful", lines: [], holds: [] })),
     count: listed("policies.list"),
   },
+  "presets.create": {
+    payload: () =>
+      Effect.succeed({ name: "Quiet", mode: "default", priority: 1, settings: { isQuiet: true }, holds: [] }),
+    count: listed("presets.list"),
+  },
   "profiles.create": {
     payload: () =>
       Effect.sync(() => ({

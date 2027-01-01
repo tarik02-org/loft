@@ -22,11 +22,14 @@ import { makeSessionStore } from "./history/SessionStoreLive.ts";
 import { makeThreadInbox } from "./history/ThreadInboxLive.ts";
 import { makeThreadStore } from "./history/ThreadStoreLive.ts";
 import { makeTurnStore } from "./history/TurnStoreLive.ts";
+import { makeCatalog } from "./catalog/CatalogLive.ts";
 import { InstanceNamesLive } from "./catalog/InstanceNamesLive.ts";
+import { makeMachineTemplates } from "./machines/MachineTemplatesLive.ts";
 import { storedAnsweredServers } from "./mcp/FoundServersLive.ts";
 import { makeMcpRegistry } from "./mcp/McpRegistryLive.ts";
 import { makeThreadServerStore } from "./mcp/ThreadServerStoreLive.ts";
 import { makeNotificationStore } from "./notifications/NotificationStoreLive.ts";
+import { storedProfiles } from "./profiles/ProfilesLive.ts";
 import { makeProjectStore } from "./projects/ProjectStoreLive.ts";
 import { makeHarnessStore } from "./providers/HarnessStoreLive.ts";
 import { makeProviderStore } from "./providers/ProviderStoreLive.ts";
@@ -48,14 +51,17 @@ const STORES: Readonly<Record<string, Effect.Effect<unknown, unknown, SqlClient.
   engine_sessions: Effect.flatMap(makeSessionStore(), ({ all }) => all),
   harnesses: Effect.flatMap(makeHarnessStore(), ({ all }) => all),
   left_calls: Effect.flatMap(makeLeftCallStore(), ({ all }) => all),
+  machine_templates: Effect.flatMap(makeMachineTemplates(), ({ list }) => list),
   machines: Effect.flatMap(makeMachineStore(), ({ all }) => all),
   mcp_servers: Effect.flatMap(Effect.provide(makeMcpRegistry(), InstanceNamesLive), ({ all }) => all),
+  profiles: storedProfiles,
   project_folders: Effect.flatMap(makeFolderStore(), ({ all }) => all),
   projects: Effect.flatMap(makeProjectStore(), ({ all }) => all),
   providers: Effect.flatMap(makeProviderStore(), ({ all }) => all),
   scripts: storedScripts,
   seen_checkouts: Effect.flatMap(makeCheckoutStore(), ({ all }) => all),
   session_parts: storedContextParts,
+  settings_presets: Effect.flatMap(Effect.provide(makeCatalog(), InstanceNamesLive), ({ presets }) => presets),
   skills: Effect.flatMap(makeSkillStore(), ({ all }) => all),
   stored_files: storedFileRows,
   subscriptions: Effect.flatMap(makeSubscriptionStore(), ({ all }) => all),

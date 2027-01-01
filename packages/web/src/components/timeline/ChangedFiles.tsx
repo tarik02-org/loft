@@ -32,12 +32,15 @@ function sharedFolder(files: Files): string {
 }
 
 function FileLine({
-  file: { path, at, added, removed },
+  file,
+  onOpen,
   prefix,
 }: {
   readonly file: ChangedFile;
+  readonly onOpen: BranchProps["onOpen"];
   readonly prefix: string;
 }) {
+  const { path, at, added, removed } = file;
   const files = useContext(FileNamesContext);
   const [looked, setLooked] = useState<{
     readonly path: string;
@@ -45,7 +48,7 @@ function FileLine({
     readonly isThere: boolean;
   }>();
   const isThere = looked !== undefined && looked.path === path && looked.at === at ? looked.isThere : undefined;
-  const isGone = isThere === false;
+  const isGone = onOpen === undefined && isThere === false;
 
   const name = PosixPath.name(path);
   const folder = path.slice(prefix.length, path.length - name.length);
@@ -64,19 +67,20 @@ function FileLine({
             "max-w-full shrink-0 truncate font-medium underline-offset-2",
             isGone
               ? "text-faint-foreground line-through"
-              : files === undefined
+              : files === undefined && onOpen === undefined
                 ? "text-foreground/90"
                 : "text-foreground/90 group-hover/file:text-link group-hover/file:underline group-focus-visible/file:text-link group-focus-visible/file:underline",
           )}
         >
           {name}
         </span>
+        {at !== undefined && <span className="ms-1.5 truncate text-faint-foreground">{at}</span>}
       </span>
       <DiffStat inline omitZero added={added} removed={removed} className="shrink-0 gap-1.5 text-2xs" />
     </>
   );
 
-  if (files === undefined) {
+  if (files === undefined && onOpen === undefined) {
     return (
       <li>
         <Tip says={path}>
@@ -87,6 +91,9 @@ function FileLine({
   }
 
   const look = () => {
+    if (files === undefined || onOpen !== undefined) {
+      return;
+    }
     void files.has(named).then(
       (isHere) => setLooked({ path, at, isThere: isHere }),
       () => undefined,
@@ -107,6 +114,13 @@ function FileLine({
           onPointerEnter={look}
           onFocus={look}
           onClick={() => {
+            if (onOpen !== undefined) {
+              onOpen(file);
+              return;
+            }
+            if (files === undefined) {
+              return;
+            }
             if (!isGone) {
               files.open(named);
               return;
@@ -132,6 +146,7 @@ function FileLine({
 
 interface BranchProps {
   readonly files: Files;
+  readonly onOpen: ((file: ChangedFile) => void) | undefined;
   readonly prefix: string;
   readonly remaining: number;
   readonly all: boolean;
@@ -171,7 +186,7 @@ function Folder({ name, ...branch }: BranchProps & { readonly name: string }) {
 }
 
 /** Keep single files on one line and join folders until their paths diverge. */
-function Branches({ files, prefix, remaining, all, folded }: BranchProps) {
+function Branches({ files, prefix, remaining, all, folded, onOpen }: BranchProps) {
   const groups = Map.groupBy(files, (file) => {
     const slash = file.path.indexOf("/", prefix.length);
     return slash === -1 || (prefix === "" && files.length <= 2) ? file : file.path.slice(0, slash + 1);
@@ -187,7 +202,7 @@ function Branches({ files, prefix, remaining, all, folded }: BranchProps) {
       continue;
     }
     if (group.length === 1) {
-      rows.push(<FileLine key={`${first.at ?? ""} ${first.path}`} file={first} prefix={prefix} />);
+      rows.push(<FileLine key={`${first.at ?? ""} ${first.path}`} file={first} prefix={prefix} onOpen={onOpen} />);
     } else {
       const folder = sharedFolder(group);
       rows.push(
@@ -196,6 +211,7 @@ function Branches({ files, prefix, remaining, all, folded }: BranchProps) {
           name={folder === "/" ? folder : folder.slice(prefix.length, -1)}
           prefix={folder}
           files={group}
+          onOpen={onOpen}
           remaining={left > 0 ? left : group.length}
           all={all}
           folded={folded}
@@ -218,7 +234,7 @@ function Branches({ files, prefix, remaining, all, folded }: BranchProps) {
 }
 
 /** What a turn has edited, file by file. */
-export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"changed"> }) {
+export function ChangedFiles({ row: { id, files, first } }: { readonly row: RowOf<"changed"> }) {
   const { open, openChanges } = useContext(TimelineContext);
   const listId = useId();
   const expanded = !open.has(RowId.shut(id));
@@ -278,7 +294,7 @@ export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"chan
                 className="m-1 flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-7 max-md:px-2"
                 onClick={(event) => {
                   event.stopPropagation();
-                  openChanges();
+                  openChanges(first);
                 }}
               >
                 <FileDiffIcon aria-hidden className="size-3.5 shrink-0" />
@@ -291,7 +307,14 @@ export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"chan
 
       <Fold open={expanded} id={listId}>
         <div className="border-t border-border/45 px-1 py-1">
-          <Branches files={files} prefix={root} remaining={SHOWN} all={all} folded={folded} />
+          <Branches
+            onOpen={openChanges === undefined ? undefined : (file) => openChanges(first, file)}
+            files={files}
+            prefix={root}
+            remaining={SHOWN}
+            all={all}
+            folded={folded}
+          />
         </div>
 
         {files.length > SHOWN && (

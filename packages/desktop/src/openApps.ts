@@ -15,8 +15,6 @@ export interface OpenApp {
   readonly isOfApp: boolean;
   /** Whether its page goes to a place by itself, without being loaded again. */
   readonly isFollowing: boolean;
-  /** Whether that is so for the way back from a sign-in too. */
-  readonly goesOn: boolean;
   /** Whether its page wants to know of this computer. */
   readonly isHeeding: boolean;
   /** Whether its page wants to know of saved servers and local server status. */
@@ -28,7 +26,6 @@ export interface OpenApp {
 /** Of a page that has only just begun. */
 const NOTHING_ASKED = {
   isFollowing: false,
-  goesOn: false,
   isHeeding: false,
   isHeedingDesktop: false,
   hasMenus: false,
@@ -40,7 +37,7 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
   const apps = yield* Ref.make<ReadonlyMap<number, OpenApp>>(new Map());
   const change = (
     contents: number,
-    asked: Partial<Pick<OpenApp, "isOfApp" | "isFollowing" | "goesOn" | "isHeeding" | "isHeedingDesktop" | "hasMenus">>,
+    asked: Partial<Pick<OpenApp, "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus">>,
   ) =>
     Ref.update(apps, (open) => {
       const app = open.get(contents);
@@ -65,7 +62,6 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
         return app !== undefined && isOf(sender, app.origin) ? app : undefined;
       }),
     follow: (contents: number, isFollowing: boolean) => change(contents, { isFollowing }),
-    goOn: (contents: number, goesOn: boolean) => change(contents, { goesOn }),
     heed: (contents: number, isHeeding: boolean) => change(contents, { isHeeding }),
     heedDesktop: (contents: number, isHeedingDesktop: boolean) => change(contents, { isHeedingDesktop }),
     drawMenus: (contents: number, hasMenus: boolean) => change(contents, { hasMenus }),

@@ -1,11 +1,11 @@
 import { NO_APPROVER } from "@loft/domain/Settings";
-import type { Resolved, Settings } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Select } from "@loft/ui/select";
 import { fromOrReset, OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 
-import { ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
+import { usePlaceSettings, useChoicesOnly } from "#/components/settings/place.tsx";
+import { PART as INSTRUCTIONS, ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
 import { useApprovers } from "#/components/permissions/useApprovers.ts";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
@@ -17,18 +17,13 @@ export const { approver: PART } = settingsParts({
   },
 });
 
-interface ApproverSettingsProps {
-  readonly value: Settings;
-  readonly kept: Settings;
-  readonly inherited: Resolved;
-  readonly onChange: (wanted: Settings) => void;
-  readonly onSave: (wanted: Settings) => Promise<unknown>;
-}
-
-export function ApproverSettings({ value, kept, inherited, onChange, onSave }: ApproverSettingsProps) {
+export function ApproverSettings() {
+  const { settings: value, local, inherited, change: onChange } = usePlaceSettings();
   const openSource = useOpenSource("permissions");
   const { choices, chosen, isOn } = useApprovers(value.approver ?? inherited.approver?.value);
-  if (chosen === undefined) {
+  const choicesOnly = useChoicesOnly();
+  const instructions = isOn || (choicesOnly && local.approverInstructions !== undefined);
+  if (chosen === undefined && !instructions) {
     return null;
   }
 
@@ -38,31 +33,30 @@ export function ApproverSettings({ value, kept, inherited, onChange, onSave }: A
 
   return (
     <>
-      <SettingsSection id={null} title="Automatic approval">
-        <OpenSource value={(source) => openSource(source, PART.id)}>
-          <SettingsRow
-            {...PART}
-            {...fromOrReset(value.approver, inherited.approver?.source, () => choose(undefined))}
-            description={isOn ? PART.description : undefined}
-            control={
-              <Select<string>
-                aria-label={PART.title}
-                value={chosen}
-                says={isOn || chosen === NO_APPROVER ? undefined : `${chosen} (unavailable)`}
-                options={[...choices, [NO_APPROVER, "Off"]]}
-                onChange={choose}
-              />
-            }
-          />
+      {chosen !== undefined && (
+        <SettingsSection id={null} title="Automatic approval">
+          <OpenSource value={(source) => openSource(source, PART.id)}>
+            <SettingsRow
+              {...PART}
+              {...fromOrReset(local.approver, inherited.approver?.source, () => choose(undefined))}
+              description={isOn ? PART.description : undefined}
+              control={
+                <Select<string>
+                  aria-label={PART.title}
+                  value={chosen}
+                  says={isOn || chosen === NO_APPROVER ? undefined : `${chosen} (unavailable)`}
+                  options={[...choices, [NO_APPROVER, "Off"]]}
+                  onChange={choose}
+                />
+              }
+            />
+          </OpenSource>
+        </SettingsSection>
+      )}
+      {instructions && (
+        <OpenSource value={(source) => openSource(source, INSTRUCTIONS.id)}>
+          <ApproverInstructions />
         </OpenSource>
-      </SettingsSection>
-      {isOn && (
-        <ApproverInstructions
-          value={value.approverInstructions}
-          kept={kept.approverInstructions}
-          inherited={inherited.approverInstructions}
-          onTell={(approverInstructions) => onSave(withSaid(value, { approverInstructions }))}
-        />
       )}
     </>
   );

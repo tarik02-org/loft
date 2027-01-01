@@ -1,3 +1,4 @@
+import type { Request } from "@loft/domain/Request";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
@@ -10,6 +11,7 @@ import type { ToldKey } from "#/connection/keys.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { toldBy } from "#/queries/followChanges.ts";
+import { projectIn, requestIndex, threadIndex, threadInList, waitsByThread } from "#/projects/indexes.ts";
 import { readThreads } from "#/queries/rows.ts";
 
 // The lists of the app are there before anything is drawn, or the page says what is wrong. What is asked for later is a
@@ -42,6 +44,7 @@ export const queries = {
   models: list(KEYS.models, "providers.models"),
   profiles: list(KEYS.profiles, "profiles.list"),
   settings: list(KEYS.settings, "settings.get"),
+  presets: list(KEYS.presets, "presets.list"),
   policies: list(KEYS.policies, "policies.list"),
   levels: list(KEYS.levels, "levels.list"),
   providers: list(KEYS.providers, "providers.list"),
@@ -80,6 +83,7 @@ export const useProfiles = () => useSuspenseQuery(queries.profiles).data;
 export const useSettings = () => useSuspenseQuery(queries.settings).data;
 /** Those that a person has made: `choosable` has those that came with Loft too. */
 export const useLevels = () => useSuspenseQuery(queries.levels).data;
+export const usePresets = () => useSuspenseQuery(queries.presets).data;
 export const usePolicies = () => useSuspenseQuery(queries.policies).data;
 export const useProviders = () => useSuspenseQuery(queries.providers).data;
 /** Programs that a person has signed in to, whose models stand beside those of providers. */
@@ -101,14 +105,34 @@ export const useOfThreads = <Read>(select: (threads: ReadonlyArray<Thread.Thread
   useSuspenseQuery({ ...queries.threads, select }).data;
 export const useOfProjects = <Read>(select: (projects: ReadonlyArray<Project.Project>) => Read): Read =>
   useSuspenseQuery({ ...queries.projects, select }).data;
+
+const NO_THREADS: ReadonlyArray<Thread.Thread> = [];
+const NO_REQUESTS: ReadonlyArray<Request> = [];
+
+export const useProjectById = (id: string | null | undefined) => useOfProjects((projects) => projectIn(projects, id));
+
+/** Only after asking for it with useBringThreads, or when absence means to show a fallback. */
+export const useThreadAtHand = (id: string | null | undefined) => useOfThreads((threads) => threadInList(threads, id));
+
+export const useThreadFamily = (thread: Thread.Thread) =>
+  useOfThreads((threads) => ({
+    parent: threadInList(threads, thread.parent?.threadId),
+    startedBy: threadInList(threads, thread.startedBy?.threadId),
+    forkedFrom: threadInList(threads, thread.forkedFrom?.threadId),
+    subagents: threadIndex(threads).byParent.get(thread.id) ?? NO_THREADS,
+  }));
+
+/** Open ones of this thread alone, unlike useThreadRequests. */
+export const useRequestsOf = (id: Thread.ThreadId) =>
+  useSuspenseQuery({ ...queries.requests, select: (all) => requestIndex(all).byThread.get(id) ?? NO_REQUESTS }).data;
+
 /** What will wake threads by themselves. One that is not among them is done, or waits for the person. */
 export const useWaits = () => useSuspenseQuery(queries.waits).data;
 /** What plugins know of the work of projects: whether it is done, or not yet. */
 export const useOutcomes = () => useSuspenseQuery(queries.outcomes).data;
 const NONE: ReadonlyArray<WaitsFor> = [];
 export const useWaitsOf = (id: Thread.ThreadId): ReadonlyArray<WaitsFor> =>
-  useSuspenseQuery({ ...queries.waits, select: (all) => all.find(({ threadId }) => threadId === id)?.waits ?? NONE })
-    .data;
+  useSuspenseQuery({ ...queries.waits, select: (all) => waitsByThread(all).get(id) ?? NONE }).data;
 /** What agents wait for the person with. */
 export const useRequests = () => useSuspenseQuery(queries.requests).data;
 export const useCredentials = () => useSuspenseQuery(queries.keychain).data.credentials;

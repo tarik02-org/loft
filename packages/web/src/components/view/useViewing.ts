@@ -26,7 +26,8 @@ interface ViewingOptions extends Pick<Following, "inputNow" | "open"> {
 export function useViewing({ project, resolved, inputNow, open, root, scroll }: ViewingOptions) {
   // An inline change must not rewrite a zone or a parent project for its siblings.
   const local = resolved === undefined || resolved.source.kind === "global" ? undefined : project;
-  const says = useSaidView(local?.id, resolved?.value);
+  const pending = useSaidView(local?.id, resolved?.value);
+  const says = resolved?.source.enforced ? resolved.value : pending;
   // By hand: the rows of the whole thread are made anew with another one.
   const wanted = useMemo(() => viewOf(says), [says]);
   /** By what the next change was made, if that was here. */
@@ -50,6 +51,9 @@ export function useViewing({ project, resolved, inputNow, open, root, scroll }: 
   const [isOpen, setIsOpen] = useState(false);
   const { mutate } = useSaveView();
   const save = (next: SaidView | null, by: MadeBy) => {
+    if (resolved?.source.enforced) {
+      return;
+    }
     made.current = by;
     mutate({ projectId: local?.id, view: next }, { failed: "Couldn't save the view" });
   };
@@ -59,7 +63,7 @@ export function useViewing({ project, resolved, inputNow, open, root, scroll }: 
   // The menu of a step asks for these once it opens.
   useEffect(() => {
     here.setState({
-      change,
+      change: resolved?.source.enforced ? undefined : change,
       openFields: () => {
         setIsOpen(true);
       },
@@ -78,6 +82,7 @@ export function useViewing({ project, resolved, inputNow, open, root, scroll }: 
     here,
     point,
     local,
+    preset: resolved?.source.kind === "preset" ? resolved.source : undefined,
     isOpen,
     setIsOpen,
     says,

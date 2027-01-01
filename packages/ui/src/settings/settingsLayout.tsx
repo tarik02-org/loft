@@ -1,6 +1,6 @@
 import * as SettingsModel from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import { ChevronRightIcon, Undo2Icon } from "lucide-react";
+import { ChevronRightIcon, LockKeyholeIcon, Undo2Icon } from "lucide-react";
 import { createContext, useContext } from "react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -10,6 +10,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
 import { cn } from "#/base/utils.ts";
 import { ShownMark } from "#/settings/ShownThing.tsx";
 import {
+  ChangedContext,
   ONLY_FOUND,
   PageAroundContext,
   Said,
@@ -35,6 +36,23 @@ const LearnMore = ({ label, children }: { readonly label: string; readonly child
 
 const NOTHING_SAID: ReadonlyArray<string> = [];
 
+/** Native fields and custom switches must both be out of reach, without hiding their values. */
+export function Override({
+  from,
+  children,
+}: {
+  readonly from: SettingsModel.Source | undefined;
+  readonly children: ReactNode;
+}) {
+  return from?.enforced ? (
+    <fieldset disabled inert className="min-w-0 opacity-70">
+      {children}
+    </fieldset>
+  ) : (
+    children
+  );
+}
+
 interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> {
   /** `null` for what the page itself is about: its title is on top already, unless the page has more such parts. */
   readonly id: string | null;
@@ -48,6 +66,8 @@ interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> 
   readonly action?: ReactNode;
   /** Between the heading and the rows. */
   readonly filter?: ReactNode;
+  /** When the section itself is one setting, whether this place says something. */
+  readonly isChanged?: boolean;
   /** For content that has a frame of its own. */
   readonly plain?: boolean;
   readonly children: ReactNode;
@@ -63,12 +83,18 @@ export function SettingsSection({
   moreLabel = "Learn more",
   action,
   filter,
+  isChanged,
   plain = false,
   children,
 }: SettingsSectionProps) {
-  const { finding, inside } = useSearchedSection({ id, title, description, words, says });
+  const { finding, inside, onlyChanged } = useSearchedSection({ id, title, description, words, says, isChanged });
   const isNamed = useContext(PageAroundContext).isPart || id !== null;
   const isPartly = finding === "left out";
+
+  if (onlyChanged && isPartly && (plain || isChanged !== undefined)) {
+    return null;
+  }
+
   const hasAction = action !== undefined && action !== false;
   return (
     <SearchedContext value={inside}>
@@ -85,7 +111,7 @@ export function SettingsSection({
         <ShownMark id={id} />
         <div
           className={cn(
-            "flex items-start justify-between gap-x-6 px-3 sm:px-4",
+            "flex items-start justify-between gap-x-6 px-3 max-sm:has-[[data-preset-source]]:flex-wrap sm:px-4",
             // What only a screen reader is told takes no room.
             !isNamed && description === undefined && more === undefined && !hasAction ? "sr-only" : "min-h-7",
           )}
@@ -112,7 +138,7 @@ export function SettingsSection({
             )}
             {finding === "found" && <Said says={says} shown={writtenIn({ title, description })} />}
           </div>
-          {hasAction && <div className="flex min-h-7 shrink-0 items-center gap-1.5">{action}</div>}
+          {hasAction && <div className="flex min-h-7 max-w-full shrink-0 items-center gap-1.5">{action}</div>}
         </div>
         {filter !== undefined && filter !== false && <div className="px-3 sm:px-4">{filter}</div>}
         {plain ? (
@@ -137,12 +163,17 @@ export function SettingsSection({
 
 export const { sourceName } = SettingsModel;
 
+/** A locked control shows the enforced choice, not what would return after detaching. */
+export const shownValue = <A,>(local: A | undefined, above: SettingsModel.Said<A> | undefined) =>
+  above?.source.enforced ? above.value : (local ?? above?.value);
+
 /** Of a row whose value may be from another place: where it is from, or how it is reset if this place says it. */
 export const fromOrReset = (
   said: unknown,
   from: SettingsRowProps["from"],
   onReset: () => void,
-): Pick<SettingsRowProps, "from" | "onReset"> => (said === undefined ? { from } : { onReset });
+): Pick<SettingsRowProps, "from" | "onReset" | "isChanged"> =>
+  said === undefined ? { from } : typeof from !== "string" && from?.enforced ? { from, isChanged: true } : { onReset };
 
 interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
   /** That of its part, or the key of the thing; `null` for what nobody looks for, such as a line of a history. */
@@ -159,6 +190,8 @@ interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
   readonly source?: SettingsModel.Source | undefined;
   /** Given when this place says something. */
   readonly onReset?: (() => void) | undefined;
+  /** Whether this place says something, when the reset button alone does not tell. */
+  readonly isChanged?: boolean | undefined;
   readonly control?: ReactNode;
   /** What the whole row does when it is pressed, beside its controls. */
   readonly onOpen?: (() => void) | undefined;
@@ -184,14 +217,24 @@ export function SettingsRow({
   from,
   source,
   onReset,
+  isChanged,
   control,
   onOpen,
   isExpanded,
   children,
 }: SettingsRowProps) {
+  const origin = source ?? (typeof from === "string" ? undefined : from);
   const searched = useContext(SearchedContext);
+  const onlyChanged = useContext(ChangedContext);
+
+  if (onlyChanged && !(isChanged ?? onReset !== undefined)) {
+    return null;
+  }
+
   const byText =
-    searched === undefined ? undefined : findingOf(searched, writtenIn({ title, description, words, says }));
+    searched === undefined
+      ? undefined
+      : findingOf(searched, writtenIn({ title, description, words, says }), onlyChanged);
   const finding = searched !== undefined && isFound ? "found" : byText;
   if (finding === "left out") {
     return null;
@@ -237,9 +280,7 @@ export function SettingsRow({
               )}
             </h3>
             {onReset !== undefined && <ResetButton title={title} onReset={onReset} />}
-            {from !== undefined && (
-              <From said={from} source={source ?? (typeof from === "string" ? undefined : from)} />
-            )}
+            {from !== undefined && <From said={from} source={origin} />}
           </div>
           {description !== undefined && description !== "" && (
             <div className="text-xs leading-normal wrap-anywhere text-pretty text-muted-foreground max-md:text-sm">
@@ -254,7 +295,7 @@ export function SettingsRow({
         {(state !== undefined || control !== undefined) && (
           <div className="relative flex shrink-0 items-center gap-2">
             <span className="contents max-sm:hidden">{state}</span>
-            {control}
+            <Override from={origin}>{control}</Override>
           </div>
         )}
         {onOpen !== undefined && control === undefined && (
@@ -290,13 +331,25 @@ interface FromProps {
 /** Says that a value is from a place above, the same way everywhere. */
 function From({ said, source }: FromProps) {
   const open = useContext(OpenSource);
-  const look = "rounded-sm bg-muted px-1.5 py-px text-2xs text-muted-foreground";
-  const text = `From ${typeof said === "string" ? said : sourceName(said)}`;
+  const look =
+    "inline-flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm bg-muted px-1.5 py-px text-start text-2xs wrap-anywhere text-muted-foreground";
+  const text = (
+    <>
+      From {typeof said === "string" ? said : sourceName(said)}
+      {source?.enforced && (
+        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+          <LockKeyholeIcon aria-hidden className="size-3" />
+          Enforced
+        </span>
+      )}
+    </>
+  );
   return open === undefined || source === undefined ? (
     <span className={look}>{text}</span>
   ) : (
     <button
       type="button"
+      data-preset-source={source.kind === "preset" ? "" : undefined}
       className={cn(
         look,
         "relative cursor-pointer outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",

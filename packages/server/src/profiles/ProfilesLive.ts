@@ -51,22 +51,27 @@ const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
   };
 }, Effect.orDie);
 
-/** Profiles as people save them. No two are called the same, however that is written. */
-export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("profiles", Row);
-
-  const profiles = (condition: Statement.Fragment) => sql`
+const profileRows = (sql: SqlClient.SqlClient, condition: Statement.Fragment) => sql`
     SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
       handover, options, targets, strategy, next
     FROM profiles WHERE ${condition} ORDER BY lower(name)
   `;
 
+export const storedProfiles = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+  profileRows(sql, sql`true`).pipe(asProfiles),
+);
+
+/** Profiles as people save them. No two are called the same, however that is written. */
+export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fitting = (yield* makeFitting)("profiles", Row);
+
   return {
     /** By their names, without those that cannot be read. */
-    list: Effect.map(profiles(sql`true`).pipe(fitting), (found) => found.map(profileOf)),
+    list: Effect.map(profileRows(sql, sql`true`).pipe(fitting), (found) => found.map(profileOf)),
     /** One that cannot be read is a defect, and not one that is gone. */
-    get: (id: string) => Effect.map(profiles(sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
+    get: (id: string) =>
+      Effect.map(profileRows(sql, sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
       const { compactAt, options, targets, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
@@ -176,16 +181,17 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
       }
       const profile = yield* get(chosen.profile);
       const first = primary(profile);
-      if (!profile.targets?.length) {
+      const fallback = Profile.fallbackOf(profile);
+      if (fallback._tag !== "Pool" || fallback.targets.length === 0) {
         return first;
       }
 
       const known = { settings, models: yield* engines.models };
       const eligible = yield* eligibility(known, starting ? undefined : first);
-      const all = profile.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
+      const all = fallback.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
       const order = poolOf(profile, all, known);
       const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-      if (!starting || profile.strategy !== "balance" || healthy.length < 2) {
+      if (!starting || fallback.strategy !== "balance" || healthy.length < 2) {
         return healthy[0] ?? first;
       }
 

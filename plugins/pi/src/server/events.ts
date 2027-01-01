@@ -173,14 +173,20 @@ const endOf = (settled: ReadonlyArray<Input>): EngineEvent | undefined => {
   };
 };
 
+const inputsOf = (writes: ReadonlyArray<StorageWrite>) =>
+  writes.flatMap((write) => (write.type === "submission" && write.value.type === "input" ? [write.value] : []));
+
+export const boundaryOf = (batches: ReadonlyArray<ReadonlyArray<StorageWrite>>) => {
+  const inputs = batches.flatMap(inputsOf);
+  return { starts: inputs.some(({ status }) => status === "placed"), ends: endOf(inputs) !== undefined };
+};
+
 /**
  * What one batch of Pi's writes means to Loft. An input that was placed says by which entry, so what it was sent as is found by
  * its ID and not by its text.
  */
 function eventsOf(writes: ReadonlyArray<StorageWrite>, counting: Counting): ReadonlyArray<EngineEvent> {
-  const inputs = writes.flatMap((write) =>
-    write.type === "submission" && write.value.type === "input" ? [write.value] : [],
-  );
+  const inputs = inputsOf(writes);
   const messageIds = new Map(
     inputs.map(({ entry, requestId }) => [entry, requestId === undefined ? undefined : messageOf(requestId)]),
   );

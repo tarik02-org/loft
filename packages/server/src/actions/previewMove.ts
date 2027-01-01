@@ -25,11 +25,13 @@ export const previewMove = Effect.fn("previewMove")(function* (
   const next = target === undefined ? [] : [...target.parents, target.own];
   const [zones, instances] = [yield* catalog.zones, yield* (yield* Equipment).list];
   const to = target?.own.zoneId ?? own.zoneId;
+  const { settings: global, presets } = yield* catalog.defaults;
   const after = Settings.resolve(
     Settings.layersOf(
-      yield* catalog.settings,
+      global,
       zones.find((zone) => zone.id === to),
       [...next, own],
+      presets,
     ),
   );
   const policies = yield* catalog.policies;

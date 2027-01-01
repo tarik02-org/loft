@@ -1,6 +1,7 @@
 import { USUAL } from "@loft/domain/Theme";
 import { Button } from "@loft/ui/button";
 import { ScrollArea } from "@loft/ui/scroll-area";
+import { Override, SectionSource } from "@loft/ui/settingsLayout";
 import { Sheet } from "@loft/ui/Sheet";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
@@ -64,7 +65,10 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
       </div>
       <ScrollArea scrollFade className="min-h-0">
         <div className="grid grid-cols-[minmax(0,1fr)] px-1">
-          <ViewFields says={said} onSay={say} onPoint={point} />
+          <SectionSource title={VIEW} from={viewing.preset} />
+          <Override from={viewing.preset}>
+            <ViewFields says={said} onSay={say} onPoint={point} />
+          </Override>
           {isGlobal && <AskedFields />}
         </div>
       </ScrollArea>
@@ -75,7 +79,7 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
         <Button
           size="xs"
           variant="ghost-muted"
-          disabled={!canReset}
+          disabled={!canReset || viewing.preset?.enforced}
           onClick={() => {
             viewing.reset();
             if (isAskedChanged) {

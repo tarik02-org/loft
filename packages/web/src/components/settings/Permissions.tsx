@@ -25,7 +25,7 @@ import { Badge } from "@loft/ui/badge";
 import { Button } from "@loft/ui/button";
 import { useFirstRows } from "@loft/ui/firstRows";
 import { Empty, Problem, State } from "@loft/ui/notes";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
@@ -46,10 +46,12 @@ import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
 import {
   OnlyEverywhere,
   PlaceContext,
+  useChoicesOnly,
   SameInAllZones,
   useChosenPlace,
   usePlaceSettings,
 } from "#/components/settings/place.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
 const PARTS = settingsParts({
@@ -82,12 +84,18 @@ const PARTS = settingsParts({
 
 /** What agents may do: by the level of a thread, by policies, and because a person once said so. */
 function Permissions() {
+  const openSource = useOpenSource("permissions");
   const zone = useChosenPlace(useContext(PlaceContext));
+  if (useChoicesOnly()) {
+    return <Usual hasLevel />;
+  }
   return (
     <>
       <Usual hasLevel={zone !== undefined} />
       <OnlyEverywhere>
-        <Levels part={PARTS.level} />
+        <OpenSource value={(source) => openSource(source, PARTS.level.id)}>
+          <Levels part={PARTS.level} />
+        </OpenSource>
       </OnlyEverywhere>
       <Policies part={PARTS.policies} zone={zone} />
       <ByHandList zoneId={zone?.id} />
@@ -104,7 +112,7 @@ const USUAL = { ...PARTS.level, title: "Default level", description: "For thread
 
 /** What holds in a place. Everywhere, the usual level is chosen in the list of them. */
 function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
-  const { settings, kept, inherited, change, changed, problem } = usePlaceSettings();
+  const { settings, local, inherited, change, problem } = usePlaceSettings();
   return (
     <>
       <Problem error={problem} />
@@ -112,7 +120,7 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
         {hasLevel && (
           <LevelRow
             part={USUAL}
-            said={settings.level}
+            said={local.level}
             above={inherited.level}
             onSay={(level) => {
               change(withSaid(settings, { level }));
@@ -120,14 +128,14 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
           />
         )}
         <UnansweredRow
-          said={settings.unanswered}
+          said={local.unanswered}
           above={inherited.unanswered}
           onSay={(unanswered) => {
             change(withSaid(settings, { unanswered }));
           }}
         />
       </SettingsSection>
-      <ApproverSettings value={settings} kept={kept} inherited={inherited} onChange={change} onSave={changed} />
+      <ApproverSettings />
     </>
   );
 }

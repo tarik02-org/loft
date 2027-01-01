@@ -1,5 +1,6 @@
 import { draw } from "./draw.ts";
 
+import { withOwn } from "@loft/client/settings/settingsFor";
 import type { Levels } from "@loft/domain/Equipment";
 import { groupOf, refOf } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
@@ -61,6 +62,7 @@ function placesIn(
 function drawTable(above: ReadonlyArray<readonly [Source, Levels]>, own: Levels, equipment: ReadonlyArray<Instance>) {
   queryClient.setQueryData(KEYS.equipment, equipment);
   const opened: Array<string | null> = [];
+  const inherited = resolve(above.map(([from, said]) => ({ source: from, settings: { equipment: said } })));
   const { place } = draw(
     <QueryClientProvider client={queryClient}>
       <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
@@ -72,12 +74,15 @@ function drawTable(above: ReadonlyArray<readonly [Source, Levels]>, own: Levels,
           >
             <EquipmentTable
               part={{ id: "equipment", title: "Equipment" }}
-              plugins={new Map()}
-              own={own}
-              mains={{}}
-              inherited={resolve(above.map(([from, said]) => ({ source: from, settings: { equipment: said } })))}
-              zoneId={undefined}
-              onChange={() => undefined}
+              place={{
+                kind: "global",
+                settings: { equipment: own },
+                local: { equipment: own },
+                inherited,
+                there: withOwn(inherited, { equipment: own }),
+                zoneId: undefined,
+                change: () => undefined,
+              }}
             />
           </OpenSource>
         </Tips>

@@ -1,6 +1,6 @@
 # The desktop shell
 
-`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser, so the shell's version hardly matters.
+`packages/desktop` shows Loft in a window of its own, with Electron. The app inside comes from the server, as in a browser.
 
 ## Run and package it
 
@@ -29,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Most of it are messages without an answer. Server and shell can be of different ages, so a message may be added but never changed.
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
 
 ## What a page may do
 

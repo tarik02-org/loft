@@ -1,7 +1,7 @@
 import { ask } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
 import { Rejected } from "@loft/domain/error";
-import { modelOption } from "@loft/domain/Settings";
+import { defaultChoice, modelOption } from "@loft/domain/Settings";
 import * as Effect from "effect/Effect";
 
 import { ThreadStore } from "../history/ThreadStore.ts";
@@ -18,7 +18,7 @@ export const makeUsualModel = Effect.gen(function* () {
     const settings = yield* settingsAt(id);
     const said = (option === undefined ? undefined : modelOption(settings, option)) ?? settings.model;
     if (said !== undefined) {
-      return { model: said.value, effort: null };
+      return defaultChoice(settings, said.value);
     }
     const last = (yield* ask(threadStore.list)).find(({ parent }) => parent === null);
     if (last === undefined) {

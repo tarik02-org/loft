@@ -1,10 +1,9 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
+import { editableZones, preset, setPresets } from "./settingsServer.ts";
 
 import type { GlobalSettings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
-import { ZoneId } from "@loft/domain/Zone";
-import type { Zone } from "@loft/domain/Zone";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
@@ -14,21 +13,16 @@ let everywhere: GlobalSettings = {
   panels: { isQuiet: true, kinds: { files: { area: "main" } } },
   glance: { order: [], hidden: ["cost"] },
 };
-let personal: Zone = { id: ZoneId.make("personal"), name: "Personal", isUsual: true, settings: {} };
+const zones = editableZones();
+const personal = () => zones.get("personal");
+
 const app = await openApp(["Pier"], (server) => {
   server.answer("plugins.watch", () => [[{ ...coding, isByPlace: true }]]);
   server.answer("settings.get", () => everywhere);
   server.answer("settings.change", (change) => {
     everywhere = changedBy(everywhere, change);
   });
-  server.answer("zones.list", () => [
-    personal,
-    { id: ZoneId.make("work"), name: "Work", isUsual: false, settings: {} },
-  ]);
-  server.answer("zones.update", ({ settings = {} }) => {
-    personal = { ...personal, settings: changedBy(personal.settings, settings) };
-    return personal;
-  });
+  zones.answer(server);
 });
 
 const projectId = "project of Pier";
@@ -47,7 +41,7 @@ it("selects Normal over Full, and resets a project to the zone's view", async ()
   await app.button("Settings of: Personal");
   await app.button("From Everywhere");
   await app.press("Normal");
-  await app.until("the zone's explicit look", () => personal.settings.view?.look === "normal");
+  await app.until("the zone's explicit look", () => personal().settings.view?.look === "normal");
   inProject("view");
   await app.button("From zone Personal");
   expect(document.querySelector('[aria-label="Settings of: Everywhere"]')).toBeNull();
@@ -56,7 +50,7 @@ it("selects Normal over Full, and resets a project to the zone's view", async ()
   await app.press("Reset View");
   await app.press("From zone Personal");
   await app.press("Reset View");
-  await app.until("the global look", () => personal.settings.view === undefined);
+  await app.until("the global look", () => personal().settings.view === undefined);
   expect(everywhere.view).toEqual({ look: "full" });
   expect(app.server.asked("projects.configure").slice(-2)).toEqual([
     { projectId, settings: { view: { look: "calm" } } },
@@ -84,7 +78,7 @@ it.each([
   inZone(page);
   await app.button("Settings of: Personal");
   await flip(name, checked);
-  await app.until("saved in the zone", () => personal.settings[key] !== undefined);
+  await app.until("saved in the zone", () => personal().settings[key] !== undefined);
   inProject(page);
   await app.button("From zone Personal");
   const before = app.server.asked("projects.configure").length;
@@ -99,7 +93,7 @@ it.each([
   await app.press("From zone Personal");
   await app.button("Settings of: Personal");
   await app.press(`Reset ${title}`);
-  await app.until("back to Everywhere", () => personal.settings[key] === undefined);
+  await app.until("back to Everywhere", () => personal().settings[key] === undefined);
   expect(app.server.asked("plugins.turn")).toEqual([]);
   expect(app.server.asked("settings.change")).toEqual([]);
 });
@@ -110,4 +104,39 @@ it("disables a plugin for agents everywhere without stopping the plugin", async 
   await flip("Coding for agents", true);
   await app.until("the global choice", () => everywhere.plugins?.["coding"] === false);
   expect(app.server.asked("plugins.turn")).toEqual([]);
+});
+
+it("can choose Normal and the usual blocks over defaults attached to Everywhere", async () => {
+  everywhere = {};
+  const defaults = preset({ view: { look: "full" }, glance: { order: [], hidden: ["cost"] } }, { mode: "default" });
+  setPresets(app.server, [defaults], "settings");
+
+  window.history.pushState(null, "", "/?settings=view");
+  await app.button("From preset “Office”");
+  await app.press("Normal");
+  await app.until("explicit Normal", () => everywhere.view?.look === "normal");
+  window.history.pushState(null, "", "/?settings=appearance");
+  await app.press("Use default layout");
+  await app.until("explicit layout", () => everywhere.glance?.hidden.length === 0);
+  expect(everywhere).toEqual({ view: { look: "normal" }, glance: { order: [], hidden: [] } });
+});
+
+const found = () =>
+  [...document.querySelectorAll("nav[aria-label=Settings] [role=option]")].map((one) => one.textContent);
+
+it("lists just the project’s own view and an explicit off switch, then drops the page on reset", async () => {
+  inProject("view");
+  await app.press("Calm");
+  await app.button("Reset View");
+  inProject("plugins");
+  await flip("Coding for agents", true);
+  await app.button("Reset Coding for agents");
+  await app.press("Changed");
+  await app.until("the two project changes", () => found().length === 2);
+  expect(found()).toEqual(["Plugins1", "Thread view1"]);
+  await app.press("Reset Coding for agents");
+  await app.until("just the view", () => found().length === 1);
+  await app.press("Reset View");
+  await app.button("Show all settings");
+  expect(found()).toEqual([]);
 });

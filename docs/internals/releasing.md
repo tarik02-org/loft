@@ -36,6 +36,12 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 
 **After that**, each pull request that people notice brings a file of its own: `pnpm changeset` asks what they will notice, and writes it.
 
+## Client compatibility
+
+For the web app, desktop shell, sandbox server program and launcher, nightlies support only the current contract. Once there are stable releases, support the current and previous minor only. Keep any translation at the boundary, out of business logic.
+
+This does not change [database upgrades](../server/updates.md#while-there-are-only-nightlies). Keep saved work readable, including history and local drafts.
+
 ## Make a release
 
 There is none yet, and no workflow for it: only nightlies are published. What it needs is in `packages/ci`: `release-title`, `tag-release` and `publish-release`.

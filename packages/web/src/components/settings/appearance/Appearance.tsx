@@ -1,8 +1,7 @@
 import { builtIn } from "@loft/client/appearance/builtInThemes";
 import { themeOf } from "@loft/client/appearance/themes";
 import type { NamedTheme } from "@loft/client/appearance/themes";
-import { GLANCE, USUAL_ARRANGEMENT, isUsual as isUsualGlance } from "@loft/domain/Glance";
-import { withSaid } from "@loft/domain/SettingsChange";
+import { GLANCE, isUsual as isUsualGlance } from "@loft/domain/Glance";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PALETTE_RANGES, ROLES, SHAPE_RANGES } from "@loft/domain/Theme";
@@ -17,7 +16,7 @@ import { Button } from "@loft/ui/button";
 import { Note, Problem } from "@loft/ui/notes";
 import { saidOnPage } from "@loft/ui/saidOnPage";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, OpenSource, SectionSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { Switch } from "@loft/ui/switch";
 import { accentFor, readingsOf, wordsOf } from "@loft/ui/themeProperties";
@@ -33,8 +32,8 @@ import { appearance, useAppearance } from "#/appearance/appearance.ts";
 import { useCommandColors } from "#/appearance/commandColors.ts";
 import { closesLeft } from "#/appearance/worn.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { usePlaceSettings, OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
-import { useOpenSource } from "#/components/settings/useOpenSource.ts";
+import { OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { BlockChoices } from "#/components/glance/ArrangeList.tsx";
 import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
@@ -721,31 +720,22 @@ const Many = ({ of, now, usual, readings, says, onChange, onReset }: ManyProps) 
 );
 
 function GlanceSettings() {
-  const { settings, inherited, kind, change, problem } = usePlaceSettings();
-  const openSource = useOpenSource("appearance");
-  const reset = () => change(withSaid(settings, { glance: undefined }));
+  const { value, from, say, canOmitDefault, isChanged, action, problem } = useWholeSetting("glance", GLANCE);
 
   return (
-    <OpenSource value={(source) => openSource(source, PARTS.glance.id)}>
+    <>
       <Problem error={problem} />
-      <SettingsSection
-        {...PARTS.glance}
-        action={<SectionSource title={GLANCE} {...fromOrReset(settings.glance, inherited.glance?.source, reset)} />}
-      >
-        <div className="max-w-80 p-2">
-          <BlockChoices
-            arrangement={settings.glance ?? inherited.glance?.value ?? USUAL_ARRANGEMENT}
-            change={(glance) => {
-              if (kind === "global" && isUsualGlance(glance)) {
-                reset();
-              } else {
-                change({ ...settings, glance });
-              }
-            }}
-          />
-        </div>
+      <SettingsSection {...PARTS.glance} isChanged={isChanged} action={action}>
+        <Override from={from}>
+          <div className="max-w-80 p-2">
+            <BlockChoices
+              arrangement={value}
+              change={(glance) => say(canOmitDefault && isUsualGlance(glance) ? undefined : glance)}
+            />
+          </div>
+        </Override>
       </SettingsSection>
-    </OpenSource>
+    </>
   );
 }
 

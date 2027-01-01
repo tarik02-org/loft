@@ -12,6 +12,7 @@ export const Topic = Schema.Literals([
   "zones",
   "environments",
   "settings",
+  "presets",
   "policies",
   "providers",
   "models",

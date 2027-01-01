@@ -13,24 +13,9 @@ import { outcomeLabel } from "#/timeline/outcomes.ts";
 import * as RowId from "#/timeline/rowId.ts";
 import type { Around } from "#/timeline/surroundings.ts";
 import { callLabel } from "#/timeline/toolLabels.ts";
+import { callsIn } from "#/timeline/turnIndex.ts";
 
-/** Finds a call in what is loaded with the item that has it, the last turns first. */
-const itemIn = (turns: ReadonlyArray<Thread.Turn>) => (callId: CallId) => {
-  for (const { items } of turns.toReversed()) {
-    for (const item of items) {
-      const calls = item.content._tag === "Assistant" ? item.content.toolCalls : [];
-      const call = calls.find((one) => one.callId === callId);
-      if (call !== undefined) {
-        return { call, item };
-      }
-    }
-  }
-  return undefined;
-};
-export const callIn = (turns: ReadonlyArray<Thread.Turn>) => {
-  const find = itemIn(turns);
-  return (callId: CallId) => find(callId)?.call;
-};
+export const callIn = (turns: ReadonlyArray<Thread.Turn>) => (id: CallId) => callsIn(turns).latest.get(id);
 
 const labelOf = (call: Thread.ToolCall) => callLabel({ call, status: "done" });
 /** Whether another call has begun since that is called just as this one that has ended. */
@@ -119,7 +104,7 @@ function quieten(entries: Array<Entry>, insteadOf: ModelId): void {
 
 /** A turn's items as entries. `live` is there for the one that goes on. */
 export function shownTurn(
-  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items }: Thread.Turn,
+  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items, files, compared }: Thread.Turn,
   around: Around,
   live: Thread.Live | undefined,
   callOf: (callId: CallId) => Thread.ToolCall | undefined,
@@ -274,6 +259,8 @@ export function shownTurn(
   return {
     first,
     at: startedAt,
+    files,
+    compared,
     prompt,
     woken,
     entries: names === undefined ? entries : entries.map((entry) => askedForBy(entry, names)),

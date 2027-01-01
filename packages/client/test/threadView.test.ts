@@ -122,7 +122,7 @@ it("lists what the turn has edited under its answer, each file once", () => {
   expect(seen({})).toEqual(["Done.", "src/a.ts +2 -1, src/b.ts +2 -0"]);
   const again = itemAt(9, says("", [call("again", "write", { path: "src/b.ts", content: "three" })]));
   const turn = turnOf([...worked.items.slice(0, 8), again, resultAt(10, "again"), itemAt(11, says("Done."))]);
-  expect(seen({}, { turn })).toEqual(["Done.", "src/a.ts +2 -1, src/b.ts +3 -0"]);
+  expect(seen({}, { turn })).toEqual(["Done.", "src/a.ts +2 -1, src/b.ts +1 -0"]);
 });
 
 it("keeps the line of a stopped turn for what nobody wants to see of it", () => {
@@ -224,4 +224,46 @@ it("folds earlier words behind the line without hiding the answer or losing the 
   expect(seen(view, { running: true })).not.toContain("First the log.");
   expect(seen(view, { running: true })).toContain("Done.");
   expect(seen(view, { running: true, open: [RowId.whole(1)] })).toContain("First the log.");
+});
+
+it("prefers the snapshot over calls by relative or absolute name, and keeps edits elsewhere", () => {
+  const turn = turnOf(
+    [
+      userAt(1),
+      itemAt(
+        2,
+        says("", [
+          call("relative", "write", { path: "./src/a.ts", content: "partial" }),
+          call("absolute", "write", { at: "boat", path: "/work/src/a.ts", content: "partial" }),
+          call("other", "edit", { at: "pier", path: "src/a.ts", oldText: "old", newText: "new" }),
+          call("restored", "write", { path: "undone.ts", content: "later removed" }),
+          call("failed", "write", { path: "never.ts", content: "never" }),
+        ]),
+      ),
+      resultAt(3, "relative"),
+      resultAt(4, "absolute"),
+      resultAt(5, "other"),
+      resultAt(6, "failed", { isError: true }),
+      resultAt(7, "restored"),
+      itemAt(8, says("Done.")),
+    ],
+    {
+      compared: [{ path: "/work", isMain: true, environment: "boat", isPrimary: true }],
+      files: [
+        { path: "src/a.ts", added: 6, removed: 2, text: "", isTooLong: true },
+        { path: "from-bash.ts", added: 4, removed: 0, text: "", isTooLong: true },
+      ],
+    },
+  );
+  expect(seen({}, { turn })).toEqual(["Done.", "src/a.ts +6 -2, from-bash.ts +4 -0, src/a.ts +1 -1"]);
+  expect(seen(NO_FILES, { turn })).toEqual(["Done."]);
+});
+
+it("keeps changes beside the interrupted marker when the latest turn stopped", () => {
+  const turn = turnOf([userAt(1), itemAt(2, says("", [bash("run")])), resultAt(3, "run")], {
+    state: "stopped",
+    files: [{ path: "from-bash.ts", added: 1, removed: 0, text: "", isTooLong: true }],
+  });
+  expect(seen({}, { turn })).toEqual(["run", "from-bash.ts +1 -0", "interrupted"]);
+  expect(seen(NO_FILES, { turn })).toEqual(["run", "interrupted"]);
 });

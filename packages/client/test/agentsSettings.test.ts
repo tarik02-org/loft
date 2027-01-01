@@ -6,6 +6,7 @@ import { resolve } from "@loft/domain/Settings";
 import { expect, it } from "vite-plus/test";
 
 import { familiesIn, inOrder, offering, providing, standingOf } from "#/settings/standing.ts";
+import { editing } from "#/settings/editing.ts";
 import { withOwn } from "#/settings/settingsFor.ts";
 
 const [PI, CLAUDE] = [EngineId.make("pi"), EngineId.make("claude")];
@@ -54,4 +55,16 @@ it("says of a default whose provider has none of the models that another one is 
   expect(through("gone")).toEqual({ _tag: "NotThrough", providers: ["gone"] });
   expect(providing("Claude", CLAUDE, all)).toEqual(["cpa"]);
   expect(providing("GPT", CLAUDE, all)).toEqual([]);
+});
+
+it("masks a plugin's enforced JSON null without dropping neighbouring local options", () => {
+  const stored = { pluginOptions: { mode: "local", other: 1 } };
+  const place = editing(stored, [
+    {
+      source: { kind: "preset", id: "work", name: "Work", enforced: true },
+      settings: { pluginOptions: { mode: null } },
+    },
+  ]);
+  expect(place.kept).toEqual({ pluginOptions: { other: 1 } });
+  expect(place.editable(stored)).toEqual(place.kept);
 });

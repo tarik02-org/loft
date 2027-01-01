@@ -1,3 +1,5 @@
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+
 import { ChangeRpcs } from "./ChangeRpcs.ts";
 import { ComputerRpcs } from "./ComputerRpcs.ts";
 import { ConnectionRpcs } from "./ConnectionRpcs.ts";
@@ -44,7 +46,7 @@ import { ZoneRpcs } from "./ZoneRpcs.ts";
  * No class, unlike the groups in it: for one, TypeScript compares all methods of a group over all requests wherever these are
  * asked for, and with some two hundred of them that is more than it does for one line.
  */
-export const LoftRpcs = ChangeRpcs.merge(
+const groups = [
   ComputerRpcs,
   ConnectionRpcs,
   ContextRpcs,
@@ -82,4 +84,8 @@ export const LoftRpcs = ChangeRpcs.merge(
   ViewRpcs,
   ProjectRpcs,
   ZoneRpcs,
+] as const;
+
+export const LoftRpcs: RpcGroup.RpcGroup<RpcGroup.Rpcs<typeof ChangeRpcs | (typeof groups)[number]>> = ChangeRpcs.merge(
+  ...groups,
 );

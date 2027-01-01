@@ -17,7 +17,7 @@ const NO_LEVEL = { own: undefined, above: undefined };
 
 export interface ModelNowOptions extends Pick<
   Picked,
-  "models" | "profiles" | "settings" | "efforts" | "agents" | "contexts" | "onChange"
+  "models" | "profiles" | "settings" | "efforts" | "speeds" | "agents" | "contexts" | "onChange"
 > {
   readonly value: ModelChoice | undefined;
   /** Whether it is for a subagent, for which other things are usual. */
@@ -36,6 +36,7 @@ export function useModelNow({
   settings,
   efforts,
   agents,
+  speeds = agents,
   contexts,
   isSubagent,
   insteadOf,
@@ -106,6 +107,7 @@ export function useModelNow({
     byHand,
     efforts,
     agents,
+    speeds,
     contexts,
     onChange,
   };

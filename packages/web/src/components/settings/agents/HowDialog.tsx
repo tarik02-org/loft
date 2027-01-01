@@ -7,6 +7,8 @@ import { Context } from "@loft/domain/ModelSettings";
 import type { ModelSettings } from "@loft/domain/ModelSettings";
 import { isMeant } from "@loft/domain/Restriction";
 import type { Which } from "@loft/domain/Restriction";
+import { changedModel, changeOfModel, withSaid } from "@loft/domain/SettingsChange";
+import type { ModelChange, Saying } from "@loft/domain/SettingsChange";
 import { FormDialog } from "@loft/ui/dialogs";
 import { Labeled } from "@loft/ui/fields";
 import { Select } from "@loft/ui/select";
@@ -63,99 +65,104 @@ interface HowDialogProps {
   /** What runs them, if that is known: its options can be said here too. */
   readonly engine: EngineInfo | undefined;
   readonly value: ModelSettings;
+  readonly enforced: ModelSettings | undefined;
   readonly onSave: (value: ModelSettings) => void;
   readonly onClose: () => void;
 }
 
+const NOT_ENFORCED: ModelSettings = {};
+
 /** Asks how models work where nobody chooses. */
-export function HowDialog({ title, which, models, engine, value, onSave, onClose }: HowDialogProps) {
-  const [effort, setEffort] = useState<Effort | "">(value.effort ?? "");
-  const [context, setContext] = useState(value.context === undefined ? "" : String(value.context));
-  const [cache, setCache] = useState(value.cache === undefined ? "" : String(value.cache));
-  const [subagentCache, setSubagentCache] = useState(
-    value.subagentCache === undefined ? "" : String(value.subagentCache),
-  );
-  const [options, setOptions] = useState(engine === undefined ? {} : (value.options?.[engine.id] ?? {}));
+export function HowDialog({
+  title,
+  which,
+  models,
+  engine,
+  value,
+  enforced = NOT_ENFORCED,
+  onSave,
+  onClose,
+}: HowDialogProps) {
+  const [edits, setEdits] = useState<ModelChange>({});
+  const draft = changedModel(value, edits);
+  const edit = (next: Saying<ModelSettings>) => setEdits(changeOfModel(value, withSaid(draft, next)));
+
+  const { effort = "", context, cache, subagentCache } = { ...draft, ...enforced };
   const run = models.filter((model) => model.engine === engine?.id);
   const lifetimes = lifetimesOf(which, run.length === 0 ? models : run);
   const fields = engine === undefined ? [] : fieldsOf(engine);
+
   return (
     <FormDialog
       title={title}
       description="Used unless you choose something else."
       onClose={onClose}
-      onSubmit={() =>
-        Effect.sync(() => {
-          const others = Object.entries(value.options ?? {}).filter(([id]) => id !== engine?.id);
-          const all =
-            engine === undefined || Object.keys(options).length === 0
-              ? others
-              : [...others, [engine.id, options] as const];
-          onSave({
-            ...(effort === "" ? {} : { effort }),
-            ...(context === "" ? {} : { context: Number(context) }),
-            ...(cache === "" ? {} : { cache: Number(cache) }),
-            ...(subagentCache === "" ? {} : { subagentCache: Number(subagentCache) }),
-            ...(all.length === 0 ? {} : { options: Object.fromEntries(all) }),
-          });
-        })
-      }
+      onSubmit={() => Effect.sync(() => onSave(draft))}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Labeled label="Reasoning">
           <Select
+            disabled={enforced.effort !== undefined}
             value={effort}
             options={withSaidOne(
               effortsOf(which, run.length === 0 ? models : run).map((one) => [one, EFFORTS[one]] as const),
               effort === "" ? undefined : [effort, EFFORTS[effort]],
             )}
-            onChange={setEffort}
+            onChange={(next) => edit({ effort: next === "" ? undefined : next })}
           />
         </Labeled>
         <Labeled label="Context" hint="How much is used before the thread is compacted.">
           <Select
-            value={context}
+            disabled={enforced.context !== undefined}
+            value={String(context ?? "")}
             options={withSaidOne(
               sizesOf(which, models),
-              value.context === undefined ? undefined : [String(value.context), shortTokens(value.context)],
+              context === undefined ? undefined : [String(context), shortTokens(context)],
             )}
-            onChange={setContext}
+            onChange={(next) => edit({ context: next === "" ? undefined : Number(next) })}
           />
         </Labeled>
-        {(lifetimes.length > 0 || value.cache !== undefined || value.subagentCache !== undefined) && (
+        {(lifetimes.length > 0 || cache !== undefined || subagentCache !== undefined) && (
           <>
             <Labeled label="Cache">
               <Select
-                value={cache}
+                disabled={enforced.cache !== undefined}
+                value={String(cache ?? "")}
                 options={withSaidOne(
                   lifetimes,
-                  value.cache === undefined ? undefined : [String(value.cache), lifetimeInWords(value.cache)],
+                  cache === undefined ? undefined : [String(cache), lifetimeInWords(cache)],
                 )}
-                onChange={setCache}
+                onChange={(next) => edit({ cache: next === "" ? undefined : Number(next) })}
               />
             </Labeled>
             <Labeled label="Subagent cache">
               <Select
-                value={subagentCache}
+                disabled={enforced.subagentCache !== undefined}
+                value={String(subagentCache ?? "")}
                 options={withSaidOne(
                   lifetimes,
-                  value.subagentCache === undefined
-                    ? undefined
-                    : [String(value.subagentCache), lifetimeInWords(value.subagentCache)],
+                  subagentCache === undefined ? undefined : [String(subagentCache), lifetimeInWords(subagentCache)],
                 )}
-                onChange={setSubagentCache}
+                onChange={(next) => edit({ subagentCache: next === "" ? undefined : Number(next) })}
               />
             </Labeled>
           </>
         )}
       </div>
-      {fields.length > 0 && (
+      {engine !== undefined && fields.length > 0 && (
         <fieldset className="grid gap-3 border-t border-border/60 pt-4">
-          <legend className="sr-only">{engine?.name} options</legend>
+          <legend className="sr-only">{engine.name} options</legend>
           <p aria-hidden className="text-sm font-medium">
-            {engine?.name} options
+            {engine.name} options
           </p>
-          <OptionsForm fields={fields} value={options} onChange={setOptions} />
+          <OptionsForm
+            fields={fields}
+            value={draft.options?.[engine.id] ?? {}}
+            enforced={enforced.options?.[engine.id]}
+            onChange={(options) => {
+              edit({ options: withSaid(draft.options ?? {}, { [engine.id]: options }) });
+            }}
+          />
         </fieldset>
       )}
     </FormDialog>

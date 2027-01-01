@@ -124,6 +124,7 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
             const thread = threads.get(id);
             return thread === undefined ? Effect.fail(new NotFound({ entity: "Thread", id })) : Effect.succeed(thread);
           }),
+        some: (ids) => Effect.sync(() => [...threads.values()].filter((one) => ids.includes(one.id))),
         startedBy: (id) =>
           Effect.sync(() => [...threads.values()].flatMap((one) => (one.startedBy?.threadId === id ? [one.id] : []))),
         line: noDatabase,

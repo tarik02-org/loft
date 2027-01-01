@@ -8,6 +8,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { Exchange, Outlined, Spoken, WantedExchanges } from "./ItemStore.ts";
+import type { StartedTurn } from "./TurnStore.ts";
 import type { PageSize } from "./paging.ts";
 
 export interface Place {
@@ -94,6 +95,7 @@ export class History extends Context.Service<
     readonly exchanges: (id: Thread.ThreadId, wanted: WantedExchanges) => Effect.Effect<ReadonlyArray<Exchanged>>;
     /** The turn that goes on in a thread, if one does. */
     readonly openTurn: (id: Thread.ThreadId) => Effect.Effect<OpenTurn | undefined>;
+    readonly turnTrees: (id: Thread.ThreadId) => Effect.Effect<StartedTurn | undefined>;
     /** How the last turn ended, or that it goes on; nothing if there is none. */
     readonly lastTurn: (id: Thread.ThreadId) => Effect.Effect<Thread.TurnState | undefined>;
     /**
@@ -109,7 +111,10 @@ export class History extends Context.Service<
     /** Ends the turn that goes on, if one does, as nobody will. */
     readonly giveUp: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** Writes what Loft itself or a plugin has to say. */
-    readonly note: (id: Thread.ThreadId, note: Thread.NoteItem | Thread.PluginItem) => Effect.Effect<void>;
+    readonly note: (
+      id: Thread.ThreadId,
+      note: Thread.NoteItem | Thread.PluginItem | Thread.AssistantItem | Thread.OutcomeItem,
+    ) => Effect.Effect<void>;
     /** What plugins put into what a thread shows after a position, oldest first. */
     readonly putAfter: (id: Thread.ThreadId, position: number) => Effect.Effect<ReadonlyArray<PluginNews>>;
     /** Whole items after a position, oldest first. */

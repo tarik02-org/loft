@@ -161,7 +161,7 @@ export const fileOf = (file: Pulls.DiffEntry): PullFile => {
   };
 };
 
-export const placeOf = ({ repository }: RepositoryAt) => {
+export const placeOf = ({ repository }: Pick<RepositoryAt, "repository">) => {
   // Names of other hosts may have more parts. GitHub has no such repository, and says so.
   const [owner = "", ...rest] = repository.split("/");
   return { owner, repo: rest.join("/") };

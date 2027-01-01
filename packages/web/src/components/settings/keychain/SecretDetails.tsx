@@ -15,7 +15,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { useTitleOf } from "@loft/client/queries/broughtThreads";
-import { useProjects, useZones } from "@loft/client/queries/lists";
+import { useProjectById, useZones } from "@loft/client/queries/lists";
 import { useTakeSecretBack } from "@loft/client/queries/credentials";
 import { HiddenValue } from "#/components/settings/keychain/HiddenValue.tsx";
 import { CodeNow } from "#/components/settings/keychain/LoginFields.tsx";
@@ -182,7 +182,7 @@ export function SecretDetails({ secret }: { readonly secret: Secret }) {
   const hidden = hiddenIn(secret);
   const username = secret.login?.username ?? "";
   const { users, uses, troubles, zones, createdAt, expiresAt, isRenewed } = secret;
-  const project = useProjects().find(({ id }) => id === secret.projectId);
+  const project = useProjectById(secret.projectId);
   const facts = [
     ...(project === undefined ? [] : [`Only in the project ${project.name}, and those inside it`]),
     ...(zones === null

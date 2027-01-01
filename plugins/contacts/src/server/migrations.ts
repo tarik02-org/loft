@@ -118,6 +118,6 @@ export const topics = {
     handle_zones: [],
     joins: [],
     appeared: [],
-    proposals: [],
   },
+  proposals: { proposals: [] },
 } satisfies Record<keyof typeof TOPICS, Topics[string]>;

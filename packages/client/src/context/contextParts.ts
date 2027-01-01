@@ -57,6 +57,7 @@ const sourceLabel = ({ kind, name }: PartSource): string | undefined => {
       return "General";
     case "zone":
     case "policy":
+    case "preset":
     case "project":
     case "thread":
       return `${kind} ${name}`;

@@ -24,8 +24,20 @@ export const ModelChoice = Schema.Struct({
 });
 export type ModelChoice = typeof ModelChoice.Type;
 
-export const modelFor = (models: ReadonlyArray<Model>, id: ModelId | undefined, engine: EngineId | undefined) =>
-  models.find((one) => one.id === id && one.engine === engine) ?? models.find((one) => one.id === id);
+const catalogs = new WeakMap<ReadonlyArray<Model>, ReadonlyMap<ModelId, ReadonlyArray<Model>>>();
+
+export function modelFor(models: ReadonlyArray<Model>, id: ModelId | undefined, engine: EngineId | undefined) {
+  if (id === undefined) {
+    return undefined;
+  }
+  let catalog = catalogs.get(models);
+  if (catalog === undefined) {
+    catalog = Map.groupBy(models, (one) => one.id);
+    catalogs.set(models, catalog);
+  }
+  const routes = catalog.get(id);
+  return routes?.find((one) => one.engine === engine) ?? routes?.[0];
+}
 
 /** What can be chosen somewhere. */
 export interface Offered {

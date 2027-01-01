@@ -34,6 +34,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   zones: { zones: [] },
   environments: { environments: [], environment_zones: [] },
   settings: { global_settings: [] },
+  presets: { settings_presets: ["created_at", "updated_at"], settings_preset_places: [] },
   // With levels, with what is said of tools where they are set up, and with what others may ask for.
   policies: { policies: [], policy_places: [], tool_words: [], may_ask: [], tagged: [] },
   providers: {

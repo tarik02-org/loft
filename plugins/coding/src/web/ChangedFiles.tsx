@@ -16,7 +16,7 @@ import type { FilesAt } from "./pullFiles.ts";
 
 interface ChangedFilesProps extends Pick<
   ComponentProps<typeof ChangesPane>,
-  "notes" | "tree" | "left" | "saying" | "onlyNearChanges" | "seen" | "news"
+  "notes" | "tree" | "left" | "saying" | "onlyNearChanges" | "seen"
 > {
   /** Nothing while they are read. */
   readonly read: ReadonlyArray<PullFile> | undefined;

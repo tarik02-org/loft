@@ -1,7 +1,7 @@
 import { usePluginActions } from "@loft/client/plugins/plugins";
 import { sinceWhen } from "@loft/client/projects/waiting";
 import type { Waiting } from "@loft/client/projects/waiting";
-import { useOfProjects } from "@loft/client/queries/lists";
+import { useProjectById } from "@loft/client/queries/lists";
 import { asked } from "@loft/client/requests/requests";
 import type { Ask } from "@loft/domain/Request";
 import type { Thread } from "@loft/domain/Thread";
@@ -96,7 +96,7 @@ export function ShortRow({
   readonly below: ReactNode;
 }) {
   const [layout] = useRowLayout("mobile");
-  const project = useOfProjects((projects) => projects.find((one) => one.id === thread?.projectId));
+  const project = useProjectById(thread?.projectId);
 
   return (
     <RowContent

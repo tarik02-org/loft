@@ -161,6 +161,8 @@ Within a transaction of your plugin, `begin` and `send` are part of it.
 
 **`Waits`** tells Loft what of yours will wake a thread. The person sees it above the message field, and Loft knows that the thread isn't done yet.
 
+**`Threads.some`** reads a batch of threads by ID, including finished subagents that are no longer in the app. It skips those that are gone.
+
 **`Threads.putAway`** says which threads a person has settled, themselves or with their project. Don't ask anybody outside for those, and begin nothing there. `putAways` tells when one may be back. What you add with `wakes` waits by itself until then. For what begins new threads, ask `Projects.settled`.
 
 **`Wants`** has the person notified of a thread that needs them, where the agent itself asks nothing. `plugins/problems` does this for an agent that is blocked. Answer from your own tables, and call `changed` once something is stored:

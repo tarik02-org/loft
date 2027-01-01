@@ -61,6 +61,7 @@ export interface Picked {
     readonly cache: number | null;
   };
   readonly efforts: boolean;
+  readonly speeds?: boolean;
   readonly agents: boolean;
   readonly contexts: boolean;
   readonly onChange: (choice: ModelChoice) => void;
@@ -250,8 +251,8 @@ export function usePicking({
     }
   };
   const chooseSpeed = (speed: Speed) => {
-    if (running !== undefined) {
-      onChange(plainly(running, { ...own, speed }, asIs));
+    if (current !== undefined && profile === undefined) {
+      onChange(plainly(current, { ...own, speed }, asIs));
     }
   };
   const chooseCache = (minutes: number) => {

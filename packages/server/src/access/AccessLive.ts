@@ -71,7 +71,15 @@ const LOOK = " Look around with `look` and `read`.";
 
 /** Who sees a secret has it for good, so that stays a question each time, unless the person makes such a rule themselves. */
 const NEVER_OFFERED: ReadonlySet<ActionKind> = new Set(["credential.reveal", "credential.add"]);
-const DECIDES: ReadonlySet<Change> = new Set(["threads", "requests", "settings", "zones", "policies", "projects"]);
+const DECIDES: ReadonlySet<Change> = new Set([
+  "threads",
+  "requests",
+  "settings",
+  "presets",
+  "zones",
+  "policies",
+  "projects",
+]);
 
 type ApprovalAsk = Extract<Ask, { readonly _tag: "Approval" }>;
 type InstallAsk = Extract<Ask, { readonly _tag: "Install" }>;

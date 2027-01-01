@@ -12,6 +12,13 @@ export const ThreadTab = Schema.Struct({ threadId: ThreadId });
 export const DraftTab = Schema.Struct({ draftId: Schema.optionalKey(Schema.String) });
 /** What the agent of a thread has in its context. */
 export const ContextTab = Schema.Struct({ threadId: ThreadId });
+export const TurnDiffTab = Schema.Struct({
+  threadId: ThreadId,
+  first: Schema.Int,
+  last: Schema.Int,
+  startedAt: Schema.Finite,
+  ordinal: Schema.Int,
+});
 export const TerminalTab = Schema.Struct({
   terminalId: TerminalId,
   title: Schema.String,
@@ -24,6 +31,7 @@ const decodeDraft = Schema.decodeUnknownOption(DraftTab);
 /** One that was opened by a version before has nothing of the kind. */
 export const decodeDraftTab = (params: unknown): typeof DraftTab.Type =>
   Option.getOrElse(decodeDraft(params), () => ({}));
+export const decodeTurnDiff = Schema.decodeUnknownSync(TurnDiffTab);
 export const decodeContextTab = Schema.decodeUnknownSync(ContextTab);
 export const decodeTerminalTab = Schema.decodeUnknownSync(TerminalTab);
 export const decodeFileTab = Schema.decodeUnknownSync(FileAddress);

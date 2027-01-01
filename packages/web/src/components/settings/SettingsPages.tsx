@@ -1,13 +1,14 @@
 import { useZones } from "@loft/client/queries/lists";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
-import { SearchedContext } from "@loft/ui/settingsSearch";
+import { ChangedContext, SearchedContext } from "@loft/ui/settingsSearch";
+import * as SearchWords from "@loft/utils/SearchWords";
 import { cn } from "@loft/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useContext, useMemo } from "react";
 
 import { PageParts } from "#/components/frame/PageParts.tsx";
 import { AddTo, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
-import { PlaceContext, useChosenPlace } from "#/components/settings/place.tsx";
+import { EditingPlace, useChosenPlace } from "#/components/settings/place.tsx";
 import { hasPlaces, isByPlace } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
 
@@ -44,7 +45,7 @@ interface SettingsPagesProps {
   readonly isProject?: boolean;
   /** The one that is shown, or all while somebody searches. */
   readonly pages: ReadonlyArray<Page>;
-  /** The zone whose settings they show, by its ID. */
+  /** The zone ID or preset key in the address. */
   readonly place: string | undefined;
   /** What they are looked through for; empty without a search. */
   readonly words: ReadonlyArray<string>;
@@ -53,56 +54,60 @@ interface SettingsPagesProps {
 
 /** Pages as they are, or what was found on each. */
 export function SettingsPages({ pages, place, words, onGo, isProject = false }: SettingsPagesProps) {
-  const isSearching = words.length > 0;
-  const called = useChosenPlace(place)?.name;
+  const onlyChanged = useContext(ChangedContext);
+  const isSearching = onlyChanged || words.length > 0;
+  const zone = useChosenPlace(place);
+  const called = onlyChanged ? undefined : zone?.name;
   const zones = useZones();
   const searched = useMemo(
     () => (isSearching ? { words, around: "", isWhole: false } : undefined),
     [isSearching, words],
   );
   return (
-    <SearchedContext value={searched}>
-      <PlaceContext value={place}>
-        {pages.map((page) => {
-          const body = (
-            <>
-              {isSearching && (
-                <FoundHead
-                  page={page}
-                  of={isByPlace(page) ? called : undefined}
-                  onGo={() => {
-                    onGo(page.name);
-                  }}
-                />
-              )}
-              <PageParts page={page} onGo={isProject ? onGo : undefined} />
-            </>
-          );
-          return (
-            <div
-              // The page that somebody was on stays as it is while they search.
-              // That of another place is another one, or its fields would go on with what was written for the first.
-              key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
-              data-page={page.name}
-              className={cn(
-                "group/page flex scroll-mt-5 flex-col",
-                isSearching
-                  ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
-                    "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
-                  : "grow gap-8",
-              )}
-            >
-              {page.services === undefined ? (
-                body
-              ) : (
-                <Connecting services={page.services} inspect={page.under === undefined ? "all" : undefined}>
-                  {(selection) => <PageConnections value={selection}>{body}</PageConnections>}
-                </Connecting>
-              )}
-            </div>
-          );
-        })}
-      </PlaceContext>
-    </SearchedContext>
+    <EditingPlace value={place}>
+      {pages.map((page) => {
+        const body = (
+          <SearchedContext
+            value={
+              onlyChanged ? { words, around: page.title, isWhole: SearchWords.areIn(page.title, words) } : searched
+            }
+          >
+            {isSearching && (
+              <FoundHead
+                page={page}
+                of={isByPlace(page) ? called : undefined}
+                onGo={() => {
+                  onGo(page.name);
+                }}
+              />
+            )}
+            <PageParts page={page} onGo={isProject ? onGo : undefined} />
+          </SearchedContext>
+        );
+        return (
+          <div
+            // The page that somebody was on stays as it is while they search.
+            // That of another place is another one, or its fields would go on with what was written for the first.
+            key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
+            data-page={page.name}
+            className={cn(
+              "group/page flex scroll-mt-5 flex-col",
+              isSearching
+                ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
+                  "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
+                : "grow gap-8",
+            )}
+          >
+            {page.services === undefined ? (
+              body
+            ) : (
+              <Connecting services={page.services} inspect={page.under === undefined ? "all" : undefined}>
+                {(selection) => <PageConnections value={selection}>{body}</PageConnections>}
+              </Connecting>
+            )}
+          </div>
+        );
+      })}
+    </EditingPlace>
   );
 }

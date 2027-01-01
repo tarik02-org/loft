@@ -95,7 +95,7 @@ const turnsOf = ({
 
 interface Known {
   /** Who else has a hand in the last turn. */
-  others?: Pick<Turn, "askedBy" | "levels" | "heldBy">;
+  others?: Pick<Turn, "askedBy" | "levels" | "heldBy" | "files">;
   thread: Thread;
   state: AgentState;
   items: ReadonlyArray<Item>;
@@ -347,6 +347,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
     "profiles.engines": () => [{ id: MODEL.engine, name: "Demo", options: {} }],
     "profiles.list": () => [],
     "policies.list": () => [],
+    "presets.list": () => [],
     "levels.list": () => [],
     "providers.list": () => [],
     "providers.health": () => [],
@@ -763,7 +764,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
       tellThread(id);
     },
     /** Its agent works for somebody else than the person, and goes only so far for them. */
-    workFor: (id: string, others: Pick<Turn, "askedBy" | "levels" | "heldBy">) => {
+    workFor: (id: string, others: Pick<Turn, "askedBy" | "levels" | "heldBy" | "files">) => {
       of(id).others = others;
       change(id, "running", [user("Look at the tide")]);
     },

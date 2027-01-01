@@ -9,7 +9,7 @@ import { NOT_STARTED, NOT_STOPPED, TURN } from "#/projects/turnWords.ts";
 import type { Trouble } from "#/message/trouble.ts";
 import type { Notice } from "#/notices/notice.ts";
 import { EVERYWHERE } from "#/notices/useHeldBack.ts";
-import { useOfThreads, useProjects } from "#/queries/lists.ts";
+import { useThreadAtHand, useProjectById } from "#/queries/lists.ts";
 import { useContinue, useStop } from "#/queries/threads.ts";
 import { useSettingsFor } from "#/queries/together.ts";
 
@@ -27,8 +27,8 @@ export function useTurn({ thread: { id, queuedAt, startedBy }, project, openStar
 } {
   const start = useContinue(id);
   const stop = useStop(id);
-  const asker = useOfThreads((threads) => threads.find((one) => one.id === startedBy?.threadId));
-  const from = useProjects().find((one) => one.id === asker?.projectId);
+  const asker = useThreadAtHand(startedBy?.threadId);
+  const from = useProjectById(asker?.projectId);
   const settings = useSettingsFor(from ?? project);
   const isOff = start.isPending || stop.isPending;
   const notice: Notice | undefined =

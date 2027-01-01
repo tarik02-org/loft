@@ -2,9 +2,11 @@ import type { ChangedRows } from "@loft/domain/Change";
 import type { Reason } from "@loft/utils/Reason";
 import type { Arrangement } from "@loft/domain/Glance";
 import type { Panels } from "@loft/domain/Panels";
+import type { PresetId } from "@loft/domain/Preset";
 import type * as Project from "@loft/domain/Project";
+import { layersOf, resolve } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
-import { changeOf } from "@loft/domain/SettingsChange";
+import { changeOf, changedBy } from "@loft/domain/SettingsChange";
 import type { SaidView } from "@loft/domain/ThreadView";
 import type { ZoneId } from "@loft/domain/Zone";
 import { ask } from "@loft/plugin/host/ask";
@@ -14,6 +16,7 @@ import { makeSteady } from "@loft/utils/steady";
 import * as Effect from "effect/Effect";
 import { useState } from "react";
 
+import { editing } from "#/settings/editing.ts";
 import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import type { Key } from "#/connection/keys.ts";
@@ -22,7 +25,7 @@ import { untilRead, useChange } from "#/queries/change.ts";
 import type { Edited } from "#/queries/change.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 import { projectRow } from "#/queries/rows.ts";
-import { queries, useSettings } from "#/queries/lists.ts";
+import { queries, usePresets, useSettings } from "#/queries/lists.ts";
 
 /** Not one of the app's lists: only the page itself and its settings want it, and it changes with each step of a slider. */
 export const appearanceQuery = queryOptions({
@@ -30,10 +33,11 @@ export const appearanceQuery = queryOptions({
   queryFn: () => ask(loft["themes.appearance"]()),
 });
 
-/** Whose settings they are: everywhere's, a zone's or a project's. */
+/** Whose settings are being edited. */
 export type Holder =
   | { readonly kind: "global"; readonly id: null }
   | { readonly kind: "zone"; readonly id: ZoneId }
+  | { readonly kind: "preset"; readonly id: PresetId }
   | { readonly kind: "project"; readonly id: Project.ProjectId };
 const EVERYWHERE: Holder = { kind: "global", id: null };
 
@@ -46,6 +50,8 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
   switch (of.kind) {
     case "global":
       return Effect.as(loft["settings.change"](changeOf(shown, wanted)), KEYS.settings);
+    case "preset":
+      return Effect.as(loft["presets.configure"]({ presetId: of.id, settings: changeOf(shown, wanted) }), KEYS.presets);
     case "project":
       return Effect.as(
         loft["projects.configure"]({ projectId: of.id, settings: changeOf(shown, wanted) }),
@@ -57,25 +63,30 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
 };
 
 /** What a place says, each change of which is kept at once: as it is shown while it is saved, and why it was not. */
-export function useSettingsOf(of: Holder, says: Settings.GlobalSettings) {
+export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
+  const place = editing(says, layers);
+  const { kept, editable } = place;
   const save = useChange(saved, {
     reads: (key) => [key],
-    scope: of.kind === "project" ? `project ${of.id}` : "settings",
+    scope: of.kind === "project" || of.kind === "preset" ? `${of.kind} ${of.id}` : "settings",
   });
   const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
-  const shown = save.isPending && isOfThis ? save.variables.wanted : says;
+  const shown = save.isPending && isOfThis ? editable(save.variables.wanted) : kept;
   return {
+    ...place,
     shown,
+    local: shown === kept ? says : changedBy(says, changeOf(kept, shown)),
     change: (wanted: Settings.GlobalSettings) => {
-      save.mutate({ of, shown, wanted }, { failed: SHOWN_HERE });
+      save.mutate({ of, shown, wanted: editable(wanted) }, { failed: SHOWN_HERE });
     },
-    changed: (wanted: Settings.GlobalSettings) => save.mutateAsync({ of, shown, wanted }),
+    changed: (wanted: Settings.GlobalSettings) => save.mutateAsync({ of, shown, wanted: editable(wanted) }),
     problem: save.error === null || !isOfThis ? null : { message: `Not saved: ${save.error.message}` },
   };
 }
 
 /** The same of what holds everywhere. */
-export const useGeneralSettings = () => useSettingsOf(EVERYWHERE, useSettings());
+export const useGeneralSettings = () =>
+  useSettingsOf(EVERYWHERE, useSettings(), layersOf({}, undefined, [], usePresets()));
 
 interface SaveGlance {
   /** Everywhere without it. */
@@ -87,7 +98,11 @@ interface SaveGlance {
 const GLANCE_KEY = ["glance"];
 
 /** How tabs open, for what is not drawn, such as where one goes. */
-export const panelsNow = (): Panels => queryClient.getQueryData(queries.settings.queryKey)?.panels ?? {};
+export const panelsNow = (): Panels => {
+  const settings = queryClient.getQueryData(queries.settings.queryKey) ?? {};
+  const presets = queryClient.getQueryData(queries.presets.queryKey);
+  return resolve(layersOf(settings, undefined, [], presets)).panels?.value ?? {};
+};
 
 /** Arranges the blocks beside threads. Each change goes after the one before, or the older one might be the last. */
 export function useSaveGlance() {

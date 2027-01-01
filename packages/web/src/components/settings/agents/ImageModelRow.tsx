@@ -5,7 +5,7 @@ import { NO_IMAGES } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, SettingsRow } from "@loft/ui/settingsLayout";
+import { shownValue, fromOrReset, SettingsRow } from "@loft/ui/settingsLayout";
 
 interface ImageModelRowProps {
   readonly part: SettingsPart;
@@ -20,7 +20,7 @@ interface ImageModelRowProps {
 /** What makes images for agents, with what does where nobody has chosen. */
 export function ImageModelRow({ part, said, inherited, there, onSay }: ImageModelRowProps) {
   const above = inherited.imageModel;
-  const chosen = said ?? above?.value;
+  const chosen = shownValue(said, above);
   const choices = imageChoices(useImageModels(), { settings: there, chosen, isSaidAbove: above !== undefined });
   return (
     <SettingsRow

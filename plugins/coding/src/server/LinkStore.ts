@@ -108,7 +108,10 @@ export class LinkStore extends Context.Service<
       others: { readonly started: ReadonlyArray<ThreadId>; readonly spoken: ReadonlyArray<Subject> },
     ) => Stored<ReadonlyArray<StoredLink>>;
     /** Those that these threads wait for, or any thread. */
-    readonly watched: (threads: ReadonlyArray<ThreadId> | undefined) => Stored<ReadonlyArray<WatchedLink>>;
+    readonly watched: (
+      threads: ReadonlyArray<ThreadId> | undefined,
+      scripts?: ReadonlyArray<LinkId>,
+    ) => Stored<ReadonlyArray<WatchedLink>>;
     /** Those that have one which is open or that they wait for: they may have been put away. */
     readonly threads: Stored<ReadonlyArray<ThreadId>>;
     readonly ofProject: (id: ProjectId) => Stored<ReadonlyArray<StoredLink>>;
@@ -124,6 +127,7 @@ export class LinkStore extends Context.Service<
     readonly due: (wanted: {
       readonly at: number;
       readonly isShown: boolean;
+      readonly scripts?: ReadonlyArray<LinkId>;
       /** Accounts that are not to be asked now. */
       readonly resting: ReadonlyArray<AccountId>;
       readonly putAway: ReadonlyMap<ThreadId, PutAwayBy>;

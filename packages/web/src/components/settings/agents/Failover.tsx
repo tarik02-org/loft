@@ -6,6 +6,7 @@ import { NumberSetting } from "@loft/ui/NumberSetting";
 import { fromOrReset, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 
+import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { BackupProfiles } from "./BackupProfiles.tsx";
 
 export const BACKUPS = settingsParts({
@@ -26,16 +27,19 @@ export const BACKUPS = settingsParts({
 
 interface FailoverProps {
   readonly profiles: ReadonlyArray<Profile>;
-  readonly own: Settings.Failover | undefined;
-  readonly inherited: Settings.Resolved;
-  readonly onChange: (value: Settings.Failover) => void;
-  readonly onSave: (value: Settings.Failover) => Promise<unknown> | void;
 }
 
-const EMPTY: Settings.Failover = {};
-
-export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }: FailoverProps) {
-  const { failover, failoverFrom } = inherited;
+export function Failover({ profiles }: FailoverProps) {
+  const {
+    settings,
+    local,
+    inherited: { failover, failoverFrom },
+    change,
+    changed,
+  } = usePlaceSettings();
+  const own = settings.failover ?? {};
+  const onChange = (next: Settings.Failover) => change(withSaid(settings, { failover: next }));
+  const onSave = (next: Settings.Failover) => changed(withSaid(settings, { failover: next }));
   const order = own.profiles ?? failover.profiles;
   const names = new Map(profiles.map(({ id, name }) => [id, name]));
   const nameOf = (id: ProfileId) => names.get(id) ?? "Unavailable profile";
@@ -45,7 +49,7 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
       <SettingsRow
         {...BACKUPS.backupProfiles}
         says={order.map(nameOf)}
-        {...fromOrReset(own.profiles, failoverFrom.profiles?.source, () => {
+        {...fromOrReset(local.failover?.profiles, failoverFrom.profiles?.source, () => {
           onChange(withSaid(own, { profiles: undefined }));
         })}
         description={profiles.length === 0 ? "Add a profile before choosing a backup." : undefined}
@@ -62,7 +66,7 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
       />
       <SettingsRow
         {...BACKUPS.allowHarnessSwitch}
-        {...fromOrReset(own.allowHarnessSwitch, failoverFrom.allowHarnessSwitch?.source, () => {
+        {...fromOrReset(local.failover?.allowHarnessSwitch, failoverFrom.allowHarnessSwitch?.source, () => {
           onChange(withSaid(own, { allowHarnessSwitch: undefined }));
         })}
         control={
@@ -78,7 +82,7 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
       <NumberSetting
         isKept
         part={BACKUPS.maxFailoversPerTurn}
-        said={own.maxFailoversPerTurn}
+        said={local.failover?.maxFailoversPerTurn}
         above={failoverFrom.maxFailoversPerTurn}
         usual={failover.maxFailoversPerTurn}
         min={0}
@@ -88,7 +92,7 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
       <NumberSetting
         isKept
         part={BACKUPS.delaySeconds}
-        said={own.delaySeconds}
+        said={local.failover?.delaySeconds}
         above={failoverFrom.delaySeconds}
         usual={failover.delaySeconds}
         {...Settings.FAILOVER_DELAY_SECONDS}

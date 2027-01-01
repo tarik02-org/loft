@@ -54,11 +54,15 @@ function hitsOn(page: HTMLElement, phrase: string): ReadonlyArray<Hits> {
  * What a search has found on each page below `root`, and marks the words there. It is read off the page: what parts
  * leave out is known only to them, and some of it comes later from the server.
  */
-export function useHits(root: RefObject<HTMLElement | null>, words: ReadonlyArray<string>): FoundFor {
+export function useHits(
+  root: RefObject<HTMLElement | null>,
+  words: ReadonlyArray<string>,
+  isSearching: boolean,
+): FoundFor {
   const [found, setFound] = useState(NONE);
   useLayoutEffect(() => {
     const { current: element } = root;
-    if (element === null || words.length === 0) {
+    if (element === null || !isSearching) {
       return undefined;
     }
     const marks = makeMarks();
@@ -68,7 +72,9 @@ export function useHits(root: RefObject<HTMLElement | null>, words: ReadonlyArra
       setFound((before) =>
         before.words === words && Equal.equals(before.hits, next) ? before : { words, hits: next },
       );
-      marks.draw(namesIn(element, words));
+      if (words.length > 0) {
+        marks.draw(namesIn(element, words));
+      }
     };
     read();
     const observer = new MutationObserver(read);
@@ -83,7 +89,7 @@ export function useHits(root: RefObject<HTMLElement | null>, words: ReadonlyArra
       observer.disconnect();
       marks.clear();
     };
-  }, [root, words]);
+  }, [root, words, isSearching]);
   return found.words === words ? found : NONE;
 }
 

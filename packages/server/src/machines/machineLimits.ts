@@ -33,12 +33,12 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     if (own !== undefined) {
       return Settings.machineSettings(own, spec.retention);
     }
-    const shared = yield* catalog.settings;
+    const { settings: shared, presets } = yield* catalog.defaults;
     const [zone] =
       zones._tag === "Only" && zones.zoneIds.length === 1
         ? (yield* catalog.zones).filter(({ id }) => isIn(zones, id))
         : [];
-    return Settings.machineSettings(Settings.resolve(Settings.layersOf(shared, zone, [])), spec.retention);
+    return Settings.machineSettings(Settings.resolve(Settings.layersOf(shared, zone, [], presets)), spec.retention);
   });
 
   /**

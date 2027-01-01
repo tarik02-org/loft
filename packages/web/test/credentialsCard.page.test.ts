@@ -48,7 +48,7 @@ const showing = (credentials: ReadonlyArray<CardCredential>): ReadonlyArray<Item
 beforeAll(async () => {
   app = await openApp(["shown", "passed", "gone", "kept"], (server) => {
     server.answer("secrets.card", () => now);
-    server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+    server.answer("secrets.list", () => ({ secrets: [] }));
     server.answer("credentials.list", () => ({
       stores: [OWN_STORE],
       credentials: [{ ref: TRIAL, kind: "login", description: "Admin of the trial", zones: NO_ZONE, isOfThread: true }],

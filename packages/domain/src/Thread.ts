@@ -859,7 +859,28 @@ export const Holder = Schema.Struct({
 export type Holder = typeof Holder.Type;
 
 /** From a message, or what woke the thread, to the end of the answer, and what came until the next. */
+/** Where a comparison succeeded, even if no changes remained. */
+export const ComparedFolder = Schema.Struct({
+  environment: Schema.String,
+  isPrimary: Schema.Boolean,
+  path: Schema.String,
+  isMain: Schema.Boolean,
+});
+export type ComparedFolder = typeof ComparedFolder.Type;
+
+export const TurnFile = Schema.Struct({
+  path: Schema.String,
+  at: Schema.optionalKey(Schema.String),
+  added: Schema.Int,
+  removed: Schema.Int,
+  text: Schema.String,
+  isTooLong: Schema.Boolean,
+});
+export type TurnFile = typeof TurnFile.Type;
+
 export const Turn = Schema.Struct({
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
+  compared: Schema.optionalKey(Schema.Array(ComparedFolder)),
   /** From 1 on; what was before the first turn is turn 0. */
   ordinal: Schema.Int,
   /** The position it begins at, also where only its end is given. */
