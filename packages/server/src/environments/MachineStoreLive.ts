@@ -1,5 +1,6 @@
 import { apart, makeFitting, millisOf, RowBroken, rows, uuid } from "@loft/database/Store";
 import { databaseNow, now, timeOf } from "@loft/database/time";
+import { CallId, outermost } from "@loft/domain/CallId";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { MachineSpec, ProviderId } from "@loft/domain/Template";
 import { ENVIRONMENT_ZONES } from "../catalog/zonedTables.ts";
@@ -15,13 +16,14 @@ import { jsonOfMark } from "../history/Mark.ts";
 import { LeftCheckout } from "./LeftCheckout.ts";
 import { Archive } from "./MachineArchive.ts";
 import { MakingRoom } from "./MakingRoom.ts";
-import { MachineRecord, MachineStore, MachineWait, Queued, Renewing } from "./MachineStore.ts";
+import { Creation, MachineRecord, MachineStore, MachineWait, Queued, Renewing } from "./MachineStore.ts";
 import type { MachineChange } from "./MachineStore.ts";
 
 const COUNT_LOCK = "loft-machines";
 
 const asRecords = rows(MachineRecord);
-const asWaits = rows(MachineWait);
+const asWaits = rows(Schema.Struct({ ...MachineWait.fields, callId: Schema.NullOr(CallId) }));
+const asCreations = rows(Creation);
 const recordsApart = apart(MachineRecord);
 const RoomRow = Schema.Struct({ provider: ProviderId, state: MakingRoom });
 const asIds = rows(Schema.Struct({ id: EnvironmentId }));
@@ -186,11 +188,40 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
       `;
     }, sql.withTransaction),
 
+    creation: ({ threadId, callId }) =>
+      sql`
+        SELECT template_id::text AS "templateId", provider FROM machine_creations
+        WHERE thread_id = ${threadId} AND call_id = ${callId}
+      `.pipe(
+        asCreations,
+        Effect.map(([one]) => one),
+      ),
+    queueCreation: ({ threadId, callId }, { templateId, provider }) =>
+      Effect.gen(function* () {
+        yield* sql`
+          INSERT INTO machine_creations (thread_id, call_id, left_id, template_id, provider, since)
+          VALUES (${threadId}, ${callId}, ${outermost(callId)}, ${templateId}, ${provider}, ${yield* now})
+          ON CONFLICT (thread_id, call_id) DO NOTHING
+        `;
+      }),
+    endCreation: ({ threadId, callId }) =>
+      Effect.asVoid(sql`
+        DELETE FROM machine_creations WHERE thread_id = ${threadId} AND call_id = ${callId}
+      `),
     waits: asWaits(sql`
-      SELECT thread_id::text AS "threadId", environment_id::text AS "environmentId", project_id::text AS "projectId",
-        provider, ceiling, ${millisOf(sql, "since")} AS since, ${millisOf(sql, "told_at")} AS "toldAt"
-      FROM machine_waits w ORDER BY w.since, w.thread_id
-    `),
+      SELECT thread_id::text AS "threadId", call_id AS "callId", environment_id::text AS "environmentId",
+        project_id::text AS "projectId", provider, ceiling, ${millisOf(sql, "since")} AS since, ${millisOf(sql, "told_at")} AS "toldAt"
+      FROM (
+        SELECT thread_id, NULL AS call_id, environment_id, project_id, provider, ceiling, since, told_at FROM machine_waits
+        UNION ALL
+        SELECT c.thread_id, c.call_id, NULL, t.project_id, c.provider, NULL, c.since, NULL
+        FROM machine_creations c JOIN threads t ON t.id = c.thread_id
+        JOIN left_calls l ON l.thread_id = c.thread_id AND l.call_id = c.left_id
+        WHERE l.outcome IS NULL AND NOT EXISTS (
+          SELECT FROM machines m WHERE m.made_by = c.thread_id AND m.call_id = c.call_id
+        )
+      ) w ORDER BY w.since, w.thread_id, w.call_id
+    `).pipe(Effect.map((all) => all.map(({ callId, ...wait }) => (callId === null ? wait : { ...wait, callId })))),
     wait: Effect.fn("MachineStore.wait")(function* ({ threadId, environmentId, projectId, provider, ceiling }) {
       yield* sql`
         INSERT INTO machine_waits (thread_id, environment_id, project_id, provider, ceiling, since) VALUES (

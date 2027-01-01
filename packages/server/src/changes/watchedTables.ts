@@ -97,7 +97,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   // Those of the same table that a person opened: see `SHELLS`.
   shells: {},
   // Whoever works in one writes `last_active_at` every few seconds. It only puts off when that one goes to sleep.
-  machines: { machines: ["worker", "worker_until", "away_since", "last_active_at"] },
+  machines: { machine_creations: [], machines: ["worker", "worker_until", "away_since", "last_active_at"] },
   // Which of them are there is in the memory of the process.
   computers: { computers: ["seen_at"], ticket_uses: [] },
   machineTemplates: { machine_templates: [], machine_template_zones: [] },

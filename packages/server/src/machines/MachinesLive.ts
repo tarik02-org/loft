@@ -13,6 +13,8 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
@@ -24,7 +26,7 @@ import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import type { LeftCheckout } from "../environments/LeftCheckout.ts";
 import { sizeOf as sizeOfArchive } from "../environments/MachineArchive.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
-import { MachineStore } from "../environments/MachineStore.ts";
+import { MachineStore, machineCallKey as keyOf } from "../environments/MachineStore.ts";
 import type { MachineCall, MachineChange, MachineRecord } from "../environments/MachineStore.ts";
 import type { MakingRoom } from "../environments/MakingRoom.ts";
 import { MachineStoreLive } from "../environments/MachineStoreLive.ts";
@@ -131,7 +133,11 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">) =>
     Effect.mapError(providers.get(provider), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
   /** What agents were refused that this server knows to wait, so that not each use of a machine asks for it. */
-  const waiting = new Map((yield* orDieAway(asked(store.waits))).map((one) => [one.threadId, one.environmentId]));
+  const waiting = new Map(
+    (yield* orDieAway(asked(store.waits)))
+      .filter((wait) => wait.callId === undefined)
+      .map((one) => [one.threadId, one.environmentId]),
+  );
   /** Why it is refused. An agent is told that it hears once it can have it after all, if that comes by itself. */
   const refusedBecause = Effect.fnUntraced(function* (
     { reason, detail }: Pick<Rejected | ProviderError, "reason" | "detail">,
@@ -283,6 +289,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       if (isInNone(zones)) {
         return yield* new Rejected({ reason: "OutsideZone", detail: `${name} isn't available in this zone` });
       }
+      if (by !== undefined) {
+        // Another server may have committed the same call while we checked the provider.
+        yield* store.lockCount;
+        const made = yield* store.madeBy(by);
+        if (made !== undefined) {
+          return made;
+        }
+      }
       yield* limits.checkLimit((yield* limits.settingsOf({ projectId, zones, spec })).atOnce);
       const created = yield* Effect.gen(function* () {
         const suffix = (yield* random.uuidV4()).slice(0, 4);
@@ -304,7 +318,79 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     return yield* Effect.orDie(catalog.environment(id));
   });
 
+  const refusal = (input: Machine.NewMachine) =>
+    Effect.fnUntraced(function* (error: Rejected) {
+      const spec = yield* templates.get(input.templateId);
+      const detail = yield* refusedBecause(error, { spec, projectId: input.projectId }, null);
+      return yield* new Rejected({ reason: error.reason, detail });
+    });
+
+  const turns = new Map<string, Queue.Queue<void>>();
+
+  const waitToCreate: Machines["Service"]["waitToCreate"] = Effect.fn("Machines.waitToCreate")(
+    function* (by, input, leave) {
+      const turn = yield* Queue.sliding<void>(1);
+      const key = keyOf(by);
+      let queued = false;
+      return yield* Effect.gen(function* () {
+        turns.set(key, turn);
+        for (;;) {
+          const result = yield* create(input, by).pipe(
+            Effect.catchTag("Rejected", (error) =>
+              error.reason === "InUse" ? Effect.undefined : queued ? Effect.fail(error) : refusal(input)(error),
+            ),
+          );
+          if (result !== undefined) {
+            yield* hasIt(null);
+            return result;
+          }
+          if (!queued) {
+            const { templateId, projectId } = input;
+            const { provider } = yield* templates.get(templateId);
+            yield* leave(ask(store.queueCreation(by, { templateId, provider }, projectId)));
+            queued = true;
+          }
+          yield* Queue.take(turn);
+        }
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (turns.get(key) === turn) {
+              turns.delete(key);
+            }
+          }),
+        ),
+      );
+    },
+  );
+
   return Machines.of({
+    waitToCreate,
+    giveTurn: (by) =>
+      Effect.suspend(() => {
+        const turn = turns.get(keyOf(by));
+        return turn === undefined ? Effect.succeed(false) : Queue.offer(turn, undefined);
+      }),
+    resumeCreation: Effect.fnUntraced(function* (by) {
+      const request = yield* ask(store.creation(by));
+      if (request !== undefined) {
+        // Plugins register after calls have already been taken up.
+        yield* providers.changes.pipe(
+          Stream.filterEffect(() => Effect.isSuccess(providers.get(request.provider))),
+          Stream.runHead,
+        );
+      }
+      return request;
+    }),
+    endCreation: Effect.fnUntraced(function* (by, cancel) {
+      if (cancel) {
+        const id = yield* ask(store.madeBy(by));
+        if (id !== undefined) {
+          yield* Effect.ignore(remove(id));
+        }
+      }
+      yield* ask(store.endCreation(by));
+    }),
     providers: Effect.gen(function* () {
       const alive = yield* records.alive;
       const rooms = yield* ask(store.rooms);
@@ -329,16 +415,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return [...(yield* providers.all).map(shown(false)), ...(yield* providers.off).map(shown(true))];
     }),
     create: (input, by, newId) =>
-      create(input, by, newId).pipe(
-        Effect.tap(hasIt(null)),
-        Effect.catchTag("Rejected", (error) =>
-          Effect.gen(function* () {
-            const spec = yield* templates.get(input.templateId);
-            const detail = yield* refusedBecause(error, { spec, projectId: input.projectId }, null);
-            return yield* new Rejected({ reason: error.reason, detail });
-          }),
-        ),
-      ),
+      create(input, by, newId).pipe(Effect.tap(hasIt(null)), Effect.catchTag("Rejected", refusal(input))),
     list: Effect.gen(function* () {
       const all = yield* providers.all;
       const off = new Set((yield* providers.off).map(({ id }) => id));
