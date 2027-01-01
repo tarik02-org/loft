@@ -147,11 +147,15 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
 
   it.effect("goes on with the version before where the newer one breaks, says so, and tries that no more", () =>
     Effect.gen(function* () {
-      const { app, done } = yield* computer("3");
+      const { app, done, fs, place } = yield* computer("3");
       yield* (yield* app("2")).install(yield* freePort);
       const told = { state: "running", version: "2", problem: "Loft 3 didn't start, so 2 continues. It broke." };
-      expect(yield* (yield* app("3")).install()).toMatchObject(told);
-      expect(yield* (yield* app("3")).install()).toMatchObject(told);
+      const newer = yield* app("3");
+      expect(yield* newer.install()).toMatchObject(told);
+      expect(yield* newer.state).toMatchObject(told);
+      expect(yield* newer.install()).toMatchObject(told);
+      yield* fs.writeFileString(`${place.data}/versions/failed.json`, "{");
+      expect(yield* newer.state).toMatchObject({ state: "running", version: "2", problem: null });
       expect(done).toEqual(["start", "take 3"]);
     }),
   );
