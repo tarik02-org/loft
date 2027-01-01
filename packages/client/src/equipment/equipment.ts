@@ -134,10 +134,10 @@ export function levelsOf(
   all: Configured,
   /** Or a group, by its key. */
   instance: Pick<Instance, "usual" | "zones" | "group"> & { readonly ref: string },
-): { readonly usual: Level; readonly elsewhere: ReadonlyArray<string> } {
-  const levelAt = (zone?: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
+): { readonly usual: Level; readonly source: Settings.Source | undefined; readonly elsewhere: ReadonlyArray<string> } {
+  const levelAt = (zone: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
     levelIn(resolve(layersOf(all.settings, zone, line, all.presets)), instance).level;
-  const usual = levelAt();
+  const { level: usual, source } = levelIn(resolve(layersOf(all.settings, undefined, [], all.presets)), instance);
   const zones = all.zones.filter(({ id }) => isIn(instance.zones, id));
   const known = byId(all.projects);
   const attached = new Set(
@@ -166,6 +166,7 @@ export function levelsOf(
   ];
   return {
     usual,
+    source,
     elsewhere: [...Map.groupBy(others, ({ level }) => level)].map(
       ([level, places]) => `${LEVELS[level]} in ${places.map(({ name }) => name).join(", ")}`,
     ),

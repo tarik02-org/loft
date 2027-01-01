@@ -15,6 +15,7 @@ import { useFormDrafts } from "@loft/plugin/kit/FormDraft";
 import { Things } from "@loft/ui/Things";
 import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
+import { OpenSource, Override, SectionSource } from "@loft/ui/settingsLayout";
 import { Note } from "@loft/ui/notes";
 import * as Plural from "@loft/utils/Plural";
 import { BookOpenTextIcon, ListChecksIcon, RefreshCwIcon } from "lucide-react";
@@ -22,6 +23,7 @@ import { useState } from "react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 import { LevelSelect } from "#/components/settings/LevelSelect.tsx";
 import { AddSkillsDialog } from "#/components/settings/skills/AddSkillsDialog.tsx";
@@ -38,6 +40,7 @@ const skillsOf = (row: SkillRow): ReadonlyArray<Skill> => (row._tag === "Source"
 function Skills() {
   const lists = useEquipmentLists();
   const skills = useSkills();
+  const openSource = useOpenSource();
   const { shown: settings, change } = useSettingsOf(EVERYWHERE, useSettings());
   const { equipment: said = {} } = settings;
   const check = useCheckSkill();
@@ -45,10 +48,17 @@ function Skills() {
   const drafts = useFormDrafts("skill", ({ name = "", description }) => ({ title: name, detail: description }));
   const folded = useFoldedGroups();
   const [choosing, setChoosing] = useState<Extract<SkillRow, { readonly _tag: "Source" }>>();
+  const levels = new Map<string, ReturnType<typeof levelsOf>>();
   const levelsAt = (row: SkillRow) => {
     const key = spokenOf(row);
+    const known = levels.get(key);
+    if (known !== undefined) {
+      return known;
+    }
     const instance = lists.equipment.find(({ ref }) => ref === key);
-    return levelsOf({ ...lists, settings }, instance ?? { ref: key, usual: null, zones: ALL_ZONES });
+    const level = levelsOf({ ...lists, settings }, instance ?? { ref: key, usual: null, zones: ALL_ZONES });
+    levels.set(key, level);
+    return level;
   };
   const say = (row: SkillRow, level: Level | undefined) => {
     change({ equipment: withSaid(said, { [spokenOf(row)]: level }) });
@@ -106,13 +116,14 @@ function Skills() {
         wordsOf={spokenOf}
         saysOf={(row) => (row._tag === "Source" ? [] : [row.skill.current.description])}
         onReset={(row) =>
-          said[spokenOf(row)] === undefined
+          said[spokenOf(row)] === undefined || levelsAt(row).source?.enforced
             ? undefined
             : () => {
                 say(row, undefined);
               }
         }
         control={(row) => {
+          const { usual, source } = levelsAt(row);
           const newer = row._tag === "Source" ? row.skills.filter((skill) => skill.newer !== null).length : 0;
           return (
             <>
@@ -127,14 +138,21 @@ function Skills() {
                   Newer versions: {newer}
                 </Button>
               )}
-              <LevelSelect
-                label={`For agents: ${nameOfRow(row)}`}
-                isSaid={said[spokenOf(row)] !== undefined}
-                level={levelsAt(row).usual}
-                onSay={(level) => {
-                  say(row, level);
-                }}
-              />
+              {source?.kind === "preset" && (
+                <OpenSource value={openSource}>
+                  <SectionSource title={nameOfRow(row)} from={source} />
+                </OpenSource>
+              )}
+              <Override from={source}>
+                <LevelSelect
+                  label={`For agents: ${nameOfRow(row)}`}
+                  isSaid={said[spokenOf(row)] !== undefined}
+                  level={usual}
+                  onSay={(level) => {
+                    say(row, level);
+                  }}
+                />
+              </Override>
             </>
           );
         }}

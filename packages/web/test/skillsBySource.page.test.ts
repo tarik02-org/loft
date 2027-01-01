@@ -4,6 +4,7 @@ import { openApp } from "./app.ts";
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import type { Settings } from "@loft/domain/Settings";
+import { PresetId } from "@loft/domain/Preset";
 import { groupFrom, SkillName } from "@loft/domain/Skill";
 import type { Skill, SkillSource } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -114,4 +115,20 @@ it("has the skills of a source below it, with what is said of all of them", { ti
   await press("Reset tides/skills");
   await come({ "tides/skills": "On demand", charts: "On demand", knots: "On", "own-rules": "On demand" });
   expect(server.asked("settings.change")).toHaveLength(1);
+
+  server.answer("presets.list", () => [
+    {
+      id: PresetId.make("11111111-2222-4333-8444-555555555555"),
+      name: "Safety",
+      priority: 1,
+      mode: "enforced",
+      holds: [{ _tag: "Everywhere" }],
+      settings: { equipment: { [TIDES]: "off" } },
+    },
+  ]);
+  server.tell("changes.watch", [["presets"]]);
+  await come({ "tides/skills": "Off", charts: "Off", knots: "Off", "own-rules": "On demand" });
+  expect(button("For agents: knots")?.closest("fieldset[disabled]")).toBeTruthy();
+  expect(button("Reset knots")).toBeUndefined();
+  await app.sees("From preset “Safety”");
 });
