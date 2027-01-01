@@ -10,6 +10,7 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { ChangedFiles } from "../src/components/timeline/ChangedFiles.tsx";
 import { TimelineContext } from "../src/components/timeline/context.ts";
+import { followPresses } from "../src/dock/press.ts";
 
 function Card({
   files,
@@ -95,15 +96,15 @@ it("makes the whole file row clickable and opens the file in its environment", (
   rowButton?.click();
   expect(opened).toEqual([{ name: "src/access/index.ts", at: "studio" }]);
 
-  // Clicking the diff stat inside the row also opens the file.
   rowButton?.querySelector<HTMLElement>('[role="group"]')?.click();
   expect(opened).toHaveLength(2);
 });
 
-it("does not open a file row once its file is known to be missing", async () => {
+it("keeps path in missing-file tooltip and opens on first click if the file returns", async () => {
+  let exists = false;
   const opened: Array<NamedFile> = [];
   const { place } = draw(
-    <FileNamesContext value={{ has: async () => false, open: (file) => opened.push(file) }}>
+    <FileNamesContext value={{ has: async () => exists, open: (file) => opened.push(file) }}>
       <Card files={[{ path: "src/removed.ts", added: 1, removed: 3 }]} />
     </FileNamesContext>,
   );
@@ -111,18 +112,60 @@ it("does not open a file row once its file is known to be missing", async () => 
   const rowButton = place.querySelector<HTMLButtonElement>("li button");
   expect(rowButton).not.toBeNull();
 
-  rowButton?.focus();
+  rowButton?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
 
   await vi.waitFor(() => {
     expect(rowButton?.getAttribute("aria-disabled")).toBe("true");
   });
   expect(rowButton?.hasAttribute("data-opens")).toBe(false);
+  expect(rowButton?.getAttribute("data-tip")).toBe("src/removed.ts\nThis file no longer exists");
 
   rowButton?.click();
+  await Promise.resolve();
   expect(opened).toEqual([]);
+
+  exists = true;
+  rowButton?.click();
+
+  await vi.waitFor(() => {
+    expect(opened).toEqual([{ name: "src/removed.ts" }]);
+  });
+  expect(rowButton?.getAttribute("aria-disabled")).toBeNull();
+  expect(rowButton?.hasAttribute("data-opens")).toBe(true);
 });
 
-it("opens the diff view from the header button without collapsing the card", () => {
+it("routes middle-click only for existing file rows via followPresses", async () => {
+  let exists = true;
+  const opened: Array<NamedFile> = [];
+  const stop = followPresses();
+
+  try {
+    const { place } = draw(
+      <FileNamesContext value={{ has: async () => exists, open: (file) => opened.push(file) }}>
+        <Card files={[{ path: "src/app.ts", added: 2, removed: 1 }]} />
+      </FileNamesContext>,
+    );
+
+    const rowButton = place.querySelector<HTMLButtonElement>("li button");
+    expect(rowButton).not.toBeNull();
+
+    rowButton?.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }));
+    expect(opened).toEqual([{ name: "src/app.ts" }]);
+
+    exists = false;
+    rowButton?.focus();
+    await vi.waitFor(() => {
+      expect(rowButton?.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    rowButton?.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }));
+    expect(opened).toHaveLength(1);
+  } finally {
+    stop();
+  }
+});
+
+it("opens the diff view from the header button without changing collapse state", () => {
   let diffOpened = 0;
   const { place } = draw(
     <Card
@@ -146,6 +189,19 @@ it("opens the diff view from the header button without collapsing the card", () 
   expect(diffOpened).toBe(1);
   expect(toggle?.getAttribute("aria-expanded")).toBe("true");
   expect(place.querySelectorAll("li")).toHaveLength(1);
+
+  flushSync(() => {
+    toggle?.click();
+  });
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+
+  flushSync(() => {
+    diff?.click();
+  });
+
+  expect(diffOpened).toBe(2);
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(place.querySelector("li")).toBeNull();
 });
 
 it("omits the header diff button when no diff opener is available", () => {

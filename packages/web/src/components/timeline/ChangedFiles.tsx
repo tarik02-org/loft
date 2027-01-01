@@ -95,7 +95,7 @@ function FileLine({
 
   return (
     <li>
-      <Tip says={isGone ? "This file no longer exists" : path}>
+      <Tip says={isGone ? `${path}\nThis file no longer exists` : path}>
         <button
           type="button"
           {...(isGone ? { "aria-disabled": true } : OPENS)}
@@ -109,7 +109,18 @@ function FileLine({
           onClick={() => {
             if (!isGone) {
               files.open(named);
+              return;
             }
+            void files.has(named).then(
+              (isHere) => {
+                setLooked({ path, at, isThere: isHere });
+                if (isHere) {
+                  files.open(named);
+                }
+                return undefined;
+              },
+              () => undefined,
+            );
           }}
         >
           {content}
