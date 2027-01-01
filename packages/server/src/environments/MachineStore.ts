@@ -1,8 +1,8 @@
-import type { CallId } from "@loft/domain/CallId";
+import { CallId } from "@loft/domain/CallId";
 import type { RowBroken } from "@loft/database/Store";
 import { EnvironmentId } from "@loft/domain/Environment";
 import * as Machine from "@loft/domain/Machine";
-import { MachineSpec, ProviderId } from "@loft/domain/Template";
+import { MachineSpec, ProviderId, TemplateId } from "@loft/domain/Template";
 import { ProjectId } from "@loft/domain/Project";
 import type { StorageId } from "@loft/domain/Storage";
 import { ThreadId } from "@loft/domain/Thread";
@@ -127,9 +127,12 @@ export interface MachineCall {
   readonly callId: CallId;
 }
 
+export const machineCallKey = ({ threadId, callId }: MachineCall) => `${threadId}:${callId}`;
+
 /** An agent that was refused a machine, and is told once it can have it. */
 export const MachineWait = Schema.Struct({
   threadId: ThreadId,
+  callId: Schema.optionalKey(CallId),
   /** None for a new one. */
   environmentId: Schema.NullOr(EnvironmentId),
   /** That of a new one, whose settings say how many may be awake. */
@@ -143,7 +146,10 @@ export const MachineWait = Schema.Struct({
 });
 export type MachineWait = typeof MachineWait.Type;
 
-/** The tables `machines`, `machine_waits` and `making_room`. One that was deleted keeps its row, and is only in `all`. */
+export const Creation = Schema.Struct({ templateId: TemplateId, provider: ProviderId });
+export type Creation = typeof Creation.Type;
+
+/** The tables `machines`, `machine_creations`, `machine_waits` and `making_room`. One that was deleted keeps its row, and is only in `all`. */
 export class MachineStore extends Context.Service<
   MachineStore,
   {
@@ -166,6 +172,14 @@ export class MachineStore extends Context.Service<
     readonly lockCount: Effect.Effect<void, SqlError.SqlError>;
     /** Notes which providers are there. Of what the others made, the times move on by as long as they were away. */
     readonly notePresent: (providers: ReadonlyArray<ProviderId>) => Effect.Effect<void, SqlError.SqlError>;
+
+    readonly creation: (by: MachineCall) => Effect.Effect<Creation | undefined, SqlError.SqlError>;
+    readonly queueCreation: (
+      by: MachineCall,
+      request: Creation,
+      projectId: ProjectId | null,
+    ) => Effect.Effect<void, SqlError.SqlError>;
+    readonly endCreation: (by: MachineCall) => Effect.Effect<void, SqlError.SqlError>;
 
     /** Who waits, the one that was refused first before the others. */
     readonly waits: Effect.Effect<ReadonlyArray<MachineWait>, SqlError.SqlError>;

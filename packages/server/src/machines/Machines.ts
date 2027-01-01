@@ -8,7 +8,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-import type { MachineCall } from "../environments/MachineStore.ts";
+import type { Creation, MachineCall } from "../environments/MachineStore.ts";
 
 /**
  * What is behind the environments that Loft makes, puts to sleep, archives and deletes. What each is and what it should be are rows of the
@@ -29,6 +29,14 @@ export class Machines extends Context.Service<
       by?: MachineCall,
       newId?: string,
     ) => Effect.Effect<Environment, NotFound | Rejected>;
+    readonly resumeCreation: (by: MachineCall) => Effect.Effect<Creation | undefined>;
+    readonly waitToCreate: (
+      by: MachineCall,
+      input: Machine.NewMachine,
+      leave: (write: Effect.Effect<void>) => Effect.Effect<void>,
+    ) => Effect.Effect<Environment, NotFound | Rejected>;
+    readonly giveTurn: (by: MachineCall) => Effect.Effect<boolean>;
+    readonly endCreation: (by: MachineCall, cancel: boolean) => Effect.Effect<void>;
     readonly checkOnSettle: (id: EnvironmentId) => Effect.Effect<void>;
     readonly restOnSettle: (
       projectIds: ReadonlyArray<ProjectId>,
